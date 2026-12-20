@@ -262,6 +262,25 @@ public final class EngineEntityScripting {
                         (body, call) -> Body(body).impulse((float) call.number(0), (float) call.number(1)))
                 .function("isOnGround", ScriptSignature.of("Standing on something since the last step")
                         .returns("grounded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnGround()))
+                .function("isInWorld", ScriptSignature.of("In the physics world: false once setSolid(false) took it "
+                                + "out (an open door, an object carried)").returns("inWorld", EScriptType.BOOLEAN),
+                        (body, call) -> call.result(Body(body).isInWorld()))
+                .function("fits", ScriptSignature.of("Whether the body overlaps no solid cell of the grid nor a solid "
+                                + "box of a cell (one-way cells and the bodies ignored): where it is, or out of the "
+                                + "physics world where setSolid(true) would put it, at the entity (an object carried "
+                                + "about to be put down)")
+                                .returns("fits", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            try {
+                                Entity entity = body.entity();
+                                call.result(arcade.isInWorld() || entity == null ? arcade.world().fits(arcade)
+                                        : arcade.world().fits(entity.x() + body.offsetX(),
+                                        entity.y() + body.offsetY(), arcade.width(), arcade.height()));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("body:fits: " + e.getMessage());
+                            }
+                        })
                 .function("setSolid", ScriptSignature.of("Out of the physics world (nothing hits it, the entity no "
                                 + "longer follows it) or back at the place of the entity")
                                 .argument("solid", EScriptType.BOOLEAN),

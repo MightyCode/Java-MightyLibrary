@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main.internal;
 
+import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
@@ -11,6 +12,9 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
@@ -45,6 +49,8 @@ import java.util.function.Supplier;
 public final class EngineScriptModules {
     // The node of the gain tree of the sounds of the scripts, when the project has one
     private static final String EFFECTS = "sfx";
+    // Most names of categories given to physics.bodiesIn (optional arguments: no table read at each call)
+    private static final int QUERY_CATEGORIES = 4;
 
     /** What the module sound plays, and with: the sound service and the sounds of the resources. */
     public interface ISounds {
@@ -74,6 +80,8 @@ public final class EngineScriptModules {
     private InputAction[] actions = new InputAction[64];
     // The entities of the last result of a query (cleared at each query)
     private final List<Entity> found = new ArrayList<>();
+    // The bodies found by physics.bodiesIn, during its call
+    private final List<ArcadeBody> bodies = new ArrayList<>();
     // The inputs the module input reads: those of the current view, unless a test gives its own
     private final Supplier<IInputManager> inputs;
     private final ISounds sounds;
@@ -172,6 +180,7 @@ public final class EngineScriptModules {
                                     (float) call.number(3));
                         });
 
+        registerPhysics(scripting);
         registerSound(scripting);
         registerTime(scripting);
 
@@ -188,6 +197,87 @@ public final class EngineScriptModules {
                             call.result((double) center.x);
                             call.result((double) center.y);
                         });
+    }
+
+    // Physics
+
+    private void registerPhysics(ScriptingSection scripting) {
+        scripting.module("physics")
+                .function("bodiesIn", ScriptSignature.of("The entities whose arcade body overlaps the area (units; a "
+                                + "body that only touches it is not found) in the physics world of the calling "
+                                + "entity, in the order of the world: the caller and the bodies without entity left "
+                                + "out; up to " + QUERY_CATEGORIES + " names of collision categories looked for, all "
+                                + "of them without any")
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
+                                .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER)
+                                .optional("category", EScriptType.SYMBOL).optional("category2", EScriptType.SYMBOL)
+                                .optional("category3", EScriptType.SYMBOL).optional("category4", EScriptType.SYMBOL)
+                                .returns("entities", EScriptType.ENTITIES),
+                        this::bodiesIn)
+                .function("fits", ScriptSignature.of("Whether the area (units) overlaps no solid cell of the grid of "
+                                + "the physics world of the calling entity, nor a solid box of a cell: one-way cells "
+                                + "and the bodies are ignored, true without a grid")
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
+                                .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER)
+                                .returns("fits", EScriptType.BOOLEAN),
+                        call -> {
+                            ArcadeWorld2D physics = physics(call);
+                            try {
+                                call.result(physics.fits((float) call.number(0), (float) call.number(1),
+                                        (float) call.number(2), (float) call.number(3)));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("physics.fits: " + e.getMessage());
+                            }
+                        });
+    }
+
+    // The physics world of the world of the calling entity
+    private static ArcadeWorld2D physics(IHostCall call) {
+        ArcadeWorld2D physics = world(call).physics();
+        if (physics == null)
+            throw new ScriptException("no physics world: the scene gives one to the world of the entities "
+                    + "(EntityWorld.setPhysics)");
+        return physics;
+    }
+
+    private void bodiesIn(IHostCall call) {
+        ArcadeWorld2D physics = physics(call);
+        Entity caller = ScriptComponent.callingEntity(call);
+        ArcadeBodyComponent own = caller.component(ArcadeBodyComponent.class);
+        int mask = 0;
+        boolean named = false;
+        for (int index = 4; index < 4 + QUERY_CATEGORIES; ++index) {
+            if (!call.has(index))
+                continue;
+            CollisionCategories categories = physics.collisionCategories();
+            String name = call.service().symbolName(call.symbol(index));
+            if (!categories.has(name))
+                throw new ScriptException("physics.bodiesIn: unknown collision category '" + name
+                        + "' (categories: " + String.join(", ", categories.names()) + ")");
+            mask |= categories.bit(name);
+            named = true;
+        }
+
+        bodies.clear();
+        found.clear();
+        try {
+            try {
+                physics.bodiesIn((float) call.number(0), (float) call.number(1), (float) call.number(2),
+                        (float) call.number(3), named ? mask : CollisionCategories.ALL_BITS,
+                        own != null ? own.body() : null, bodies);
+            } catch (IllegalArgumentException e) {
+                throw new ScriptException("physics.bodiesIn: " + e.getMessage());
+            }
+            for (int index = 0; index < bodies.size(); ++index) {
+                Object data = bodies.get(index).userData();
+                if (data instanceof Entity && data != caller)
+                    found.add((Entity) data);
+            }
+            ScriptComponent.results(call, found);
+        } finally {
+            bodies.clear();
+            found.clear();
+        }
     }
 
     // Camera

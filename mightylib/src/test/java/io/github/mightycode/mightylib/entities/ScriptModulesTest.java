@@ -5,6 +5,10 @@ import io.github.mightycode.mightylib.entities.internal.EngineEntityScripting;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -180,6 +184,120 @@ class ScriptModulesTest {
         IScriptCall around = call(a, "around").arg(0.0).arg(0.0).arg(20.0).arg(20.0);
         assertTrue(around.invoke(1), messages(ELogLevel.ERROR).toString());
         assertEquals(2, around.integer(0), "a and plain");
+    }
+
+    // ---- Module physics, body:fits and body:isInWorld ----
+
+    // A physics world of one pixel per unit, a solid cell of 16 pixels at (2, 0): from 32 to 48 across
+    private ArcadeWorld2D physics() {
+        ArcadeWorld2D physics = new ArcadeWorld2D().setPixelsPerUnit(1)
+                .setGrid(new ArrayArcadeGrid(10, 10, 16).set(2, 0, EArcadeCell.SOLID));
+        world.setPhysics(physics);
+        return physics;
+    }
+
+    private static Entity scriptedEntity(String name, float x, float y) {
+        Entity entity = new Entity(name).setBox(x, y, 8, 8);
+        entity.add(new ScriptComponent("test/modules"));
+        return entity;
+    }
+
+    private Entity withBody(Entity entity, ArcadeWorld2D physics, EArcadeRole role) {
+        entity.add(new ArcadeBodyComponent(physics, role));
+        world.add(entity);
+        return entity;
+    }
+
+    private String bodies(Entity caller, double x, double y, double width, double height, String... categories) {
+        IScriptCall call = call(caller, "bodies").arg(x).arg(y).arg(width).arg(height);
+        for (String category : categories)
+            call.arg(category);
+        assertTrue(call.invoke(1), messages(ELogLevel.ERROR).toString());
+        return call.string(0);
+    }
+
+    @Test
+    void physicsFindsTheEntitiesOfTheBodies() {
+        ArcadeWorld2D physics = physics();
+        Entity a = withBody(scriptedEntity("a", 0, 0), physics, EArcadeRole.ACTOR);
+        withBody(new Entity("crate").setBox(4, 4, 8, 8), physics, EArcadeRole.KINEMATIC);
+        withBody(new Entity("far").setBox(100, 0, 8, 8), physics, EArcadeRole.ACTOR);
+        // A body without entity, overlapping: left out
+        physics.createActor(2, 2, 4, 4);
+        // The caller left out, a body touching the area not found
+        assertEquals("crate", bodies(a, 0, 0, 20, 20));
+        assertEquals("", bodies(a, 12, 0, 20, 20));
+        assertEquals("crate,far", bodies(a, 0, 0, 200, 20));
+
+        // By names of categories (a kinematic body is solid, an actor an actor)
+        assertEquals("crate", bodies(a, 0, 0, 200, 20, "solid"));
+        assertEquals("far", bodies(a, 0, 0, 200, 20, "actor"));
+        assertEquals("crate,far", bodies(a, 0, 0, 200, 20, "actor", "solid"));
+    }
+
+    @Test
+    void physicsErrorsAtTheLineOfTheScript() {
+        Entity a = scripted("a", 0, 0);
+        // Without a physics world
+        assertFalse(call(a, "fitsAt").arg(0.0).arg(0.0).arg(8.0).arg(8.0).invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("modules.lua:56:")
+                && line.contains("no physics world")), messages(ELogLevel.ERROR).toString());
+
+        physics();
+        assertFalse(call(a, "bodies").arg(0.0).arg(0.0).arg(8.0).arg(8.0).arg("lava").invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("modules.lua:49:")
+                && line.contains("physics.bodiesIn: unknown collision category 'lava' (categories: solid, actor)")),
+                messages(ELogLevel.ERROR).toString());
+        assertFalse(call(a, "fitsAt").arg(0.0).arg(0.0).arg(0.1).arg(8.0).invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("physics.fits: A box is at "
+                + "least one pixel")), messages(ELogLevel.ERROR).toString());
+    }
+
+    @Test
+    void physicsFitsInTheGrid() {
+        physics();
+        Entity a = scripted("a", 0, 0);
+        IScriptCall free = call(a, "fitsAt").arg(24.0).arg(0.0).arg(8.0).arg(8.0);
+        assertTrue(free.invoke(1), messages(ELogLevel.ERROR).toString());
+        assertTrue(free.bool(0));
+        IScriptCall blocked = call(a, "fitsAt").arg(25.0).arg(0.0).arg(8.0).arg(8.0);
+        assertTrue(blocked.invoke(1));
+        assertFalse(blocked.bool(0));
+    }
+
+    @Test
+    void theBodyFitsWhereItIsOrAtItsEntityOutOfTheWorld() {
+        ArcadeWorld2D physics = physics();
+        Entity a = withBody(scriptedEntity("a", 24, 0), physics, EArcadeRole.ACTOR);
+        IScriptCall fits = call(a, "bodyFits");
+        assertTrue(fits.invoke(1), messages(ELogLevel.ERROR).toString());
+        assertTrue(fits.bool(0));
+
+        // Carried: out of the physics world, the entity moved onto the solid cell
+        ArcadeBodyComponent body = a.component(ArcadeBodyComponent.class);
+        body.setSolid(false);
+        a.setPosition(30, 0);
+        IScriptCall carried = call(a, "bodyFits");
+        assertTrue(carried.invoke(1), messages(ELogLevel.ERROR).toString());
+        assertFalse(carried.bool(0));
+        a.setPosition(20, 0);
+        IScriptCall down = call(a, "bodyFits");
+        assertTrue(down.invoke(1));
+        assertTrue(down.bool(0));
+    }
+
+    @Test
+    void theBodyOfAnEntityOfJavaIsInTheWorldOrNot() {
+        ArcadeWorld2D physics = physics();
+        Entity a = scripted("a", 0, 0);
+        Entity door = withBody(new Entity("door").setBox(40, 40, 8, 16), physics, EArcadeRole.KINEMATIC);
+        IScriptCall in = call(a, "inWorld").arg("door");
+        assertTrue(in.invoke(1), messages(ELogLevel.ERROR).toString());
+        assertTrue(in.bool(0));
+        door.component(ArcadeBodyComponent.class).setSolid(false);
+        IScriptCall open = call(a, "inWorld").arg("door");
+        assertTrue(open.invoke(1));
+        assertFalse(open.bool(0));
     }
 
     @Test
