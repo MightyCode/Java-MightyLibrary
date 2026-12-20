@@ -37,5 +37,10 @@ class SVGButtonsTest {
         runner.click(GLFW_MOUSE_BUTTON_1, 300, 60).frames(2);
         assertEquals(1, scene.clicks());
         assertEquals(EGUIState.DISABLED, scene.button(1).state());
+        // The atlas of the images deletes its objects (page, frame buffer, programs) a frame after the scene left, later
+        // than the leak check of the kit (bug noted in the limits of the SVG rendering): its builds ended, left before
+        // the check
+        runner.engine().loadUntilDone();
+        runner.toEmptyScene().frames(2);
     }
 }
