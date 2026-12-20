@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import org.joml.Matrix4f;
 
@@ -17,8 +18,10 @@ public interface IBatchMaterial {
      * @param linear    true for a linear draw (ERenderColorSpace resolved for the draw)
      * @param lightMode how the draw receives the light of its view (light.internal.LightModes), resolved
      * @param light     the lighting of the view of the batch, which sends its values to a lit program (null: none)
+     * @param cutout    the cutout image of the view of the batch, which a cut program reads (null: none)
      */
-    void apply(boolean linear, int lightMode, IViewLight light, Matrix4f projection, Matrix4f view);
+    void apply(boolean linear, int lightMode, IViewLight light, IViewCutout cutout, Matrix4f projection,
+               Matrix4f view);
 
     // What its batch program reads: its draws are written in this format (another format is another part)
     BatchFormat format();
@@ -39,8 +42,8 @@ public interface IBatchMaterial {
     }
 
     // Like apply, with the instanced batch program (only when hasInstanced)
-    default void applyInstanced(boolean linear, int lightMode, IViewLight light, Matrix4f projection,
-                                Matrix4f view) {
+    default void applyInstanced(boolean linear, int lightMode, IViewLight light, IViewCutout cutout,
+                                Matrix4f projection, Matrix4f view) {
         throw new UnsupportedOperationException("No instanced batch program");
     }
 }

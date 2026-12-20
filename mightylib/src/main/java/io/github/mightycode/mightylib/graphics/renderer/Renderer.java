@@ -8,6 +8,9 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
@@ -15,6 +18,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.Light
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
@@ -100,6 +104,9 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private ELightReception2D lightReception = ELightReception2D.INHERIT;
     // The light mode of the draw alone being drawn (applyRenderState)
     private int drawnLightMode;
+    private final ShaderValue cutoutModeValue;
+    // The cutout mode of the draw alone being drawn (applyRenderState)
+    private int drawnCutoutMode;
     // Size of the viewport of the draw, in pixels: sent with the other values
     private final Vector2f viewportSize = new Vector2f();
     // Tint of a program of texture (white: unchanged), sent by every renderer so that no draw keeps the tint of
@@ -111,7 +118,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // The values a batched draw gives itself: a renderer with others is drawn alone
     static final Set<String> BATCH_HANDLED_VALUES = Set.of(ShaderUniforms.PROJECTION, ShaderUniforms.VIEW,
             ShaderUniforms.MODEL, ShaderUniforms.COLOR, ShaderUniforms.LINEAR_COLORS, ShaderUniforms.VIEWPORT_SIZE,
-            ShaderUniforms.TINT, ShaderUniforms.LIGHT_MODE);
+            ShaderUniforms.TINT, ShaderUniforms.LIGHT_MODE, ShaderUniforms.CUTOUT_MODE);
 
     // Order of the draw in a sorted view (setLayer, setSortDepth)
     private int layer;
@@ -169,6 +176,9 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         // Light of the draw (2D lighting), resolved at each draw: a shader without the uniform is never lit
         lightModeValue = new ShaderValue(ShaderUniforms.LIGHT_MODE, Integer.class, LightModes.NONE);
         putOptionalValue(ShaderUniforms.LIGHT_MODE, lightModeValue);
+        // Cutout of the draw (cutout image of the view), resolved at each draw: a shader without it is never cut
+        cutoutModeValue = new ShaderValue(ShaderUniforms.CUTOUT_MODE, Integer.class, CutoutModes.NONE);
+        putOptionalValue(ShaderUniforms.CUTOUT_MODE, cutoutModeValue);
         putOptionalValue(ShaderUniforms.VIEWPORT_SIZE,
                 new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize));
         putOptionalValue(ShaderUniforms.TINT, tintValue);
@@ -337,6 +347,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             applyRenderState();
             getShader().use();
             sendLight();
+            sendCutout();
             updateShader();
             draw();
         }
@@ -526,6 +537,25 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             LightAccess.lighting().viewLight(lighting).send(getShader());
     }
 
+    // A cut draw alone (applyRenderState resolved its cutout mode): the cutout image bound and its sampler sent
+    private void sendCutout() {
+        if (drawnCutoutMode == CutoutModes.NONE)
+            return;
+
+        Cutout2D cutout = Views.current().cutout2D();
+        if (cutout != null)
+            CutoutAccess.cutout().viewCutout(cutout).send(getShader());
+    }
+
+    // The cutout mode of the next draw (CutoutModes), from its material and the cutout image of the current view
+    private int resolveCutoutMode() {
+        int mode = CutoutModes.Of(drawn().getCutout());
+        if (mode == CutoutModes.NONE)
+            return mode;
+        Cutout2D cutout = Views.current().cutout2D();
+        return CutoutModes.Resolve(mode, cutout != null && CutoutAccess.cutout().viewCutout(cutout).isReadable());
+    }
+
     // Hook: sets the OpenGL state of the draw (that of the material) before the program is used; call super
     protected void applyRenderState() {
         boolean linear = resolveColorSpace().isLinear();
@@ -533,6 +563,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         linearColors.setObject(linear ? 1 : 0);
         drawnLightMode = resolveLightMode();
         lightModeValue.setObject(drawnLightMode);
+        drawnCutoutMode = resolveCutoutMode();
+        cutoutModeValue.setObject(drawnCutoutMode);
 
         GLContext context = GLContext.currentOrNull();
         if (context != null)
@@ -609,6 +641,19 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     public final boolean isFaceCulling() {
         return material.isFaceCulling();
+    }
+
+    /**
+     * Where the draws are seen against the zones of the cutout image of the view (Material.setCutout), in the
+     * material (shared): OUTSIDE only outside them, INSIDE only inside them, null (the default) everywhere.
+     */
+    public final Renderer setCutout(ECutoutSide side) {
+        material.setCutout(side);
+        return this;
+    }
+
+    public final ECutoutSide getCutout() {
+        return material.getCutout();
     }
 
     // How the draws mix with what is already drawn (ALPHA by default), in the material (shared)

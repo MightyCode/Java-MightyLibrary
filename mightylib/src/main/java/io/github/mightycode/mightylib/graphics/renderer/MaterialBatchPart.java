@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutModes;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
@@ -41,6 +43,8 @@ final class MaterialBatchPart implements IBatchMaterial {
     private final int valuesVersion;
     // Margin of the view culling of its draws in world units ("cullMargin" of the shaders)
     private final float cullMargin;
+    // CutoutModes of its draws (resolved against the cutout image of the view when a run is sent)
+    private final int cutoutMode;
     private final int hash;
 
     private final RenderState renderState;
@@ -49,12 +53,14 @@ final class MaterialBatchPart implements IBatchMaterial {
     private final ShaderValue view = new ShaderValue(ShaderUniforms.VIEW, Matrix4f.class, null);
     private final ShaderValue linearColors = new ShaderValue(ShaderUniforms.LINEAR_COLORS, Integer.class, 0);
     private final ShaderValue lightModeValue = new ShaderValue(ShaderUniforms.LIGHT_MODE, Integer.class, 0);
+    private final ShaderValue cutoutModeValue = new ShaderValue(ShaderUniforms.CUTOUT_MODE, Integer.class, 0);
     private final Vector2f viewportSize = new Vector2f();
     private final ShaderValue viewport = new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize);
 
     MaterialBatchPart(Batches2D batches, Shader shader, BatchFormat format, Shader instancedShader,
                       BatchFormat instancedFormat, IRenderTextureBindable mainTexture,
-                      IRenderTextureBindable[] channels, RenderState state, Material values, float cullMargin) {
+                      IRenderTextureBindable[] channels, RenderState state, Material values, float cullMargin,
+                      int cutoutMode) {
         this.batches = Objects.requireNonNull(batches, "batches");
         this.shader = Objects.requireNonNull(shader, "shader");
         this.format = Objects.requireNonNull(format, "format");
@@ -69,6 +75,7 @@ final class MaterialBatchPart implements IBatchMaterial {
         this.values = values;
         valuesVersion = values == null ? 0 : values.version();
         this.cullMargin = cullMargin;
+        this.cutoutMode = cutoutMode;
 
         renderState = new RenderState(depthTest, depthWrite, faceCulling);
         renderState.setBlendMode(blendMode);
@@ -82,6 +89,7 @@ final class MaterialBatchPart implements IBatchMaterial {
         h = 31 * h + blendMode.ordinal();
         h = 31 * h + System.identityHashCode(values);
         h = 31 * h + Float.floatToIntBits(cullMargin);
+        h = 31 * h + cutoutMode;
         hash = 31 * h + valuesVersion;
     }
 
@@ -93,9 +101,9 @@ final class MaterialBatchPart implements IBatchMaterial {
     }
 
     @Override
-    public void apply(boolean linear, int lightMode, IViewLight light, Matrix4f projectionMatrix,
+    public void apply(boolean linear, int lightMode, IViewLight light, IViewCutout cutout, Matrix4f projectionMatrix,
                       Matrix4f viewMatrix) {
-        applyWith(shader, false, linear, lightMode, light, projectionMatrix, viewMatrix);
+        applyWith(shader, false, linear, lightMode, light, cutout, projectionMatrix, viewMatrix);
     }
 
     @Override
@@ -121,13 +129,13 @@ final class MaterialBatchPart implements IBatchMaterial {
     }
 
     @Override
-    public void applyInstanced(boolean linear, int lightMode, IViewLight light, Matrix4f projectionMatrix,
-                               Matrix4f viewMatrix) {
-        applyWith(instancedShader, true, linear, lightMode, light, projectionMatrix, viewMatrix);
+    public void applyInstanced(boolean linear, int lightMode, IViewLight light, IViewCutout cutout,
+                               Matrix4f projectionMatrix, Matrix4f viewMatrix) {
+        applyWith(instancedShader, true, linear, lightMode, light, cutout, projectionMatrix, viewMatrix);
     }
 
     private void applyWith(Shader program, boolean instanced, boolean linear, int lightMode, IViewLight light,
-                           Matrix4f projectionMatrix, Matrix4f viewMatrix) {
+                           IViewCutout cutout, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
         renderState.apply(linear);
         program.use();
 
@@ -155,6 +163,12 @@ final class MaterialBatchPart implements IBatchMaterial {
         SendIfPresent(program, lightModeValue);
         if (mode != LightModes.NONE)
             light.send(program);
+        // Cut only with a cutout image read now (the surface of its view bound)
+        int cut = CutoutModes.Resolve(cutoutMode, cutout != null && cutout.isReadable());
+        cutoutModeValue.setObject(cut);
+        SendIfPresent(program, cutoutModeValue);
+        if (cut != CutoutModes.NONE)
+            cutout.send(program);
         GLContext context = GLContext.currentOrNull();
         if (context != null) {
             viewportSize.set(context.viewportWidth(), context.viewportHeight());
@@ -182,7 +196,7 @@ final class MaterialBatchPart implements IBatchMaterial {
                 && mainTexture == part.mainTexture
                 && sameObjects(channels, part.channels) && depthTest == part.depthTest
                 && depthWrite == part.depthWrite && faceCulling == part.faceCulling && blendMode == part.blendMode
-                && values == part.values && valuesVersion == part.valuesVersion
+                && values == part.values && valuesVersion == part.valuesVersion && cutoutMode == part.cutoutMode
                 && Float.compare(cullMargin, part.cullMargin) == 0;
     }
 

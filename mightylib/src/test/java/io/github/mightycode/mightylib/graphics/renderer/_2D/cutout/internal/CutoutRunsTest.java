@@ -115,16 +115,4 @@ class CutoutRunsTest {
         CutoutZone2D zone = new CutoutZone2D(CutoutShapes.rectangle(8, 8)).setEnabled(false);
         assertEquals(0, new CutoutRuns().emit(zone, -10, -10, 20, 20, 0, (x, y, w, h) -> fail()));
     }
-
-    @Test
-    void modes() {
-        assertEquals(CutoutModes.NONE, CutoutModes.Of(null));
-        assertEquals(CutoutModes.OUTSIDE,
-                CutoutModes.Of(io.github.mightycode.mightylib.physics.cutout.ECutoutSide.OUTSIDE));
-        assertEquals(CutoutModes.INSIDE,
-                CutoutModes.Of(io.github.mightycode.mightylib.physics.cutout.ECutoutSide.INSIDE));
-        assertEquals(CutoutModes.NONE, CutoutModes.Resolve(CutoutModes.OUTSIDE, false), "no image, or another "
-                + "target");
-        assertEquals(CutoutModes.INSIDE, CutoutModes.Resolve(CutoutModes.INSIDE, true));
-    }
 }

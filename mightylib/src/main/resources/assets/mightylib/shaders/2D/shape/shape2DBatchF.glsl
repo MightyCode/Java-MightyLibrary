@@ -4,10 +4,12 @@
 #include "utils/shapeKinds2D.glsl"
 #include "utils/shapeTypes2D.glsl"
 #include "utils/light2D.glsl"
+#include "utils/cutout2D.glsl"
 
 flat in int shapeType;
 
 void main() {
+    cutout2D();
     // Derivatives and texture read before the switch, in uniform control flow
     float pixel = shapeFragmentPixel();
     vec4 fill = shapeFillColor();

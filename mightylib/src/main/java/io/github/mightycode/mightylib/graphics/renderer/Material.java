@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
@@ -21,6 +22,7 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.Texture;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import org.apiguardian.api.API;
 
@@ -69,6 +71,8 @@ public final class Material implements IUniformTarget {
         free();
     });
     private int version;
+    // The side of the zones of the cutout image of the view where its draws are seen, null: never cut
+    private ECutoutSide cutout;
 
     // Names the 2D batch gives itself to the batch program (not taken from the values of the material)
     private static final UniformValues BATCH_VALUES = new UniformValues();
@@ -277,6 +281,9 @@ public final class Material implements IUniformTarget {
         // Bound to the light image of the view for a lit draw
         if (unit == LightModes.IMAGE_UNIT)
             throw new IllegalArgumentException("Texture channel " + unit + " is the light image of the 2D lighting");
+        // Bound to the cutout image of the view for a cut draw
+        if (unit == CutoutModes.IMAGE_UNIT)
+            throw new IllegalArgumentException("Texture channel " + unit + " is the cutout image of the view");
     }
 
     // Binds the textures to their units (before the draw)
@@ -346,6 +353,25 @@ public final class Material implements IUniformTarget {
 
     public EBlendMode getBlendMode() {
         return renderState.getBlendMode();
+    }
+
+    /**
+     * Where the draws of this material are seen against the zones of the cutout image of their view
+     * (Scene.enableCutout2D): {@link ECutoutSide#OUTSIDE} only outside them (a hollow wall),
+     * {@link ECutoutSide#INSIDE} only inside them (a bridge), {@code null} (the default) everywhere. Read by the 2D
+     * shaders of the engine (utils/cutout2D.glsl); never cut without a cutout image, or into another target than the
+     * surface of the view.
+     */
+    public Material setCutout(ECutoutSide side) {
+        if (side != cutout) {
+            cutout = side;
+            changed();
+        }
+        return this;
+    }
+
+    public ECutoutSide getCutout() {
+        return cutout;
     }
 
     // INHERIT (the default) takes the mode of the view; LINEAR or GAMMA fixes the mode of the material
@@ -485,7 +511,8 @@ public final class Material implements IUniformTarget {
         float cullMargin = Math.max(CullMargin(shader), Math.max(CullMargin(batchShader),
                 batchInstancedShader == null ? 0f : CullMargin(batchInstancedShader)));
         MaterialBatchPart part = new MaterialBatchPart(batches, batchShader, batchFormat, batchInstancedShader,
-                batchInstancedFormat, unit0, channels, renderState, values.size() > 0 ? this : null, cullMargin);
+                batchInstancedFormat, unit0, channels, renderState, values.size() > 0 ? this : null, cullMargin,
+                CutoutModes.Of(cutout));
 
         batchPartId = table.materialPart(part);
         batchTable = table;

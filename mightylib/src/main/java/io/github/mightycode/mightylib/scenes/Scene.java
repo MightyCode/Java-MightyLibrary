@@ -246,8 +246,10 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             throw new IllegalStateException("The cutout image of " + getClass().getSimpleName()
                     + " exists from launch() on");
 
-        if (cutout2D == null)
+        if (cutout2D == null) {
             cutout2D = CutoutAccess.cutout().create(this, scRenderer.getFrameBuffer());
+            BatchAccess.drawBatch().setCutout(batch2D(), CutoutAccess.cutout().viewCutout(cutout2D));
+        }
         return cutout2D;
     }
 
@@ -674,6 +676,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             lighting2D = null;
         }
         if (cutout2D != null) {
+            BatchAccess.drawBatch().setCutout(batch2D(), null);
             CutoutAccess.cutout().release(cutout2D);
             cutout2D = null;
         }

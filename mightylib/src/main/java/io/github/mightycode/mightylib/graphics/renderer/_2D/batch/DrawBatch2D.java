@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
@@ -89,6 +90,8 @@ public final class DrawBatch2D {
     private final IBatchBackend backend;
     // The lighting of the view of this batch, which sends its values to the programs of its lit runs (null: none)
     private IViewLight light;
+    // The cutout image of the view of this batch, read by the programs of its cut runs (null: none)
+    private IViewCutout cutout;
     // Set while the batch is started: from its first draw (or state) to its flush
     private IBatchTarget target;
     private BatchStateTable table;
@@ -240,6 +243,13 @@ public final class DrawBatch2D {
             // The draws asked before are sent with the lighting they were asked with
             batch.flush();
             batch.light = light;
+        }
+
+        @Override
+        public void setCutout(DrawBatch2D batch, IViewCutout cutout) {
+            // The draws asked before are sent with the image they were asked with
+            batch.flush();
+            batch.cutout = cutout;
         }
     }
 
@@ -1400,7 +1410,7 @@ public final class DrawBatch2D {
             int state = runStates[run];
             BatchFormat format = table.formatOf(state);
             if (converted && runInstanceFirsts[run] >= 0) {
-                table.applyInstanced(state, light);
+                table.applyInstanced(state, light, cutout);
                 applied = -1;
                 uploader.drawInstances(BatchFormats.SPRITE_INSTANCED, runInstanceFirsts[run], runCounts[run] / 6);
                 ++current.instancedDrawCalls;
@@ -1408,7 +1418,7 @@ public final class DrawBatch2D {
                 continue;
             }
             if (state != applied) {
-                table.apply(state, light);
+                table.apply(state, light, cutout);
                 applied = state;
             }
             SharedRange range = runRanges[run];
