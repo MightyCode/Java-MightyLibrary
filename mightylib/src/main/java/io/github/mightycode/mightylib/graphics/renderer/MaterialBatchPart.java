@@ -46,6 +46,7 @@ final class MaterialBatchPart implements IBatchMaterial {
     private final ShaderValue projection = new ShaderValue(ShaderUniforms.PROJECTION, Matrix4f.class, null);
     private final ShaderValue view = new ShaderValue(ShaderUniforms.VIEW, Matrix4f.class, null);
     private final ShaderValue linearColors = new ShaderValue(ShaderUniforms.LINEAR_COLORS, Integer.class, 0);
+    private final ShaderValue lightModeValue = new ShaderValue(ShaderUniforms.LIGHT_MODE, Integer.class, 0);
     private final Vector2f viewportSize = new Vector2f();
     private final ShaderValue viewport = new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize);
 
@@ -90,8 +91,8 @@ final class MaterialBatchPart implements IBatchMaterial {
     }
 
     @Override
-    public void apply(boolean linear, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
-        applyWith(shader, false, linear, projectionMatrix, viewMatrix);
+    public void apply(boolean linear, int lightMode, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
+        applyWith(shader, false, linear, lightMode, projectionMatrix, viewMatrix);
     }
 
     @Override
@@ -117,12 +118,12 @@ final class MaterialBatchPart implements IBatchMaterial {
     }
 
     @Override
-    public void applyInstanced(boolean linear, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
-        applyWith(instancedShader, true, linear, projectionMatrix, viewMatrix);
+    public void applyInstanced(boolean linear, int lightMode, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
+        applyWith(instancedShader, true, linear, lightMode, projectionMatrix, viewMatrix);
     }
 
-    private void applyWith(Shader program, boolean instanced, boolean linear, Matrix4f projectionMatrix,
-                           Matrix4f viewMatrix) {
+    private void applyWith(Shader program, boolean instanced, boolean linear, int lightMode,
+                           Matrix4f projectionMatrix, Matrix4f viewMatrix) {
         renderState.apply(linear);
         program.use();
 
@@ -144,6 +145,8 @@ final class MaterialBatchPart implements IBatchMaterial {
         SendIfPresent(program, projection);
         SendIfPresent(program, view);
         SendIfPresent(program, linearColors);
+        lightModeValue.setObject(lightMode);
+        SendIfPresent(program, lightModeValue);
         GLContext context = GLContext.currentOrNull();
         if (context != null) {
             viewportSize.set(context.viewportWidth(), context.viewportHeight());

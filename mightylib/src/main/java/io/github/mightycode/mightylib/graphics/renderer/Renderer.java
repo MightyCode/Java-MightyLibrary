@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
@@ -92,6 +94,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private final UniformValues overrides = new UniformValues();
     // 1 when the draw is linear: sent with the other values
     private final ShaderValue linearColors;
+    private final ShaderValue lightModeValue;
+    private ELightReception2D lightReception = ELightReception2D.INHERIT;
     // Size of the viewport of the draw, in pixels: sent with the other values
     private final Vector2f viewportSize = new Vector2f();
     // Tint of a program of texture (white: unchanged), sent by every renderer so that no draw keeps the tint of
@@ -103,7 +107,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // The values a batched draw gives itself: a renderer with others is drawn alone
     static final Set<String> BATCH_HANDLED_VALUES = Set.of(ShaderUniforms.PROJECTION, ShaderUniforms.VIEW,
             ShaderUniforms.MODEL, ShaderUniforms.COLOR, ShaderUniforms.LINEAR_COLORS, ShaderUniforms.VIEWPORT_SIZE,
-            ShaderUniforms.TINT);
+            ShaderUniforms.TINT, ShaderUniforms.LIGHT_MODE);
 
     // Order of the draw in a sorted view (setLayer, setSortDepth)
     private int layer;
@@ -158,6 +162,9 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         // Color space of the draw, resolved at each draw: a shader without the uniform draws in gamma
         linearColors = new ShaderValue(ShaderUniforms.LINEAR_COLORS, Integer.class, 0);
         putOptionalValue(ShaderUniforms.LINEAR_COLORS, linearColors);
+        // Light of the draw (2D lighting), resolved at each draw: a shader without the uniform is never lit
+        lightModeValue = new ShaderValue(ShaderUniforms.LIGHT_MODE, Integer.class, LightModes.NONE);
+        putOptionalValue(ShaderUniforms.LIGHT_MODE, lightModeValue);
         putOptionalValue(ShaderUniforms.VIEWPORT_SIZE,
                 new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize));
         putOptionalValue(ShaderUniforms.TINT, tintValue);
@@ -375,9 +382,10 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         return table.state(part, table.camera(projectionValue, viewValue), false);
     }
 
-    /** The state of a draw at this place (batchPlace, not culled): with the color mode of the draw. */
+    /** The state of a draw at this place (batchPlace, not culled): with the color and light modes of the draw. */
     protected final int batchState(int place) {
-        return BatchStateTable.withLinear(place, resolveColorSpace().isLinear());
+        return BatchStateTable.withLight(BatchStateTable.withLinear(place, resolveColorSpace().isLinear()),
+                resolveLightMode());
     }
 
     private void checkOverrides() {
@@ -508,6 +516,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         boolean linear = resolveColorSpace().isLinear();
         drawn().renderState().apply(linear);
         linearColors.setObject(linear ? 1 : 0);
+        lightModeValue.setObject(resolveLightMode());
 
         GLContext context = GLContext.currentOrNull();
         if (context != null)
@@ -520,6 +529,24 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     public final ERenderColorSpace resolveColorSpace() {
         IView view = Views.current();
         return view.engine().colors().resolve(drawn().getColorSpace(), view.colorSpace());
+    }
+
+    /**
+     * How this renderer receives the light of the 2D lighting of its view: INHERIT (the default) is lit when it
+     * draws with the camera of the lighting; never lit without a lighting, or drawn into another framebuffer.
+     */
+    public final Renderer setLightReception(ELightReception2D reception) {
+        lightReception = Objects.requireNonNull(reception, "reception");
+        return this;
+    }
+
+    public final ELightReception2D getLightReception() {
+        return lightReception;
+    }
+
+    // The light mode of the next draw (LightModes), from its reception and the lighting of the current view
+    final int resolveLightMode() {
+        return LightModes.Resolve(lightReception, false, false);
     }
 
     // INHERIT (the default) takes the mode of the view; LINEAR or GAMMA fixes the mode (of the material: shared)

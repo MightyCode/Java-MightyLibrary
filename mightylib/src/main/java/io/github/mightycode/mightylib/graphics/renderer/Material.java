@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.internal.SharedObjects;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
@@ -226,8 +227,9 @@ public final class Material implements IUniformTarget {
     }
 
     /**
-     * The shared texture of this name on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT}).
-     * @throws IllegalArgumentException if unit is out of range or the unit of the table of the 2D batch
+     * The shared texture of this name on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT} and
+     * unit 14, the light image of the 2D lighting).
+     * @throws IllegalArgumentException if unit is out of range or a unit of the 2D batch
      */
     public Material setTextureChannel(String name, int unit) {
         checkTextureChannel(unit);
@@ -235,9 +237,9 @@ public final class Material implements IUniformTarget {
     }
 
     /**
-     * The texture on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT}), the one already
-     * there released (when a GL element).
-     * @throws IllegalArgumentException if unit is out of range or the unit of the table of the 2D batch
+     * The texture on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT} and unit 14,
+     * the light image of the 2D lighting), the one already there released (when a GL element).
+     * @throws IllegalArgumentException if unit is out of range or a unit of the 2D batch
      */
     public Material setTextureChannel(IRenderTextureBindable texture, int unit) {
         checkTextureChannel(unit);
@@ -270,6 +272,9 @@ public final class Material implements IUniformTarget {
         if (unit == DrawBatch2D.TABLE_UNIT)
             throw new IllegalArgumentException("Texture channel " + unit
                     + " is the table of the 2D batch (DrawBatch2D.TABLE_UNIT)");
+        // Bound to the light image of the view for a lit draw
+        if (unit == LightModes.IMAGE_UNIT)
+            throw new IllegalArgumentException("Texture channel " + unit + " is the light image of the 2D lighting");
     }
 
     // Binds the textures to their units (before the draw)

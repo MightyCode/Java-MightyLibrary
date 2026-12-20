@@ -32,7 +32,7 @@ class ViewCulling2DTest {
         }
 
         @Override
-        public void apply(boolean linear, Matrix4f projection, Matrix4f view) {}
+        public void apply(boolean linear, int lightMode, Matrix4f projection, Matrix4f view) {}
 
         @Override
         public boolean equals(Object other) {

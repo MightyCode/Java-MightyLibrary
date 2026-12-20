@@ -11,11 +11,12 @@ import org.joml.Matrix4f;
 public interface IBatchMaterial {
     /**
      * Before the draws of a run: applies the OpenGL state, uses the batch program, binds the textures and sends the
-     * values, then the camera and the color mode of the run.
+     * values, then the camera, the color mode and the light mode of the run.
      *
-     * @param linear true for a linear draw (ERenderColorSpace resolved for the draw)
+     * @param linear    true for a linear draw (ERenderColorSpace resolved for the draw)
+     * @param lightMode how the draw receives the light of its view (light.internal.LightModes), resolved
      */
-    void apply(boolean linear, Matrix4f projection, Matrix4f view);
+    void apply(boolean linear, int lightMode, Matrix4f projection, Matrix4f view);
 
     // What its batch program reads: its draws are written in this format (another format is another part)
     BatchFormat format();
@@ -36,7 +37,7 @@ public interface IBatchMaterial {
     }
 
     // Like apply, with the instanced batch program (only when hasInstanced)
-    default void applyInstanced(boolean linear, Matrix4f projection, Matrix4f view) {
+    default void applyInstanced(boolean linear, int lightMode, Matrix4f projection, Matrix4f view) {
         throw new UnsupportedOperationException("No instanced batch program");
     }
 }

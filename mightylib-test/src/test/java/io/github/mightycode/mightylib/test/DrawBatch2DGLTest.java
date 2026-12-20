@@ -62,7 +62,7 @@ class DrawBatch2DGLTest {
         }
 
         @Override
-        public void apply(boolean linear, Matrix4f projection, Matrix4f view) {
+        public void apply(boolean linear, int lightMode, Matrix4f projection, Matrix4f view) {
             state.apply(linear);
             shader.use();
             white.bindRenderTexture(0);
@@ -322,7 +322,7 @@ class DrawBatch2DGLTest {
         }
 
         @Override
-        public void apply(boolean linear, Matrix4f projection, Matrix4f view) {
+        public void apply(boolean linear, int lightMode, Matrix4f projection, Matrix4f view) {
             state.apply(linear);
             GLContext.currentState().useProgram(program);
             try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -478,7 +478,7 @@ class DrawBatch2DGLTest {
                 int[] texel = new int[4];
                 for (int y = 0; y < SHARED_CELLS; ++y) {
                     for (int x = 0; x < SHARED_CELLS; ++x) {
-                        part.apply(false, fixture.projection, fixture.view);
+                        part.apply(false, 0, fixture.projection, fixture.view);
                         instance.clear();
                         instance.putInt(0).putFloat(x).putFloat(y).flip();
                         int rgba = sharedColor(x, y);

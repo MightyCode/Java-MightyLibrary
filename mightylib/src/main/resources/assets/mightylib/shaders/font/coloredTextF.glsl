@@ -10,8 +10,9 @@ uniform sampler2D ourTexture;
 
 #include "utils/colorSpace.glsl"
 #include "utils/colorsManipulation.glsl"
+#include "utils/light2D.glsl"
 
 void main()
 {
-    FragColor = textureIn(texture(ourTexture, texCoords)) * decodeColor(color);
+    FragColor = lit2D(textureIn(texture(ourTexture, texCoords)) * decodeColor(color));
 }

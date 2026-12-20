@@ -53,7 +53,7 @@ class DrawBatch2DTest {
         }
 
         @Override
-        public void apply(boolean linear, Matrix4f projection, Matrix4f view) {
+        public void apply(boolean linear, int lightMode, Matrix4f projection, Matrix4f view) {
             log.add("apply " + name);
         }
 
@@ -64,7 +64,7 @@ class DrawBatch2DTest {
         }
 
         @Override
-        public void applyInstanced(boolean linear, Matrix4f projection, Matrix4f view) {
+        public void applyInstanced(boolean linear, int lightMode, Matrix4f projection, Matrix4f view) {
             log.add("applyInstanced " + name);
         }
 

@@ -13,6 +13,10 @@ public final class ShaderUniforms {
     public static final String COLOR = "color";
     // 1 for a linear draw, 0 for a gamma one (utils/colorSpace.glsl)
     public static final String LINEAR_COLORS = "mlLinearColors";
+    // How a 2D draw is lit (light.internal.LightModes), and the values of the lighting of its view (utils/light2D.glsl)
+    public static final String LIGHT_MODE = "mlLightMode";
+    public static final String LIGHT_IMAGE = "mlLightImage";
+    public static final String LIGHT_AMBIENT = "mlLightAmbient";
     // Size in pixels of the viewport of the draw (vec2): what a shader sizes in pixels (anti-aliasing, strokes) needs
     public static final String VIEWPORT_SIZE = "mlViewportSize";
     /**

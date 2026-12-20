@@ -3,6 +3,7 @@
 // alone. A kind it doesn't know (none, or a shape of a project linked to it by mistake) fills its quad in magenta.
 #include "utils/shapeKinds2D.glsl"
 #include "utils/shapeTypes2D.glsl"
+#include "utils/light2D.glsl"
 
 flat in int shapeType;
 
@@ -37,4 +38,5 @@ void main() {
             FragColor = vec4(1.0, 0.0, 1.0, 1.0);
             break;
     }
+    FragColor = lit2D(FragColor);
 }

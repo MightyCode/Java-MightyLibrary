@@ -36,17 +36,21 @@ import java.util.Map;
  * Main thread only.
  */
 public final class BatchStateTable implements IGLSharedState {
-    public static final int CAMERA_BITS = 10;
+    // A state: color mode (bit 0), light mode (bits 1 and 2), camera, material part, generation; the sign stays free
+    public static final int CAMERA_BITS = 8;
     public static final int MAX_CAMERAS = 1 << CAMERA_BITS;
     public static final int MATERIAL_BITS = 16;
     public static final int MAX_MATERIAL_PARTS = 1 << MATERIAL_BITS;
-    private static final int MATERIAL_SHIFT = CAMERA_BITS + 1;
+    private static final int LIGHT_SHIFT = 1;
+    private static final int LIGHT_MASK = 0x3;
+    private static final int CAMERA_SHIFT = LIGHT_SHIFT + 2;
+    private static final int MATERIAL_SHIFT = CAMERA_SHIFT + CAMERA_BITS;
     private static final int GENERATION_SHIFT = MATERIAL_SHIFT + MATERIAL_BITS;
     private static final int GENERATION_MASK = 0xF;
 
     // Above these, the table is emptied at the next moment no batch has draws waiting
     private static final int RESET_MATERIAL_PARTS = 4096;
-    private static final int RESET_CAMERAS = 256;
+    private static final int RESET_CAMERAS = 192;
 
     private int resetMaterialParts;
     private final int resetCameras;
@@ -103,8 +107,8 @@ public final class BatchStateTable implements IGLSharedState {
     public int state(int materialPart, int camera, boolean linear) {
         if (materialPart >= 0 && materialPart < partCount)
             partFrames[materialPart] = frame;
-        return (generation & GENERATION_MASK) << GENERATION_SHIFT | materialPart << MATERIAL_SHIFT | camera << 1
-                | (linear ? 1 : 0);
+        return (generation & GENERATION_MASK) << GENERATION_SHIFT | materialPart << MATERIAL_SHIFT
+                | camera << CAMERA_SHIFT | (linear ? 1 : 0);
     }
 
     // False for a state asked before a reset of the table (its ids may now name other things)
@@ -118,7 +122,7 @@ public final class BatchStateTable implements IGLSharedState {
     }
 
     public static int cameraOf(int state) {
-        return (state >>> 1) & (MAX_CAMERAS - 1);
+        return (state >>> CAMERA_SHIFT) & (MAX_CAMERAS - 1);
     }
 
     public static boolean isLinear(int state) {
@@ -130,10 +134,22 @@ public final class BatchStateTable implements IGLSharedState {
         return (state & ~1) | (linear ? 1 : 0);
     }
 
-    /** Before the draws of a run: applies the state (material part, then camera and color mode). */
+    // The light mode of the draw (LightModes: none, full, ambient), 0 for a state asked without one
+    public static int lightOf(int state) {
+        return (state >>> LIGHT_SHIFT) & LIGHT_MASK;
+    }
+
+    // The same state with this light mode (LightModes)
+    public static int withLight(int state, int lightMode) {
+        if ((lightMode & ~LIGHT_MASK) != 0)
+            throw new IllegalArgumentException("A light mode is from 0 to 3: " + lightMode);
+        return (state & ~(LIGHT_MASK << LIGHT_SHIFT)) | lightMode << LIGHT_SHIFT;
+    }
+
+    /** Before the draws of a run: applies the state (material part, then camera, color and light modes). */
     public void apply(int state) {
         int camera = cameraOf(state);
-        parts[materialPartOf(state)].apply(isLinear(state), projections[camera], views[camera]);
+        parts[materialPartOf(state)].apply(isLinear(state), lightOf(state), projections[camera], views[camera]);
     }
 
     // The format of the draws of the state (the one of its batch program)
@@ -159,7 +175,8 @@ public final class BatchStateTable implements IGLSharedState {
     /** Before the instanced draws of a run: the state with the instanced batch program. */
     public void applyInstanced(int state) {
         int camera = cameraOf(state);
-        parts[materialPartOf(state)].applyInstanced(isLinear(state), projections[camera], views[camera]);
+        parts[materialPartOf(state)].applyInstanced(isLinear(state), lightOf(state), projections[camera],
+                views[camera]);
     }
 
     // ---- Material parts ----
