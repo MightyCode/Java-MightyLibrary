@@ -116,3 +116,39 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/light-image-2d`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Fait : les huit étapes, un commit chacune (le plan en premier, les docs à la fin), sur `feature/light-image-2d`.
+1. `FrameBuffer` : `EFrameBufferFormat` (`SRGB8_ALPHA8`, `RGBA8`, `RGBA16F`), profondeur-stencil facultative, pile des framebuffers liés dans `GLContext` (`bindFramebuffer`/`unbindFramebuffer`/`boundFramebuffer`/`bindWindowFramebuffer`), `FrameBuffer.isBound`. `SVGRasterizer`, `KitGraphicsAccess.drawOffscreen`, `Window.beginFinalPass`, la console et la capture passent par la pile.
+2. Réception dans l'état : `ELightReception2D`, `Renderer.setLightReception`, `LightModes.Resolve`, `BatchStateTable.withLight`/`lightOf` (caméras sur 8 bits, seuil de vidage 192), `mlLightMode`, `utils/light2D.glsl` (`lit2D`) dans les 15 shaders de fragment 2D, unité 14 refusée aux matériaux.
+3. `Lighting2D`, `Light2D`, `PointLight2D`, `ILightAnchor2D`, `ILightImageDrawer`, programme `light2D` et format `BatchFormats.LIGHT`, `Scene.enableLighting2D`/`lighting2D`, `IView.lighting2D`, image dessinée dans `setVirtualScene`, fond effacé éclairé, libération dans `Scene.unload`.
+4. `setDither`, `Light2D.setAirIntensity`, `Lighting2D.drawAir`.
+5. `Light2DComponent`, `EntityWorld.setLighting2D`, `MapLightFactory`, `SlicedTileMapRenderer.setLightReception`.
+6. Commande `light`, `lights2D` dans `stats` (`EngineStats.countLightImage`).
+7. Scène `Lighting2D` (zones `points`, `receptions`, `glow`, `map`), exemple `LitRoom` du manuel.
+8. Docs : `architecture/eclairage-2d.md` (nouveau) et son index, `rendu-lot-2d.md`, `ressources-gpu.md`, `rendu-couleur.md`, `entites.md`, `cartes.md`, `demo.md`, `debug-tools.md`, `decisions.md`, `limites.md`, `current.md`, `later.md`, `tests.md` ; Historia : `docs/manques-moteur.md` vidé (sept lignes), `docs/notes-moteur.md` (section « Éclairage »).
+
+Écarts au plan, et pourquoi :
+- **Groupe de la démo sans ligne `SEPARATE`** : la scène est seule dans son groupe nouveau (`LIGHTING_2D`) ; `DemoScenesTest.separateLinesAreNeeded` refuse une ligne pour une scène seule. La raison sera à écrire quand une autre scène rejoindra le groupe.
+- **Cartes de test construites en Java** (`MapLightFactoryTest`, zone `map` de la démo) au lieu d'un fichier de `src/test/resources` : comme `MapEntitiesTest`, la lecture des fichiers Tiled est couverte ailleurs ; la démo n'a pas de nouveau fichier de carte.
+- **Ajout et retrait d'une lumière d'entité dans l'éclairage** testés par `Lighting2DGLTest` (kit) : un `Lighting2D` ne se crée pas sans GL ; `Light2DComponentTest` couvre sans GL la place (milieu, décalage, porteur, entre deux pas) et l'attente sans éclairage.
+- **Commande** : `LightCommandsTest` (sans GL) couvre la syntaxe et le refus sans éclairage ; l'effet sur un éclairage est dans `Lighting2DGLTest`.
+- **Ambiante blanche par défaut** (non fixé par le plan) : activer l'éclairage n'assombrit rien tant que le jeu n'a pas réglé l'ambiante.
+- **Accroche `Light2D.draw` avec l'intensité à dessiner** : la même accroche dessine la lumière dans l'image (son intensité) et dans l'air (son intensité dans l'air).
+- **`Game3D2D` inchangée** : sa liaison de la scène (`super.setVirtualScene()`) règle aussi le viewport et efface, elle reste utile.
+- **Bug trouvé en route, corrigé** : `light2D` manquait dans `batchs/mightylib.batch` (le matériau prenait le shader de repli) ; aucun test ne compare ce lot à `EngineResources.shaders()` : noté dans `limites.md`, « Éclairage 2D ».
+
+Vérifié :
+- tests de chaque étape pendant l'écriture ; suites de `mightylib` et du kit après l'étape 3 ; suite complète (`mvn -o -q test`) à la fin ; tests d'images de référence (`ReferenceImagesGLTest`, `TileMapBatchGLTest`, `VectorShapeBatchGLTest`) inchangés après l'étape 2 ;
+- `python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera" "leakcheck Lighting2D"` : 13 lumières (11 dessinées), image 1,2 ms, caméra déplacée, aucune fuite, aucun ERROR ni WARNING ;
+- test de fumée de la démo (`Lighting2D` chargée deux fois sans fuite ni ERROR), `manual.py build`, `python -m unittest discover -s tools/tests` ;
+- couverture des lignes 90,62 % (`coverage.py --check`), plancher de 90 % gardé (pas un point entier de plus) ; moteur installé (`tools/install.py`) pour Historia.
+- Historia : `docs/manques-moteur.md` et `docs/notes-moteur.md` modifiés dans son dossier mais **pas commités** (le dépôt du jeu est sur la branche `fix/contournements-arcade` d'un autre travail).
+
+À vérifier à la main (scène `Lighting2D`, Page Down/Page Up pour les zones, F1 pour l'aide) :
+- `points` : halo blanc, orange plus fort que sa couleur (intensité 2,5), motif de l'hexagone, recouvrement rouge et bleu plus clair ;
+- `receptions` : `FULL` suit la lumière qui passe, `AMBIENT` reste à l'ambiante, `NONE` jamais assombri ; le texte du bas de l'écran (caméra d'écran) jamais assombri ;
+- `glow` : halos visibles sur le noir, G les coupe ; T bascule le tramage sur la bande grise (bandes du dégradé sombre adoucies) ;
+- `map` : trois lumières posées par la fabrique, la lampe de la plateforme la suit sans saccade (lumière et ampoule ensemble) ;
+- L éteint et rallume l'éclairage ; même image avec `-Dmightylib.colorSpace=linear` ;
+- une scène sans éclairage inchangée, par exemple `Sprites2D`.
