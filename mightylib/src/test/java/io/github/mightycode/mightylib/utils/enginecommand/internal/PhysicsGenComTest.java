@@ -130,6 +130,59 @@ class PhysicsGenComTest {
     }
 
     @Test
+    void queryFindsTheBodiesOfABox() {
+        // The player: pixels 16 to 24 across, 112 to 128 down; the solid row from 128 down
+        JSONObject data = run("physics query --world world 0 6 4 2").getData();
+        assertEquals("world", data.getString("world"));
+        assertTrue(data.getBoolean("fits"));
+        JSONArray bodies = data.getJSONArray("bodies");
+        assertEquals(1, bodies.length());
+        assertEquals(0, bodies.getJSONObject(0).getInt("index"));
+        assertEquals("player", bodies.getJSONObject(0).getString("name"));
+        assertEquals("ACTOR", bodies.getJSONObject(0).getString("role"));
+        assertTrue(run("physics query --world world 0 6 4 2").getMessage().contains("1 body: player"));
+
+        // Into the solid row
+        data = run("physics query --world world 0 6 4 2.5").getData();
+        assertFalse(data.getBoolean("fits"));
+        assertTrue(run("physics query --world world 0 6 4 2.5").getMessage().contains("overlaps a solid cell"));
+        // Touching the player only
+        assertEquals(0, run("physics query --world world 1.5 6 4 2").getData().getJSONArray("bodies").length());
+    }
+
+    @Test
+    void queryByNamesOfCategories() {
+        assertEquals(2, run("physics query --world world 0 0 10 10").getData().getJSONArray("bodies").length());
+        assertEquals(2, run("physics query --world world 0 0 10 10 actor").getData().getJSONArray("bodies")
+                .length());
+        assertEquals(0, run("physics query --world world 0 0 10 10 solid").getData().getJSONArray("bodies")
+                .length());
+        assertEquals(2, run("physics query 0 0 10 10 solid actor --world world").getData().getJSONArray("bodies")
+                .length());
+        CommandResult unknown = commands.execute("physics query --world world 0 0 10 10 crate");
+        assertFalse(unknown.isSuccess());
+        assertTrue(unknown.getMessage().contains("Unknown category crate"), unknown.getMessage());
+    }
+
+    @Test
+    void queryOfTheOnlyWorldOrOfTheNamedOne() {
+        // Two worlds: one must be named
+        assertFalse(commands.execute("physics query 0 0 10 10").isSuccess());
+        assertEquals(0, run("physics query --world level 0 0 10 10").getData().getJSONArray("bodies").length());
+        assertTrue(run("physics query --world level 0 0 10 10").getData().getBoolean("fits"), "no grid");
+        assertFalse(commands.execute("physics query --world other 0 0 10 10").isSuccess());
+        level.unregister();
+        assertEquals(2, run("physics query 0 0 10 10").getData().getJSONArray("bodies").length());
+    }
+
+    @Test
+    void queryOfAnInvalidBoxRefused() {
+        CommandResult result = commands.execute("physics query --world world 0 0 0 1");
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("at least one pixel"), result.getMessage());
+    }
+
+    @Test
     void completesTheNamesOfTheWorlds() {
         List<String> words = commands.complete("physics bodies l").getCandidates();
         assertEquals(List.of("level"), words);
