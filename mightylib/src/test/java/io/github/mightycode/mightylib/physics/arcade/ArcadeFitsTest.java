@@ -127,6 +127,90 @@ class ArcadeFitsTest {
         assertTrue(new ArcadeWorld2D().fits(0, 0, 1e9f, 1e9f));
     }
 
+    // ---- fits(ArcadeBody): the box of the body in pixels, where it is ----
+
+    @Test
+    void bodyAgainstAFreeCellFits() {
+        ArcadeWorld2D world = world();
+        // Against the left side of the solid cell, then one pixel in
+        ArcadeBody body = world.createActor(24, 16, 8, 16);
+        assertTrue(world.fits(body));
+        body.setPosition(25, 16);
+        assertFalse(world.fits(body));
+        // Moved by setSize too
+        body.setPosition(16, 16).setSize(16, 16);
+        assertTrue(world.fits(body));
+        body.setSize(17, 16);
+        assertFalse(world.fits(body));
+    }
+
+    @Test
+    void bodyInABoxOfACell() {
+        // The bottom half of the cell (2, 1): from 24 to 32 down
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(new ArrayArcadeGrid(10, 6, 16)
+                .setBoxes(2, 1, EArcadeCell.SOLID, 0, 8, 16, 8));
+        ArcadeBody body = world.createActor(32, 16, 16, 8);
+        assertTrue(world.fits(body));
+        body.setPosition(32, 17);
+        assertFalse(world.fits(body));
+    }
+
+    @Test
+    void bodyOnAOneWayCellFits() {
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(new ArrayArcadeGrid(4, 4, 16)
+                .set(1, 1, EArcadeCell.ONE_WAY));
+        assertTrue(world.fits(world.createActor(16, 16, 16, 16)));
+    }
+
+    @Test
+    void bodyOutOfTheWorldAndWithoutAGrid() {
+        ArcadeWorld2D world = world();
+        ArcadeBody body = world.createActor(36, 20, 4, 4);
+        world.remove(body);
+        assertFalse(body.isInWorld());
+        assertFalse(world.fits(body));
+        body.setPosition(0, 0);
+        assertTrue(world.fits(body));
+
+        ArcadeWorld2D empty = new ArcadeWorld2D();
+        assertTrue(empty.fits(empty.createActor(-1000, 3, 8, 8)));
+    }
+
+    @Test
+    void bodyOfAnotherWorldRefused() {
+        ArcadeWorld2D world = world();
+        ArcadeBody other = new ArcadeWorld2D().createActor(0, 0, 8, 8);
+        assertThrows(IllegalArgumentException.class, () -> world.fits(other));
+        assertThrows(NullPointerException.class, () -> world.fits((ArcadeBody) null));
+    }
+
+    @Test
+    void bodySameAnswerAsItsUnits() {
+        // 16 pixels per unit, bodies placed at units rounded to the pixels: fits(body) = fits(its units)
+        ArcadeWorld2D world = world().setPixelsPerUnit(16);
+        java.util.Random random = new java.util.Random(7);
+        for (int i = 0; i < 500; ++i) {
+            float x = random.nextFloat() * 8 - 1;
+            float y = random.nextFloat() * 5 - 1;
+            float width = 0.1f + random.nextFloat() * 2;
+            float height = 0.1f + random.nextFloat() * 2;
+            ArcadeBody body = world.createActor(x, y, width, height);
+            assertEquals(world.fits(x, y, width, height), world.fits(body), "box " + x + ", " + y + ", " + width
+                    + " x " + height);
+            world.remove(body);
+        }
+    }
+
+    @Test
+    void bodyAtTheEndOfTheIntegers() {
+        // Its right side at Integer.MAX_VALUE: read in long
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(new ArrayArcadeGrid(4, 4, 1).setOrigin(-1, -1)
+                .setOutside(EArcadeCell.SOLID));
+        ArcadeBody body = world.createActor(2147483520f, 0, 127, 2);
+        assertEquals(Integer.MAX_VALUE, (long) body.pixelX() + body.pixelWidth());
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> assertFalse(world.fits(body)));
+    }
+
     @Test
     void lastCellAtTheEndOfTheIntegers() {
         // Cells of one pixel moved by -1: the last column is Integer.MAX_VALUE, an int counter would never stop

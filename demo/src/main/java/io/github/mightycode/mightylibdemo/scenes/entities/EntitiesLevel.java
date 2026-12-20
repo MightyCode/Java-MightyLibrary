@@ -7,10 +7,8 @@ import io.github.mightycode.mightylib.entities.EntityGroup;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.main.PlayerData;
-import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
-import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
@@ -73,7 +71,6 @@ public final class EntitiesLevel {
     private final Function<String, TileMap> maps;
     private final EntitiesInput input = new EntitiesInput();
     private final Vector4f box = new Vector4f();
-    private final int[] cellBox = new int[4];
     private final Player player;
 
     private IPainter painter;
@@ -211,7 +208,7 @@ public final class EntitiesLevel {
         float footX = player.x() + player.width() / 2, footY = player.y() + player.height();
         makeRoom(false);
         player.placeAt(footX, footY);
-        if (touchesSolid(player.component(ArcadeBodyComponent.class).body()))
+        if (!physics.fits(player.component(ArcadeBodyComponent.class).body()))
             placePlayer();
     }
 
@@ -254,30 +251,6 @@ public final class EntitiesLevel {
     private void placePlayer() {
         if (!placePlayerAtSpawn())
             player.placeAt(1, 1);
-    }
-
-    // Whether a solid cell (or a solid box of a cell) of the grid overlaps the body, edges excluded
-    private boolean touchesSolid(ArcadeBody body) {
-        IArcadeGrid grid = physics.grid();
-        int size = grid.cellSize();
-        int left = body.pixelX() - grid.originX(), top = body.pixelY() - grid.originY();
-        int right = left + body.pixelWidth(), bottom = top + body.pixelHeight();
-        for (int row = Math.floorDiv(top, size); row <= Math.floorDiv(bottom - 1, size); ++row) {
-            for (int column = Math.floorDiv(left, size); column <= Math.floorDiv(right - 1, size); ++column) {
-                if (grid.cell(column, row) != EArcadeCell.SOLID)
-                    continue;
-                int boxes = grid.boxCount(column, row);
-                if (boxes == 0)
-                    return true;
-                for (int index = 0; index < boxes; ++index) {
-                    grid.box(column, row, index, cellBox);
-                    int boxLeft = column * size + cellBox[0], boxTop = row * size + cellBox[1];
-                    if (boxLeft < right && boxLeft + cellBox[2] > left && boxTop < bottom && boxTop + cellBox[3] > top)
-                        return true;
-                }
-            }
-        }
-        return false;
     }
 
     // The player stands, its feet at the point named by the current spawn
