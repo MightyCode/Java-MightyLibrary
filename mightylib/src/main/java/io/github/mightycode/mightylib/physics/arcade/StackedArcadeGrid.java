@@ -21,7 +21,7 @@ public final class StackedArcadeGrid implements IArcadeGrid {
     private final int columns;
     private final int rows;
 
-    // The last cell read: its kind and the layers that give its boxes (those of the kind)
+    // The last cell read by cell or boxCount: its kind and the layers that give its boxes (those of the kind)
     private int memoColumn;
     private int memoRow;
     private boolean memoValid;
@@ -110,8 +110,9 @@ public final class StackedArcadeGrid implements IArcadeGrid {
 
     @Override
     public int boxCount(int column, int row) {
-        if (!memoValid || column != memoColumn || row != memoRow)
-            read(column, row);
+        // Read again even for the cell of the memo: a layer may have changed since (a zone moved, a cell set); the
+        // boxes then follow this count, the index of box being given by it
+        read(column, row);
         if (memoWhole || memoKind == EArcadeCell.EMPTY)
             return 0;
 

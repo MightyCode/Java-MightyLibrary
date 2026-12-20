@@ -1,5 +1,9 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,6 +43,38 @@ class StackedArcadeGridTest {
         assertEquals(EArcadeCell.SOLID, grid.cell(5, 2), "only the larger layer has it");
         assertEquals(EArcadeCell.EMPTY, grid.cell(4, 1));
         assertEquals(2, grid.layers().size());
+    }
+
+    @Test
+    void boxesReadAfterALayerChanged() {
+        // The cell read by cell, then the zone over it changed before boxCount: the count and the boxes of now
+        ArrayArcadeGrid floor = new ArrayArcadeGrid(4, 2, 16);
+        ArrayArcadeGrid wall = new ArrayArcadeGrid(4, 2, 16).set(1, 0, EArcadeCell.SOLID);
+        CutoutSet2D set = new CutoutSet2D(1);
+        // Centred: the pixels 16 .. 24 of the cell (16 .. 32)
+        CutoutZone2D zone = new CutoutZone2D(CutoutShapes.rectangle(8, 16)).setPosition(20, 8).setEnabled(false);
+        set.add(zone);
+        StackedArcadeGrid grid = new StackedArcadeGrid(floor, new CutoutArcadeGrid(wall, set, ECutoutSide.OUTSIDE));
+        assertEquals(EArcadeCell.SOLID, grid.cell(1, 0));
+        assertEquals(0, grid.boxCount(1, 0), "the whole cell");
+
+        grid.cell(1, 0);
+        zone.setEnabled(true);
+        assertEquals(1, grid.boxCount(1, 0), "the right half kept");
+        int[] box = new int[4];
+        grid.box(1, 0, 0, box);
+        assertArrayEquals(new int[]{8, 0, 8, 16}, box);
+
+        grid.cell(1, 0);
+        zone.setPosition(28, 8);
+        assertEquals(1, grid.boxCount(1, 0));
+        grid.box(1, 0, 0, box);
+        assertArrayEquals(new int[]{0, 0, 8, 16}, box, "the left half kept");
+
+        grid.cell(1, 0);
+        zone.setPosition(24, 8).setShape(CutoutShapes.rectangle(16, 16));
+        assertEquals(0, grid.boxCount(1, 0), "cut away: no box");
+        assertEquals(EArcadeCell.EMPTY, grid.cell(1, 0));
     }
 
     @Test
