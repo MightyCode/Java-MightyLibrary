@@ -6,7 +6,9 @@ import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.joml.Vector2f;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.BufferUtils;
 
@@ -94,6 +96,18 @@ class Cutout2DGLTest {
         scene.camera2D().setZoomLevel(2f);
         runner.frames(2);
         assertImageIsTheSet(scene);
+
+        CommandResult shown = runner.execute("cutout show on");
+        assertTrue(shown.isSuccess(), shown.getMessage());
+        runner.frames(1);
+        JSONObject data = runner.execute("cutout edge 2").getData();
+        assertTrue(data.getBoolean("show"));
+        assertEquals(2, data.getInt("edge"));
+        assertEquals(3, data.getJSONArray("zones").length());
+        assertEquals(1280, data.getJSONObject("image").getInt("width"));
+        assertEquals(scene.cutout.lastZones(), data.getInt("drawnZones"));
+        runner.execute("cutout show off");
+        runner.execute("cutout edge 0");
 
         scene.cutout.setEnabled(false);
         runner.frames(1);

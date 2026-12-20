@@ -24,11 +24,18 @@ import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2f;
 
 import java.util.List;
 import java.util.Objects;
 
+import static org.lwjgl.opengl.GL11.GL_RED;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
+import static org.lwjgl.opengl.GL11.glTexParameteri;
+import static org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_A;
+import static org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_B;
+import static org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_G;
 import static org.lwjgl.opengl.GL30.GL_COLOR;
 import static org.lwjgl.opengl.GL30.glClearBufferfv;
 
@@ -46,6 +53,8 @@ public final class Cutout2D {
 
     private static final float[] CLEAR = {0f, 0f, 0f, 0f};
     private static final int WHITE = 0xFFFFFFFF;
+    // The debug view: translucent cyan (RGBA)
+    private static final int OVERLAY = 0x00FFFF80;
 
     static {
         CutoutAccess.setCutout(new Access());
@@ -69,6 +78,9 @@ public final class Cutout2D {
     private boolean enabled = true;
     private boolean released;
     private Material material;
+    // The debug view over the surface (setShowImage), made at its first use
+    private Material overlay;
+    private boolean showImage;
     private long drawnFrame = -1;
 
     private int lastZones;
@@ -85,6 +97,14 @@ public final class Cutout2D {
         camera = view.camera2D();
         image = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
                 surface.getWidth(), surface.getHeight(), EFrameBufferFormat.R8, false);
+        // Read as its red everywhere: the debug view is a tint where the image is 1 (the red read by the shaders is
+        // not changed)
+        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+        GLContext.currentState().bindTexture(GL_TEXTURE_2D, image.getRenderTextureId());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_RED);
+        Logger.CheckOpenGLError("Swizzle of the cutout image : " + image.getRenderTextureId());
     }
 
     /** The zones drawn, {@code null} (the default) for none: the image is empty. */
@@ -135,6 +155,16 @@ public final class Cutout2D {
      */
     public Cutout2D setEnabled(boolean enabled) {
         this.enabled = enabled;
+        return this;
+    }
+
+    public boolean isShowImage() {
+        return showImage;
+    }
+
+    /** A debug view: the image drawn in translucent cyan over the surface of the view, HUD included (not saved). */
+    public Cutout2D setShowImage(boolean showImage) {
+        this.showImage = showImage;
         return this;
     }
 
@@ -265,8 +295,31 @@ public final class Cutout2D {
             render();
     }
 
+    // The image drawn over the whole surface bound, through the screen camera of the view
     private void surfaceEnding() {
-        // The debug view (step of the command): nothing yet
+        if (released || !showImage || !surface.isBound())
+            return;
+        if (overlay == null) {
+            overlay = new Material(EngineResources.TEXTURE_2D);
+            overlay.setMainTexture(image);
+            overlay.setBlendMode(EBlendMode.ALPHA);
+            overlay.retain();
+        }
+        DrawBatch2D viewBatch = view.batch2D();
+        Camera2D screen = view.screenCamera2D();
+        int overlayState = viewBatch.state(overlay, screen, ELightReception2D.NONE);
+        if (overlayState < 0)
+            return;
+
+        float right = image.getWidth() / screen.getPixelsPerUnit();
+        float bottom = image.getHeight() / screen.getPixelsPerUnit();
+        // Its top row at the top of the view: the rows of the texture go up
+        viewBatch.quad(overlayState, 0, 0f,
+                0f, 0f, 0f, 1f,
+                right, 0f, 1f, 1f,
+                right, bottom, 1f, 0f,
+                0f, bottom, 0f, 0f,
+                OVERLAY);
     }
 
     private void release() {
@@ -277,6 +330,10 @@ public final class Cutout2D {
         if (material != null) {
             material.release();
             material = null;
+        }
+        if (overlay != null) {
+            overlay.release();
+            overlay = null;
         }
         image.unload();
     }

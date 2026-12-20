@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
@@ -64,6 +65,7 @@ public final class ArcadeWorld2D {
     private static final Color4f CONTACT_COLOR = new Color4f(0.2f, 1f, 0.3f, 1f);
     private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
     private static final Color4f ONE_WAY_CELL_COLOR = new Color4f(1f, 0.85f, 0.2f, 1f);
+    private static final Color4f CUTOUT_ZONE_COLOR = new Color4f(0.2f, 0.9f, 0.9f, 1f);
 
     static {
         PhysicsAccess.setArcadeWorld(new Access());
@@ -707,6 +709,8 @@ public final class ArcadeWorld2D {
 
         for (int i = 0; i < bodies.size(); ++i)
             debugDrawCells(draw, bodies.get(i));
+        if (grid != null)
+            debugDrawZones(draw, grid);
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
@@ -753,6 +757,25 @@ public final class ArcadeWorld2D {
         box[1] = 0;
         box[2] = size;
         box[3] = size;
+    }
+
+    // The box of each enabled zone of the cut grids (the boxes of the cells they cut are drawn with the cells)
+    private void debugDrawZones(DebugDraw2D draw, IArcadeGrid cells) {
+        if (cells instanceof StackedArcadeGrid) {
+            List<IArcadeGrid> layers = ((StackedArcadeGrid) cells).layers();
+            for (int i = 0; i < layers.size(); ++i)
+                debugDrawZones(draw, layers.get(i));
+        } else if (cells instanceof CutoutArcadeGrid) {
+            List<CutoutZone2D> zones = ((CutoutArcadeGrid) cells).set().zones();
+            for (int i = 0; i < zones.size(); ++i) {
+                CutoutZone2D zone = zones.get(i);
+                if (!zone.isEnabled())
+                    continue;
+                zone.bounds(debugBox);
+                draw.rect(debugBox[0] / pixelsPerUnit, debugBox[1] / pixelsPerUnit, debugBox[2] / pixelsPerUnit,
+                        debugBox[3] / pixelsPerUnit, CUTOUT_ZONE_COLOR);
+            }
+        }
     }
 
     // The blocking cells (or their boxes) of the grid within one cell around the body
