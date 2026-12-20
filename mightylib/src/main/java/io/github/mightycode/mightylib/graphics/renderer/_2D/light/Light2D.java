@@ -19,6 +19,9 @@ public abstract class Light2D {
     private float intensity = 1f;
     private float airIntensity;
     private boolean enabled = true;
+    private boolean shadows;
+    // In occlusion pixels; negative: the one of the lighting
+    private float shadowDepth = -1f;
     private ILightAnchor2D anchor;
     // The lights of the lighting it is in, null when none
     private LightList list;
@@ -88,6 +91,38 @@ public abstract class Light2D {
         return enabled;
     }
 
+    /**
+     * Whether its light is stopped by the occluders of its lighting (grids, Occluder2D, drawers); false by default
+     * (a light without shadows costs no occlusion image). A light with shadows draws the occlusion image around its
+     * box (bounds); without a box it is shadowed inside the view only.
+     */
+    public final Light2D setShadows(boolean shadows) {
+        this.shadows = shadows;
+        return this;
+    }
+
+    public final boolean castsShadows() {
+        return shadows;
+    }
+
+    /**
+     * How deep its light goes into an occluder, in occlusion pixels (pixels of the camera of the lighting), measured
+     * from the face the light enters it by, whatever its angle: 0 for walls whose face stays dark, 16 for the face lit
+     * on a band of 16 pixels (an occluder thinner than the depth is lit whole); negative (the default) for the depth
+     * of its lighting (Lighting2D.setShadowDepth).
+     */
+    public final Light2D setShadowDepth(float depth) {
+        if (Float.isNaN(depth) || Float.isInfinite(depth))
+            throw new IllegalArgumentException("The shadow depth of a light is a number: " + depth);
+        this.shadowDepth = depth;
+        return this;
+    }
+
+    /** Its own shadow depth, negative when it takes the one of its lighting (Lighting2D.shadowDepthOf). */
+    public final float getShadowDepth() {
+        return shadowDepth;
+    }
+
     /** What gives its position when the image is drawn (null: its own position). */
     public final Light2D setAnchor(ILightAnchor2D anchor) {
         this.anchor = anchor;
@@ -126,7 +161,9 @@ public abstract class Light2D {
      * (EBlendMode.ADDITIVE) of linear values through the camera of the lighting, by the batch of the view or alone.
      * Into the light image (its intensity), or over the view for its glow in the air (its air intensity, drawAir).
      * A light of a game makes and frees its own material of the shader EngineResources.LIGHT_2D (or of its own
-     * shader), and asks its state with ELightReception2D.NONE: a light receives no light.
+     * shader), and asks its state with ELightReception2D.NONE: a light receives no light. With shadows
+     * (Lighting2D.isShadowed), its material reads the texture of Lighting2D.occlusion on a channel named by the
+     * uniform mlOcclusion, and its shader stops its light with utils/shadow2D.glsl.
      */
     protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity);
 

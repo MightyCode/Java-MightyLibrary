@@ -2,8 +2,10 @@
 // its corners in world units, seen by the camera of the lighting
 out vec2 lightLocal;
 out vec2 texCoords;
+out vec2 occlusionCoords;
 flat out vec4 texRegion;
 flat out vec4 lightValue;
+flat out vec4 shadowValue;
 
 layout(location = 0) in vec2 aPos;
 // The corner in the space of the light: -1 to 1 on each axis (the radial falloff)
@@ -13,6 +15,10 @@ layout(location = 2) in vec2 inTexCoords;
 layout(location = 3) in vec4 inTexRegion;
 // Linear color multiplied by the intensity, and the exponent of the falloff (0: none)
 layout(location = 4) in vec4 aLight;
+// The corner in texels of the occlusion image (utils/shadow2D.glsl)
+layout(location = 5) in vec2 aOcclusion;
+// The center of the light in texels of the occlusion image, its depth in walls, 1 for a light with shadows (0: none)
+layout(location = 6) in vec4 aShadow;
 
 uniform mat4 projection;
 uniform mat4 view;
@@ -24,4 +30,6 @@ void main()
     texCoords = inTexCoords;
     texRegion = inTexRegion;
     lightValue = aLight;
+    occlusionCoords = aOcclusion;
+    shadowValue = aShadow;
 }

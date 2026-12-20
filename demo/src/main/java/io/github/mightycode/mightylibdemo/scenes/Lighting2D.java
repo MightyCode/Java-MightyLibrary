@@ -5,9 +5,13 @@ import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.entities.MapLightFactory;
+import io.github.mightycode.mightylib.entities.Occluder2DComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
+import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.TileMapOccluderGrid;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
@@ -28,34 +32,53 @@ import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_B;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 
 /**
  * The 2D lighting, zones of one world (DemoZones): an ambient and point lights (radial falloff, a textured pattern, an
  * intensity above 1, overlapping colors), the receptions side by side (FULL, AMBIENT, NONE) under a moving light and
  * a fixed text on the screen camera never darkened, the glow of lights in the air on black with the dither, and the
- * light objects of a map with a lamp carried by a moving platform. ESCAPE goes back to the menu.
+ * light objects of a map with a lamp carried by a moving platform, and the shadows of torches stopped by the walls of a
+ * map (a door, a moving platform, a tile changed). ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
  */
 public class Lighting2D extends Scene {
     public static final int DITHER = GLFW_KEY_T;
     public static final int LIGHTING = GLFW_KEY_L;
     public static final int AIR = GLFW_KEY_G;
+    public static final int DOOR = GLFW_KEY_O;
+    public static final int TILE_CHANGE = GLFW_KEY_B;
+    public static final int MORE_TORCHES = GLFW_KEY_N;
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] POINTS = {40, 90, 600, 400};
     private static final float[] RECEPTIONS = {700, 90, 600, 400};
     private static final float[] GLOW = {40, 550, 600, 400};
     private static final float[] MAP = {700, 550, 600, 400};
+    // A map of several screens: 120 x 45 tiles of 16 pixels (shadowsRoom.tmj, at 1 pixel per unit like the scene)
+    private static final float[] SHADOWS = {40, 1010, 1920, 720};
+    private static final String SHADOWS_MAP = "shadowsRoom";
+    private static final int TILE = 16;
+    // The tile switched by TILE_CHANGE, in the middle room
+    private static final int CHANGED_COLUMN = 60;
+    private static final int CHANGED_ROW = 22;
 
     private static final Color4f AMBIENT = new Color4f(0.32f, 0.32f, 0.4f, 1f);
+    // In the zone of the shadows: a dark room lit by its torches
+    private static final Color4f DARK = new Color4f(0.04f, 0.04f, 0.07f, 1f);
+    private static final Color4f TORCH = new Color4f(1f, 0.75f, 0.45f, 1f);
 
     private io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D lighting;
     private final List<RectangleRenderer> rectangles = new ArrayList<>();
@@ -70,6 +93,22 @@ public class Lighting2D extends Scene {
     private DemoHelp demoHelp;
     private DemoZones zones;
 
+    private TileMap shadowMap;
+    private SlicedTileMapRenderer walls;
+    private Occluder2D door;
+    private RectangleRenderer doorRectangle;
+    private int wallType;
+    private int torches;
+    private boolean dark;
+    private final Random torchPlaces = new Random(7);
+    private final Vector2f viewCenter = new Vector2f();
+
+    // The map of the shadows and its tile set
+    @Override
+    protected String[] getInvolvedBatch() {
+        return new String[]{"shadows"};
+    }
+
     @Override
     public void launch(String[] args) {
         zones = DemoZones.of(this, DemoCamera.free(this));
@@ -77,8 +116,12 @@ public class Lighting2D extends Scene {
         demoHelp.keys("ESCAPE goes back to the menu",
                         demoHelp.key(LIGHTING) + " turns the lighting off and on, to compare",
                         demoHelp.key(DITHER) + " switches the dither of the lit draws (glow)",
-                        demoHelp.key(AIR) + " switches the glow of the lights in the air (glow)")
-                .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "stats");
+                        demoHelp.key(AIR) + " switches the glow of the lights in the air (glow)",
+                        demoHelp.key(DOOR) + " opens and closes the door (shadows)",
+                        demoHelp.key(TILE_CHANGE) + " adds or removes a wall tile (shadows)",
+                        demoHelp.key(MORE_TORCHES) + " adds 10 torches with shadows (shadows)")
+                .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
+                        "light show occlusion", "stats");
         setClearColor(0.55f, 0.55f, 0.6f, 1f);
 
         lighting = enableLighting2D();
@@ -88,10 +131,12 @@ public class Lighting2D extends Scene {
         receptionsZone();
         glowZone();
         mapZone();
+        shadowsZone();
         place("points", POINTS);
         place("receptions", RECEPTIONS);
         place("glow", GLOW);
         place("map", MAP);
+        place("shadows", SHADOWS);
 
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
@@ -203,6 +248,70 @@ public class Lighting2D extends Scene {
         lamp.attachTo(platform, 34, -12);
     }
 
+    // Torches with shadows in the rooms of a map whose walls (tiles with the property Opaque) stop their light; their
+    // light lights the face of the walls on one tile. A torch inside a wall, a door, a moving platform that carries
+    // an occluder, a tile changed by a key
+    private void shadowsZone() {
+        float x = SHADOWS[0];
+        float y = SHADOWS[1];
+        rectangle(x, y, SHADOWS[2], SHADOWS[3], new Color4f(0.55f, 0.5f, 0.45f, 1f));
+        shadowMap = resources().getResource(TileMap.class, SHADOWS_MAP);
+        wallType = shadowMap.getTileType(0, 0, 0);
+        walls = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
+        walls.setTileMap(shadowMap);
+        walls.setPosition(new Vector3f(x, y, 0f));
+        lighting.addOccluderGrid(TileMapOccluderGrid.ofProperty(shadowMap, TILE, "Opaque", 0)
+                .setOrigin((int) x, (int) y));
+        lighting.setShadowDepth(TILE);
+
+        // A torch every 10 tiles where the map has no wall, and one inside the wall between the first two rooms
+        for (int row = 4; row < shadowMap.mapHeight(); row += 9) {
+            for (int column = 5; column < shadowMap.mapWidth(); column += 10) {
+                if (shadowMap.getTileType(0, column, row) < 0)
+                    torch(column, row);
+            }
+        }
+        torch(40, 4);
+
+        // The door in the wall between the first two rooms (rows 21 to 23), closed at first
+        door = new Occluder2D(TILE, 3 * TILE).setPosition(x + 40 * TILE + TILE * 0.5f, y + 21 * TILE + 1.5f * TILE);
+        lighting.addOccluder(door);
+        doorRectangle = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        doorRectangle.setColorMode(new Color4f(0.45f, 0.3f, 0.15f, 1f));
+        doorRectangle.setSizePix(TILE, 3 * TILE);
+        doorRectangle.setPosition(new Vector2f(x + 40 * TILE, y + 21 * TILE));
+
+        // A platform that carries its shadow across the middle room
+        Entity platform = new Platform(x + 46 * TILE, x + 72 * TILE).setBox(x + 46 * TILE, y + 38 * TILE, 48, 12);
+        platform.add(new SpriteComponent(rectangleOf(48, 12, new Color4f(0.3f, 0.3f, 0.35f, 1f))))
+                .setOwnsRenderer(true);
+        platform.add(new Occluder2DComponent());
+        world.add(platform);
+    }
+
+    // A torch with shadows at the middle of a tile of the map, its flame drawn unlit
+    private void torch(int column, int row) {
+        float centerX = SHADOWS[0] + column * TILE + TILE * 0.5f;
+        float centerY = SHADOWS[1] + row * TILE + TILE * 0.5f;
+        lighting.add(new PointLight2D(220, 220).setColor(TORCH).setIntensity(1.3f).setShadows(true)
+                .setPosition(centerX, centerY));
+        rectangle(centerX - 3, centerY - 3, 6, 6, new Color4f(1f, 0.85f, 0.5f, 1f))
+                .setLightReception(ELightReception2D.NONE);
+        ++torches;
+    }
+
+    // Ten torches more where the map has no wall (to measure the cost of the shadows)
+    private void moreTorches() {
+        for (int added = 0; added < 10; ) {
+            int column = 1 + torchPlaces.nextInt(shadowMap.mapWidth() - 2);
+            int row = 1 + torchPlaces.nextInt(shadowMap.mapHeight() - 2);
+            if (shadowMap.getTileType(0, column, row) >= 0)
+                continue;
+            torch(column, row);
+            ++added;
+        }
+    }
+
     // A rectangle owned by its sprite (unloaded with its entity)
     private static RectangleRenderer rectangleOf(float width, float height, Color4f color) {
         RectangleRenderer rectangle = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
@@ -265,18 +374,37 @@ public class Lighting2D extends Scene {
             lighting.setDither(!lighting.isDither());
         if (keyboard.keyPressed(AIR))
             airDrawn = !airDrawn;
+        if (keyboard.keyPressed(DOOR))
+            door.setEnabled(!door.isEnabled());
+        if (keyboard.keyPressed(TILE_CHANGE)) {
+            boolean wall = shadowMap.getTileType(0, CHANGED_COLUMN, CHANGED_ROW) >= 0;
+            shadowMap.setTileType(0, CHANGED_COLUMN, CHANGED_ROW, wall ? -1 : wallType);
+        }
+        if (keyboard.keyPressed(MORE_TORCHES))
+            moreTorches();
+
+        // A dark ambient in the rooms of the shadows
+        camera2D().getViewCenter(viewCenter);
+        boolean inShadows = viewCenter.x >= SHADOWS[0] && viewCenter.x <= SHADOWS[0] + SHADOWS[2]
+                && viewCenter.y >= SHADOWS[1] && viewCenter.y <= SHADOWS[1] + SHADOWS[3];
+        if (inShadows != dark) {
+            dark = inShadows;
+            lighting.setAmbient(dark ? DARK : AMBIENT);
+        }
 
         time += GameTime.DeltaTime();
         moving.setPosition(RECEPTIONS[0] + 300 + 260 * (float) Math.sin(time * 0.8f), RECEPTIONS[1] + 200);
         world.update();
+        walls.update();
 
         statusTimer -= GameTime.DeltaTime();
         if (statusTimer <= 0) {
             statusTimer = 0.5f;
             status.setText(String.format(Locale.ROOT, "lighting %s   lights %d (drawn %d)   dither %s   air %s   "
-                            + "image %.3f ms", lighting.isEnabled() ? "on" : "off", lighting.lightCount(),
-                    lighting.lastDrawnLights(), lighting.isDither() ? "on" : "off", airDrawn ? "on" : "off",
-                    lighting.lastImageMillis()));
+                            + "torches %d (shadowed %d)   image %.3f ms CPU %.3f ms GPU",
+                    lighting.isEnabled() ? "on" : "off", lighting.lightCount(), lighting.lastDrawnLights(),
+                    lighting.isDither() ? "on" : "off", airDrawn ? "on" : "off", torches,
+                    lighting.lastShadowLights(), lighting.lastImageMillis(), lighting.lastImageGpuMillis()));
         }
     }
 
@@ -289,6 +417,9 @@ public class Lighting2D extends Scene {
             rectangle.display();
         for (Text text : texts)
             text.display();
+        walls.display();
+        if (door.isEnabled())
+            doorRectangle.display();
         world.draw();
         // After the world, before what is drawn on the screen
         if (airDrawn)
@@ -314,5 +445,9 @@ public class Lighting2D extends Scene {
             text.unload();
         if (status != null)
             status.unload();
+        if (walls != null)
+            walls.unload();
+        if (doorRectangle != null)
+            doorRectangle.unload();
     }
 }

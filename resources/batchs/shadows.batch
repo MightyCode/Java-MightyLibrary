@@ -1,0 +1,18 @@
+{
+    "batchs": [
+        {
+            "type": "TileSet",
+            "files": [
+                "shadowTiles"
+            ],
+            "regex": []
+        },
+        {
+            "type": "TileMap",
+            "files": [
+                "shadowsRoom"
+            ],
+            "regex": []
+        }
+    ]
+}

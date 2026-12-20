@@ -30,11 +30,20 @@ class LightCommandsTest {
 
     @Test
     void withoutLightingEveryBranchIsRefused() {
-        for (String line : List.of("light", "light ambient 0.2 0.2 0.2", "light dither on", "light off", "light on")) {
+        for (String line : List.of("light", "light ambient 0.2 0.2 0.2", "light dither on", "light off", "light on",
+                "light shadows off", "light shadows on", "light show occlusion", "light show occlusion on",
+                "light show occlusion off")) {
             CommandResult result = commands.execute(line);
             assertFalse(result.isSuccess(), line);
             assertEquals(LightGenCom.NO_LIGHTING, result.getMessage(), line);
         }
+    }
+
+    @Test
+    void theGpuTimeIsReadableBeforeItsFirstResult() {
+        assertEquals("0.167 ms GPU", LightGenCom.GpuTime(0.1669));
+        assertEquals("0.000 ms GPU", LightGenCom.GpuTime(0));
+        assertEquals("GPU time not measured yet", LightGenCom.GpuTime(-1));
     }
 
     @Test
@@ -43,11 +52,17 @@ class LightCommandsTest {
                 "refused by its syntax, from 0 to 1");
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light dither maybe").getMessage());
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light ambient 0.5").getMessage(), "three values");
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light shadows").getMessage(), "on or off");
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light show lights").getMessage());
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light show occlusion maybe").getMessage());
     }
 
     @Test
     void completion() {
         assertTrue(commands.complete("light ").getCandidates().containsAll(List.of("ambient", "dither", "on", "off")));
         assertTrue(commands.complete("light dither ").getCandidates().containsAll(List.of("on", "off")));
+        assertTrue(commands.complete("light ").getCandidates().containsAll(List.of("shadows", "show")));
+        assertTrue(commands.complete("light show ").getCandidates().contains("occlusion"));
+        assertTrue(commands.complete("light show occlusion ").getCandidates().containsAll(List.of("on", "off")));
     }
 }

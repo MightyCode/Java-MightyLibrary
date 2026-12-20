@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.Occluder2DComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.entities.combat.Hitbox;
@@ -349,6 +350,15 @@ public final class EngineEntityScripting {
 
         // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
         scripting.declarable("animation", AnimationDeclaration.FIELDS, AnimationDeclaration::Make);
+
+        scripting.component(Occluder2DComponent.class, "occluder")
+                .function("setEnabled", ScriptSignature.of("Whether it stops the light (false: an open door)")
+                                .argument("enabled", EScriptType.BOOLEAN),
+                        (occluder, call) -> occluder.setEnabled(call.bool(0)))
+                .function("isEnabled", ScriptSignature.of("It stops the light").returns("enabled",
+                                EScriptType.BOOLEAN),
+                        (occluder, call) -> call.result(occluder.isEnabled()));
+        scripting.declarable("occluder", OccluderDeclaration.FIELDS, OccluderDeclaration::Make);
 
         RegisterCombat(scripting);
     }

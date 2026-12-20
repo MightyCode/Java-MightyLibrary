@@ -18,15 +18,19 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.graphics.utils.GpuTimer;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +52,13 @@ public final class Lighting2D {
     public static final int IMAGE_UNIT = LightModes.IMAGE_UNIT;
     /** The format of the light image: linear values in 16-bit floats, above 1 kept. */
     public static final EFrameBufferFormat IMAGE_FORMAT = EFrameBufferFormat.RGBA16F;
+    /**
+     * The texture unit of the occlusion image in the materials of the lights of the engine (named by the uniform
+     * mlOcclusion of utils/shadow2D.glsl).
+     */
+    public static final int OCCLUSION_UNIT = 1;
+    /** The largest side of the occlusion image by default, in pixels (setOcclusionLimit). */
+    public static final int DEFAULT_OCCLUSION_LIMIT = 4096;
 
     static {
         LightAccess.setLighting(new Access());
@@ -70,6 +81,12 @@ public final class Lighting2D {
     private Camera2D camera;
     private final LightList lights = new LightList(this);
     private final List<ILightImageDrawer> drawers = new ArrayList<>();
+    // What stops the light of the lights with shadows
+    private final List<IOccluderGrid2D> occluderGrids = new ArrayList<>();
+    private final List<IOccluderGrid2D> occluderGridsView = Collections.unmodifiableList(occluderGrids);
+    private final OccluderList occluders = new OccluderList(this);
+    private final List<IOcclusionDrawer> occlusionDrawers = new ArrayList<>();
+    private int occlusionLimit = DEFAULT_OCCLUSION_LIMIT;
     private final LightCulling culling = new LightCulling();
     private boolean enabled = true;
     private boolean clearLit = true;
@@ -86,9 +103,24 @@ public final class Lighting2D {
     private int lastDrawnLights;
     private int lastAirLights;
     private long lastImageNanos;
+    // The GPU time of the image: its draws are sent when it is unbound
+    private final GpuTimer gpuTimer = new GpuTimer("light image");
     private boolean released;
 
     private final IViewLight viewLight = new ViewLight();
+
+    // The occlusion image and its rectangle, drawn while a light with shadows is in the view
+    private final OcclusionImage occlusion = new OcclusionImage();
+    private final OcclusionRect occlusionRect = new OcclusionRect();
+    private final Vector4f lightBox = new Vector4f();
+    private boolean shadowsEnabled = true;
+    private float shadowDepth;
+    private final ShaderValue occlusionUnitValue = new ShaderValue(ShaderUniforms.OCCLUSION, Integer.class,
+            OCCLUSION_UNIT);
+    private final Vector2f occlusionPoint = new Vector2f();
+    private boolean occlusionCutWarned;
+    private boolean showOcclusion;
+    private int lastShadowLights;
 
     private Lighting2D(IView view, FrameBuffer surface) {
         this.view = Objects.requireNonNull(view, "view");
@@ -170,6 +202,163 @@ public final class Lighting2D {
         return drawers.remove(drawer);
     }
 
+    // ---- Occluders ----
+
+    /**
+     * Adds a grid that stops the light of the lights with shadows, read at each drawing of the occlusion image: false
+     * when it is already in this lighting. A grid can be in several lightings.
+     * @throws IllegalStateException when this lighting was released with its view
+     */
+    public boolean addOccluderGrid(IOccluderGrid2D grid) {
+        checkAlive();
+        Objects.requireNonNull(grid, "grid");
+        if (occluderGrids.contains(grid))
+            return false;
+        occluderGrids.add(grid);
+        return true;
+    }
+
+    public boolean removeOccluderGrid(IOccluderGrid2D grid) {
+        return occluderGrids.remove(grid);
+    }
+
+    /** The occluder grids of this lighting, read only. */
+    public List<IOccluderGrid2D> occluderGrids() {
+        return occluderGridsView;
+    }
+
+    /**
+     * Adds an occluder, drawn from the next drawing of the occlusion image on: false when it is already in this
+     * lighting.
+     * @throws IllegalArgumentException when it is in another lighting
+     * @throws IllegalStateException when this lighting was released with its view
+     */
+    public boolean addOccluder(Occluder2D occluder) {
+        checkAlive();
+        return occluders.add(occluder);
+    }
+
+    /** Removes an occluder: false when it is not in this lighting. */
+    public boolean removeOccluder(Occluder2D occluder) {
+        return occluders.remove(occluder);
+    }
+
+    /** The occluders of this lighting, read only. */
+    public List<Occluder2D> occluders() {
+        return occluders.occluders();
+    }
+
+    /**
+     * A free drawing into the occlusion image, after the grids and the occluders, at each drawing of the image.
+     * @throws IllegalStateException when this lighting was released with its view
+     */
+    public Lighting2D addOcclusionDrawer(IOcclusionDrawer drawer) {
+        checkAlive();
+        occlusionDrawers.add(Objects.requireNonNull(drawer, "drawer"));
+        return this;
+    }
+
+    public boolean removeOcclusionDrawer(IOcclusionDrawer drawer) {
+        return occlusionDrawers.remove(drawer);
+    }
+
+    /**
+     * The largest side of the occlusion image, in pixels (DEFAULT_OCCLUSION_LIMIT; bounded by the largest texture of
+     * the GPU): the view and the boxes of the visible lights with shadows above it are cut around the view (a warning
+     * once), nothing occludes outside.
+     */
+    public Lighting2D setOcclusionLimit(int limit) {
+        if (limit <= 0)
+            throw new IllegalArgumentException("The limit of the occlusion image is more than 0: " + limit);
+        occlusionLimit = limit;
+        return this;
+    }
+
+    public int getOcclusionLimit() {
+        return occlusionLimit;
+    }
+
+    /**
+     * True (the default): the lights with shadows are stopped by the occluders; false: no occlusion image is drawn,
+     * every light lights as without shadows (to compare, or on a weak GPU).
+     */
+    public Lighting2D setShadowsEnabled(boolean shadowsEnabled) {
+        this.shadowsEnabled = shadowsEnabled;
+        return this;
+    }
+
+    public boolean isShadowsEnabled() {
+        return shadowsEnabled;
+    }
+
+    /**
+     * How deep the light of its lights with shadows goes into an occluder, in occlusion pixels, measured from the
+     * face the light enters it by, for the lights without their own (Light2D.setShadowDepth): 0 (the default) keeps
+     * the walls dark, 16 lights their face on a band of 16 pixels.
+     */
+    public Lighting2D setShadowDepth(float depth) {
+        if (!(depth >= 0f) || Float.isInfinite(depth))
+            throw new IllegalArgumentException("The shadow depth of a lighting is 0 or more: " + depth);
+        shadowDepth = depth;
+        return this;
+    }
+
+    public float getShadowDepth() {
+        return shadowDepth;
+    }
+
+    /** The depth in occluders used for this light, in occlusion pixels: its own, or the one of this lighting. */
+    public float shadowDepthOf(Light2D light) {
+        float own = light.getShadowDepth();
+        return own >= 0f ? own : shadowDepth;
+    }
+
+    /**
+     * Whether this light is stopped by the occluders now: it has shadows, the shadows of this lighting are on and the
+     * occlusion image was drawn for this frame (a light with shadows in the view).
+     */
+    public boolean isShadowed(Light2D light) {
+        return light.castsShadows() && shadowsEnabled && occlusion.isDrawn();
+    }
+
+    /** The occlusion image, read only: its texture, rectangle and scale, for the shader of a light of a game. */
+    public IOcclusion2D occlusion() {
+        return occlusion;
+    }
+
+    /**
+     * A debug view: the occlusion image drawn in translucent red over the surface of the view, HUD included, at the
+     * end of its drawing (the command light show occlusion); off by default.
+     */
+    public Lighting2D setShowOcclusion(boolean showOcclusion) {
+        this.showOcclusion = showOcclusion;
+        return this;
+    }
+
+    public boolean isShowOcclusion() {
+        return showOcclusion;
+    }
+
+    /** Visible lights with shadows at the last drawing of the image (0: no occlusion image drawn). */
+    public int lastShadowLights() {
+        return lastShadowLights;
+    }
+
+    /** Occluders turned on drawn into the occlusion image at its last drawing. */
+    public int lastOccluders() {
+        return occlusion.lastOccluders();
+    }
+
+    /** Opaque cells of the grids drawn into the occlusion image at its last drawing. */
+    public int lastOcclusionCells() {
+        return occlusion.lastCells();
+    }
+
+    /** Rectangles drawn for the cells of the grids at the last drawing (the cells of a row merged). */
+    public int lastOcclusionRects() {
+        return occlusion.lastRects();
+    }
+
     // ---- Reception ----
 
     /** A lighting turned off lights nothing (every draw as without lighting); its image is still drawn. */
@@ -227,27 +416,48 @@ public final class Lighting2D {
         int viewportY = context.viewportY();
         int viewportWidth = context.viewportWidth();
         int viewportHeight = context.viewportHeight();
-        // The draws asked before go to their target
-        image.bindFrameBuffer();
+        DrawBatch2D batch = view.batch2D();
+        // Each light placed once: its anchor read once for the occlusion and for its drawing
+        int placed = placeLights();
+
         boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
-        if (scissor)
-            state.capability(GLStateCache.SCISSOR_TEST, false);
+        boolean timed = false;
+        if (shadowsEnabled && lastShadowLights > 0) {
+            finishOcclusionRect();
+            // The draws asked before go to their target, then the occlusion is measured with the lights
+            occlusion.bindForDrawing(occlusionRect);
+            gpuTimer.begin();
+            timed = true;
+            if (scissor)
+                state.capability(GLStateCache.SCISSOR_TEST, false);
+            occlusion.draw(this, batch, occluderGrids, occluders, occlusionDrawers);
+        } else {
+            occlusion.skip();
+        }
+
+        // The draws asked before (or the occlusion) go to their target
+        image.bindFrameBuffer();
+        if (!timed) {
+            gpuTimer.begin();
+            if (scissor)
+                state.capability(GLStateCache.SCISSOR_TEST, false);
+        }
         GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
         // The clear color of the view is a global state it keeps: not touched
         glClearBufferfv(GL_COLOR, 0, ambientClear);
 
-        DrawBatch2D batch = view.batch2D();
-        lastDrawnLights = drawLights(batch);
+        lastDrawnLights = drawLights(batch, placed);
         for (int i = 0; i < drawers.size(); ++i)
             drawers.get(i).drawLights(this, batch);
 
         // The lights sent into the image
         image.unbindFrameBuffer();
+        gpuTimer.end();
         if (scissor)
             state.capability(GLStateCache.SCISSOR_TEST, true);
         GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
         lastImageNanos = System.nanoTime() - start;
-        view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos);
+        view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos, gpuTimer.lastNanos());
     }
 
     /** Lights in this lighting, turned off or not. */
@@ -265,17 +475,54 @@ public final class Lighting2D {
         return image.getHeight();
     }
 
-    private int drawLights(DrawBatch2D batch) {
-        culling.viewOf(camera);
-        int drawn = 0;
+    // Places the lights turned on, even those that give no light to the image (their glow in the air is drawn there,
+    // drawAir), and grows the occlusion rectangle to the visible lights with shadows: the count of the copy drawn
+    private int placeLights() {
+        occlusionRect.viewOf(camera);
+        lastShadowLights = 0;
         int count = lights.startDrawing();
         for (int i = 0; i < count; ++i) {
             Light2D light = lights.drawnAt(i);
             if (light == null || !light.isEnabled())
                 continue;
 
-            // Placed even when it gives no light to the image: its glow in the air is drawn there (drawAir)
             Vector2fc at = light.placeForDrawing();
+            if (!light.castsShadows() || (light.getIntensity() == 0f && light.getAirIntensity() == 0f))
+                continue;
+            // Without a box: shadowed inside the view only
+            if (!light.bounds(at.x(), at.y(), lightBox)) {
+                ++lastShadowLights;
+                continue;
+            }
+            if (!occlusionRect.touchesView(lightBox.x, lightBox.y, lightBox.z, lightBox.w))
+                continue;
+            occlusionRect.include(lightBox.x, lightBox.y, lightBox.z, lightBox.w);
+            ++lastShadowLights;
+        }
+        return count;
+    }
+
+    // The rectangle in whole pixels, cut to the limit and to the largest texture
+    private void finishOcclusionRect() {
+        int limit = Math.min(occlusionLimit, occlusion.maxTextureSize());
+        if (occlusionRect.finish(limit) && !occlusionCutWarned) {
+            occlusionCutWarned = true;
+            Logger.Warn(Logger.CATEGORY_GL, "The occlusion image of the lighting of " + view.getClass().getSimpleName()
+                    + " is cut to " + limit + " pixels around the view: the lights with shadows reach too far "
+                    + "(Lighting2D.setOcclusionLimit)");
+        }
+    }
+
+    // The lights of the copy placed by placeLights (a light added since is drawn from the next image on)
+    private int drawLights(DrawBatch2D batch, int count) {
+        culling.viewOf(camera);
+        int drawn = 0;
+        for (int i = 0; i < count; ++i) {
+            Light2D light = lights.drawnAt(i);
+            if (light == null || !light.isEnabled())
+                continue;
+
+            Vector2fc at = light.getDrawnPosition();
             if (light.getIntensity() == 0f || !culling.visible(light, at.x(), at.y()))
                 continue;
 
@@ -334,6 +581,14 @@ public final class Lighting2D {
         return lastImageNanos / 1_000_000.0;
     }
 
+    /**
+     * GPU time of a recent drawing of the image, in milliseconds, known a few frames late (never waited for): -1
+     * before the first result.
+     */
+    public double lastImageGpuMillis() {
+        return gpuTimer.lastMillis();
+    }
+
     // The material of the lights of this texture (null: none), made at its first use, freed with the lighting
     Material lightMaterial(String texture) {
         Material material = materials.get(texture);
@@ -341,10 +596,27 @@ public final class Lighting2D {
             material = new Material(EngineResources.LIGHT_2D);
             material.setMainTexture(texture == null ? EngineResources.WHITE_TEXTURE : texture);
             material.setBlendMode(EBlendMode.ADDITIVE);
+            material.putOptionalValue(occlusionUnitValue);
             material.retain();
             materials.put(texture, material);
         }
+        // A larger occlusion image is another texture
+        IRenderTextureBindable occlusionTexture = occlusion.texture();
+        if (occlusionTexture != null && material.getTextureChannel(OCCLUSION_UNIT) != occlusionTexture)
+            material.setTextureChannel(occlusionTexture, OCCLUSION_UNIT);
         return material;
+    }
+
+    // The shadow of a light drawn at (x, y) now (BatchFormats.LIGHT): its center in texels of the occlusion image,
+    // its depth, 1; zeros and false when it is not shadowed
+    boolean shadowOf(Light2D light, float x, float y, Vector4f out) {
+        if (!isShadowed(light)) {
+            out.set(0f, 0f, 0f, 0f);
+            return false;
+        }
+        occlusion.toOcclusion(x, y, occlusionPoint);
+        out.set(occlusionPoint.x, occlusionPoint.y, shadowDepthOf(light), 1f);
+        return true;
     }
 
     private void checkAlive() {
@@ -382,6 +654,12 @@ public final class Lighting2D {
         clearRectangle.display();
     }
 
+    private void surfaceEnding() {
+        if (released || !showOcclusion || !surface.isBound() || !occlusion.isDrawn())
+            return;
+        occlusion.drawOverlay(view.batch2D(), camera);
+    }
+
     private void release() {
         if (released)
             return;
@@ -389,6 +667,9 @@ public final class Lighting2D {
         released = true;
         lights.clear();
         drawers.clear();
+        occluderGrids.clear();
+        occluders.clear();
+        occlusionDrawers.clear();
         for (Material material : materials.values())
             material.release();
         materials.clear();
@@ -396,6 +677,8 @@ public final class Lighting2D {
             clearRectangle.unload();
             clearRectangle = null;
         }
+        gpuTimer.release();
+        occlusion.release();
         image.unload();
     }
 
@@ -443,6 +726,11 @@ public final class Lighting2D {
         @Override
         public void cleared(Lighting2D lighting, float[] clearColor) {
             lighting.cleared(clearColor);
+        }
+
+        @Override
+        public void surfaceEnding(Lighting2D lighting) {
+            lighting.surfaceEnding();
         }
 
         @Override

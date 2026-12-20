@@ -551,6 +551,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // Draw on the window again and display the virtual scene on it, scaled
     protected final void setAndDisplayRealScene(){
+        // The debug views of the lighting over the whole surface (light show occlusion)
+        if (lighting2D != null)
+            LightAccess.lighting().surfaceEnding(lighting2D);
         scRenderer.unbindFrameBuff();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();

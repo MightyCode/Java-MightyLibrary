@@ -235,7 +235,8 @@ public final class DemoScenes {
                     .zone("points", "Point lights: radial falloff, a textured pattern, an intensity above 1, colors")
                     .zone("receptions", "Receptions: FULL, AMBIENT and NONE under a moving light, a fixed text unlit")
                     .zone("glow", "Glow: lights drawn again in the air over black, a dark gradient for the dither")
-                    .zone("map", "Map: light objects made by the factory, a lamp carried by a moving platform"),
+                    .zone("map", "Map: light objects made by the factory, a lamp carried by a moving platform")
+                    .zone("shadows", "Shadows: torches stopped by the walls of a map, a door, a moving platform"),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The first things a 2D game draws, all through the 2D batch: a tile map and a texture atlas, "
                             + "animated sprites and an export of Aseprite, texts and the debug renderers. A camera "

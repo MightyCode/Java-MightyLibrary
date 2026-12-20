@@ -209,6 +209,7 @@ public final class GLGenCom extends BaseCommand {
             json.put("VertexArrayBuffer", context.vertexArrays().size());
             json.put("FramebufferObject", context.framebuffers().size());
             json.put("RenderBufferObject", context.renderbuffers().size());
+            json.put("QueryObject", context.queries().size());
             json.put("pendingDeletions", context.pendingDeletions());
             glContexts.put(json);
         }

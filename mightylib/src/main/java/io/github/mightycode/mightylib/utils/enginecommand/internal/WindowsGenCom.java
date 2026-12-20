@@ -92,6 +92,7 @@ public final class WindowsGenCom extends BaseCommand {
             objects.put("vertexArrays", gl.vertexArrays().size());
             objects.put("framebuffers", gl.framebuffers().size());
             objects.put("renderbuffers", gl.renderbuffers().size());
+            objects.put("queries", gl.queries().size());
             objects.put("pendingDeletions", gl.pendingDeletions());
             json.put("glObjects", objects);
         }

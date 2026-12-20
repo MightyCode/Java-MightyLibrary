@@ -15,12 +15,14 @@ import java.util.Set;
  * ({@code registry.entities().register("Light", new MapLightFactory())}): an entity at the box of the object carrying
  * a {@link PointLight2D} ({@link Light2DComponent}, centered). Properties: {@code Color} (white), {@code Intensity}
  * (1), {@code Texture} (a texture name; none: a radial falloff), {@code Air} (intensity in the air, 0),
- * {@code Enabled} (true). Its size: the box of a rectangle or an ellipse; for a point, {@code Width} and
+ * {@code Enabled} (true), {@code Shadows} (stopped by the occluders of the lighting, false), {@code ShadowDepth}
+ * (its depth in the occluders in occlusion pixels; absent: the one of the lighting). Its size: the box of a rectangle
+ * or an ellipse; for a point, {@code Width} and
  * {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its default kept.
  */
 public final class MapLightFactory implements IEntityFactory {
-    private static final Set<String> KNOWN = Set.of("Color", "Intensity", "Texture", "Air", "Enabled", "Width",
-            "Height");
+    private static final Set<String> KNOWN = Set.of("Color", "Intensity", "Texture", "Air", "Enabled", "Shadows",
+            "ShadowDepth", "Width", "Height");
     private static final float POINT_SIZE = 2f;
 
     @Override
@@ -58,6 +60,21 @@ public final class MapLightFactory implements IEntityFactory {
                 light.setEnabled(properties.getBool("Enabled", true));
             else
                 warn(object, "Enabled is not a boolean, true kept");
+        }
+        if (properties.has("Shadows")) {
+            if (properties.type("Shadows") == EPropertyType.BOOL)
+                light.setShadows(properties.getBool("Shadows", false));
+            else
+                warn(object, "Shadows is not a boolean, false kept");
+        }
+        if (properties.has("ShadowDepth")) {
+            EPropertyType type = properties.type("ShadowDepth");
+            float depth = type == EPropertyType.FLOAT || type == EPropertyType.INT
+                    ? properties.getFloat("ShadowDepth", Float.NaN) : Float.NaN;
+            if (depth >= 0f && !Float.isInfinite(depth))
+                light.setShadowDepth(depth);
+            else
+                warn(object, "ShadowDepth is not a number of 0 or more, the depth of the lighting kept");
         }
 
         Entity entity = context.place(new Entity(object.name()));
