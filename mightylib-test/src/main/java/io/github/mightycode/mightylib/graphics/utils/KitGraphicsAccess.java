@@ -82,8 +82,6 @@ public final class KitGraphicsAccess {
             throw new IllegalArgumentException("Drawing of size " + width + "x" + height);
 
         GLContext context = GLContext.current();
-        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-        int previousFramebuffer = glGetInteger(GL_FRAMEBUFFER_BINDING);
         int[] viewport = new int[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
         float[] clearColor = new float[4];
@@ -101,7 +99,8 @@ public final class KitGraphicsAccess {
             glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
             glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            // A framebuffer bound and unbound by the drawing gives this one back
+            context.bindFramebuffer(framebuffer);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
             int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -118,7 +117,7 @@ public final class KitGraphicsAccess {
             glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
             return pixels;
         } finally {
-            glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer);
+            context.unbindFramebuffer(framebuffer);
             GLContext.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
             glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
             context.deleteFramebuffer(framebuffer);

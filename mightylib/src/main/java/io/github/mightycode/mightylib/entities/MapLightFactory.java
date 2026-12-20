@@ -1,0 +1,90 @@
+package io.github.mightycode.mightylib.entities;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
+import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+
+import java.util.Set;
+
+/**
+ * Makes the light objects of a map, registered by the game under the class name of its choice
+ * ({@code registry.entities().register("Light", new MapLightFactory())}): an entity at the box of the object carrying
+ * a {@link PointLight2D} ({@link Light2DComponent}, centered). Properties: {@code Color} (white), {@code Intensity}
+ * (1), {@code Texture} (a texture name; none: a radial falloff), {@code Air} (intensity in the air, 0),
+ * {@code Enabled} (true). Its size: the box of a rectangle or an ellipse; for a point, {@code Width} and
+ * {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its default kept.
+ */
+public final class MapLightFactory implements IEntityFactory {
+    private static final Set<String> KNOWN = Set.of("Color", "Intensity", "Texture", "Air", "Enabled", "Width",
+            "Height");
+    private static final float POINT_SIZE = 2f;
+
+    @Override
+    public Entity create(MapObject object, EntitySpawnContext context) {
+        MapProperties properties = object.properties();
+        for (String name : properties.names()) {
+            if (!KNOWN.contains(name))
+                warn(object, "unknown property " + name + ", ignored");
+        }
+
+        boolean point = object.shape() == EMapObjectShape.POINT || context.width() <= 0f || context.height() <= 0f;
+        float width = point ? number(object, "Width", POINT_SIZE, true) : context.width();
+        float height = point ? number(object, "Height", POINT_SIZE, true) : context.height();
+        PointLight2D light = new PointLight2D(width, height);
+
+        Color4f color = new Color4f(1f, 1f, 1f, 1f);
+        if (properties.has("Color")) {
+            if (properties.type("Color") != EPropertyType.COLOR || !properties.getColor("Color", color))
+                warn(object, "Color is not a color, white kept");
+        }
+        light.setColor(color);
+        light.setIntensity(number(object, "Intensity", 1f, false));
+        light.setAirIntensity(number(object, "Air", 0f, false));
+        if (properties.has("Texture")) {
+            EPropertyType type = properties.type("Texture");
+            String texture = type == EPropertyType.STRING || type == EPropertyType.FILE
+                    ? properties.getString("Texture", "") : "";
+            if (texture.isEmpty())
+                warn(object, "Texture is not a texture name, radial falloff kept");
+            else
+                light.setTexture(texture).setFalloff(0f);
+        }
+        if (properties.has("Enabled")) {
+            if (properties.type("Enabled") == EPropertyType.BOOL)
+                light.setEnabled(properties.getBool("Enabled", true));
+            else
+                warn(object, "Enabled is not a boolean, true kept");
+        }
+
+        Entity entity = context.place(new Entity(object.name()));
+        entity.add(new Light2DComponent(light));
+        return entity;
+    }
+
+    // A number of 0 or more (above 0 when positive), its default when absent or invalid (a WARNING)
+    private static float number(MapObject object, String name, float defaultValue, boolean positive) {
+        MapProperties properties = object.properties();
+        if (!properties.has(name))
+            return defaultValue;
+
+        EPropertyType type = properties.type(name);
+        float value = type == EPropertyType.FLOAT || type == EPropertyType.INT
+                ? properties.getFloat(name, Float.NaN) : Float.NaN;
+        boolean valid = positive ? value > 0f : value >= 0f;
+        if (!valid || Float.isInfinite(value)) {
+            warn(object, name + " is not a number " + (positive ? "above 0" : "of 0 or more") + ", " + defaultValue
+                    + " kept");
+            return defaultValue;
+        }
+        return value;
+    }
+
+    private static void warn(MapObject object, String message) {
+        Logger.Warn(Logger.CATEGORY_ENTITIES, "Light object " + object.id()
+                + (object.name().isEmpty() ? "" : " (" + object.name() + ")") + ": " + message);
+    }
+}

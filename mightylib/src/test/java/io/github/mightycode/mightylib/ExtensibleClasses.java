@@ -19,6 +19,7 @@ final class ExtensibleClasses {
             "io.github.mightycode.mightylib.graphics.renderer.MeshRenderer",
             "io.github.mightycode.mightylib.graphics.renderer._2D.shape.Shape2DRenderer",
             "io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer",
+            "io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D",
             // Resources
             "io.github.mightycode.mightylib.resources.DataType",
             "io.github.mightycode.mightylib.resources.SingleSourceDataType",

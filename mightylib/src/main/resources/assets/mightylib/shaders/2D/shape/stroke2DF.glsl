@@ -1,5 +1,6 @@
 // Geometric shapes (stroke2DV.glsl): the coverage of each kind of triangle, in the fill or the stroke color
 #include "utils/strokeCoverage.glsl"
+#include "utils/light2D.glsl"
 
 void main() {
     // Read in uniform control flow (the texture)
@@ -10,5 +11,5 @@ void main() {
     if (alpha <= 1.0 / 1024.0)
         discard;
 
-    FragColor = vec4(color.rgb, alpha);
+    FragColor = lit2D(vec4(color.rgb, alpha));
 }

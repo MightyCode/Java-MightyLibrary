@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
@@ -29,7 +31,7 @@ class BatchStateTableTest {
         }
 
         @Override
-        public void apply(boolean linear, Matrix4f projection, Matrix4f view) {}
+        public void apply(boolean linear, int lightMode, IViewLight light, Matrix4f projection, Matrix4f view) {}
 
         @Override
         public boolean equals(Object other) {
@@ -90,14 +92,56 @@ class BatchStateTableTest {
         assertEquals(place, BatchStateTable.withLinear(place, false));
     }
 
-    // The highest ids still give a non-negative state
+    // The highest ids still give a non-negative state, with the highest light mode
     @Test
     void theHighestIdsStayPositive() {
         BatchStateTable table = new BatchStateTable();
-        int state = table.state(BatchStateTable.MAX_MATERIAL_PARTS - 1, BatchStateTable.MAX_CAMERAS - 1, true);
+        int state = BatchStateTable.withLight(
+                table.state(BatchStateTable.MAX_MATERIAL_PARTS - 1, BatchStateTable.MAX_CAMERAS - 1, true), 3);
         assertTrue(state >= 0);
         assertEquals(BatchStateTable.MAX_MATERIAL_PARTS - 1, BatchStateTable.materialPartOf(state));
         assertEquals(BatchStateTable.MAX_CAMERAS - 1, BatchStateTable.cameraOf(state));
+        assertEquals(3, BatchStateTable.lightOf(state));
+        assertTrue(BatchStateTable.isLinear(state));
+    }
+
+    // Two light modes are two states, the same mode the same state; the rest of the state kept
+    @Test
+    void theLightModeIsAPartOfTheState() {
+        BatchStateTable table = new BatchStateTable();
+        int part = table.materialPart(new Part(3));
+        int camera = table.camera(new Matrix4f(), new Matrix4f());
+        int place = table.state(part, camera, true);
+        assertEquals(LightModes.NONE, BatchStateTable.lightOf(place));
+
+        int full = BatchStateTable.withLight(place, LightModes.FULL);
+        int ambient = BatchStateTable.withLight(place, LightModes.AMBIENT);
+        assertNotEquals(full, ambient);
+        assertNotEquals(place, full);
+        assertEquals(full, BatchStateTable.withLight(place, LightModes.FULL));
+        assertEquals(place, BatchStateTable.withLight(full, LightModes.NONE));
+        assertEquals(LightModes.AMBIENT, BatchStateTable.lightOf(ambient));
+        assertEquals(part, BatchStateTable.materialPartOf(ambient));
+        assertEquals(camera, BatchStateTable.cameraOf(ambient));
+        assertTrue(BatchStateTable.isLinear(ambient));
+        assertTrue(table.isCurrent(ambient));
+        // The color mode changed, the light mode kept
+        assertEquals(LightModes.AMBIENT, BatchStateTable.lightOf(BatchStateTable.withLinear(ambient, false)));
+        assertThrows(IllegalArgumentException.class, () -> BatchStateTable.withLight(place, 4));
+    }
+
+    // 256 cameras fit; with the default thresholds the cameras are emptied before the table runs out of them
+    @Test
+    void theCamerasAreEmptiedBeforeRunningOut() {
+        assertEquals(256, BatchStateTable.MAX_CAMERAS);
+        BatchStateTable table = new BatchStateTable();
+        Matrix4f projection = new Matrix4f();
+        table.batchStarted();
+        for (int i = 0; i < 200; ++i)
+            table.camera(projection, new Matrix4f());
+        assertTrue(table.hasRoom());
+        table.batchEnded();
+        assertEquals(0, table.cameras(), "emptied above the threshold, below the capacity");
     }
 
     // The slot of a camera: its matrices are the same objects, their content is copied

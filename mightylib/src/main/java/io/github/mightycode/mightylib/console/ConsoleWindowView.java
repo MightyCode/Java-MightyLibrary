@@ -9,8 +9,6 @@ import org.joml.Vector2i;
 import static org.lwjgl.glfw.GLFW.GLFW_FOCUSED;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowAttrib;
 import static org.lwjgl.opengl.GL11.*;
-import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER;
-import static org.lwjgl.opengl.GL30.glBindFramebuffer;
 
 /**
  * The console in a window of its own: black, white text, the whole log scrollable. Its inputs are read by Console.
@@ -40,8 +38,7 @@ final class ConsoleWindowView extends WindowView {
     @Override
     public void display() {
         // Drawn straight on the window, in its real pixels
-        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        GLContext.current().bindWindowFramebuffer();
         Vector2i size = window().getWindow().getInfo().getSizeRef();
         glClearColor(0f, 0f, 0f, 1f);
         GLContext.ClearColorAndDepth();

@@ -1,6 +1,7 @@
 // The shape alone (out of the batch): its body is circleDistance() of utils/shapeKinds2D.glsl
 #include "utils/shapeKinds2D.glsl"
+#include "utils/light2D.glsl"
 
 void main() {
-    FragColor = shapeColor(circleDistance());
+    FragColor = lit2D(shapeColor(circleDistance()));
 }

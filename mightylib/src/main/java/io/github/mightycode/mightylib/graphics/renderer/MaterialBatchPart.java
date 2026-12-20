@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
@@ -46,6 +48,7 @@ final class MaterialBatchPart implements IBatchMaterial {
     private final ShaderValue projection = new ShaderValue(ShaderUniforms.PROJECTION, Matrix4f.class, null);
     private final ShaderValue view = new ShaderValue(ShaderUniforms.VIEW, Matrix4f.class, null);
     private final ShaderValue linearColors = new ShaderValue(ShaderUniforms.LINEAR_COLORS, Integer.class, 0);
+    private final ShaderValue lightModeValue = new ShaderValue(ShaderUniforms.LIGHT_MODE, Integer.class, 0);
     private final Vector2f viewportSize = new Vector2f();
     private final ShaderValue viewport = new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize);
 
@@ -90,8 +93,9 @@ final class MaterialBatchPart implements IBatchMaterial {
     }
 
     @Override
-    public void apply(boolean linear, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
-        applyWith(shader, false, linear, projectionMatrix, viewMatrix);
+    public void apply(boolean linear, int lightMode, IViewLight light, Matrix4f projectionMatrix,
+                      Matrix4f viewMatrix) {
+        applyWith(shader, false, linear, lightMode, light, projectionMatrix, viewMatrix);
     }
 
     @Override
@@ -117,12 +121,13 @@ final class MaterialBatchPart implements IBatchMaterial {
     }
 
     @Override
-    public void applyInstanced(boolean linear, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
-        applyWith(instancedShader, true, linear, projectionMatrix, viewMatrix);
+    public void applyInstanced(boolean linear, int lightMode, IViewLight light, Matrix4f projectionMatrix,
+                               Matrix4f viewMatrix) {
+        applyWith(instancedShader, true, linear, lightMode, light, projectionMatrix, viewMatrix);
     }
 
-    private void applyWith(Shader program, boolean instanced, boolean linear, Matrix4f projectionMatrix,
-                           Matrix4f viewMatrix) {
+    private void applyWith(Shader program, boolean instanced, boolean linear, int lightMode, IViewLight light,
+                           Matrix4f projectionMatrix, Matrix4f viewMatrix) {
         renderState.apply(linear);
         program.use();
 
@@ -144,6 +149,12 @@ final class MaterialBatchPart implements IBatchMaterial {
         SendIfPresent(program, projection);
         SendIfPresent(program, view);
         SendIfPresent(program, linearColors);
+        // A lit run without a lighting to read (dropped since it was asked) is drawn unlit
+        int mode = light == null ? LightModes.NONE : lightMode;
+        lightModeValue.setObject(mode);
+        SendIfPresent(program, lightModeValue);
+        if (mode != LightModes.NONE)
+            light.send(program);
         GLContext context = GLContext.currentOrNull();
         if (context != null) {
             viewportSize.set(context.viewportWidth(), context.viewportHeight());

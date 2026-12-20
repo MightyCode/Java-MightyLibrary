@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -53,7 +54,7 @@ class DrawBatch2DTest {
         }
 
         @Override
-        public void apply(boolean linear, Matrix4f projection, Matrix4f view) {
+        public void apply(boolean linear, int lightMode, IViewLight light, Matrix4f projection, Matrix4f view) {
             log.add("apply " + name);
         }
 
@@ -64,7 +65,7 @@ class DrawBatch2DTest {
         }
 
         @Override
-        public void applyInstanced(boolean linear, Matrix4f projection, Matrix4f view) {
+        public void applyInstanced(boolean linear, int lightMode, IViewLight light, Matrix4f projection, Matrix4f view) {
             log.add("applyInstanced " + name);
         }
 

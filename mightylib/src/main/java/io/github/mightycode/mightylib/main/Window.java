@@ -470,6 +470,7 @@ public final class Window {
      * applies its own again before its display.
      */
     public void beginFinalPass(){
+        GLContext.current().bindWindowFramebuffer();
         setViewPort(0, 0, info.size.x, info.size.y);
         glClearColor(info.borderColor.getR(), info.borderColor.getG(), info.borderColor.getB(), info.borderColor.getA());
         GLContext.ClearColorAndDepth();

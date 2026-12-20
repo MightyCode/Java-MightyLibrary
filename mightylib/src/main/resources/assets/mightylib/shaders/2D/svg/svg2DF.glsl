@@ -6,6 +6,7 @@
 // The same computations as SVGGradientMath on the CPU.
 // Replaceable by a higher source (game, mod): keep the names of the ins and of the samplers.
 #include "utils/strokeCoverage.glsl"
+#include "utils/light2D.glsl"
 
 // The row of the gradient + 1, 0 for a plain color
 flat in int svgGradient;
@@ -86,5 +87,5 @@ void main() {
     if (alpha <= 1.0 / 1024.0)
         discard;
 
-    FragColor = vec4(color.rgb, alpha);
+    FragColor = lit2D(vec4(color.rgb, alpha));
 }

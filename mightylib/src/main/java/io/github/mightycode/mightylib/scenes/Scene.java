@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
@@ -54,6 +56,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private final GLResources glResources;
     // The 2D batch of the view, created at the first use
     private DrawBatch2D batch2D;
+    // The 2D lighting, made by enableLighting2D (null: nothing lit)
+    private Lighting2D lighting2D;
     private DebugDraw2D debugDraw;
     // Its debug drawings were drawn in the current display
     private boolean debugDrawn;
@@ -208,6 +212,29 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         if (batch2D == null)
             batch2D = Batches2D.of(engine).createBatch(getClass().getSimpleName());
         return batch2D;
+    }
+
+    /**
+     * Enables the 2D lighting of the scene (from launch() on): its light image is drawn at each frame when the scene
+     * starts drawing its surface (setVirtualScene), and what is drawn with the camera of the lighting (camera2D() by
+     * default) is lit. Called again: the same lighting. Deleted when the scene is left.
+     */
+    public final Lighting2D enableLighting2D() {
+        if (scRenderer == null)
+            throw new IllegalStateException("The lighting of " + getClass().getSimpleName()
+                    + " exists from launch() on");
+
+        if (lighting2D == null) {
+            lighting2D = LightAccess.lighting().create(this, scRenderer.getFrameBuffer());
+            BatchAccess.drawBatch().setLight(batch2D(), LightAccess.lighting().viewLight(lighting2D));
+        }
+        return lighting2D;
+    }
+
+    /** The 2D lighting of the scene, null until enableLighting2D. */
+    @Override
+    public final Lighting2D lighting2D() {
+        return lighting2D;
     }
 
     /**
@@ -515,6 +542,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // Draw on the virtual scene (createVirtualSceneBindable), at its resolution
     protected final void setVirtualScene(){
+        // The light image first, once per frame, read by the lit draws of the surface
+        if (lighting2D != null)
+            LightAccess.lighting().frameStarted(lighting2D);
         scRenderer.bindFrameBuff();
         mainContext.getWindow().setVirtualViewport();
     }
@@ -547,8 +577,11 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         GLContext.currentState().disableScissor();
     }
 
+    // With a 2D lighting, the clear color is drawn again, lit (Lighting2D.setClearLit)
     protected final void clear() {
         GLContext.ClearColorAndDepth();
+        if (lighting2D != null)
+            LightAccess.lighting().cleared(lighting2D, clearColor);
     }
 
     // The clear color is a global GL state: kept by the scene and applied again before each of its displays,
@@ -602,6 +635,11 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
      */
     @Override
     public void unload() {
+        if (lighting2D != null) {
+            BatchAccess.drawBatch().setLight(batch2D(), null);
+            LightAccess.lighting().release(lighting2D);
+            lighting2D = null;
+        }
         if (scRenderer != null)
             scRenderer.unload();
         if (debugDraw != null)
