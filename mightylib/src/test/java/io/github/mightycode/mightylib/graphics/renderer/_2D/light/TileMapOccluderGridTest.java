@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -61,7 +63,7 @@ class TileMapOccluderGridTest {
                 MapProperties.EMPTY)));
         tileSet.setTile(2, shaped, List.of(TileShape.box(EMapObjectShape.ELLIPSE, 4, 4, 8, 8, "round",
                 MapProperties.EMPTY)));
-        tileSet.setTile(3, MapProperties.builder().bool("Opaque", false).build(), List.of());
+        tileSet.setTile(3, MapProperties.builder().bool("Opaque", false).string("Dense", "true").build(), List.of());
         return tileSet;
     }
 
@@ -138,6 +140,41 @@ class TileMapOccluderGridTest {
         assertArrayEquals(new int[]{4, 4, 8, 8}, box, "its bounding box");
         grid.cell(1, 0);
         assertEquals(1, logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING).count());
+    }
+
+    @Test
+    void propertyThatIsNotABooleanWarnedOncePerTile() throws ReflectiveOperationException {
+        TileMap map = map();
+        map.setTileType(1, 1, 0, DECORATION);
+        map.setTileType(1, 5, 0, DECORATION);
+        // "Dense" is the text "true" on the decoration tile: not opaque, and said once
+        TileMapOccluderGrid grid = TileMapOccluderGrid.ofProperty(map, 16, "Dense", 1);
+
+        assertEquals(EOccluderCell.CLEAR, grid.cell(1, 0));
+        assertEquals(EOccluderCell.CLEAR, grid.cell(5, 0));
+        List<LogEntry> warnings = logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING)
+                .collect(Collectors.toList());
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).message().contains("Dense"), warnings.get(0).message());
+
+        // A boolean property, true or false, or no property: nothing to say
+        logs.clear();
+        TileMapOccluderGrid.ofProperty(map, 16, "Opaque", 1).cell(1, 0);
+        assertEquals(0, logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING).count());
+    }
+
+    @Test
+    void kindsOfTheTilesBuiltAgainWhenTheMapIsLoadedAgain() throws ReflectiveOperationException {
+        TileMap map = map();
+        map.setTileType(1, 2, 1, WALL);
+        TileMapOccluderGrid grid = TileMapOccluderGrid.ofProperty(map, 16, "Opaque", 1);
+        assertEquals(EOccluderCell.OPAQUE, grid.cell(2, 1));
+
+        // The properties of a tile type are read once per version of the map: its load or reload
+        map.tileSetAtlas().getTileSet(0).setTile(0, MapProperties.builder().bool("Opaque", false).build(), List.of());
+        assertEquals(EOccluderCell.OPAQUE, grid.cell(2, 1), "kept until the map is loaded again");
+        DataTypeTestAccess.markLoaded(map);
+        assertEquals(EOccluderCell.CLEAR, grid.cell(2, 1));
     }
 
     @Test

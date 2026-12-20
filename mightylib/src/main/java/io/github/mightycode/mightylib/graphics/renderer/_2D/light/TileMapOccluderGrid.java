@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileSetAtlas;
@@ -29,21 +30,24 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
     private final int cellSize;
     private final int[] tileLayers;
     private final Function<MapProperties, EOccluderCell> rule;
+    // The boolean property of ofProperty (null: a rule of the game), warned about when a tile gives it another type
+    private final String boolProperty;
     // Built from the rule for the version resolvedVersion of the map (-1: not yet): kind and boxes of each tile type
     // (null boxes: the whole cell)
     private EOccluderCell[] typeKinds = new EOccluderCell[0];
     private int[][] typeBoxes = new int[0][];
     private int resolvedVersion = -1;
-    // The tiles (tile set, tile) whose zones were not rectangles, warned once
+    // The tiles (tile set, tile) whose zones were not rectangles or whose property was not a boolean, warned once
     private final Set<String> warnedTiles = new HashSet<>();
 
     private int originX;
     private int originY;
 
     private TileMapOccluderGrid(TileMap map, int cellSize, Function<MapProperties, EOccluderCell> rule,
-                                int[] tileLayers) {
+                                String boolProperty, int[] tileLayers) {
         this.map = Objects.requireNonNull(map, "map");
         this.rule = Objects.requireNonNull(rule, "rule");
+        this.boolProperty = boolProperty;
         if (cellSize <= 0)
             throw new IllegalArgumentException("The size of a cell must be more than 0, got " + cellSize);
         if (tileLayers.length == 0)
@@ -68,18 +72,19 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
      */
     public static TileMapOccluderGrid ofTileRule(TileMap map, int cellSize, Function<MapProperties, EOccluderCell> rule,
                                                  int... tileLayers) {
-        return new TileMapOccluderGrid(map, cellSize, rule, tileLayers);
+        return new TileMapOccluderGrid(map, cellSize, rule, null, tileLayers);
     }
 
     /**
      * A grid whose opaque tiles have the boolean property {@code property} true ({@link EOccluderCell#OPAQUE}, the
-     * whole cell); the others are clear. Otherwise like {@link #ofTileRule}.
+     * whole cell); the others are clear, a tile whose property is not a boolean too (a warning once per tile).
+     * Otherwise like {@link #ofTileRule}.
      */
     public static TileMapOccluderGrid ofProperty(TileMap map, int cellSize, String property, int... tileLayers) {
         Objects.requireNonNull(property, "property");
         return new TileMapOccluderGrid(map, cellSize,
                 properties -> properties.getBool(property, false) ? EOccluderCell.OPAQUE : EOccluderCell.CLEAR,
-                tileLayers);
+                property, tileLayers);
     }
 
     /** Places the left side of the column 0 and the top side of the row 0, in pixels of the grid. */
@@ -194,7 +199,11 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
         int tileWidth = map.tileWidth() > 0 ? map.tileWidth() : atlas.getTileSize().x;
         int tileHeight = map.tileHeight() > 0 ? map.tileHeight() : atlas.getTileSize().y;
         for (int type = 0; type < types; ++type) {
-            EOccluderCell kind = rule.apply(map.tilePropertiesOfType(type));
+            MapProperties properties = map.tilePropertiesOfType(type);
+            if (boolProperty != null && properties.has(boolProperty)
+                    && properties.type(boolProperty) != EPropertyType.BOOL)
+                warnProperty(type, properties.type(boolProperty));
+            EOccluderCell kind = rule.apply(properties);
             newKinds[type] = kind == null ? EOccluderCell.CLEAR : kind;
             if (newKinds[type] != EOccluderCell.BOXES)
                 continue;
@@ -236,13 +245,27 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
     }
 
     private void warnShape(int type, TileShape shape) {
+        String tile = tileName(type);
+        if (warnedTiles.add("zone " + tile))
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "Occluder grid of " + map.getDataName() + ": the zone "
+                    + shape.name() + " (" + shape.shape() + ") of the tile " + tile
+                    + " stops the light by its bounding box");
+    }
+
+    private void warnProperty(int type, EPropertyType found) {
+        String tile = tileName(type);
+        if (warnedTiles.add("property " + tile))
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "Occluder grid of " + map.getDataName() + ": the property "
+                    + boolProperty + " of the tile " + tile + " is not a boolean (" + found
+                    + "), the tile lets the light through");
+    }
+
+    // A tile type for a message: its number in its tile set, "of" the name of the tile set
+    private String tileName(int type) {
         TileSetAtlas atlas = map.tileSetAtlas();
         int index = atlas.getTileSetIndexRelatedTo(type);
         String tileSet = index < 0 ? "?" : atlas.getTileSet(index).getDataName();
         int tile = index < 0 ? type : atlas.getTileSet(index).getConvertedId(type - atlas.getStartId(index));
-        if (warnedTiles.add(tileSet + "#" + tile))
-            Logger.Warn(Logger.CATEGORY_RESOURCES, "Occluder grid of " + map.getDataName() + ": the zone "
-                    + shape.name() + " (" + shape.shape() + ") of the tile " + tile + " of " + tileSet
-                    + " stops the light by its bounding box");
+        return tile + " of " + tileSet;
     }
 }
