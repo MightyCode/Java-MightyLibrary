@@ -100,6 +100,7 @@ public final class EntityWorld {
     // The 2D lighting of the scene, and the lights carried by the entities of the world (Light2DComponent)
     private Lighting2D lighting2D;
     private final List<Light2DComponent> lightComponents = new ArrayList<>();
+    private final List<Occluder2DComponent> occluderComponents = new ArrayList<>();
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -617,9 +618,9 @@ public final class EntityWorld {
     }
 
     /**
-     * Gives the 2D lighting of the scene to the lights of the entities ({@link Light2DComponent}): those already in
-     * the world move to it, those added later join it; {@code null}: none (the lights wait, nothing is drawn). The
-     * world does not know its view: the scene gives it.
+     * Gives the 2D lighting of the scene to the lights and the occluders of the entities ({@link Light2DComponent},
+     * {@link Occluder2DComponent}): those already in the world move to it, those added later join it; {@code null}:
+     * none (they wait, nothing is drawn). The world does not know its view: the scene gives it.
      */
     public EntityWorld setLighting2D(Lighting2D lighting) {
         if (lighting == lighting2D)
@@ -630,6 +631,12 @@ public final class EntityWorld {
                 lighting2D.remove(component.light());
             if (lighting != null)
                 lighting.add(component.light());
+        }
+        for (Occluder2DComponent component : occluderComponents) {
+            if (lighting2D != null)
+                lighting2D.removeOccluder(component.occluder());
+            if (lighting != null)
+                lighting.addOccluder(component.occluder());
         }
         lighting2D = lighting;
         return this;
@@ -646,6 +653,19 @@ public final class EntityWorld {
         lightComponents.remove(component);
         if (lighting2D != null)
             lighting2D.remove(component.light());
+    }
+
+    // An occluder carried by an entity joins the world (Occluder2DComponent.onAdded), and its lighting
+    void addOccluder(Occluder2DComponent component) {
+        occluderComponents.add(component);
+        if (lighting2D != null)
+            lighting2D.addOccluder(component.occluder());
+    }
+
+    void removeOccluder(Occluder2DComponent component) {
+        occluderComponents.remove(component);
+        if (lighting2D != null)
+            lighting2D.removeOccluder(component.occluder());
     }
 
     // Maps

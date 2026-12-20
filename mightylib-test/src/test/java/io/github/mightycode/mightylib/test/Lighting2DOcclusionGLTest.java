@@ -1,11 +1,15 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.Occluder2DComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusion2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -153,6 +157,37 @@ class Lighting2DOcclusionGLTest {
         runner.frames(1);
         assertEquals(255, new Pixels(scene.lighting).at(64, 64));
         assertEquals(4f, door.getDrawnPosition().x());
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void anOccluderOfAnEntityInTheLightingOfItsWorld(SceneRunner runner) {
+        OccludedScene scene = start(runner, s -> {});
+        EntityWorld world = new EntityWorld();
+        try (Views.Scope ignored = Views.enter(scene)) {
+            Entity early = new Entity("early").setPosition(2f, 2f).setSize(1f, 1f);
+            Occluder2DComponent waiting = early.add(new Occluder2DComponent());
+            world.add(early);
+            assertNull(waiting.occluder().getLighting(), "no lighting yet: it waits");
+
+            world.setLighting2D(scene.lighting);
+            assertSame(scene.lighting, waiting.occluder().getLighting(), "moved to the lighting given");
+            Entity late = new Entity("late").setPosition(10f, 6f).setSize(2f, 1f);
+            Occluder2DComponent carried = late.add(new Occluder2DComponent());
+            world.add(late);
+            assertTrue(scene.lighting.occluders().contains(carried.occluder()), "added with its entity");
+        }
+        runner.frames(1);
+        Pixels pixels = new Pixels(scene.lighting);
+        assertEquals(2, scene.lighting.lastOccluders());
+        assertEquals(255, pixels.at(40, 40), "the box of the early entity");
+        assertEquals(255, pixels.at(191, 104), "the box of the late entity");
+        assertEquals(0, pixels.at(192, 104));
+
+        try (Views.Scope ignored = Views.enter(scene)) {
+            world.clear();
+            assertTrue(scene.lighting.occluders().isEmpty(), "removed with their entities");
+        }
         runner.toEmptyScene();
     }
 
