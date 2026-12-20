@@ -36,6 +36,7 @@
  * <li>{@link io.github.mightycode.mightylib.physics}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.arcade}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
+ * <li>{@link io.github.mightycode.mightylib.physics.cutout}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.animation.aseprite}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
@@ -134,6 +135,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.physics;
     exports io.github.mightycode.mightylib.physics.arcade;
     exports io.github.mightycode.mightylib.physics.collision;
+    exports io.github.mightycode.mightylib.physics.cutout;
     exports io.github.mightycode.mightylib.physics.tweenings;
     exports io.github.mightycode.mightylib.physics.tweenings.type;
     exports io.github.mightycode.mightylib.registry;
