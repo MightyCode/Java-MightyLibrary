@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 
@@ -62,6 +63,11 @@ public interface IView {
 
     // The 2D batch of the draws of the view (Scene, WindowView); null (the default): every renderer draws alone
     default DrawBatch2D batch2D() {
+        return null;
+    }
+
+    /** The cutout image of the view (Scene.enableCutout2D); null (the default): nothing is cut. */
+    default Cutout2D cutout2D() {
         return null;
     }
 

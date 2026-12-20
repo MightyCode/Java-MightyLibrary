@@ -1,0 +1,325 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.cutout;
+
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
+import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
+import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutModes;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutRuns;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.shader.Shader;
+import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
+import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
+import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
+import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import org.joml.Vector2f;
+
+import java.util.List;
+import java.util.Objects;
+
+import static org.lwjgl.opengl.GL30.GL_COLOR;
+import static org.lwjgl.opengl.GL30.glClearBufferfv;
+
+/**
+ * The cutout image of a scene (Scene.enableCutout2D): one channel at the size of the surface of the view, 1 in the
+ * enabled zones of its set, drawn once per frame when the scene starts drawing its surface, through the camera of the
+ * view (the same pixels as the tiles at any zoom). A draw whose material reads it
+ * ({@code Material.setCutout}) is seen only outside the zones or only inside them; nothing else is cut, a draw into
+ * another target never. An edge of a few pixels ({@link #setEdge}) dithers the inner border of the zones, in the
+ * drawing only. Deleted with its view; main thread.
+ */
+public final class Cutout2D {
+    /** The texture unit of the image, refused to the materials. */
+    public static final int IMAGE_UNIT = CutoutModes.IMAGE_UNIT;
+
+    private static final float[] CLEAR = {0f, 0f, 0f, 0f};
+    private static final int WHITE = 0xFFFFFFFF;
+
+    static {
+        CutoutAccess.setCutout(new Access());
+    }
+
+    private final IView view;
+    // The surface of the view: draws into another target are never cut
+    private final FrameBuffer surface;
+    private final FrameBuffer image;
+    private final CutoutRuns runs = new CutoutRuns();
+    private final ViewCutout viewCutout = new ViewCutout();
+    private final ShaderValue imageUnitValue = new ShaderValue(ShaderUniforms.CUTOUT_IMAGE, Integer.class,
+            IMAGE_UNIT);
+    private final int[] bounds = new int[4];
+    private final Vector2f center = new Vector2f();
+    private final CutoutRuns.IRectSink sink = this::pixelRect;
+
+    private CutoutSet2D set;
+    private Camera2D camera;
+    private int edge;
+    private boolean enabled = true;
+    private boolean released;
+    private Material material;
+    private long drawnFrame = -1;
+
+    private int lastZones;
+    private int lastRects;
+
+    // During a drawing
+    private DrawBatch2D batch;
+    private int state;
+    private float pixelsPerUnit;
+
+    private Cutout2D(IView view, FrameBuffer surface) {
+        this.view = Objects.requireNonNull(view, "view");
+        this.surface = Objects.requireNonNull(surface, "surface");
+        camera = view.camera2D();
+        image = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
+                surface.getWidth(), surface.getHeight(), EFrameBufferFormat.R8, false);
+    }
+
+    /** The zones drawn, {@code null} (the default) for none: the image is empty. */
+    public CutoutSet2D set() {
+        return set;
+    }
+
+    public Cutout2D setSet(CutoutSet2D set) {
+        checkAlive();
+        this.set = set;
+        return this;
+    }
+
+    /** The camera the zones are drawn through: {@code camera2D()} of the scene by default. */
+    public Camera2D camera() {
+        return camera;
+    }
+
+    public Cutout2D setCamera(Camera2D camera) {
+        checkAlive();
+        this.camera = Objects.requireNonNull(camera, "camera");
+        return this;
+    }
+
+    /** Width of the dithered inner border of the zones, in pixels of the set (0, the default: a sharp border). */
+    public int edge() {
+        return edge;
+    }
+
+    /**
+     * Sets the width of the dithered inner border of the zones, in pixels of the set: drawn only (the collisions and
+     * the shadows cut the whole zone), denser toward the inside, anchored to the pixels of the world.
+     * @throws IllegalArgumentException below 0
+     */
+    public Cutout2D setEdge(int pixels) {
+        if (pixels < 0)
+            throw new IllegalArgumentException("The edge is 0 pixels or more, got " + pixels);
+        edge = pixels;
+        return this;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /**
+     * Disabled, the image stays empty: a draw kept outside the zones is seen everywhere, a draw kept inside nowhere.
+     */
+    public Cutout2D setEnabled(boolean enabled) {
+        this.enabled = enabled;
+        return this;
+    }
+
+    /** The image: one channel (R8), 1 in the zones, at the size of the surface of the view. */
+    public IRenderTextureBindable getImage() {
+        return image;
+    }
+
+    /** Zones drawn at the last drawing (enabled, meeting the view). */
+    public int lastZones() {
+        return lastZones;
+    }
+
+    /** Rectangles drawn at the last drawing. */
+    public int lastRects() {
+        return lastRects;
+    }
+
+    /**
+     * Draws the image again, now: for a view that moves its camera or the zones after it started drawing its surface
+     * (the image is otherwise drawn once per frame, before the world). The target bound, the viewport and the
+     * scissor are given back.
+     * @throws IllegalStateException once released with its view
+     */
+    public void render() {
+        checkAlive();
+        drawnFrame = Batches2D.of(view.engine()).frame();
+        GLContext context = GLContext.current();
+        GLStateCache glState = context.state();
+        int viewportX = context.viewportX();
+        int viewportY = context.viewportY();
+        int viewportWidth = context.viewportWidth();
+        int viewportHeight = context.viewportHeight();
+        boolean scissor = glState.isEnabled(GLStateCache.SCISSOR_TEST);
+
+        // The draws asked before go to their target
+        image.bindFrameBuffer();
+        if (scissor)
+            glState.capability(GLStateCache.SCISSOR_TEST, false);
+        GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+        glClearBufferfv(GL_COLOR, 0, CLEAR);
+
+        lastZones = 0;
+        lastRects = 0;
+        if (enabled && set != null && !set.zones().isEmpty())
+            drawZones();
+
+        // The zones sent into the image
+        image.unbindFrameBuffer();
+        if (scissor)
+            glState.capability(GLStateCache.SCISSOR_TEST, true);
+        GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+    }
+
+    private void drawZones() {
+        if (material == null) {
+            material = new Material(EngineResources.COLOR_SHAPE_2D);
+            material.setBlendMode(EBlendMode.NONE);
+            material.retain();
+        }
+        batch = view.batch2D();
+        // Its program still loading: the zones are drawn once it is loaded
+        state = batch.state(material, camera, ELightReception2D.NONE);
+        if (state < 0) {
+            batch = null;
+            return;
+        }
+
+        pixelsPerUnit = set.pixelsPerUnit();
+        // The view in pixels of the set, a pixel more on each side
+        camera.getDrawnViewCenter(center);
+        float rotation = camera.getRotation();
+        float cos = Math.abs((float) Math.cos(rotation));
+        float sin = Math.abs((float) Math.sin(rotation));
+        float halfWidth = cos * camera.getViewWidth() * 0.5f + sin * camera.getViewHeight() * 0.5f;
+        float halfHeight = sin * camera.getViewWidth() * 0.5f + cos * camera.getViewHeight() * 0.5f;
+        float radius = Math.max(halfWidth, halfHeight);
+        int left = Clamp(Math.floor((center.x - radius) * pixelsPerUnit) - 1);
+        int top = Clamp(Math.floor((center.y - radius) * pixelsPerUnit) - 1);
+        int right = Clamp(Math.ceil((center.x + radius) * pixelsPerUnit) + 1);
+        int bottom = Clamp(Math.ceil((center.y + radius) * pixelsPerUnit) + 1);
+
+        List<CutoutZone2D> zones = set.zones();
+        for (int i = 0; i < zones.size(); ++i) {
+            CutoutZone2D zone = zones.get(i);
+            if (!zone.isEnabled())
+                continue;
+            zone.bounds(bounds);
+            if (bounds[0] >= right || (long) bounds[0] + bounds[2] <= left || bounds[1] >= bottom
+                    || (long) bounds[1] + bounds[3] <= top)
+                continue;
+            ++lastZones;
+            lastRects += runs.emit(zone, left, top, right - left, bottom - top, edge, sink);
+        }
+        batch = null;
+    }
+
+    private static int Clamp(double pixel) {
+        return (int) Math.max(Integer.MIN_VALUE / 2, Math.min(Integer.MAX_VALUE / 2, pixel));
+    }
+
+    // A rectangle of pixels of the set, in world units
+    private void pixelRect(int left, int top, int width, int height) {
+        float minX = left / pixelsPerUnit;
+        float minY = top / pixelsPerUnit;
+        float maxX = (left + width) / pixelsPerUnit;
+        float maxY = (top + height) / pixelsPerUnit;
+        batch.quad(state, 0, 0f,
+                minX, minY, 0f, 0f,
+                maxX, minY, 1f, 0f,
+                maxX, maxY, 1f, 1f,
+                minX, maxY, 0f, 1f,
+                WHITE);
+    }
+
+    private void checkAlive() {
+        if (released)
+            throw new IllegalStateException("The cutout image of " + view.getClass().getSimpleName()
+                    + " was released with its view");
+    }
+
+    // ---- Engine ----
+
+    private void frameStarted() {
+        if (released)
+            return;
+        if (Batches2D.of(view.engine()).frame() != drawnFrame)
+            render();
+    }
+
+    private void surfaceEnding() {
+        // The debug view (step of the command): nothing yet
+    }
+
+    private void release() {
+        if (released)
+            return;
+        released = true;
+        set = null;
+        if (material != null) {
+            material.release();
+            material = null;
+        }
+        image.unload();
+    }
+
+    private final class ViewCutout implements IViewCutout {
+        @Override
+        public boolean isReadable() {
+            return !released && surface.isBound();
+        }
+
+        @Override
+        public void send(Shader program) {
+            image.bindRenderTexture(IMAGE_UNIT);
+            int location = program.location(imageUnitValue.getName());
+            if (location != -1)
+                program.sendValue(location, imageUnitValue);
+        }
+    }
+
+    private static final class Access implements CutoutAccess.ICutoutAccess {
+        @Override
+        public Cutout2D create(IView view, FrameBuffer surface) {
+            return new Cutout2D(view, surface);
+        }
+
+        @Override
+        public IViewCutout viewCutout(Cutout2D cutout) {
+            return cutout.viewCutout;
+        }
+
+        @Override
+        public void frameStarted(Cutout2D cutout) {
+            cutout.frameStarted();
+        }
+
+        @Override
+        public void surfaceEnding(Cutout2D cutout) {
+            cutout.surfaceEnding();
+        }
+
+        @Override
+        public void release(Cutout2D cutout) {
+            cutout.release();
+        }
+    }
+}

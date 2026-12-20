@@ -18,6 +18,9 @@ public final class ShaderUniforms {
     public static final String LIGHT_IMAGE = "mlLightImage";
     public static final String LIGHT_AMBIENT = "mlLightAmbient";
     public static final String LIGHT_DITHER = "mlLightDither";
+    // How a 2D draw is cut (cutout.internal.CutoutModes), and the cutout image of its view (utils/cutout2D.glsl)
+    public static final String CUTOUT_MODE = "mlCutoutMode";
+    public static final String CUTOUT_IMAGE = "mlCutoutImage";
     // The occlusion image of the 2D lighting read by the lights with shadows (utils/shadow2D.glsl)
     public static final String OCCLUSION = "mlOcclusion";
     // Size in pixels of the viewport of the draw (vec2): what a shader sizes in pixels (anti-aliasing, strokes) needs
