@@ -49,6 +49,26 @@ class EngineResourcesTest {
         }
     }
 
+    // A shader missing from the batch of the engine is not loaded at the start: a material made during a frame
+    // takes the fallback shader
+    @Test
+    void theBatchOfTheEngineLoadsEveryShader() {
+        JSONArray batches = FileMethods.readJSONObject(engine, "batchs/" + EngineResources.ENGINE_BATCH + ".batch")
+                .getJSONArray("batchs");
+        List<String> loaded = new ArrayList<>();
+        for (int i = 0; i < batches.length(); ++i) {
+            JSONObject batch = batches.getJSONObject(i);
+            if (!batch.getString("type").equals("ShaderData"))
+                continue;
+            JSONArray files = batch.getJSONArray("files");
+            for (int j = 0; j < files.length(); ++j)
+                loaded.add(files.getString(j));
+        }
+        assertEquals(new HashSet<>(EngineResources.shaders()), new HashSet<>(loaded),
+                "the batch of the engine loads exactly the shaders of EngineResources");
+        assertEquals(loaded.size(), new HashSet<>(loaded).size(), "no shader twice in the batch");
+    }
+
     @Test
     void everyShaderIsDeclaredWithItsFiles() {
         JSONObject shaders = declaredShaders();

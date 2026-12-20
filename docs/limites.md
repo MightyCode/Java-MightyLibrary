@@ -198,7 +198,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Shaders 2D d'un jeu** : un shader 2D écrit par un jeu n'est éclairé que s'il inclut `utils/light2D.glsl` et passe sa couleur par `lit2D` ; sans l'uniform `mlLightMode` il n'est jamais éclairé, sans erreur.
 - **Lumière dans l'air en `GAMMA`** : `drawAir` ajoute des valeurs linéaires aux valeurs sRGB stockées : halo plus sombre qu'en `LINEAR` (approximation acceptée).
 - **HDR de l'image de la scène** : l'image de lumière est en flottants, mais la surface de la vue reste `SRGB8_ALPHA8` : une couleur éclairée au-dessus de 1 sature (le bloom de `later.md` en aura besoin).
-- **Lot de chargement du moteur** : un shader ajouté à `EngineResources.shaders()` doit aussi l'être à `batchs/mightylib.batch`, sinon un matériau créé pendant une frame prend le shader de repli ; aucun test ne compare les deux listes (cible : un test de `EngineResources` qui les compare).
 
 ## Rendu 2D : lot et culling (`architecture/rendu-lot-2d.md`)
 - **Temps GPU** par frame et par passe (requêtes de timer GL `GL_TIME_ELAPSED`, lues avec un retard de quelques frames pour ne pas bloquer) dans `stats`, pour distinguer un goulot CPU d'un goulot GPU (il mesurerait aussi le coût du `switch` de `shape2DBatch`, programme de lot commun des formes, aujourd'hui estimé seulement par le temps de frame) ; atlas de sprites assemblé automatiquement (des textures différentes coupent le lot aujourd'hui) : à discuter avec l'utilisateur.
