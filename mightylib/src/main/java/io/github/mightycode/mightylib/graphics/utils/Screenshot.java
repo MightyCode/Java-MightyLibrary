@@ -11,8 +11,6 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.CompletableFuture;
 
 import static org.lwjgl.opengl.GL11.*;
-import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER;
-import static org.lwjgl.opengl.GL30.glBindFramebuffer;
 
 /**
  * Capture of the rendered image of a window, at the end of its next display, before the buffers are swapped: a PNG
@@ -42,8 +40,7 @@ public final class Screenshot {
      * may not belong to it). The back buffer is changed: the next display draws it again.
      */
     static boolean readsBackBuffer() {
-        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        GLContext.current().bindWindowFramebuffer();
         GLStateCache state = GLContext.currentState();
         state.capability(GLStateCache.FRAMEBUFFER_SRGB, false);
 

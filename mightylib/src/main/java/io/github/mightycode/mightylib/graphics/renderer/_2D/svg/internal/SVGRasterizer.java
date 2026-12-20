@@ -55,8 +55,6 @@ import static org.lwjgl.opengl.GL11.glBlendFunc;
 import static org.lwjgl.opengl.GL21.GL_SRGB8_ALPHA8;
 import static org.lwjgl.opengl.GL30.GL_COLOR_ATTACHMENT0;
 import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER;
-import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING;
-import static org.lwjgl.opengl.GL30.glBindFramebuffer;
 import static org.lwjgl.opengl.GL30.glFramebufferTexture2D;
 
 /*
@@ -152,11 +150,8 @@ final class SVGRasterizer {
         int width = image.width(), height = image.height();
         sortLayers(geometry);
 
-        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-        GLStateCache state = GLContext.currentState();
-        savedInts.clear();
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, savedInts);
-        int savedFramebuffer = savedInts.get(0);
+        GLContext context = GLContext.current();
+        GLStateCache state = context.state();
         savedInts.clear();
         glGetIntegerv(GL_VIEWPORT, savedInts);
         int vx = savedInts.get(0), vy = savedInts.get(1), vw = savedInts.get(2), vh = savedInts.get(3);
@@ -166,7 +161,8 @@ final class SVGRasterizer {
 
         if (framebuffer == 0)
             framebuffer = GenDeleteResources.GenFramebuffers();
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        // The target bound before is bound again by unbindFramebuffer
+        context.bindFramebuffer(framebuffer);
         try {
             state.capability(GLStateCache.DEPTH_TEST, false);
             state.capability(GLStateCache.CULL_FACE, false);
@@ -183,7 +179,7 @@ final class SVGRasterizer {
         } finally {
             // No target left attached: a texture deleted while attached to a framebuffer keeps its memory
             attach(0);
-            glBindFramebuffer(GL_FRAMEBUFFER, savedFramebuffer);
+            context.unbindFramebuffer(framebuffer);
             GLContext.setViewport(vx, vy, vw, vh);
             glClearColor(savedClear.get(0), savedClear.get(1), savedClear.get(2), savedClear.get(3));
             if (!scissor)
@@ -350,22 +346,19 @@ final class SVGRasterizer {
 
     // A whole new texture cleared to (0, 0, 0, 0) by the framebuffer of the rasterizer (state given back)
     void clearTexture(int texture, int width, int height) {
-        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-        savedInts.clear();
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, savedInts);
-        int savedFramebuffer = savedInts.get(0);
+        GLContext context = GLContext.current();
         savedClear.clear();
         glGetFloatv(GL_COLOR_CLEAR_VALUE, savedClear);
-        GLStateCache state = GLContext.currentState();
+        GLStateCache state = context.state();
         boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
         if (framebuffer == 0)
             framebuffer = GenDeleteResources.GenFramebuffers();
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        context.bindFramebuffer(framebuffer);
         attach(texture);
         glClearColor(0f, 0f, 0f, 0f);
         clear(0, 0, width, height);
         attach(0);
-        glBindFramebuffer(GL_FRAMEBUFFER, savedFramebuffer);
+        context.unbindFramebuffer(framebuffer);
         glClearColor(savedClear.get(0), savedClear.get(1), savedClear.get(2), savedClear.get(3));
         if (!scissor)
             state.disableScissor();

@@ -10,7 +10,8 @@ import static org.lwjgl.opengl.GL30.*;
 
 /**
  * An off-screen target: what is drawn while it is bound goes into a texture of its size, which can then be drawn. Used
- * and deleted in the context that created it.
+ * and deleted in the context that created it. Unbinding it binds again the target bound before it (another
+ * framebuffer, or the window).
  */
 public final class FrameBuffer implements IRenderTextureBindable {
     // Framebuffers are not shared between contexts: it is used and deleted in the context that created it
@@ -20,12 +21,27 @@ public final class FrameBuffer implements IRenderTextureBindable {
 
     private final int width;
     private final int height;
+    private final EFrameBufferFormat format;
+    private final boolean depthStencil;
 
     private int renderTextureId;
 
+    /** An sRGB target with a depth-stencil buffer (the surface of a view). */
     public FrameBuffer(IGLBindable bindable, int width, int height){
+        this(bindable, width, height, EFrameBufferFormat.SRGB8_ALPHA8, true);
+    }
+
+    /**
+     * A target of the given format, with or without a depth-stencil buffer (needed only by the depth test and the
+     * stencil). bindable: the parameters of its texture (filter, wrapping).
+     */
+    public FrameBuffer(IGLBindable bindable, int width, int height, EFrameBufferFormat format, boolean depthStencil){
+        if (format == null)
+            throw new IllegalArgumentException("The format of a framebuffer is not null");
         this.width = width;
         this.height = height;
+        this.format = format;
+        this.depthStencil = depthStencil;
 
         fbo = 0;
         rbo = 0;
@@ -45,9 +61,10 @@ public final class FrameBuffer implements IRenderTextureBindable {
         GLContext.currentState().bindTexture(GL_TEXTURE_2D, renderTextureId);
         Logger.CheckOpenGLError("Generate Texture : " + renderTextureId);
 
-        // Always sRGB: a linear draw is encoded by the card (GL_FRAMEBUFFER_SRGB), a gamma draw is stored as written;
-        // read back in linear (the final pass encodes it again)
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+        // In sRGB (the default), a linear draw is encoded by the card (GL_FRAMEBUFFER_SRGB), a gamma draw is stored as
+        // written; read back in linear (the final pass encodes it again)
+        glTexImage2D(GL_TEXTURE_2D, 0, format.internalFormat(), width, height, 0, format.pixelFormat(),
+                format.pixelType(), 0);
         Logger.CheckOpenGLError("Texture Image 2D : " + renderTextureId);
 
         TextureParameters.applyParameters(bindable);
@@ -64,14 +81,16 @@ public final class FrameBuffer implements IRenderTextureBindable {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, renderTextureId, 0);
         Logger.CheckOpenGLError("FrameBuffer Texture 2D : " + renderTextureId);
 
-        rbo = GenDeleteResources.GenRenderBuffers();
-        Logger.CheckOpenGLError("Generate RenderBuffer : " + rbo);
-        glBindRenderbuffer(GL_RENDERBUFFER, rbo);
-        Logger.CheckOpenGLError("Bind RenderBuffer : " + rbo);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
-        Logger.CheckOpenGLError("RenderBuffer Storage : " + rbo);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);
-        Logger.CheckOpenGLError("FrameBuffer RenderBuffer : " + rbo);
+        if (depthStencil) {
+            rbo = GenDeleteResources.GenRenderBuffers();
+            Logger.CheckOpenGLError("Generate RenderBuffer : " + rbo);
+            glBindRenderbuffer(GL_RENDERBUFFER, rbo);
+            Logger.CheckOpenGLError("Bind RenderBuffer : " + rbo);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+            Logger.CheckOpenGLError("RenderBuffer Storage : " + rbo);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);
+            Logger.CheckOpenGLError("FrameBuffer RenderBuffer : " + rbo);
+        }
 
         if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             Logger.Error(Logger.CATEGORY_GL, "The framebuffer " + fbo + " is not complete");
@@ -94,18 +113,26 @@ public final class FrameBuffer implements IRenderTextureBindable {
             throw new IllegalStateException("The framebuffer " + fbo + " belongs to the OpenGL context " + owner.getName()
                     + ", the current one is " + GLContext.current().getName());
 
-        // The batched draws asked before go to the framebuffer they were asked for
-        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        // The batched draws asked before go to the target they were asked for
+        owner.bindFramebuffer(fbo);
         Logger.CheckOpenGLError("Bind FrameBuffer : " + fbo);
     }
 
-
+    /** Binds again the target bound before this one: another framebuffer, or the window. */
     public void unbindFrameBuffer(){
-        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        owner.unbindFramebuffer(fbo);
         Logger.CheckOpenGLError("Unbind FrameBuffer : " + fbo);
     }
+
+    /** True while the draws go to this framebuffer. */
+    public boolean isBound() {
+        return owner.boundFramebuffer() == fbo;
+    }
+
+    public EFrameBufferFormat getFormat() { return format; }
+
+    /** True when it has a depth-stencil buffer. */
+    public boolean hasDepthStencil() { return depthStencil; }
 
 
     public void bindRenderTexture(){
@@ -145,7 +172,9 @@ public final class FrameBuffer implements IRenderTextureBindable {
         GenDeleteResources.DeleteTexture(renderTextureId);
         Logger.CheckOpenGLError("Delete Texture : " + renderTextureId);
 
-        owner.deleteRenderbuffer(rbo);
-        Logger.CheckOpenGLError("Delete RenderBuffer : " + rbo);
+        if (rbo != 0) {
+            owner.deleteRenderbuffer(rbo);
+            Logger.CheckOpenGLError("Delete RenderBuffer : " + rbo);
+        }
     }
 }

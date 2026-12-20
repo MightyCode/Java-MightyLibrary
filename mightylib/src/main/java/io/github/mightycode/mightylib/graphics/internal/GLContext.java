@@ -16,6 +16,7 @@ import org.lwjgl.system.Callback;
 
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -61,6 +62,9 @@ public final class GLContext {
     // Size of the viewport of this context in pixels (glViewport through setViewport), 0 before the first one
     private int viewportWidth;
     private int viewportHeight;
+    // The framebuffers bound in this context, the last one on top (bindFramebuffer)
+    private int[] boundFramebuffers = new int[8];
+    private int boundCount;
 
     // GL ids are unique: a set, removed in constant time
     private final Set<Integer> vaos = new LinkedHashSet<>();
@@ -398,6 +402,73 @@ public final class GLContext {
 
     public int viewportHeight() { return viewportHeight; }
 
+    // ---- Bound framebuffers ----
+
+    /*
+     * The framebuffers bound in this context, the last one on top: unbinding one binds again the one bound before it
+     * (the window, 0, under all of them). Binding the one on top again pushes nothing (a view binding its surface
+     * twice in a frame). The batched draws asked before go to the target they were asked for.
+     */
+    public void bindFramebuffer(int fbo) {
+        FlushCurrentDraws(CAUSE_FRAMEBUFFER);
+        if (boundCount == 0 || boundFramebuffers[boundCount - 1] != fbo) {
+            if (boundCount == boundFramebuffers.length)
+                boundFramebuffers = Arrays.copyOf(boundFramebuffers, boundCount * 2);
+            boundFramebuffers[boundCount++] = fbo;
+        }
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
+    }
+
+    /*
+     * Binds again the framebuffer bound before fbo. When fbo is not on top (a framebuffer bound over it and never
+     * unbound), the ones over it are dropped with it; when it is not bound, the one on top is bound again.
+     */
+    public void unbindFramebuffer(int fbo) {
+        FlushCurrentDraws(CAUSE_FRAMEBUFFER);
+        int index = boundIndex(fbo);
+        if (index >= 0) {
+            if (index != boundCount - 1 && Logger.isGLErrorCheck())
+                Logger.Error(Logger.CATEGORY_GL, "The framebuffer " + fbo + " is unbound while "
+                        + (boundCount - 1 - index) + " framebuffer(s) bound over it were never unbound");
+            boundCount = index;
+        }
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, boundFramebuffer());
+    }
+
+    /** The framebuffer the draws go to now: 0 for the window. */
+    public int boundFramebuffer() {
+        return boundCount == 0 ? 0 : boundFramebuffers[boundCount - 1];
+    }
+
+    /*
+     * Draws on the window again, whatever was bound (the final pass, a view drawn straight on the window). A
+     * framebuffer still bound here was never unbound: an error line names it.
+     */
+    public void bindWindowFramebuffer() {
+        FlushCurrentDraws(CAUSE_FRAMEBUFFER);
+        if (boundCount > 0 && Logger.isGLErrorCheck())
+            Logger.Error(Logger.CATEGORY_GL, "The framebuffer " + boundFramebuffer()
+                    + " was never unbound before drawing on the window");
+        boundCount = 0;
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+    }
+
+    private int boundIndex(int fbo) {
+        for (int i = boundCount - 1; i >= 0; --i)
+            if (boundFramebuffers[i] == fbo)
+                return i;
+        return -1;
+    }
+
+    // A deleted framebuffer is no longer a target to go back to
+    private void forgetBound(int fbo) {
+        int kept = 0;
+        for (int i = 0; i < boundCount; ++i)
+            if (boundFramebuffers[i] != fbo)
+                boundFramebuffers[kept++] = boundFramebuffers[i];
+        boundCount = kept;
+    }
+
     // ---- Objects owned by the context ----
 
     public void addVertexArray(int vao) { vaos.add(vao); }
@@ -432,6 +503,7 @@ public final class GLContext {
     public void deleteFramebuffer(int fbo) {
         deleteOwned("deleteFramebuffer", () -> {
             removeFramebuffer(fbo);
+            forgetBound(fbo);
             GL30.glDeleteFramebuffers(fbo);
         });
     }
@@ -491,6 +563,7 @@ public final class GLContext {
 
         vaos.clear();
         fbos.clear();
+        boundCount = 0;
         rbos.clear();
         deferred.clear();
     }

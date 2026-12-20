@@ -159,6 +159,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - copies de `BasicPhongMaterial`/`PhongMaterial` (`PhongMaterialCopyTest`)
 - des lumières (`LightCopyTest`) ; valeurs écrites par `MultiLightingManager` sans GL (`MultiLightingManagerTest` : lumière ponctuelle ajoutée avant ou après un renderer, dans sa structure et comptée)
 - cache d'état GL sans GL (`GLStateCacheTest`, et `GLStateCacheGLTest` du kit : le cache = `glGet`)
+- framebuffers `FrameBufferGLTest` du kit (2,5 écrit dans un `RGBA16F` relu tel quel ; complet sans profondeur-stencil ; `unbind` d'un framebuffer lié par-dessus un autre rend le premier, lié deux fois sur le dessus : un `unbind` suffit, puis la cible d'avant)
 - groupe de partage GL sans GL (`GLShareGroupTest` : objets partagés par type, id inconnu = ERROR sans retrait, objets des contextes du groupe additionnés, WARNING de fin qui compte par type)
 - deux groupes sur un thread (`GLShareGroupsGLTest` du kit : chacun ses objets, `makeCurrent` change le groupe de `GenDeleteResources`, suppression dans le mauvais groupe = ERROR, fin d'une racine avec un objet = WARNING)
 - envoi des textures par groupe (`ETextureUploadTest` : mode, `null` = `DIRECT`, `describe`, un envoi par groupe, débit lissé)
