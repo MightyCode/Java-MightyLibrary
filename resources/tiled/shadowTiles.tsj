@@ -1,0 +1,27 @@
+{
+ "columns": 4,
+ "image": "../textures/world/shadowTiles.png",
+ "imageheight": 48,
+ "imagewidth": 64,
+ "margin": 0,
+ "name": "shadowTiles",
+ "spacing": 0,
+ "tilecount": 12,
+ "tiledversion": "1.11.2",
+ "tileheight": 16,
+ "tilewidth": 16,
+ "type": "tileset",
+ "version": "1.10",
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "Opaque",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  }
+ ]
+}

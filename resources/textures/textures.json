@@ -65,6 +65,10 @@
 				"qualityType" : "pixelart",
 				"pixelsPerUnit" : 16
 			},
+			"shadowTiles" : {
+				"file": "shadowTiles.png",
+				"qualityType" : "pixelart"
+			},
 			"luaanim" : {
 				"file": "luaanim.png",
 				"qualityType" : "pixelart",
