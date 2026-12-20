@@ -102,3 +102,16 @@ La suite complète, `scenario.py` et `manual.py build` à la dernière étape.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/shadows-2d`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » (scène `Lighting2D`, zone `shadows`, liste ci-dessus).
+
+## Bilan (en cours : étapes 1 à 4 faites)
+- Mesure de départ (étape 1, scène `Lighting2D` sans ombres, 1280 × 720, 13 lumières dont 11 dessinées) : image de lumière 0,02 à 0,03 ms GPU, 0,05 ms CPU.
+- Écarts au plan, et raison :
+  - `light` : temps GPU dans `data.image.gpuMs` (à côté de `cpuMs`), pas `data.gpuMillis` ; `stats` : `lights2D.imageGpuMs`. Requêtes suivies par leur contexte comme les VAO/FBO (`EGraphicResources.QueryObject`, `GLContext.deleteQuery`, pas de `GenDeleteResources.DeleteQueries`) : les requêtes ne sont pas partagées entre contextes.
+  - Ancre des occultants : `IOccluderAnchor2D` (sœur de `ILightAnchor2D`, dont `position` prend une `Light2D`).
+  - `TileMapOccluderGrid` : cache par type résolu par `TileMap.getVersion()` (chargement, rechargement), pas `tilesVersion()` (les propriétés des tuiles ne changent qu'au rechargement ; les tuiles sont lues en direct). Logique des boîtes de tuiles copiée de `TileMapArcadeGrid` : refactor commun à proposer (`/revue-pratiques` ou `futur-discussion.md`).
+  - `OcclusionImage`, `OcclusionRect`, `OcclusionRuns`, `OcclusionCamera` (sous-classe de `Camera2D` sans fenêtre) sont package-private dans `light`, pas dans `light/internal`.
+  - `Light2D.setShadows`/`castsShadows` et `Lighting2D.occlusion()` (`IOcclusion2D`) arrivés à l'étape 3 (nécessaires au dessin de l'image et à son test).
+  - **Pas d'uniforms `mlOcclusionRect`** ni de `IOcclusion2D.sendUniforms` : chaque sommet de `BatchFormats.LIGHT` porte sa place en texels de la texture d'occultation (`aOcclusion`) et la lumière son centre, sa profondeur et son drapeau (`aShadow`) ; la texture entière est effacée à 0 (hors de la partie dessinée : rien n'occulte). Raison : des uniforms changés à chaque frame changeraient la version de chaque matériau de lumière et rebâtiraient ses parts du lot à chaque frame. Le matériau ne garde que le canal `Lighting2D.OCCLUSION_UNIT` (1, sampler `mlOcclusion`), changé seulement quand l'image grandit. `IOcclusion2D.toOcclusion` rend les coordonnées en texels de la texture (y vers le haut depuis sa rangée du bas).
+  - Programme `occluder2D` non créé : la forme de couleur (`colorShape2D`, blanc, `EBlendMode.NONE`) suffit.
+- Bug relevé hors sujet (à inscrire dans `limites.md`, « Éclairage 2D », étape 8) : `LightCulling` prend le cercle autour du centre de la vue non tourné, alors que `Camera2D` tourne le monde autour de l'origine : une caméra tournée loin de l'origine écarte des lumières visibles. `OcclusionRect` calcule la vraie boîte englobante.
+- Tests ajoutés : `GpuTimerTest`, `TileMapOccluderGridTest`, `OccluderGridsTest`, `OcclusionRectTest`, `OcclusionRunsTest`, `Occluder2DTest`, `Light2DTest` (réglages d'ombre), `MapLightFactoryTest` (`Shadows`, `ShadowDepth`) ; kit `Lighting2DOcclusionGLTest`, `Lighting2DShadowGLTest`.
