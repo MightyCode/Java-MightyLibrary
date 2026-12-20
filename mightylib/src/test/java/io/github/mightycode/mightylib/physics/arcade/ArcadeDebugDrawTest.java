@@ -94,6 +94,7 @@ class ArcadeDebugDrawTest {
         // The solid: box and top; the actor: box, arrow to its ground, bottom in contact
         assertEquals(5, draw.size());
     }
+
     @Test
     void zonesOfTheCutGridsDrawnByTheirBox() {
         CutoutSet2D set = new CutoutSet2D(16);
@@ -106,5 +107,22 @@ class ArcadeDebugDrawTest {
         DebugDraw2D draw = draw(true);
         world.debugDraw(draw);
         assertEquals(1, draw.size(), "the box of the enabled zone, without body");
+    }
+
+    @Test
+    void setSharedByTwoLayersDrawnOnce() {
+        // A hollow wall and a bridge cut by the same set: its zone drawn once
+        CutoutSet2D set = new CutoutSet2D(16);
+        set.add(new CutoutZone2D(CutoutShapes.circle(4)).setPosition(200, 200));
+        ArrayArcadeGrid empty = new ArrayArcadeGrid(5, 5, 16);
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGrid(new StackedArcadeGrid(empty,
+                new CutoutArcadeGrid(empty, set, ECutoutSide.OUTSIDE),
+                new CutoutArcadeGrid(empty, set, ECutoutSide.INSIDE)));
+        world.setDebugDrawEnabled(true);
+        DebugDraw2D draw = draw(true);
+        world.debugDraw(draw);
+        assertEquals(1, draw.size());
+        world.debugDraw(draw);
+        assertEquals(2, draw.size(), "again at the next drawing");
     }
 }

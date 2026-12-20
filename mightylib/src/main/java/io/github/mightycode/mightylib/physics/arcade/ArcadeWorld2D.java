@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
@@ -111,6 +112,8 @@ public final class ArcadeWorld2D {
     private final ArcadeSolver solver;
     // A box of a cell and a drawn position, for the debug drawing
     private final int[] debugBox = new int[4];
+    // The sets whose zones were drawn by debugDraw, each once
+    private final List<CutoutSet2D> debugSets = new ArrayList<>();
     private final Vector2f debugPosition = new Vector2f();
     // A box of a cell read by fits, and the last box in units rounded to the pixels (right and bottom excluded)
     private final int[] fitBox = new int[4];
@@ -736,8 +739,10 @@ public final class ArcadeWorld2D {
 
         for (int i = 0; i < bodies.size(); ++i)
             debugDrawCells(draw, bodies.get(i));
-        if (grid != null)
+        if (grid != null) {
+            debugSets.clear();
             debugDrawZones(draw, grid);
+        }
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
@@ -786,14 +791,20 @@ public final class ArcadeWorld2D {
         box[3] = size;
     }
 
-    // The box of each enabled zone of the cut grids (the boxes of the cells they cut are drawn with the cells)
+    // The box of each enabled zone of the cut grids, once per set (the boxes of the cells they cut are drawn with
+    // the cells)
     private void debugDrawZones(DebugDraw2D draw, IArcadeGrid cells) {
         if (cells instanceof StackedArcadeGrid) {
             List<IArcadeGrid> layers = ((StackedArcadeGrid) cells).layers();
             for (int i = 0; i < layers.size(); ++i)
                 debugDrawZones(draw, layers.get(i));
         } else if (cells instanceof CutoutArcadeGrid) {
-            List<CutoutZone2D> zones = ((CutoutArcadeGrid) cells).set().zones();
+            CutoutArcadeGrid cut = (CutoutArcadeGrid) cells;
+            debugDrawZones(draw, cut.base());
+            if (debugSets.contains(cut.set()))
+                return;
+            debugSets.add(cut.set());
+            List<CutoutZone2D> zones = cut.set().zones();
             for (int i = 0; i < zones.size(); ++i) {
                 CutoutZone2D zone = zones.get(i);
                 if (!zone.isEnabled())
