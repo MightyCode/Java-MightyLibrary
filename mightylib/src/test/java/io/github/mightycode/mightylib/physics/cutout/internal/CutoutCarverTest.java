@@ -27,15 +27,20 @@ class CutoutCarverTest {
         return false;
     }
 
-    private static boolean expected(int[] base, CutoutSet2D set, ECutoutSide kept, int px, int py) {
-        boolean zone = set.contains(LEFT + px, TOP + py);
+    private static boolean expected(int[] base, CutoutSet2D set, ECutoutSide kept, int left, int top, int px,
+                                    int py) {
+        boolean zone = set.contains(left + px, top + py);
         return baseMatter(base, px, py) && (kept == ECutoutSide.OUTSIDE ? !zone : zone);
     }
 
-    // Carves the cell and checks every pixel; returns the state
     private static int check(int[] base, CutoutSet2D set, ECutoutSide kept) {
+        return check(base, set, kept, LEFT, TOP);
+    }
+
+    // Carves the cell at (left, top) and checks every pixel; returns the state
+    private static int check(int[] base, CutoutSet2D set, ECutoutSide kept, int left, int top) {
         CutoutCarver carver = new CutoutCarver();
-        carver.begin(set, LEFT, TOP, SIZE);
+        carver.begin(set, left, top, SIZE);
         System.arraycopy(base, 0, carver.baseBoxes(base.length / 4), 0, base.length);
         int state = carver.carve(kept, false);
 
@@ -51,16 +56,18 @@ class CutoutCarverTest {
                         ++covered[y][x];
                     // Longest runs of the row: the pixels beside the box are not matter
                     if (box[0] > 0)
-                        assertFalse(expected(base, set, kept, box[0] - 1, y), "run longest to the left");
+                        assertFalse(expected(base, set, kept, left, top, box[0] - 1, y),
+                                "run longest to the left");
                     if (box[0] + box[2] < SIZE)
-                        assertFalse(expected(base, set, kept, box[0] + box[2], y), "run longest to the right");
+                        assertFalse(expected(base, set, kept, left, top, box[0] + box[2], y),
+                                "run longest to the right");
                 }
             }
         }
 
         for (int y = 0; y < SIZE; ++y) {
             for (int x = 0; x < SIZE; ++x) {
-                boolean matter = expected(base, set, kept, x, y);
+                boolean matter = expected(base, set, kept, left, top, x, y);
                 if (state == CutoutCarver.INTACT)
                     assertEquals(baseMatter(base, x, y), matter, "intact cell at " + x + ", " + y);
                 else
@@ -71,12 +78,17 @@ class CutoutCarverTest {
     }
 
     private static CutoutSet2D randomSet(Random random, int zones) {
+        return randomSet(random, zones, LEFT, TOP);
+    }
+
+    // Zones placed from 16 pixels before the cell to 16 pixels after it
+    private static CutoutSet2D randomSet(Random random, int zones, int left, int top) {
         CutoutSet2D set = new CutoutSet2D(1);
         for (int i = 0; i < zones; ++i) {
             CutoutZone2D zone = new CutoutZone2D(random.nextBoolean()
                     ? CutoutShapes.circle(1 + random.nextInt(20))
                     : CutoutShapes.rectangle(1 + random.nextInt(24), 1 + random.nextInt(24)));
-            set.add(zone.setPosition(LEFT - 16 + random.nextInt(48), TOP - 16 + random.nextInt(48)));
+            set.add(zone.setPosition(left - 16 + random.nextInt(48), top - 16 + random.nextInt(48)));
         }
         return set;
     }
@@ -92,6 +104,35 @@ class CutoutCarverTest {
             check(new int[0], set, ECutoutSide.INSIDE);
         }
         assertTrue(carved > 100, "enough cases carved: " + carved);
+    }
+
+    @Test
+    void cellsAcrossTheOriginCarvedLikeTheOthers() {
+        // The cells of the column and row -1 and 0: negative pixels, zones across the origin
+        Random random = new Random(13);
+        int carved = 0;
+        for (int i = 0; i < 400; ++i) {
+            int left = (i % 2 == 0) ? -SIZE : 0;
+            int top = (i / 2 % 2 == 0) ? -SIZE : 0;
+            CutoutSet2D set = randomSet(random, 1 + random.nextInt(3), left, top);
+            if (check(new int[0], set, ECutoutSide.OUTSIDE, left, top) == CutoutCarver.CARVED)
+                ++carved;
+            check(new int[]{0, 8, 16, 8}, set, ECutoutSide.INSIDE, left, top);
+        }
+        assertTrue(carved > 100, "enough cases carved: " + carved);
+    }
+
+    @Test
+    void cellOfAGridStartedAtItsPixels() {
+        CutoutSet2D set = new CutoutSet2D(1);
+        set.add(new CutoutZone2D(CutoutShapes.circle(4)).setPosition(-40, -24));
+        CutoutCarver carver = new CutoutCarver();
+        // Origin (-8, 8), column -2, row -2: the pixels -40 .. -24, -24 .. -8
+        assertEquals(1, carver.beginCell(set, -8, 8, -2, -2, SIZE));
+        assertEquals(0, carver.beginCell(set, -8, 8, 0, 0, SIZE), "far from the zone");
+        assertEquals(0, carver.beginCell(set, 0, 0, Integer.MAX_VALUE, 0, SIZE), "out of the int pixels");
+        assertEquals(0, carver.beginCell(set, 0, 0, 0, Integer.MIN_VALUE, SIZE));
+        assertEquals(CutoutCarver.INTACT, carver.carve(ECutoutSide.OUTSIDE, false));
     }
 
     @Test

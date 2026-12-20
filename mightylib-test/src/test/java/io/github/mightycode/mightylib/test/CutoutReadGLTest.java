@@ -29,10 +29,11 @@ import static org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE;
 import static org.lwjgl.opengl.GL11.glReadPixels;
 
 /*
- * A layer of solid cells drawn with a material cut by the cutout image of the scene, read back from the surface: a
- * pixel is drawn exactly where a box of one pixel does not fit in the cut arcade grid of the same layer and zones
- * (the same pixels in the drawing and in the collisions), batched or drawn alone. Camera, grid and set at 16 pixels
- * per unit; the view shows the pixels 320 to 960 by 180 to 540 of the set.
+ * A layer of solid cells drawn with a material cut by the cutout image of the scene (colored and textured cells, the
+ * shaders of the shapes and of the sprites), read back from the surface: a pixel is drawn exactly where a box of one
+ * pixel does not fit in the cut arcade grid of the same layer and zones (the same pixels in the drawing and in the
+ * collisions), batched or drawn alone. Camera, grid and set at 16 pixels per unit; the view shows the pixels 320 to
+ * 960 by 180 to 540 of the set.
  */
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class CutoutReadGLTest {
@@ -67,8 +68,15 @@ class CutoutReadGLTest {
                             grid.box(column, row, i, box);
                         else
                             box = new int[]{0, 0, 16, 16};
-                        RectangleRenderer cell = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
-                        cell.setColorMode(new Color4f(1f, 1f, 1f, 1f));
+                        // Half of the cells textured (white texture: the textured shaders, alone and batched)
+                        RectangleRenderer cell;
+                        if ((column + row) % 2 == 0) {
+                            cell = new RectangleRenderer(EngineResources.TEXTURE_2D);
+                            cell.setMainTextureChannel(EngineResources.WHITE_TEXTURE);
+                        } else {
+                            cell = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+                            cell.setColorMode(new Color4f(1f, 1f, 1f, 1f));
+                        }
                         cell.setSizePix(box[2], box[3]);
                         cell.setPosition(new Vector2f((column * 16 + box[0]) / PIXELS_PER_UNIT,
                                 (row * 16 + box[1]) / PIXELS_PER_UNIT));
