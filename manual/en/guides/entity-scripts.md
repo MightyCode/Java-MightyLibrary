@@ -71,8 +71,8 @@ On `self`:
   with one of these names, nor `props`, `saved` or the name of a component: it is refused when the script is loaded
   (at its line for a function), and an entity cannot set them either, `rawset` included;
 - **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`, `move`,
-  `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
+  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isInWorld`, `fits`, `setSolid`,
+  `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
   [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
@@ -86,7 +86,9 @@ On `self`:
 Every script also reads the modules of the engine: `log.info(message)` (and `debug`, `warn`, `error`: a line with
 the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `released`: an action of the project
 by its full identifier), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
-height)` in the world of the entity that calls, `sound.play(name)` (a sound loaded with the scene, played once and
+height)` in the world of the entity that calls, `physics.bodiesIn(x, y, width, height[, category...])` (the entities
+whose body overlaps the area, the caller left out; up to four names of categories, all without them) and
+`physics.fits(x, y, width, height)` (no solid tile in the area) in its physics world, `sound.play(name)` (a sound loaded with the scene, played once and
 forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
 and `camera.position()`, and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
@@ -211,6 +213,7 @@ Java only places it, with what it must know as properties:
 | `self.animation:play(clip[, restart])` | plays a clip from its start, unless it is the current one |
 | `self.animation:show(clip[, frame])` | poses a clip at a frame (from 0, the last one by default) without its events nor its end: a state as it was left |
 | `self.animation:clip()`, `isFinished()` | the clip played, and whether a clip that does not loop is over |
+| `self.animation:has(clip)`, `frames(clip)` | whether it has that clip, and its number of frames: `false` and 0 while the set of animations loads |
 | `self.animation:setSpeed(s)`, `setFlipX(b)` | the speed of the clip played, the mirror |
 | `self.animation:setVisible(b)`, `isVisible()` | draws the animation or not, the clip still played: a blink while invincible |
 | `self.animation:point(name)` | `x, y` of a point of the current frame, in units of the world; `nil` when the frame has not that point |

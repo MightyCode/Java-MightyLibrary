@@ -63,8 +63,7 @@ A *one-way* tile blocks only a body that comes down on its top: the player jumps
 it. [[api:ArcadeBody#dropThrough|dropThrough()]] lets a body fall through the one-way tile or body it stands on
 (Down on a platform).
 
-Before you put something down or teleport it, [[api:ArcadeWorld2D#fits|fits(x, y, width, height)]] tells whether that
-box would overlap a solid tile (or a solid box of a tile); one-way tiles and the bodies do not count.
+Before you put something down or teleport it, ask the world whether the place is free: see *Queries* below.
 
 ## Solids, crates and platforms
 
@@ -119,6 +118,28 @@ categories of a body. [[api:ArcadeWorld2D#collisionCategories|collisionCategorie
 [[api:ArcadeBody#move|move(dx, dy)]] moves an actor at once with the same rules, pushing what it pushes, and says
 whether something stopped it: a patrol given by your code. A script declares the same body in Lua
 ([Entity scripts](entity-scripts.md), section *Declare a body*).
+
+## Queries
+
+The world answers two questions about a box, between the steps or from the listener at the end of a step:
+
+- [[api:ArcadeWorld2D#fits|fits(x, y, width, height)]]: does the box overlap a solid tile, or a solid box of a tile?
+  One-way tiles and the bodies do not count. [[api:ArcadeWorld2D#fits|fits(body)]] asks the same for a body where it
+  is, in its pixels, also for a body out of the world;
+- [[api:ArcadeWorld2D#bodiesIn|bodiesIn(x, y, width, height, mask, exclude, out)]]: which bodies overlap the box? A
+  body is found when its categories have a bit of the mask
+  ([[api:CollisionCategories#ALL_BITS|CollisionCategories.ALL_BITS]] for all of them, a body without category never
+  is), `exclude` is never found (`null` for none); [[api:ArcadeWorld2D#bodiesOverlapping|bodiesOverlapping(body, mask,
+  out)]] takes the box of a body, the body itself left out.
+
+The boxes are rounded to the pixels as a body would be, and a body that only touches the box is not in it. The bodies
+found go into a list of yours, cleared first, in the order of the world: kept by the game, it allocates nothing at
+each tick. A door that waits until nothing stands in it, and a crate put down only where it fits:
+
+[[example:Platformer#query]]
+
+A script asks the same with `physics.bodiesIn`, `physics.fits` and `self.body:fits()`
+([Entity scripts](entity-scripts.md)); `physics query x y width height` shows the answer in the console.
 
 ## Crushed, landed, hit
 
@@ -187,8 +208,9 @@ group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-val
 
 ## Not there yet
 
-Slopes, masses (a heavy crate pushed slower), the speed a platform gives to a body that jumps from it, trigger zones,
-and rigid bodies that turn are not part of the arcade physics today.
+Slopes, masses (a heavy crate pushed slower), the speed a platform gives to a body that jumps from it, trigger zones
+(told when a body enters and leaves), queries by a ray or a point, and rigid bodies that turn are not part of the
+arcade physics today.
 
 ## See also
 

@@ -70,8 +70,8 @@ Sur `self` :
   de champ portant l'un de ces noms, ni `props`, `saved` ou le nom d'un composant : il est refusé au chargement du
   script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire, `rawset` compris ;
 - **ses composants**, en sous-objets : `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`, `move`,
-  `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
+  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isInWorld`, `fits`, `setSolid`,
+  `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
   [[api:ArcadeBodyComponent]], `nil` sinon : `self.body:setVelocity(4, 0)` ;
 - **`self.props`** : les propriétés de l'objet de la carte, en lecture seule (une couleur est un entier `0xAARRGGBB`,
   une classe imbriquée une table). Une propriété de type objet donne l'entité qu'elle lie, relue à chaque accès : elle
@@ -83,7 +83,9 @@ Sur `self` :
 Tout script lit aussi les modules du moteur : `log.info(message)` (et `debug`, `warn`, `error` : une ligne avec le
 fichier, la ligne et l'entité), `input.held("game:jump")` (et `pressed`, `released` : une action du projet par son
 identifiant complet), `entities.find(name)`, `entities.byScript(script)` et `entities.findIn(x, y, width, height)`
-dans le monde de l'entité qui appelle, `sound.play(name)` (un son chargé avec la scène, joué une fois et oublié),
+dans le monde de l'entité qui appelle, `physics.bodiesIn(x, y, width, height[, category...])` (les entités dont le
+corps chevauche la zone, l'appelante exclue ; jusqu'à quatre noms de catégories, toutes sans eux) et
+`physics.fits(x, y, width, height)` (aucune tuile solide dans la zone) dans son monde physique, `sound.play(name)` (un son chargé avec la scène, joué une fois et oublié),
 `camera.shake(seconds, amplitudeX[, amplitudeY])` et `camera.position()`, et en tête du fichier `tweaks` et
 `commands` (plus bas). La page [Lua API](../reference/lua-api.md) (en anglais)
 les liste tous avec leurs arguments ; `lua api` liste aussi ceux de votre jeu.
@@ -164,6 +166,7 @@ Java ne fait que la placer, avec ce qu'elle doit savoir en propriétés :
 | `self.animation:play(clip[, restart])` | joue un clip depuis son début, sauf si c'est le clip courant |
 | `self.animation:show(clip[, frame])` | pose un clip sur une frame (à partir de 0, la dernière par défaut) sans ses événements ni sa fin : un état tel qu'on l'a laissé |
 | `self.animation:clip()`, `isFinished()` | le clip joué, et si un clip qui ne boucle pas est fini |
+| `self.animation:has(clip)`, `frames(clip)` | s'il a ce clip, et son nombre d'images : `false` et 0 tant que le jeu d'animations se charge |
 | `self.animation:setSpeed(s)`, `setFlipX(b)` | la vitesse du clip joué, le miroir |
 | `self.animation:setVisible(b)`, `isVisible()` | dessine l'animation ou non, le clip toujours joué : un clignotement pendant l'invincibilité |
 | `self.animation:point(name)` | `x, y` d'un point de la frame courante, en unités du monde ; `nil` quand la frame n'a pas ce point |
