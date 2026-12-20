@@ -336,8 +336,18 @@ public final class TestEngine implements AutoCloseable {
     void stepUntilReleased() {
         enter();
         try {
-            for (int i = 0; i < RELEASE_FRAMES_MAX && KitEngineAccess.pendingSVGReleases(engine) > 0; ++i)
+            for (int i = 0; i < RELEASE_FRAMES_MAX && pendingSVGReleases() > 0; ++i)
                 step();
+        } finally {
+            exit();
+        }
+    }
+
+    // Places of SVG images given back and not free yet: more than 0 after stepUntilReleased, its wait ended first
+    int pendingSVGReleases() {
+        enter();
+        try {
+            return KitEngineAccess.pendingSVGReleases(engine);
         } finally {
             exit();
         }
