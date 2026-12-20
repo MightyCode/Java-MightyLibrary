@@ -814,13 +814,30 @@ public final class ArcadeWorld2D {
                 .put("scale", clock != null ? clock.scale() : 1)
                 .put("stepCount", stepCount)
                 .put("draw", debugDrawEnabled);
-        if (grid != null) {
-            data.put("grid", new JSONObject()
-                    .put("type", grid.getClass().getSimpleName())
-                    .put("cellSize", grid.cellSize())
-                    .put("origin", new JSONArray().put(grid.originX()).put(grid.originY()))
-                    .put("columns", grid.columns())
-                    .put("rows", grid.rows()));
+        if (grid != null)
+            data.put("grid", describeGrid(grid));
+        return data;
+    }
+
+    // A grid for the command physics: a cut grid tells its base, its kept side and its zones, a stacked one its layers
+    private static JSONObject describeGrid(IArcadeGrid grid) {
+        JSONObject data = new JSONObject()
+                .put("type", grid.getClass().getSimpleName())
+                .put("cellSize", grid.cellSize())
+                .put("origin", new JSONArray().put(grid.originX()).put(grid.originY()))
+                .put("columns", grid.columns())
+                .put("rows", grid.rows());
+        if (grid instanceof CutoutArcadeGrid) {
+            CutoutArcadeGrid cut = (CutoutArcadeGrid) grid;
+            data.put("base", describeGrid(cut.base()))
+                    .put("kept", cut.kept().name())
+                    .put("zones", cut.set().zones().size())
+                    .put("enabledZones", cut.set().enabledCount());
+        } else if (grid instanceof StackedArcadeGrid) {
+            JSONArray layers = new JSONArray();
+            for (IArcadeGrid layer : ((StackedArcadeGrid) grid).layers())
+                layers.put(describeGrid(layer));
+            data.put("layers", layers);
         }
         return data;
     }

@@ -34,8 +34,11 @@ public final class CutoutZone2D {
 
     /** Places the zone, in physics pixels. */
     public CutoutZone2D setPosition(int x, int y) {
-        this.x = x;
-        this.y = y;
+        if (x != this.x || y != this.y) {
+            this.x = x;
+            this.y = y;
+            changed();
+        }
         return this;
     }
 
@@ -45,6 +48,7 @@ public final class CutoutZone2D {
 
     public CutoutZone2D setShape(ICutoutShape2D shape) {
         this.shape = Objects.requireNonNull(shape, "shape");
+        changed();
         return this;
     }
 
@@ -54,8 +58,16 @@ public final class CutoutZone2D {
 
     /** A disabled zone contains no pixel: its set reads as without it. */
     public CutoutZone2D setEnabled(boolean enabled) {
-        this.enabled = enabled;
+        if (enabled != this.enabled) {
+            this.enabled = enabled;
+            changed();
+        }
         return this;
+    }
+
+    private void changed() {
+        if (set != null)
+            set.changed();
     }
 
     /** The set holding the zone, {@code null} for none. */

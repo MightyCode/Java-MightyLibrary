@@ -18,6 +18,7 @@ public final class CutoutSet2D {
     private final List<CutoutZone2D> readOnly = Collections.unmodifiableList(zones);
     private final int[] span = new int[2];
     private final int[] box = new int[4];
+    private int version;
 
     /**
      * An empty set.
@@ -50,6 +51,7 @@ public final class CutoutSet2D {
             throw new IllegalArgumentException("Zone already in another set: " + zone);
         zone.set = this;
         zones.add(zone);
+        changed();
         return this;
     }
 
@@ -59,7 +61,20 @@ public final class CutoutSet2D {
             return false;
         zone.set = null;
         zones.remove(zone);
+        changed();
         return true;
+    }
+
+    /**
+     * A number that changes each time a zone is added or removed, or a zone of the set moves, changes its shape, is
+     * enabled or disabled: what read the set may keep a result while it is the same.
+     */
+    public int version() {
+        return version;
+    }
+
+    void changed() {
+        ++version;
     }
 
     /** The zones, in the order of their adding (read only, live). */
