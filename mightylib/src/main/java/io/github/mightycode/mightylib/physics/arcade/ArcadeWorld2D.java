@@ -107,6 +107,12 @@ public final class ArcadeWorld2D {
     // A box of a cell and a drawn position, for the debug drawing
     private final int[] debugBox = new int[4];
     private final Vector2f debugPosition = new Vector2f();
+    // A box of a cell read by fits, and the last box in units rounded to the pixels (right and bottom excluded)
+    private final int[] fitBox = new int[4];
+    private long boxLeft;
+    private long boxTop;
+    private long boxRight;
+    private long boxBottom;
 
     /** A world named {@link #DEFAULT_NAME}. */
     public ArcadeWorld2D() {
@@ -269,6 +275,74 @@ public final class ArcadeWorld2D {
      *                                  it covers more than {@link #MAX_FIT_CELLS} cells
      */
     public boolean fits(float x, float y, float width, float height) {
+        roundBox(x, y, width, height);
+        return fitsPixels(boxLeft, boxTop, boxRight, boxBottom);
+    }
+
+    /**
+     * Whether a body would be free in the grid where it is now: {@link #fits(float, float, float, float)} for its box
+     * in pixels ({@link ArcadeBody#pixelX()}, {@link ArcadeBody#pixelWidth()}...), without going through the units.
+     * Also for a body out of the world (a carried object about to be put down). Read on the thread of the steps.
+     * @throws IllegalArgumentException for a body of another world, or a box out of the cells of the grid or covering
+     *                                  more than {@link #MAX_FIT_CELLS} cells
+     */
+    public boolean fits(ArcadeBody body) {
+        requireOwn(body);
+        return fitsPixels(body.x, body.y, (long) body.x + body.width, (long) body.y + body.height);
+    }
+
+    /**
+     * The bodies of the world (actors and kinematic solids) overlapping a box: a body that only touches it is not
+     * found. Rounded to the pixels like {@link #fits(float, float, float, float)}, with the same refusals for the box
+     * itself (no cell of the grid is read). For a door that waits until nothing stands in it, a pressure plate, an
+     * explosion. Read on the thread of the steps, also from the listener (at the end of a step); a body moved by
+     * {@link ArcadeBody#setPosition} since the last step is found where it is now. Allocation free when {@code out}
+     * has the room.
+     * @param x       left side, in units
+     * @param y       top side, in units
+     * @param width   width in units (at least one pixel)
+     * @param height  height in units (at least one pixel)
+     * @param mask    the categories looked for ({@link CollisionCategories#mask}, {@link CollisionCategories#ALL_BITS}
+     *                for all): a body is found when its {@link ArcadeBody#categories()} have one of these bits (a body
+     *                without category never is)
+     * @param exclude a body never found (the one asking), {@code null} for none
+     * @param out     cleared, then filled with the bodies found, in the order of the world ({@link #bodies()})
+     * @return the number of bodies found
+     * @throws IllegalArgumentException if the position is not finite, a side is below one pixel or the box goes out
+     *                                  of the pixels a body can have (an {@code int})
+     */
+    public int bodiesIn(float x, float y, float width, float height, int mask, ArcadeBody exclude,
+                        List<ArcadeBody> out) {
+        Objects.requireNonNull(out, "out");
+        roundBox(x, y, width, height);
+        return solver.query((int) boxLeft, (int) boxTop, (int) boxRight, (int) boxBottom, mask, exclude, out);
+    }
+
+    /**
+     * The other bodies of the world overlapping a body where it is (its box in pixels), as {@link #bodiesIn}: also
+     * for a body out of the world (a carried object about to be put down), never the body itself.
+     * @param mask the categories looked for ({@link CollisionCategories#ALL_BITS} for all)
+     * @param out  cleared, then filled with the bodies found, in the order of the world
+     * @return the number of bodies found
+     * @throws IllegalArgumentException for a body of another world
+     */
+    public int bodiesOverlapping(ArcadeBody body, int mask, List<ArcadeBody> out) {
+        requireOwn(body);
+        Objects.requireNonNull(out, "out");
+        int right = (int) Math.min((long) body.x + body.width, Integer.MAX_VALUE);
+        int bottom = (int) Math.min((long) body.y + body.height, Integer.MAX_VALUE);
+        return solver.query(body.x, body.y, right, bottom, mask, body, out);
+    }
+
+    private void requireOwn(ArcadeBody body) {
+        Objects.requireNonNull(body, "body");
+        if (body.world() != this)
+            throw new IllegalArgumentException("Body of another world: " + body);
+    }
+
+    // Rounds a box in units to the pixels like a body (boxLeft... ; right and bottom excluded), refusing a box that a
+    // body could not have
+    private void roundBox(float x, float y, float width, float height) {
         float pixelX = x * pixelsPerUnit;
         float pixelY = y * pixelsPerUnit;
         if (!Float.isFinite(pixelX) || !Float.isFinite(pixelY))
@@ -291,6 +365,14 @@ public final class ArcadeWorld2D {
             throw new IllegalArgumentException("Box out of the pixels of a body: " + x + ", " + y + ", " + width
                     + " x " + height + " units (" + pixelsPerUnit + " pixels per unit)");
 
+        boxLeft = left;
+        boxTop = top;
+        boxRight = right;
+        boxBottom = bottom;
+    }
+
+    // Whether a box in pixels (right and bottom excluded, within the pixels of a body) overlaps no solid cell
+    private boolean fitsPixels(long left, long top, long right, long bottom) {
         IArcadeGrid cells = grid;
         if (cells == null)
             return true;
@@ -311,10 +393,11 @@ public final class ArcadeWorld2D {
                     + MAX_FIT_CELLS);
         if (firstColumn < Integer.MIN_VALUE || lastColumn > Integer.MAX_VALUE || firstRow < Integer.MIN_VALUE
                 || lastRow > Integer.MAX_VALUE)
-            throw new IllegalArgumentException("Box out of the cells of the grid: " + x + ", " + y);
+            throw new IllegalArgumentException("Box out of the cells of the grid: pixel " + (left + cells.originX())
+                    + ", " + (top + cells.originY()));
 
         boolean boxes = cells.hasBoxes();
-        int[] box = null;
+        int[] box = fitBox;
         // Counters in long: an int one would wrap after a last cell at Integer.MAX_VALUE
         for (long r = firstRow; r <= lastRow; ++r) {
             for (long c = firstColumn; c <= lastColumn; ++c) {
@@ -325,8 +408,6 @@ public final class ArcadeWorld2D {
                 int count = boxes ? cells.boxCount(column, row) : 0;
                 if (count <= 0)
                     return false;
-                if (box == null)
-                    box = new int[4];
                 if (boxOverlaps(cells, column, row, count, box, left, top, right, bottom))
                     return false;
             }
@@ -407,6 +488,7 @@ public final class ArcadeWorld2D {
         body.inWorld = true;
         body.index = bodies.size();
         bodies.add(body);
+        solver.moved(body);
         // Drawn where it is put, not from where it was taken out
         body.resetInterpolation();
     }

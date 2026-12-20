@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
@@ -37,6 +38,7 @@ import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesLevel;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesScript;
 import org.joml.Vector2f;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -56,6 +58,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_X;
 
@@ -93,8 +96,11 @@ public class PhysicsCrates2D extends Scene {
                         "Tab changes the target of the camera, " + demoHelp.key(GLFW_KEY_X) + " shakes it",
                         demoHelp.key(GLFW_KEY_M) + " integer / fit scale, " + demoHelp.key(GLFW_KEY_N)
                                 + " rounding of the camera auto / off, " + demoHelp.key(GLFW_KEY_B) + " border color",
-                        demoHelp.key(GLFW_KEY_G) + " draws the follow and the physics")
+                        demoHelp.key(GLFW_KEY_G) + " draws the follow and the physics",
+                        demoHelp.key(GLFW_KEY_V) + " a query box of 3 x 2 units at the mouse: bodies found lit, "
+                                + "outline green when free in the grid, red otherwise")
                 .commands("physics",
+                        "physics query 2 2 3 2",
                         "window \"Physics crates\"",
                         "camera follow",
                         "window scale fit",
@@ -157,6 +163,12 @@ public class PhysicsCrates2D extends Scene {
         private static final Color4f GRATING = new Color4f(0.6f, 0.8f, 0.85f, 0.35f);
         private static final Color4f TARGET = new Color4f(1f, 0.9f, 0.3f, 1f);
         private static final Color4f CURSOR = new Color4f(1f, 1f, 1f, 0.25f);
+        private static final Color4f FOUND = new Color4f(1f, 1f, 1f, 0.45f);
+        private static final Color4f FREE = new Color4f(0.3f, 1f, 0.4f, 1f);
+        private static final Color4f BLOCKED = new Color4f(1f, 0.3f, 0.3f, 1f);
+        // The query box (V), in units, centered on the mouse
+        private static final float QUERY_WIDTH = 3;
+        private static final float QUERY_HEIGHT = 2;
 
         private static final Color4f[] BORDERS = {
                 new Color4f(0f, 0f, 0f, 1f), new Color4f(0.12f, 0.16f, 0.3f, 1f), new Color4f(0.5f, 0.1f, 0.4f, 1f)
@@ -175,6 +187,11 @@ public class PhysicsCrates2D extends Scene {
         private final Random shakeRandom = new Random(1);
         private DebugInfoCamera2D info;
         private boolean drawing;
+        // V: the query box under the mouse, the bodies it finds and whether it is free in the grid
+        private boolean querying;
+        private final List<ArcadeBody> queried = new ArrayList<>();
+        private boolean queryFits;
+        private final Vector2f drawPosition = new Vector2f();
 
         private RectangleRenderer rectangle;
         private Text status;
@@ -288,6 +305,8 @@ public class PhysicsCrates2D extends Scene {
                 crateCamera.follow().setDebugDrawEnabled(drawing);
                 level.world().setDebugDrawEnabled(drawing);
             }
+            if (keyboard.keyPressed(GLFW_KEY_V))
+                querying = !querying;
 
             // The keys of the player, then the script while it replays and no key is used
             readPlayer(inputs, keyboard);
@@ -304,7 +323,19 @@ public class PhysicsCrates2D extends Scene {
                 input.releasePresses();
             }
             crateCamera.update();
+            query();
             showStatus();
+        }
+
+        // The bodies of the query box under the mouse, after the ticks: those of the level drawn
+        private void query() {
+            queried.clear();
+            if (!querying)
+                return;
+            float x = mouse.x - QUERY_WIDTH / 2;
+            float y = mouse.y - QUERY_HEIGHT / 2;
+            queryFits = level.world().fits(x, y, QUERY_WIDTH, QUERY_HEIGHT);
+            level.world().bodiesIn(x, y, QUERY_WIDTH, QUERY_HEIGHT, CollisionCategories.ALL_BITS, null, queried);
         }
 
         private void readPlayer(IInputManager inputs, KeyboardManager keyboard) {
@@ -369,7 +400,7 @@ public class PhysicsCrates2D extends Scene {
         // In units: the size in pixels of the game
         private void draw(float x, float y, float width, float height, Color4f color) {
             rectangle.setColorMode(color);
-            rectangle.setPosition(new Vector2f(x, y));
+            rectangle.setPosition(drawPosition.set(x, y));
             rectangle.setSizePix(width * PPU, height * PPU);
             rectangle.display();
         }
@@ -427,12 +458,28 @@ public class PhysicsCrates2D extends Scene {
             ArcadeBody carried = level.carried();
             if (carried != null)
                 draw(carried, isFollowed(carried) ? TARGET : colorOf(carried));
+            if (querying)
+                drawQuery();
 
             status.display();
             if (drawing)
                 info.display();
 
             setAndDisplayRealScene();
+        }
+
+        // The bodies found lit, the outline of the box (one pixel wide) green when it fits, red otherwise
+        private void drawQuery() {
+            for (int i = 0; i < queried.size(); ++i)
+                draw(queried.get(i), FOUND);
+            float x = mouse.x - QUERY_WIDTH / 2;
+            float y = mouse.y - QUERY_HEIGHT / 2;
+            float line = 1f / PPU;
+            Color4f color = queryFits ? FREE : BLOCKED;
+            draw(x, y, QUERY_WIDTH, line, color);
+            draw(x, y + QUERY_HEIGHT - line, QUERY_WIDTH, line, color);
+            draw(x, y, line, QUERY_HEIGHT, color);
+            draw(x + QUERY_WIDTH - line, y, line, QUERY_HEIGHT, color);
         }
 
         // The body under the point aimed by the camera (its center, a unit above)

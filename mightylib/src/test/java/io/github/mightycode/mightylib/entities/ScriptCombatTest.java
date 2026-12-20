@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.combat.Hitbox;
 import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.resources.animation.AnimationResources;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -13,7 +14,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -237,6 +240,34 @@ class ScriptCombatTest {
         assertTrue(fixture.call(blinker, "hide").invoke(), fixture.errors());
         assertTrue(fixture.call(blinker, "show").invoke(), fixture.errors());
         assertTrue(animation.isVisible());
+    }
+
+    @Test
+    void theClipsAndTheirFramesFromLua(@TempDir Path folder) throws Exception {
+        // Without any clip
+        Entity empty = fixture.scripted("combat/blinker", 0, 0, 8, 8, MapProperties.EMPTY,
+                new AnimationComponent(new Animator()));
+        IScriptCall none = fixture.call(empty, "clipFrames").arg("walk");
+        assertTrue(none.invoke(2), fixture.errors());
+        assertFalse(none.bool(0));
+        assertEquals(0, none.integer(1));
+
+        // A set of animations not loaded yet, then loaded: walk of 3 frames, run of 2
+        AnimationResources animations = AnimationResources.create(folder);
+        Entity hero = fixture.scripted("combat/blinker", 20, 0, 8, 8, MapProperties.EMPTY,
+                new AnimationComponent(new Animator(animations.resources(), animations.set())));
+        IScriptCall loading = fixture.call(hero, "clipFrames").arg(AnimationResources.RUN);
+        assertTrue(loading.invoke(2), fixture.errors());
+        assertFalse(loading.bool(0), "not known while the set loads");
+        assertEquals(0, loading.integer(1));
+        animations.load();
+        for (String clip : new String[]{AnimationResources.WALK, AnimationResources.RUN, "jump"}) {
+            IScriptCall frames = fixture.call(hero, "clipFrames").arg(clip);
+            assertTrue(frames.invoke(2), fixture.errors());
+            int expected = clip.equals(AnimationResources.WALK) ? 3 : clip.equals(AnimationResources.RUN) ? 2 : 0;
+            assertEquals(expected > 0, frames.bool(0), clip);
+            assertEquals(expected, frames.integer(1), clip);
+        }
     }
 
     @Test

@@ -43,4 +43,25 @@ function Modules.giveNumber(self)
     probe.keep(3)
 end
 
+-- The module physics and the body of an entity: names of the entities found, joined by commas
+function Modules.bodies(self, x, y, width, height, category, category2)
+    local names = {}
+    for index, entity in ipairs(physics.bodiesIn(x, y, width, height, category, category2)) do
+        names[index] = entity:name()
+    end
+    return table.concat(names, ",")
+end
+
+function Modules.fitsAt(self, x, y, width, height)
+    return physics.fits(x, y, width, height)
+end
+
+function Modules.bodyFits(self)
+    return self.body:fits()
+end
+
+function Modules.inWorld(self, name)
+    return entities.find(name).body:isInWorld()
+end
+
 return Modules

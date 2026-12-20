@@ -13,4 +13,9 @@ function Blinker:visible()
     return self.animation:isVisible()
 end
 
+-- Whether it has a clip, and its frames
+function Blinker:clipFrames(clip)
+    return self.animation:has(clip), self.animation:frames(clip)
+end
+
 return Blinker

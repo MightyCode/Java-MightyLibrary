@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
@@ -119,6 +120,24 @@ public class Platformer extends Scene {
         player.setVelocityX(run * RUN_SPEED);
         if (inputs.inputPressed(JUMP) && player.isOnGround())
             player.setVelocityY(-JUMP_SPEED);
+    }
+    // @end
+
+    // @start region=query
+    /** Whether a door from (x, y), 1 x 3 tiles, can close: no actor nor crate stands in it. */
+    static boolean doorCanClose(ArcadeWorld2D world, float x, float y, List<ArcadeBody> found) {
+        // found: a list of the game, cleared and filled again (nothing allocated at each tick)
+        return world.bodiesIn(x, y, 1, 3, CollisionCategories.ALL_BITS, null, found) == 0;
+    }
+
+    /** Puts a crate carried down at (x, y) if no solid tile nor other body is in its way. */
+    static boolean putDown(ArcadeWorld2D world, ArcadeBody crate, float x, float y, List<ArcadeBody> found) {
+        // Out of the world while carried: placed first, then asked where it is
+        crate.setPosition(x, y);
+        if (!world.fits(crate) || world.bodiesOverlapping(crate, CollisionCategories.ALL_BITS, found) > 0)
+            return false;
+        world.add(crate);
+        return true;
     }
     // @end
 

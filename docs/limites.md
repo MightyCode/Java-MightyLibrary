@@ -130,7 +130,7 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 - corps hors monde sans passer par `createActor` puis `remove` (`EngineEntityScripting.ReadBody` : le corps lu d'une déclaration compte dans `createdBodies` et bloque `setPixelsPerUnit`) : fabrique de corps hors monde dans `physics.arcade.internal` ;
 - vitesse du porteur donnée à l'acteur qui le quitte (*lift speed* : un saut depuis une plateforme mobile garde son élan ; aujourd'hui l'acteur ne garde que sa propre vitesse) ;
 - friction (la démo l'écrit elle-même), masses (poussée sans masse aujourd'hui : le jeu ralentit son joueur), pentes (option) ;
-- zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement (forme Lua visée : `components = { body = { role = "zone", collidesWith = {"player"} } }`, rappels `onEnter(other)`/`onExit(other)`, filtrés par les catégories) ;
+- zones de déclenchement, requêtes par rayon et par point, événements de chevauchement (forme Lua visée : `components = { body = { role = "zone", collidesWith = {"player"} } }`, rappels `onEnter(other)`/`onExit(other)`, filtrés par les catégories) ;
 - **Rendu entre deux pas : suites** : rotation et échelle des corps et des entités non interpolées (aucune n'en a aujourd'hui).
 
 ## Caméra 2D (`architecture/camera-2d.md`)

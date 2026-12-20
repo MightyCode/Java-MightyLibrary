@@ -24,6 +24,8 @@ public final class CollisionCategories {
     public static final int SOLID_BIT = 1;
     /** The bit of {@link #ACTOR}, the same in every set. */
     public static final int ACTOR_BIT = 1 << 1;
+    /** Every bit: a mask that sees all the categories (a query of every body that has one). */
+    public static final int ALL_BITS = -1;
     private static final Pattern NAME = Pattern.compile("[a-z][a-zA-Z0-9_]*");
 
     /** The categories reserved by the engine only: a world without registry (tests, tools). */
