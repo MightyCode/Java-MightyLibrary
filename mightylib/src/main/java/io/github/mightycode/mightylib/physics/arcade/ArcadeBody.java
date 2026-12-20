@@ -48,6 +48,8 @@ public final class ArcadeBody {
 
     float gravityScale;
     float restitution;
+    // Height of the steps an actor walks up and down, in physics pixels (0: none)
+    int stepHeight;
     float bounceThreshold;
 
     private Object userData;
@@ -355,6 +357,32 @@ public final class ArcadeBody {
 
     public ArcadeBody setGravityScale(float gravityScale) {
         this.gravityScale = gravityScale;
+        return this;
+    }
+
+    /** Height of the steps the actor walks up and down without leaving the ground, in units (0 by default). */
+    public float stepHeight() {
+        return stepHeight / world.pixelsPerUnit();
+    }
+
+    /**
+     * Sets the height of the steps an actor walks up and down along x, rounded to the physics pixels: blocked on the
+     * ground by an edge of this height at most (a pixel stair, a low solid), it goes up onto it if the room above it
+     * and the place beside it are free; walking off a step of this height at most, it stays on the ground. No hit
+     * and no ground event, its speed along x kept. Not when it jumps, drops through or is moved by a solid.
+     * @param height in units, 0 (the default) for none
+     * @throws IllegalArgumentException for a height below 0 or not finite
+     * @throws IllegalStateException for a kinematic solid
+     */
+    public ArcadeBody setStepHeight(float height) {
+        if (!(height >= 0) || Float.isInfinite(height))
+            throw new IllegalArgumentException("The step height is 0 or more, got " + height);
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("Only an actor walks up steps: " + this);
+        long pixels = Math.round((double) (height * world.pixelsPerUnit()));
+        if (pixels > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Step height too large: " + height);
+        stepHeight = (int) pixels;
         return this;
     }
 

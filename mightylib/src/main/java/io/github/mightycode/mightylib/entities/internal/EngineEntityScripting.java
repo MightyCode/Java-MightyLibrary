@@ -345,7 +345,9 @@ public final class EngineEntityScripting {
                         .field("oneWay", EScriptFieldType.BOOLEAN, "Blocks from above only; adds solid to its "
                                 + "categories unless categories is written")
                         .field("dropThrough", EScriptFieldType.BOOLEAN, "Always goes through the one-way cells of "
-                                + "the map"),
+                                + "the map")
+                        .field("stepHeight", EScriptFieldType.NUMBER, "Height of the steps an actor walks up and "
+                                + "down without leaving the ground, units; 0 by default"),
                 EngineEntityScripting::ReadBody);
 
         // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
@@ -576,6 +578,13 @@ public final class EngineEntityScripting {
 
         if (fields.has("gravity"))
             body.setGravityScale((float) fields.number("gravity", 1));
+        if (fields.has("stepHeight")) {
+            try {
+                body.setStepHeight((float) fields.number("stepHeight", 0));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw new ScriptException("stepHeight: " + e.getMessage());
+            }
+        }
         body.setPushable(fields.bool("pushable", false))
                 .setOneWay(fields.bool("oneWay", false))
                 .setPassesOneWayCells(fields.bool("dropThrough", false));

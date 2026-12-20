@@ -372,7 +372,7 @@ public final class ArcadeWorld2D {
     }
 
     // Whether a box in pixels (right and bottom excluded, within the pixels of a body) overlaps no solid cell
-    private boolean fitsPixels(long left, long top, long right, long bottom) {
+    boolean fitsPixels(long left, long top, long right, long bottom) {
         IArcadeGrid cells = grid;
         if (cells == null)
             return true;
@@ -870,6 +870,7 @@ public final class ArcadeWorld2D {
                     .put("passesOneWayCells", body.passesOneWayCells)
                     .put("incompressible", body.incompressible)
                     .put("gravityScale", body.gravityScale)
+                    .put("stepHeight", body.stepHeight)
                     .put("restitution", body.restitution)
                     .put("bounceThreshold", body.bounceThreshold);
             if (body.name() != null)
