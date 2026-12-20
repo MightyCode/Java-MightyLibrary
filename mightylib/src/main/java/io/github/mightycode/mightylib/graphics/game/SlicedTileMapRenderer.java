@@ -1,12 +1,16 @@
 package io.github.mightycode.mightylib.graphics.game;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import org.apiguardian.api.API;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Draws a tile map slice by slice (TileMap.slices()), one renderer per slice: the game draws the objects of an
@@ -21,6 +25,9 @@ public final class SlicedTileMapRenderer {
     private final Vector3f position = new Vector3f();
     private final Vector3f scale = new Vector3f(1, 1, 1);
     private TileMap tileMap;
+    // Reception of the 2D light of every slice, and those set for one slice (by index), kept when made again
+    private ELightReception2D reception = ELightReception2D.INHERIT;
+    private final Map<Integer, ELightReception2D> sliceReceptions = new HashMap<>();
 
     /**
      * @param shader the shader of the tiles (EngineResources.TEXTURE_2D for instance)
@@ -49,6 +56,7 @@ public final class SlicedTileMapRenderer {
             renderer.setTilemap(tileMap);
             renderer.setPosition(position);
             renderer.setScale(scale);
+            renderer.setLightReception(sliceReceptions.getOrDefault(slice, reception));
             renderers.add(renderer);
         }
     }
@@ -58,6 +66,26 @@ public final class SlicedTileMapRenderer {
         this.position.set(position);
         for (TileMapRenderer renderer : renderers)
             renderer.setPosition(position);
+    }
+
+    /**
+     * How every slice receives the 2D light of the view (Renderer.setLightReception): AMBIENT for a far background,
+     * NONE for glowing tiles; the slices given their own keep it.
+     */
+    public void setLightReception(ELightReception2D reception) {
+        this.reception = Objects.requireNonNull(reception, "reception");
+        for (int slice = 0; slice < renderers.size(); ++slice)
+            renderers.get(slice).setLightReception(sliceReceptions.getOrDefault(slice, reception));
+    }
+
+    /** How one slice receives the 2D light, kept when the renderers are made again; null: that of every slice. */
+    public void setLightReception(int slice, ELightReception2D reception) {
+        if (reception == null)
+            sliceReceptions.remove(slice);
+        else
+            sliceReceptions.put(slice, reception);
+        if (slice >= 0 && slice < renderers.size())
+            renderers.get(slice).setLightReception(sliceReceptions.getOrDefault(slice, this.reception));
     }
 
     // The scale of the map for every slice

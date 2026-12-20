@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
@@ -292,6 +295,33 @@ class Lighting2DGLTest {
                 ++differing;
         }
         assertTrue(differing > 0, "the dither changes some pixels");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theLightOfAnEntityIsInTheLightingWhileTheEntityIsInTheWorld(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {});
+        try (Views.Scope ignored = Views.enter(scene)) {
+            EntityWorld world = new EntityWorld();
+            Entity early = new Entity("early");
+            Light2DComponent waiting = early.add(new Light2DComponent(new PointLight2D()));
+            world.add(early);
+            assertNull(waiting.light().getLighting(), "no lighting yet: it waits");
+
+            world.setLighting2D(scene.lighting);
+            assertSame(scene.lighting, waiting.light().getLighting(), "moved to the lighting given");
+            Entity late = new Entity("late");
+            Light2DComponent carried = late.add(new Light2DComponent(new PointLight2D()));
+            world.add(late);
+            assertTrue(scene.lighting.lights().contains(carried.light()), "added with its entity");
+
+            world.remove(late);
+            assertFalse(scene.lighting.lights().contains(carried.light()), "removed with its entity");
+            world.setLighting2D(null);
+            assertNull(waiting.light().getLighting());
+            assertTrue(scene.lighting.lights().isEmpty());
+            world.clear();
+        }
         runner.toEmptyScene();
     }
 

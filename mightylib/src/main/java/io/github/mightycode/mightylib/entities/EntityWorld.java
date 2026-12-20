@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
@@ -96,6 +97,9 @@ public final class EntityWorld {
     private EntityCombat combat;
     private EntityStates states;
     private ArcadeWorld2D physics;
+    // The 2D lighting of the scene, and the lights carried by the entities of the world (Light2DComponent)
+    private Lighting2D lighting2D;
+    private final List<Light2DComponent> lightComponents = new ArrayList<>();
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -605,6 +609,43 @@ public final class EntityWorld {
     public EntityWorld setPhysics(ArcadeWorld2D physics) {
         this.physics = physics;
         return this;
+    }
+
+    /** The 2D lighting of the scene, {@code null} until set. */
+    public Lighting2D lighting2D() {
+        return lighting2D;
+    }
+
+    /**
+     * Gives the 2D lighting of the scene to the lights of the entities ({@link Light2DComponent}): those already in
+     * the world move to it, those added later join it; {@code null}: none (the lights wait, nothing is drawn). The
+     * world does not know its view: the scene gives it.
+     */
+    public EntityWorld setLighting2D(Lighting2D lighting) {
+        if (lighting == lighting2D)
+            return this;
+
+        for (Light2DComponent component : lightComponents) {
+            if (lighting2D != null)
+                lighting2D.remove(component.light());
+            if (lighting != null)
+                lighting.add(component.light());
+        }
+        lighting2D = lighting;
+        return this;
+    }
+
+    // A light carried by an entity joins the world (Light2DComponent.onAdded), and its lighting
+    void addLight(Light2DComponent component) {
+        lightComponents.add(component);
+        if (lighting2D != null)
+            lighting2D.add(component.light());
+    }
+
+    void removeLight(Light2DComponent component) {
+        lightComponents.remove(component);
+        if (lighting2D != null)
+            lighting2D.remove(component.light());
     }
 
     // Maps
