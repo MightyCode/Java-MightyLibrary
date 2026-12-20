@@ -28,6 +28,7 @@ import org.joml.Vector2fc;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +50,8 @@ public final class Lighting2D {
     public static final int IMAGE_UNIT = LightModes.IMAGE_UNIT;
     /** The format of the light image: linear values in 16-bit floats, above 1 kept. */
     public static final EFrameBufferFormat IMAGE_FORMAT = EFrameBufferFormat.RGBA16F;
+    /** The largest side of the occlusion image by default, in pixels (setOcclusionLimit). */
+    public static final int DEFAULT_OCCLUSION_LIMIT = 4096;
 
     static {
         LightAccess.setLighting(new Access());
@@ -71,6 +74,12 @@ public final class Lighting2D {
     private Camera2D camera;
     private final LightList lights = new LightList(this);
     private final List<ILightImageDrawer> drawers = new ArrayList<>();
+    // What stops the light of the lights with shadows
+    private final List<IOccluderGrid2D> occluderGrids = new ArrayList<>();
+    private final List<IOccluderGrid2D> occluderGridsView = Collections.unmodifiableList(occluderGrids);
+    private final OccluderList occluders = new OccluderList(this);
+    private final List<IOcclusionDrawer> occlusionDrawers = new ArrayList<>();
+    private int occlusionLimit = DEFAULT_OCCLUSION_LIMIT;
     private final LightCulling culling = new LightCulling();
     private boolean enabled = true;
     private boolean clearLit = true;
@@ -171,6 +180,82 @@ public final class Lighting2D {
 
     public boolean removeImageDrawer(ILightImageDrawer drawer) {
         return drawers.remove(drawer);
+    }
+
+    // ---- Occluders ----
+
+    /**
+     * Adds a grid that stops the light of the lights with shadows, read at each drawing of the occlusion image: false
+     * when it is already in this lighting. A grid can be in several lightings.
+     * @throws IllegalStateException when this lighting was released with its view
+     */
+    public boolean addOccluderGrid(IOccluderGrid2D grid) {
+        checkAlive();
+        Objects.requireNonNull(grid, "grid");
+        if (occluderGrids.contains(grid))
+            return false;
+        occluderGrids.add(grid);
+        return true;
+    }
+
+    public boolean removeOccluderGrid(IOccluderGrid2D grid) {
+        return occluderGrids.remove(grid);
+    }
+
+    /** The occluder grids of this lighting, read only. */
+    public List<IOccluderGrid2D> occluderGrids() {
+        return occluderGridsView;
+    }
+
+    /**
+     * Adds an occluder, drawn from the next drawing of the occlusion image on: false when it is already in this
+     * lighting.
+     * @throws IllegalArgumentException when it is in another lighting
+     * @throws IllegalStateException when this lighting was released with its view
+     */
+    public boolean addOccluder(Occluder2D occluder) {
+        checkAlive();
+        return occluders.add(occluder);
+    }
+
+    /** Removes an occluder: false when it is not in this lighting. */
+    public boolean removeOccluder(Occluder2D occluder) {
+        return occluders.remove(occluder);
+    }
+
+    /** The occluders of this lighting, read only. */
+    public List<Occluder2D> occluders() {
+        return occluders.occluders();
+    }
+
+    /**
+     * A free drawing into the occlusion image, after the grids and the occluders, at each drawing of the image.
+     * @throws IllegalStateException when this lighting was released with its view
+     */
+    public Lighting2D addOcclusionDrawer(IOcclusionDrawer drawer) {
+        checkAlive();
+        occlusionDrawers.add(Objects.requireNonNull(drawer, "drawer"));
+        return this;
+    }
+
+    public boolean removeOcclusionDrawer(IOcclusionDrawer drawer) {
+        return occlusionDrawers.remove(drawer);
+    }
+
+    /**
+     * The largest side of the occlusion image, in pixels (DEFAULT_OCCLUSION_LIMIT; bounded by the largest texture of
+     * the GPU): the view and the boxes of the visible lights with shadows above it are cut around the view (a warning
+     * once), nothing occludes outside.
+     */
+    public Lighting2D setOcclusionLimit(int limit) {
+        if (limit <= 0)
+            throw new IllegalArgumentException("The limit of the occlusion image is more than 0: " + limit);
+        occlusionLimit = limit;
+        return this;
+    }
+
+    public int getOcclusionLimit() {
+        return occlusionLimit;
     }
 
     // ---- Reception ----
@@ -402,6 +487,9 @@ public final class Lighting2D {
         released = true;
         lights.clear();
         drawers.clear();
+        occluderGrids.clear();
+        occluders.clear();
+        occlusionDrawers.clear();
         for (Material material : materials.values())
             material.release();
         materials.clear();
