@@ -187,6 +187,14 @@ public final class EngineEntityScripting {
                                 throw new ScriptException("animation:show: " + e.getMessage());
                             }
                         })
+                .function("has", ScriptSignature.of("Whether the animation has a clip of this name that can be "
+                                + "played now: false while its set of animations is not loaded yet")
+                                .argument("clip", EScriptType.SYMBOL).returns("has", EScriptType.BOOLEAN),
+                        (animation, call) -> call.result(animation.animator().frameCount(Name(call, 0)) > 0))
+                .function("frames", ScriptSignature.of("The number of frames of a clip, 0 when the animation has no "
+                                + "clip of this name or its set of animations is not loaded yet")
+                                .argument("clip", EScriptType.SYMBOL).returns("frames", EScriptType.INTEGER),
+                        (animation, call) -> call.result((long) animation.animator().frameCount(Name(call, 0))))
                 .function("clip", ScriptSignature.of("The name of the clip played")
                                 .returnsOptional("clip", EScriptType.STRING),
                         (animation, call) -> call.result(animation.animator().getCurrentName()))

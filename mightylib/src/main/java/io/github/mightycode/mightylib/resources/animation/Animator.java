@@ -233,6 +233,27 @@ public final class Animator {
         return usable == null || usable.clip(name) != null;
     }
 
+    /**
+     * The frames of the clip that {@link #play} plays under this name, 0 while none is known: no animation nor clip of
+     * the set of that name, or its set not loaded yet (still loading or failed: the fallback clip is played). No
+     * allocation.
+     */
+    public int frameCount(String name){
+        if (name == null)
+            return 0;
+        Animation added = animations.get(name);
+        if (added != null) {
+            AnimationSetData played = added.set();
+            return played == null || played instanceof FallbackAnimationSetData ? 0
+                    : added.clipPlayed().frameCount();
+        }
+        if (set == null)
+            return 0;
+        AnimationSetData usable = usableSet();
+        AnimationClip clip = usable == null || usable instanceof FallbackAnimationSetData ? null : usable.clip(name);
+        return clip == null ? 0 : clip.frameCount();
+    }
+
     // The set of the animator if loaded, null while it loads (its clips are not known yet)
     private AnimationSetData usableSet() {
         return set.isLoaded() ? set : null;

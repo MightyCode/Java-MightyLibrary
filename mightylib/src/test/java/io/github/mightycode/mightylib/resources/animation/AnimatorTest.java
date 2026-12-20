@@ -400,6 +400,32 @@ class AnimatorTest {
         assertFalse(ofSet.has("jump"));
     }
 
+    // The frames of the clip played under a name: 0 while unknown or loading
+    @Test
+    void frameCountOfTheClips() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("frames"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        assertEquals(0, ofSet.frameCount(RUN), "not known while the set loads");
+        assertEquals(0, ofSet.frameCount(null));
+
+        loading.load();
+        assertEquals(2, ofSet.frameCount(RUN));
+        assertEquals(3, ofSet.frameCount(WALK_LOOP));
+        assertEquals(0, ofSet.frameCount("jump"));
+        // Played once (an animation of the animator now): the same
+        ofSet.play(RUN);
+        assertEquals(2, ofSet.frameCount(RUN));
+
+        // Added under a name of the animator, its clip unknown to the set: the fallback clip, 0
+        addBoth();
+        animator.add("idle", resources.set(), "jump");
+        assertEquals(3, animator.frameCount(WALK));
+        assertEquals(2, animator.frameCount(RUN));
+        assertEquals(0, animator.frameCount("idle"));
+        assertEquals(0, animator.frameCount(RUN + "?"));
+        assertEquals(0, new Animator().frameCount(WALK));
+    }
+
     // A set alone in a batch (or named by a script) brings its sheet, and lets it go with itself
     @Test
     void aSetBringsItsSheetWithoutABatchListingIt() throws IOException, InterruptedException {
