@@ -28,7 +28,11 @@ class Occluder2DTest {
         occluder.placeForDrawing();
         assertEquals(1, reads[0]);
         assertEquals(1f, occluder.getDrawnPosition().x());
-        assertEquals(1f, occluder.getDrawnPosition().x(), "not read again outside a drawing");
+        assertEquals(1f, occluder.getDrawnPosition().x());
+        assertEquals(1, reads[0], "not read again outside a drawing");
+        occluder.placeForDrawing();
+        assertEquals(2, reads[0], "read again at the next drawing");
+        assertEquals(2f, occluder.getDrawnPosition().x());
 
         occluder.setAnchor(null);
         occluder.placeForDrawing();
