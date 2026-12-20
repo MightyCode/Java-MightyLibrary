@@ -90,3 +90,22 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/arcade-queries`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Fait, un commit par étape : `fits(ArcadeBody)` (routine commune en pixels `long`, `EntitiesLevel.touchesSolid` supprimée) ; `bodiesIn`, `bodiesOverlapping`, `CollisionCategories.ALL_BITS` ; commande `physics query` ; module Lua `physics` (`bodiesIn`, `fits`), `body:fits()`, `body:isInWorld()` ; `animation:has(clip)`, `frames(clip)` ; touche V de `PhysicsCrates2D`, section « Queries » du manuel, exemple testé (`Platformer#query`, `PlatformerQueryTest`), Lua des pages `entity-scripts` (en, fr) ; docs ; Historia (`manques-moteur.md` vidé de ses huit lignes rangées, note dans `notes-moteur.md`, section « Scripts Lua » ; rien commité dans son dépôt).
+
+Écarts au plan :
+- **Hachage spatial** : il suit `add`, `setPosition` et `setSize` tout de suite (`ArcadeSolver.moved`) au lieu d'être resynchronisé sur tous les corps (`syncHash`, O(n)) avant chaque pas, `move` et `dropThrough` : une requête entre deux pas voit un corps déplacé sans parcourir tous les corps (et `move` d'une patrouille n'est plus O(n)). Une requête dont la boîte couvre plus de cases du hachage qu'il n'y a de corps parcourt tous les corps (même résultat, testé).
+- **Refus de `bodiesIn`** : ceux de la boîte (position non finie, côté sous un pixel, hors des pixels d'un corps) ; pas `MAX_FIT_CELLS` ni les cases hors des `int`, puisque aucune case de la grille n'est lue.
+- **Commande** : `physics query <x> <y> <l> <h> [catégories…] [--world <monde>]` : un argument variadique est le dernier de sa branche, le monde passe donc en option ; sans `--world`, le seul monde, refus s'il y en a plusieurs.
+- **Lua, catégories** (décidé avec l'utilisateur) : jusqu'à quatre noms en arguments `SYMBOL` facultatifs (`physics.bodiesIn(x, y, l, h, "actor", "crate")`), pas une table : le pont refuse une liste et lit une table dans de nouveaux objets à chaque appel.
+- **`body:fits()`** : hors du monde physique, à la place où `setSolid(true)` mettrait le corps (coin de l'entité plus son décalage), car le corps d'une entité portée ne suit plus l'entité ; dans le monde, `fits(corps)`.
+- **Animations** : `Animator.frameCount(nom)` (Java, testé) sert `has` et `frames` ; `Animator.has` garde sa règle (vrai pendant le chargement, pour `play`).
+- `LuaGenComTest` compte neuf modules du moteur.
+
+Vérifié : suite complète (`mvn -o test` : 3 505, 337, 252 et 42 tests, aucun échec), `scenario.py` (`PhysicsCrates2D` : `physics query 2 2 3 2` libre et vide, `physics query 0 0 30 17 actor` trois caisses et case solide, touche V, aucune erreur ni avertissement), `manual.py build` sans problème. Couverture non mesurée (`tools/coverage.py` non lancé).
+
+À vérifier à la main :
+- `PhysicsCrates2D` : V affiche une boîte de 3 × 2 unités sous la souris qui la suit, corps trouvés surlignés en blanc, contour vert sur du vide, rouge sur une tuile solide ; V la cache ; aide (F1) à jour.
+- `EntitiesLevel` (scène des entités) : carte relue avec un mur posé sur le joueur : il repart à son arrivée.
+- Historia après `python tools/install.py` et les remplacements de sa note : porte qui attend qu'aucun corps ne la chevauche (`physics.bodiesIn`), levier avec ou sans retour `switchOff` (`self.animation:has`).
