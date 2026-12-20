@@ -435,7 +435,7 @@ public final class GLContext {
         FlushCurrentDraws(CAUSE_FRAMEBUFFER);
         int index = boundIndex(fbo);
         if (index >= 0) {
-            if (index != boundCount - 1 && Logger.isGLErrorCheck())
+            if (index != boundCount - 1)
                 Logger.Error(Logger.CATEGORY_GL, "The framebuffer " + fbo + " is unbound while "
                         + (boundCount - 1 - index) + " framebuffer(s) bound over it were never unbound");
             boundCount = index;
@@ -454,7 +454,7 @@ public final class GLContext {
      */
     public void bindWindowFramebuffer() {
         FlushCurrentDraws(CAUSE_FRAMEBUFFER);
-        if (boundCount > 0 && Logger.isGLErrorCheck())
+        if (boundCount > 0)
             Logger.Error(Logger.CATEGORY_GL, "The framebuffer " + boundFramebuffer()
                     + " was never unbound before drawing on the window");
         boundCount = 0;
