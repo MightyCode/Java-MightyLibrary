@@ -116,14 +116,14 @@ public final class PointLight2D extends Light2D {
     }
 
     @Override
-    protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y) {
+    protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
         Material material = lighting.lightMaterial(texture);
         int state = batch.state(material, lighting.getCamera());
         // Its program or its texture still loading: drawn once loaded
         if (state < 0)
             return;
 
-        linearLight(light);
+        linearColor(light).mul(intensity);
         float cos = (float) Math.cos(rotation);
         float sin = (float) Math.sin(rotation);
         float halfWidth = width * 0.5f;

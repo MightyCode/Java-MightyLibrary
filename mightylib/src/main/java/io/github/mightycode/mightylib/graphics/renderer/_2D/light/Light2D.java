@@ -17,12 +17,14 @@ public abstract class Light2D {
     private final Vector2f position = new Vector2f();
     private final Color4f color = new Color4f(1f, 1f, 1f, 1f);
     private float intensity = 1f;
+    private float airIntensity;
     private boolean enabled = true;
     private ILightAnchor2D anchor;
     // The lights of the lighting it is in, null when none
     private LightList list;
-    // Where it was drawn at the last drawing of the image: its anchor read once then
+    // Where it was drawn at the last drawing of the image: its anchor read once then (placed: read at least once)
     private final Vector2f drawnPosition = new Vector2f();
+    private boolean placed;
 
     protected Light2D() {}
 
@@ -61,6 +63,21 @@ public abstract class Light2D {
         return intensity;
     }
 
+    /**
+     * Its intensity in the air: drawn again, added over the view by Lighting2D.drawAir, with its color multiplied by
+     * it (the glow of a light in a dusty room); 0 (the default) for none.
+     */
+    public final Light2D setAirIntensity(float airIntensity) {
+        if (!(airIntensity >= 0f) || Float.isInfinite(airIntensity))
+            throw new IllegalArgumentException("The intensity of a light in the air is 0 or more: " + airIntensity);
+        this.airIntensity = airIntensity;
+        return this;
+    }
+
+    public final float getAirIntensity() {
+        return airIntensity;
+    }
+
     /** A light turned off is not drawn, and stays in its lighting. */
     public final Light2D setEnabled(boolean enabled) {
         this.enabled = enabled;
@@ -91,9 +108,9 @@ public abstract class Light2D {
         return drawnPosition;
     }
 
-    /** Writes its linear color multiplied by its intensity into out (the value added into the light image). */
-    protected final Vector3f linearLight(Vector3f out) {
-        return out.set(ToLinear(color.x), ToLinear(color.y), ToLinear(color.z)).mul(intensity);
+    /** Writes its color decoded to linear into out (multiplied by the intensity drawn, the value added). */
+    protected final Vector3f linearColor(Vector3f out) {
+        return out.set(ToLinear(color.x), ToLinear(color.y), ToLinear(color.z));
     }
 
     // ---- Hooks ----
@@ -105,10 +122,11 @@ public abstract class Light2D {
     protected abstract boolean bounds(float x, float y, Vector4f out);
 
     /**
-     * Hook: draws the light into the light image of the lighting, bound, at (x, y) in world units: added draws
+     * Hook: draws the light at (x, y) in world units, its linear color multiplied by intensity: added draws
      * (EBlendMode.ADDITIVE) of linear values through the camera of the lighting, by the batch of the view or alone.
+     * Into the light image (its intensity), or over the view for its glow in the air (its air intensity, drawAir).
      */
-    protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y);
+    protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity);
 
     // ---- Lighting ----
 
@@ -123,11 +141,17 @@ public abstract class Light2D {
 
     // Before it is culled and drawn: its anchor read once
     final Vector2fc placeForDrawing() {
+        placed = true;
         if (anchor != null)
             anchor.position(this, drawnPosition);
         else
             drawnPosition.set(position);
         return drawnPosition;
+    }
+
+    // Where it was drawn in the image (drawAir): placed now when it was not drawn yet
+    final Vector2fc placeOfImage() {
+        return placed ? drawnPosition : placeForDrawing();
     }
 
     // Exact sRGB curve, as utils/colorSpace.glsl

@@ -17,6 +17,7 @@ public final class ShaderUniforms {
     public static final String LIGHT_MODE = "mlLightMode";
     public static final String LIGHT_IMAGE = "mlLightImage";
     public static final String LIGHT_AMBIENT = "mlLightAmbient";
+    public static final String LIGHT_DITHER = "mlLightDither";
     // Size in pixels of the viewport of the draw (vec2): what a shader sizes in pixels (anti-aliasing, strokes) needs
     public static final String VIEWPORT_SIZE = "mlViewportSize";
     /**

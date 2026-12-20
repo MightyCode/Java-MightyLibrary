@@ -41,6 +41,8 @@ class Lighting2DGLTest {
         int height;
         int imageDrawings;
         boolean twice;
+        boolean air;
+        Color4f clearColor = BACKGROUND;
 
         @Override
         public void launch(String[] args) {
@@ -67,13 +69,15 @@ class Lighting2DGLTest {
 
         @Override
         public void display() {
-            setClearColor(BACKGROUND);
+            setClearColor(clearColor);
             setVirtualScene();
             clear();
             if (twice)
                 setVirtualScene();
             for (RectangleRenderer band : bands)
                 band.display();
+            if (air)
+                lighting.drawAir();
             setAndDisplayRealScene();
         }
 
@@ -246,6 +250,48 @@ class Lighting2DGLTest {
             scene.lighting.render();
         }
         assertEquals(before + 4, scene.imageDrawings);
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theGlowInTheAirBrightensTheBackgroundAfterDrawAirOnly(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {
+            s.clearColor = new Color4f(0f, 0f, 0f, 1f);
+            s.lighting.add(wholeView(s, 1f).setAirIntensity(0.5f));
+        });
+        assertEquals(0, background(runner.capture(), scene) & 0xFFFFFF, "black lit stays black");
+
+        scene.air = true;
+        runner.frames(1);
+        int rgb = background(runner.capture(), scene);
+        assertTrue(((rgb >> 16) & 0xFF) > 50, "brightened by the glow: " + Integer.toHexString(rgb));
+        assertEquals(1, scene.lighting.lastAirLights());
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theDitherMovesTheDarkGradientByOneStepAtMost(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {
+            s.lighting.setAmbient(new Color4f(0f, 0f, 0f, 1f));
+            PointLight2D light = new PointLight2D(s.width * 1.5f, s.width * 1.5f);
+            s.lighting.add(light.setIntensity(0.2f).setPosition(0f, s.height / 3f));
+        });
+        CapturedImage plain = runner.capture();
+        scene.lighting.setDither(true);
+        runner.frames(1);
+        CapturedImage dithered = runner.capture();
+
+        int differing = 0;
+        int y = scene.height / 3;
+        for (int x = 0; x < scene.width / BANDS - 4; ++x) {
+            int a = plain.rgb(x, y);
+            int b = dithered.rgb(x, y);
+            for (int shift = 0; shift <= 16; shift += 8)
+                assertTrue(Math.abs(((a >> shift) & 0xFF) - ((b >> shift) & 0xFF)) <= 1, "pixel " + x);
+            if (a != b)
+                ++differing;
+        }
+        assertTrue(differing > 0, "the dither changes some pixels");
         runner.toEmptyScene();
     }
 

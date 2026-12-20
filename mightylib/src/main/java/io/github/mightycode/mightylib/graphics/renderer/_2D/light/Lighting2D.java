@@ -65,6 +65,7 @@ public final class Lighting2D {
     private final ShaderValue ambientValue = new ShaderValue(ShaderUniforms.LIGHT_AMBIENT, Vector3f.class,
             ambientLinear);
     private final ShaderValue imageUnitValue = new ShaderValue(ShaderUniforms.LIGHT_IMAGE, Integer.class, IMAGE_UNIT);
+    private final ShaderValue ditherValue = new ShaderValue(ShaderUniforms.LIGHT_DITHER, Integer.class, 0);
 
     private Camera2D camera;
     private final LightList lights = new LightList(this);
@@ -72,6 +73,7 @@ public final class Lighting2D {
     private final LightCulling culling = new LightCulling();
     private boolean enabled = true;
     private boolean clearLit = true;
+    private boolean dither;
 
     // Materials of the lights by texture (null: the white texture), added draws of light2D
     private final Map<String, Material> materials = new HashMap<>();
@@ -82,6 +84,7 @@ public final class Lighting2D {
     // The frame of the engine the image was drawn in (drawn once per frame by the view)
     private long drawnFrame = -1;
     private int lastDrawnLights;
+    private int lastAirLights;
     private long lastImageNanos;
     private boolean released;
 
@@ -187,6 +190,20 @@ public final class Lighting2D {
         return clearLit;
     }
 
+    /**
+     * A 4 x 4 ordered dither of one step of 8 bits on the lit draws, against the bands of the dark gradients of the
+     * light; off by default.
+     */
+    public Lighting2D setDither(boolean dither) {
+        this.dither = dither;
+        ditherValue.setObject(dither ? 1 : 0);
+        return this;
+    }
+
+    public boolean isDither() {
+        return dither;
+    }
+
     // ---- Image ----
 
     /**
@@ -233,10 +250,39 @@ public final class Lighting2D {
             if (!culling.visible(light, at.x(), at.y()))
                 continue;
 
-            light.draw(this, batch, at.x(), at.y());
+            light.draw(this, batch, at.x(), at.y(), light.getIntensity());
             ++drawn;
         }
         return drawn;
+    }
+
+    /**
+     * Draws again, added over the surface of the view, the lights that have an intensity in the air
+     * (Light2D.setAirIntensity), at the place they were drawn in the image: their glow in the air. Called by the view
+     * after the world and before its HUD (the HUD stays over it), its surface bound; nothing otherwise. In GAMMA, the
+     * linear light is added to the stored sRGB values (an approximation).
+     */
+    public void drawAir() {
+        checkAlive();
+        lastAirLights = 0;
+        if (!enabled || !surface.isBound())
+            return;
+
+        DrawBatch2D batch = view.batch2D();
+        culling.viewOf(camera);
+        int count = lights.startDrawing();
+        for (int i = 0; i < count; ++i) {
+            Light2D light = lights.drawnAt(i);
+            if (light == null || !light.isEnabled() || light.getAirIntensity() == 0f)
+                continue;
+
+            Vector2fc at = light.placeOfImage();
+            if (!culling.visible(light, at.x(), at.y()))
+                continue;
+
+            light.draw(this, batch, at.x(), at.y(), light.getAirIntensity());
+            ++lastAirLights;
+        }
     }
 
     /** The light image: linear, RGBA16F, at the size of the surface of the view. */
@@ -247,6 +293,11 @@ public final class Lighting2D {
     /** Lights drawn into the image at its last drawing (the others turned off, or out of the view). */
     public int lastDrawnLights() {
         return lastDrawnLights;
+    }
+
+    /** Lights drawn in the air at the last drawAir. */
+    public int lastAirLights() {
+        return lastAirLights;
     }
 
     /** CPU time of the last drawing of the image, in milliseconds (the GPU works later). */
@@ -338,6 +389,7 @@ public final class Lighting2D {
             image.bindRenderTexture(IMAGE_UNIT);
             SendIfPresent(program, imageUnitValue);
             SendIfPresent(program, ambientValue);
+            SendIfPresent(program, ditherValue);
         }
     }
 

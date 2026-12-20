@@ -4,7 +4,9 @@
 //   surface of the view);
 // - 2: multiplied by the ambient light alone.
 // The multiplication is done in linear in both color modes (a gamma draw is decoded, lit, encoded again): the same
-// picture in GAMMA and LINEAR. Replaceable by a higher source (game, mod): keep the name of the function.
+// picture in GAMMA and LINEAR. mlLightDither: a 4 x 4 ordered dither of one step of 8 bits added to the lit color
+// (in sRGB), against the bands of dark gradients. Replaceable by a higher source (game, mod): keep the name of the
+// function.
 #include "utils/colorSpace.glsl"
 
 uniform int mlLightMode;
@@ -12,6 +14,17 @@ uniform int mlLightMode;
 uniform sampler2D mlLightImage;
 // The ambient light, linear
 uniform vec3 mlLightAmbient;
+uniform bool mlLightDither;
+
+// Ordered (Bayer) 4 x 4 thresholds
+const float LIGHT_DITHER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                         3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+// From -0.5 to 0.5 of a step of 8 bits, by the pixel of the fragment
+float lightDither() {
+    ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
+    return ((LIGHT_DITHER[cell.x + cell.y * 4] + 0.5) / 16.0 - 0.5) / 255.0;
+}
 
 // The color of the fragment (in the color mode of the draw), lit
 vec4 lit2D(vec4 color) {
@@ -21,5 +34,10 @@ vec4 lit2D(vec4 color) {
     vec3 light = mlLightMode == 1 ? texelFetch(mlLightImage, ivec2(gl_FragCoord.xy), 0).rgb : mlLightAmbient;
     vec3 linear = mlLinearColors ? color.rgb : toLinear(color.rgb);
     linear *= light;
-    return vec4(mlLinearColors ? linear : toSRGB(linear), color.a);
+    if (!mlLightDither)
+        return vec4(mlLinearColors ? linear : toSRGB(linear), color.a);
+
+    // Dithered on the stored values (sRGB), given back in the mode of the draw
+    vec3 encoded = toSRGB(linear) + vec3(lightDither());
+    return vec4(mlLinearColors ? toLinear(max(encoded, vec3(0.0))) : encoded, color.a);
 }

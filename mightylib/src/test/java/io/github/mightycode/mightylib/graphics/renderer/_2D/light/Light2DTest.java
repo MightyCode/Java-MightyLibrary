@@ -23,7 +23,7 @@ class Light2DTest {
         }
 
         @Override
-        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y) {
+        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
             ++draws;
         }
     }
@@ -41,9 +41,12 @@ class Light2DTest {
         light.setIntensity(3.5f).setColor(new Color4f(1f, 0.5f, 0f, 1f));
         assertEquals(3.5f, light.getIntensity());
         assertEquals(0.5f, light.getColor().y);
-        // sRGB given, linear multiplied by the intensity added into the image
+        // Given in sRGB, decoded to linear when drawn
         Vector3f linear = new Vector3f();
-        assertEquals(new Vector3f(3.5f, 3.5f * Light2D.ToLinear(0.5f), 0f), light.linearLight(linear));
+        assertEquals(new Vector3f(1f, Light2D.ToLinear(0.5f), 0f), light.linearColor(linear));
+        assertThrows(IllegalArgumentException.class, () -> light.setAirIntensity(-1f));
+        assertEquals(0f, light.getAirIntensity());
+        assertEquals(0.5f, light.setAirIntensity(0.5f).getAirIntensity());
         assertEquals(0.214f, Light2D.ToLinear(0.5f), 1e-3f);
     }
 
