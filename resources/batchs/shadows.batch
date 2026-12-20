@@ -10,7 +10,8 @@
         {
             "type": "TileMap",
             "files": [
-                "shadowsRoom"
+                "shadowsRoom",
+                "cutoutRoom"
             ],
             "regex": []
         }

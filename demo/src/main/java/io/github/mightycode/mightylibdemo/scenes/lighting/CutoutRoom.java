@@ -1,0 +1,129 @@
+package io.github.mightycode.mightylibdemo.scenes.lighting;
+
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.CutoutArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.StackedArcadeGrid;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
+import io.github.mightycode.mightylib.tweaks.IntTweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
+
+import java.util.Objects;
+
+/**
+ * The room of the zone cutout of Lighting2D, without GL: three layers of cells of 16 pixels at 1 pixel per unit
+ * (cutoutRoom.tmj, the same as LAYOUT), the floor and the real walls whole, a hollow wall that exists outside the
+ * zones of the set, a bridge over a pit that exists only inside them; an actor that walks and jumps, with a step
+ * height. The zones come from the scene (an entity carries them).
+ */
+public final class CutoutRoom {
+    public static final int TILE = 16;
+    public static final int COLUMNS = 40;
+    public static final int ROWS = 20;
+    // '#': floor and walls (Walls), 'H': the hollow wall (HollowWalls), 'B': the bridge (Bridge)
+    public static final String[] LAYOUT = {
+            "########################################",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "#             HH                       #",
+            "##########################BBBBBB########",
+            "##########################      ########",
+            "##########################      ########",
+            "########################################",
+            "########################################",
+            "########################################",
+    };
+    // The top of the floor, in tiles
+    public static final int FLOOR_ROW = 14;
+    public static final int ACTOR_WIDTH = 10;
+    public static final int ACTOR_HEIGHT = 14;
+    static final float RUN_SPEED = 90f;
+    static final float JUMP_SPEED = 330f;
+
+    // Tuned while the game runs: command tweak (debug mode)
+    public static final IntTweak STEP_HEIGHT = Tweaks.intValue("demo:cutout.step_height", 6).range(0, 16)
+            .describe("Step height of the actor of the zone cutout, in pixels: the edges it walks up and down");
+
+    private final ArcadeWorld2D world;
+    private final CutoutSet2D set;
+    private final ArcadeBody actor;
+    private final int originX;
+    private final int originY;
+
+    /**
+     * @param walls  the floor and the real walls, whole
+     * @param hollow the hollow wall, kept outside the zones
+     * @param bridge the bridge, kept inside the zones
+     * @param world  the physics world of the room, at 1 pixel per unit, without body
+     */
+    public CutoutRoom(IArcadeGrid walls, IArcadeGrid hollow, IArcadeGrid bridge, ArcadeWorld2D world) {
+        this.world = Objects.requireNonNull(world, "world");
+        set = CutoutSet2D.of(world);
+        originX = walls.originX();
+        originY = walls.originY();
+        world.setGravity(0, 900).setGrid(new StackedArcadeGrid(walls,
+                new CutoutArcadeGrid(hollow, set, ECutoutSide.OUTSIDE),
+                new CutoutArcadeGrid(bridge, set, ECutoutSide.INSIDE)));
+        actor = world.createActor(originX + 4 * TILE, originY + FLOOR_ROW * TILE - ACTOR_HEIGHT, ACTOR_WIDTH,
+                ACTOR_HEIGHT);
+        actor.setName("cutout actor");
+    }
+
+    /** A layer of LAYOUT as an array grid at this origin (the tests, without the map). */
+    public static ArrayArcadeGrid LayoutGrid(char kind, int originX, int originY) {
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(COLUMNS, ROWS, TILE).setOrigin(originX, originY);
+        for (int row = 0; row < ROWS; ++row) {
+            for (int column = 0; column < COLUMNS; ++column) {
+                if (LAYOUT[row].charAt(column) == kind)
+                    grid.set(column, row, EArcadeCell.SOLID);
+            }
+        }
+        return grid;
+    }
+
+    /**
+     * The commands of a tick, before the step: run left or right, jump from the ground.
+     * @param stepHeight the step height of the actor in pixels (STEP_HEIGHT in the scene)
+     */
+    public void input(boolean left, boolean right, boolean jump, int stepHeight) {
+        actor.setStepHeight(stepHeight);
+        actor.setVelocityX(((right ? 1 : 0) - (left ? 1 : 0)) * RUN_SPEED);
+        if (jump && actor.isOnGround())
+            actor.setVelocityY(-JUMP_SPEED);
+    }
+
+    public ArcadeWorld2D world() {
+        return world;
+    }
+
+    /** The zones that cut the hollow wall and show the bridge. */
+    public CutoutSet2D set() {
+        return set;
+    }
+
+    public ArcadeBody actor() {
+        return actor;
+    }
+
+    public int originX() {
+        return originX;
+    }
+
+    public int originY() {
+        return originY;
+    }
+}

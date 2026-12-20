@@ -1,0 +1,136 @@
+package io.github.mightycode.mightylibdemo.scenes.lighting;
+
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom.ACTOR_HEIGHT;
+import static io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom.ACTOR_WIDTH;
+import static io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom.FLOOR_ROW;
+import static io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom.TILE;
+import static org.junit.jupiter.api.Assertions.*;
+
+// The room of the zone cutout of Lighting2D without GL: the actor crosses the hollow wall in the circle and is stopped
+// without it, walks on the bridge in the circle and falls without it, walks up and down the edge of a hole
+class CutoutRoomTest {
+    private static final float TICK = 1f / 60f;
+    private static final int FLOOR = FLOOR_ROW * TILE;
+
+    private static CutoutRoom room() {
+        return new CutoutRoom(CutoutRoom.LayoutGrid('#', 0, 0), CutoutRoom.LayoutGrid('H', 0, 0),
+                CutoutRoom.LayoutGrid('B', 0, 0), new ArcadeWorld2D());
+    }
+
+    // The circle carried by the actor: its middle, at the pixel of the step (as Cutout2DComponent places it)
+    private static void carry(CutoutZone2D zone, ArcadeBody actor) {
+        zone.setPosition(actor.pixelX() + ACTOR_WIDTH / 2, actor.pixelY() + ACTOR_HEIGHT / 2);
+    }
+
+    // Runs right for this many ticks, the zone carried or not; returns the ticks spent off the ground
+    private static int runRight(CutoutRoom room, CutoutZone2D carried, int ticks) {
+        return runRight(room, carried, ticks, CutoutRoom.STEP_HEIGHT.defaultValue());
+    }
+
+    private static int runRight(CutoutRoom room, CutoutZone2D carried, int ticks, int stepHeight) {
+        int inAir = 0;
+        for (int i = 0; i < ticks; ++i) {
+            room.input(false, true, false, stepHeight);
+            room.world().step(TICK);
+            if (carried != null)
+                carry(carried, room.actor());
+            if (!room.actor().isOnGround())
+                ++inAir;
+        }
+        return inAir;
+    }
+
+    @Test
+    void layoutIsTheMapOfTheScene() throws IOException {
+        Path file = Path.of("..", "resources", "tiled", "cutoutRoom.tmj");
+        JSONObject map = new JSONObject(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+        assertEquals(CutoutRoom.COLUMNS, map.getInt("width"));
+        assertEquals(CutoutRoom.ROWS, map.getInt("height"));
+        String[] names = {"Walls", "HollowWalls", "Bridge"};
+        char[] kinds = {'#', 'H', 'B'};
+        JSONArray layers = map.getJSONArray("layers");
+        int found = 0;
+        for (int i = 0; i < layers.length(); ++i) {
+            JSONObject layer = layers.getJSONObject(i);
+            if (!"tilelayer".equals(layer.getString("type")))
+                continue;
+            assertEquals(names[found], layer.getString("name"), "the layers in their order");
+            JSONArray data = layer.getJSONArray("data");
+            for (int row = 0; row < CutoutRoom.ROWS; ++row) {
+                for (int column = 0; column < CutoutRoom.COLUMNS; ++column) {
+                    boolean tile = data.getInt(row * CutoutRoom.COLUMNS + column) != 0;
+                    assertEquals(CutoutRoom.LAYOUT[row].charAt(column) == kinds[found], tile,
+                            names[found] + " " + column + ", " + row);
+                }
+            }
+            ++found;
+        }
+        assertEquals(3, found);
+    }
+
+    @Test
+    void hollowWallCrossedInTheCircleOnly() {
+        CutoutRoom blocked = room();
+        runRight(blocked, null, 180);
+        assertEquals(14 * TILE - ACTOR_WIDTH, blocked.actor().pixelX(), "stopped by the hollow wall");
+
+        CutoutRoom room = room();
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40));
+        room.set().add(circle);
+        carry(circle, room.actor());
+        int inAir = runRight(room, circle, 200);
+        assertTrue(room.actor().pixelX() > 16 * TILE, "through the hole: " + room.actor().pixelX());
+        assertEquals(0, inAir, "on the floor all along");
+        assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
+    }
+
+    @Test
+    void bridgeOnlyInTheCircle() {
+        CutoutRoom room = room();
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40));
+        room.set().add(circle);
+        carry(circle, room.actor());
+        runRight(room, circle, 330);
+        assertTrue(room.actor().pixelX() > 32 * TILE, "over the pit: " + room.actor().pixelX());
+        assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY(), "on the bridge");
+
+        // The circle left behind the hollow wall: the bridge is gone
+        CutoutRoom dropped = room();
+        CutoutZone2D left = new CutoutZone2D(CutoutShapes.circle(40));
+        dropped.set().add(left);
+        dropped.actor().setPosition(20 * TILE, FLOOR - ACTOR_HEIGHT);
+        left.setPosition(100, 100);
+        runRight(dropped, null, 150);
+        assertEquals(17 * TILE - ACTOR_HEIGHT, dropped.actor().pixelY(), "fell into the pit");
+    }
+
+    @Test
+    void edgeOfTheHoleWalkedUpAndDown() {
+        // A circle of 60 at (240, 160): the hollow wall stays 6 pixels high at its faces, 4 in its middle
+        CutoutZone2D hole = new CutoutZone2D(CutoutShapes.circle(60)).setPosition(240, 160);
+
+        CutoutRoom room = room();
+        room.set().add(hole);
+        int inAir = runRight(room, null, 150);
+        assertTrue(room.actor().pixelX() > 17 * TILE, "up the edge, along it and down: " + room.actor().pixelX());
+        assertEquals(0, inAir, "never off the ground");
+
+        CutoutRoom flat = room();
+        flat.set().add(new CutoutZone2D(CutoutShapes.circle(60)).setPosition(240, 160));
+        runRight(flat, null, 150, 0);
+        assertEquals(14 * TILE - ACTOR_WIDTH, flat.actor().pixelX(), "no step height: the edge blocks");
+    }
+}
