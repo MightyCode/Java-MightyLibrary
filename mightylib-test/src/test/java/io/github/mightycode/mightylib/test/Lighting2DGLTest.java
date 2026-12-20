@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
@@ -46,6 +47,7 @@ class Lighting2DGLTest {
         int height;
         int imageDrawings;
         boolean twice;
+        boolean renderFirst;
         boolean air;
         Color4f clearColor = BACKGROUND;
 
@@ -75,6 +77,8 @@ class Lighting2DGLTest {
         @Override
         public void display() {
             setClearColor(clearColor);
+            if (renderFirst)
+                lighting.render();
             setVirtualScene();
             clear();
             if (twice)
@@ -252,9 +256,19 @@ class Lighting2DGLTest {
 
         // On demand: drawn again at once (as from the display of the scene)
         try (Views.Scope ignored = Views.enter(scene)) {
+            GLContext.setViewport(1, 2, 30, 40);
             scene.lighting.render();
+            GLContext context = GLContext.current();
+            assertArrayEquals(new int[]{1, 2, 30, 40}, new int[]{context.viewportX(), context.viewportY(),
+                    context.viewportWidth(), context.viewportHeight()}, "the viewport bound before given back");
         }
         assertEquals(before + 4, scene.imageDrawings);
+
+        // Drawn by the scene before its surface: not again in the frame
+        scene.twice = false;
+        scene.renderFirst = true;
+        runner.frames(3);
+        assertEquals(before + 7, scene.imageDrawings, "render() at the start of the frame draws it for the frame");
         runner.toEmptyScene();
     }
 
@@ -380,6 +394,8 @@ class Lighting2DGLTest {
         PointLight2D light = (PointLight2D) scene.lighting.lights().get(0);
         runner.toEmptyScene();
         assertNull(light.getLighting(), "its lights left it");
+        assertThrows(IllegalStateException.class, () -> scene.lighting.add(new PointLight2D()), "released");
+        assertThrows(IllegalStateException.class, () -> scene.lighting.addImageDrawer((l, batch) -> {}));
         runner.assertNoLeak(before);
     }
 }

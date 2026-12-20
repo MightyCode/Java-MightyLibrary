@@ -59,7 +59,9 @@ public final class GLContext {
 
     // State last set in this context: a change equal to it is not sent again
     private final GLStateCache state;
-    // Size of the viewport of this context in pixels (glViewport through setViewport), 0 before the first one
+    // Viewport of this context in pixels (glViewport through setViewport), 0 before the first one
+    private int viewportX;
+    private int viewportY;
     private int viewportWidth;
     private int viewportHeight;
     // The framebuffers bound in this context, the last one on top (bindFramebuffer)
@@ -393,10 +395,16 @@ public final class GLContext {
         glViewport(x, y, width, height);
         GLContext current = CURRENT.getOrNull();
         if (current != null) {
+            current.viewportX = x;
+            current.viewportY = y;
             current.viewportWidth = width;
             current.viewportHeight = height;
         }
     }
+
+    public int viewportX() { return viewportX; }
+
+    public int viewportY() { return viewportY; }
 
     public int viewportWidth() { return viewportWidth; }
 

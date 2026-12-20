@@ -19,7 +19,6 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.IView;
-import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -55,7 +54,6 @@ public final class Lighting2D {
     private final IView view;
     // The surface of the view: draws into another target are never lit
     private final FrameBuffer surface;
-    private final Window window;
     private final FrameBuffer image;
 
     private final Color4f ambient = new Color4f(1f, 1f, 1f, 1f);
@@ -90,10 +88,9 @@ public final class Lighting2D {
 
     private final IViewLight viewLight = new ViewLight();
 
-    private Lighting2D(IView view, FrameBuffer surface, Window window) {
+    private Lighting2D(IView view, FrameBuffer surface) {
         this.view = Objects.requireNonNull(view, "view");
         this.surface = Objects.requireNonNull(surface, "surface");
-        this.window = Objects.requireNonNull(window, "window");
         camera = view.camera2D();
         image = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
                 surface.getWidth(), surface.getHeight(), EFrameBufferFormat.RGBA16F, false);
@@ -140,8 +137,10 @@ public final class Lighting2D {
     /**
      * Adds a light, drawn from the next drawing of the image on: false when it is already in this lighting.
      * @throws IllegalArgumentException when it is in another lighting
+     * @throws IllegalStateException when this lighting was released with its view
      */
     public boolean add(Light2D light) {
+        checkAlive();
         return lights.add(light);
     }
 
@@ -155,8 +154,12 @@ public final class Lighting2D {
         return lights.lights();
     }
 
-    /** A free drawing into the light image, after the lights, at each drawing of the image. */
+    /**
+     * A free drawing into the light image, after the lights, at each drawing of the image.
+     * @throws IllegalStateException when this lighting was released with its view
+     */
     public Lighting2D addImageDrawer(ILightImageDrawer drawer) {
+        checkAlive();
         drawers.add(Objects.requireNonNull(drawer, "drawer"));
         return this;
     }
@@ -214,7 +217,14 @@ public final class Lighting2D {
     public void render() {
         checkAlive();
         long start = System.nanoTime();
-        GLStateCache state = GLContext.currentState();
+        // Drawn now: not again at the start of this frame
+        drawnFrame = Batches2D.of(view.engine()).frame();
+        GLContext context = GLContext.current();
+        GLStateCache state = context.state();
+        int viewportX = context.viewportX();
+        int viewportY = context.viewportY();
+        int viewportWidth = context.viewportWidth();
+        int viewportHeight = context.viewportHeight();
         // The draws asked before go to their target
         image.bindFrameBuffer();
         boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
@@ -233,7 +243,7 @@ public final class Lighting2D {
         image.unbindFrameBuffer();
         if (scissor)
             state.capability(GLStateCache.SCISSOR_TEST, true);
-        window.setVirtualViewport();
+        GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
         lastImageNanos = System.nanoTime() - start;
         view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos);
     }
@@ -347,12 +357,8 @@ public final class Lighting2D {
         if (released)
             return;
 
-        long frame = Batches2D.of(view.engine()).frame();
-        if (frame == drawnFrame)
-            return;
-
-        drawnFrame = frame;
-        render();
+        if (Batches2D.of(view.engine()).frame() != drawnFrame)
+            render();
     }
 
     // The clear color drawn over the whole view, lit: the clear is no draw, it would stay in full light
@@ -418,8 +424,8 @@ public final class Lighting2D {
 
     private static final class Access implements LightAccess.ILightingAccess {
         @Override
-        public Lighting2D create(IView view, FrameBuffer surface, Window window) {
-            return new Lighting2D(view, surface, window);
+        public Lighting2D create(IView view, FrameBuffer surface) {
+            return new Lighting2D(view, surface);
         }
 
         @Override

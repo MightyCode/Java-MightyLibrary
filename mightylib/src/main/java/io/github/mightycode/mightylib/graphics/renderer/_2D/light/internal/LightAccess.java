@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light.internal;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.main.IView;
-import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 /** The access of the engine to the package-private members of the 2D lighting (AccessSlot). */
@@ -12,7 +11,7 @@ public final class LightAccess {
 
     public interface ILightingAccess {
         // The lighting of a view drawn on this surface (its framebuffer), in this window (Scene.enableLighting2D)
-        Lighting2D create(IView view, FrameBuffer surface, Window window);
+        Lighting2D create(IView view, FrameBuffer surface);
 
         // How the draws of its view see it
         IViewLight viewLight(Lighting2D lighting);
