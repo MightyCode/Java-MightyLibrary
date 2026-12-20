@@ -168,3 +168,29 @@ Aucune. Si la valeur de shader du matériau ne suffit pas à porter le mode de l
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/cutout-zone`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Étapes 1 à 10, un commit par étape (plus le plan et les docs) : `physics/cutout` (formes, zone, ensemble, `ECutoutSide`, `internal/CutoutCarver`), `CutoutArcadeGrid` et `StackedArcadeGrid` décrites par `physics`, hauteur de marche (`ArcadeBody.setStepHeight`, champ `stepHeight` du déclarable `body`), `CutoutOccluderGrid`, image de découpe (`Cutout2D`, `Scene.enableCutout2D`, `CutoutRuns`), lecture par les shaders 2D (`utils/cutout2D.glsl` dans les 16 shaders de fragment 2D, `Material.setCutout`, `Renderer.setCutout`, renderers de tuiles), `Cutout2DComponent`, `EntityWorld.setCutouts`, composant et déclarable Lua `cutout`, commande `cutout` et boîtes des zones dans `debugDraw`, zone `cutout` de `Lighting2D` (carte `cutoutRoom.tmj`, `scenes/lighting/CutoutRoom`), exemple `HollowWall`, documents.
+
+### Écarts au plan et raisons
+- `CutoutSet2D.version()` en plus : le mémo de case des grilles découpées est refait quand une zone change entre `cell` et `boxCount`/`box` (lecteur qui n'appelle pas `cell` d'abord).
+- `IBatchMaterial.apply` prend l'image de découpe de la vue (`IViewCutout`) à côté de l'éclairage ; `CUTOUT_MODE` ajouté aux valeurs gérées par le lot (`Renderer.BATCH_HANDLED_VALUES`) : sans lui, tout renderer 2D était dessiné seul. Aucun bit de `BatchStateTable` (la question restante ne s'est pas posée).
+- `SlicedTileMapRenderer` : `setCutout(côté)`, `setCutout(tranche, côté)` (`null` = jamais coupée) et `resetCutout(tranche)`, au lieu d'un `null` qui voudrait dire « comme les autres » (`null` est un côté valable).
+- `CutoutReadGLTest` dessine les cases et boîtes d'une grille par des rectangles (`colorShape2D`, en lot et seuls) au lieu d'un calque de tuiles : les mêmes shaders et le même chemin du lot, sans carte ni jeu de tuiles dans le kit. La zone de la démo, elle, dessine les calques d'une carte Tiled (vérifié en jeu).
+- Réglable nommé `demo:cutout.step_height` (convention des autres noms) au lieu de `demo:cutout.stepHeight` ; `CutoutRoom.input` prend la hauteur de marche en argument (un réglable ne se change pas sans moteur dans les tests).
+- `Cutout2DComponent(rayon)` : le constructeur prend le rayon (cercle de 1 unité par le déclarable sans champ) ; décalage par défaut : milieu du corps (de l'entité sans corps).
+- Démo : la zone est portée par l'acteur (pierre portée) ou posée comme pierre (P, clic gauche) ; touches H, J (marche), U (saut), P, R (rayon), C (forme), Y (bande).
+
+### Vérifié et comment
+- Suite complète `mvn -o -q test` : verte (code de l'étape 9). Tests ajoutés : voir `docs/tests.md` (zones de découpe, découpe 2D).
+- Mêmes pixels : `CutoutArcadeGridTest` (fits et déplacements contre la règle pixel par pixel), `CutoutOccluderGridTest`, `Lighting2DCutoutGLTest` (image d'occultation), `Cutout2DGLTest` (image de découpe, zoom 2), `CutoutReadGLTest` (dessin relu = collisions, `OUTSIDE` et `INSIDE`, en lot et seul).
+- En jeu (`tools/scenario.py`, zone `cutout`) : la zone suit le pixel du corps de l'acteur (`?cutout`, `?physics bodies`), l'acteur traverse le mur creux en portant le cercle, tombe dans le trou du pont quand la pierre est posée, forme et rayon changés, bande de 2 pixels ; `leakcheck Lighting2D` sans fuite, aucune ERROR ni WARNING.
+- Coût : grille à murs creux environ 1,1 fois le pas sans zone (`ArcadeScaleTest`).
+
+### À vérifier à la main (scène `Lighting2D`, zone `cutout` : `zone cutout`)
+- Le mur creux disparaît aux mêmes pixels au dessin, dans les ombres (`light show occlusion`) et pour l'acteur (H, J) ; la torche derrière le mur éclaire de l'autre côté quand le cercle l'ouvre.
+- Le pont n'existe que dans le cercle (P pose la pierre : l'acteur tombe dans le trou ; clic gauche pour déplacer la pierre sur le pont).
+- L'acteur monte et descend le bord en escalier sans sautiller (pierre posée au pied du mur, réglable `demo:cutout.step_height`).
+- Bande tramée (Y) sans glissement quand la caméra bouge ou zoome ; rectangle (C), rayon (R) ; `cutout show` (cyan translucide sur les zones).
+

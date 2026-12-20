@@ -127,6 +127,7 @@ Its fields, all optional:
 | `pushable` | the actors push it (a crate) |
 | `oneWay` | it blocks from above only |
 | `dropThrough` | it always goes through the one-way tiles |
+| `stepHeight` | an actor walks up and down steps of this height (units) without leaving the ground; 0 by default |
 
 The names of the categories are those of your game ([Categories of collision](arcade-physics.md#categories-of-collision)).
 `components` can also be a function of `self.props` that returns the table, to read the properties of the map
