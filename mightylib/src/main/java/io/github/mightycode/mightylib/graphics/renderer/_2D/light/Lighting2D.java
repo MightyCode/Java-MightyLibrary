@@ -46,6 +46,8 @@ import static org.lwjgl.opengl.GL30.glClearBufferfv;
 public final class Lighting2D {
     /** The texture unit of the light image while a lit draw is drawn: refused to the materials. */
     public static final int IMAGE_UNIT = LightModes.IMAGE_UNIT;
+    /** The format of the light image: linear values in 16-bit floats, above 1 kept. */
+    public static final EFrameBufferFormat IMAGE_FORMAT = EFrameBufferFormat.RGBA16F;
 
     static {
         LightAccess.setLighting(new Access());
@@ -93,7 +95,7 @@ public final class Lighting2D {
         this.surface = Objects.requireNonNull(surface, "surface");
         camera = view.camera2D();
         image = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
-                surface.getWidth(), surface.getHeight(), EFrameBufferFormat.RGBA16F, false);
+                surface.getWidth(), surface.getHeight(), IMAGE_FORMAT, false);
     }
 
     // ---- Ambient ----

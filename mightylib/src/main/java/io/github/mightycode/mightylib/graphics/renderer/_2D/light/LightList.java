@@ -6,9 +6,9 @@ import java.util.Collections;
 import java.util.List;
 
 /*
- * The lights of a lighting (its owner, null in the tests), without GL. They are drawn from a copy taken when the list changed: a light added while
- * they are drawn (by an anchor, a drawer) is drawn from the next drawing on, a light removed is skipped (its lighting
- * is no longer this one).
+ * The lights of a lighting (its owner, null in the tests), without GL. They are drawn from a copy taken when the list
+ * changed: a light added while they are drawn (by an anchor, a drawer) is drawn from the next drawing on, a light
+ * removed is skipped (its lighting is no longer this one).
  */
 final class LightList {
     private final Lighting2D owner;

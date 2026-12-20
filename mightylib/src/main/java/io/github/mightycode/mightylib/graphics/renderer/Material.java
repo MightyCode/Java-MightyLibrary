@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.internal.SharedObjects;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
@@ -228,7 +229,7 @@ public final class Material implements IUniformTarget {
 
     /**
      * The shared texture of this name on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT} and
-     * unit 14, the light image of the 2D lighting).
+     * {@link Lighting2D#IMAGE_UNIT}, the light image of the 2D lighting).
      * @throws IllegalArgumentException if unit is out of range or a unit of the 2D batch
      */
     public Material setTextureChannel(String name, int unit) {
@@ -237,8 +238,9 @@ public final class Material implements IUniformTarget {
     }
 
     /**
-     * The texture on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT} and unit 14,
-     * the light image of the 2D lighting), the one already there released (when a GL element).
+     * The texture on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT} and
+     * {@link Lighting2D#IMAGE_UNIT}, the light image of the 2D lighting), the one already there released (when a GL
+     * element).
      * @throws IllegalArgumentException if unit is out of range or a unit of the 2D batch
      */
     public Material setTextureChannel(IRenderTextureBindable texture, int unit) {

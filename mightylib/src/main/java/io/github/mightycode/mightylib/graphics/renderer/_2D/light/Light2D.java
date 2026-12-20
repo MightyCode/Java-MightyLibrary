@@ -125,6 +125,8 @@ public abstract class Light2D {
      * Hook: draws the light at (x, y) in world units, its linear color multiplied by intensity: added draws
      * (EBlendMode.ADDITIVE) of linear values through the camera of the lighting, by the batch of the view or alone.
      * Into the light image (its intensity), or over the view for its glow in the air (its air intensity, drawAir).
+     * A light of a game makes and frees its own material of the shader EngineResources.LIGHT_2D (or of its own
+     * shader), and asks its state with ELightReception2D.NONE: a light receives no light.
      */
     protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity);
 

@@ -104,7 +104,7 @@ public final class LightGenCom extends BaseCommand {
         return new JSONObject()
                 .put("enabled", lighting.isEnabled())
                 .put("image", new JSONObject().put("width", lighting.imageWidth()).put("height", lighting.imageHeight())
-                        .put("format", "RGBA16F").put("cpuMs", lighting.lastImageMillis()))
+                        .put("format", Lighting2D.IMAGE_FORMAT.name()).put("cpuMs", lighting.lastImageMillis()))
                 .put("ambient", new JSONArray().put(ambient.x).put(ambient.y).put(ambient.z))
                 .put("lights", lighting.lightCount())
                 .put("drawnLights", lighting.lastDrawnLights())

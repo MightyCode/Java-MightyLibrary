@@ -221,7 +221,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
      */
     public final Lighting2D enableLighting2D() {
         if (scRenderer == null)
-            throw new IllegalStateException("The lighting of " + getClass().getSimpleName() + " exists from launch() on");
+            throw new IllegalStateException("The lighting of " + getClass().getSimpleName()
+                    + " exists from launch() on");
 
         if (lighting2D == null) {
             lighting2D = LightAccess.lighting().create(this, scRenderer.getFrameBuffer());
