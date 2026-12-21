@@ -56,8 +56,8 @@ public final class ArcadeWorld2D {
     /** Farthest shift that {@link #findFreePlace} searches, in pixels of physics (256). */
     public static final int MAX_FREE_PLACE_PIXELS = 256;
 
-    // Beyond it a float of fits is out of the pixels of a body, before any rounding (2^32: no overflow of a long)
     private static final IArcadeStepListener[] NO_STEP_LISTENERS = new IArcadeStepListener[0];
+    // Beyond it a float of fits is out of the pixels of a body, before any rounding (2^32: no overflow of a long)
     private static final float FIT_PIXEL_LIMIT = 4294967296f;
     // What the routine of fits found: free, overlapping a solid cell, or not tested (too many cells, out of the cells)
     private static final int FIT_FREE = 0;

@@ -214,7 +214,9 @@ public final class RouteFollower {
         double time = seconds;
         // Every turn spends time, reaches a station or changes of phase: the guard only stops a numeric stall
         int guard = 16 + 8 * stationCount() * (int) Math.min(1000, 1 + seconds * Math.max(1, speed()) / length);
-        while (time > EPSILON && running && guard-- > 0) {
+        for (int turn = 0; turn < guard; ++turn) {
+            if (time <= EPSILON || !running)
+                break;
             if (pauseLeft > 0) {
                 double spent = Math.min(time, pauseLeft);
                 pauseLeft -= spent;
