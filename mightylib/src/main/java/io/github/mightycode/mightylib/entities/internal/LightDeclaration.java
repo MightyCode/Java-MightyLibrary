@@ -7,8 +7,6 @@ import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
-import io.github.mightycode.mightylib.resources.Resources;
-import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -118,18 +116,7 @@ public final class LightDeclaration {
         double speed = fields.number("speed", 1);
         if (!FiniteFloat(speed))
             throw new ScriptException("speed: a finite number, got " + speed);
-
-        Resources resources = EntitiesAccess.scriptSpawns().resourcesOf(entity);
-        if (resources == null || !resources.isExistingResource(AnimationSetData.class, set))
-            throw new ScriptException("set: no set of animations '" + set + "'");
-        Animator animator = new Animator(resources, resources.getResource(AnimationSetData.class, set));
-        if (clip != null && !animator.has(clip))
-            throw new ScriptException("clip: no clip '" + clip + "' in the set " + set);
-        if (clip != null)
-            animator.play(clip);
-        if (speed != 1)
-            animator.setAllAnimationSpeed((float) speed);
-        return animator;
+        return AnimationDeclaration.DeclaredAnimator(entity, set, clip, (float) speed);
     }
 
     /** The methods of {@code self.light}, with the refusals of the declaration. */
