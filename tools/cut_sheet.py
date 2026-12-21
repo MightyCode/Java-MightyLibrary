@@ -22,6 +22,7 @@ import argparse
 import json
 import math
 import os
+import re
 import struct
 import sys
 import zlib
@@ -69,6 +70,13 @@ def read_png(path):
 
 def decode_png(data):
     """The pixels of a PNG (every color type and bit depth, transparency of tRNS), not interlaced."""
+    try:
+        return _decode_png(data)
+    except (struct.error, IndexError, zlib.error) as e:
+        raise CutError("damaged PNG (%s)" % e) from None
+
+
+def _decode_png(data):
     if not data.startswith(PNG_SIGNATURE):
         raise CutError("not a PNG file")
     pos = len(PNG_SIGNATURE)
@@ -97,6 +105,8 @@ def decode_png(data):
         raise CutError("PNG of an unknown color type %d or depth %d" % (color_type, depth))
     if interlace != 0:
         raise CutError("interlaced PNG are not read: save it without interlacing")
+    if width < 1 or height < 1:
+        raise CutError("PNG of %d x %d pixels: nothing to cut" % (width, height))
 
     channels = CHANNELS[color_type]
     stride = (width * channels * depth + 7) // 8
@@ -118,6 +128,8 @@ def _unfilter(raw, height, stride, bpp):
     for _ in range(height):
         kind = raw[pos]
         line = bytearray(raw[pos + 1:pos + 1 + stride])
+        if len(line) < stride:
+            raise CutError("damaged PNG (its pixels stop before its last line)")
         pos += 1 + stride
         if kind == 1:
             for i in range(bpp, stride):
@@ -411,6 +423,11 @@ def anchor_of(art, mode):
     return (min(columns) + max(columns) + 1) / 2
 
 
+def positive(value):
+    """True for a number greater than 0 and finite (NaN and the infinite are not)."""
+    return value > 0 and math.isfinite(value)
+
+
 def round_half_up(value):
     return int(math.floor(value + 0.5))
 
@@ -440,7 +457,7 @@ def parse_clips(text, fps):
             repeat = int(fields[2]) if len(fields) > 2 else None
         except ValueError:
             raise CutError("--rows: fps and repeat of %s must be numbers" % item) from None
-        if clip_fps <= 0 or (repeat is not None and repeat < 0):
+        if not positive(clip_fps) or (repeat is not None and repeat < 0):
             raise CutError("--rows: %s needs fps > 0 and a repeat of 0 (loop) or more" % item)
         if any(clip.name == fields[0] for clip in clips):
             raise CutError("--rows: the clip %s is named twice" % fields[0])
@@ -461,11 +478,11 @@ def cut(image, cell=None, frames_per_row=None, scale=None, height=None, backgrou
 
     # The scale: given, from the height of the tallest frame, or found from the runs of all frames
     if scale is not None:
-        if scale <= 0:
+        if not positive(scale):
             raise CutError("the scale must be greater than 0, got %s" % scale)
         result.scale = float(scale)
     elif height is not None:
-        if height < 1:
+        if not (height >= 1 and math.isfinite(height)):
             raise CutError("the height must be 1 art pixel or more, got %s" % height)
         result.scale = max(f.box[3] - f.box[1] for f in frames) / height
     else:
@@ -609,6 +626,25 @@ def print_report(data):
                 print("  warning: frame %d,%d %s" % (r, frame["column"], warning))
 
 
+def write_all(sheet, output, anim, text):
+    """Writes the sheet and its set (when text is not None), both or none: what was written is removed on an error."""
+    written = []
+    try:
+        write_png(sheet, output)
+        written.append(output)
+        if text is not None:
+            with open(anim, 'w', encoding='utf-8', newline='\n') as file:
+                written.append(anim)
+                file.write(text)
+    except OSError:
+        for path in written:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        raise
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Cuts a sheet of sprites not on an exact grid into cells of a fixed "
                                                  "size and writes its set of animations (.anim).")
@@ -633,10 +669,9 @@ def main(argv=None):
     try:
         background = None
         if args.background is not None:
-            try:
-                background = int(args.background.lstrip('#'), 16)
-            except ValueError:
-                raise CutError("--background expects RRGGBB, got %s" % args.background) from None
+            if not re.fullmatch(r'#?[0-9A-Fa-f]{6}', args.background):
+                raise CutError("--background expects RRGGBB, got %s" % args.background)
+            background = int(args.background.lstrip('#'), 16)
         frames_per_row = None
         if args.frames is not None:
             try:
@@ -644,8 +679,10 @@ def main(argv=None):
             except ValueError:
                 raise CutError("--frames expects counts separated by commas, got %s" % args.frames) from None
         cell = parse_cell(args.cell) if args.cell is not None else None
-        if args.fps <= 0:
-            raise CutError("--fps must be greater than 0")
+        if not positive(args.fps):
+            raise CutError("--fps must be a number greater than 0, got %s" % args.fps)
+        if not args.output.lower().endswith('.png'):
+            raise CutError("the output is a PNG, its name ends with .png: %s" % args.output)
         source = read_png(args.source)
         result = cut(source, cell, frames_per_row, args.scale, args.height, background, args.anchor)
         if args.rows is not None:
@@ -657,17 +694,22 @@ def main(argv=None):
             clips = [Clip("row%d" % r, args.fps, None) for r in range(len(result.rows))]
         text = None
         if args.anim is not None:
-            texture = os.path.relpath(os.path.abspath(args.output),
-                                      os.path.dirname(os.path.abspath(args.anim))).replace(os.sep, '/')
+            try:
+                texture = os.path.relpath(os.path.abspath(args.output),
+                                          os.path.dirname(os.path.abspath(args.anim))).replace(os.sep, '/')
+            except ValueError:
+                raise CutError("the output and the .anim must be on the same drive: the .anim names its texture "
+                               "by its relative path") from None
             text = animation_set(result, texture, clips)
-    except (CutError, OSError, zlib.error) as e:
+        for path in (args.output, args.anim):
+            folder = os.path.dirname(os.path.abspath(path)) if path is not None else None
+            if folder is not None and not os.path.isdir(folder):
+                raise CutError("the folder of %s does not exist" % path)
+        write_all(result.sheet, args.output, args.anim, text)
+    except (CutError, OSError) as e:
         print("error: %s" % e, file=sys.stderr)
         return 1
 
-    write_png(result.sheet, args.output)
-    if text is not None:
-        with open(args.anim, 'w', encoding='utf-8', newline='\n') as file:
-            file.write(text)
     data = report(result, source, clips)
     if args.json:
         print(json.dumps(data, indent=2))

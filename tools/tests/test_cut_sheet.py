@@ -6,6 +6,7 @@ come back pixel for pixel. The reference of the engine (mightylib/src/test/resou
 AnimationSetDataTest) is written again by: python tools/tests/test_cut_sheet.py --fixture
 """
 
+import io
 import json
 import os
 import random
@@ -136,6 +137,17 @@ def png(width, height, color_type, depth, lines, filters, palette=None, transpar
     return data + chunk(b'IDAT', zlib.compress(bytes(raw))) + chunk(b'IEND', b'')
 
 
+def run_main(args):
+    """cut_sheet.main on these arguments: its code, what it printed and its errors."""
+    out, err = io.StringIO(), io.StringIO()
+    stdout, stderr, sys.stdout, sys.stderr = sys.stdout, sys.stderr, out, err
+    try:
+        code = cut_sheet.main(args)
+    finally:
+        sys.stdout, sys.stderr = stdout, stderr
+    return code, out.getvalue(), err.getvalue()
+
+
 class PngTest(unittest.TestCase):
     def test_written_pixels_are_read_back(self):
         rng = random.Random(1)
@@ -172,6 +184,17 @@ class PngTest(unittest.TestCase):
         interlaced[28] = 1  # interlace method of IHDR
         with self.assertRaises(CutError):
             cut_sheet.decode_png(bytes(interlaced))
+
+    def test_a_damaged_png_is_an_error_with_a_message(self):
+        good = png(2, 2, 6, 8, [bytes(8), bytes(8)], [0, 0])
+        short_header = cut_sheet.PNG_SIGNATURE + struct.pack('>I', 4) + b'IHDR' + bytes(8)
+        no_pixel = png(0, 1, 6, 8, [bytes(4)], [0])
+        short_lines = png(2, 3, 6, 8, [bytes(8), bytes(8)], [0, 0])  # 2 lines for a height of 3
+        short_transparency = png(1, 1, 2, 8, [bytes(3)], [0], transparency=bytes(2))
+        for name, data in (("header", short_header), ("size 0", no_pixel), ("lines", short_lines),
+                           ("tRNS", short_transparency), ("cut", good[:-30])):
+            with self.assertRaises(CutError, msg=name):
+                cut_sheet.decode_png(data)
 
 
 class PartsTest(unittest.TestCase):
@@ -322,7 +345,7 @@ class OutputTest(unittest.TestCase):
         clips = cut_sheet.parse_clips("idle, walk:8 ,jump:12:1", 10)
         self.assertEqual([("idle", 10, None), ("walk", 8, None), ("jump", 12, 1)],
                          [(c.name, c.fps, c.repeat) for c in clips])
-        for wrong in ("walk,walk", "walk:0", "walk:a", ":8", "walk:8:1:2", "walk:8:-1"):
+        for wrong in ("walk,walk", "walk:0", "walk:a", ":8", "walk:8:1:2", "walk:8:-1", "walk:nan", "walk:inf"):
             with self.assertRaises(CutError, msg=wrong):
                 cut_sheet.parse_clips(wrong, 10)
 
@@ -351,16 +374,34 @@ class OutputTest(unittest.TestCase):
     def test_main_writes_nothing_on_an_error(self):
         source, _ = messy(random.Random(11), [3, 2], 1, False)
         with tempfile.TemporaryDirectory() as folder:
-            cut_sheet.write_png(source, os.path.join(folder, "messy.png"))
+            messy_png = os.path.join(folder, "messy.png")
+            cut_sheet.write_png(source, messy_png)
             output = os.path.join(folder, "clean.png")
-            with open(os.devnull, 'w') as null:
-                stderr, sys.stderr = sys.stderr, null
-                try:
-                    code = cut_sheet.main([os.path.join(folder, "messy.png"), output, "--rows", "walk"])
-                finally:
-                    sys.stderr = stderr
-            self.assertEqual(1, code)
-            self.assertFalse(os.path.exists(output))
+            anim = os.path.join(folder, "clean.anim")
+            damaged = os.path.join(folder, "damaged.png")
+            with open(damaged, 'wb') as file:
+                file.write(cut_sheet.encode_png(source)[:-40])
+            taken = os.path.join(folder, "taken.anim")
+            os.makedirs(taken)  # the .anim cannot be written once the sheet is: the sheet is removed
+            wrong = [
+                [messy_png, output, "--rows", "walk"],
+                [messy_png, output, "--fps", "nan"], [messy_png, output, "--fps", "0"],
+                [messy_png, output, "--rows", "walk:inf,jump"],
+                [messy_png, output, "--scale", "nan"], [messy_png, output, "--scale", "inf"],
+                [messy_png, output, "--scale", "2", "--height", "4"], [messy_png, output, "--height", "0"],
+                [messy_png, output, "--background", "FFF"], [messy_png, output, "--background", "FFFFFFFF"],
+                [messy_png, output, "--background=-FFFFF"], [messy_png, output, "--frames", "3,a"],
+                [messy_png, output, "--cell", "16xa"], [messy_png, output, "--cell", "0"],
+                [damaged, output], [os.path.join(folder, "missing.png"), output],
+                [messy_png, os.path.join(folder, "clean")],
+                [messy_png, os.path.join(folder, "missing", "clean.png"), "--anim", anim],
+                [messy_png, output, "--anim", os.path.join(folder, "missing", "clean.anim")],
+                [messy_png, output, "--anim", taken],
+            ]
+            for args in wrong:
+                self.assertEqual(1, run_main(args)[0], args)
+                self.assertEqual(["damaged.png", "messy.png", "taken.anim"], sorted(os.listdir(folder)), args)
+                self.assertEqual([], os.listdir(taken), args)
 
 
 class FixtureTest(unittest.TestCase):
