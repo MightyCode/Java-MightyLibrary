@@ -16,7 +16,7 @@ import java.util.Objects;
  * ({@link ArcadeBodyComponent} of role {@link EArcadeRole#KINEMATIC}) moves by its body before each step of the
  * physics ({@link ArcadeRouteMover}: what stands on it follows, it stops with the clock of the physics); any other
  * entity (a saw, a decor) moves in its {@link #update}, at the time of the world of entities. The body is chosen when
- * the entity awakes; a body of another role, which the entity follows, stays still (WARNING).
+ * the entity awakes; with a solid body of another role the entity follows that body and its route waits (WARNING).
  * <p>
  * Its anchor, a fraction of the box of the entity (its center by default), is the point put on the route. When the
  * entity enters its world it is put on the position of the route (its start point, or the state restored) and starts
@@ -35,6 +35,8 @@ public final class RouteComponent extends EntityComponent {
 
     // While the entity is in its world with a kinematic body: the mover of the body
     private ArcadeRouteMover mover;
+    // While the entity is in its world with a solid body of another role: it follows that body, not the route
+    private boolean heldByBody;
 
     /** A component on a new follower of the route, on its first point, at 1 unit per second. */
     public RouteComponent(Route route) {
@@ -186,9 +188,11 @@ public final class RouteComponent extends EntityComponent {
             mover = new ArcadeRouteMover(body, follower).setAnchor(anchorX, anchorY);
             mover.attach();
         } else if (body != null && bodyComponent.isSolid()) {
-            // The entity follows its body: the moves of the route would be lost
+            // The entity follows its body: the route would draw it away from it
+            heldByBody = true;
             Logger.Warn(Logger.CATEGORY_ENTITIES, "Entity \"" + entity().name() + "\": a route moves a kinematic body,"
-                    + " not a body " + body.role() + "; it stays still");
+                    + " not a body " + body.role() + "; its route waits");
+            return;
         }
         place();
         if (autoStart && !restored)
@@ -205,7 +209,7 @@ public final class RouteComponent extends EntityComponent {
             return;
         }
         Entity entity = entity();
-        if (entity.carrier() != null)
+        if (heldByBody || entity.carrier() != null)
             return;
         follower.advance(seconds);
         entity.setPosition(follower.x() - anchorX * entity.width(), follower.y() - anchorY * entity.height());
@@ -216,6 +220,7 @@ public final class RouteComponent extends EntityComponent {
 
     @Override
     protected void onRemoved() {
+        heldByBody = false;
         if (mover != null) {
             mover.detach();
             mover = null;
@@ -225,7 +230,7 @@ public final class RouteComponent extends EntityComponent {
     // The entity on the position of the follower at once
     private void place() {
         Entity entity = entity();
-        if (entity == null || entity.world() == null)
+        if (entity == null || entity.world() == null || heldByBody)
             return;
         if (mover != null) {
             mover.place();
