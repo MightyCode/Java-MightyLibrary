@@ -162,8 +162,9 @@ public abstract class Light2D {
      * Into the light image (its intensity), or over the view for its glow in the air (its air intensity, drawAir).
      * A light of a game makes and frees its own material of the shader EngineResources.LIGHT_2D (or of its own
      * shader), and asks its state with ELightReception2D.NONE: a light receives no light. With shadows
-     * (Lighting2D.isShadowed), its material reads the texture of Lighting2D.occlusion on a channel named by the
-     * uniform mlOcclusion, and its shader stops its light with utils/shadow2D.glsl.
+     * (Lighting2D.isShadowed), its material is given the occlusion image by Lighting2D.bindOcclusion, its vertices
+     * carry the values of Lighting2D.shadowOf and their place in the image (IOcclusion2D.toOcclusion), and its shader
+     * stops its light with utils/shadow2D.glsl.
      */
     protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity);
 

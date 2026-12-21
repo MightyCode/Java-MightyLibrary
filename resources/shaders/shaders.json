@@ -1,5 +1,20 @@
 {
 	"shaders": {
+		"coneLight2D": {
+			"files": [
+				"2D/light/light2DV.glsl",
+				"2D/lighting/coneLight2DF.glsl"
+			],
+			"tags" : ["2D", "batch2D"],
+			"batch": "coneLight2D"
+		},
+		"litWaves2D": {
+			"files": [
+				"2D/essential/colorShape2DV.glsl",
+				"2D/lighting/litWaves2DF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"customStar2D": {
 			"files": [
 				"2D/complex/customStar2DV.glsl",

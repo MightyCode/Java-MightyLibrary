@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.cubemap.CubeMapLoader;
@@ -38,6 +39,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.Menu2D;
+import io.github.mightycode.mightylibdemo.scenes.lighting.ConeLight;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 import org.json.JSONObject;
 
@@ -88,6 +90,8 @@ public class DemoPlugin implements IPlugin {
                 .classpath();
         // The files of Tiled (maps, tile sets, templates), completed by the classes of the project of the demo
         Tiled.register(registry, "tiled/demo.tiled-project");
+        // The cone of light of Lighting2D (zone custom): its own shader, batched in the format of the lights
+        registry.shaders().batchFormat(ConeLight.SHADER, BatchFormats.LIGHT);
 
         // Commands of the game: kept for the whole run, whatever the scene
         registry.commands().register(new BaseCommand(registry.id("menu"), ECommandLevel.USER, "Go back to the menu") {

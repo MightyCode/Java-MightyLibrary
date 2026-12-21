@@ -596,10 +596,23 @@ public final class Lighting2D {
             material = new Material(EngineResources.LIGHT_2D);
             material.setMainTexture(texture == null ? EngineResources.WHITE_TEXTURE : texture);
             material.setBlendMode(EBlendMode.ADDITIVE);
-            material.putOptionalValue(occlusionUnitValue);
             material.retain();
             materials.put(texture, material);
         }
+        return bindOcclusion(material);
+    }
+
+    /**
+     * Gives the material of a light of a game the occlusion image of this lighting: the uniform mlOcclusion
+     * (utils/shadow2D.glsl) on {@link #OCCLUSION_UNIT}, and the texture of the image on that unit, changed when the
+     * image grows. Called in {@link Light2D#draw} before the state of the material is asked, at each drawing. Main
+     * thread.
+     * @return the material given
+     */
+    public Material bindOcclusion(Material material) {
+        Objects.requireNonNull(material, "material");
+        if (!material.hasShaderValue(ShaderUniforms.OCCLUSION))
+            material.putOptionalValue(occlusionUnitValue);
         // A larger occlusion image is another texture
         IRenderTextureBindable occlusionTexture = occlusion.texture();
         if (occlusionTexture != null && material.getTextureChannel(OCCLUSION_UNIT) != occlusionTexture)
@@ -607,9 +620,13 @@ public final class Lighting2D {
         return material;
     }
 
-    // The shadow of a light drawn at (x, y) now (BatchFormats.LIGHT): its center in texels of the occlusion image,
-    // its depth, 1; zeros and false when it is not shadowed
-    boolean shadowOf(Light2D light, float x, float y, Vector4f out) {
+    /**
+     * The shadow of a light drawn at (x, y) world units, as the attribute aShadow of BatchFormats.LIGHT: its center
+     * in texels of the occlusion image (IOcclusion2D.toOcclusion), its depth in occluders (shadowDepthOf), 1. Zeros
+     * and false when it is not shadowed now ({@link #isShadowed}): its shader does not read the occlusion image.
+     * Called in {@link Light2D#draw}. Main thread.
+     */
+    public boolean shadowOf(Light2D light, float x, float y, Vector4f out) {
         if (!isShadowed(light)) {
             out.set(0f, 0f, 0f, 0f);
             return false;

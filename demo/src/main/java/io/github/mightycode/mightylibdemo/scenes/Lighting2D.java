@@ -16,6 +16,7 @@ import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom;
+import io.github.mightycode.mightylibdemo.scenes.lighting.CustomLightsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.GlowZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.MapLightsZone;
@@ -44,6 +45,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_U;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
 
 /**
@@ -54,7 +56,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
  * and the shadows of torches stopped by the walls of a map (a door, a moving platform, a tile changed), and a hollow
  * wall and a bridge cut by a circle carried by an actor (CutoutRoom), the same pixels drawn, shadowed and solid, a
  * foreground erased around the circle with a dithered edge, an actor caught by the stone moved away or shrunk moved out to the nearest free place (or the change refused), and a
- * room whose entities are all in Lua. The scene keeps the camera, the help, the keys and the text of the measures.
+ * room whose entities are all in Lua, and what a game writes on the hooks of the lighting (a cone of light, a turned
+ * occluder, a free drawing into the light image, an animated pattern, a lit shader of the demo). The scene keeps the camera, the help, the keys and the text of the measures.
  * ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
  */
@@ -75,6 +78,7 @@ public class Lighting2D extends Scene {
     public static final int REACTION = GLFW_KEY_M;
     public static final int LEVER = GLFW_KEY_K;
     public static final int ROOM_AGAIN = GLFW_KEY_I;
+    public static final int CONE = GLFW_KEY_V;
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] POINTS = {40, 90, PointsZone.WIDTH, PointsZone.HEIGHT};
@@ -84,9 +88,10 @@ public class Lighting2D extends Scene {
     private static final float[] SHADOWS = {40, 1010, ShadowsZone.WIDTH, ShadowsZone.HEIGHT};
     private static final float[] CUTOUT = {40, 1790, CutoutZone.WIDTH, CutoutZone.HEIGHT};
     private static final float[] SCRIPTS = {740, 1790, ScriptsZone.WIDTH, ScriptsZone.HEIGHT};
+    private static final float[] CUSTOM = {1360, 90, CustomLightsZone.WIDTH, CustomLightsZone.HEIGHT};
 
     private static final Color4f AMBIENT = new Color4f(0.32f, 0.32f, 0.4f, 1f);
-    // In the zones of the shadows, the cutout and the scripts: a dark room lit by its torches
+    // In the zones of the shadows, the cutout, the scripts and the custom lights: a dark room lit by its lights
     private static final Color4f DARK = new Color4f(0.04f, 0.04f, 0.07f, 1f);
 
     private io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D lighting;
@@ -97,6 +102,7 @@ public class Lighting2D extends Scene {
     private ShadowsZone shadows;
     private CutoutZone cutout;
     private ScriptsZone scripts;
+    private CustomLightsZone custom;
     private boolean airDrawn = true;
     private boolean dark;
     private float time;
@@ -134,7 +140,8 @@ public class Lighting2D extends Scene {
                         demoHelp.key(REACTION) + " moves the actor caught in the wall out, or refuses to move the "
                                 + "stone (cutout)",
                         demoHelp.key(LEVER) + " pulls the lever: the lamp, the door and the torch (scripts)",
-                        demoHelp.key(ROOM_AGAIN) + " leaves the room and enters it again, its state kept (scripts)")
+                        demoHelp.key(ROOM_AGAIN) + " leaves the room and enters it again, its state kept (scripts)",
+                        demoHelp.key(CONE) + " held turns the cone of light (custom)")
                 .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
                         "light show occlusion", "cutout", "cutout show", "physics", "stats");
         setClearColor(0.55f, 0.55f, 0.6f, 1f);
@@ -157,6 +164,7 @@ public class Lighting2D extends Scene {
                 (int) CUTOUT[0], (int) CUTOUT[1]);
         scripts = new ScriptsZone(world, shapes, resources().getResource(TileMap.class, ScriptsZone.MAP),
                 SCRIPTS[0], SCRIPTS[1]);
+        custom = new CustomLightsZone(lighting, world, shapes, resources(), CUSTOM[0], CUSTOM[1]);
         place("points", POINTS);
         place("receptions", RECEPTIONS);
         place("glow", GLOW);
@@ -164,6 +172,7 @@ public class Lighting2D extends Scene {
         place("shadows", SHADOWS);
         place("cutout", CUTOUT);
         place("scripts", SCRIPTS);
+        place("custom", CUSTOM);
 
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
@@ -227,9 +236,10 @@ public class Lighting2D extends Scene {
         // The step of the physics before the update of the entities: the zone carried is the one of the step
         cutoutKeys(keyboard);
 
-        // A dark ambient in the rooms of the shadows, the cutout and the scripts
+        // A dark ambient in the rooms of the shadows, the cutout, the scripts and the custom lights
         camera2D().getViewCenter(viewCenter);
-        boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter) || inside(SCRIPTS, viewCenter);
+        boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter) || inside(SCRIPTS, viewCenter)
+                || inside(CUSTOM, viewCenter);
         if (inShadows != dark) {
             dark = inShadows;
             lighting.setAmbient(dark ? DARK : AMBIENT);
@@ -238,6 +248,7 @@ public class Lighting2D extends Scene {
         time += GameTime.DeltaTime();
         cutout.update();
         receptions.update(time);
+        custom.update(GameTime.DeltaTime(), keyboard.getKeyState(CONE));
         world.update();
         shadows.update();
 
@@ -268,6 +279,7 @@ public class Lighting2D extends Scene {
         shapes.display();
         shadows.display();
         cutout.display();
+        custom.display(batch2D(), camera2D());
         world.draw();
         // In front of the entities
         cutout.displayFront();
@@ -300,5 +312,7 @@ public class Lighting2D extends Scene {
             shadows.unload();
         if (cutout != null)
             cutout.unload();
+        if (custom != null)
+            custom.unload();
     }
 }

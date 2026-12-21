@@ -1,16 +1,26 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
+import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusionDrawer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
+import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 
 import java.nio.FloatBuffer;
@@ -37,6 +47,9 @@ class Lighting2DShadowGLTest {
         final ArrayArcadeGrid grid = new ArrayArcadeGrid(40, 30, 16).fill(9, 0, 1, 8, EArcadeCell.SOLID);
         final PointLight2D light = new PointLight2D(200f, 200f);
         boolean air;
+        // Made by the drawers of the tests, freed with the scene
+        Material occluderMaterial;
+        SquareLight squareLight;
 
         @Override
         public void launch(String[] args) {
@@ -57,6 +70,15 @@ class Lighting2DShadowGLTest {
             if (air)
                 lighting.drawAir();
             setAndDisplayRealScene();
+        }
+
+        @Override
+        public void unload() {
+            super.unload();
+            if (occluderMaterial != null)
+                occluderMaterial.release();
+            if (squareLight != null && squareLight.material != null)
+                squareLight.material.release();
         }
     }
 
@@ -244,5 +266,111 @@ class Lighting2DShadowGLTest {
         assertTrue((image.rgb(120, 100) & 0xFF) > 200, "the glow before the wall");
         assertEquals(0, image.rgb(170, 100) & 0xFFFFFF, "no glow behind it");
         runner.toEmptyScene();
+    }
+
+    @Test
+    void aFreeOcclusionDrawingStopsTheLightUntilRemoved(SceneRunner runner) {
+        // The wall of the grid replaced by the same column drawn by a drawer of the game, its own white material
+        IOcclusionDrawer wall = (lighting, batch, camera) -> {
+            ShadowScene scene = (ShadowScene) runner.scene();
+            if (scene.occluderMaterial == null) {
+                scene.occluderMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
+                scene.occluderMaterial.retain();
+            }
+            int state = batch.state(scene.occluderMaterial, camera, ELightReception2D.NONE);
+            if (state >= 0)
+                batch.quad(state, 0, 0f, 144f, 0f, 0f, 0f, 160f, 0f, 1f, 0f, 160f, 128f, 1f, 1f, 144f, 128f, 0f, 1f,
+                        0xFFFFFFFF);
+        };
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(wall);
+        });
+        Light light = new Light(scene.lighting);
+        assertEquals(1f, light.at(120, 100), 1e-3f, "before the wall drawn");
+        assertEquals(0f, light.at(170, 100), 1e-3f, "behind it");
+
+        assertTrue(scene.lighting.removeOcclusionDrawer(wall));
+        runner.frames(1);
+        assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "the drawer removed: nothing occludes");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aLightOfAGameWithItsOwnMaterialIsShadowed(SceneRunner runner) {
+        SquareLight square = new SquareLight(200f);
+        ShadowScene scene = start(runner, s -> {
+            s.lighting.remove(s.light);
+            square.setShadows(true).setPosition(100f, 100f);
+            s.lighting.add(square);
+            s.squareLight = square;
+        });
+        Light light = new Light(scene.lighting);
+        assertEquals(1f, light.at(120, 100), 1e-3f, "before the wall");
+        assertEquals(0f, light.at(170, 100), 1e-3f, "behind the wall");
+        assertEquals(1f, light.at(170, 190), 1e-3f, "below the wall");
+
+        square.setShadows(false);
+        runner.frames(1);
+        assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "without shadows");
+        runner.toEmptyScene();
+    }
+
+    // A light written as a game writes one: a square without falloff, its own material of the shader of the engine,
+    // the occlusion image given by bindOcclusion and its shadow by shadowOf
+    static final class SquareLight extends Light2D {
+        private static final float[] CORNERS = {-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f};
+        private final float half;
+        private final Vector3f color = new Vector3f();
+        private final Vector4f shadow = new Vector4f();
+        private final Vector2f corner = new Vector2f();
+        Material material;
+
+        SquareLight(float size) {
+            half = size * 0.5f;
+        }
+
+        @Override
+        protected boolean bounds(float x, float y, Vector4f out) {
+            out.set(x - half, y - half, x + half, y + half);
+            return true;
+        }
+
+        @Override
+        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
+            if (material == null) {
+                material = new Material(EngineResources.LIGHT_2D).setMainTexture(EngineResources.WHITE_TEXTURE)
+                        .setBlendMode(EBlendMode.ADDITIVE);
+                material.retain();
+            }
+            int state = batch.state(lighting.bindOcclusion(material), lighting.getCamera(), ELightReception2D.NONE);
+            if (state < 0)
+                return;
+            linearColor(color).mul(intensity);
+            boolean shadowed = lighting.shadowOf(this, x, y, shadow);
+            batch.beginDraw(state);
+            for (int i = 0; i < 4; ++i) {
+                float cornerX = x + CORNERS[i * 2] * half;
+                float cornerY = y + CORNERS[i * 2 + 1] * half;
+                batch.put(cornerX, cornerY);
+                batch.put(CORNERS[i * 2], CORNERS[i * 2 + 1]);
+                batch.put(CORNERS[i * 2] < 0f ? 0f : 1f, CORNERS[i * 2 + 1] < 0f ? 0f : 1f);
+                batch.put(0f, 1f, 0f, 1f);
+                batch.put(color.x, color.y, color.z, 0f);
+                if (shadowed)
+                    lighting.occlusion().toOcclusion(cornerX, cornerY, corner);
+                else
+                    corner.set(0f, 0f);
+                batch.put(corner.x, corner.y);
+                batch.put(shadow.x, shadow.y, shadow.z, shadow.w);
+            }
+            batch.index(0);
+            batch.index(1);
+            batch.index(2);
+            batch.index(0);
+            batch.index(2);
+            batch.index(3);
+            batch.endDraw();
+        }
     }
 }
