@@ -666,11 +666,14 @@ final class ArcadeSolver {
     }
 
     // Whether a body of the world but the excluded one, whose categories have a bit of the mask, overlaps the box
-    // (pixels, right and bottom excluded): query without list
+    // (pixels, right and bottom excluded): query without list nor order, stopped at the first. Through every body when
+    // the box covers more cells of the hash than there are bodies, as query
     boolean anyBodyIn(int left, int top, int right, int bottom, int mask, ArcadeBody exclude) {
         if (mask == 0)
             return false;
-        if (exhaustive) {
+        long columns = ((right - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (left >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
+        long rows = ((bottom - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (top >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
+        if (exhaustive || columns * rows > bodies.size()) {
             for (int i = 0; i < bodies.size(); ++i) {
                 ArcadeBody other = bodies.get(i);
                 if (other != exclude && (other.categories & mask) != 0 && overlaps(other, left, top, right, bottom))
@@ -678,18 +681,7 @@ final class ArcadeSolver {
             }
             return false;
         }
-
-        int count = hash.query(left, top, right, bottom);
-        try {
-            for (int i = 0; i < count; ++i) {
-                ArcadeBody other = hash.result(i);
-                if (other != exclude && (other.categories & mask) != 0)
-                    return true;
-            }
-        } finally {
-            hash.releaseResults();
-        }
-        return false;
+        return hash.any(left, top, right, bottom, mask, exclude);
     }
 
     private static boolean overlaps(ArcadeBody body, int left, int top, int right, int bottom) {
