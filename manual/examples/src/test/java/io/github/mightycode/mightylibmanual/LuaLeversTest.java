@@ -136,9 +136,6 @@ class LuaLeversTest {
         }
     }
 
-    // @start region=headless
-    // No window: the action of the player is simulated, its script reads it, the door plays its animation (no
-    // renderer, no drawing: its frames, its events and its end all the same)
     @Test
     void theSawFollowsTheRouteOfItsObject() {
         try (TestEngine engine = MightyTest.headless(LuaLevers.config()
@@ -164,6 +161,9 @@ class LuaLeversTest {
         }
     }
 
+    // @start region=headless
+    // No window: the action of the player is simulated, its script reads it, the door plays its animation (no
+    // renderer, no drawing: its frames, its events and its end all the same)
     @Test
     void theKeyOfThePlayerOpensTheDoorWithoutWindow() {
         try (TestEngine engine = MightyTest.headless(LuaLevers.config()

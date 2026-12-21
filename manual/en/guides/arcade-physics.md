@@ -106,7 +106,7 @@ an end, a stop asked), never at a point crossed. Each point may carry its own pa
 
 [[api:ArcadeRouteMover]] puts a kinematic solid on a follower:
 
-[[example:Platformer#platform]]
+[[example:Platformer#route]]
 
 `attach()` puts the body on the start of the route and adds the mover to the listeners of the world
 ([[api:ArcadeWorld2D#addStepListener|addStepListener]]): before *each* step it advances the follower by the duration of

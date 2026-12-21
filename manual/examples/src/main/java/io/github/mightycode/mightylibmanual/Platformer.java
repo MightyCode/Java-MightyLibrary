@@ -175,9 +175,13 @@ public class Platformer extends Scene {
         // @end
 
         // @start region=platform
-        // A kinematic solid: the code moves it, it pushes and carries the actors. Its route: back and forth over 8
-        // tiles, 2 seconds a way, ramping up and braking at both ends; moved before each step of the world
+        // A kinematic solid: the code moves it, it pushes and carries the actors
         platform = world.createKinematic(50, ROWS - 4f, 3, 0.5f).setName("platform");
+        // @end
+
+        // @start region=route
+        // Its route: back and forth over 8 tiles, 2 seconds a way, ramping up and braking at both ends; moved before
+        // each step of the world
         ArcadeRouteMover mover = new ArcadeRouteMover(platform, Route.of(50, ROWS - 4f, 58, ROWS - 4f))
                 .setAnchor(0, 0);
         mover.follower().setSpeed(6).setAcceleration(9);
