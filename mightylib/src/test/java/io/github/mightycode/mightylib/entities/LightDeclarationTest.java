@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,7 +19,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The declarable light of the engine: its fields, refused at the line of the components, its methods on self.light,
-// its pattern a clip of a set (a sheet "torch" of 32 x 16 pixels)
+// its pattern a clip of a set (a sheet "torch" of 32 x 16 pixels), its state restored by init before any light image
 @ExtendWith(BareEngineExtension.class)
 class LightDeclarationTest {
     private static final float SHEET_WIDTH = 32f;
@@ -222,5 +223,24 @@ class LightDeclarationTest {
                 + "numbers {width, height}, got 1");
         fixture.assertDisabled(scripted("unknown"), "scripts/light/unknown.lua:2: components.light.colour: "
                 + "unknown field");
+    }
+
+    @Test
+    void theStateRestoredByInitIsTheOneOfTheFirstLightImage() {
+        Entity torch = new Entity("light/saved").setBox(0, 0, 1, 1);
+        EntityId id = new EntityId("room", 3);
+        torch.setId(id, null);
+        fixture.world.states().of(id).setBool("lit", true).setInt("frame", 1);
+        torch.add(new ScriptComponent("light/saved", MapProperties.EMPTY));
+        fixture.world.add(torch);
+
+        Light2DComponent component = lightOf(torch);
+        PointLight2D light = point(component);
+        assertTrue(light.isEnabled(), "lit by init, declared off");
+        // Entered then awoken in one call: no light image between its onAdded (in the lighting) and its init. The
+        // anchor is what the lighting reads first for each light image: no update since the entity entered
+        component.light().getAnchor().position(light, new Vector2f());
+        assertRegion(light, 16f / SHEET_WIDTH, 8f / SHEET_HEIGHT, 1f, 1f, "the frame shown by init");
+        assertEquals("out", component.pattern().getCurrentName());
     }
 }
