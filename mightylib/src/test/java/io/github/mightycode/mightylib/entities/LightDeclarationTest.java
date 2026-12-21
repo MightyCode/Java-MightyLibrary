@@ -156,6 +156,26 @@ class LightDeclarationTest {
     }
 
     @Test
+    void aNumberFiniteInLuaButInfiniteAsAFloatIsRefused() {
+        Entity lamp = scripted("lamp");
+        assertFalse(fixture.call(lamp, "move").arg(1e39).arg(0.0).invoke());
+        assertTrue(fixture.errors().contains("light:setOffset: finite numbers, got 1.0E39, 0.0"), fixture.errors());
+        // 1e39 degrees are still a finite float once in radians, 1e41 are not
+        assertFalse(fixture.call(lamp, "turn").arg(1e41).invoke());
+        assertTrue(fixture.errors().contains("light:setRotation: a finite number of degrees, got 1.0E41"),
+                fixture.errors());
+        assertFalse(fixture.call(lamp, "deepen").arg(1e39).invoke());
+        assertTrue(fixture.errors().contains("light:setShadowDepth: 0 or more, got 1.0E39"), fixture.errors());
+        Light2DComponent component = lightOf(lamp);
+        assertEquals(1f, component.offsetX(), "its offset kept");
+        assertEquals((float) Math.PI / 2, point(component).getRotation(), 1e-6f, "its rotation kept");
+        assertEquals(4f, component.light().getShadowDepth(), "its shadow depth kept");
+
+        fixture.assertDisabled(scripted("huge"), "scripts/light/huge.lua:3: components.light: shadowDepth: 0 or "
+                + "more, got Infinity");
+    }
+
+    @Test
     void thePatternIsAClipOfTheSetPlayedAtTheTimeOfTheWorld() {
         Entity torch = scripted("torch");
         Light2DComponent component = lightOf(torch);

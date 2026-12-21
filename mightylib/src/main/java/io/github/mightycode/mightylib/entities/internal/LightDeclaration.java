@@ -116,7 +116,7 @@ public final class LightDeclaration {
         if (clip != null && clip.isEmpty())
             throw new ScriptException("clip: an empty name");
         double speed = fields.number("speed", 1);
-        if (!Finite(speed))
+        if (!FiniteFloat(speed))
             throw new ScriptException("speed: a finite number, got " + speed);
 
         Resources resources = EntitiesAccess.scriptSpawns().resourcesOf(entity);
@@ -263,7 +263,7 @@ public final class LightDeclaration {
                         (light, call) -> {
                             Animator pattern = Pattern(light, "setSpeed");
                             double speed = call.number(0);
-                            if (!Finite(speed))
+                            if (!FiniteFloat(speed))
                                 throw new ScriptException("light:setSpeed: a finite number, got " + speed);
                             pattern.setAllAnimationSpeed((float) speed);
                         })
@@ -339,19 +339,19 @@ public final class LightDeclaration {
     }
 
     private static void SetOffset(Light2DComponent component, double x, double y, String where) {
-        if (!Finite(x) || !Finite(y))
-            throw new ScriptException(where + ": finite numbers");
+        if (!FiniteFloat(x) || !FiniteFloat(y))
+            throw new ScriptException(where + ": finite numbers, got " + x + ", " + y);
         component.setOffset((float) x, (float) y);
     }
 
     private static void SetRotation(PointLight2D light, double degrees, String where) {
-        if (!Finite(degrees))
+        if (!FiniteFloat(Math.toRadians(degrees)))
             throw new ScriptException(where + ": a finite number of degrees, got " + degrees);
         light.setRotation((float) Math.toRadians(degrees));
     }
 
     private static void SetShadowDepth(Light2D light, double depth, String where) {
-        if (!(depth >= 0) || Double.isInfinite(depth))
+        if (!(depth >= 0) || !FiniteFloat(depth))
             throw new ScriptException(where + ": 0 or more, got " + depth);
         light.setShadowDepth((float) depth);
     }
@@ -371,7 +371,8 @@ public final class LightDeclaration {
         }
     }
 
-    private static boolean Finite(double value) {
-        return !Double.isNaN(value) && !Double.isInfinite(value);
+    // Finite once read as the float of the light (1e39 is a finite double but an infinite float)
+    private static boolean FiniteFloat(double value) {
+        return Float.isFinite((float) value);
     }
 }

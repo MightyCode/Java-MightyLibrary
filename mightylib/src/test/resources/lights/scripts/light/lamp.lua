@@ -36,6 +36,18 @@ function Lamp:dim(intensity)
     self.light:setIntensity(intensity)
 end
 
+function Lamp:move(x, y)
+    self.light:setOffset(x, y)
+end
+
+function Lamp:turn(degrees)
+    self.light:setRotation(degrees)
+end
+
+function Lamp:deepen(depth)
+    self.light:setShadowDepth(depth)
+end
+
 function Lamp:play()
     self.light:play("flicker")
 end
