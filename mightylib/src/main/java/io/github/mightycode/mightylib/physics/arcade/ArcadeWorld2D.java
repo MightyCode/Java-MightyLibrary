@@ -20,6 +20,7 @@ import org.json.JSONObject;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +57,7 @@ public final class ArcadeWorld2D {
     public static final int MAX_FREE_PLACE_PIXELS = 256;
 
     // Beyond it a float of fits is out of the pixels of a body, before any rounding (2^32: no overflow of a long)
+    private static final IArcadeStepListener[] NO_STEP_LISTENERS = new IArcadeStepListener[0];
     private static final float FIT_PIXEL_LIMIT = 4294967296f;
     // What the routine of fits found: free, overlapping a solid cell, or not tested (too many cells, out of the cells)
     private static final int FIT_FREE = 0;
@@ -98,6 +100,8 @@ public final class ArcadeWorld2D {
     private IArcadeGrid grid;
     private int createdBodies;
     private IArcadeListener listener;
+    // Replaced, never changed in place: one added or removed while they are called is taken at the next step
+    private IArcadeStepListener[] stepListeners = NO_STEP_LISTENERS;
     private final ArcadeEvents events;
     private boolean stepping;
     private long stepCount;
@@ -625,6 +629,41 @@ public final class ArcadeWorld2D {
         return this;
     }
 
+    /**
+     * Adds a listener called before each step, after the ones added before it: the moves of the code for that step
+     * (a platform on a path). One added during a call is called from the next step. Does nothing if it is already
+     * there.
+     * @return this world
+     */
+    public ArcadeWorld2D addStepListener(IArcadeStepListener stepListener) {
+        Objects.requireNonNull(stepListener, "stepListener");
+        for (IArcadeStepListener known : stepListeners) {
+            if (known == stepListener)
+                return this;
+        }
+        IArcadeStepListener[] next = Arrays.copyOf(stepListeners, stepListeners.length + 1);
+        next[stepListeners.length] = stepListener;
+        stepListeners = next;
+        return this;
+    }
+
+    /**
+     * Removes a listener added by {@link #addStepListener}; one removed during a call is still called at this step.
+     * @return whether it was there
+     */
+    public boolean removeStepListener(IArcadeStepListener stepListener) {
+        for (int i = 0; i < stepListeners.length; ++i) {
+            if (stepListeners[i] == stepListener) {
+                IArcadeStepListener[] next = new IArcadeStepListener[stepListeners.length - 1];
+                System.arraycopy(stepListeners, 0, next, 0, i);
+                System.arraycopy(stepListeners, i + 1, next, i, next.length - i);
+                stepListeners = next;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---- Bodies ----
 
     /**
@@ -815,6 +854,9 @@ public final class ArcadeWorld2D {
                     bodies.get(i).keepPreviousPosition();
             }
             firstStepPending = false;
+            IArcadeStepListener[] called = stepListeners;
+            for (IArcadeStepListener stepListener : called)
+                stepListener.beforeStep(this, seconds);
             if (grid != checkedGrid) {
                 checkedGrid = grid;
                 warnCutPixels(grid);
