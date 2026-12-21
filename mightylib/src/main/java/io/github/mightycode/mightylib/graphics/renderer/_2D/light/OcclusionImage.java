@@ -107,8 +107,10 @@ final class OcclusionImage implements IOcclusion2D {
             }
             drawOccluders(occluders);
         }
-        for (int i = 0; i < drawers.size(); ++i)
+        for (int i = 0; i < drawers.size(); ++i) {
+            Lighting2D.KeepOrder(batch);
             drawers.get(i).drawOcclusion(lighting, batch, camera);
+        }
         batch = null;
 
         // The draws sent into the image
@@ -166,8 +168,11 @@ final class OcclusionImage implements IOcclusion2D {
         int max = maxTextureSize();
         newWidth = Math.min(newWidth, max);
         newHeight = Math.min(newHeight, max);
-        if (target != null)
+        if (target != null) {
+            // The draws asked before read the texture deleted (the glow of the lights in the air)
+            GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
             target.unload();
+        }
         target = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
                 newWidth, newHeight, EFrameBufferFormat.R8, false);
         // Its alpha is its red: the debug view is transparent where nothing occludes (the red read by the shadows

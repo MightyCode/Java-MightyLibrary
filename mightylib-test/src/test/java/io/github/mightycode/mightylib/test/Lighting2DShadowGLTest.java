@@ -4,12 +4,14 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusionDrawer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
@@ -47,9 +49,12 @@ class Lighting2DShadowGLTest {
         final ArrayArcadeGrid grid = new ArrayArcadeGrid(40, 30, 16).fill(9, 0, 1, 8, EArcadeCell.SOLID);
         final PointLight2D light = new PointLight2D(200f, 200f);
         boolean air;
+        // Run once after the glow in the air, the surface bound
+        Runnable afterAir;
         // Made by the drawers of the tests, freed with the scene
         Material occluderMaterial;
         SquareLight squareLight;
+        RectangleRenderer eraser;
 
         @Override
         public void launch(String[] args) {
@@ -69,6 +74,11 @@ class Lighting2DShadowGLTest {
             clear();
             if (air)
                 lighting.drawAir();
+            if (afterAir != null) {
+                Runnable once = afterAir;
+                afterAir = null;
+                once.run();
+            }
             setAndDisplayRealScene();
         }
 
@@ -79,6 +89,8 @@ class Lighting2DShadowGLTest {
                 occluderMaterial.release();
             if (squareLight != null && squareLight.material != null)
                 squareLight.material.release();
+            if (eraser != null)
+                eraser.unload();
         }
     }
 
@@ -354,6 +366,27 @@ class Lighting2DShadowGLTest {
     }
 
     @Test
+    void theGlowWaitingToBeSentKeepsItsShadowsWhenTheImageGrows(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> {
+            s.air = true;
+            s.light.setAirIntensity(1f);
+        });
+        int width = scene.lighting.occlusion().texture().getWidth();
+        // The glow is asked, then the image is drawn again larger, on another texture, before it is sent
+        scene.afterAir = () -> {
+            scene.lighting.add(new PointLight2D(3000f, 3000f).setShadows(true).setPosition(100f, 100f));
+            scene.lighting.render();
+        };
+        for (String frame : new String[]{"the frame it grows", "the next frame"}) {
+            CapturedImage image = runner.capture();
+            assertTrue(scene.lighting.occlusion().texture().getWidth() > width, "a larger image");
+            assertEquals(0xFF, image.rgb(120, 100) & 0xFF, "before the wall, " + frame);
+            assertEquals(0, image.rgb(170, 100) & 0xFF, "behind the wall, " + frame);
+        }
+        runner.toEmptyScene();
+    }
+
+    @Test
     void aFreeOcclusionDrawingStopsTheLightUntilRemoved(SceneRunner runner) {
         // The wall of the grid replaced by the same column drawn by a drawer of the game, its own white material
         IOcclusionDrawer wall = (lighting, batch, camera) -> {
@@ -398,6 +431,24 @@ class Lighting2DShadowGLTest {
         square.setShadows(false);
         runner.frames(1);
         assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "without shadows");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aFreeOcclusionDrawingComesAfterTheGridsInASortedView(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> {
+            s.setDrawSortKey(DrawSortKeys.layerThenDepth());
+            s.eraser = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            s.eraser.setColorMode(new Color4f(0f, 0f, 0f, 1f));
+            s.eraser.setBlendMode(EBlendMode.NONE);
+            s.eraser.setSizePix(200f, 200f);
+            s.eraser.setLayer(-1);
+            s.lighting.addOcclusionDrawer((lighting, batch, camera) -> {
+                s.eraser.setReferenceCamera(camera);
+                s.eraser.display();
+            });
+        });
+        assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "the wall erased by the drawing after it");
         runner.toEmptyScene();
     }
 

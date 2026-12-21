@@ -6,18 +6,24 @@ import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -58,6 +64,10 @@ class Lighting2DGLTest {
         boolean renderFirst;
         // Run with the surface bound, before the bands
         Consumer<LitScene> onSurface = scene -> {};
+        // Run after the glow in the air: the HUD of a game
+        Consumer<LitScene> hud = scene -> {};
+        // Made by the drawers of the tests, freed with the scene
+        RectangleRenderer eraser;
         boolean air;
         Color4f clearColor = BACKGROUND;
 
@@ -98,6 +108,7 @@ class Lighting2DGLTest {
                 band.display();
             if (air)
                 lighting.drawAir();
+            hud.accept(this);
             setAndDisplayRealScene();
         }
 
@@ -106,6 +117,8 @@ class Lighting2DGLTest {
             super.unload();
             for (RectangleRenderer band : bands)
                 band.unload();
+            if (eraser != null)
+                eraser.unload();
         }
     }
 
@@ -255,6 +268,88 @@ class Lighting2DGLTest {
         CapturedImage image = runner.capture();
         assertRgb(lit(BACKGROUND, 1f), background(image, scene), "background raw");
         assertRgb(lit(COLOR, ToLinear(0.2f)), band(image, scene, 0), "the world still lit");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theLitBackgroundStaysUnderEveryLayerOfASortedView(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {
+            s.setDrawSortKey(DrawSortKeys.layerThenState());
+            for (RectangleRenderer band : s.bands)
+                band.setLayer(-1);
+        });
+        CapturedImage image = runner.capture();
+        for (int i = 0; i < BANDS; ++i)
+            assertRgb(lit(COLOR, 1f), band(image, scene, i), "band " + i + " of a layer below 0");
+        assertRgb(lit(BACKGROUND, 1f), background(image, scene), "background");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theGlowInTheAirIsOverTheWorldAndUnderTheHudOfASortedView(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {
+            s.lighting.add(wholeView(s, 1f).setAirIntensity(0.2f));
+            for (RectangleRenderer band : s.bands)
+                band.setLayer(1);
+        });
+        int without = band(runner.capture(), scene, 0);
+        scene.air = true;
+        int glowing = band(runner.capture(), scene, 0);
+        assertTrue((glowing & 0xFF) > (without & 0xFF) || ((glowing >> 16) & 0xFF) > ((without >> 16) & 0xFF) + 10,
+                "brightened by the glow: " + Integer.toHexString(glowing));
+
+        scene.setDrawSortKey(DrawSortKeys.layerThenDepth());
+        assertEquals(glowing, band(runner.capture(), scene, 0), "the glow over a layer above 0");
+        // Drawn again after the glow, of a layer below it: the HUD stays over it
+        scene.hud = s -> s.bands[3].setLayer(-1).display();
+        assertRgb(lit(COLOR, 1f), band(runner.capture(), scene, 3), "the HUD over the glow");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theDebugViewsAreOverEveryLayerOfASortedView(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {
+            float bandWidth = s.width / (float) BANDS;
+            s.lighting.add(wholeView(s, 1f).setShadows(true));
+            s.lighting.addOccluder(new Occluder2D(bandWidth, s.height).setPosition(bandWidth * 0.5f, s.height * 0.5f));
+            s.lighting.setShowOcclusion(true);
+            CutoutSet2D set = new CutoutSet2D(s.camera2D().getPixelsPerUnit());
+            set.add(new CutoutZone2D(CutoutShapes.rectangle(100, 100))
+                    .setPosition((int) (bandWidth * 3.5f), s.height / 3));
+            s.enableCutout2D().setSet(set).setShowImage(true);
+            for (RectangleRenderer band : s.bands)
+                band.setLayer(1);
+        });
+        CapturedImage asked = runner.capture();
+        int occluded = band(asked, scene, 0);
+        int cut = band(asked, scene, 3);
+        assertTrue(((occluded >> 16) & 0xFF) > 60 && ((occluded >> 16) & 0xFF) > (occluded & 0xFF),
+                "red over the occluder: " + Integer.toHexString(occluded));
+        assertTrue((cut & 0xFF) > Math.round(COLOR.z * 255f) + 5, "cyan over the zone: " + Integer.toHexString(cut));
+
+        scene.setDrawSortKey(DrawSortKeys.layerThenDepth());
+        CapturedImage sorted = runner.capture();
+        assertEquals(occluded, band(sorted, scene, 0), "the occlusion image over a layer above 0");
+        assertEquals(cut, band(sorted, scene, 3), "the cutout image over a layer above 0");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aFreeDrawingComesAfterTheLightsInASortedView(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {
+            s.setDrawSortKey(DrawSortKeys.layerThenDepth());
+            s.lighting.setAmbient(new Color4f(0f, 0f, 0f, 1f));
+            s.lighting.add(wholeView(s, 1f));
+            s.eraser = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            s.eraser.setColorMode(new Color4f(0f, 0f, 0f, 1f));
+            s.eraser.setBlendMode(EBlendMode.NONE);
+            s.eraser.setSizePix(s.width / (float) BANDS, s.height);
+            s.eraser.setLayer(-1);
+            s.lighting.addImageDrawer((l, batch) -> s.eraser.display());
+        });
+        CapturedImage image = runner.capture();
+        assertRgb(new int[]{0, 0, 0}, band(image, scene, 0), "the light erased by the drawing after it");
+        assertRgb(lit(COLOR, 1f), band(image, scene, 1), "beside the drawing");
         runner.toEmptyScene();
     }
 

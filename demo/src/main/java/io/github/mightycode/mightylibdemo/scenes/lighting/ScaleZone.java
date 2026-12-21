@@ -29,7 +29,7 @@ import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import org.joml.Vector2f;
+import io.github.mightycode.mightylibdemo.main.WorldView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,7 +78,7 @@ public final class ScaleZone {
     private int wallRunCount;
     private final float[] hollowRuns;
     private final int hollowRunCount;
-    private final Vector2f viewCenter = new Vector2f();
+    private final WorldView worldView = new WorldView();
 
     /**
      * @param set the cutout set of the scene (the one of its cutout image): the zone of the actor goes into it
@@ -196,13 +196,13 @@ public final class ScaleZone {
         setTorchCount(TORCHES.get());
         boolean onlyView = VIEW_ONLY.get();
         if (onlyView) {
-            camera.getViewCenter(viewCenter);
-            float halfWidth = camera.getViewWidth() * 0.5f + TORCH_SIZE * 0.5f;
-            float halfHeight = camera.getViewHeight() * 0.5f + TORCH_SIZE * 0.5f;
+            worldView.read(camera);
+            float half = TORCH_SIZE * 0.5f;
             for (int i = 0; i < torches.size(); ++i) {
                 PointLight2D torch = torches.get(i);
-                torch.setEnabled(Math.abs(torch.getPosition().x() - viewCenter.x) <= halfWidth
-                        && Math.abs(torch.getPosition().y() - viewCenter.y) <= halfHeight);
+                float x = torch.getPosition().x();
+                float y = torch.getPosition().y();
+                torch.setEnabled(worldView.touches(x - half, y - half, x + half, y + half));
             }
         } else if (viewOnly) {
             for (int i = 0; i < torches.size(); ++i)
@@ -221,19 +221,12 @@ public final class ScaleZone {
 
     /** The walls, the hollow walls and the flames of the torches in the view, through this camera. */
     public void display(DrawBatch2D batch, Camera2D camera) {
-        camera.getViewCenter(viewCenter);
-        float left = viewCenter.x - camera.getViewWidth() * 0.5f;
-        float top = viewCenter.y - camera.getViewHeight() * 0.5f;
-        float right = left + camera.getViewWidth();
-        float bottom = top + camera.getViewHeight();
-        if (right < room.originX() || left > room.originX() + WIDTH || bottom < room.originY()
-                || top > room.originY() + HEIGHT)
+        worldView.read(camera);
+        if (!worldView.touches(room.originX(), room.originY(), room.originX() + WIDTH, room.originY() + HEIGHT))
             return;
 
-        drawRuns(batch, batch.state(wallMaterial, camera), wallRuns, wallRunCount, wallColor, left, top, right,
-                bottom);
-        drawRuns(batch, batch.state(hollowMaterial, camera), hollowRuns, hollowRunCount, hollowColor, left, top,
-                right, bottom);
+        drawRuns(batch, batch.state(wallMaterial, camera), wallRuns, wallRunCount, wallColor);
+        drawRuns(batch, batch.state(hollowMaterial, camera), hollowRuns, hollowRunCount, hollowColor);
         int flames = batch.state(flameMaterial, camera, ELightReception2D.NONE);
         if (flames < 0)
             return;
@@ -241,15 +234,14 @@ public final class ScaleZone {
             PointLight2D torch = torches.get(i);
             float centerX = torch.getPosition().x();
             float centerY = torch.getPosition().y();
-            if (centerX < left || centerX > right || centerY < top || centerY > bottom)
+            if (!worldView.touches(centerX - 3, centerY - 3, centerX + 3, centerY + 3))
                 continue;
             batch.quad(flames, 0, 0f, centerX - 3, centerY - 3, 0f, 0f, centerX + 3, centerY - 3, 1f, 0f,
                     centerX + 3, centerY + 3, 1f, 1f, centerX - 3, centerY + 3, 0f, 1f, flameColor);
         }
     }
 
-    private static void drawRuns(DrawBatch2D batch, int state, float[] runs, int count, int color, float left,
-                                 float top, float right, float bottom) {
+    private void drawRuns(DrawBatch2D batch, int state, float[] runs, int count, int color) {
         if (state < 0)
             return;
         for (int i = 0; i < count; ++i) {
@@ -257,7 +249,7 @@ public final class ScaleZone {
             float runTop = runs[i * 4 + 1];
             float runRight = runs[i * 4 + 2];
             float runBottom = runs[i * 4 + 3];
-            if (runRight < left || runLeft > right || runBottom < top || runTop > bottom)
+            if (!worldView.touches(runLeft, runTop, runRight, runBottom))
                 continue;
             batch.quad(state, 0, 0f, runLeft, runTop, 0f, 0f, runRight, runTop, 1f, 0f, runRight, runBottom, 1f, 1f,
                     runLeft, runBottom, 0f, 1f, color);
