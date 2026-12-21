@@ -1,0 +1,147 @@
+{
+ "compressionlevel": -1,
+ "width": 36,
+ "height": 20,
+ "infinite": false,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "map",
+ "version": "1.10",
+ "nextlayerid": 2,
+ "nextobjectid": 6,
+ "properties": [
+  {
+   "name": "Title",
+   "type": "string",
+   "value": "The entities in Lua of the zone scripts of Lighting2D"
+  },
+  {
+   "name": "pixelsPerUnit",
+   "type": "int",
+   "value": 1
+  }
+ ],
+ "tilesets": [],
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Logic",
+   "objects": [
+    {
+     "id": 1,
+     "name": "lever",
+     "type": "",
+     "x": 120,
+     "y": 256,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/lighting/lever"
+      },
+      {
+       "name": "Door",
+       "type": "object",
+       "value": 3
+      },
+      {
+       "name": "Lamp",
+       "type": "object",
+       "value": 2
+      },
+      {
+       "name": "Torch",
+       "type": "object",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "lamp",
+     "type": "",
+     "x": 180,
+     "y": 150,
+     "width": 12,
+     "height": 12,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/lighting/lamp"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "door",
+     "type": "",
+     "x": 290,
+     "y": 176,
+     "width": 16,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/lighting/door"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "torch",
+     "type": "",
+     "x": 350,
+     "y": 216,
+     "width": 8,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/lighting/torch"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "stone",
+     "type": "",
+     "x": 500,
+     "y": 248,
+     "width": 24,
+     "height": 24,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/lighting/stone"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

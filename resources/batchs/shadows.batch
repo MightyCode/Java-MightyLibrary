@@ -11,7 +11,8 @@
             "type": "TileMap",
             "files": [
                 "shadowsRoom",
-                "cutoutRoom"
+                "cutoutRoom",
+                "lightScripts"
             ],
             "regex": []
         }

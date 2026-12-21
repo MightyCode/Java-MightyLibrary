@@ -4,10 +4,13 @@ import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Cutout2DComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityFactories;
+import io.github.mightycode.mightylib.entities.EntityGroup;
+import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.entities.MapLightFactory;
 import io.github.mightycode.mightylib.entities.Occluder2DComponent;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
@@ -34,6 +37,7 @@ import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -54,7 +58,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_B;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_H;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_I;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_J;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_K;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
@@ -90,6 +96,8 @@ public class Lighting2D extends Scene {
     public static final int EDGE = GLFW_KEY_Y;
     public static final int SHAPE = GLFW_KEY_C;
     public static final int REACTION = GLFW_KEY_M;
+    public static final int LEVER = GLFW_KEY_K;
+    public static final int ROOM_AGAIN = GLFW_KEY_I;
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] POINTS = {40, 90, 600, 400};
@@ -102,6 +110,9 @@ public class Lighting2D extends Scene {
     // A room of 40 x 20 tiles (cutoutRoom.tmj): a hollow wall and a bridge cut by a circle
     private static final float[] CUTOUT = {40, 1790, CutoutRoom.COLUMNS * 16, CutoutRoom.ROWS * 16};
     private static final String CUTOUT_MAP = "cutoutRoom";
+    // A room of 36 x 20 tiles whose entities are all in Lua (lightScripts.tmj): lever, lamp, door, torch, stone
+    private static final float[] SCRIPTS = {740, 1790, 36 * 16, 20 * 16};
+    private static final String SCRIPTS_MAP = "lightScripts";
     private static final int[] RADII = {24, 40, 56};
     private static final int[] EDGES = {0, 2, 4};
     private static final int TILE = 16;
@@ -149,10 +160,13 @@ public class Lighting2D extends Scene {
     private int edge;
     private boolean rectangleShape;
 
-    // The map of the shadows and its tile set
+    private TileMap scriptsMap;
+    private EntityGroup scriptsRoom;
+
+    // The maps of the shadows, the cutout and the scripts, the tile set of the shadows; the sets of animations
     @Override
     protected String[] getInvolvedBatch() {
-        return new String[]{"shadows"};
+        return new String[]{"shadows", "anim"};
     }
 
     @Override
@@ -172,7 +186,9 @@ public class Lighting2D extends Scene {
                         demoHelp.key(RADIUS) + " radius, " + demoHelp.key(SHAPE) + " circle or rectangle, "
                                 + demoHelp.key(EDGE) + " dithered edge (cutout)",
                         demoHelp.key(REACTION) + " moves the actor caught in the wall out, or refuses to move the "
-                                + "stone (cutout)")
+                                + "stone (cutout)",
+                        demoHelp.key(LEVER) + " pulls the lever: the lamp, the door and the torch (scripts)",
+                        demoHelp.key(ROOM_AGAIN) + " leaves the room and enters it again, its state kept (scripts)")
                 .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
                         "light show occlusion", "cutout", "cutout show", "physics", "stats");
         setClearColor(0.55f, 0.55f, 0.6f, 1f);
@@ -186,12 +202,14 @@ public class Lighting2D extends Scene {
         mapZone();
         shadowsZone();
         cutoutZone();
+        scriptsZone();
         place("points", POINTS);
         place("receptions", RECEPTIONS);
         place("glow", GLOW);
         place("map", MAP);
         place("shadows", SHADOWS);
         place("cutout", CUTOUT);
+        place("scripts", SCRIPTS);
 
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
@@ -460,6 +478,27 @@ public class Lighting2D extends Scene {
     }
 
     // A torch with shadows at the middle of a tile of the map, its flame drawn unlit
+    // A room whose entities are all scripts in Lua (resources/scripts/demo/lighting): a lever that lights a lamp with
+    // shadows, opens a door (a declared occluder) and lowers a torch whose light is a clip of a set of animations, a
+    // stone that carries a declared cutout zone; the room left and entered again finds their saved state
+    private void scriptsZone() {
+        float x = SCRIPTS[0];
+        float y = SCRIPTS[1];
+        rectangle(x, y, SCRIPTS[2], SCRIPTS[3], new Color4f(0.5f, 0.47f, 0.42f, 1f));
+        rectangle(x, y + 272, SCRIPTS[2], 48, new Color4f(0.35f, 0.3f, 0.27f, 1f));
+        scriptsMap = resources().getResource(TileMap.class, SCRIPTS_MAP);
+        scriptsRoom = world.spawnMap(scriptsMap, x, y);
+    }
+
+    // The lever of the zone scripts, by its script (toggle)
+    private void pullLever() {
+        Entity lever = world.find(new EntityId(SCRIPTS_MAP, 1));
+        ScriptComponent script = lever == null ? null : lever.component(ScriptComponent.class);
+        IScriptFunction toggle = script == null || script.isDisabled() ? null : script.function("toggle");
+        if (toggle != null)
+            toggle.call().arg(script.self()).invoke();
+    }
+
     private void torch(int column, int row) {
         torch(SHADOWS[0] + column * TILE + TILE * 0.5f, SHADOWS[1] + row * TILE + TILE * 0.5f);
     }
@@ -555,12 +594,18 @@ public class Lighting2D extends Scene {
         }
         if (keyboard.keyPressed(MORE_TORCHES))
             moreTorches();
+        if (keyboard.keyPressed(LEVER))
+            pullLever();
+        if (keyboard.keyPressed(ROOM_AGAIN)) {
+            world.removeGroup(scriptsRoom);
+            scriptsRoom = world.spawnMap(scriptsMap, SCRIPTS[0], SCRIPTS[1]);
+        }
         // The step of the physics before the update of the entities: the zone carried is the one of the step
         cutoutKeys(keyboard);
 
         // A dark ambient in the rooms of the shadows and of the cutout
         camera2D().getViewCenter(viewCenter);
-        boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter);
+        boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter) || inside(SCRIPTS, viewCenter);
         if (inShadows != dark) {
             dark = inShadows;
             lighting.setAmbient(dark ? DARK : AMBIENT);
