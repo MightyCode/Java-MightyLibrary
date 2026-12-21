@@ -24,8 +24,8 @@ import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.internal.ViewBox;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.joml.Vector2f;
 
 import java.util.List;
 import java.util.Objects;
@@ -69,7 +69,7 @@ public final class Cutout2D {
     private final ShaderValue imageUnitValue = new ShaderValue(ShaderUniforms.CUTOUT_IMAGE, Integer.class,
             IMAGE_UNIT);
     private final int[] bounds = new int[4];
-    private final Vector2f center = new Vector2f();
+    private final ViewBox viewBox = new ViewBox();
     private final CutoutRuns.IRectSink sink = this::pixelRect;
 
     private CutoutSet2D set;
@@ -235,17 +235,11 @@ public final class Cutout2D {
 
         pixelsPerUnit = set.pixelsPerUnit();
         // The view in pixels of the set, a pixel more on each side
-        camera.getDrawnViewCenter(center);
-        float rotation = camera.getRotation();
-        float cos = Math.abs((float) Math.cos(rotation));
-        float sin = Math.abs((float) Math.sin(rotation));
-        float halfWidth = cos * camera.getViewWidth() * 0.5f + sin * camera.getViewHeight() * 0.5f;
-        float halfHeight = sin * camera.getViewWidth() * 0.5f + cos * camera.getViewHeight() * 0.5f;
-        float radius = Math.max(halfWidth, halfHeight);
-        int left = Clamp(Math.floor((center.x - radius) * pixelsPerUnit) - 1);
-        int top = Clamp(Math.floor((center.y - radius) * pixelsPerUnit) - 1);
-        int right = Clamp(Math.ceil((center.x + radius) * pixelsPerUnit) + 1);
-        int bottom = Clamp(Math.ceil((center.y + radius) * pixelsPerUnit) + 1);
+        viewBox.viewOf(camera);
+        int left = Clamp(Math.floor(viewBox.minX() * pixelsPerUnit) - 1);
+        int top = Clamp(Math.floor(viewBox.minY() * pixelsPerUnit) - 1);
+        int right = Clamp(Math.ceil(viewBox.maxX() * pixelsPerUnit) + 1);
+        int bottom = Clamp(Math.ceil(viewBox.maxY() * pixelsPerUnit) + 1);
 
         List<CutoutZone2D> zones = set.zones();
         for (int i = 0; i < zones.size(); ++i) {

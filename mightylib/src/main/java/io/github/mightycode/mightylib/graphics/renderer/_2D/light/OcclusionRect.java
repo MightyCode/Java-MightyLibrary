@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.internal.ViewBox;
 
 /*
  * The rectangle of the world the occlusion image covers, without GL, in occlusion pixels (world units x the pixels per

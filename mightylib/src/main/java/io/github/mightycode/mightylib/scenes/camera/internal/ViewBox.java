@@ -1,4 +1,4 @@
-package io.github.mightycode.mightylib.graphics.renderer._2D.light;
+package io.github.mightycode.mightylib.scenes.camera.internal;
 
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
@@ -6,9 +6,9 @@ import org.joml.Vector2f;
 /*
  * The box of the world a camera shows, in world units, without GL: the view drawn now (between two ticks included),
  * and for a turned camera the bounding box of its view turned back (Camera2D turns the world around its origin, not
- * around the view).
+ * around the view). What a system draws by its box is culled with it (the lights, the cutout zones).
  */
-final class ViewBox {
+public final class ViewBox {
     private final Vector2f center = new Vector2f();
     private float minX;
     private float minY;
@@ -16,13 +16,13 @@ final class ViewBox {
     private float maxY;
 
     // The view drawn now by the camera
-    void viewOf(Camera2D camera) {
+    public void viewOf(Camera2D camera) {
         camera.getDrawnViewCenter(center);
         view(center.x, center.y, camera.getViewWidth(), camera.getViewHeight(), camera.getRotation());
     }
 
     // A view centered on (centerX, centerY) of width x height units, of a camera turned by rotation (radians)
-    void view(float centerX, float centerY, float viewWidth, float viewHeight, float rotation) {
+    public void view(float centerX, float centerY, float viewWidth, float viewHeight, float rotation) {
         float x = centerX;
         float y = centerY;
         float extentX = viewWidth * 0.5f;
@@ -43,24 +43,24 @@ final class ViewBox {
     }
 
     // Whether a box in world units touches the view made larger by margin units on each side
-    boolean touches(float boxMinX, float boxMinY, float boxMaxX, float boxMaxY, float margin) {
+    public boolean touches(float boxMinX, float boxMinY, float boxMaxX, float boxMaxY, float margin) {
         return boxMaxX >= minX - margin && boxMinX <= maxX + margin
                 && boxMaxY >= minY - margin && boxMinY <= maxY + margin;
     }
 
-    float minX() {
+    public float minX() {
         return minX;
     }
 
-    float minY() {
+    public float minY() {
         return minY;
     }
 
-    float maxX() {
+    public float maxX() {
         return maxX;
     }
 
-    float maxY() {
+    public float maxY() {
         return maxY;
     }
 }

@@ -85,6 +85,29 @@ class Cutout2DGLTest {
     }
 
     @Test
+    void aTurnedCameraDrawsTheZonesItSees(SceneRunner runner) {
+        runner.start(CutScene::new).untilLoaded();
+        CutScene scene = (CutScene) runner.scene();
+        // A quarter of a turn around the origin of the world: the circle at (600, 350) is seen at (-350, 600)
+        scene.camera2D().setRotation((float) (Math.PI / 2));
+        scene.camera2D().setViewCenter(-350f / PIXELS_PER_UNIT, 600f / PIXELS_PER_UNIT);
+        runner.frames(2);
+        assertEquals(2, scene.cutout.lastZones(), "a quarter of a turn: the zone far from the view is not drawn");
+        assertImageIsTheSet(scene);
+
+        // Another angle, the circle still in the middle of the view
+        float cos = (float) Math.cos(0.5);
+        float sin = (float) Math.sin(0.5);
+        scene.camera2D().setRotation(0.5f);
+        scene.camera2D().setViewCenter((cos * 600f - sin * 350f) / PIXELS_PER_UNIT,
+                (sin * 600f + cos * 350f) / PIXELS_PER_UNIT);
+        runner.frames(2);
+        assertEquals(2, scene.cutout.lastZones(), "half a radian");
+        assertEquals(255, read(scene.cutout)[360][640], "the middle of the circle");
+        runner.toEmptyScene();
+    }
+
+    @Test
     void imageIsTheSetPixelByPixel(SceneRunner runner) {
         runner.start(CutScene::new).untilLoaded();
         runner.frames(2);
