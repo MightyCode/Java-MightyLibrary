@@ -106,8 +106,8 @@ public final class DemoScenes {
                             + "a gate and a gem stays taken. What each room remembers is saved."),
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Lua: a room of Tiled made of scripts (a lever drawn by its "
-                            + "tile opens a list of doors), a sword striking four ways, a dummy, a script read again "
-                            + "while it runs. The time of the game paused, stopped at a hit, slowed."),
+                            + "tile opens doors, a platform on a route), a sword striking four ways, a dummy, a script "
+                            + "read again as it runs. The time of the game paused, stopped, slowed."),
             scene(LuaScripts2D.class, LuaScripts2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
                             + "calls a function of Java. A script that fails and one that never ends are stopped, "

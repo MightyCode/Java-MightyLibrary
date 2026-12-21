@@ -311,6 +311,21 @@
    ]
   },
   {
+   "id": 23,
+   "name": "LuaPlatform",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/platform"
+    }
+   ]
+  },
+  {
    "id": 20,
    "name": "LuaZone",
    "type": "class",

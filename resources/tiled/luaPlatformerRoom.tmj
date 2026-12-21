@@ -11,7 +11,7 @@
  "type": "map",
  "version": "1.10",
  "nextlayerid": 3,
- "nextobjectid": 13,
+ "nextobjectid": 18,
  "properties": [
   {
    "name": "Title",
@@ -910,6 +910,104 @@
          "value": 5
         }
        ]
+      }
+     ]
+    },
+    {
+     "gid": 4,
+     "height": 16,
+     "id": 13,
+     "name": "platform",
+     "rotation": 0,
+     "type": "LuaPlatform",
+     "visible": true,
+     "width": 16,
+     "x": 400,
+     "y": 224,
+     "properties": [
+      {
+       "name": "Route",
+       "type": "list",
+       "value": [
+        {
+         "type": "object",
+         "value": 14
+        },
+        {
+         "type": "object",
+         "value": 15
+        },
+        {
+         "type": "object",
+         "value": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "height": 0,
+     "id": 14,
+     "name": "routeStart",
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 408,
+     "y": 208
+    },
+    {
+     "height": 0,
+     "id": 15,
+     "name": "routePause",
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 464,
+     "y": 208,
+     "properties": [
+      {
+       "name": "Wait",
+       "type": "float",
+       "value": 1.5
+      }
+     ]
+    },
+    {
+     "height": 0,
+     "id": 16,
+     "name": "routeEnd",
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 520,
+     "y": 176
+    },
+    {
+     "height": 16,
+     "id": 17,
+     "name": "routeLever",
+     "rotation": 0,
+     "type": "LuaLever",
+     "visible": true,
+     "width": 16,
+     "x": 432,
+     "y": 224,
+     "properties": [
+      {
+       "name": "Door",
+       "type": "object",
+       "value": 13
+      },
+      {
+       "name": "Saved",
+       "type": "bool",
+       "value": true
       }
      ]
     }
