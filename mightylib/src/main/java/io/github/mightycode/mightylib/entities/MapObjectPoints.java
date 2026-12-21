@@ -27,23 +27,8 @@ final class MapObjectPoints {
     // A point given in pixels of the map, turned around the pivot of the object, in units of the world
     static void turned(MapObject object, float pixelX, float pixelY, float pixelsPerUnit, float offsetX,
                        float offsetY, float[] out) {
-        float pivotX;
-        float pivotY;
-        switch (object.shape()) {
-            case TILE:
-                pivotX = object.x();
-                pivotY = object.y() + object.height();
-                break;
-            case POLYGON:
-            case POLYLINE:
-                pivotX = object.x() + (object.pointCount() > 0 ? object.pointX(0) : 0);
-                pivotY = object.y() + (object.pointCount() > 0 ? object.pointY(0) : 0);
-                break;
-            default:
-                pivotX = object.x();
-                pivotY = object.y();
-                break;
-        }
+        float pivotX = object.pivotX();
+        float pivotY = object.pivotY();
         // Clockwise with y down; no rotation leaves the point as it is (cos 1, sin 0)
         double radians = Math.toRadians(object.rotation());
         double cos = Math.cos(radians);

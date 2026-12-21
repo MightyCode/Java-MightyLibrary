@@ -61,7 +61,7 @@ class MapRoutesTest {
     }
 
     // The platform (1) holds its properties; the points 5, 6 (a pause), 7 (a speed), a box 8, a polyline 9 turned by
-    // 90 degrees, a polygon 10, a rectangle 11
+    // 90 degrees, a polygon 10, a rectangle 11, a polyline 12 turned by 90 degrees whose first point is not its origin
     private static TileMap map(MapProperties platform) {
         TileMap map = new TileMap("room", "room.tmj");
         map.setProperties(MapProperties.builder().decimal("pixelsPerUnit", 16).build());
@@ -75,7 +75,8 @@ class MapRoutesTest {
                 MapObject.builder(8).rectangle(0, 0, 32, 16).build(),
                 MapObject.builder(9).polyline(16, 16, new float[]{0, 0, 32, 0}).rotation(90).build(),
                 MapObject.builder(10).polygon(0, 0, new float[]{0, 0, 32, 0, 32, 32}).build(),
-                MapObject.builder(11).rectangle(0, 0, 16, 16).build());
+                MapObject.builder(11).rectangle(0, 0, 16, 16).build(),
+                MapObject.builder(12).polyline(16, 16, new float[]{-16, 0, 16, 0}).rotation(90).build());
         map.setLayers(new Vector2i(4, 4), List.of(new ObjectLayer(new MapLayer.Attributes(), objects)));
         return map;
     }
@@ -121,6 +122,16 @@ class MapRoutesTest {
         assertEquals(51, route.pointY(0), EPSILON);
         assertEquals(101, route.pointX(1), EPSILON, "turned by 90 degrees around its first point");
         assertEquals(53, route.pointY(1), EPSILON);
+    }
+
+    @Test
+    void aPolylineTurnsAroundItsOriginNotItsFirstPoint() {
+        Route route = MapRoutes.read(spawn(MapProperties.builder().object("Route", 12).build()), "Route");
+        assertNotNull(route);
+        assertEquals(101, route.pointX(0), EPSILON, "a unit left of the origin, turned above it");
+        assertEquals(50, route.pointY(0), EPSILON);
+        assertEquals(101, route.pointX(1), EPSILON, "a unit right of the origin, turned below it");
+        assertEquals(52, route.pointY(1), EPSILON);
     }
 
     @Test

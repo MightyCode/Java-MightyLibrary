@@ -21,6 +21,7 @@ public final class MapObject {
     private final EMapObjectShape shape;
     private final float x, y, width, height;
     private final float rotation;
+    private final float pivotX, pivotY;
     private final float[] points;
     private final TileSet tileSet;
     private final int tileId;
@@ -38,6 +39,8 @@ public final class MapObject {
         width = builder.width;
         height = builder.height;
         rotation = builder.rotation;
+        pivotX = builder.pivotX;
+        pivotY = builder.pivotY;
         points = builder.points;
         tileSet = builder.tileSet;
         tileId = builder.tileId;
@@ -62,6 +65,7 @@ public final class MapObject {
         private EMapObjectShape shape = EMapObjectShape.RECTANGLE;
         private float x, y, width, height;
         private float rotation;
+        private float pivotX, pivotY;
         private float[] points = new float[0];
         private TileSet tileSet;
         private int tileId = -1;
@@ -145,6 +149,9 @@ public final class MapObject {
             this.tileSet = null;
             this.tileId = -1;
             this.tileOrientation = 0;
+            // A tile is placed by its bottom left corner, the others by their top left one
+            this.pivotX = x;
+            this.pivotY = shape == EMapObjectShape.TILE ? y + height : y;
             return this;
         }
 
@@ -152,6 +159,9 @@ public final class MapObject {
             float[] copy = points.clone();
             float[] box = ShapeGeometry.boxOf(x, y, copy);
             box(shape, box[0], box[1], box[2], box[3]);
+            // The origin of the points, wherever they are around it
+            this.pivotX = x;
+            this.pivotY = y;
             this.points = copy;
             return this;
         }
@@ -197,12 +207,28 @@ public final class MapObject {
     }
 
     /**
-     * In degrees, clockwise, around the point the editor placed the object at: the bottom left corner of the box for
-     * a tile, the first point of a polygon or a polyline as written in the file, the top left corner otherwise. The
-     * box is the one before the rotation.
+     * In degrees, clockwise, around the point the editor placed the object at ({@link #pivotX()}, {@link #pivotY()}).
+     * The box is the one before the rotation.
      */
     public float rotation() {
         return rotation;
+    }
+
+    /**
+     * X of the point the editor placed the object at, which it turns around, in pixels of the map: the left of the box
+     * for a tile or a box, the origin of the points of a polygon or a polyline (written in the file, wherever the points
+     * are around it).
+     */
+    public float pivotX() {
+        return pivotX;
+    }
+
+    /**
+     * Y of the point the editor placed the object at, which it turns around, in pixels of the map: the bottom of the box
+     * for a tile, its top for a box, the origin of the points of a polygon or a polyline.
+     */
+    public float pivotY() {
+        return pivotY;
     }
 
     // Points of a polygon or a polyline, 0 for the other shapes
