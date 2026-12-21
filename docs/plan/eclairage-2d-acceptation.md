@@ -132,3 +132,33 @@ Scène `Lighting2D` (groupe « 2D lighting ») : zones `custom` et `scale` ajout
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lighting-acceptance`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait (un commit par étape)
+1. Zones de `Lighting2D` dans `scenes/lighting/` (`PointsZone`, `ReceptionsZone`, `GlowZone`, `MapLightsZone`, `ShadowsZone`, `CutoutZone`, `ScriptsZone`, aides `ZoneShapes`, `Torches`, `MovingPlatform`) ; la scène garde assemblage, caméra, aide, touches et texte de mesure.
+2. Javadoc neutre (`Player:takeKey()`, module `key`, `mygame:`) ; `PublicJavadocTest` refuse « historia » (casse ignorée) dans tout fichier texte de `mightylib/src/main`.
+3. Zone `cutout` : `CutoutRoom.shadowGrids()` (mur creux `OUTSIDE` et pont `INSIDE`, mêmes bases et côtés que les collisions), torche sous le pont ; calque `Foreground` de `cutoutRoom.tmj` dessiné seul après les entités en `OUTSIDE`, bande tramée de 2 px au départ. `CutoutRoomTest` compare pixel par pixel ombres et collisions des deux côtés.
+4. Zone `custom` : `ConeLight` (shader `coneLight2DF.glsl`, format `LIGHT` enregistré par `DemoPlugin`), `RotatedOccluder` (`IOcclusionDrawer`), `WindowShaft` (`ILightImageDrawer`), brasero Java à `setPattern`, `PointLight2D` à région changée à la main, rectangle au shader `litWaves2D` (`lit2D` + `cutout2D`). Moteur : `Lighting2D.shadowOf` public, `Lighting2D.bindOcclusion(Material)` ajouté (`PointLight2D` y passe). Tests GL : dessin d'occultation qui arrête la lumière puis retiré ; lumière écrite comme un jeu ombrée.
+5. Zone `scale` : `ScaleRoom` (sans GL, `ScaleRoomTest`), `ScaleZone` (500 torches, tweaks `demo:lighting.scale_torches` et `demo:lighting.scale_view_only`, plateformes occultantes, portes, acteur qui traverse les murs creux). Temps de placement séparé : `Lighting2D.lastPlaceMillis`, `light` → `image.placeMs`, `stats` → `lights2D.placeCpuMs` (signature de `EngineStats.countLightImage` changée). Mesure dans `eclairage-2d.md`, ligne `scenario.py` dans `debug-tools.md`.
+6. Manuel : `guides/lighting-2d.md`, `guides/cutout-zones.md`, exemples testés `ConeLightRoom` (shader et format apportés par son plugin) et `RotatedOccluderRoom` ; navigation, `guides/index.md`, `extending/index.md`, voir-aussi de `arcade-physics.md` et `entity-scripts.md`.
+7. Docs (`eclairage-2d.md`, `decoupe-2d.md`, `demo.md`, `debug-tools.md`, `limites.md`, `tests.md`, `current.md` vidé) ; notes d'Historia (commit local `5be551e` dans son dépôt, non poussé).
+
+### Écarts au plan et raisons
+- Zone `custom` nommée `CustomLightsZone` (pas `CustomLightsRoom`) et `ScaleZone` + `ScaleRoom` : même découpage que `CutoutZone` (dessin) / `CutoutRoom` (logique sans GL, testée).
+- Accroches pénibles corrigées dans le paquet `light` : `shadowOf` était réservé au paquet, et l'image d'occultation d'un matériau de jeu demandait de recopier l'uniforme et le suivi de sa texture → `bindOcclusion`. Restent dans `limites.md` : pas d'attribut libre par lumière dans `LIGHT` (demi-angle du cône = valeur du matériau, un état par cône), couleur 8 bits par sommet d'un dessin libre, `ConeLight2D` du moteur absente, image de référence de l'éclairage absente.
+- Une lumière d'un jeu à son propre shader doit enregistrer le format de son programme de lot (`registry.shaders().batchFormat`) : documenté dans la page du manuel, pas changé.
+- Placement hors de la vue : 500 torches hors de la vue ≈ 0,01 ms CPU, sous le seuil de 0,1 ms → non corrigé, ligne dans `limites.md` avec les chiffres.
+- La commande `zone scale` cadrait toute la carte (6400 px de large) : image d'occultation rognée à 4096 px avec WARNING ; la zone est cadrée sur ses quatre premiers écrans.
+- Description de la scène relue : « stopped by the occluders », « a game writes its own lights » ajoutés (219 caractères).
+
+### Vérifié
+- Suite complète `mvn -o -q test` : verte (GL compris). Tests ciblés à chaque étape (`DemoScenesTest`, test de fumée, `CutoutRoomTest`, `ScaleRoomTest`, `PublicJavadocTest`, `ApiStatusTest`, `Lighting2D*GLTest`, exemples du manuel).
+- `python tools/manual.py build` : les deux langues, construction stricte sans erreur ; `python -m unittest discover -s tools/tests` : 184 tests OK.
+- En jeu (`scenario.py`) : zones `custom` (4 lumières dessinées, 2 à ombres ; capture : cône ombré par la barre et le pilier, rayon de fenêtre, rectangle au shader de la démo éclairé, brasero, lumière à planche), `cutout` (bande de 2 px, zone portée), `scale` (234 lumières à ombres dessinées en vue large) ; `leakcheck Lighting2D` : aucune fuite ; aucun ERROR ni WARNING.
+- Mesure de l'étape 5 : la ligne de `debug-tools.md` (quatre cas), chiffres dans `eclairage-2d.md`.
+
+### À vérifier à la main (scène `Lighting2D`, Page Down jusqu'à la zone)
+- `cutout` : marcher (H, J, U) sur le pont : la torche du trou projette l'ombre du pont seulement dans le cercle ; passer derrière le bloc de premier plan à gauche : il s'efface dans le cercle avec sa bande tramée (Y change la bande) ; `cutout show on` et `light show occlusion on` : les trois images coïncident sur le mur creux et sur le pont.
+- `custom` : V tenu fait tourner le cône, ses ombres suivent ; la barre tourne seule et son ombre coïncide avec son dessin ; le rayon sous la fenêtre ; la flamme du brasero vacille (motif animé), la lumière bleue change d'image ; les ondulations du rectangle sont éclairées par le brasero.
+- `scale` : traverser la carte (caméra libre) sans à-coup ; le texte du haut donne le temps de l'image et du placement ; l'acteur du bas traverse les murs creux ; `tweak set demo:lighting.scale_torches 1500` puis `tweak set demo:lighting.scale_view_only true`.
+- Manuel : relire « 2D lighting and shadows » et « Cutout zones » dans le site construit (`python tools/manual.py serve`).
