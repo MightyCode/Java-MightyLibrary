@@ -145,7 +145,20 @@ public final class EngineEntityScripting {
                         + "is the entity it links, a list of objects the table of the entities it links, read again "
                         + "at each access; another list a table from 1)")
                 .docOnlyField(Entity.class, "saved", "The state of the entity kept with its map id, written at once "
-                        + "(nil removes a value)");
+                        + "(nil removes a value)")
+                .docOnlyField(Entity.class, "object", "The object of the map of the entity, read-only, nil for an "
+                        + "entity made by the code: id, name, class, shape (rectangle, ellipse, point, polygon, "
+                        + "polyline, tile), x, y, width, height (units of the world, the box before its rotation), "
+                        + "rotation (degrees), points (in the world) and localPoints (from its corner), lists of "
+                        + "{x, y} from 1")
+                .docOnlyMethod(Entity.class, "objectOf", ScriptSignature.of("The object a property of the object of "
+                                + "the entity points at, entity or plain data of the map: the table of self.object "
+                                + "with its props, read-only; nil when none (made at each call)")
+                        .argument("property", EScriptType.SYMBOL).returnsOptional("object", EScriptType.VALUE))
+                .docOnlyMethod(Entity.class, "objectsOf", ScriptSignature.of("The objects a list of objects of the "
+                                + "object of the entity points at, in its order (see objectOf); an empty list when "
+                                + "none").argument("property", EScriptType.SYMBOL)
+                        .returns("objects", EScriptType.VALUE));
 
         scripting.callback("init", ScriptSignature.of("Once every entity of the map is in the world (no signal "
                         + "sent)"))

@@ -978,8 +978,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     // The values of self.props: those of the object, named by path in the errors; a link, or a list of links (only
     // objects: EntityWorld.IsListOfObjects), only at the top (Entity.link, Entity.links)
-    private static void Fill(EntityScripts scripts, IScriptRef values, MapProperties properties, boolean top,
-                             String path) {
+    static void Fill(EntityScripts scripts, IScriptRef values, MapProperties properties, boolean top,
+                     String path) {
         for (String name : properties.names()) {
             switch (properties.type(name)) {
                 case BOOL:

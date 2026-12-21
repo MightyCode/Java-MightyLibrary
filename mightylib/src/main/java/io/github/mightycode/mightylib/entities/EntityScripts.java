@@ -3,6 +3,12 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapPropertyList;
+import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -27,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -73,6 +80,7 @@ final class EntityScripts {
     private final IScriptFunction componentFunctionFunction;
     private final IScriptFunction releaseComponentFunction;
     private final IScriptFunction declareFunction;
+    private final IScriptFunction objectResultFunction;
 
     private final EntityScriptApi api;
     // The declaration the glue fills (declareValue), null between two; the components made by the declarations of
@@ -164,6 +172,7 @@ final class EntityScripts {
             componentFunctionFunction = required("componentFunction");
             releaseComponentFunction = required("releaseComponent");
             declareFunction = required("declare");
+            objectResultFunction = required("objectResult");
 
             IScriptFunction reserve = required("reserve");
             for (EntityMethod method : api.methods()) {
@@ -1079,6 +1088,12 @@ final class EntityScripts {
                     Entity target = entityOf(call).linkOf(nameOf(call, 1), call.intValue(2));
                     call.result(target == null ? 0L : handle(target));
                 });
+        add(functions, "object", withHandle("Makes the table of an object of the map and gives it to the glue "
+                        + "(glue.objectResult): the object of the entity (property 0), or the one a property of its "
+                        + "object points at (index 0: an object property, from 1: an element of a list of objects); "
+                        + "0 past the end, 1 made, 2 none there").argument("property", EScriptType.INTEGER)
+                        .argument("index", EScriptType.INTEGER).returns("status", EScriptType.INTEGER),
+                call -> call.result((long) object(entityOf(call), call.intValue(1), call.intValue(2))));
         add(functions, "savedGet", withHandle("A value of the saved state").argument("key", EScriptType.INTEGER)
                         .returns("kind", EScriptType.INTEGER).returns("integer", EScriptType.INTEGER)
                         .returns("number", EScriptType.NUMBER).returnsOptional("text", EScriptType.STRING),
@@ -1087,6 +1102,131 @@ final class EntityScripts {
                         .argument("key", EScriptType.INTEGER)),
                 call -> savedSet(saved(call), nameOf(call, 1), call));
         return functions;
+    }
+
+    // ---- Objects of the map (self.object, self:objectOf, self:objectsOf) ----
+
+    private static final int OBJECT_END = 0;
+    private static final int OBJECT_MADE = 1;
+    private static final int OBJECT_NONE = 2;
+
+    // The object asked (see the host function "object"), its table given to the glue when there is one
+    private int object(Entity entity, int property, int index) {
+        MapObject own = entity.mapObject();
+        EntityGroup group = entity.group();
+        if (own == null || group == null)
+            return property == 0 || index > 0 ? OBJECT_END : OBJECT_NONE;
+        TileMap map = group.map();
+        if (property == 0) {
+            giveObject(map, own, group, false, "self.object");
+            return OBJECT_MADE;
+        }
+        String name = nameOf(property);
+        MapProperties properties = own.properties();
+        EPropertyType type = properties.type(name);
+        int id;
+        if (type == EPropertyType.OBJECT) {
+            if (index > 1)
+                return OBJECT_END;
+            id = properties.getObject(name, 0);
+        } else if (type == EPropertyType.LIST && index > 0) {
+            MapPropertyList list = properties.getList(name);
+            if (index > list.size())
+                return OBJECT_END;
+            if (list.type(index - 1) != EPropertyType.OBJECT)
+                return OBJECT_NONE;
+            id = list.getInt(index - 1, 0);
+        } else {
+            return index > 0 ? OBJECT_END : OBJECT_NONE;
+        }
+        MapObject target = map.object(id);
+        if (target == null)
+            return OBJECT_NONE;
+        giveObject(map, target, group, true, index == 0 ? "self:objectOf(\"" + name + "\")"
+                : "self:objectsOf(\"" + name + "\")[" + index + "]");
+        return OBJECT_MADE;
+    }
+
+    private String nameOf(int symbol) {
+        return service.symbolName(symbol);
+    }
+
+    // The table of an object, in units of the world (the box before its rotation, the points turned), read-only
+    private void giveObject(TileMap map, MapObject object, EntityGroup group, boolean withProps, String what) {
+        float ppu = map.pixelsPerUnit();
+        float offsetX = group.offsetX();
+        float offsetY = group.offsetY();
+        IScriptRef values = props();
+        try {
+            prop(values, "id", INTEGER, object.id(), 0, null);
+            prop(values, "name", TEXT, 0, 0, object.name());
+            prop(values, "class", TEXT, 0, 0, object.className());
+            prop(values, "shape", TEXT, 0, 0, object.shape().name().toLowerCase(Locale.ROOT));
+            prop(values, "x", FLOAT, 0, object.x() / ppu + offsetX, null);
+            prop(values, "y", FLOAT, 0, object.y() / ppu + offsetY, null);
+            prop(values, "width", FLOAT, 0, object.width() / ppu, null);
+            prop(values, "height", FLOAT, 0, object.height() / ppu, null);
+            prop(values, "rotation", FLOAT, 0, object.rotation(), null);
+            givePoints(values, object, ppu, offsetX, offsetY, what);
+            if (withProps) {
+                IScriptRef nested = nested(values, "props", what + ".props");
+                try {
+                    ScriptComponent.Fill(this, nested, object.properties(), false, what + ".props");
+                } finally {
+                    nested.release();
+                }
+            }
+            objectResultFunction.call().arg(values).invoke();
+        } finally {
+            values.release();
+        }
+    }
+
+    // points (in the world) and localPoints (from the top left corner of the box, as in the file), lists of {x, y}
+    // from 1: those of a polygon or a polyline, the position of a point, the four corners of any other box (clockwise
+    // from the top left)
+    private void givePoints(IScriptRef values, MapObject object, float ppu, float offsetX, float offsetY,
+                            String what) {
+        int count;
+        float[] local;
+        if (object.shape() == EMapObjectShape.POLYGON || object.shape() == EMapObjectShape.POLYLINE) {
+            count = object.pointCount();
+            local = new float[count * 2];
+            for (int i = 0; i < count; ++i) {
+                local[i * 2] = object.pointX(i);
+                local[i * 2 + 1] = object.pointY(i);
+            }
+        } else if (object.shape() == EMapObjectShape.POINT) {
+            count = 1;
+            local = new float[2];
+        } else {
+            count = 4;
+            local = new float[]{0, 0, object.width(), 0, object.width(), object.height(), 0, object.height()};
+        }
+        IScriptRef world = nested(values, "points", what + ".points");
+        IScriptRef relative = nested(values, "localPoints", what + ".localPoints");
+        float[] turned = new float[2];
+        try {
+            for (int i = 0; i < count; ++i) {
+                MapObjectPoints.turned(object, object.x() + local[i * 2], object.y() + local[i * 2 + 1], ppu, offsetX,
+                        offsetY, turned);
+                givePoint(world, i + 1, turned[0], turned[1], what + ".points");
+                givePoint(relative, i + 1, local[i * 2] / ppu, local[i * 2 + 1] / ppu, what + ".localPoints");
+            }
+        } finally {
+            world.release();
+            relative.release();
+        }
+    }
+
+    private void givePoint(IScriptRef list, int index, float x, float y, String what) {
+        IScriptRef point = nested(list, index, what + "[" + index + "]");
+        try {
+            prop(point, "x", FLOAT, 0, x, null);
+            prop(point, "y", FLOAT, 0, y, null);
+        } finally {
+            point.release();
+        }
     }
 
     private static void add(List<HostFunction> functions, String name, ScriptSignature signature,
