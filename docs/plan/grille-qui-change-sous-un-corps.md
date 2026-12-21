@@ -133,3 +133,34 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/arcade-embedded`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : `ArcadeBody.isEmbedded()`, `IArcadeListener.onEmbed`, type `embed` d'`ArcadeEvents`, routine du pas sans refus (`ArcadeWorld2D.overlapsSolidCell`, `fitPixels` commune à `fitsPixels`), état calculé à la fin de `updateContacts` (après `onLand`/`onLeaveGround`), remis à faux par `remove` (`forgetContacts`) et pour un cinématique ; `ArcadeEmbedTest` (13 tests).
+- Étape 2 : `embeddedBodies(mask, out)`, `findFreePlace(body, maxDistance, mask, out)` (anneaux de Tchebychev, ordre `dx² + dy²`, `dy`, `dx`), `MAX_FREE_PLACE_PIXELS` = 256, `ArcadeSolver.anyBodyIn` (recherche sans liste) ; `ArcadeFreePlaceTest` (9 tests, dont la recherche exhaustive sur grille découpée), `ArcadeQueryTest.embeddedBodiesSeenAtOnce`.
+- Étape 3 : champ `embedded` de `physics bodies`, couleur `EMBEDDED_COLOR` (magenta) de `debugDraw` pour tout acteur pris ; `ArcadeDebugDrawTest`, `PhysicsGenComTest` complétés.
+- Étape 4 : `body:isEmbedded()` (`EngineEntityScripting`), `ScriptBodyTest.caughtInTheGrid`, listes du manuel (`entity-scripts.md` anglais et français).
+- Étape 5 : `CutoutRoom` (écouteur : sortie à deux tuiles au plus, sinon départ ; réaction `EEmbedReaction` `MOVE_OUT`/`REFUSE`, `accepts()`, compteur `embeds()`), `Lighting2D` (touche M, refus appliqué au déplacement et à la forme de la pierre, texte fixe de la zone), ligne `.zone("cutout", …)` mise à jour ; `CutoutRoomTest` (4 tests de plus) ; `HollowWall` (écouteur, sortie) et `HollowWallTest.theWalkerCaughtInTheWallIsMovedOut` ; section « When the grid changes under a body » de `manual/en/guides/arcade-physics.md`.
+- Étape 6 : documents de la liste ; note d'Historia écrite dans son `docs/notes-moteur.md` (section « Murs creux et découpe »), **non commitée** (son dépôt avait déjà une modification non commitée de ce fichier, branche `fix/contournements-arcade`).
+
+### Écarts au plan et raison
+- **`CutoutArcadeGrid.hasBoxes` mémorise le compte des zones allumées par version de l'ensemble** (commit de l'étape 1) : la première mesure donnait 1,15–1,16 fois `dev` pour le pas découpé (au seuil du plan) ; le test par acteur payait `CutoutSet2D.enabledCount()`, qui parcourt toutes les zones à chaque lecture. Même résultat, coût constant ; après : 1,0 fois `dev` (découpé), 1,04–1,08 (sans zone).
+- `docs/architecture/physique-arcade.md` disait « environ 1,1 fois le pas sans zone » pour la grille découpée ; mesuré 1,65 (63 et 38 µs) sur `dev` comme sur la branche : chiffre corrigé.
+- Pas de traduction française de la section du guide : `manual/fr/guides/arcade-physics.md` n'existe pas (le site montre l'anglaise). `manual/fr/guides/entity-scripts.md` était déjà en retard sur l'anglais : aucune empreinte posée (traduction par lot avant une version, `docs/manuel.md`).
+- Ligne de zone de `DemoScenes` : « …; caught actor freed » (100 caractères au plus).
+- `embeddedBodies` suit la règle de masque de `bodiesIn` (un acteur sans catégorie n'est jamais trouvé, même avec `ALL_BITS`), écrit dans sa Javadoc.
+
+### Mesures (2026-12-21, machine du projet)
+- Pas de la scène de `ArcadeScaleTest` (200 corps), `dev` → branche : sans zone 37,0–37,5 → 38,7–40,0 µs (1,04–1,08) ; murs découpés 63,5–64,4 → 62,9–63,6 µs (1,0).
+- `findFreePlace` au pire (grille pleine, corps 12 × 24) : 0,32 ms à 64 pixels, 3,0 ms à 256 : constante gardée à 256.
+
+### Vérifié et comment
+- Tests du système à chaque étape (`ArcadeEmbedTest`, `ArcadeFreePlaceTest`, `ArcadeQueryTest`, `ArcadeScaleTest`, `CutoutArcadeGridTest`, `StackedArcadeGridTest`, `ArcadeDebugDrawTest`, `PhysicsGenComTest`, `ScriptBodyTest`, `CutoutRoomTest`, `DemoScenesTest`, `HollowWallTest`) : verts.
+- Suite complète `mvn -o -q test` : verte. `python tools/manual.py build` : construit (anglais et français) ; `python -m unittest discover -s tools/tests` : 184 tests verts. `python tools/coverage.py` : 90,7 % des lignes (plancher 90 inchangé).
+- En jeu : `python tools/scenario.py "scene Lighting2D" wait-loaded "zone cutout" "wait 10" "input key hold J" "wait 128" "input key release J" "wait 5" "input key P" "wait 3" "input mouse 100 100" "input mouse hold left" "wait 4" "input mouse release left" "wait 45" "?physics bodies cutout" "?gl text --contains caught" "leakcheck Lighting2D"` : l'acteur, dans le mur creux (x 271, mur de 264 à 295), est sorti à x 254 (place libre la plus proche, à gauche) quand la pierre part, `embedded` faux au pas suivant, texte « caught 1 », aucune fuite (2 allers-retours), 0 erreur, 0 avertissement.
+
+### À vérifier à la main (scène `Lighting2D`, zone `cutout`, Page Down jusqu'à elle)
+- Entrer dans le mur creux avec le cercle porté (J), poser la pierre (P), l'éloigner au clic gauche puis réduire son rayon (R) : l'acteur sort à la place la plus proche, le compteur du texte du haut monte.
+- M : la réaction devient « refuser » : la pierre refuse de partir et de rétrécir tant que l'acteur est dans le mur.
+- Sur le pont, pierre approchée pendant un saut à travers : l'acteur sort sous le pont ou au-dessus.
+- `physics draw on cutout` (ou `physics draw on`) : un acteur pris est dessiné en magenta le temps d'un pas (il est sorti tout de suite en réaction « sortir »).
