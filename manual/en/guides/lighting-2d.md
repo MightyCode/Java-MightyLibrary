@@ -56,7 +56,7 @@ light: a flame that flickers.
 
 The light objects of a Tiled map become such entities when the game registers [[api:MapLightFactory]] for their class
 (`Light`, for example): their color, intensity, texture, glow in the air and shadows are properties of the object, their
-size the box of the object (see [Entities](entities.md)).
+size the box of the object, or the properties `Width` and `Height` of a point object (see [Entities](entities.md)).
 
 ## Shadows
 
@@ -73,8 +73,8 @@ everything.
   (`Opaque`, for example). A tile changed is seen at the next frame.
 - **Occluders**: an [[api:Occluder2D]] is a rectangle aligned on the axes, turned off to let the light through (a door).
   An [[api:Occluder2DComponent]] carries one with its entity (a moving platform casts its shadow).
-- **Depth**: [[api:Lighting2D#setShadowDepth|setShadowDepth]] lets the light go a few pixels into a wall, from the face
-  it enters by, so the face of a wall is lit on a band; 0 keeps the walls dark.
+- **Depth**: [[api:Lighting2D#setShadowDepth|setShadowDepth]] lets the light go a few pixels into a wall, under the
+  faces it reaches, so the face of a wall is lit on a band; 0 keeps the walls dark.
   [[api:Light2D#setShadowDepth|Light2D.setShadowDepth]] gives one light its own.
 
 The shadows are hard, and the cost grows with the size of the lights with shadows on the screen: a small torch is
@@ -135,8 +135,9 @@ units through it.
 ## Draw freely into the light image
 
 An [[api:ILightImageDrawer]] ([[api:Lighting2D#addImageDrawer|addImageDrawer]]) draws into the light image after the
-lights: the shaft of light under a window, a gradient of dawn, a light that is not a quad. Its draws are added
-(`ADDITIVE`), in linear values, through the camera of the lighting, and nothing stops them.
+lights: the shaft of light under a window, a gradient of dawn, a light that is not a quad. Draw with a material
+blended `ADDITIVE` (the engine sets no blending: another one would erase the lights drawn before), in linear values,
+through the camera of the lighting; nothing stops these draws.
 
 ## A shader of your game, lit
 

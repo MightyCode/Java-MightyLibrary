@@ -617,8 +617,9 @@ public final class Lighting2D {
     /**
      * Gives the material of a light of a game the occlusion image of this lighting: the uniform mlOcclusion
      * (utils/shadow2D.glsl) on {@link #OCCLUSION_UNIT}, and the texture of the image on that unit, changed when the
-     * image grows. Called in {@link Light2D#draw} before the state of the material is asked, at each drawing. Main
-     * thread.
+     * image grows. Called in {@link Light2D#draw} before the state of the material is asked, at each drawing. A
+     * material serves one lighting: given to another, it keeps the image of the first until the other draws its own.
+     * Main thread.
      * @return the material given
      */
     public Material bindOcclusion(Material material) {
