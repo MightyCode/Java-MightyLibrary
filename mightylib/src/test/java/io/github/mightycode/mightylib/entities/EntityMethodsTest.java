@@ -171,7 +171,7 @@ class EntityMethodsTest {
         EntityScripts.Type type = scripts.type(script, "scripts/lever.lua");
         assertNull(type.failure);
         int onInteract = scripts.callbackIndex("onInteract");
-        assertEquals(10, onInteract, "after the ten of the engine");
+        assertEquals(11, onInteract, "after the eleven of the engine");
         assertEquals(1L << onInteract, type.callbacks);
         assertEquals(-1, scripts.callbackIndex("onInterac"));
         assertEquals("scripts/lever.lua:4: the function 'onInterac' is not a declared callback (a typo?): it is "

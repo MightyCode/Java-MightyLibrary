@@ -5,7 +5,7 @@
  "width": 10,
  "infinite": false,
  "nextlayerid": 2,
- "nextobjectid": 7,
+ "nextobjectid": 11,
  "orientation": "orthogonal",
  "properties": [
   {
@@ -151,6 +151,80 @@
        ]
       }
      ]
+    },
+    {
+     "height": 16,
+     "id": 7,
+     "name": "saw",
+     "rotation": 0,
+     "type": "ScriptedSaw",
+     "visible": true,
+     "width": 16,
+     "x": 16,
+     "y": 0,
+     "properties": [
+      {
+       "name": "Route",
+       "type": "list",
+       "value": [
+        {
+         "type": "object",
+         "value": 8
+        },
+        {
+         "type": "object",
+         "value": 9
+        },
+        {
+         "type": "object",
+         "value": 10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "height": 0,
+     "id": 8,
+     "name": "",
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 24,
+     "y": 8
+    },
+    {
+     "height": 0,
+     "id": 9,
+     "name": "",
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 88,
+     "y": 8,
+     "properties": [
+      {
+       "name": "Wait",
+       "type": "float",
+       "value": 0.5
+      }
+     ]
+    },
+    {
+     "height": 0,
+     "id": 10,
+     "name": "",
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 136,
+     "y": 8
     }
    ],
    "opacity": 1,

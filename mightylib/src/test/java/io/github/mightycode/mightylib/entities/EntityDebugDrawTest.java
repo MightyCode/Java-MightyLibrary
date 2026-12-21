@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
@@ -87,6 +88,18 @@ class EntityDebugDrawTest {
         DebugDraw2D off = draw(false);
         world.debugDraw(off);
         assertEquals(0, off.size(), "nothing when the debug drawings of the engine are off");
+    }
+
+    @Test
+    void theSegmentsOfARoute() {
+        EntityWorld world = new EntityWorld().setDebugDrawEnabled(true);
+        Entity saw = new Entity("saw").setSize(1, 1);
+        saw.add(new RouteComponent(Route.of(0, 0, 10, 0, 10, 10)));
+        world.add(saw);
+        DebugDraw2D draw = draw(true);
+        world.debugDraw(draw);
+        // Its box and the two segments of its route
+        assertEquals(3, draw.size());
     }
 
     @Test

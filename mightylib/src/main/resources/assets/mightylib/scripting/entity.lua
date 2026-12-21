@@ -31,6 +31,7 @@ local h_link, h_link_at, h_saved_get, h_saved_set = host.link, host.linkAt, host
 local h_class, h_fill_class = host.class, host.fillClass
 local h_component, h_fill_component = host.component, host.fillComponent
 local h_declare_value, h_declare_component = host.declareValue, host.declareComponent
+local h_object = host.object
 
 local INDEX_MASK = 0xFFFFFFFF
 
@@ -264,6 +265,53 @@ function methods.publish(self, topic, value)
     h_publish(handle, name_of(topic, "publish"), kind, integer, number, text)
 end
 
+-- The objects of the map: self.object (the object of the entity, made at the first read) and self:objectOf(property),
+-- self:objectsOf(property) (what a property of its object points at, entities or plain data of the map, made at each
+-- call: a script keeps them). Java fills a table and gives it by glue.objectResult during h_object.
+local object_result
+local OBJECT_END, OBJECT_MADE = 0, 1
+
+local function map_object(handle, property, index)
+    object_result = nil
+    local status = h_object(handle, property, index)
+    local found = object_result
+    object_result = nil
+    return status, found
+end
+
+local function object_table(found, what)
+    return readonly(found, what)
+end
+
+function methods.objectOf(self, property)
+    local handle = handle_of(self)
+    local name = name_of(property, "objectOf")
+    local status, found = map_object(handle, name, 0)
+    if status ~= OBJECT_MADE then
+        return nil
+    end
+    return object_table(found, "self:objectOf(\"" .. property .. "\")")
+end
+
+function methods.objectsOf(self, property)
+    local handle = handle_of(self)
+    local name = name_of(property, "objectsOf")
+    local list = {}
+    local count = 0
+    local index = 1
+    while true do
+        local status, found = map_object(handle, name, index)
+        if status == OBJECT_END then
+            break
+        elseif status == OBJECT_MADE then
+            count = count + 1
+            list[count] = object_table(found, "self:objectsOf(\"" .. property .. "\")[" .. count .. "]")
+        end
+        index = index + 1
+    end
+    return readonly(list, "self:objectsOf(\"" .. property .. "\")")
+end
+
 protect(methods)
 
 for name in pairs(methods) do
@@ -271,6 +319,7 @@ for name in pairs(methods) do
 end
 RESERVED.props = "field"
 RESERVED.saved = "field"
+RESERVED.object = "field"
 protect(RESERVED)
 
 -- What a key the engine keeps is, for a message
@@ -294,6 +343,23 @@ end
 -- self.props and self.saved of each table of a script: never fields of the table, so that a write reaches new_field
 local props_by = setmetatable({}, { __mode = "k" })
 local saved_by = setmetatable({}, { __mode = "k" })
+-- self.object of each table, made at its first read (false: the entity has no object of a map)
+local objects_by = setmetatable({}, { __mode = "k" })
+
+local function object_of(self)
+    local found = objects_by[self]
+    if found == nil then
+        local handle = handles[self]
+        if handle == nil then
+            error("self.object: entity removed", 3)
+        end
+        local status, values = map_object(handle, 0, 0)
+        found = status == OBJECT_MADE and object_table(values, "self.object") or false
+        objects_by[self] = found
+    end
+    return found or nil
+end
+
 -- The components each table declared last (glue.declare), compared at a reload (glue.componentsChanged)
 local declared_by = setmetatable({}, { __mode = "k" })
 
@@ -529,6 +595,8 @@ local function meta_of(script_type, class)
             return props_by[self]
         elseif key == "saved" then
             return saved_by[self]
+        elseif key == "object" then
+            return object_of(self)
         end
         local value = prototype[key]
         if value ~= nil then
@@ -542,6 +610,11 @@ local function meta_of(script_type, class)
     meta = { __index = index, __newindex = new_field, __metatable = false }
     script_type.metas[class] = meta
     return meta
+end
+
+-- The table of an object of the map made by Java during h_object (see map_object)
+function glue.objectResult(values)
+    object_result = values
 end
 
 -- The values of self.props, filled by Java (glue.prop) before glue.instance

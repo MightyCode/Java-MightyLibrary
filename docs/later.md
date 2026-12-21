@@ -14,8 +14,6 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
-- **Suivi de chemin d'une entité** (plateformes mouvantes `KINEMATIC` du chapitre 4, patrouilles, scies) : un composant qui déplace un corps arcade par `moveTo` au pas du monde le long d'une suite de points (polyligne Tiled ou liste du code) : vitesse constante ou durée par segment, aller-retour, boucle ou arrêt au bout, pause à chaque point, accélération au départ et à l'arrêt, départ et arrêt sur signal, position et sens courants lisibles pour une sauvegarde. Historia prévoit un suivi local en attendant.
-- **Forme, boîte et points de l'objet Tiled lisibles en Lua** : un script lit les propriétés de son objet, pas sa forme (`EMapObjectShape`), sa boîte ni ses points (polyligne, polygone) que `MapObject` donne en Java ; une plateforme en Lua ne peut pas lire son trajet. Contournement : la plateforme en Java.
 
 ## Son : positionnel 2D, musique et streaming
 Le service OpenAL a des sources possédées et ponctuelles, un écouteur, un arbre de gains et un son muet ; tout est décodé en mémoire.

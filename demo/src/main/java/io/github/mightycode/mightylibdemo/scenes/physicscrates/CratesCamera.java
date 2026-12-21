@@ -18,14 +18,15 @@ public final class CratesCamera {
     public static final float OFFSET_Y = -1f;
 
     private static final String[] NAMES = {"player (or what it carries)", "crate carried or dropped",
-            "crate of the horizontal platform", "crate of the vertical platform", "stone"};
+            "crate of the horizontal platform", "crate of the vertical platform", "stone", "room of routes"};
 
     private CratesLevel level;
     private final FollowCamera2DComponent follow;
     private final ICameraTarget2D[] targets;
     private final Vector2f aim = new Vector2f();
     private int target;
-    private boolean inSmallRoom;
+    // The room of the target: BIG_ROOM, SMALL_ROOM or ROUTES_ROOM
+    private float[] room;
 
     public CratesCamera(CratesLevel level, Camera2D camera) {
         this.level = level;
@@ -36,9 +37,11 @@ public final class CratesCamera {
                 out -> center(this.level.lastCarried() != null ? this.level.lastCarried() : this.level.player(), out),
                 out -> center(this.level.horizontalTop(), out),
                 out -> center(this.level.verticalTop(), out),
-                out -> center(this.level.stone(), out)};
+                out -> center(this.level.stone(), out),
+                out -> out.set((CratesLevel.ROUTES_ROOM[0] + CratesLevel.ROUTES_ROOM[2]) / 2,
+                        (CratesLevel.ROUTES_ROOM[1] + CratesLevel.ROUTES_ROOM[3]) / 2)};
         follow.setTarget(targets[0]);
-        setRoom(false);
+        setRoom(CratesLevel.BIG_ROOM);
     }
 
     // The center of the body at its pixel position (the one drawn), without allocation
@@ -52,7 +55,7 @@ public final class CratesCamera {
         this.level = level;
         target = 0;
         follow.setTarget(targets[0]);
-        setRoom(false);
+        setRoom(CratesLevel.BIG_ROOM);
     }
 
     public FollowCamera2DComponent follow() {
@@ -72,15 +75,15 @@ public final class CratesCamera {
     /** After the tick of the level, before the follow: the bounds of the room of the target; a change jumps into it. */
     public void update() {
         targets[target].position(aim);
-        boolean small = aim.x > CratesLevel.SMALL_ROOM[0];
-        if (small != inSmallRoom)
-            setRoom(small);
+        float[] now = aim.x > CratesLevel.ROUTES_ROOM[0] ? CratesLevel.ROUTES_ROOM
+                : aim.x > CratesLevel.SMALL_ROOM[0] ? CratesLevel.SMALL_ROOM : CratesLevel.BIG_ROOM;
+        if (now != room)
+            setRoom(now);
     }
 
-    private void setRoom(boolean small) {
-        inSmallRoom = small;
-        float[] room = small ? CratesLevel.SMALL_ROOM : CratesLevel.BIG_ROOM;
-        follow.setBounds(room[0], room[1], room[2], room[3]).snapToTarget();
+    private void setRoom(float[] bounds) {
+        room = bounds;
+        follow.setBounds(bounds[0], bounds[1], bounds[2], bounds[3]).snapToTarget();
     }
 
     /** Takes the camera follow out of the command {@code camera follow}, its tweaks closed. */

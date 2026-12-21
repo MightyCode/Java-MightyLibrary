@@ -8,7 +8,9 @@ import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.Cutout2DComponent;
+import io.github.mightycode.mightylib.entities.MapRoutes;
 import io.github.mightycode.mightylib.entities.Occluder2DComponent;
+import io.github.mightycode.mightylib.entities.RouteComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.entities.combat.Hitbox;
@@ -17,6 +19,7 @@ import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.route.ERouteMode;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -145,7 +148,20 @@ public final class EngineEntityScripting {
                         + "is the entity it links, a list of objects the table of the entities it links, read again "
                         + "at each access; another list a table from 1)")
                 .docOnlyField(Entity.class, "saved", "The state of the entity kept with its map id, written at once "
-                        + "(nil removes a value)");
+                        + "(nil removes a value)")
+                .docOnlyField(Entity.class, "object", "The object of the map of the entity, read-only, nil for an "
+                        + "entity made by the code: id, name, class, shape (rectangle, ellipse, point, polygon, "
+                        + "polyline, tile), x, y, width, height (units of the world, the box before its rotation), "
+                        + "rotation (degrees), points (in the world) and localPoints (from its corner), lists of "
+                        + "{x, y} from 1")
+                .docOnlyMethod(Entity.class, "objectOf", ScriptSignature.of("The object a property of the object of "
+                                + "the entity points at, entity or plain data of the map: the table of self.object "
+                                + "with its props, read-only; nil when none (made at each call)")
+                        .argument("property", EScriptType.SYMBOL).returnsOptional("object", EScriptType.VALUE))
+                .docOnlyMethod(Entity.class, "objectsOf", ScriptSignature.of("The objects a list of objects of the "
+                                + "object of the entity points at, in its order (see objectOf); an empty list when "
+                                + "none").argument("property", EScriptType.SYMBOL)
+                        .returns("objects", EScriptType.VALUE));
 
         scripting.callback("init", ScriptSignature.of("Once every entity of the map is in the world (no signal "
                         + "sent)"))
@@ -169,6 +185,8 @@ public final class EngineEntityScripting {
                                 + "its onHit").argument("target", EScriptType.ENTITY)
                         .argument("damage", EScriptType.NUMBER).argument("attack", EScriptType.STRING)
                         .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER))
+                .callback(RouteDeclaration.CALLBACK, ScriptSignature.of("The entity reached a point of its route "
+                        + "(self.route), during its update").argument("point", EScriptType.INTEGER))
                 .callback("onRemoved", ScriptSignature.of("The entity leaves its world"))
                 .callback("onReload", ScriptSignature.of("The script was reloaded: the entity keeps its fields and "
                         + "runs the new version from now on, before its next update (init is not run again)"));
@@ -408,6 +426,8 @@ public final class EngineEntityScripting {
                             }
                         });
         scripting.declarable("cutout", CutoutDeclaration.FIELDS, CutoutDeclaration::Make);
+
+        RegisterRoute(scripting);
         LightDeclaration.Register(scripting);
 
         RegisterCombat(scripting);
@@ -749,5 +769,84 @@ public final class EngineEntityScripting {
 
     private static String Name(IHostCall call, int index) {
         return call.service().symbolName(call.symbol(index));
+    }
+
+    // self.route: a RouteComponent, its state read and restored in three values (self.saved keeps plain values)
+    private static void RegisterRoute(ScriptingSection scripting) {
+        scripting.component(RouteComponent.class, "route")
+                .function("start", ScriptSignature.of("Starts or goes on (at the end of a route done once: back the "
+                        + "other way)"), (route, call) -> route.start())
+                .function("stop", ScriptSignature.of("Stops, after braking with an acceleration"),
+                        (route, call) -> route.stop())
+                .function("isRunning", ScriptSignature.of("It moves or pauses at a point").returns("running",
+                                EScriptType.BOOLEAN),
+                        (route, call) -> call.result(route.isRunning()))
+                .function("setSpeed", ScriptSignature.of("Units per second where a point gives none")
+                                .argument("speed", EScriptType.NUMBER),
+                        (route, call) -> {
+                            try {
+                                route.setSpeed((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("route:setSpeed: " + e.getMessage());
+                            }
+                        })
+                .function("speed", ScriptSignature.of("Units per second where a point gives none (drawn from the "
+                                + "duration when one is given)").returns("speed", EScriptType.NUMBER),
+                        (route, call) -> call.result((double) route.follower().speed()))
+                .function("setDuration", ScriptSignature.of("Seconds of a whole way, pauses not counted: gives the "
+                                + "speed").argument("seconds", EScriptType.NUMBER),
+                        (route, call) -> {
+                            try {
+                                route.setDuration((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("route:setDuration: " + e.getMessage());
+                            }
+                        })
+                .function("setWait", ScriptSignature.of("The pause at each point that gives none, seconds")
+                                .argument("seconds", EScriptType.NUMBER),
+                        (route, call) -> {
+                            try {
+                                route.setWait((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("route:setWait: " + e.getMessage());
+                            }
+                        })
+                .function("setMode", ScriptSignature.of("pingpong, loop or once").argument("mode",
+                                EScriptType.STRING),
+                        (route, call) -> {
+                            ERouteMode mode = MapRoutes.modeOf(call.string(0));
+                            if (mode == null)
+                                throw new ScriptException("route:setMode: pingpong, loop or once, not "
+                                        + call.string(0));
+                            route.setMode(mode);
+                        })
+                .function("direction", ScriptSignature.of("+1 forward along the route, -1 backward (to turn the "
+                                + "image)").returns("direction", EScriptType.INTEGER),
+                        (route, call) -> call.result((long) route.direction()))
+                .function("progress", ScriptSignature.of("The distance from the first point along the route, "
+                                + "units").returns("progress", EScriptType.NUMBER),
+                        (route, call) -> call.result((double) route.progress()))
+                .function("point", ScriptSignature.of("The last point reached or passed, from 1").returns("point",
+                                EScriptType.INTEGER),
+                        (route, call) -> call.result((long) route.lastPoint() + 1))
+                .function("state", ScriptSignature.of("The state to save: running, direction, progress (a pause "
+                                + "going on is not kept)").returns("running", EScriptType.BOOLEAN)
+                                .returns("direction", EScriptType.INTEGER).returns("progress", EScriptType.NUMBER),
+                        (route, call) -> {
+                            call.result(route.isRunning());
+                            call.result((long) route.direction());
+                            call.result((double) route.progress());
+                        })
+                .function("restore", ScriptSignature.of("Puts back a state saved, each value left out (nil) kept; "
+                                + "the entity is put there at once").optional("running", EScriptType.BOOLEAN)
+                                .optional("direction", EScriptType.INTEGER).optional("progress", EScriptType.NUMBER),
+                        (route, call) -> {
+                            double progress = !call.has(2) ? route.progress() : call.number(2);
+                            if (Double.isNaN(progress) || Double.isInfinite(progress))
+                                throw new ScriptException("route:restore: a finite progress, got " + progress);
+                            route.restore(!call.has(0) ? route.isRunning() : call.bool(0),
+                                    !call.has(1) ? route.direction() : (int) call.integer(1), (float) progress);
+                        });
+        scripting.declarable("route", RouteDeclaration.FIELDS, RouteDeclaration::Make);
     }
 }

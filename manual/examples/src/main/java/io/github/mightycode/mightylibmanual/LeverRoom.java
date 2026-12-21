@@ -1,12 +1,17 @@
 package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntitySpawnContext;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.MapRoutes;
+import io.github.mightycode.mightylib.entities.RouteComponent;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
@@ -96,8 +101,23 @@ public final class LeverRoom {
             Tiled.register(registry, "tiled/lever.tiled-project");
             registry.entities()
                     .register("Lever", (object, context) -> context.place(new Lever(object.name())))
-                    .register("Door", (object, context) -> context.place(new Door(object.name())));
+                    .register("Door", (object, context) -> context.place(new Door(object.name())))
+                    .register("Saw", LeverRoom::saw);
         }
+    }
+    // @end
+
+    // @start region=route
+    // A saw on the route of its object: the property Route, a list of points of the map (one may carry Wait and
+    // Speed), or a polyline. The properties RouteSpeed, RouteMode... of the object win over the values of the code
+    private static Entity saw(MapObject object, EntitySpawnContext context) {
+        Entity saw = context.place(new Entity(object.name()));
+        Route route = MapRoutes.read(context, MapRoutes.DEFAULT_PROPERTY);
+        if (route != null) {
+            RouteComponent component = saw.add(new RouteComponent(route).setSpeed(2));
+            MapRoutes.configure(component, object.properties(), MapRoutes.DEFAULT_PROPERTY);
+        }
+        return saw;
     }
     // @end
 

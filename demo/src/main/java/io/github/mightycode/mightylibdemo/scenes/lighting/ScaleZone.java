@@ -111,7 +111,7 @@ public final class ScaleZone {
             for (int roomColumn = roomRow % 2; roomColumn < ScaleRoom.ROOMS_ACROSS; roomColumn += 2) {
                 float left = x + (roomColumn * ScaleRoom.ROOM_COLUMNS + 3) * TILE;
                 float top = y + (roomRow * ScaleRoom.ROOM_ROWS + 11) * TILE;
-                Entity platform = new MovingPlatform(left, left + 11 * TILE).setBox(left, top, 48, 12);
+                Entity platform = MovingPlatform.of(left, left + 11 * TILE, top, 48, 12);
                 platform.add(new SpriteComponent(ZoneShapes.rectangleOf(48, 12,
                         new Color4f(0.3f, 0.3f, 0.35f, 1f)))).setOwnsRenderer(true);
                 platform.add(new Occluder2DComponent());

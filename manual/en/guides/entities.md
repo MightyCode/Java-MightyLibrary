@@ -99,15 +99,54 @@ the end of each update, at the pixel, without a physics joint. The components [[
 depth, then order of addition; with a [[api:SlicedTileMapRenderer]] the entities of an object layer are drawn between
 the slices of the map, as in [Tiled maps](tiled-maps.md): `draw(slices)`.
 
+## Follow a route
+
+[[api:RouteComponent]] moves its entity along a [[api:Route]] (see
+[Arcade physics](arcade-physics.md#a-platform-on-a-route)): an entity with a kinematic body
+([[api:ArcadeBodyComponent]]) moves by its body before each step of the physics, so what stands on it rides it; any
+other entity (a saw, a decor) moves in its update. The entity is put on the route when it enters its world, and starts
+unless [[api:RouteComponent#setAutoStart|setAutoStart(false)]]. Its anchor is the point of the entity put on the route,
+a fraction of its box ([[api:RouteComponent#setAnchor|setAnchor]], the center by default, `(0.5, 0)` for the top of a
+platform). A carried entity follows its carrier: its own route waits.
+
+Tiled draws the route; [[api:MapRoutes]] reads it from a property of the object, in one of two ways: a list of objects
+(points in practice: the order of the list is the route, each point may carry `Wait` and `Speed`), or an object that is
+a polyline (an open route) or a polygon (a closed one). The objects pointed at need not be entities. Points are read in
+units of the world, the offset of the group and the rotation of the object included.
+
+[[example:LeverRoom#route]]
+
+[[api:MapRoutes#configure(RouteComponent,MapProperties,String)|configure]] then applies the settings of the object over
+the ones of your code, so a level designer tunes each platform in Tiled without a line of code:
+
+| Property of the object | Effect |
+|---|---|
+| `Route` | the route: a list of objects, or a polyline or a polygon |
+| `RouteShape` | `linear` (default) or `smooth`, read with the route |
+| `RouteSpeed` / `RouteDuration` | units per second, or seconds of a whole way (pauses not counted) |
+| `RouteWait` | the pause at each point that gives none, seconds |
+| `RouteMode` | `pingpong`, `loop` or `once` |
+| `RouteAcceleration` | units per second squared at the stops, 0 for full speed at once |
+| `RouteStart` | the start point, from 1 |
+| `RouteAutoStart` | false: waits for `start()` |
+
+Another property and its prefix are yours: `MapRoutes.read(context, "Path")` reads `Path`, and `PathSpeed` sets it. A
+missing object, a list of less than two points or a value not valid is a WARNING that names the object and the map. A
+listener ([[api:RouteComponent#setListener|setListener]]) is told each point reached, during the update of the entity,
+never in the middle of the step of the physics: it can add or remove entities. Save the state with
+[[api:RouteComponent#isRunning|isRunning()]], [[api:RouteComponent#direction|direction()]] and
+[[api:RouteComponent#progress|progress()]] in the state of the entity, and give it back to
+[[api:RouteComponent#restore|restore]]: what is saved is the choice of your game.
+
 ## Look at it while it runs
 
 | Command | Effect |
 |---|---|
 | `entities list --type Door --map room` | the entities, filtered by type, name, map or area |
-| `entities info <entity>` | the box, the components, the script, the links, the state of one entity |
+| `entities info <entity>` | the box, the components (the state of a route), the script, the links, the state of one entity |
 | `entities signal lever toggle` | sends a signal by hand: try a door without the lever |
 | `entities state` / `entities state reset <map>` | what the world remembers |
-| `entities draw on` | the boxes (active green, inactive grey), the links and the carried objects drawn |
+| `entities draw on` | the boxes (active green, inactive grey), the links, the carried objects and the routes drawn |
 
 Call [[api:EntityWorld#debugDraw|debugDraw]] in the `display` of your scene to see the drawings: there they stay on
 the sprites drawn between two ticks. A world you create is

@@ -11,7 +11,13 @@
    "objects": [
     {"id": 1, "name": "lever", "type": "Lever", "x": 16, "y": 32, "width": 16, "height": 16, "rotation": 0, "visible": true,
      "properties": [{"name": "target", "type": "object", "value": 2}]},
-    {"id": 2, "name": "door", "type": "Door", "x": 64, "y": 16, "width": 16, "height": 32, "rotation": 0, "visible": true}
+    {"id": 2, "name": "door", "type": "Door", "x": 64, "y": 16, "width": 16, "height": 32, "rotation": 0, "visible": true},
+    {"id": 3, "name": "saw", "type": "Saw", "x": 0, "y": 0, "width": 16, "height": 16, "rotation": 0, "visible": true,
+     "properties": [{"name": "Route", "type": "list", "value": [{"type": "object", "value": 4}, {"type": "object", "value": 5}]},
+                    {"name": "RouteSpeed", "type": "float", "value": 4}]},
+    {"id": 4, "name": "", "type": "", "x": 8, "y": 8, "width": 0, "height": 0, "point": true, "rotation": 0, "visible": true},
+    {"id": 5, "name": "", "type": "", "x": 88, "y": 8, "width": 0, "height": 0, "point": true, "rotation": 0, "visible": true,
+     "properties": [{"name": "Wait", "type": "float", "value": 1}]}
    ],
    "opacity": 1,
    "type": "objectgroup",
@@ -21,7 +27,7 @@
   }
  ],
  "nextlayerid": 2,
- "nextobjectid": 3,
+ "nextobjectid": 6,
  "orientation": "orthogonal",
  "properties": [{"name": "pixelsPerUnit", "type": "float", "value": 16}],
  "renderorder": "right-down",

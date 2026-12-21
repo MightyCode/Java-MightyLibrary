@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.IEntitySignalListener;
+import io.github.mightycode.mightylib.entities.RouteComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.combat.Hitbox;
 import io.github.mightycode.mightylib.entities.combat.Hurtbox;
@@ -46,8 +47,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * a pause of the time of the game grants the room no step,
  * the door says when its transition is over and the enemy patrols, a
  * script changed during the visit keeps its state, a room found again is posed without reactivation, resetMap, the
- * zone counts what is in it, the broken lever of the command is disabled and the room goes on, no other ERROR nor
- * WARNING, the same run takes the same steps.
+ * zone counts what is in it, the broken lever of the command is disabled and the room goes on, the platform on its
+ * route of the map stops and starts again by its lever and is found again as it was left, no other ERROR nor WARNING,
+ * the same run takes the same steps.
  */
 class LuaPlatformerTest {
     // How far from its center the player stands at an entity it walks to, units
@@ -621,7 +623,7 @@ class LuaPlatformerTest {
     private void reload() {
         CommandResult reload = engine.execute("lua reload demo/platformer/lever");
         assertTrue(reload.isSuccess(), reload.toString());
-        assertEquals(2, reload.getData().getInt("entities"), "the two levers: " + reload);
+        assertEquals(3, reload.getData().getInt("entities"), "the three levers: " + reload);
         engine.loadUntilDone();
         step();
     }
@@ -679,6 +681,40 @@ class LuaPlatformerTest {
         assertFalse(ask("enemy", "isPatrolling"), state());
         leaveAndReturn();
         assertFalse(ask("gate", "isOpen"), "nothing kept: " + state());
+        assertNoProblem();
+    }
+
+    private RouteComponent platformRoute() {
+        return entity("platform").component(RouteComponent.class);
+    }
+
+    @Test
+    void thePlatformOnItsRouteStopsByItsLeverAndIsFoundAgainAsItWasLeft() {
+        steps(2);
+        assertTrue(engine.supply(() -> platformRoute().movesByBody()), state());
+        assertEquals(3, (int) engine.supply(() -> platformRoute().route().pointCount()), "its list of points");
+        float startX = engine.supply(() -> entity("platform").x());
+        steps(30);
+        assertTrue(ask("platform", "isRunning"), state());
+        assertTrue(engine.supply(() -> entity("platform").x()) > startX, "it moves: " + state());
+
+        // Its lever, next to the player
+        putPlayerAt(engine.supply(() -> entity("routeLever").centerX()) - 0.5f);
+        interact();
+        waitUntil("the platform stopped", () -> !platformRoute().isRunning(), TRANSITION_STEPS);
+        float stoppedAt = engine.supply(() -> platformRoute().progress());
+        steps(30);
+        assertEquals(stoppedAt, engine.supply(() -> platformRoute().progress()), 1e-4, "it stays");
+
+        leaveAndReturn();
+        steps(30);
+        assertFalse(ask("platform", "isRunning"), "found again stopped: " + state());
+        assertEquals(stoppedAt, engine.supply(() -> platformRoute().progress()), 0.6, "near where it was left");
+
+        putPlayerAt(engine.supply(() -> entity("routeLever").centerX()) - 0.5f);
+        interact();
+        steps(10);
+        assertTrue(ask("platform", "isRunning"), "started again: " + state());
         assertNoProblem();
     }
 

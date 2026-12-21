@@ -80,8 +80,7 @@ public final class ShadowsZone {
         doorRectangle.setPosition(new Vector2f(x + 40 * TILE, y + 21 * TILE));
 
         // A platform that carries its shadow across the middle room
-        Entity platform = new MovingPlatform(x + 46 * TILE, x + 72 * TILE).setBox(x + 46 * TILE, y + 38 * TILE,
-                48, 12);
+        Entity platform = MovingPlatform.of(x + 46 * TILE, x + 72 * TILE, y + 38 * TILE, 48, 12);
         platform.add(new SpriteComponent(ZoneShapes.rectangleOf(48, 12, new Color4f(0.3f, 0.3f, 0.35f, 1f))))
                 .setOwnsRenderer(true);
         platform.add(new Occluder2DComponent());

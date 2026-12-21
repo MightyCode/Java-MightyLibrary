@@ -46,7 +46,9 @@ import static org.lwjgl.glfw.GLFW.*;
  * scripts/demo/platformer/lever.lua while the scene runs: the levers keep their state and run the new code (its
  * version shown). Also in the room: a turret whose shots end in a spark (self:spawn, self:effect; a monitor and a
  * button in the tweak window), a crate the player pushes, a zone that counts the entities in it into a component of
- * the demo, and the command brokenlever of the player script, which makes a lever whose script fails (disabled, shown).
+ * the demo, a platform on a route of the map (a list of points, one with a pause) that carries the player, stopped and
+ * started again by its lever and found as it was left, and the command brokenlever of the player script, which makes
+ * a lever whose script fails (disabled, shown).
  */
 public class LuaPlatformer2D extends Scene {
     static final String SAVE_PATH = "luaPlatformer.json";
@@ -89,7 +91,8 @@ public class LuaPlatformer2D extends Scene {
                         demoHelp.key(GLFW_KEY_ESCAPE) + " pauses the game (" + demoHelp.key(GLFW_KEY_M)
                                 + " in the pause: back to the menu), 1 2 3 set the scale of its time to 0.25, 0.5, 1",
                         "Edit scripts/demo/platformer/lever.lua while it runs: the levers keep their state and run "
-                                + "the new code (its version shown)")
+                                + "the new code (its version shown)",
+                        "The lever beside the moving platform stops it and starts it again")
                 .commands("time",
                         "time scale 0.5",
                         "time freeze 0.5",

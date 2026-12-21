@@ -16,8 +16,10 @@ import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRouteMover;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
@@ -51,6 +53,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_K;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
@@ -93,7 +96,9 @@ public class PhysicsCrates2D extends Scene {
                         "Click a solid tile, right click a one-way tile, Shift to empty",
                         demoHelp.key(GLFW_KEY_C) + " and " + demoHelp.key(GLFW_KEY_P)
                                 + " add a crate and a platform at the mouse",
-                        "Tab changes the target of the camera, " + demoHelp.key(GLFW_KEY_X) + " shakes it",
+                        "Tab changes the target of the camera (the last: the room of routes), "
+                                + demoHelp.key(GLFW_KEY_X) + " shakes it",
+                        demoHelp.key(GLFW_KEY_L) + " starts again the platform of the route done once",
                         demoHelp.key(GLFW_KEY_M) + " integer / fit scale, " + demoHelp.key(GLFW_KEY_N)
                                 + " rounding of the camera auto / off, " + demoHelp.key(GLFW_KEY_B) + " border color",
                         demoHelp.key(GLFW_KEY_G) + " draws the follow and the physics",
@@ -166,6 +171,9 @@ public class PhysicsCrates2D extends Scene {
         private static final Color4f FOUND = new Color4f(1f, 1f, 1f, 0.45f);
         private static final Color4f FREE = new Color4f(0.3f, 1f, 0.4f, 1f);
         private static final Color4f BLOCKED = new Color4f(1f, 0.3f, 0.3f, 1f);
+        private static final Color4f ROUTE = new Color4f(0.5f, 0.85f, 1f, 0.6f);
+        // The routes are drawn as dots of one pixel, this far apart, in units
+        private static final float ROUTE_DOT_SPACING = 0.25f;
         // The query box (V), in units, centered on the mouse
         private static final float QUERY_WIDTH = 3;
         private static final float QUERY_HEIGHT = 2;
@@ -299,6 +307,8 @@ public class PhysicsCrates2D extends Scene {
                 crateCamera.nextTarget();
             if (keyboard.keyPressed(GLFW_KEY_X))
                 crateCamera.follow().shake().shake(shake());
+            if (keyboard.keyPressed(GLFW_KEY_L))
+                level.relaunchOnce();
             setDisplay(keyboard);
             if (keyboard.keyPressed(GLFW_KEY_G)) {
                 drawing = !drawing;
@@ -445,6 +455,9 @@ public class PhysicsCrates2D extends Scene {
             }
             if (!replaying)
                 draw((float) Math.floor(mouse.x), (float) Math.floor(mouse.y), 1, 1, CURSOR);
+            List<ArcadeRouteMover> routes = level.routes();
+            for (int i = 0; i < routes.size(); ++i)
+                drawRoute(routes.get(i).follower().route());
 
             // The point followed, to color its body
             crateCamera.follow().getAim(followed);
@@ -480,6 +493,25 @@ public class PhysicsCrates2D extends Scene {
             draw(x, y + QUERY_HEIGHT - line, QUERY_WIDTH, line, color);
             draw(x, y, line, QUERY_HEIGHT, color);
             draw(x + QUERY_WIDTH - line, y, line, QUERY_HEIGHT, color);
+        }
+
+        // The polyline followed, as dots along it (the fine cut of a smooth route)
+        private void drawRoute(Route route) {
+            float dot = 1f / PPU;
+            float left = 0;
+            for (int i = 1; i < route.vertexCount(); ++i) {
+                float x = route.vertexX(i - 1);
+                float y = route.vertexY(i - 1);
+                float dx = route.vertexX(i) - x;
+                float dy = route.vertexY(i) - y;
+                float length = (float) Math.hypot(dx, dy);
+                int dots = left < length ? (int) Math.ceil((length - left) / ROUTE_DOT_SPACING) : 0;
+                for (int k = 0; k < dots; ++k) {
+                    float at = left + k * ROUTE_DOT_SPACING;
+                    draw(x + dx * at / length - dot / 2, y + dy * at / length - dot / 2, dot, dot, ROUTE);
+                }
+                left += dots * ROUTE_DOT_SPACING - length;
+            }
         }
 
         // The body under the point aimed by the camera (its center, a unit above)

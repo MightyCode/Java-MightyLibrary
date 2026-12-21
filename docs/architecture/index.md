@@ -34,6 +34,7 @@
 - `gui.md` (`graphics/gui`) : GUI, menu de la démo.
 - `demo.md` (`demo/`) : scènes de la démo par groupe et sorte, aide `DemoHelp`, zones `DemoZones`.
 - `physique-arcade.md` (`physics/arcade`) : acteurs, grille, plateformes.
+- `trajets.md` (`physics/route`, `entities`) : trajets, suiveur, corps et entités sur un trajet, lecture de Tiled, Lua.
 - `entites.md` (`entities`) : mondes, entités, composants.
 - `combat.md` (`entities/combat`) : hitbox, hurtbox, coups.
 - `valeurs-reglables.md` (`tweaks`) : valeurs, moniteurs, boutons.
