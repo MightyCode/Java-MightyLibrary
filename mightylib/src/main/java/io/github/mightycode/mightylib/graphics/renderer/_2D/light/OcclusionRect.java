@@ -25,21 +25,10 @@ final class OcclusionRect {
     private int height;
     private boolean cut;
 
-    // The view drawn now by the camera
+    // The view drawn now by the camera: the rectangle of the view alone, before the lights
     void viewOf(Camera2D camera) {
         view.viewOf(camera);
-        startAtView(camera.getPixelsPerUnit());
-    }
-
-    // A view centered on (centerX, centerY) of width x height units, of a camera turned by rotation (radians)
-    void view(float centerX, float centerY, float viewWidth, float viewHeight, float rotation, float pixels) {
-        view.view(centerX, centerY, viewWidth, viewHeight, rotation);
-        startAtView(pixels);
-    }
-
-    // The rectangle of the view alone, before the lights
-    private void startAtView(float pixels) {
-        pixelsPerUnit = pixels;
+        pixelsPerUnit = camera.getPixelsPerUnit();
         minX = view.minX();
         minY = view.minY();
         maxX = view.maxX();

@@ -1,6 +1,12 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
+import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Constructor;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -8,9 +14,27 @@ import static org.junit.jupiter.api.Assertions.*;
 class OcclusionRectTest {
     // A view of 30 x 17 units centered on (15, 8.5), at 16 pixels per unit: 480 x 272 pixels
     private static OcclusionRect view() {
-        OcclusionRect rect = new OcclusionRect();
-        rect.view(15f, 8.5f, 30f, 17f, 0f, 16f);
-        return rect;
+        return view(15f, 8.5f, 0f);
+    }
+
+    // The same view centered on (centerX, centerY), of a camera turned by rotation (radians), of a window never created
+    private static OcclusionRect view(float centerX, float centerY, float rotation) {
+        try {
+            Constructor<WindowInfo> constructor = WindowInfo.class.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            WindowInfo info = constructor.newInstance();
+            info.getVirtualSizeRef().set(480, 272);
+            Camera2D camera = new Camera2D(info, new Vector2f());
+            camera.setPixelSnap(EPixelSnap.OFF);
+            camera.setPixelsPerUnit(16);
+            camera.setRotation(rotation);
+            camera.setViewCenter(centerX, centerY);
+            OcclusionRect rect = new OcclusionRect();
+            rect.viewOf(camera);
+            return rect;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -23,7 +47,7 @@ class OcclusionRectTest {
         assertEquals(272, rect.height());
 
         // Between two pixels: rounded out
-        rect.view(15.01f, 8.5f, 30f, 17f, 0f, 16f);
+        rect = view(15.01f, 8.5f, 0f);
         rect.finish(4096);
         assertEquals(0, rect.x());
         assertEquals(481, rect.width());
@@ -45,9 +69,8 @@ class OcclusionRectTest {
 
     @Test
     void aTurnedCameraTakesTheBoundingBoxOfItsViewTurnedBack() {
-        OcclusionRect rect = new OcclusionRect();
         // Turned by a quarter: the world turns around its origin, the view of (15, 8.5) shows around (8.5, -15)
-        rect.view(15f, 8.5f, 30f, 17f, (float) (Math.PI / 2), 16f);
+        OcclusionRect rect = view(15f, 8.5f, (float) (Math.PI / 2));
         rect.finish(4096);
         assertEquals(0, rect.x(), 1);
         assertEquals(272, rect.width(), 1);
@@ -55,7 +78,7 @@ class OcclusionRectTest {
         assertEquals(480, rect.height(), 1);
 
         // An eighth of a turn: wider than the view
-        rect.view(0f, 0f, 30f, 17f, (float) (Math.PI / 4), 16f);
+        rect = view(0f, 0f, (float) (Math.PI / 4));
         rect.finish(4096);
         int side = (int) Math.ceil((30 + 17) * Math.sqrt(0.5) * 16);
         assertEquals(side, rect.width(), 2);

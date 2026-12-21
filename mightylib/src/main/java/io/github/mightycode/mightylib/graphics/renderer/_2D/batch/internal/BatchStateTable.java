@@ -5,8 +5,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.scenes.camera.internal.ViewBox;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -333,44 +333,9 @@ public final class BatchStateTable implements IGLSharedState {
 
     private void updateViewBox(int slot) {
         clip.set(projections[slot]).mul(views[slot]);
-        hasViewBox[slot] = ViewBox(clip, viewBoxes, clipToWorld, slot * 4);
-    }
-
-    /**
-     * The box of the clip space (-1..1) in world units, for draws at z 0: written at box[at..at + 3] (minX, minY,
-     * maxX, maxY), and the linear part of the inverse transform at inverse[at..at + 3]. False when clip is not an
-     * invertible affine 2D transform (a perspective, a flat scale): nothing is culled.
-     */
-    static boolean ViewBox(Matrix4fc clip, float[] box, float[] inverse, int at) {
-        if (clip.m03() != 0f || clip.m13() != 0f || clip.m23() != 0f || clip.m33() != 1f)
-            return false;
-
-        // clip = A * world + t, A = [a c; b d] (columns: world x, world y)
-        float a = clip.m00(), b = clip.m01(), c = clip.m10(), d = clip.m11();
-        float tx = clip.m30(), ty = clip.m31();
-        float determinant = a * d - b * c;
-        if (determinant == 0f || !Float.isFinite(determinant))
-            return false;
-
-        // world = A^-1 * (clip - t), A^-1 = [p q; r s]
-        float p = d / determinant, q = -c / determinant, r = -b / determinant, s = a / determinant;
-        float centerX = -(p * tx + q * ty), centerY = -(r * tx + s * ty);
-        // Half extents of the image of the square -1..1: the sum of the absolute columns
-        float halfX = Math.abs(p) + Math.abs(q), halfY = Math.abs(r) + Math.abs(s);
-        if (!Float.isFinite(centerX) || !Float.isFinite(centerY) || !Float.isFinite(halfX) || !Float.isFinite(halfY))
-            return false;
-
-        // A little wider than the view: the rounding of floats never culls a draw that reaches a pixel of its edge
-        float slackX = 1e-5f * (Math.abs(centerX) + halfX), slackY = 1e-5f * (Math.abs(centerY) + halfY);
-        box[at] = centerX - halfX - slackX;
-        box[at + 1] = centerY - halfY - slackY;
-        box[at + 2] = centerX + halfX + slackX;
-        box[at + 3] = centerY + halfY + slackY;
-        inverse[at] = p;
-        inverse[at + 1] = q;
-        inverse[at + 2] = r;
-        inverse[at + 3] = s;
-        return true;
+        // A little wider than the view: the rounding of floats never culls a draw that reaches a pixel of its edge.
+        // False (a perspective, a flat scale): nothing is culled
+        hasViewBox[slot] = ViewBox.OfClip(clip, 1e-5f, viewBoxes, clipToWorld, slot * 4);
     }
 
     /**
