@@ -1,23 +1,17 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import org.joml.Vector2f;
 
 /*
  * The rectangle of the world the occlusion image covers, without GL, in occlusion pixels (world units x the pixels per
- * unit of the camera of the lighting, y down): the box of the view of the camera (the bounding box of the view turned
- * back when the camera turns: Camera2D turns the world around its origin) and the boxes of the visible lights with
- * shadows, rounded out to whole pixels. A side above the limit is cut around the view (centered on it when the view
- * itself is larger).
+ * unit of the camera of the lighting, y down): the box of the view of the camera (ViewBox) and the boxes of the visible
+ * lights with shadows, rounded out to whole pixels. A side above the limit is cut around the view (centered on it when
+ * the view itself is larger).
  */
 final class OcclusionRect {
-    private final Vector2f center = new Vector2f();
+    private final ViewBox view = new ViewBox();
     private float pixelsPerUnit = 1f;
-    // The view, then the view and the lights, in world units
-    private float viewMinX;
-    private float viewMinY;
-    private float viewMaxX;
-    private float viewMaxY;
+    // The view and the lights, in world units
     private float minX;
     private float minY;
     private float maxX;
@@ -32,43 +26,28 @@ final class OcclusionRect {
 
     // The view drawn now by the camera
     void viewOf(Camera2D camera) {
-        camera.getDrawnViewCenter(center);
-        view(center.x, center.y, camera.getViewWidth(), camera.getViewHeight(), camera.getRotation(),
-                camera.getPixelsPerUnit());
+        view.viewOf(camera);
+        startAtView(camera.getPixelsPerUnit());
     }
 
     // A view centered on (centerX, centerY) of width x height units, of a camera turned by rotation (radians)
     void view(float centerX, float centerY, float viewWidth, float viewHeight, float rotation, float pixels) {
+        view.view(centerX, centerY, viewWidth, viewHeight, rotation);
+        startAtView(pixels);
+    }
+
+    // The rectangle of the view alone, before the lights
+    private void startAtView(float pixels) {
         pixelsPerUnit = pixels;
-        float halfWidth = viewWidth * 0.5f;
-        float halfHeight = viewHeight * 0.5f;
-        if (rotation == 0f) {
-            viewMinX = centerX - halfWidth;
-            viewMaxX = centerX + halfWidth;
-            viewMinY = centerY - halfHeight;
-            viewMaxY = centerY + halfHeight;
-        } else {
-            // The world point p is seen where R(rotation) p is in the view: the view turned back by -rotation
-            float cos = (float) Math.cos(rotation);
-            float sin = (float) Math.sin(rotation);
-            float cx = cos * centerX + sin * centerY;
-            float cy = -sin * centerX + cos * centerY;
-            float extentX = Math.abs(cos) * halfWidth + Math.abs(sin) * halfHeight;
-            float extentY = Math.abs(sin) * halfWidth + Math.abs(cos) * halfHeight;
-            viewMinX = cx - extentX;
-            viewMaxX = cx + extentX;
-            viewMinY = cy - extentY;
-            viewMaxY = cy + extentY;
-        }
-        minX = viewMinX;
-        minY = viewMinY;
-        maxX = viewMaxX;
-        maxY = viewMaxY;
+        minX = view.minX();
+        minY = view.minY();
+        maxX = view.maxX();
+        maxY = view.maxY();
     }
 
     // Whether a box in world units touches the view (a light with shadows that can light it)
     boolean touchesView(float boxMinX, float boxMinY, float boxMaxX, float boxMaxY) {
-        return boxMaxX >= viewMinX && boxMinX <= viewMaxX && boxMaxY >= viewMinY && boxMinY <= viewMaxY;
+        return view.touches(boxMinX, boxMinY, boxMaxX, boxMaxY, 0f);
     }
 
     // Grows the rectangle to a box in world units
@@ -88,10 +67,10 @@ final class OcclusionRect {
         long right = (long) Math.ceil(maxX * pixelsPerUnit);
         long top = (long) Math.floor(minY * pixelsPerUnit);
         long bottom = (long) Math.ceil(maxY * pixelsPerUnit);
-        long viewLeft = (long) Math.floor(viewMinX * pixelsPerUnit);
-        long viewRight = (long) Math.ceil(viewMaxX * pixelsPerUnit);
-        long viewTop = (long) Math.floor(viewMinY * pixelsPerUnit);
-        long viewBottom = (long) Math.ceil(viewMaxY * pixelsPerUnit);
+        long viewLeft = (long) Math.floor(view.minX() * pixelsPerUnit);
+        long viewRight = (long) Math.ceil(view.maxX() * pixelsPerUnit);
+        long viewTop = (long) Math.floor(view.minY() * pixelsPerUnit);
+        long viewBottom = (long) Math.ceil(view.maxY() * pixelsPerUnit);
 
         cut = false;
         long[] side = {left, right};

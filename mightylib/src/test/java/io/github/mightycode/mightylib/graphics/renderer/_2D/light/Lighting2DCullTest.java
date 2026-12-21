@@ -43,12 +43,35 @@ class Lighting2DCullTest {
     }
 
     @Test
-    void aTurnedCameraSeesTheCircleAroundItsView() throws ReflectiveOperationException {
+    void theViewDrawnBetweenTwoTicksIsTheOneRead() throws ReflectiveOperationException {
+        Camera2D camera = camera();
+        // The position kept is still the one of the tick (0, 0), the view is drawn 2 units to the right
+        camera.setDrawnViewCenter(17f, 8.4375f);
+        LightCulling culling = new LightCulling();
+        culling.viewOf(camera);
+        PointLight2D light = new PointLight2D(1f, 1f);
+        assertTrue(culling.visible(light, 31.5f, 8f), "in the view drawn, right of the position kept");
+        assertFalse(culling.visible(light, 1f, 8f), "left of the view drawn");
+    }
+
+    @Test
+    void aTurnedCameraSeesTheBoxOfItsViewTurnedBack() throws ReflectiveOperationException {
         Camera2D camera = camera();
         camera.setRotation(0.5f);
         LightCulling culling = new LightCulling();
         culling.viewOf(camera);
-        // Outside the view unturned, inside the circle around it
+        // Outside the view unturned, inside the view turned
         assertTrue(culling.visible(new PointLight2D(1f, 1f), 15f, -3f));
+
+        // Far from the origin the world turns around: a quarter of a turn, the view of (115, 58.4) shows around
+        // (58.4, -115), 16.875 x 30 units
+        camera.setPos(new Vector2f(100f, 50f));
+        camera.setRotation((float) (Math.PI / 2));
+        culling.viewOf(camera);
+        PointLight2D light = new PointLight2D(1f, 1f);
+        assertTrue(culling.visible(light, 58.4f, -115f), "in the middle of the view");
+        assertTrue(culling.visible(light, 51f, -101f), "in a corner of the view");
+        assertFalse(culling.visible(light, 48f, -115f), "left of the view");
+        assertFalse(culling.visible(light, 115f, 58.4f), "in the view unturned");
     }
 }
