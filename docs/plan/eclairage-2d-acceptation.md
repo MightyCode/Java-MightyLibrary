@@ -155,6 +155,7 @@ Scène `Lighting2D` (groupe « 2D lighting ») : zones `custom` et `scale` ajout
 - Suite complète `mvn -o -q test` : verte (GL compris). Tests ciblés à chaque étape (`DemoScenesTest`, test de fumée, `CutoutRoomTest`, `ScaleRoomTest`, `PublicJavadocTest`, `ApiStatusTest`, `Lighting2D*GLTest`, exemples du manuel).
 - `python tools/manual.py build` : les deux langues, construction stricte sans erreur ; `python -m unittest discover -s tools/tests` : 184 tests OK.
 - En jeu (`scenario.py`) : zones `custom` (4 lumières dessinées, 2 à ombres ; capture : cône ombré par la barre et le pilier, rayon de fenêtre, rectangle au shader de la démo éclairé, brasero, lumière à planche), `cutout` (bande de 2 px, zone portée), `scale` (234 lumières à ombres dessinées en vue large) ; `leakcheck Lighting2D` : aucune fuite ; aucun ERROR ni WARNING.
+- `python tools/coverage.py` : 90,8 % des lignes, 80 % des branches ; plancher de 90 inchangé (91 non atteint).
 - Mesure de l'étape 5 : la ligne de `debug-tools.md` (quatre cas), chiffres dans `eclairage-2d.md`.
 
 ### À vérifier à la main (scène `Lighting2D`, Page Down jusqu'à la zone)
