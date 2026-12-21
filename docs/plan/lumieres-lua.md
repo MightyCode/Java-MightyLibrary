@@ -94,3 +94,27 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lua-lights`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : zone `scripts` de `Lighting2D` (levier, lampe, porte, torche, état gardé).
+
+## Bilan
+### Fait
+- Étape 1 : `Light2DComponent.setPattern(Animator)`/`pattern()`, `update` au temps du monde ; motif relu aussi au placement de la lumière pour l'image (une frame posée par `show` avant tout pas est dessinée) ; `setPattern(null)` retire la texture seulement s'il y avait un motif (la texture fixe d'avant gardée sinon).
+- Étape 2 : déclarable `light` (`entities/internal/LightDeclaration`), champs et refus du plan, méthodes de `self.light`.
+- Étape 3 : l'entité entre (lumière dans l'éclairage) et s'éveille (`init`) dans le même appel (`EntityWorld.applyAdditions`) : aucune image de lumière entre les deux ; test dans `LightDeclarationTest`. Pas de problème de conception.
+- Étape 4 : zone `scripts` de `Lighting2D` (carte `lightScripts`, scripts `scripts/demo/lighting/`, texture `lightFlame`, set `demoFlame`, touches K et I).
+- Étape 5 : docs (`scripts-entites.md`, `eclairage-2d.md`, `entites.md`, `demo.md`, `limites.md`, `current.md`, `decisions.md`, `tests.md`, `licence.md`), note d'Historia réécrite (fichier non commité dans Historia, qui avait déjà d'autres changements en cours).
+
+### Écarts au plan
+- API en plus : `PointLight2D.getTextureRegion(out)` (relire la région, tests), `Light2DComponent.isCenteredOnEntity()` (`offset()` rend le milieu de l'entité quand centrée), `EntityWorld.lightComponentCount()` (package, tests) ; constructeur de `ScriptedWorldFixture` avec d'autres chargeurs (textures, sets).
+- Méthodes en plus pour « tout champ se change et se relit » : `setTexture(nom?)`/`texture()` (refusée avec un set), `setSpeed`/`speed` ; `set` ne change pas après la déclaration (`limites.md`).
+- Refus en plus : `clip` ou `speed` sans `set`.
+- `falloff` par défaut 0 avec une `texture` ou un `set` (motif seul, comme `MapLightFactory`), 2 sinon : décidé pour aligner sur Tiled (le plan disait 2 partout).
+- Fichiers de test dans `mightylib/src/test/resources/lights/` (scripts, texture, set) au lieu de `declared/scripts/light/` : textures et sets ne se mêlent pas aux autres tests de scripts déclarés.
+- Démo : la porte occulte la torche (toujours allumée) plutôt que la lampe, que le même levier allume quand il ouvre la porte ; le levier baisse aussi la torche (`play`, état restauré par `show`). Pas de commande `light` nouvelle (la commande existante suffit).
+
+### Vérifié
+- Tests : `Light2DComponentTest`, `LightDeclarationTest`, `ScriptDeclarationsTest` (liste des déclarables), `DemoScenesTest`, tests d'API (`ApiStatusTest`, `PublicJavadocTest`) ; suite complète `mvn -o -q test` verte ; `leakcheck Lighting2D` : aucune fuite.
+- En jeu (`scenario.py`, zone `scripts`) : après K, une lumière dessinée de plus (lampe), un occultant de moins (porte ouverte), une lumière dans l'air de plus ; après I (salle rechargée) les mêmes nombres (état gardé) ; aucune erreur ni WARNING ; capture : ombre nette de la porte sur la lumière de la torche, flamme, lumière bleue de la pierre.
+- `manual.py build`.
+
+### À vérifier à la main
+- Scène `Lighting2D`, zone `scripts` (Page Down jusqu'à elle, ou commande `zone scripts`) : la torche vacille (flamme qui change de forme) ; la porte fermée coupe sa lumière vers la gauche ; K : le levier bascule, la lampe s'allume, la porte s'ouvre (la lumière de la torche passe), la torche baisse ; I : la salle est rechargée, lampe toujours allumée, porte ouverte, torche basse, levier en bas ; K de nouveau : tout revient. `cutout show` : la zone de la pierre qui respire ; `light show occlusion` : la porte en rouge tant qu'elle est fermée ; `?light`.
