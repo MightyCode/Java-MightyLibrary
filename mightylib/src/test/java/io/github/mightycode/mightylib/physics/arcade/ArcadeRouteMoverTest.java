@@ -52,6 +52,16 @@ class ArcadeRouteMoverTest {
     }
 
     @Test
+    void detachedByAnEarlierListenerOfTheStepItStaysStill() {
+        ArcadeWorld2D world = new ArcadeWorld2D();
+        List<ArcadeRouteMover> movers = new ArrayList<>();
+        world.addStepListener((stepped, seconds) -> movers.get(0).detach());
+        movers.add(platform(world, Route.of(0, 0, 100, 0)));
+        world.step(TICK);
+        assertEquals(0, movers.get(0).body().pixelX(), "called at this step, but no longer attached");
+    }
+
+    @Test
     void ridersCarriedAlongTheRouteAndInTheCorners() {
         ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500);
         ArcadeRouteMover mover = platform(world, Route.of(20, 100, 60, 100, 60, 60, 20, 60));

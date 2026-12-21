@@ -105,8 +105,8 @@ public final class ArcadeRouteMover implements IArcadeStepListener {
     }
 
     /**
-     * Number of points reached since the last {@link #clearReached()}, over the steps run since (the first 256 are
-     * kept).
+     * Number of points reached since the last {@link #clearReached()}, over the steps run since. Only the first 256
+     * are kept: a game that reads them clears them after each read, or the later ones are lost.
      */
     public int reachedCount() {
         return reachedCount;
@@ -126,8 +126,8 @@ public final class ArcadeRouteMover implements IArcadeStepListener {
 
     @Override
     public void beforeStep(ArcadeWorld2D world, float seconds) {
-        // A body out of its world waits for it, its route with it
-        if (!body.isInWorld())
+        // A body out of its world waits for it, its route with it; detached by another listener of this step: still
+        if (!attached || !body.isInWorld())
             return;
         follower.advance(seconds);
         for (int i = 0; i < follower.reachedCount() && reachedCount < MAX_REACHED; ++i) {
