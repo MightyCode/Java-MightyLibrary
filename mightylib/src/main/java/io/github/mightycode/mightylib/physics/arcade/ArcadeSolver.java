@@ -691,6 +691,7 @@ final class ArcadeSolver {
         body.ground = null;
         if (body.role() != EArcadeRole.ACTOR) {
             body.contacts = 0;
+            body.embedded = false;
             return;
         }
 
@@ -710,6 +711,13 @@ final class ArcadeSolver {
             events.ground(body, !wasOnGround);
 
         endDrops(body);
+
+        // Caught in the grid, whatever changed it (a tile, a cutout zone, the game placing it): read at each step, the
+        // grids declare no change; the event once, from free to caught, after the other events of the body
+        boolean wasEmbedded = body.embedded;
+        body.embedded = world.overlapsSolidCell(body);
+        if (body.embedded && !wasEmbedded)
+            events.embed(body);
     }
 
     // The count of the steps in the air: from the ground, the step that ends in the air tells how the actor left it

@@ -27,6 +27,11 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
     private boolean memoValid;
     private EArcadeCell memoKind;
     private boolean memoCarved;
+    // Whether the set had an enabled zone at its version enabledVersion (hasBoxes is read for each box tested: the
+    // count of the set goes through all its zones)
+    private boolean enabledValid;
+    private int enabledVersion;
+    private boolean anyEnabled;
 
     /**
      * @param base the grid cut
@@ -86,7 +91,15 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
 
     @Override
     public boolean hasBoxes() {
-        return base.hasBoxes() || set.enabledCount() > 0;
+        if (base.hasBoxes())
+            return true;
+        int version = set.version();
+        if (!enabledValid || enabledVersion != version) {
+            anyEnabled = set.enabledCount() > 0;
+            enabledVersion = version;
+            enabledValid = true;
+        }
+        return anyEnabled;
     }
 
     @Override

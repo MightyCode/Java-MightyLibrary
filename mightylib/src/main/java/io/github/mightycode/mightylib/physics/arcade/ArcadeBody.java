@@ -90,6 +90,8 @@ public final class ArcadeBody {
     int stepsSinceGround = NEVER_ON_GROUND;
     boolean leftGroundRising;
     float startVelocityY;
+    // Whether the actor overlapped a solid cell of the grid at the end of the last step
+    boolean embedded;
     // Drop through the one-way cells whose top is on the line dropLine (bottom of the body when asked)
     boolean dropGrid;
     int dropLine;
@@ -634,6 +636,20 @@ public final class ArcadeBody {
     }
 
     /**
+     * Whether the actor is caught in the grid at the end of the last step: its box overlaps a solid cell or a box of
+     * one, the rule of {@link ArcadeWorld2D#fits(ArcadeBody)} ({@link EArcadeCell#ONE_WAY} cells and the bodies do not
+     * count). The cause is not known: the grid changed under it (a tile set, a cutout zone moved, switched off or
+     * resized), or the game placed it there ({@link #setPosition}, {@link #setSize}, created in a wall). An actor
+     * caught still moves through what it overlaps and stops at the next edge; what to do of it is up to the game
+     * ({@link IArcadeListener#onEmbed}). Not updated by a move between two steps
+     * ({@link ArcadeWorld2D#fits(ArcadeBody)} reads it at once). Always false for a kinematic solid, a body out of its
+     * world, and an actor covering more than {@link ArcadeWorld2D#MAX_FIT_CELLS} cells (not tested).
+     */
+    public boolean isEmbedded() {
+        return embedded;
+    }
+
+    /**
      * Whether this side (left or right) touches something at the end of the last step.
      * @throws IllegalArgumentException for the top or the bottom
      */
@@ -672,6 +688,7 @@ public final class ArcadeBody {
         contacts = 0;
         stepsSinceGround = NEVER_ON_GROUND;
         leftGroundRising = false;
+        embedded = false;
         ground = null;
         carrier = null;
         dropGrid = false;

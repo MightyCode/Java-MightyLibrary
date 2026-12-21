@@ -9,6 +9,7 @@ final class ArcadeEvents {
     private static final int LAND = 1;
     private static final int LEAVE_GROUND = 2;
     private static final int CRUSH = 3;
+    private static final int EMBED = 4;
 
     private static final EArcadeSide[] SIDES = EArcadeSide.values();
 
@@ -37,6 +38,10 @@ final class ArcadeEvents {
     void crush(ArcadeBody body, ArcadeBody solid) {
         int index = add(CRUSH, body);
         others[index] = solid;
+    }
+
+    void embed(ArcadeBody body) {
+        add(EMBED, body);
     }
 
     private int add(int type, ArcadeBody body) {
@@ -77,6 +82,9 @@ final class ArcadeEvents {
                     break;
                 case CRUSH:
                     listener.onCrush(bodies[i], others[i]);
+                    break;
+                case EMBED:
+                    listener.onEmbed(bodies[i]);
                     break;
                 default:
                     // No other type

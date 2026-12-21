@@ -55,6 +55,11 @@ public final class ArcadeWorld2D {
 
     // Beyond it a float of fits is out of the pixels of a body, before any rounding (2^32: no overflow of a long)
     private static final float FIT_PIXEL_LIMIT = 4294967296f;
+    // What the routine of fits found: free, overlapping a solid cell, or not tested (too many cells, out of the cells)
+    private static final int FIT_FREE = 0;
+    private static final int FIT_BLOCKED = 1;
+    private static final int FIT_TOO_MANY_CELLS = 2;
+    private static final int FIT_OUT_OF_CELLS = 3;
 
     // Part of a step that may be missing when it is taken (it is taken from the next tick's time)
     private static final float STEP_TOLERANCE = 0.25f;
@@ -117,6 +122,8 @@ public final class ArcadeWorld2D {
     private final Vector2f debugPosition = new Vector2f();
     // A box of a cell read by fits, and the last box in units rounded to the pixels (right and bottom excluded)
     private final int[] fitBox = new int[4];
+    // The cells covered by the last box refused as too large, for the message
+    private long fitCovered;
     private long boxLeft;
     private long boxTop;
     private long boxRight;
@@ -401,9 +408,26 @@ public final class ArcadeWorld2D {
 
     // Whether a box in pixels (right and bottom excluded, within the pixels of a body) overlaps no solid cell
     boolean fitsPixels(long left, long top, long right, long bottom) {
+        int fit = fitPixels(left, top, right, bottom);
+        if (fit == FIT_TOO_MANY_CELLS)
+            throw new IllegalArgumentException("Box too large: " + fitCovered + " cells of the grid, at most "
+                    + MAX_FIT_CELLS);
+        if (fit == FIT_OUT_OF_CELLS)
+            throw new IllegalArgumentException("Box out of the cells of the grid: pixel " + left + ", " + top);
+        return fit == FIT_FREE;
+    }
+
+    // Whether an actor overlaps a solid cell where it is, for the step: never throws, a box that fitsPixels would
+    // refuse (more than MAX_FIT_CELLS cells, out of the cells) is not tested (false)
+    boolean overlapsSolidCell(ArcadeBody body) {
+        return fitPixels(body.x, body.y, (long) body.x + body.width, (long) body.y + body.height) == FIT_BLOCKED;
+    }
+
+    // FIT_FREE, FIT_BLOCKED, or why the box is not tested (FIT_TOO_MANY_CELLS with fitCovered, FIT_OUT_OF_CELLS)
+    private int fitPixels(long left, long top, long right, long bottom) {
         IArcadeGrid cells = grid;
         if (cells == null)
-            return true;
+            return FIT_FREE;
 
         // Pixels from the origin of the grid, right and bottom excluded
         left -= cells.originX();
@@ -416,13 +440,13 @@ public final class ArcadeWorld2D {
         long firstRow = Math.floorDiv(top, size);
         long lastRow = Math.floorDiv(bottom - 1, size);
         long covered = (lastColumn - firstColumn + 1) * (lastRow - firstRow + 1);
-        if (covered > MAX_FIT_CELLS)
-            throw new IllegalArgumentException("Box too large: " + covered + " cells of the grid, at most "
-                    + MAX_FIT_CELLS);
+        if (covered > MAX_FIT_CELLS) {
+            fitCovered = covered;
+            return FIT_TOO_MANY_CELLS;
+        }
         if (firstColumn < Integer.MIN_VALUE || lastColumn > Integer.MAX_VALUE || firstRow < Integer.MIN_VALUE
                 || lastRow > Integer.MAX_VALUE)
-            throw new IllegalArgumentException("Box out of the cells of the grid: pixel " + (left + cells.originX())
-                    + ", " + (top + cells.originY()));
+            return FIT_OUT_OF_CELLS;
 
         boolean boxes = cells.hasBoxes();
         int[] box = fitBox;
@@ -435,12 +459,12 @@ public final class ArcadeWorld2D {
                     continue;
                 int count = boxes ? cells.boxCount(column, row) : 0;
                 if (count <= 0)
-                    return false;
+                    return FIT_BLOCKED;
                 if (boxOverlaps(cells, column, row, count, box, left, top, right, bottom))
-                    return false;
+                    return FIT_BLOCKED;
             }
         }
-        return true;
+        return FIT_FREE;
     }
 
     // Whether one of the boxes of a cell overlaps the box (pixels from the origin of the grid, right and bottom
