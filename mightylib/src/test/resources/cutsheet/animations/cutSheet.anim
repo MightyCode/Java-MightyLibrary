@@ -1,0 +1,33 @@
+{
+    "texture": "../textures/cutSheet.png",
+    "origin": [8, 16],
+    "clips": {
+        "idle": {
+            "frames": [
+                {"rect": [0, 0, 16, 16], "duration": 0.25, "boxes": {"bounds": [-2, -5, 5, 5]}},
+                {"rect": [16, 0, 16, 16], "duration": 0.25, "boxes": {"bounds": [-2, -3, 4, 3]}},
+                {"rect": [32, 0, 16, 16], "duration": 0.25, "boxes": {"bounds": [-2, -11, 5, 11]}},
+                {"rect": [48, 0, 16, 16], "duration": 0.25, "boxes": {"bounds": [-1, -11, 3, 11]}}
+            ]
+        },
+        "walk": {
+            "frames": [
+                {"rect": [0, 16, 16, 16], "duration": 0.125, "boxes": {"bounds": [-2, -5, 5, 5]}},
+                {"rect": [16, 16, 16, 16], "duration": 0.125, "boxes": {"bounds": [-4, -11, 9, 11]}},
+                {"rect": [32, 16, 16, 16], "duration": 0.125, "boxes": {"bounds": [-3, -3, 7, 3]}},
+                {"rect": [48, 16, 16, 16], "duration": 0.125, "boxes": {"bounds": [-4, -8, 8, 8]}},
+                {"rect": [64, 16, 16, 16], "duration": 0.125, "boxes": {"bounds": [-3, -8, 6, 8]}},
+                {"rect": [80, 16, 16, 16], "duration": 0.125, "boxes": {"bounds": [-1, -5, 3, 5]}}
+            ]
+        },
+        "attack": { "repeat": 1,
+            "frames": [
+                {"rect": [0, 32, 16, 16], "duration": 0.083333, "boxes": {"bounds": [-4, -5, 8, 5]}},
+                {"rect": [16, 32, 16, 16], "duration": 0.083333, "boxes": {"bounds": [-2, -5, 4, 5]}},
+                {"rect": [32, 32, 16, 16], "duration": 0.083333, "boxes": {"bounds": [-3, -3, 7, 3]}},
+                {"rect": [48, 32, 16, 16], "duration": 0.083333, "boxes": {"bounds": [-3, -8, 6, 8]}},
+                {"rect": [64, 32, 16, 16], "duration": 0.083333, "boxes": {"bounds": [-1, -8, 3, 8]}}
+            ]
+        }
+    }
+}

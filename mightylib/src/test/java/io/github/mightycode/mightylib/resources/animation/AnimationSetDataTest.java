@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.animation;
 
+import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
@@ -146,6 +147,42 @@ class AnimationSetDataTest {
                 + "{\"rect\": [0, 0, 1, 1], \"duration\": 1}]}}}");
 
         assertEquals("hero", set.textureName());
+    }
+
+    // The set written by tools/cut_sheet.py (its reference, kept up to date by tools/tests/test_cut_sheet.py): 3 clips
+    // of cells of 16 x 16 at the origin of the set (8, 16), a box "bounds" per frame standing on that origin; its sheet
+    // declared in textures.json like any texture
+    @Test
+    void theSetOfToolsCutSheetIsRead() throws IOException {
+        Files.copy(TestFiles.path("cutsheet/textures/cutSheet.png"), folder.resolve("textures/cutSheet.png"));
+        write("textures/textures.json", "{\"textures\": {\"hero\": {\"file\": \"hero.png\", \"qualityType\": \"pixelart\"},"
+                + " \"cutSheet\": {\"file\": \"cutSheet.png\", \"qualityType\": \"pixelart\"}}}");
+        resources = new Resources(new Resources.AllResourcesMethod(), 1, LoaderTestAccess.sources(folder),
+                List.of(new TextureDataLoader(), new AnimationSetLoader()));
+        resources.init();
+        String text = new String(Files.readAllBytes(TestFiles.path("cutsheet/animations/cutSheet.anim")),
+                StandardCharsets.UTF_8);
+        AnimationSetData set = read(text);
+
+        assertEquals("cutSheet", set.textureName());
+        assertEquals(List.of("idle", "walk", "attack"), set.clipNames());
+        assertTrue(set.clip("walk").isLooping());
+        assertEquals(1, set.clip("attack").repeat());
+        int frames = 0;
+        for (String name : set.clipNames()) {
+            AnimationClip clip = set.clip(name);
+            int bounds = clip.boxIndex("bounds");
+            for (int i = 0; i < clip.frameCount(); ++i, ++frames) {
+                FrameData frame = clip.frame(i);
+                assertEquals(new Vector4i(i * 16, set.clipNames().indexOf(name) * 16, 16, 16),
+                        frame.getFramePositionReference(), name + " " + i);
+                assertEquals(new Vector2i(8, 16), frame.getOriginReference());
+                Vector4i box = frame.box(bounds, new Vector4i());
+                assertEquals(0, box.y + box.w, name + " " + i + ": the feet on the origin");
+                assertTrue(box.x >= -8 && box.x + box.z <= 8, name + " " + i + ": inside the cell");
+            }
+        }
+        assertEquals(15, frames);
     }
 
     @Test

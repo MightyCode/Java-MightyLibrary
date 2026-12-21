@@ -14,7 +14,6 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
-- **Découpe d'une planche non alignée** (outil, `tools/`) : réduire une grande planche dont les images ne sont pas sur une grille exacte (image dessinée à plusieurs pixels d'écran par pixel d'art, colonnes et rangées de pas inégal) en cases de taille fixe, pieds au bas de la case, avec les boîtes des images pour le `.anim`. Historia en a un contournement (`tools/CutSheet.java` : coupes dans les bandes vides, couleur la plus fréquente de chaque bloc, boîtes opaques) ; utile avant ses planches de leviers et de portes.
 
 ## Son : positionnel 2D, musique et streaming
 Le service OpenAL a des sources possédées et ponctuelles, un écouteur, un arbre de gains et un son muet ; tout est décodé en mémoire.
