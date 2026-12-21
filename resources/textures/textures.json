@@ -81,6 +81,10 @@
 			"hexagon" : {
 				"file": "hexagon.png",
 				"qualityType" : "pixelart"
+			},
+			"lightFlame" : {
+				"file": "lightFlame.png",
+				"qualityType" : "realistic"
 			}
 		},
 		"shaderEffects" : {

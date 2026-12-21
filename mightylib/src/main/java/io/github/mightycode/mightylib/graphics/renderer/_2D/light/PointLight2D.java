@@ -105,6 +105,11 @@ public final class PointLight2D extends Light2D {
         return this;
     }
 
+    /** The part of its texture read, written in out: u0, v0, u1, v1 in x, y, z, w (0, 0, 1, 1: the whole texture). */
+    public Vector4f getTextureRegion(Vector4f out) {
+        return out.set(region.x, region.z, region.y, region.w);
+    }
+
     @Override
     protected boolean bounds(float x, float y, Vector4f out) {
         float halfWidth = width * 0.5f;

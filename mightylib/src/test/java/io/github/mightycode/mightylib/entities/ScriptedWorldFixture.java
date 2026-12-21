@@ -7,6 +7,8 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.resources.LibraryLoaders;
+import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.ResourceReaders;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -24,6 +26,7 @@ import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
@@ -53,6 +56,18 @@ final class ScriptedWorldFixture implements AutoCloseable {
 
     // The scripts of a folder written by the test (scripts/**), which it may change and reload (reload)
     ScriptedWorldFixture(Path folder, Consumer<EngineRegistry> test) throws InterruptedException {
+        this(folder, test, List.of());
+    }
+
+    // With the resources of more loaders read in the folder too (textures, sets of animations), by the readers of the
+    // library
+    ScriptedWorldFixture(String folder, Consumer<EngineRegistry> test, List<ResourceLoader> moreLoaders)
+            throws InterruptedException {
+        this(TestFiles.path(folder), test, moreLoaders);
+    }
+
+    ScriptedWorldFixture(Path folder, Consumer<EngineRegistry> test, List<ResourceLoader> moreLoaders)
+            throws InterruptedException {
         Logger.AddListener(listener);
         MainThreadTestAccess.setCurrentAsMain();
         IPlugin engine = Plugin(Identifier.ENGINE_NAMESPACE,
@@ -62,12 +77,19 @@ final class ScriptedWorldFixture implements AutoCloseable {
         scripts = new EntityScripts(service, EntityScriptsTest.Glue(), registrations.entityScripting());
         resources = new Resources(new Resources.AllResourcesMethod(), 1, ResourceSources.builder()
                 .add(ResourceSources.GAME_OWNER, new FolderSource(folder)).build(),
-                List.of(new ScriptDataLoader(() -> service)), ResourceReaders.of(List.of()));
+                loaders(moreLoaders), ResourceReaders.of(moreLoaders.isEmpty() ? List.of() : LibraryLoaders.readers()));
         resources.init();
         resources.load();
         pumpUntil(() -> true);
         world = new EntityWorld();
         world.setScriptSource(new ScriptSource(resources, scripts));
+    }
+
+    // The more loaders first: a set of animations reads its texture
+    private List<ResourceLoader> loaders(List<ResourceLoader> moreLoaders) {
+        List<ResourceLoader> loaders = new ArrayList<>(moreLoaders);
+        loaders.add(new ScriptDataLoader(() -> service));
+        return loaders;
     }
 
     // The resources processed until their loading ends and done is true

@@ -1,0 +1,4 @@
+{"texture": "torch", "clips": {
+    "flicker": {"frames": [{"rect": [0, 0, 16, 16], "duration": 0.25}, {"rect": [16, 0, 16, 16], "duration": 0.25}]},
+    "out": {"frames": [{"rect": [16, 0, 16, 8], "duration": 1}, {"rect": [16, 8, 16, 8], "duration": 1}]}
+}}

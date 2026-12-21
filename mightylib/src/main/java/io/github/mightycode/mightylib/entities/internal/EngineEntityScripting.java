@@ -408,6 +408,7 @@ public final class EngineEntityScripting {
                             }
                         });
         scripting.declarable("cutout", CutoutDeclaration.FIELDS, CutoutDeclaration::Make);
+        LightDeclaration.Register(scripting);
 
         RegisterCombat(scripting);
     }

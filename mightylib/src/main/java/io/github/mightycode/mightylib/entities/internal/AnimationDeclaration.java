@@ -113,20 +113,27 @@ public final class AnimationDeclaration {
      */
     public static EntityComponent Make(Entity entity, DeclaredFields fields) {
         AnimationDeclaration declaration = Read(fields, entity);
-        Resources resources = EntitiesAccess.scriptSpawns().resourcesOf(entity);
-        if (resources == null || !resources.isExistingResource(AnimationSetData.class, declaration.set))
-            throw new ScriptException("set: no set of animations '" + declaration.set + "'");
-        AnimationSetData data = resources.getResource(AnimationSetData.class, declaration.set);
-        Animator animator = new Animator(resources, data);
-        if (declaration.clip != null && !animator.has(declaration.clip))
-            throw new ScriptException("clip: no clip '" + declaration.clip + "' in the set " + declaration.set);
+        Animator animator = DeclaredAnimator(entity, declaration.set, declaration.clip, declaration.speed);
+        return AnimationComponents.Make(animator).setFlipX(declaration.flipX)
+                .setOffset(declaration.offsetX, declaration.offsetY).setSignalEvents(declaration.signalEvents);
+    }
 
-        AnimationComponent component = AnimationComponents.Make(animator);
-        if (declaration.clip != null)
-            animator.play(declaration.clip);
-        if (declaration.speed != 1)
-            animator.setAllAnimationSpeed(declaration.speed);
-        return component.setFlipX(declaration.flipX).setOffset(declaration.offsetX, declaration.offsetY)
-                .setSignalEvents(declaration.signalEvents);
+    /**
+     * The animator of a declared set (the resources the scripts of the world of the entity are read in), playing the
+     * clip (null: the first of the set) at the speed; shared by the declarables animation and light. Main thread.
+     * @throws ScriptException for a set or a clip unknown
+     */
+    static Animator DeclaredAnimator(Entity entity, String set, String clip, float speed) {
+        Resources resources = EntitiesAccess.scriptSpawns().resourcesOf(entity);
+        if (resources == null || !resources.isExistingResource(AnimationSetData.class, set))
+            throw new ScriptException("set: no set of animations '" + set + "'");
+        Animator animator = new Animator(resources, resources.getResource(AnimationSetData.class, set));
+        if (clip != null && !animator.has(clip))
+            throw new ScriptException("clip: no clip '" + clip + "' in the set " + set);
+        if (clip != null)
+            animator.play(clip);
+        if (speed != 1)
+            animator.setAllAnimationSpeed(speed);
+        return animator;
     }
 }

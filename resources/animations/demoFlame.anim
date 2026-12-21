@@ -1,0 +1,20 @@
+{
+    "texture": "lightFlame",
+    "clips": {
+        "flicker": {
+            "frames": [
+                { "rect": [0, 0, 64, 64], "duration": 0.12 },
+                { "rect": [64, 0, 64, 64], "duration": 0.08 },
+                { "rect": [128, 0, 64, 64], "duration": 0.1 },
+                { "rect": [192, 0, 64, 64], "duration": 0.07 },
+                { "rect": [128, 0, 64, 64], "duration": 0.09 }
+            ]
+        },
+        "low": {
+            "frames": [
+                { "rect": [192, 0, 64, 64], "duration": 0.2 },
+                { "rect": [64, 0, 64, 64], "duration": 0.25 }
+            ]
+        }
+    }
+}

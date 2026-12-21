@@ -675,6 +675,11 @@ public final class EntityWorld {
         component.joinSet(null);
     }
 
+    // The lights carried by its entities, in its lighting or waiting for one (tests)
+    int lightComponentCount() {
+        return lightComponents.size();
+    }
+
     // A light carried by an entity joins the world (Light2DComponent.onAdded), and its lighting
     void addLight(Light2DComponent component) {
         lightComponents.add(component);
