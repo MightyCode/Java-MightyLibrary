@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.CutoutArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeListener;
 import io.github.mightycode.mightylib.physics.arcade.StackedArcadeGrid;
 import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
@@ -23,7 +24,8 @@ import org.joml.Vector2f;
 /**
  * A hollow wall: a circle of a cutout set removes the same pixels of a wall from its collisions (a cut arcade grid
  * stacked over the floor), from its shadows (a cut occluder grid) and from its drawing (a material seen outside the
- * zones). A walker goes through the hole; the floor under the circle stays whole.
+ * zones). A walker goes through the hole; the floor under the circle stays whole. When the circle moves away while the
+ * walker is in the wall, the walker is moved out to the nearest free place.
  */
 // @start region=scene
 public class HollowWall extends Scene {
@@ -34,6 +36,8 @@ public class HollowWall extends Scene {
     private CutoutZone2D stone;
     private ArcadeBody walker;
     private RectangleRenderer walkerSprite;
+    private final Vector2f freePlace = new Vector2f();
+    private int embeds;
 
     @Override
     public void launch(String[] args) {
@@ -54,6 +58,16 @@ public class HollowWall extends Scene {
         physics.setGravity(0, 900).setGrid(new StackedArcadeGrid(floor,
                 new CutoutArcadeGrid(hollow, set, ECutoutSide.OUTSIDE)));
         walker = physics.createActor(4 * CELL, 12 * CELL - 14, 10, 14).setVelocityX(60);
+
+        // The wall closed on the walker (the circle moved away or shrank): out to the nearest free place
+        physics.setListener(new IArcadeListener() {
+            @Override
+            public void onEmbed(ArcadeBody body) {
+                ++embeds;
+                if (physics.findFreePlace(body, 2 * CELL, body.mask(), freePlace))
+                    body.setPosition(freePlace.x, freePlace.y);
+            }
+        });
 
         // Shadows: the same pixels stop the light
         lighting.addOccluderGrid(OccluderGrids.of(floor, 1f));
@@ -83,6 +97,14 @@ public class HollowWall extends Scene {
 
     ArcadeBody walker() {
         return walker;
+    }
+
+    ArcadeWorld2D physics() {
+        return physics;
+    }
+
+    int embeds() {
+        return embeds;
     }
 
     @Override

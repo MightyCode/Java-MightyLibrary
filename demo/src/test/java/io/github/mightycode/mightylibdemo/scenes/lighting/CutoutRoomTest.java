@@ -2,6 +2,8 @@ package io.github.mightycode.mightylibdemo.scenes.lighting;
 
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import org.json.JSONArray;
@@ -132,5 +134,110 @@ class CutoutRoomTest {
         flat.set().add(new CutoutZone2D(CutoutShapes.circle(60)).setPosition(240, 160));
         runRight(flat, null, 150, 0);
         assertEquals(14 * TILE - ACTOR_WIDTH, flat.actor().pixelX(), "no step height: the edge blocks");
+    }
+
+    // The actor in the hollow wall (columns 14 and 15: x 224 to 255), 2 pixels from its left face, in a circle
+    private static CutoutZone2D inTheWall(CutoutRoom room) {
+        room.actor().setPosition(14 * TILE + 2, FLOOR - ACTOR_HEIGHT);
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40));
+        room.set().add(circle);
+        carry(circle, room.actor());
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded());
+        return circle;
+    }
+
+    @Test
+    void actorCaughtWhenTheStoneLeavesMovedOutToTheNearestPlace() {
+        CutoutRoom room = room();
+        CutoutZone2D circle = inTheWall(room);
+        circle.setPosition(100, 100);
+        assertTrue(room.accepts(), "the actor is moved out: any change is accepted");
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        // Left of the wall: 12 pixels away, the right face is 30
+        assertEquals(14 * TILE - ACTOR_WIDTH, room.actor().pixelX());
+        assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
+
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded(), "free at the next step");
+        assertEquals(1, room.embeds());
+    }
+
+    @Test
+    void radiusShrunkOnTheActor() {
+        CutoutRoom room = room();
+        CutoutZone2D circle = inTheWall(room);
+        circle.setShape(CutoutShapes.circle(4));
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        assertTrue(room.world().fits(room.actor()), "moved out by the listener");
+    }
+
+    @Test
+    void bridgeArrivingOnTheActorInAJump() {
+        // In the air at the height of the bridge (row 14: y 224 to 239), over the pit, no zone yet
+        CutoutRoom room = room();
+        room.actor().setPosition(28 * TILE, FLOOR + 4);
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded());
+
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40));
+        room.set().add(circle);
+        carry(circle, room.actor());
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        assertTrue(room.world().fits(room.actor()));
+        assertEquals(FLOOR + TILE, room.actor().pixelY(), "under the bridge: nearer than over it");
+    }
+
+    @Test
+    void refusedChangeLeavesTheZoneAndNoEvent() {
+        CutoutRoom room = room().setReaction(CutoutRoom.EEmbedReaction.REFUSE);
+        CutoutZone2D circle = inTheWall(room);
+        int x = circle.x();
+        int y = circle.y();
+        room.beginChange();
+        circle.setPosition(100, 100);
+        assertFalse(room.accepts(), "the wall would close on the actor");
+        circle.setPosition(x, y);
+        assertTrue(room.accepts());
+
+        room.beginChange();
+        circle.setShape(CutoutShapes.circle(4));
+        assertFalse(room.accepts());
+        circle.setShape(CutoutShapes.circle(40));
+        room.world().step(TICK);
+        assertEquals(0, room.embeds());
+        assertFalse(room.actor().isEmbedded());
+    }
+
+    @Test
+    void refuseOnlyWhatTheChangeCatches() {
+        // The actor placed in the real wall (column 0) by the game: caught before any change of the stone
+        CutoutRoom room = room().setReaction(CutoutRoom.EEmbedReaction.REFUSE);
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40)).setPosition(100, 100);
+        room.set().add(circle);
+        room.actor().setPosition(2, FLOOR - ACTOR_HEIGHT);
+        assertFalse(room.world().fits(room.actor()));
+        room.beginChange();
+        circle.setPosition(120, 100);
+        assertTrue(room.accepts(), "the change catches no actor that was free");
+    }
+
+    @Test
+    void backToTheStartWhenNothingIsFreeNearby() {
+        // The real walls everywhere but the start tile: nothing free within two tiles of a place far from it
+        ArrayArcadeGrid walls = CutoutRoom.LayoutGrid('#', 0, 0).fill(0, 0, CutoutRoom.COLUMNS, CutoutRoom.ROWS,
+                EArcadeCell.SOLID).set(4, FLOOR_ROW - 1, EArcadeCell.EMPTY);
+        CutoutRoom room = new CutoutRoom(walls, CutoutRoom.LayoutGrid('H', 0, 0), CutoutRoom.LayoutGrid('B', 0, 0),
+                new ArcadeWorld2D());
+        room.actor().setPosition(20 * TILE, 5 * TILE);
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        assertEquals(4 * TILE, room.actor().pixelX());
+        assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded(), "free at the start");
     }
 }

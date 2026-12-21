@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,6 +80,26 @@ class ArcadeDebugDrawTest {
         world.setDebugDrawEnabled(true).debugDraw(draw);
         // The body, two solid boxes, the top of the one-way box
         assertEquals(4, draw.size());
+    }
+
+    @Test
+    void embeddedActorHasItsOwnColor() {
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(5, 5, 16);
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(grid);
+        ArcadeBody actor = world.createActor(20, 20, 8, 8);
+        ArcadeBody crate = world.createActor(36, 20, 8, 8).setPushable(true);
+        world.step(1 / 60f);
+        Color4f free = ArcadeWorld2D.debugColor(actor);
+        Color4f freeCrate = ArcadeWorld2D.debugColor(crate);
+        assertNotSame(free, freeCrate);
+
+        grid.fill(1, 1, 2, 1, EArcadeCell.SOLID);
+        world.step(1 / 60f);
+        assertTrue(actor.isEmbedded() && crate.isEmbedded());
+        Color4f embedded = ArcadeWorld2D.debugColor(actor);
+        assertNotSame(free, embedded);
+        assertNotSame(freeCrate, embedded);
+        assertSame(embedded, ArcadeWorld2D.debugColor(crate), "whatever the kind of the actor");
     }
 
     @Test

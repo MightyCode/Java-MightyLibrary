@@ -6,11 +6,13 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The example of the hollow wall runs: the walker goes through the hole of the circle on the whole floor, the circle
-// is drawn into the cutout image; the kit fails the test on an ERROR or a leak
+// is drawn into the cutout image; the circle moved away with the walker in the wall moves it out; the kit fails the
+// test on an ERROR or a leak
 @MightySceneTest(config = ManualTestConfig.class)
 class HollowWallTest {
     @Test
@@ -24,5 +26,21 @@ class HollowWallTest {
         assertNotNull(cutout);
         assertEquals(1, cutout.lastZones());
         assertEquals(1, scene.lighting2D().lastShadowLights());
+    }
+
+    @Test
+    void theWalkerCaughtInTheWallIsMovedOut(SceneRunner runner) {
+        runner.start(HollowWall::new).untilLoaded();
+        HollowWall scene = (HollowWall) runner.scene();
+        // In the wall (x 192 to 207), under the circle
+        for (int frame = 0; frame < 400 && scene.walker().pixelX() < 12 * HollowWall.CELL + 2; ++frame)
+            runner.frames(1);
+        assertTrue(scene.walker().pixelX() >= 12 * HollowWall.CELL + 2, "in the wall: " + scene.walker().pixelX());
+
+        scene.moveStone(-200, -200);
+        runner.frames(3);
+        assertEquals(1, scene.embeds());
+        assertTrue(scene.physics().fits(scene.walker()), "moved out of the wall");
+        assertFalse(scene.walker().isEmbedded());
     }
 }

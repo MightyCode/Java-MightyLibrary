@@ -40,4 +40,16 @@ public interface IArcadeListener {
     default void onCrush(ArcadeBody body, ArcadeBody solid) {
         // Nothing by default
     }
+
+    /**
+     * An actor is caught in the grid at the end of this step and was not at the end of the previous one
+     * ({@link ArcadeBody#isEmbedded}): once, when it goes from free to caught. The grid changed under it (a tile set, a
+     * cutout zone moved, switched off or resized, {@link ArcadeWorld2D#setGrid}), or the game placed it there. Comes
+     * after the other events of the same body in this step. The game decides: move it out
+     * ({@link ArcadeWorld2D#findFreePlace} then {@link ArcadeBody#setPosition}; {@link ArcadeBody#move} is refused
+     * during the step), kill it, restart the room, or leave it (it moves through what it overlaps).
+     */
+    default void onEmbed(ArcadeBody body) {
+        // Nothing by default
+    }
 }

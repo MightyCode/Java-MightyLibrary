@@ -121,6 +121,31 @@ final class ArcadeSpatialHash {
         return count;
     }
 
+    // Whether a body but the excluded one, whose categories have a bit of the mask, overlaps the box (left, top
+    // included; right, bottom excluded): stops at the first, no order and no results kept
+    boolean any(int left, int top, int right, int bottom, int mask, ArcadeBody exclude) {
+        int column0 = left >> CELL_SHIFT;
+        int row0 = top >> CELL_SHIFT;
+        int column1 = (right - 1) >> CELL_SHIFT;
+        int row1 = (bottom - 1) >> CELL_SHIFT;
+        for (int row = row0; row <= row1; ++row) {
+            for (int column = column0; column <= column1; ++column) {
+                int slot = slotOf(key(column, row), false);
+                if (slot == NONE)
+                    continue;
+
+                for (int node = heads[slot]; node != NONE; node = nodeNext[node]) {
+                    ArcadeBody body = nodeBodies[node];
+                    ++visits;
+                    if (body != exclude && (body.categories & mask) != 0 && body.x < right
+                            && body.x + body.width > left && body.y < bottom && body.y + body.height > top)
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
     ArcadeBody result(int i) {
         return results[i];
     }

@@ -665,6 +665,25 @@ final class ArcadeSolver {
         return out.size();
     }
 
+    // Whether a body of the world but the excluded one, whose categories have a bit of the mask, overlaps the box
+    // (pixels, right and bottom excluded): query without list nor order, stopped at the first. Through every body when
+    // the box covers more cells of the hash than there are bodies, as query
+    boolean anyBodyIn(int left, int top, int right, int bottom, int mask, ArcadeBody exclude) {
+        if (mask == 0)
+            return false;
+        long columns = ((right - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (left >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
+        long rows = ((bottom - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (top >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
+        if (exhaustive || columns * rows > bodies.size()) {
+            for (int i = 0; i < bodies.size(); ++i) {
+                ArcadeBody other = bodies.get(i);
+                if (other != exclude && (other.categories & mask) != 0 && overlaps(other, left, top, right, bottom))
+                    return true;
+            }
+            return false;
+        }
+        return hash.any(left, top, right, bottom, mask, exclude);
+    }
+
     private static boolean overlaps(ArcadeBody body, int left, int top, int right, int bottom) {
         return body.x < right && body.x + body.width > left && body.y < bottom && body.y + body.height > top;
     }
@@ -691,6 +710,7 @@ final class ArcadeSolver {
         body.ground = null;
         if (body.role() != EArcadeRole.ACTOR) {
             body.contacts = 0;
+            body.embedded = false;
             return;
         }
 
@@ -710,6 +730,13 @@ final class ArcadeSolver {
             events.ground(body, !wasOnGround);
 
         endDrops(body);
+
+        // Caught in the grid, whatever changed it (a tile, a cutout zone, the game placing it): read at each step, the
+        // grids declare no change; the event once, from free to caught, after the other events of the body
+        boolean wasEmbedded = body.embedded;
+        body.embedded = world.overlapsSolidCell(body);
+        if (body.embedded && !wasEmbedded)
+            events.embed(body);
     }
 
     // The count of the steps in the air: from the ground, the step that ends in the air tells how the actor left it
