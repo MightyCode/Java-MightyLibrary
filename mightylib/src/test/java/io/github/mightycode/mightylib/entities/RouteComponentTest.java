@@ -193,13 +193,18 @@ class RouteComponentTest {
         try {
             ArcadeWorld2D physics = new ArcadeWorld2D();
             EntityWorld world = new EntityWorld();
-            Entity box = new Entity("box").setBox(0, 0, 1, 1);
+            Entity box = new Entity("box").setBox(4, 4, 1, 1);
             box.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
             RouteComponent route = box.add(new RouteComponent(Route.of(0, 0, 10, 0)).setMode(ERouteMode.ONCE));
             world.add(box);
             assertFalse(route.movesByBody(), "only a kinematic body is moved along a route");
             assertEquals(1, warnings.size(), warnings.toString());
             assertTrue(warnings.get(0).contains("box") && warnings.get(0).contains("ACTOR"), warnings.get(0));
+            for (int i = 0; i < 3; ++i)
+                world.update(TICK);
+            assertEquals(4, box.x(), EPSILON, "still where its body is, not on the route");
+            assertEquals(4, box.y(), EPSILON);
+            assertEquals(0, route.progress(), EPSILON, "the route waits");
         } finally {
             Engine.current().log().removeListener(listener);
         }
