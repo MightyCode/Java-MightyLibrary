@@ -52,8 +52,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
  * side (FULL, AMBIENT, NONE) under a moving light and a fixed text on the screen camera never darkened, the glow of
  * lights in the air on black with the dither, and the light objects of a map with a lamp carried by a moving platform,
  * and the shadows of torches stopped by the walls of a map (a door, a moving platform, a tile changed), and a hollow
- * wall and a bridge cut by a circle carried by an actor (CutoutRoom), the same pixels drawn, shadowed and solid, an
- * actor caught by the stone moved away or shrunk moved out to the nearest free place (or the change refused), and a
+ * wall and a bridge cut by a circle carried by an actor (CutoutRoom), the same pixels drawn, shadowed and solid, a
+ * foreground erased around the circle with a dithered edge, an actor caught by the stone moved away or shrunk moved out to the nearest free place (or the change refused), and a
  * room whose entities are all in Lua. The scene keeps the camera, the help, the keys and the text of the measures.
  * ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
@@ -130,7 +130,7 @@ public class Lighting2D extends Scene {
                                 + " jumps (cutout)",
                         demoHelp.key(STONE) + " drops or takes the stone, the left click moves it (cutout)",
                         demoHelp.key(RADIUS) + " radius, " + demoHelp.key(SHAPE) + " circle or rectangle, "
-                                + demoHelp.key(EDGE) + " dithered edge (cutout)",
+                                + demoHelp.key(EDGE) + " dithered edge, seen on the foreground (cutout)",
                         demoHelp.key(REACTION) + " moves the actor caught in the wall out, or refuses to move the "
                                 + "stone (cutout)",
                         demoHelp.key(LEVER) + " pulls the lever: the lamp, the door and the torch (scripts)",
@@ -269,6 +269,8 @@ public class Lighting2D extends Scene {
         shadows.display();
         cutout.display();
         world.draw();
+        // In front of the entities
+        cutout.displayFront();
         // After the world, before what is drawn on the screen
         if (airDrawn)
             lighting.drawAir();

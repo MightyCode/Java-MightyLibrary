@@ -7,9 +7,8 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
-import io.github.mightycode.mightylib.graphics.renderer._2D.light.CutoutOccluderGrid;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
-import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOccluderGrid2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.TileMapOccluderGrid;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
@@ -25,8 +24,9 @@ import org.joml.Vector3f;
 /**
  * The zone cutout of Lighting2D: a room whose hollow wall exists outside the zones of a set and whose bridge exists
  * only inside them (CutoutRoom), the same pixels in the drawing (slices of the map cut by the cutout image), the
- * shadows (a torch behind the wall) and the collisions (an actor with a step height). The zone is carried by the
- * actor, or dropped as a stone.
+ * shadows (a torch behind the wall, a torch under the bridge) and the collisions (an actor with a step height); a
+ * foreground in front of the actor, drawn only, erased around the zones with a dithered edge. The zone is carried by
+ * the actor, or dropped as a stone.
  */
 public final class CutoutZone {
     public static final String MAP = "cutoutRoom";
@@ -35,6 +35,8 @@ public final class CutoutZone {
     private static final int TILE = CutoutRoom.TILE;
     private static final int[] RADII = {24, 40, 56};
     private static final int[] EDGES = {0, 2, 4};
+    // The slice of the foreground, in front of the entities
+    private static final int FOREGROUND = 3;
 
     private final SlicedTileMapRenderer layers;
     private final CutoutRoom room;
@@ -43,7 +45,8 @@ public final class CutoutZone {
     private final Cutout2DComponent dropped;
     private final Entity stone;
     private int radius = 1;
-    private int edge;
+    // A dithered edge at first: the band shows on the foreground
+    private int edge = 1;
     private boolean rectangleShape;
 
     /**
@@ -60,18 +63,23 @@ public final class CutoutZone {
         TileMapArcadeGrid bridge = layerGrid(map, 2).setOrigin(x, y);
         ArcadeWorld2D physics = new ArcadeWorld2D("cutout").setPixelsPerUnit(1);
         room = new CutoutRoom(walls, hollow, bridge, physics);
-        this.cutout = cutout.setSet(room.set());
+        this.cutout = cutout.setSet(room.set()).setEdge(EDGES[edge]);
 
-        // One slice per layer (object layers between them): the hollow wall outside the zones, the bridge inside
+        // One slice per layer (object layers between them): the hollow wall outside the zones, the bridge inside, the
+        // foreground outside (drawn after the entities)
         layers = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
         layers.setTileMap(map);
         layers.setPosition(new Vector3f(x, y, 0f));
         layers.setCutout(1, ECutoutSide.OUTSIDE);
         layers.setCutout(2, ECutoutSide.INSIDE);
+        layers.setCutout(FOREGROUND, ECutoutSide.OUTSIDE);
+        // The walls whole, the hollow wall and the bridge cut as their collisions; the foreground stops nothing
         lighting.addOccluderGrid(TileMapOccluderGrid.ofProperty(map, TILE, "Opaque", 0).setOrigin(x, y));
-        lighting.addOccluderGrid(new CutoutOccluderGrid(OccluderGrids.of(hollow, 1f), room.set(),
-                ECutoutSide.OUTSIDE));
+        for (IOccluderGrid2D grid : room.shadowGrids())
+            lighting.addOccluderGrid(grid);
+        // Behind the hollow wall, and in the pit under the bridge: the bridge in a zone stops its light
         torches.add(x + 21 * TILE + TILE * 0.5f, y + 9 * TILE + TILE * 0.5f);
+        torches.add(x + 29 * TILE, y + 16 * TILE + TILE * 0.5f);
 
         // The zone carried by the actor, at the pixels of its body; the stone carries it once dropped
         world.setCutouts(room.set());
@@ -181,8 +189,15 @@ public final class CutoutZone {
         layers.update();
     }
 
+    /** The slices behind the entities: the walls, the hollow wall, the bridge. */
     public void display() {
-        layers.display();
+        for (int slice = 0; slice < FOREGROUND; ++slice)
+            layers.display(slice);
+    }
+
+    /** The foreground, after the entities. */
+    public void displayFront() {
+        layers.display(FOREGROUND);
     }
 
     public void unload() {
