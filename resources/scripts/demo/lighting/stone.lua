@@ -10,7 +10,7 @@ Stone.components = {
 function Stone:update(dt)
     self.time = (self.time or 0) + dt
     self.cutout:setRadius(16 + 8 * math.sin(self.time * 2))
-    self.light:setRotation(self.light:rotation() + 30 * dt)
+    self.light:setRotation((self.light:rotation() + 30 * dt) % 360)
 end
 
 return Stone
