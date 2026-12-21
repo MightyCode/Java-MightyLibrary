@@ -269,6 +269,30 @@ class CutoutArcadeGridTest {
     }
 
     @Test
+    void hasBoxesFollowsTheZonesOfTheSet() {
+        // A base without boxes: boxes only while a zone of the set is enabled (remembered by version of the set)
+        ArrayArcadeGrid base = wall();
+        assertFalse(base.hasBoxes());
+        CutoutSet2D set = new CutoutSet2D(1);
+        CutoutArcadeGrid cut = new CutoutArcadeGrid(base, set, ECutoutSide.OUTSIDE);
+        assertFalse(cut.hasBoxes(), "no zone");
+
+        CutoutZone2D zone = new CutoutZone2D(CutoutShapes.circle(10)).setPosition(168, 40);
+        set.add(zone);
+        assertTrue(cut.hasBoxes(), "zone added");
+        assertTrue(cut.hasBoxes(), "read again, no change");
+        zone.setEnabled(false);
+        assertFalse(cut.hasBoxes(), "zone switched off");
+        zone.setEnabled(true);
+        assertTrue(cut.hasBoxes(), "zone switched on");
+        set.remove(zone);
+        assertFalse(cut.hasBoxes(), "zone removed");
+
+        base.setBoxes(0, 11, EArcadeCell.SOLID, 0, 0, 4, 4);
+        assertTrue(cut.hasBoxes(), "boxes of the base, without zone");
+    }
+
+    @Test
     void bridgeOnlyInTheZone() {
         // A solid bridge on the row 5 (top at 80) that exists only in the zone
         ArrayArcadeGrid bridge = new ArrayArcadeGrid(20, 12, 16).fill(0, 5, 20, 1, EArcadeCell.SOLID);
