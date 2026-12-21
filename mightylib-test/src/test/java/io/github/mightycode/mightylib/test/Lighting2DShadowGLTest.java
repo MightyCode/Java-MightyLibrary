@@ -47,6 +47,8 @@ class Lighting2DShadowGLTest {
         final ArrayArcadeGrid grid = new ArrayArcadeGrid(40, 30, 16).fill(9, 0, 1, 8, EArcadeCell.SOLID);
         final PointLight2D light = new PointLight2D(200f, 200f);
         boolean air;
+        // Run once after the glow in the air, the surface bound
+        Runnable afterAir;
         // Made by the drawers of the tests, freed with the scene
         Material occluderMaterial;
         SquareLight squareLight;
@@ -69,6 +71,11 @@ class Lighting2DShadowGLTest {
             clear();
             if (air)
                 lighting.drawAir();
+            if (afterAir != null) {
+                Runnable once = afterAir;
+                afterAir = null;
+                once.run();
+            }
             setAndDisplayRealScene();
         }
 
@@ -350,6 +357,27 @@ class Lighting2DShadowGLTest {
         CapturedImage image = runner.capture();
         assertTrue((image.rgb(120, 100) & 0xFF) > 200, "the glow before the wall");
         assertEquals(0, image.rgb(170, 100) & 0xFFFFFF, "no glow behind it");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theGlowWaitingToBeSentKeepsItsShadowsWhenTheImageGrows(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> {
+            s.air = true;
+            s.light.setAirIntensity(1f);
+        });
+        int width = scene.lighting.occlusion().texture().getWidth();
+        // The glow is asked, then the image is drawn again larger, on another texture, before it is sent
+        scene.afterAir = () -> {
+            scene.lighting.add(new PointLight2D(3000f, 3000f).setShadows(true).setPosition(100f, 100f));
+            scene.lighting.render();
+        };
+        for (String frame : new String[]{"the frame it grows", "the next frame"}) {
+            CapturedImage image = runner.capture();
+            assertTrue(scene.lighting.occlusion().texture().getWidth() > width, "a larger image");
+            assertEquals(0xFF, image.rgb(120, 100) & 0xFF, "before the wall, " + frame);
+            assertEquals(0, image.rgb(170, 100) & 0xFF, "behind the wall, " + frame);
+        }
         runner.toEmptyScene();
     }
 
