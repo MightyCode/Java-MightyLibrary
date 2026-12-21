@@ -4,8 +4,8 @@ import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 
 /**
- * The body of a method of the entities a script calls ({@code self:takeStone()}), registered for a class of entity
- * ({@code registry.scripting().entityMethod(Player.class, "takeStone", ...)}). It runs on the main thread of the
+ * The body of a method of the entities a script calls ({@code self:takeKey()}), registered for a class of entity
+ * ({@code registry.scripting().entityMethod(Player.class, "takeKey", ...)}). It runs on the main thread of the
  * engine, inside the call of the script.
  *
  * @param <E> the class of the entities that have the method

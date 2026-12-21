@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 
 // The values changed by one engine in debug mode, kept in tweaks.txt of its player folder so that they can be reported
 // in the code: one line by value that differs from the default of the code,
-//   historia:player.speed = 13.5   # default 15, Player.java:42 (com.example.Player)
+//   mygame:player.speed = 13.5   # default 15, Player.java:42 (com.example.Player)
 // rewritten at each change (workers, last version only). Read at the start of the engine: each value is applied to its
 // tweak, at once when it is declared, else at its declaration (a global declared later, a tweak of a group created
 // later); a value equal to the default of the code (reported) leaves the file. A line unreadable or refused stays in

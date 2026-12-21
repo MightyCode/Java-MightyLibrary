@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -21,10 +22,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * folder of the module): every public type of a STABLE package, nested ones included (a member of an interface is
  * public), has a Javadoc comment right before its declaration (annotations allowed between them); every package-info
  * of an exported package has one; no Javadoc comment of an exported package nor of module-info.java names docs/ (the
- * documents of the developers of the engine, not shipped with the jar).
+ * documents of the developers of the engine, not shipped with the jar); no file of src/main names the first game made
+ * with the engine (the library knows no game).
  */
 class PublicJavadocTest {
     private static final Path SOURCES = Paths.get("src/main/java");
+    // The first game made with the engine, never named by the library (its examples stay neutral)
+    private static final String GAME_NAME = "historia";
     private static final Pattern STATUS = Pattern.compile("status\\s*=\\s*(?:API\\.Status\\.)?(\\w+)");
     private static final Pattern DECLARATION = Pattern.compile(
             "(?<![\\w.@])((?:(?:public|protected|private|static|final|abstract|strictfp)\\s+)*)"
@@ -74,6 +78,39 @@ class PublicJavadocTest {
 
         assertTrue(found.isEmpty(), "Javadoc comments of the exported packages that name docs/ (written for the "
                 + "developers of the engine: a // comment, or the explanation itself):\n" + String.join("\n", found));
+    }
+
+    @Test
+    void sourcesOfTheLibraryNeverNameTheGameItServesFirst() throws IOException {
+        Path main = Paths.get("src/main");
+        assertTrue(Files.isDirectory(main), "No sources at " + main.toAbsolutePath());
+        List<String> found = new ArrayList<>();
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(main)) {
+            files = walk.filter(Files::isRegularFile).sorted().collect(Collectors.toList());
+        }
+        for (Path file : files) {
+            byte[] bytes = Files.readAllBytes(file);
+            // A binary file (image, sound, font) is not read
+            if (IsBinary(bytes))
+                continue;
+            String[] lines = new String(bytes, StandardCharsets.UTF_8).split("\n", -1);
+            for (int i = 0; i < lines.length; ++i) {
+                if (lines[i].toLowerCase(Locale.ROOT).contains(GAME_NAME))
+                    found.add(main.relativize(file).toString().replace('\\', '/') + ":" + (i + 1));
+            }
+        }
+
+        assertTrue(found.isEmpty(), "Sources of the library that name the game " + GAME_NAME + " (the engine knows no "
+                + "game: a neutral example, mygame:, Player:takeKey()):\n" + String.join("\n", found));
+    }
+
+    private static boolean IsBinary(byte[] bytes) {
+        for (byte b : bytes) {
+            if (b == 0)
+                return true;
+        }
+        return false;
     }
 
     // The scanner itself, on small sources

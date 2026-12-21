@@ -16,7 +16,7 @@ import io.github.mightycode.mightylib.scripting.ScriptFields;
 public final class CutoutDeclaration {
     /** The fields of the declarable {@code cutout}. */
     public static final ScriptFields FIELDS = ScriptFields.of("A zone carried by the entity that cuts the layers "
-                    + "reading the cutout set of the world (a hollow wall opened by a stone): self.cutout")
+                    + "reading the cutout set of the world (a hollow wall opened by an object carried): self.cutout")
             .field("radius", EScriptFieldType.NUMBER, "A circle of this radius, units; 1 by default")
             .field("width", EScriptFieldType.NUMBER, "A rectangle of this width, units, with height (not with "
                     + "radius)")
