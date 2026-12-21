@@ -15,6 +15,9 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   remembers.
 - [Entity scripts](entity-scripts.md): drive the entities of a map with Lua scripts named by the map, without a Java
   class.
+- [2D lighting and shadows](lighting-2d.md): light a dark room with torches, let the walls stop their light, write a
+  light or an occluder of your own.
+- [Cutout zones](cutout-zones.md): open a wall around an object, the same pixels drawn, solid and in the shadows.
 - [Combat](combat.md): hit and be hit with boxes, once per blow, with a knockback, an invincibility and a hit stop,
   in Java or in Lua.
 - [Animations](animations.md): play the clips of a character exported from Aseprite, hear the events of their frames,
