@@ -17,10 +17,13 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
@@ -762,6 +765,168 @@ class SVGTextureGLTest {
                 }
             }
             unload(runner, scene, renderers);
+        });
+    }
+
+    // Zoomed a thousand times, two files of 40 000 pixels, one around the center of the view and one out of it: no image
+    // asked for them; back at the first zoom, drawn by their images again
+    @Test
+    void aDeepZoomMakesNoGiantImage(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                Vector2f center = Views.current().camera2D().getViewCenter(new Vector2f());
+                for (int i = 0; i < 2; ++i) {
+                    SVGRenderer svg = new SVGRenderer(TINT);
+                    svg.setX(center.x + i * 100);
+                    svg.setY(center.y);
+                    svg.setReferenceDirection(EDirection.None);
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                    made.add(svg);
+                }
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGTextureCache textures;
+            Camera2D camera;
+            float zoom;
+            long made;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                textures = textures();
+                made = textures.totalRasterized();
+                camera = Views.current().camera2D();
+                zoom = camera.getZoomLevel().x;
+                camera.setZoomLevel(zoom * 1000f);
+                assertEquals(zoom * 1000f, camera.getZoomLevel().x, 1f);
+            }
+            try {
+                for (int round = 0; round < 4; ++round) {
+                    try (Views.Scope ignored = Views.enter(scene)) {
+                        new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
+                        assertEquals(0, textures.pendingRequests(), "asked at round " + round);
+                        assertEquals(0, renderers.get(0).getTextureWidth());
+                    }
+                    runner.engine().loadUntilDone();
+                    runner.frames(1);
+                }
+                assertEquals(made, textures.totalRasterized());
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    camera.setZoomLevel(zoom);
+                }
+            }
+            untilMade(runner, scene, renderers);
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // One renderer at the center of the view, drawn in texture; the camera is zoomed by the test, set back after it
+    private static void zoomed(SceneRunner runner, String file, Consumer<SVGRenderer> setUp, ZoomedTest test) {
+        inScene(runner, scene -> {
+            Camera2D camera;
+            float zoom;
+            SVGRenderer svg;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                camera = Views.current().camera2D();
+                zoom = camera.getZoomLevel().x;
+                Vector2f center = camera.getViewCenter(new Vector2f());
+                svg = new SVGRenderer(file);
+                svg.setX(center.x);
+                svg.setY(center.y);
+                svg.setReferenceDirection(EDirection.None);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                setUp.accept(svg);
+            }
+            List<SVGRenderer> renderers = List.of(svg);
+            try {
+                make(runner, scene, () -> renderers);
+                test.run(scene, svg, times -> {
+                    try (Views.Scope ignored = Views.enter(scene)) {
+                        camera.setZoomLevel(zoom * times);
+                    }
+                });
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    camera.setZoomLevel(zoom);
+                }
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    private interface ZoomedTest {
+        void run(Scene scene, SVGRenderer svg, FloatConsumer zoom);
+    }
+
+    private interface FloatConsumer {
+        void accept(float times);
+    }
+
+    private static void draw(SceneRunner runner, Scene scene, SVGRenderer svg) {
+        try (Views.Scope ignored = Views.enter(scene)) {
+            new Capture(runner).draw(svg::display);
+        }
+    }
+
+    // 40 units at 112 pixels a unit, seen whole or nearly: over 4096 pixels, in vector, its image let go and not
+    // counted as waiting; at 3500 pixels an image is asked again
+    @Test
+    void aFileOverTheLargestImageIsDrawnInVector(SceneRunner runner) {
+        zoomed(runner, TINT, svg -> {}, (scene, svg, zoom) -> {
+            untilMade(runner, scene, List.of(svg));
+            SVGTextureCache textures = textures();
+            zoom.accept(112f);
+            draw(runner, scene, svg);
+            assertEquals(0, svg.getTextureWidth());
+            assertEquals(0, textures.pendingRequests());
+            assertEquals(0, textures.sharedCount(), "the image of the smaller size let go");
+            runner.frames(1);
+            assertEquals(0, textures.lastFrameFallbacks(), "not waiting for an image");
+
+            zoom.accept(87.5f);
+            draw(runner, scene, svg);
+            assertEquals(1, textures.pendingRequests(), "asked under the bound");
+            // Its image let go before the rendering that would make it
+            zoom.accept(1f);
+            draw(runner, scene, svg);
+            untilMade(runner, scene, List.of(svg));
+        });
+    }
+
+    @Test
+    void aFixedSizeKeepsItsImageZoomedDeep(SceneRunner runner) {
+        zoomed(runner, TINT, svg -> svg.setTextureSize(20, 20), (scene, svg, zoom) -> {
+            zoom.accept(1000f);
+            untilMade(runner, scene, List.of(svg));
+            assertEquals(20, svg.getTextureWidth());
+        });
+    }
+
+    // Far wider than the view: still its nine parts, from the image of the document; prepare asks its whole level
+    @Test
+    void aNineSliceKeepsItsImageLargerThanTheView(SceneRunner runner) {
+        zoomed(runner, SLICE, svg -> svg.setSize(20_000, 48).setNineSlice(8, 8, 8, 8), (scene, svg, zoom) -> {
+            draw(runner, scene, svg);
+            assertEquals(svg.getDetailLevel(), svg.getDrawnDetailLevel(), "prepared before its first draw");
+            untilMade(runner, scene, List.of(svg));
+            assertTrue(svg.getTextureWidth() < 64, "" + svg.getTextureWidth());
+        });
+    }
+
+    // A handle changed while the file is too large on screen: no image asked, drawn in texture once back
+    @Test
+    void aHandleChangedZoomedDeepAsksNoImage(SceneRunner runner) {
+        zoomed(runner, ROBOT, svg -> {}, (scene, svg, zoom) -> {
+            untilMade(runner, scene, List.of(svg));
+            zoom.accept(1000f);
+            draw(runner, scene, svg);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                svg.element("arm").setRotation(0.5f);
+                assertEquals(0, textures().pendingRequests());
+                assertEquals(0, textures().ownCount());
+            }
+            zoom.accept(1f);
+            untilMade(runner, scene, List.of(svg));
         });
     }
 

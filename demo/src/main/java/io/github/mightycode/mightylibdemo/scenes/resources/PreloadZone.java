@@ -64,7 +64,7 @@ public final class PreloadZone {
         if (scene.context().getKeyboardManager().keyPressed(PRELOAD)) {
             if (next == null) {
                 next = factory.get();
-                manager.preloadScene(next.scene);
+                manager.preloadScene(next.scene, new String[]{});
             } else {
                 manager.cancelPreload();
                 next = null;

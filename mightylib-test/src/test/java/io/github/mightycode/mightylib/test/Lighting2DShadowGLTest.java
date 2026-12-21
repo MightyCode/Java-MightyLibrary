@@ -168,6 +168,17 @@ class Lighting2DShadowGLTest {
         runner.toEmptyScene();
     }
 
+    // The search of the faces stops at the size of the image: a depth without end lights walls whole, nothing more
+    @Test
+    void aDepthWithoutEndLightsTheWholeWall(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(1e12f));
+        Light light = new Light(scene.lighting);
+        assertEquals(1f, light.at(150, 100), 1e-3f);
+        assertEquals(1f, light.at(159, 100), 1e-3f, "the end of the wall");
+        assertEquals(0f, light.at(170, 100), 1e-3f, "behind it");
+        runner.toEmptyScene();
+    }
+
     @Test
     void theDepthIsMeasuredUnderTheFaceLit(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(8f));

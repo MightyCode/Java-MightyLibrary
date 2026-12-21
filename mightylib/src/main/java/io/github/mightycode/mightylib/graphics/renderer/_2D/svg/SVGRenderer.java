@@ -205,6 +205,8 @@ public final class SVGRenderer extends Renderer {
     private SVGTextureImage drawnImage;
     // The geometry of the last draw (the base of an image of its own)
     private SVGGeometry lastGeometry;
+    // Whether the last draw in texture mode could be an image: not out of the view nor zoomed deep into the document
+    private boolean imageable;
     // The material of the page drawn with instead of its own (RendererAccess), null in vector
     private Material pageMaterial;
     private final Color4f quadTint = new Color4f(1f, 1f, 1f, 1f);
@@ -440,10 +442,11 @@ public final class SVGRenderer extends Renderer {
             states.prepare(current.document());
         if (computeInner(current.document())) {
             int level = level(current);
-            // Zoomed deep: the level drawn while the region of the first draw builds (never in texture mode, whose
-            // image is made from the whole level)
-            boolean whole = drawMode == ESVGDrawMode.TEXTURE
-                    || chooseRegion(current, level) == CropRegion.EKind.WHOLE;
+            // Zoomed deep: the level drawn while the region of the first draw builds (but for an image, made from the
+            // whole level)
+            CropRegion.EKind region = chooseRegion(current, level);
+            boolean whole = region == CropRegion.EKind.WHOLE
+                    || (drawMode == ESVGDrawMode.TEXTURE && canBeImage(region));
             current.prepare(whole ? level : regionChoice.fallback());
         }
         return this;
@@ -463,7 +466,10 @@ public final class SVGRenderer extends Renderer {
      * Draws in vector (the default) or through an image made in a texture ({@link ESVGDrawMode}), changed at any time
      * (handles, culling, layer and sort depth unchanged); back in vector, the image of its own is given back. In
      * texture mode, a renderer whose handles trim, move the dashes or move a clip path is drawn in vector while they
-     * do: the image would not show them.
+     * do: the image would not show them. A renderer whose image would be over 4096 pixels on a side, or that is far
+     * larger than the view, is drawn in vector too: sharp, but the opacity of a group is then multiplied into each of
+     * its shapes, which shows where they overlap. An image of a fixed size ({@link #setTextureSize}) or in nine-slice
+     * ({@link #setNineSlice}) is kept instead, stretched.
      */
     public SVGRenderer setDrawMode(ESVGDrawMode mode) {
         if (mode == null)
@@ -512,7 +518,8 @@ public final class SVGRenderer extends Renderer {
      * In texture mode, the image is drawn in nine-slice: made at the size of the document (on screen), its corners
      * kept at that size, its edges and center stretched to the size of the renderer. Margins in user units of the
      * root, from the sides of the viewBox (SVGDocument.nineSliceMargins reads them from a {@code <rect>} of the
-     * file). In vector mode the file is stretched as without it (a WARNING once by renderer).
+     * file). An image at most 4096 pixels on a side, stretched beyond. In vector mode the file is stretched as
+     * without it (a WARNING once by renderer).
      */
     public SVGRenderer setNineSlice(float left, float top, float right, float bottom) {
         nineSlice = true;
@@ -624,6 +631,10 @@ public final class SVGRenderer extends Renderer {
             // A trim, a dash offset, a moved clip, a shape or a gradient animated by the file: the image would not
             // show them, drawn in vector (exact) until nothing changes the geometry; the image of its own given back
             releaseOwnImage();
+        } else if (drawMode == ESVGDrawMode.TEXTURE && !imageable) {
+            // Drawn as in vector mode; out of the view, its image is kept for its return
+            if (regionChoice.kind() != CropRegion.EKind.OUTSIDE)
+                letImagesGo();
         } else if (drawMode == ESVGDrawMode.TEXTURE) {
             // No element of its own geometry left: its range given back (drawn in vector until the image is made)
             dropInstance();
@@ -639,7 +650,9 @@ public final class SVGRenderer extends Renderer {
             }
             if (nineSlice)
                 computeInner(current.document());
-            textures.countFallback();
+            // Waiting for its image, not one too large for an image
+            if (imageable)
+                textures.countFallback();
         } else if (nineSlice && !sliceInVectorWarned) {
             sliceInVectorWarned = true;
             Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + current.name() + ": a nine-slice is drawn in texture"
@@ -657,14 +670,19 @@ public final class SVGRenderer extends Renderer {
     /*
      * The geometry to draw at the level: the whole level, or zoomed deep into the document the region of the view
      * (its previous region if it covers the view, else the fallback level, drawn while it builds; for a view out of the
-     * document, the level built nearest to the fallback one, nothing asked but the fallback level when none is built);
-     * always the whole level in texture mode (the image is of the whole document)
+     * document, the level built nearest to the fallback one, nothing asked but the fallback level when none is built).
+     * In texture mode, the whole level for an image (of the whole document); the same regions as in vector mode when
+     * no image is asked (imageable): a file far larger than the view, seen or not, would make a giant one
      */
     private SVGGeometry drawAt(SVGGeometryCache.Entry current, int level) {
         int ceiling = instanceCeiling.of(current);
-        if (drawMode == ESVGDrawMode.TEXTURE)
-            return current.draw(level, ceiling);
-        switch (chooseRegion(current, level)) {
+        CropRegion.EKind region = chooseRegion(current, level);
+        if (drawMode == ESVGDrawMode.TEXTURE) {
+            imageable = canBeImage(region);
+            if (imageable)
+                return current.draw(level, ceiling);
+        }
+        switch (region) {
             case REGION: {
                 SVGGeometry drawn = current.drawRegion(level, regionChoice.exponent(), regionChoice.cellX(),
                         regionChoice.cellY(), regionChoice.crop(), regionChoice.view(), regionChoice.fallback(),
@@ -679,6 +697,12 @@ public final class SVGRenderer extends Renderer {
             default:
                 return current.draw(level, ceiling);
         }
+    }
+
+    // In texture mode: a fixed size is never giant because of the zoom, a nine-slice only exists as an image
+    private boolean canBeImage(CropRegion.EKind region) {
+        return region == CropRegion.EKind.WHOLE || fixedTextureWidth > 0
+                || (nineSlice && region == CropRegion.EKind.REGION);
     }
 
     // The choice of a region at the level for the view of the reference camera (or of the current view)
@@ -1328,6 +1352,12 @@ public final class SVGRenderer extends Renderer {
         int width = steps.width(), height = steps.height();
         if (width < 1 || height < 1)
             return false;
+        // Too large for an image: sharp in vector rather than stretched (a nine-slice only exists as an image)
+        if (steps.isBounded() && !nineSlice) {
+            imageable = false;
+            letImagesGo();
+            return false;
+        }
 
         SVGData drawn = current.data();
         boolean linear = colorsLinear();
@@ -1423,6 +1453,12 @@ public final class SVGRenderer extends Renderer {
         }
     }
 
+    // Too large on screen for an image: those of a smaller size let go
+    private void letImagesGo() {
+        releaseOwnImage();
+        holdShared(null);
+    }
+
     // Holds this shared image (null: none), the one held before let go (dropped with its last renderer)
     private void holdShared(SVGTextureImage image) {
         if (image == sharedImage)
@@ -1454,7 +1490,7 @@ public final class SVGRenderer extends Renderer {
     private void onHandleChanged() {
         // A trim or dashes: drawn in vector (display); a clip moved is only known at the composition, its first image
         // asked for nothing
-        if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || states.atFileState()
+        if (drawMode != ESVGDrawMode.TEXTURE || !imageable || steps == null || steps.width() < 1 || states.atFileState()
                 || hasInstanceElements() || states.setsTrimOrDashes() || gradientsAnimated)
             return;
         // The values of the handles already have their shared image: drawn by the next display
@@ -1630,6 +1666,9 @@ public final class SVGRenderer extends Renderer {
             SVGGeometryCache.Entry current = currentEntry();
             key = image.key();
             if (current == null || states == null || lastGeometry == null || current.document() != key.document())
+                return false;
+            // Zoomed deep since the image was asked: only a part of the file
+            if (lastGeometry.isCropped())
                 return false;
             // A shared image of handles: only while this renderer still holds their values (another one asks it too)
             if (!image.isOwn() && (!states.shareableByValue() || !states.values().equals(key.handlesValues())))

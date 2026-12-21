@@ -14,8 +14,8 @@ public final class SceneManagerInterface {
     private final Resources resources;
     private final Supplier<TemplateSceneLoading> defaultLoadingScene;
 
-    // Scene whose batches are loaded in advance (preloadScene)
-    private Scene preloadedScene;
+    // The batches loaded in advance (preloadScene), empty without a preload
+    private String[] preloadedBatches = {};
 
     boolean WantQuit;
     int ExitStatus;
@@ -45,24 +45,23 @@ public final class SceneManagerInterface {
      * they load after what the current scene wants, and a loading screen does not wait for them. When the scene is
      * set they are already loaded. Any scene change, or a new call, ends the preload of the previous one.
      * Only the resources are loaded (the batches of getInvolvedBatch), init and launch run when the scene is set.
+     * @param args the arguments it will be set with: they may choose its batches
      */
-    public void preloadScene(Scene scene) {
+    public void preloadScene(Scene scene, String[] args) {
         cancelPreload();
 
-        preloadedScene = scene;
-        for (String batch : scene.getInvolvedBatch())
+        scene.setArgs(args);
+        preloadedBatches = scene.getInvolvedBatch().clone();
+        for (String batch : preloadedBatches)
             resources.preloadBatch(batch);
     }
 
     // What the preload loaded stays only if something else wants it (the batches of the scene set since)
     public void cancelPreload() {
-        if (preloadedScene == null)
-            return;
-
-        for (String batch : preloadedScene.getInvolvedBatch())
+        for (String batch : preloadedBatches)
             resources.cancelPreloadBatch(batch);
 
-        preloadedScene = null;
+        preloadedBatches = new String[0];
     }
 
     public void reset(){

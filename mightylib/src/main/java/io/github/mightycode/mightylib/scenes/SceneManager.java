@@ -27,6 +27,8 @@ public final class SceneManager implements ISceneManager {
     private final boolean runsCommands;
     private final Engine engine;
     private final ISoundService sound;
+    // The batches loaded for the current scene: those unloaded with it, whatever getInvolvedBatch would answer then
+    private String[] currentBatches = {};
     // The last scene whose loading ended (LifecycleHooks.sceneChanged), null before the first one
     private Scene lastRunningScene;
 
@@ -114,13 +116,17 @@ public final class SceneManager implements ISceneManager {
         currentScene.adopt(sceneInterface, context.getMainWindow());
         Logger.Info(Logger.CATEGORY_SCENES, "Init scene " + currentScene.getClass().getName());
 
-        for (String batch : currentScene.getInvolvedBatch())
+        // Its arguments first: they may choose its batches
+        currentScene.setArgs(sceneInterface.getChangeArgs());
+        String[] previousBatches = currentBatches;
+        currentBatches = currentScene.getInvolvedBatch().clone();
+        for (String batch : currentBatches)
             engine.resources().loadBatch(batch);
 
         // After loadBatch: what the new scene shares with the previous or the preloaded one is never unloaded in
         // between (the GL elements of the batches, released at once, would be sent to the card again)
         if (previousScene != null) {
-            for (String batch : previousScene.getInvolvedBatch())
+            for (String batch : previousBatches)
                 engine.resources().unloadBatch(batch);
 
             if (engine.glResources() != null && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
@@ -195,9 +201,10 @@ public final class SceneManager implements ISceneManager {
         if (currentScene == null)
             return;
 
-        for (String batch : currentScene.getInvolvedBatch())
+        for (String batch : currentBatches)
             engine.resources().unloadBatch(batch);
 
+        currentBatches = new String[0];
         currentScene = null;
     }
 }
