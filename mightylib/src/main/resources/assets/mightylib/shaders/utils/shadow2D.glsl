@@ -77,8 +77,9 @@ float shadow2D(vec2 fragment, vec2 light, float depth) {
     // The fragment is the k-th texel under a face when the k-th texel from it is the first clear one. The faces are
     // searched before any walk: a walk inside this loop would be run at each of its turns
     ivec4 found = ivec4(0);
-    int reach = int(floor(depth));
-    for (int k = 1; k <= reach; ++k) {
+    // No face is farther than the size of the image (clear out of it), whatever the depth asked
+    int reach = int(min(floor(depth), float(max(size.x, size.y))));
+    for (int k = 1; k <= reach && any(equal(found, ivec4(0))); ++k) {
         for (int way = 0; way < 4; ++way) {
             if (found[way] == 0 && !mlOccluded(texel + ways[way] * k, size))
                 found[way] = k;
