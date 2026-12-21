@@ -103,6 +103,11 @@ class SVGTextureStepsTest {
         steps.update(4097f, 100f);
         assertEquals(4096, steps.width());
         assertTrue(steps.isBounded());
+        // Back under the bound: an image again, whatever the step the hysteresis keeps
+        steps.update(3500f, 100f);
+        assertFalse(steps.isBounded());
+        assertEquals(4096, steps.width());
+        steps.update(5000f, 100f);
         steps.setFixedSize(8000, 100);
         assertEquals(8000, steps.width());
         assertFalse(steps.isBounded());

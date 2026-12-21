@@ -18,6 +18,7 @@ public final class SVGTextureSteps {
 
     private final int maxSize, maxSteppedSize;
     private int stepX = -1, stepY = -1;
+    private float wantedX, wantedY;
     private int fixedWidth, fixedHeight;
 
     // maxSize: the largest size of an image on an axis (GL_MAX_TEXTURE_SIZE), at least 1
@@ -64,6 +65,8 @@ public final class SVGTextureSteps {
      */
     public boolean update(float wantedWidth, float wantedHeight) {
         int oldWidth = width(), oldHeight = height();
+        wantedX = wantedWidth;
+        wantedY = wantedHeight;
         stepX = Next(stepX, wantedWidth);
         stepY = Next(stepY, wantedHeight);
         return width() != oldWidth || height() != oldHeight;
@@ -96,8 +99,8 @@ public final class SVGTextureSteps {
         return isFixed() ? Math.min(fixedHeight, maxSize) : stepY < 0 ? 0 : Math.min(Size(stepY), maxSteppedSize);
     }
 
-    // Whether the size wanted needs a larger image than the steps give; never with a fixed size
+    // Whether the size wanted is over the largest image of the steps (whatever the step kept); never with a fixed size
     public boolean isBounded() {
-        return !isFixed() && (stepX >= 0 && Size(stepX) > maxSteppedSize || stepY >= 0 && Size(stepY) > maxSteppedSize);
+        return !isFixed() && (wantedX > maxSteppedSize || wantedY > maxSteppedSize);
     }
 }
