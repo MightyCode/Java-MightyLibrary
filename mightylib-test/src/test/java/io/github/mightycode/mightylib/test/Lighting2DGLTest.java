@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReceptio
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
@@ -255,6 +256,20 @@ class Lighting2DGLTest {
         CapturedImage image = runner.capture();
         assertRgb(lit(BACKGROUND, 1f), background(image, scene), "background raw");
         assertRgb(lit(COLOR, ToLinear(0.2f)), band(image, scene, 0), "the world still lit");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theLitBackgroundStaysUnderEveryLayerOfASortedView(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {
+            s.setDrawSortKey(DrawSortKeys.layerThenState());
+            for (RectangleRenderer band : s.bands)
+                band.setLayer(-1);
+        });
+        CapturedImage image = runner.capture();
+        for (int i = 0; i < BANDS; ++i)
+            assertRgb(lit(COLOR, 1f), band(image, scene, i), "band " + i + " of a layer below 0");
+        assertRgb(lit(BACKGROUND, 1f), background(image, scene), "background");
         runner.toEmptyScene();
     }
 

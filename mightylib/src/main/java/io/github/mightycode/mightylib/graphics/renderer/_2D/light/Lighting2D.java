@@ -682,6 +682,9 @@ public final class Lighting2D {
         clearRectangle.setSizePix(surface.getWidth(), surface.getHeight());
         clearColor.set(color[0], color[1], color[2], color[3]);
         clearRectangle.display();
+        // Sorted, a draw of a lower layer or state would go under the background: a barrier, as the clear itself
+        if (view.batch2D().getDrawSortKey() != null)
+            GLContext.FlushCurrentDraws(GLContext.CAUSE_CLEAR);
     }
 
     private void surfaceEnding() {
