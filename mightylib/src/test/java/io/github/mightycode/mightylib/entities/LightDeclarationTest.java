@@ -161,6 +161,7 @@ class LightDeclarationTest {
         Light2DComponent component = lightOf(torch);
         PointLight2D light = point(component);
         assertNotNull(component.pattern());
+        assertEquals(0f, light.getFalloff(), "the pattern alone by default");
         assertEquals("torch", light.getTexture());
         assertRegion(light, 0f, 0f, 16f / SHEET_WIDTH, 1f, "the first frame of flicker");
 

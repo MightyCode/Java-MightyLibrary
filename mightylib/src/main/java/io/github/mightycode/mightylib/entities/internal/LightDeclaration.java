@@ -42,7 +42,8 @@ public final class LightDeclaration {
             .field("shadowDepth", EScriptFieldType.NUMBER, "How deep its light goes into an occluder, pixels of the "
                     + "lighting (0 or more); that of the lighting by default")
             .field("falloff", EScriptFieldType.NUMBER, "How it fades from its center to its edge: "
-                    + "(1 - distance)^falloff (0 or more, 0: none), 2 by default")
+                    + "(1 - distance)^falloff (0 or more, 0: none); 2 by default, 0 with a texture or a set (the "
+                    + "pattern alone, as a light of Tiled)")
             .field("rotation", EScriptFieldType.NUMBER, "Its turn around its center, degrees; 0 by default")
             .field("texture", EScriptFieldType.STRING, "The texture of its pattern, multiplied by its color (not "
                     + "with set)")
@@ -96,7 +97,8 @@ public final class LightDeclaration {
         light.setShadows(fields.bool("shadows", false));
         if (fields.has("shadowDepth"))
             SetShadowDepth(light, fields.number("shadowDepth", 0), "shadowDepth");
-        Check(() -> light.setFalloff((float) fields.number("falloff", 2)), "falloff");
+        boolean patterned = fields.has("texture") || fields.has("set");
+        Check(() -> light.setFalloff((float) fields.number("falloff", patterned ? 0 : 2)), "falloff");
         SetRotation(light, fields.number("rotation", 0), "rotation");
         if (fields.has("texture"))
             light.setTexture(TextureName(fields.string("texture", null), "texture"));
