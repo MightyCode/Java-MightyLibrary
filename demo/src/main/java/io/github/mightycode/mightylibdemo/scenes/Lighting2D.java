@@ -419,6 +419,7 @@ public class Lighting2D extends Scene {
             Vector2f mouse = camera2D().transformPosition(context().getMouseManager().pos());
             float oldX = stone.x();
             float oldY = stone.y();
+            room.beginChange();
             stone.setPosition(mouse.x - 3, mouse.y - 3);
             // The zone at the stone now: the room refuses a place that closes the wall on the actor
             dropped.place();
@@ -434,6 +435,7 @@ public class Lighting2D extends Scene {
         if (keyboard.keyPressed(SHAPE))
             rectangleShape = !rectangleShape;
         if (radius != oldRadius || rectangleShape != oldRectangle) {
+            room.beginChange();
             shapeZones();
             if (!room.accepts()) {
                 radius = oldRadius;

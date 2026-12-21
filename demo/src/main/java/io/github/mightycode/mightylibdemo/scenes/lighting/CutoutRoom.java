@@ -1,10 +1,10 @@
 package io.github.mightycode.mightylibdemo.scenes.lighting;
 
+import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.CutoutArcadeGrid;
-import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.IArcadeListener;
@@ -25,7 +25,7 @@ import java.util.Objects;
  * zones of the set, a bridge over a pit that exists only inside them; an actor that walks and jumps, with a step
  * height. The zones come from the scene (an entity carries them). An actor caught in the grid by a zone that moved
  * away or shrank is moved out to the nearest free place (back to its start when there is none), or the room refuses
- * the change of the zones (REFUSE: the scene puts the zone back when accepts() is false).
+ * the change of the zones (REFUSE: beginChange() before it, the scene puts the zone back when accepts() is false).
  */
 public final class CutoutRoom {
     public static final int TILE = 16;
@@ -67,7 +67,7 @@ public final class CutoutRoom {
     public enum EEmbedReaction {
         /** The change happens, the actor caught is moved out to the nearest free place at the end of the step. */
         MOVE_OUT,
-        /** The change is refused: the zone is put back as before ({@link #accepts}). */
+        /** A change that would catch an actor is refused: the zone is put back as before ({@link #accepts}). */
         REFUSE
     }
 
@@ -86,6 +86,8 @@ public final class CutoutRoom {
     private int embeds;
     private final Vector2f freePlace = new Vector2f();
     private final List<ArcadeBody> caught = new ArrayList<>();
+    // The actors caught before the change of the zones being read (beginChange)
+    private final List<ArcadeBody> caughtBefore = new ArrayList<>();
 
     /**
      * @param walls  the floor and the real walls, whole
@@ -114,12 +116,16 @@ public final class CutoutRoom {
         });
     }
 
-    // At the end of the step: the nearest free place within two tiles, else the start of the room
+    // At the end of the step: the nearest free place within two tiles, else the start of the room, else the nearest
+    // free place from the start. Caught there still (the room filled), it stays caught without another onEmbed
     private void moveOut(ArcadeBody body) {
+        if (world.findFreePlace(body, FREE_PLACE_DISTANCE, body.mask(), freePlace)) {
+            body.setPosition(freePlace.x, freePlace.y);
+            return;
+        }
+        body.setPosition(startX, startY);
         if (world.findFreePlace(body, FREE_PLACE_DISTANCE, body.mask(), freePlace))
             body.setPosition(freePlace.x, freePlace.y);
-        else
-            body.setPosition(startX, startY);
     }
 
     /** What the room does when a change of the zones catches the actor in the grid. */
@@ -132,14 +138,25 @@ public final class CutoutRoom {
         return this;
     }
 
+    /** Remembers the actors caught now, before a change of the zones that {@link #accepts} reads. */
+    public void beginChange() {
+        world.embeddedBodies(CollisionCategories.ALL_BITS, caughtBefore);
+    }
+
     /**
-     * Whether the zones as they are now may stay: always when the actor is moved out, else only when no actor is
-     * caught in the grid now (the scene puts the zone back as before when false). Read after a zone moved or changed
-     * its shape, before the next step.
+     * Whether the zones as they are now may stay: always when the actor is moved out, else only when the change
+     * caught no actor that was free at {@link #beginChange} (the scene puts the zone back as before when false). Read
+     * after a zone moved or changed its shape, before the next step.
      */
     public boolean accepts() {
-        return reaction != EEmbedReaction.REFUSE
-                || world.embeddedBodies(CollisionCategories.ALL_BITS, caught) == 0;
+        if (reaction != EEmbedReaction.REFUSE)
+            return true;
+        world.embeddedBodies(CollisionCategories.ALL_BITS, caught);
+        for (int i = 0; i < caught.size(); ++i) {
+            if (!caughtBefore.contains(caught.get(i)))
+                return false;
+        }
+        return true;
     }
 
     /** The actors caught in the grid since the room was made (onEmbed). */

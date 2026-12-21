@@ -2,6 +2,8 @@ package io.github.mightycode.mightylibdemo.scenes.lighting;
 
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import org.json.JSONArray;
@@ -195,16 +197,47 @@ class CutoutRoomTest {
         CutoutZone2D circle = inTheWall(room);
         int x = circle.x();
         int y = circle.y();
+        room.beginChange();
         circle.setPosition(100, 100);
         assertFalse(room.accepts(), "the wall would close on the actor");
         circle.setPosition(x, y);
         assertTrue(room.accepts());
 
+        room.beginChange();
         circle.setShape(CutoutShapes.circle(4));
         assertFalse(room.accepts());
         circle.setShape(CutoutShapes.circle(40));
         room.world().step(TICK);
         assertEquals(0, room.embeds());
         assertFalse(room.actor().isEmbedded());
+    }
+
+    @Test
+    void refuseOnlyWhatTheChangeCatches() {
+        // The actor placed in the real wall (column 0) by the game: caught before any change of the stone
+        CutoutRoom room = room().setReaction(CutoutRoom.EEmbedReaction.REFUSE);
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40)).setPosition(100, 100);
+        room.set().add(circle);
+        room.actor().setPosition(2, FLOOR - ACTOR_HEIGHT);
+        assertFalse(room.world().fits(room.actor()));
+        room.beginChange();
+        circle.setPosition(120, 100);
+        assertTrue(room.accepts(), "the change catches no actor that was free");
+    }
+
+    @Test
+    void backToTheStartWhenNothingIsFreeNearby() {
+        // The real walls everywhere but the start tile: nothing free within two tiles of a place far from it
+        ArrayArcadeGrid walls = CutoutRoom.LayoutGrid('#', 0, 0).fill(0, 0, CutoutRoom.COLUMNS, CutoutRoom.ROWS,
+                EArcadeCell.SOLID).set(4, FLOOR_ROW - 1, EArcadeCell.EMPTY);
+        CutoutRoom room = new CutoutRoom(walls, CutoutRoom.LayoutGrid('H', 0, 0), CutoutRoom.LayoutGrid('B', 0, 0),
+                new ArcadeWorld2D());
+        room.actor().setPosition(20 * TILE, 5 * TILE);
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        assertEquals(4 * TILE, room.actor().pixelX());
+        assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded(), "free at the start");
     }
 }
