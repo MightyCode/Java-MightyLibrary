@@ -121,3 +121,32 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/route-follow`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+
+### Fait
+Un commit par étape, dans l'ordre : `physics/route` (`Route`, `RouteFollower`, `ERouteShape`, `ERouteMode`) ; écouteurs de pas (`IArcadeStepListener`, `ArcadeWorld2D.addStepListener`) et `ArcadeRouteMover` ; démo `PhysicsCrates2D` (plateformes, presse et grillage par `ArcadeRouteMover`, salle des routes) ; `RouteComponent` (et `IRouteListener`, tracé dans le dessin de debug, état dans `entities info`), `MovingPlatform` de `Lighting2D` par le composant ; `MapRoutes` ; `self.object`, `self:objectOf`, `self:objectsOf` ; déclarable `route`, `self.route`, `onRoutePoint` ; plateforme de `LuaPlatformer2D` ; manuel anglais (trois guides, exemples `Platformer`, `LeverRoom`, `saw.lua` testés) et documents (`architecture/trajets.md` et les fichiers listés, `decisions.md`, `limites.md`, `later.md`, `tests.md`, `debug-tools.md`, note d'Historia).
+
+### Écarts au plan et raison
+- `ArcadeRouteMover.attach()` sans argument : le corps connaît déjà son monde (`attach(world)` aurait été redondant).
+- La forme (`RouteShape`) est lue par `MapRoutes.read`, pas par `configure` : une `Route` est immuable, sa forme se donne à sa construction.
+- `RouteStart` (Tiled) et `start` (Lua) comptent depuis 1, comme les points en Lua ; Java depuis 0.
+- Déclarable : `points = {x0, y0, x1, y1, …}` en liste plate (les champs déclarés n'acceptent pas de liste de tables), relatifs à l'ancre de l'entité à sa création ; champs en plus `shape` et `closed` pour ces points. `prefix` vaut par défaut la valeur de `from`.
+- `self.route:state()` rend trois valeurs et `restore(running?, direction?, progress?)` les reprend (`nil` = gardé), au lieu d'une table : `self.saved` ne garde que des valeurs simples, et un résultat de fonction de Java ne peut pas être une table.
+- `self.object` et les tables de `objectOf` : les points d'une boîte (rectangle, ellipse, tuile) sont ses quatre coins tournés, celui d'un point sa position ; `props` (objet = son id) seulement pour un objet désigné. Une table nue d'entité sans script n'a pas `object`.
+- Ancre du composant : relative au corps quand l'entité est déplacée par un corps décalé (`ArcadeBodyComponent.setOffset`), noté dans `limites.md`.
+- Un point traversé change la vitesse d'un coup (vitesse par point), sauf pendant une rampe ou un freinage.
+- Plateforme de `LuaPlatformer2D` : un levier de plus (`routeLever`) plutôt que le levier de la porte, pour ne pas lier la plateforme à une porte ; elle est dessinée par la tuile `Platform` (objet tuile 16 × 16, corps de 1 × 0,25 unité). Son état est gardé à chaque point et à chaque signal (pas à chaque tick).
+- Manuel : la page française `guides/entity-scripts.md` était déjà en retard sur l'anglais ; elle suit la traduction en lot avant une version (`docs/manuel.md`). Les guides de la physique et des entités n'ont pas de page française.
+- Les exemples du manuel modifiés (`Platformer`, `LeverRoom`, `saw.lua`) sont dans le commit des documents de l'étape 9.
+
+### Vérifié et comment
+- Suite complète `mvn -o -q test` verte ; nouveaux tests `RouteTest`, `RouteFollowerTest`, `ArcadeRouteMoverTest`, `RouteComponentTest`, `MapRoutesTest`, `ScriptObjectTest`, `RouteDeclarationTest`, cas ajoutés à `EntityDebugDrawTest`, `CratesLevelTest`, `LuaPlatformerTest`, `LeverRoomTest`, `LuaLeversTest` ; attentes mises à jour pour le nouveau rappel et le nouveau déclarable (`EntityMethodsTest`, `ScriptComponentTest`, `ScriptDeclarationsTest`) et le troisième levier de la salle Lua.
+- `python tools/analyse.py` : plus rien sur les fichiers de la branche (restent des relevés antérieurs). `python tools/coverage.py` : 90,9 % des lignes (plancher 90 gardé), `physics/route` 96 %.
+- `python tools/manual.py build` et `python -m unittest discover -s tools/tests` verts.
+- En jeu (`scenario.py`) : `PhysicsCrates2D` (`physics bodies` à deux instants : toutes les plateformes bougent, `LINEAR` et `SMOOTH` diffèrent), `Lighting2D` chargée, `LuaPlatformer2D` (`entities info platform` : route en marche « by its body », progression qui avance), `leakcheck LuaPlatformer2D` sans fuite, 0 erreur, 0 avertissement. `python tools/install.py` fait.
+
+### À vérifier à la main
+- `PhysicsCrates2D` : Tab jusqu'à « room of routes » ; comparer `LINEAR` (gauche) et `SMOOTH` (droite) sur les mêmes points (tracés en pointillés) : à valider ; les caisses restent sur leur plateforme, sans écart, dans les coins (haut et bas du zigzag, coins de la boucle) ; la plateforme du milieu s'arrête 1,5 s au point du milieu ; la boucle tourne sans freiner ; l'aller simple s'arrête au bout, L le relance en sens inverse. Plateformes du scénario : le rejeu reste juste (aller-retour en trapèze au lieu du cosinus).
+- `Lighting2D` : les plateformes des zones `maplights`, `shadows` et `scale` vont et viennent comme avant.
+- `LuaPlatformer2D` : la plateforme à droite (après le volet) emporte le joueur, marque une pause au point du milieu ; le levier à côté (`routeLever`) l'arrête (après un court freinage) et la relance ; sortir par la porte de sortie et revenir : arrêtée, elle est retrouvée arrêtée près de là où elle était ; en marche, elle repart du dernier point atteint.
