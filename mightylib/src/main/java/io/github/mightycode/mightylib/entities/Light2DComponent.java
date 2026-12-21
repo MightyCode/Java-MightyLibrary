@@ -62,6 +62,11 @@ public final class Light2DComponent extends EntityComponent {
         return this;
     }
 
+    /** Placed at the middle of the entity (no offset given, or {@link #centerOnEntity}). */
+    public boolean isCenteredOnEntity() {
+        return centered;
+    }
+
     public float offsetX() {
         return offsetX;
     }
