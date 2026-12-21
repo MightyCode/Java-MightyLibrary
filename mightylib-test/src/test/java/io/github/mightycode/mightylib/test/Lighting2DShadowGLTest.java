@@ -233,6 +233,40 @@ class Lighting2DShadowGLTest {
     }
 
     @Test
+    void theBandOfAFaceRisingAboveTheLightIsEvenToo(SceneRunner runner) {
+        // A slab whose top face rises from (120, 140) to (280, 60), lit from the left by a light lower than its far
+        // end: the face is found upward, away from the light on that axis
+        IOcclusionDrawer slab = (lighting, batch, camera) -> {
+            ShadowScene scene = (ShadowScene) runner.scene();
+            if (scene.occluderMaterial == null) {
+                scene.occluderMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
+                scene.occluderMaterial.retain();
+            }
+            int state = batch.state(scene.occluderMaterial, camera, ELightReception2D.NONE);
+            if (state >= 0)
+                batch.quad(state, 0, 0f, 120f, 140f, 0f, 0f, 280f, 60f, 1f, 0f, 280f, 120f, 1f, 1f, 120f, 200f, 0f, 1f,
+                        0xFFFFFFFF);
+        };
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(slab);
+            s.lighting.setShadowDepth(8f);
+            s.light.setSize(700f, 700f).setPosition(20f, 120f);
+        });
+        Light light = new Light(scene.lighting);
+        for (int x = 140; x <= 270; ++x) {
+            int top = 140 - (x - 120) / 2;
+            assertEquals(1f, light.at(x, top - 3), 1e-3f, "above the face, x " + x);
+            assertEquals(1f, light.at(x, top + 4), 1e-3f, "4 pixels under the face, x " + x);
+            assertEquals(0f, light.at(x, top + 12), 1e-3f, "12 pixels under it, x " + x);
+            // Its bottom face is turned away from the light
+            assertEquals(0f, light.at(x, top + 56), 1e-3f, "4 pixels above its bottom face, x " + x);
+            assertEquals(0f, light.at(x, top + 70), 1e-3f, "behind the slab, x " + x);
+        }
+        runner.toEmptyScene();
+    }
+
+    @Test
     void aLightInAWallLightsAround(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> s.light.setPosition(150f, 100f));
         Light light = new Light(scene.lighting);
