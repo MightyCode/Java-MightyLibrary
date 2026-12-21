@@ -577,7 +577,7 @@ class SVGRendererGLTest {
                 }, () -> {
                     BatchAccess.drawBatch().endView(batch);
                     assertTrue(batch.lastFrameDraws() > 0);
-                }, 200);
+                }, BatchPictures.DRAW_OPERATIONS);
             }
             unload(scene, renderers);
         });
@@ -630,7 +630,7 @@ class SVGRendererGLTest {
                             svg.setRotationZ((i & 1) * 0.1f);
                             svg.display();
                         }
-                    }, 200);
+                    }, BatchPictures.DRAW_OPERATIONS);
                 } finally {
                     renderers.forEach(Renderer::unload);
                 }

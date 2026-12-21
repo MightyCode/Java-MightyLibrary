@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -215,6 +216,19 @@ class TweakGenComTest {
         run("tweak reset tweakcom:player.debug");
     }
 
+    // A group "level" shown by the commands, held until they are done (a GC before would collect it while shown),
+    // then only by the reference returned
+    private WeakReference<TweakGroup> showForgottenGroup() {
+        TweakGroup level = Tweaks.group("level");
+        WeakReference<TweakGroup> forgotten = new WeakReference<>(level);
+        level.button("reload", () -> { });
+        run("tweak tree level");
+        run("tweak press level.reload");
+        commands.complete("tweak reset ");
+        Reference.reachabilityFence(level);
+        return forgotten;
+    }
+
     // The tree of a command is never kept: a group never closed is collected after the commands that showed it, and
     // the version of the tree tells the pages when the set changed
     @Test
@@ -226,11 +240,7 @@ class TweakGenComTest {
         world.watchInt("bodies", () -> 4);
         assertNotEquals(version, run("tweak tree").getData().getInt("version"), "an entry declared");
 
-        WeakReference<TweakGroup> forgotten = new WeakReference<>(Tweaks.group("level"));
-        forgotten.get().button("reload", () -> { });
-        run("tweak tree level");
-        run("tweak press level.reload");
-        commands.complete("tweak reset ");
+        WeakReference<TweakGroup> forgotten = showForgottenGroup();
         for (int i = 0; i < 50 && forgotten.get() != null; ++i) {
             System.gc();
             Thread.sleep(10);

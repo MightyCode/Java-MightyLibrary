@@ -210,7 +210,7 @@ class TextLayoutGLTest {
                     text.setPosition(position.set(i, -i));
                     text.setX(i * 0.5f);
                 }
-            }, 200);
+            }, BatchPictures.DRAW_OPERATIONS);
 
             text.setPosition(new Vector2f(300f, 200f));
             assertVector(size.x, size.y, text.size(), "size");

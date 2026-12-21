@@ -251,7 +251,7 @@ class RectangleBatchGLTest {
                         sprite.setPosition(position.set(i, -i));
                         sprite.setSizePix(16 + (i & 7), 16);
                     }
-                }, 200);
+                }, BatchPictures.DRAW_OPERATIONS);
                 sprite.setX(3);
                 sprite.setY(4);
                 Vector2f moved = sprite.get2DPosition();
