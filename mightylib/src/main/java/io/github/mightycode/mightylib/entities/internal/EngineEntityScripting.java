@@ -272,6 +272,9 @@ public final class EngineEntityScripting {
                         (body, call) -> Body(body).impulse((float) call.number(0), (float) call.number(1)))
                 .function("isOnGround", ScriptSignature.of("Standing on something since the last step")
                         .returns("grounded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnGround()))
+                .function("isEmbedded", ScriptSignature.of("Caught in the grid since the last step: overlapping a solid "
+                                + "cell or a solid box of a cell (the grid changed under it, or it was placed there)")
+                        .returns("embedded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isEmbedded()))
                 .function("isInWorld", ScriptSignature.of("In the physics world: false once setSolid(false) took it "
                                 + "out (an open door, an object carried)").returns("inWorld", EScriptType.BOOLEAN),
                         (body, call) -> call.result(Body(body).isInWorld()))

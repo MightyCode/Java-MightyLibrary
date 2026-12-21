@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -27,6 +29,7 @@ class ScriptBodyTest {
             "  push = function(e) e.body:setVelocity(30, 0) e.body:impulse(10, -5) local vx, vy = e.body:velocity() "
                     + "return vx, vy end,",
             "  grounded = function(e) return e.body:isOnGround() end,",
+            "  embedded = function(e) return e.body:isEmbedded() end,",
             "  solid = function(e, solid) e.body:setSolid(solid) end,",
             "}");
 
@@ -102,6 +105,23 @@ class ScriptBodyTest {
         grounded = call("grounded", crate);
         assertTrue(grounded.invoke(1), errors());
         assertTrue(grounded.bool(0), "on the floor after a second");
+    }
+
+    @Test
+    void caughtInTheGrid() {
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(10, 10, 16);
+        physics.setGrid(grid);
+        Entity crate = body(EArcadeRole.ACTOR, 20, 20, 8, 8);
+        physics.step(TICK);
+        IScriptCall embedded = call("embedded", crate);
+        assertTrue(embedded.invoke(1), errors());
+        assertFalse(embedded.bool(0));
+
+        grid.set(1, 1, EArcadeCell.SOLID);
+        physics.step(TICK);
+        embedded = call("embedded", crate);
+        assertTrue(embedded.invoke(1), errors());
+        assertTrue(embedded.bool(0), "a cell set on it");
     }
 
     @Test

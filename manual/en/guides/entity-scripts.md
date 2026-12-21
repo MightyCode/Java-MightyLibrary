@@ -71,8 +71,8 @@ On `self`:
   with one of these names, nor `props`, `saved` or the name of a component: it is refused when the script is loaded
   (at its line for a function), and an entity cannot set them either, `rawset` included;
 - **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isInWorld`, `fits`, `setSolid`,
-  `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
+  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isEmbedded`, `isInWorld`, `fits`,
+  `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
   [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity

@@ -70,8 +70,8 @@ Sur `self` :
   de champ portant l'un de ces noms, ni `props`, `saved` ou le nom d'un composant : il est refusé au chargement du
   script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire, `rawset` compris ;
 - **ses composants**, en sous-objets : `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isInWorld`, `fits`, `setSolid`,
-  `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
+  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isEmbedded`, `isInWorld`, `fits`,
+  `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
   [[api:ArcadeBodyComponent]], `nil` sinon : `self.body:setVelocity(4, 0)` ;
 - **`self.props`** : les propriétés de l'objet de la carte, en lecture seule (une couleur est un entier `0xAARRGGBB`,
   une classe imbriquée une table). Une propriété de type objet donne l'entité qu'elle lie, relue à chaque accès : elle
