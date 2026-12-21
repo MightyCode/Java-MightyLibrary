@@ -54,7 +54,8 @@ opacity is multiplied into each shape, so their overlaps show; the image fades t
 what changes at each frame or grows on screen.
 
 - The image follows the size drawn on screen by steps, made again when the zoom crosses one;
-  [[api:SVGRenderer#setTextureSize|setTextureSize]] fixes it instead.
+  [[api:SVGRenderer#setTextureSize|setTextureSize]] fixes it instead. A file over 4096 pixels on screen, or far larger
+  than the view, is drawn in vector: exact, and only the part seen is built.
 - Renderers whose elements are changed to the same values share an image too, made again when a value changes.
 - A renderer whose file plays its animations, or whose file animates an opacity, gets an image of its own, never
   shared, made again when its pose changes.
