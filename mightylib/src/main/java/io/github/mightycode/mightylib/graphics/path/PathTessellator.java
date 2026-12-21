@@ -21,8 +21,9 @@ import java.util.List;
  * The points are rounded to a grid (a sixteenth of the flattening tolerance, or for a polygon given exactly a power
  * of ten at most a millionth of its size, which holds its whole and short decimal coordinates) and every test on the
  * grid is exact: the result does not depend on the machine, never has a flipped or flat triangle, and is the same at
- * each call. Beyond {@link #MAX_POINTS} points, a million edges once cut at the crossings, or so many long edges
- * across the path that its search grid would hold more than sixteen million entries, nothing is filled and a WARNING
+ * each call. Beyond {@link #MAX_POINTS} points, a million edges once cut at the crossings, so many long edges
+ * across the path that its search grid would hold more than sixteen million entries, or so many edges in one place
+ * that a search would test more than two billion pairs of them, nothing is filled and a WARNING
  * names the path (the fill methods then return false, {@link #refusalCount()} counts it); a WARNING also names a
  * path whose crossings are not all resolved after a few passes of cuts (its fill may then be wrong).
  * <p>
@@ -191,7 +192,7 @@ public final class PathTessellator {
 
     /**
      * Fills dropped beyond a bound since this tessellator was created ({@link #MAX_POINTS}, the edges once cut, the
-     * entries of the grid): a caller compares it before and after its fills, those made for it included.
+     * entries of the grid, the pairs of edges to test): a caller compares it before and after its fills, those made for it included.
      */
     public int refusalCount() {
         return refusalCount;
