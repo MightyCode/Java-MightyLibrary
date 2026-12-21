@@ -405,7 +405,8 @@ public final class ArcadeWorld2D {
      * ({@link IArcadeListener#onEmbed}): the game calls {@link ArcadeBody#setPosition} with it (a teleport), or kills
      * the actor when there is none. Also for a body out of the world (a carried object put down). Read on the thread
      * of the steps, also from the listener; allocation free. Costs at worst {@code (2r + 1)²} tests of a box, {@code r}
-     * the distance in pixels (nothing free nearby).
+     * the distance in pixels (nothing free nearby). A place out of the cells of the grid (beyond the indices of an
+     * {@code int}) is never free.
      * @param maxDistance the farthest shift, in units (rounded down to the pixels), at most
      *                    {@link #MAX_FREE_PLACE_PIXELS} pixels
      * @param mask        the categories of the bodies that must not overlap the place (usually {@link ArcadeBody#mask()};
@@ -414,7 +415,8 @@ public final class ArcadeWorld2D {
      *                    otherwise
      * @return whether a free place was found within the distance
      * @throws IllegalArgumentException for a distance not finite, negative or beyond {@link #MAX_FREE_PLACE_PIXELS}
-     *                                  pixels, a body of another world, or a box refused by {@link #fits(ArcadeBody)}
+     *                                  pixels, a body of another world, or a box covering more than
+     *                                  {@link #MAX_FIT_CELLS} cells
      */
     public boolean findFreePlace(ArcadeBody body, float maxDistance, int mask, Vector2f out) {
         requireOwn(body);
@@ -426,9 +428,12 @@ public final class ArcadeWorld2D {
         int radius = (int) Math.floor(pixels);
         long squaredRadius = (long) radius * radius;
 
-        // The place of the body: also the refusals of fits for its box
-        if (fitsPixels(body.x, body.y, (long) body.x + body.width, (long) body.y + body.height)
-                && isFreeOfBodies(body, 0, 0, mask)) {
+        // The place of the body: a box too large is refused as by fits, a place out of the cells of the grid is not
+        // free (as every shift of the search)
+        int fit = fitPixels(body.x, body.y, (long) body.x + body.width, (long) body.y + body.height);
+        if (fit == FIT_TOO_MANY_CELLS)
+            throw boxTooLarge();
+        if (fit == FIT_FREE && isFreeOfBodies(body, 0, 0, mask)) {
             out.set(body.x / pixelsPerUnit, body.y / pixelsPerUnit);
             return true;
         }
@@ -532,11 +537,16 @@ public final class ArcadeWorld2D {
     boolean fitsPixels(long left, long top, long right, long bottom) {
         int fit = fitPixels(left, top, right, bottom);
         if (fit == FIT_TOO_MANY_CELLS)
-            throw new IllegalArgumentException("Box too large: " + fitCovered + " cells of the grid, at most "
-                    + MAX_FIT_CELLS);
+            throw boxTooLarge();
         if (fit == FIT_OUT_OF_CELLS)
             throw new IllegalArgumentException("Box out of the cells of the grid: pixel " + left + ", " + top);
         return fit == FIT_FREE;
+    }
+
+    // The refusal of a box covering more than MAX_FIT_CELLS cells (fitCovered, set by fitPixels)
+    private IllegalArgumentException boxTooLarge() {
+        return new IllegalArgumentException("Box too large: " + fitCovered + " cells of the grid, at most "
+                + MAX_FIT_CELLS);
     }
 
     // Whether an actor overlaps a solid cell where it is, for the step: never throws, a box that fitsPixels would
@@ -921,8 +931,8 @@ public final class ArcadeWorld2D {
         }
     }
 
-    // Box of a body by role and settings: a body of no category is a grating, an actor that is solid blocks
-    // The color of the box of a body in the debug drawing
+    // The color of the box of a body in the debug drawing, by role and settings: an actor caught in the grid has its
+    // own, a body of no category is a grating, an actor that is solid blocks
     static Color4f debugColor(ArcadeBody body) {
         if (body.role() == EArcadeRole.KINEMATIC)
             return body.categories != 0 ? KINEMATIC_COLOR : GRATING_COLOR;

@@ -102,6 +102,27 @@ class ArcadeFreePlaceTest {
         assertThrows(IllegalArgumentException.class, () -> world.findFreePlace(body, 16.1f, 0, out),
                 "beyond MAX_FREE_PLACE_PIXELS in pixels");
         assertTrue(world.findFreePlace(body, 16, 0, out));
+
+        // 10 pixels per unit, not a power of two: the place in units falls on the same pixel
+        ArcadeWorld2D tenth = new ArcadeWorld2D().setPixelsPerUnit(10).setGrid(block());
+        ArcadeBody small = tenth.createActor(8.4f, 8.4f, 0.8f, 0.8f);
+        assertTrue(tenth.findFreePlace(small, 6.4f, 0, out));
+        assertEquals(new Vector2f(8.4f, 5.6f), out);
+        small.setPosition(out.x, out.y);
+        assertEquals(56, small.pixelY());
+        assertTrue(tenth.fits(small));
+    }
+
+    @Test
+    void placeOutOfTheCellsIsNeverFree() {
+        // Cells of one pixel from the lowest int: a body far right is beyond the indices of an int, which fits refuses
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(new ArrayArcadeGrid(4, 4, 1)
+                .setOrigin(Integer.MIN_VALUE, 0));
+        ArcadeBody body = world.createActor(2_000_000_000f, 0, 8, 8);
+        assertThrows(IllegalArgumentException.class, () -> world.fits(body));
+        out.set(-1, -2);
+        assertFalse(world.findFreePlace(body, 8, 0, out));
+        assertEquals(new Vector2f(-1, -2), out, "unchanged");
     }
 
     @Test
