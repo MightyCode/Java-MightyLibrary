@@ -17,6 +17,8 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -761,6 +763,58 @@ class SVGTextureGLTest {
                     camera.setZoomLevel(zoom);
                 }
             }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // Zoomed a thousand times, two files of 40 000 pixels, one around the center of the view and one out of it: no image
+    // asked for them; back at the first zoom, drawn by their images again
+    @Test
+    void aDeepZoomMakesNoGiantImage(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                Vector2f center = Views.current().camera2D().getViewCenter(new Vector2f());
+                for (int i = 0; i < 2; ++i) {
+                    SVGRenderer svg = new SVGRenderer(TINT);
+                    svg.setX(center.x + i * 100);
+                    svg.setY(center.y);
+                    svg.setReferenceDirection(EDirection.None);
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                    made.add(svg);
+                }
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGTextureCache textures;
+            Camera2D camera;
+            float zoom;
+            long made;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                textures = textures();
+                made = textures.totalRasterized();
+                camera = Views.current().camera2D();
+                zoom = camera.getZoomLevel().x;
+                camera.setZoomLevel(zoom * 1000f);
+                assertEquals(zoom * 1000f, camera.getZoomLevel().x, 1f);
+            }
+            try {
+                for (int round = 0; round < 4; ++round) {
+                    try (Views.Scope ignored = Views.enter(scene)) {
+                        new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
+                        assertEquals(0, textures.pendingRequests(), "asked at round " + round);
+                        assertEquals(0, renderers.get(0).getTextureWidth());
+                    }
+                    runner.engine().loadUntilDone();
+                    runner.frames(1);
+                }
+                assertEquals(made, textures.totalRasterized());
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    camera.setZoomLevel(zoom);
+                }
+            }
+            untilMade(runner, scene, renderers);
             unload(runner, scene, renderers);
         });
     }

@@ -6,14 +6,17 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
  * enlarged and shrunk at most by sqrt(2) at the right step. The step changes rarely (a new image costs a rendering):
  * it goes up as soon as the size wanted is over it, and down only once the size wanted is at or below the step two
  * below (then to the smallest step that covers it): shrunk at most by 2 while kept. A size fixed by the game replaces
- * the steps. Both bounded by the largest texture (beyond: the image is stretched). Without GL; main thread.
+ * the steps. The steps are bounded by MAX_STEPPED_SIZE (isBounded: the renderer then draws in vector, or stretches the
+ * image of a nine-slice), both by the largest texture (beyond: the image is stretched). Without GL; main thread.
  */
 public final class SVGTextureSteps {
     // ceil(2^(k/2)) stays an int up to k = 61
     public static final int MAX_STEP = 61;
+    // The largest side of an image whose size follows the screen: 64 MiB for a square one, the default budget
+    public static final int MAX_STEPPED_SIZE = 4096;
     private static final double SQRT_2 = Math.sqrt(2.0);
 
-    private final int maxSize;
+    private final int maxSize, maxSteppedSize;
     private int stepX = -1, stepY = -1;
     private int fixedWidth, fixedHeight;
 
@@ -22,6 +25,7 @@ public final class SVGTextureSteps {
         if (maxSize < 1)
             throw new IllegalArgumentException("The largest size of an SVG texture must be at least 1: " + maxSize);
         this.maxSize = maxSize;
+        maxSteppedSize = Math.min(maxSize, MAX_STEPPED_SIZE);
     }
 
     // The pixels of a step: ceil(2^(step/2)), exact (an odd step is never an int before ceil)
@@ -85,10 +89,15 @@ public final class SVGTextureSteps {
     // The width of the image in pixels: the fixed one, else the one of the step, bounded by the largest texture; 0
     // before any update without a fixed size
     public int width() {
-        return isFixed() ? Math.min(fixedWidth, maxSize) : stepX < 0 ? 0 : Math.min(Size(stepX), maxSize);
+        return isFixed() ? Math.min(fixedWidth, maxSize) : stepX < 0 ? 0 : Math.min(Size(stepX), maxSteppedSize);
     }
 
     public int height() {
-        return isFixed() ? Math.min(fixedHeight, maxSize) : stepY < 0 ? 0 : Math.min(Size(stepY), maxSize);
+        return isFixed() ? Math.min(fixedHeight, maxSize) : stepY < 0 ? 0 : Math.min(Size(stepY), maxSteppedSize);
+    }
+
+    // Whether the size wanted needs a larger image than the steps give; never with a fixed size
+    public boolean isBounded() {
+        return !isFixed() && (stepX >= 0 && Size(stepX) > maxSteppedSize || stepY >= 0 && Size(stepY) > maxSteppedSize);
     }
 }

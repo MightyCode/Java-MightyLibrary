@@ -9,7 +9,8 @@ public enum ESVGDrawMode {
     VECTOR,
     /**
      * An image of the file made into a texture shared by the renderers of the file at that size, then drawn as one
-     * textured quad: the group opacities exact where their shapes overlap; drawn in vector until the image is made.
+     * textured quad: the group opacities exact where their shapes overlap; drawn in vector until the image is made, and while
+     * the file is too large on screen for an image ({@link SVGRenderer#setDrawMode}).
      */
     TEXTURE
 }

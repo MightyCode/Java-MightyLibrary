@@ -92,6 +92,22 @@ class SVGTextureStepsTest {
         assertThrows(IllegalArgumentException.class, () -> steps.setFixedSize(0, 10));
     }
 
+    // Whatever the largest texture of the GPU, a size that follows the screen stops at 4096; a fixed one does not
+    @Test
+    void theStepsAreBoundedBeforeTheLargestTexture() {
+        SVGTextureSteps steps = new SVGTextureSteps(32_768);
+        assertFalse(steps.isBounded());
+        steps.update(4096f, 100f);
+        assertEquals(4096, steps.width());
+        assertFalse(steps.isBounded());
+        steps.update(4097f, 100f);
+        assertEquals(4096, steps.width());
+        assertTrue(steps.isBounded());
+        steps.setFixedSize(8000, 100);
+        assertEquals(8000, steps.width());
+        assertFalse(steps.isBounded());
+    }
+
     @Test
     void boundedByTheLargestTexture() {
         SVGTextureSteps steps = new SVGTextureSteps(1000);
