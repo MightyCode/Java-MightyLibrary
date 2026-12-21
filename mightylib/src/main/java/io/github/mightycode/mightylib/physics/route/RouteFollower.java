@@ -129,11 +129,18 @@ public final class RouteFollower {
 
     /**
      * What the follower does at the end; {@code null} = the default of the route ({@link ERouteMode#LOOP} for a closed
-     * route, {@link ERouteMode#PING_PONG} for an open one). The progress is kept, within the new length.
+     * route, {@link ERouteMode#PING_PONG} for an open one). The progress, the speed, a pause going on and a stop asked
+     * are kept, the progress within the new length.
      */
     public RouteFollower setMode(ERouteMode value) {
         mode = value;
+        double keptVelocity = velocity;
+        double keptPause = pauseLeft;
+        boolean keptStop = stopAsked;
         setProgress((float) progress);
+        velocity = keptVelocity;
+        pauseLeft = keptPause;
+        stopAsked = keptStop;
         return this;
     }
 
@@ -308,6 +315,7 @@ public final class RouteFollower {
         pauseLeft = 0;
         stopAsked = false;
         locate();
+        lastPoint = pointOf(nextStation - direction);
         sample();
     }
 

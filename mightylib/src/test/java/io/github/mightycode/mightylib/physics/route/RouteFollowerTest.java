@@ -380,4 +380,35 @@ class RouteFollowerTest {
                 follower.advance(1 / 60f);
         }, 2000);
     }
+
+    @Test
+    void theLastPointFollowsAProgressGiven() {
+        RouteFollower follower = new RouteFollower(Route.of(0, 0, 10, 0, 20, 0, 30, 0));
+        follower.restore(false, 1, 15);
+        assertEquals(1, follower.lastPoint(), "the point behind, forward");
+        follower.restore(false, -1, 15);
+        assertEquals(2, follower.lastPoint(), "the point behind, backward");
+        follower.setProgress(20);
+        assertEquals(2, follower.lastPoint(), "on a point");
+        follower.setProgress(30);
+        assertEquals(3, follower.lastPoint(), "at the end");
+        RouteFollower loop = new RouteFollower(Route.of(0, 0, 10, 0, 10, 10)).setMode(ERouteMode.LOOP);
+        loop.restore(false, 1, 25);
+        assertEquals(2, loop.lastPoint(), "on the closing segment of a loop");
+    }
+
+    @Test
+    void aModeChangedKeepsThePauseAndTheSpeed() {
+        RouteFollower follower = running(Route.of(0, 0, 10, 0, 20, 0), 10).setWait(1);
+        follower.advance(1);
+        assertTrue(follower.isWaiting());
+        follower.setMode(ERouteMode.LOOP);
+        assertTrue(follower.isWaiting(), "the pause goes on");
+        follower.advance(0.5f);
+        assertAt(follower, 10, 0, "still in the pause");
+        follower.advance(1);
+        assertAt(follower, 15, 0, "off again after the whole pause");
+        follower.setMode(ERouteMode.PING_PONG);
+        assertEquals(10, follower.currentSpeed(), EPSILON, "its speed kept");
+    }
 }
