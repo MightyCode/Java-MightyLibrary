@@ -163,6 +163,45 @@ Its methods `onHit` (a side hits a tile or a body), `onLand`, `onLeaveGround` an
 the step, in order; they may change, add or remove bodies. A solid that must stop instead of crushing an actor
 ([[api:ArcadeBody#setIncompressible|setIncompressible(true)]] on the actor: a heavy block) stops before it.
 
+## When the grid changes under a body
+
+The grid may change while an actor stands in a place: a tile set by the game, a zone of a
+[[api:CutoutArcadeGrid]] that moves away, switches off or shrinks, a new grid. The world does not stop it: at the end of each step it
+reads, for each actor, whether its box overlaps a solid tile or a solid box of a tile, the rule of `fits(body)`. An
+actor caught there is [[api:ArcadeBody#isEmbedded|isEmbedded()]] until it is free again, and your listener receives
+[[api:IArcadeListener#onEmbed|onEmbed]] once, when it goes from free to caught, after the other events of that body.
+The cause is not known: an actor that your code places inside a wall (`setPosition`, `setSize`, a new actor) is caught
+the same way at the next step.
+
+What it means is up to your game. Move it out, kill it, restart the room, or leave it: an actor caught moves through
+what it overlaps and stops at the next edge.
+[[api:ArcadeWorld2D#findFreePlace|findFreePlace(body, maxDistance, mask, out)]] gives the nearest place where it would
+be free, in every direction, without moving it:
+
+```java
+world.setListener(new IArcadeListener() {
+    private final Vector2f place = new Vector2f();
+
+    @Override
+    public void onEmbed(ArcadeBody body) {
+        if (world.findFreePlace(body, 2, body.mask(), place))
+            body.setPosition(place.x, place.y);
+        else if (body == player)
+            respawn();
+    }
+});
+```
+
+The nearest place is the smallest shift in whole pixels, up to the distance (in units, at most
+[[api:ArcadeWorld2D#MAX_FREE_PLACE_PIXELS|MAX_FREE_PLACE_PIXELS]] pixels); on a tie, upward first, then leftward. It
+is free of the grid and of the bodies whose categories have a bit of the mask (`body.mask()` keeps it out of the
+solids, 0 looks at the grid alone). The search costs more as the distance grows: keep it short, a tile or two.
+
+A game may refuse the change instead: [[api:ArcadeWorld2D#embeddedBodies|embeddedBodies(mask, out)]] lists the actors
+caught now, without waiting for the step, so a zone about to close on an actor is put back where it was. A script
+reads the state with `self.body:isEmbedded()`; `physics bodies` shows it in its field `embedded`, and the debug
+drawing gives an actor caught its own color.
+
 ## How a step works
 
 In each [[api:ArcadeWorld2D#step()|step()]]:

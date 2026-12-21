@@ -56,6 +56,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_H;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_J;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
@@ -70,7 +71,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
  * a fixed text on the screen camera never darkened, the glow of lights in the air on black with the dither, and the
  * light objects of a map with a lamp carried by a moving platform, and the shadows of torches stopped by the walls of a
  * map (a door, a moving platform, a tile changed), and a hollow wall and a bridge cut by a circle carried by an actor
- * (CutoutRoom), the same pixels drawn, shadowed and solid. ESCAPE goes back to the menu.
+ * (CutoutRoom), the same pixels drawn, shadowed and solid, an actor caught by the stone moved away or shrunk moved
+ * out to the nearest free place (or the change refused). ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
  */
 public class Lighting2D extends Scene {
@@ -87,6 +89,7 @@ public class Lighting2D extends Scene {
     public static final int RADIUS = GLFW_KEY_R;
     public static final int EDGE = GLFW_KEY_Y;
     public static final int SHAPE = GLFW_KEY_C;
+    public static final int REACTION = GLFW_KEY_M;
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] POINTS = {40, 90, 600, 400};
@@ -120,6 +123,8 @@ public class Lighting2D extends Scene {
     private float time;
 
     private Text status;
+    // The reaction of the zone cutout to an actor caught in the grid, and the actors caught
+    private Text cutoutStatus;
     private float statusTimer;
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -165,7 +170,9 @@ public class Lighting2D extends Scene {
                                 + " jumps (cutout)",
                         demoHelp.key(STONE) + " drops or takes the stone, the left click moves it (cutout)",
                         demoHelp.key(RADIUS) + " radius, " + demoHelp.key(SHAPE) + " circle or rectangle, "
-                                + demoHelp.key(EDGE) + " dithered edge (cutout)")
+                                + demoHelp.key(EDGE) + " dithered edge (cutout)",
+                        demoHelp.key(REACTION) + " moves the actor caught in the wall out, or refuses to move the "
+                                + "stone (cutout)")
                 .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
                         "light show occlusion", "cutout", "cutout show", "physics", "stats");
         setClearColor(0.55f, 0.55f, 0.6f, 1f);
@@ -192,6 +199,12 @@ public class Lighting2D extends Scene {
                 .setReference(EDirection.Up)
                 .setAlignment(ETextAlignment.Center)
                 .setPosition(new Vector2f(640, 680));
+        cutoutStatus = new Text();
+        cutoutStatus.setReferenceCamera(screenCamera2D());
+        cutoutStatus.setFontSize(16)
+                .setReference(EDirection.Up)
+                .setAlignment(ETextAlignment.Center)
+                .setPosition(new Vector2f(640, 20));
     }
 
     private void place(String name, float[] rect) {
@@ -399,30 +412,48 @@ public class Lighting2D extends Scene {
             if (drop)
                 stone.setPosition(room.actor().x() + 2, room.actor().y() + 4);
         }
+        if (keyboard.keyPressed(REACTION))
+            room.setReaction(room.reaction() == CutoutRoom.EEmbedReaction.MOVE_OUT
+                    ? CutoutRoom.EEmbedReaction.REFUSE : CutoutRoom.EEmbedReaction.MOVE_OUT);
         if (dropped.isEnabled() && context().getInputManager().getState(ActionId.LEFT_CLICK)) {
             Vector2f mouse = camera2D().transformPosition(context().getMouseManager().pos());
+            float oldX = stone.x();
+            float oldY = stone.y();
             stone.setPosition(mouse.x - 3, mouse.y - 3);
+            // The zone at the stone now: the room refuses a place that closes the wall on the actor
+            dropped.place();
+            if (!room.accepts()) {
+                stone.setPosition(oldX, oldY);
+                dropped.place();
+            }
         }
-        boolean shapeChanged = false;
-        if (keyboard.keyPressed(RADIUS)) {
+        int oldRadius = radius;
+        boolean oldRectangle = rectangleShape;
+        if (keyboard.keyPressed(RADIUS))
             radius = (radius + 1) % RADII.length;
-            shapeChanged = true;
-        }
-        if (keyboard.keyPressed(SHAPE)) {
+        if (keyboard.keyPressed(SHAPE))
             rectangleShape = !rectangleShape;
-            shapeChanged = true;
-        }
-        if (shapeChanged) {
-            for (Cutout2DComponent zone : new Cutout2DComponent[]{carried, dropped}) {
-                if (rectangleShape)
-                    zone.setSize(2 * RADII[radius], 2 * RADII[radius]);
-                else
-                    zone.setRadius(RADII[radius]);
+        if (radius != oldRadius || rectangleShape != oldRectangle) {
+            shapeZones();
+            if (!room.accepts()) {
+                radius = oldRadius;
+                rectangleShape = oldRectangle;
+                shapeZones();
             }
         }
         if (keyboard.keyPressed(EDGE)) {
             edge = (edge + 1) % EDGES.length;
             cutout.setEdge(EDGES[edge]);
+        }
+    }
+
+    // The radius and the shape of the zones of the cutout, carried and dropped
+    private void shapeZones() {
+        for (Cutout2DComponent zone : new Cutout2DComponent[]{carried, dropped}) {
+            if (rectangleShape)
+                zone.setSize(2 * RADII[radius], 2 * RADII[radius]);
+            else
+                zone.setRadius(RADII[radius]);
         }
     }
 
@@ -547,6 +578,9 @@ public class Lighting2D extends Scene {
                     lighting.isEnabled() ? "on" : "off", lighting.lightCount(), lighting.lastDrawnLights(),
                     lighting.isDither() ? "on" : "off", airDrawn ? "on" : "off", torches,
                     lighting.lastShadowLights(), lighting.lastImageMillis(), lighting.lastImageGpuMillis()));
+            cutoutStatus.setText(String.format(Locale.ROOT, "cutout: an actor caught in the wall is %s   caught %d",
+                    room.reaction() == CutoutRoom.EEmbedReaction.MOVE_OUT ? "moved out" : "never (change refused)",
+                    room.embeds()));
         }
     }
 
@@ -575,6 +609,8 @@ public class Lighting2D extends Scene {
 
         // On the screen camera: never darkened
         status.display();
+        if (inside(CUTOUT, viewCenter))
+            cutoutStatus.display();
         super.display();
         demoHelp.display();
         setAndDisplayRealScene();
@@ -592,6 +628,8 @@ public class Lighting2D extends Scene {
             text.unload();
         if (status != null)
             status.unload();
+        if (cutoutStatus != null)
+            cutoutStatus.unload();
         if (walls != null)
             walls.unload();
         if (cutoutLayers != null)

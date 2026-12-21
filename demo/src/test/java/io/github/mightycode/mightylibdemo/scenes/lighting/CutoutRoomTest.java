@@ -133,4 +133,78 @@ class CutoutRoomTest {
         runRight(flat, null, 150, 0);
         assertEquals(14 * TILE - ACTOR_WIDTH, flat.actor().pixelX(), "no step height: the edge blocks");
     }
+
+    // The actor in the hollow wall (columns 14 and 15: x 224 to 255), 2 pixels from its left face, in a circle
+    private static CutoutZone2D inTheWall(CutoutRoom room) {
+        room.actor().setPosition(14 * TILE + 2, FLOOR - ACTOR_HEIGHT);
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40));
+        room.set().add(circle);
+        carry(circle, room.actor());
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded());
+        return circle;
+    }
+
+    @Test
+    void actorCaughtWhenTheStoneLeavesMovedOutToTheNearestPlace() {
+        CutoutRoom room = room();
+        CutoutZone2D circle = inTheWall(room);
+        circle.setPosition(100, 100);
+        assertTrue(room.accepts(), "the actor is moved out: any change is accepted");
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        // Left of the wall: 12 pixels away, the right face is 30
+        assertEquals(14 * TILE - ACTOR_WIDTH, room.actor().pixelX());
+        assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
+
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded(), "free at the next step");
+        assertEquals(1, room.embeds());
+    }
+
+    @Test
+    void radiusShrunkOnTheActor() {
+        CutoutRoom room = room();
+        CutoutZone2D circle = inTheWall(room);
+        circle.setShape(CutoutShapes.circle(4));
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        assertTrue(room.world().fits(room.actor()), "moved out by the listener");
+    }
+
+    @Test
+    void bridgeArrivingOnTheActorInAJump() {
+        // In the air at the height of the bridge (row 14: y 224 to 239), over the pit, no zone yet
+        CutoutRoom room = room();
+        room.actor().setPosition(28 * TILE, FLOOR + 4);
+        room.world().step(TICK);
+        assertFalse(room.actor().isEmbedded());
+
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40));
+        room.set().add(circle);
+        carry(circle, room.actor());
+        room.world().step(TICK);
+        assertEquals(1, room.embeds());
+        assertTrue(room.world().fits(room.actor()));
+        assertEquals(FLOOR + TILE, room.actor().pixelY(), "under the bridge: nearer than over it");
+    }
+
+    @Test
+    void refusedChangeLeavesTheZoneAndNoEvent() {
+        CutoutRoom room = room().setReaction(CutoutRoom.EEmbedReaction.REFUSE);
+        CutoutZone2D circle = inTheWall(room);
+        int x = circle.x();
+        int y = circle.y();
+        circle.setPosition(100, 100);
+        assertFalse(room.accepts(), "the wall would close on the actor");
+        circle.setPosition(x, y);
+        assertTrue(room.accepts());
+
+        circle.setShape(CutoutShapes.circle(4));
+        assertFalse(room.accepts());
+        circle.setShape(CutoutShapes.circle(40));
+        room.world().step(TICK);
+        assertEquals(0, room.embeds());
+        assertFalse(room.actor().isEmbedded());
+    }
 }

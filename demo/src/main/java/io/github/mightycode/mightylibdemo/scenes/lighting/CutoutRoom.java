@@ -4,21 +4,28 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.CutoutArcadeGrid;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeListener;
 import io.github.mightycode.mightylib.physics.arcade.StackedArcadeGrid;
 import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
+import org.joml.Vector2f;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * The room of the zone cutout of Lighting2D, without GL: three layers of cells of 16 pixels at 1 pixel per unit
  * (cutoutRoom.tmj, the same as LAYOUT), the floor and the real walls whole, a hollow wall that exists outside the
  * zones of the set, a bridge over a pit that exists only inside them; an actor that walks and jumps, with a step
- * height. The zones come from the scene (an entity carries them).
+ * height. The zones come from the scene (an entity carries them). An actor caught in the grid by a zone that moved
+ * away or shrank is moved out to the nearest free place (back to its start when there is none), or the room refuses
+ * the change of the zones (REFUSE: the scene puts the zone back when accepts() is false).
  */
 public final class CutoutRoom {
     public static final int TILE = 16;
@@ -53,6 +60,16 @@ public final class CutoutRoom {
     public static final int ACTOR_HEIGHT = 14;
     static final float RUN_SPEED = 90f;
     static final float JUMP_SPEED = 330f;
+    // The farthest an actor caught in the grid is moved out, in pixels
+    static final int FREE_PLACE_DISTANCE = 2 * TILE;
+
+    /** What the room does when a change of the zones would catch the actor in the grid. */
+    public enum EEmbedReaction {
+        /** The change happens, the actor caught is moved out to the nearest free place at the end of the step. */
+        MOVE_OUT,
+        /** The change is refused: the zone is put back as before ({@link #accepts}). */
+        REFUSE
+    }
 
     // Tuned while the game runs: command tweak (debug mode)
     public static final IntTweak STEP_HEIGHT = Tweaks.intValue("demo:cutout.step_height", 6).range(0, 16)
@@ -63,6 +80,12 @@ public final class CutoutRoom {
     private final ArcadeBody actor;
     private final int originX;
     private final int originY;
+    private final float startX;
+    private final float startY;
+    private EEmbedReaction reaction = EEmbedReaction.MOVE_OUT;
+    private int embeds;
+    private final Vector2f freePlace = new Vector2f();
+    private final List<ArcadeBody> caught = new ArrayList<>();
 
     /**
      * @param walls  the floor and the real walls, whole
@@ -78,9 +101,50 @@ public final class CutoutRoom {
         world.setGravity(0, 900).setGrid(new StackedArcadeGrid(walls,
                 new CutoutArcadeGrid(hollow, set, ECutoutSide.OUTSIDE),
                 new CutoutArcadeGrid(bridge, set, ECutoutSide.INSIDE)));
-        actor = world.createActor(originX + 4 * TILE, originY + FLOOR_ROW * TILE - ACTOR_HEIGHT, ACTOR_WIDTH,
-                ACTOR_HEIGHT);
+        startX = originX + 4 * TILE;
+        startY = originY + FLOOR_ROW * TILE - ACTOR_HEIGHT;
+        actor = world.createActor(startX, startY, ACTOR_WIDTH, ACTOR_HEIGHT);
         actor.setName("cutout actor");
+        world.setListener(new IArcadeListener() {
+            @Override
+            public void onEmbed(ArcadeBody body) {
+                ++embeds;
+                moveOut(body);
+            }
+        });
+    }
+
+    // At the end of the step: the nearest free place within two tiles, else the start of the room
+    private void moveOut(ArcadeBody body) {
+        if (world.findFreePlace(body, FREE_PLACE_DISTANCE, body.mask(), freePlace))
+            body.setPosition(freePlace.x, freePlace.y);
+        else
+            body.setPosition(startX, startY);
+    }
+
+    /** What the room does when a change of the zones catches the actor in the grid. */
+    public EEmbedReaction reaction() {
+        return reaction;
+    }
+
+    public CutoutRoom setReaction(EEmbedReaction reaction) {
+        this.reaction = Objects.requireNonNull(reaction, "reaction");
+        return this;
+    }
+
+    /**
+     * Whether the zones as they are now may stay: always when the actor is moved out, else only when no actor is
+     * caught in the grid now (the scene puts the zone back as before when false). Read after a zone moved or changed
+     * its shape, before the next step.
+     */
+    public boolean accepts() {
+        return reaction != EEmbedReaction.REFUSE
+                || world.embeddedBodies(CollisionCategories.ALL_BITS, caught) == 0;
+    }
+
+    /** The actors caught in the grid since the room was made (onEmbed). */
+    public int embeds() {
+        return embeds;
     }
 
     /** A layer of LAYOUT as an array grid at this origin (the tests, without the map). */
