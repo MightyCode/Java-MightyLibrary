@@ -1,8 +1,10 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.RouteComponent;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.test.MightyTest;
@@ -26,6 +28,26 @@ class LeverRoomTest {
         assertNotNull(map);
         engine.loadUntilDone();
         return map;
+    }
+
+    @Test
+    void theSawFollowsTheRouteOfItsObject() {
+        try (TestEngine engine = MightyTest.headless(LeverRoom.config()
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            TileMap map = engine.supply(() -> map(engine));
+            engine.run(() -> {
+                EntityWorld world = LeverRoom.enter(map);
+                Entity saw = world.find("saw");
+                RouteComponent route = saw.component(RouteComponent.class);
+                assertNotNull(route);
+                assertEquals(4, route.follower().speed(), 1e-6, "RouteSpeed of the object over the code");
+                assertEquals(0.5f, saw.centerX(), 1e-4, "its center on the first point");
+                for (int tick = 0; tick < 30; ++tick)
+                    world.update(1f / 60f);
+                assertEquals(2.5f, saw.centerX(), 1e-3, "4 units per second");
+                world.unregister();
+            });
+        }
     }
 
     @Test

@@ -79,11 +79,11 @@ A moving platform is a *kinematic solid*: your code gives its path, and it pushe
 
 [[example:Platformer#platform]]
 
-[[api:ArcadeWorld2D#createKinematic|createKinematic]] makes it; [[api:ArcadeBody#moveTo|moveTo]] (or
-[[api:ArcadeBody#moveBy|moveBy]], or a speed) gives where it goes at the next step, as in the `update` above. It
-goes through the tiles: its path is yours. The actors standing on it ride it without a gap, even a stack of crates;
-those in its way are pushed. Time the path with [[api:ArcadeWorld2D#stepCount|stepCount()]] rather than the clock:
-the platform then stops when the physics does.
+[[api:ArcadeWorld2D#createKinematic|createKinematic]] makes it. It goes through the tiles: its path is yours. The
+actors standing on it ride it without a gap, even a stack of crates; those in its way are pushed. Its path here is a
+route, followed by an [[api:ArcadeRouteMover]] (see [A platform on a route](#a-platform-on-a-route)). By hand,
+[[api:ArcadeBody#moveTo|moveTo]] (or [[api:ArcadeBody#moveBy|moveBy]], or a speed) gives where it goes at the next
+step.
 
 Other settings of a body:
 
@@ -94,6 +94,36 @@ Other settings of a body:
 - [[api:ArcadeBody#setRestitution|setRestitution]]: a body that bounces above a speed.
 - [[api:ArcadeWorld2D#remove|remove]] and [[api:ArcadeWorld2D#add|add]]: an object picked up leaves the world, and
   comes back where your code puts it.
+
+## A platform on a route
+
+A [[api:Route]] is a path through points, in units: straight segments ([[api:ERouteShape#LINEAR|LINEAR]]) or a curve
+that goes through every point and rounds the corners ([[api:ERouteShape#SMOOTH|SMOOTH]]). A [[api:RouteFollower]] moves
+along it: a speed or the duration of a whole way, a pause at each point, and at the end
+([[api:ERouteMode]]) back the other way (`PING_PONG`, the default), around again (`LOOP`, the default of a closed
+route) or a stop (`ONCE`, the next `start()` goes back). An acceleration ramps up and brakes at the stops only (a pause,
+an end, a stop asked), never at a point crossed. Each point may carry its own pause and its own speed.
+
+[[api:ArcadeRouteMover]] puts a kinematic solid on a follower:
+
+[[example:Platformer#platform]]
+
+`attach()` puts the body on the start of the route and adds the mover to the listeners of the world
+([[api:ArcadeWorld2D#addStepListener|addStepListener]]): before *each* step it advances the follower by the duration of
+the step and asks the body to go there. A tick that runs two steps moves the platform twice, and a pause of the clock
+of the world stops it: its passengers never drift from it. The anchor ([[api:ArcadeRouteMover#setAnchor|setAnchor]])
+is the point of the body put on the route, a fraction of its box: `(0, 0)` its top left corner, `(0.5, 0)` the middle
+of its top. A body taken out of the world waits there, its route with it.
+
+The state of a follower is three values: [[api:RouteFollower#isRunning|isRunning()]],
+[[api:RouteFollower#direction|direction()]] and [[api:RouteFollower#progress|progress()]] (the distance along the
+route). Save the ones you want and give them back to [[api:RouteFollower#restore|restore]]; a pause going on at a point
+is not kept. The points reached are read after the steps by [[api:ArcadeRouteMover#reachedCount|reachedCount()]] and
+[[api:ArcadeRouteMover#reached|reached(i)]], then [[api:ArcadeRouteMover#clearReached|clearReached()]].
+
+A step listener of your own ([[api:IArcadeStepListener]]) is the place of any move of the code that must follow the
+time of the physics. An entity follows a route with [[api:RouteComponent]], which uses a mover when it has a kinematic
+body: see [Entities](entities.md#follow-a-route).
 
 ## Categories of collision
 
@@ -204,7 +234,8 @@ drawing gives an actor caught its own color.
 
 ## How a step works
 
-In each [[api:ArcadeWorld2D#step()|step()]]:
+Before each [[api:ArcadeWorld2D#step()|step()]], the step listeners are called in the order they were added: the
+routes give the moves of their platforms. Then, in the step:
 
 1. Each actor finds what carries it: the solid it is attached to, or the body under its feet.
 2. The kinematic solids move, in the order you created them, along x then y, one pixel at a time, pushing the actors

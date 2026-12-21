@@ -13,6 +13,13 @@
    "type": "class",
    "useAs": ["object"],
    "members": []
+  },
+  {
+   "id": 3,
+   "name": "Saw",
+   "type": "class",
+   "useAs": ["object"],
+   "members": [{"name": "Route", "type": "list", "value": []}]
   }
  ]
 }

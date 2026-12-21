@@ -89,6 +89,21 @@
      "value": []
     }
    ]
+  },
+  {
+   "id": 5,
+   "name": "ScriptedSaw",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "saw"
+    }
+   ]
   }
  ]
 }

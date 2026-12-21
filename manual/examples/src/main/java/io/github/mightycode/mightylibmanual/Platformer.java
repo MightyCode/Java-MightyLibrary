@@ -8,12 +8,13 @@ import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.EngineConfig;
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRouteMover;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -174,8 +175,14 @@ public class Platformer extends Scene {
         // @end
 
         // @start region=platform
-        // A kinematic solid: the code moves it, it pushes and carries the actors
+        // A kinematic solid: the code moves it, it pushes and carries the actors. Its route: back and forth over 8
+        // tiles, 2 seconds a way, ramping up and braking at both ends; moved before each step of the world
         platform = world.createKinematic(50, ROWS - 4f, 3, 0.5f).setName("platform");
+        ArcadeRouteMover mover = new ArcadeRouteMover(platform, Route.of(50, ROWS - 4f, 58, ROWS - 4f))
+                .setAnchor(0, 0);
+        mover.follower().setSpeed(6).setAcceleration(9);
+        mover.attach();
+        mover.follower().start();
         // @end
 
         // @start region=follow
@@ -191,11 +198,6 @@ public class Platformer extends Scene {
     public void update() {
         super.update();
         controlPlayer();
-
-        // Back and forth over 8 tiles in 4 seconds, timed by the steps of the world: it stops with them
-        float time = (world.stepCount() + 1) * GameTime.FixedDeltaTime();
-        float phase = 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * time / 4f);
-        platform.moveTo(50 + 8 * phase, ROWS - 4f);
 
         // A fixed duration, the same at each tick: the same inputs give the same game
         world.step();

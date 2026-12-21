@@ -55,6 +55,7 @@ added a [[api:ScriptComponent]] itself.
 | `onRemoved(self)` | the entity leaves its world |
 | `onHit(self, attacker, damage, attack, dx, dy)` | a hitbox hit this entity ([Declaring a hitbox and a hurtbox](#declaring-a-hitbox-and-a-hurtbox)) |
 | `onHitLanded(self, target, damage, attack, dx, dy)` | the hitbox of this entity hit another one |
+| `onRoutePoint(self, point)` | the entity reached a point of its route, from 1 ([Follow a route](#follow-a-route)) |
 | `onReload(self)` | a new version of the script was loaded, before the next `update` ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
 
 The engine calls only the callbacks the script defines. A script that defines no `update` costs nothing per tick.
@@ -67,8 +68,9 @@ On `self`:
   `self:setPosition(x, y)`, `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
   `self:emit(signal, value)`, `self:publish(topic, value)`, `self:subscribe(topic)`, `self:unsubscribe(topic)`,
   `self:attachTo(carrier, offsetX, offsetY)`, `self:detach()`, `self:destroy()`, `self:removeForGood()`,
-  `self:isAlive()`, and those your game gives to its classes of entities (below). A script cannot define a field
-  with one of these names, nor `props`, `saved` or the name of a component: it is refused when the script is loaded
+  `self:isAlive()`, `self:objectOf(property)`, `self:objectsOf(property)` (below), and those your game gives to its
+  classes of entities (below). A script cannot define a field
+  with one of these names, nor `props`, `saved`, `object` or the name of a component: it is refused when the script is loaded
   (at its line for a function), and an entity cannot set them either, `rawset` included;
 - **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
   `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isEmbedded`, `isInWorld`, `fits`,
@@ -79,6 +81,8 @@ On `self`:
   has left the world. A list of objects gives the table of the entities it links, in its order, read again at each
   access (an entity that left is no longer in it); any other list is a table from 1 (`#`, `ipairs`), an object in it
   its id;
+- **`self.object`**: the object of the map of the entity, read-only, `nil` for an entity made by the code
+  ([The objects of the map](#the-objects-of-the-map));
 - **`self.saved`**: the persistent state of the entity ([Entities](entities.md#what-the-world-remembers)). Reading
   gives the value or `nil`, writing stores it at once (booleans, integers, numbers and strings; `nil` removes it).
   Only an entity of a map has one.
@@ -102,6 +106,68 @@ another type reaches the script as `nil`, with one warning per signal name.
 An entity removed from its world keeps its table, but the table is dead: `self:isAlive()` is `false`, and every other
 method fails with `entity removed`. A script that stored another entity in a field sees it this way, and cannot send
 it as a value. A signal sent by an entity removed before its delivery has a `nil` sender.
+
+## The objects of the map
+
+`self.props` gives entities; `self.object` gives the geometry of the object of the entity, and `self:objectOf(property)`
+the one an object property points at, an entity or plain data of the map (a point, a polyline drawn in Tiled):
+
+```lua
+local route = self:objectOf("Path")
+for i, point in ipairs(route.points) do
+    log.info(point.x .. ", " .. point.y)
+end
+```
+
+Each table is read-only: `id`, `name`, `class`, `shape` (`"rectangle"`, `"ellipse"`, `"point"`, `"polygon"`,
+`"polyline"`, `"tile"`), `x`, `y`, `width`, `height` (units of the world, the box before its rotation), `rotation`
+(degrees), `points` (in the world, the rotation of the object applied) and `localPoints` (from the corner of the box,
+as in the file), lists of `{x, y}` from 1: the points of a polygon or a polyline, the position of a point, the four
+corners of any other box. An object pointed at also has its `props` (an object in them is its id).
+`self:objectsOf(property)` gives the objects of a list of objects, in its order (those missing left out; an object
+property is a list of one). `self.object` is made at its first read; `objectOf` and `objectsOf` make their tables at each
+call: keep them in a field.
+
+## Follow a route
+
+The declarable `route` puts the entity on a route ([Entities](entities.md#follow-a-route)): the one of its object by
+default (the property `Route`, a list of points or a polyline), followed by its kinematic body when it declares one,
+by itself otherwise:
+
+[[example:saw.lua]]
+
+| Field | Meaning |
+|---|---|
+| `from` | the property of the object that gives the route, `Route` by default |
+| `points` | `{x0, y0, x1, y1, ...}`: a route of the script instead, from the place of the anchor of the entity when it is made |
+| `shape`, `closed` | for `points`: `linear` or `smooth`, back to the first point |
+| `speed` or `duration` | units per second, or seconds of a whole way |
+| `wait`, `acceleration` | the pause at each point (seconds), the ramp at the stops (units per second squared) |
+| `mode` | `pingpong`, `loop` or `once` |
+| `anchor` | `{fx, fy}`: the point of the entity on the route, a fraction of its box, `{0.5, 0.5}` by default |
+| `start`, `autoStart` | the start point from 1, whether it starts when the entity enters its world |
+| `prefix` | the prefix of the properties of the object that win over the script (`RouteSpeed`...), the value of `from` by default |
+
+The properties of the object win over the script: the designer tunes each platform in Tiled, the script only says what
+the platforms have in common. `self.route` drives it: `start()`, `stop()`, `isRunning()`, `setSpeed(s)`, `speed()`,
+`setDuration(d)`, `setWait(w)`, `setMode(m)`, `direction()` (+1 or -1, to turn the image), `progress()`, `point()` (the
+last one reached, from 1). `onRoutePoint(self, point)` is called at each point, during the update of the entity.
+
+The state is three plain values, which `self.saved` keeps as you choose:
+
+```lua
+function Platform:init()
+    if self.saved.progress ~= nil then
+        self.route:restore(self.saved.running, self.saved.direction, self.saved.progress)
+    end
+end
+
+function Platform:onRoutePoint(point)
+    self.saved.running, self.saved.direction, self.saved.progress = self.route:state()
+end
+```
+
+`restore` keeps a value given as `nil`, and puts the entity there at once. A pause going on at a point is not kept.
 
 ## Declare a body
 

@@ -3,7 +3,10 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.RouteComponent;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import org.junit.jupiter.api.Test;
@@ -50,7 +53,7 @@ class LuaLeversTest {
                 EntityWorld world = LuaLevers.enter(map);
                 AtomicInteger announced = new AtomicInteger();
                 world.signals().subscribe("door", (topic, value, sender) -> announced.incrementAndGet());
-                assertEquals(6, world.size(), "an entity per object that names a script, by its class");
+                assertEquals(7, world.size(), "an entity per object that names a script, by its class");
                 assertNull(LuaLevers.failure(world.find("lever")));
                 assertFalse(LuaLevers.isOpen(world, "door"));
 
@@ -136,6 +139,31 @@ class LuaLeversTest {
     // @start region=headless
     // No window: the action of the player is simulated, its script reads it, the door plays its animation (no
     // renderer, no drawing: its frames, its events and its end all the same)
+    @Test
+    void theSawFollowsTheRouteOfItsObject() {
+        try (TestEngine engine = MightyTest.headless(LuaLevers.config()
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            TileMap map = engine.supply(() -> map(engine));
+            engine.run(() -> {
+                EntityWorld world = LuaLevers.enter(map);
+                Entity saw = world.find("saw");
+                RouteComponent route = saw.component(RouteComponent.class);
+                assertNotNull(route, LuaLevers.failure(saw));
+                assertEquals(3, route.route().pointCount(), "the points of its list");
+                assertEquals(1.5, saw.centerX(), 1e-4, "its center on the first point");
+                second(world);
+                assertEquals(3.5, saw.centerX(), 1e-3, "2 units in a second");
+                // 4 units to the point with a pause, half a second there, 3 to the end, 7 back: 7.5 seconds
+                for (int i = 0; i < 7; ++i)
+                    second(world);
+                ScriptComponent script = saw.component(ScriptComponent.class);
+                IScriptCall count = script.function("reachedCount").call().arg(script.self());
+                assertTrue(count.invoke(1));
+                assertEquals(3, count.integer(0), "the three points, once each");
+            });
+        }
+    }
+
     @Test
     void theKeyOfThePlayerOpensTheDoorWithoutWindow() {
         try (TestEngine engine = MightyTest.headless(LuaLevers.config()
