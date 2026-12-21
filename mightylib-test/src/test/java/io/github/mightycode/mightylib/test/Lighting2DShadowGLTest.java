@@ -4,12 +4,14 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusionDrawer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
@@ -52,6 +54,7 @@ class Lighting2DShadowGLTest {
         // Made by the drawers of the tests, freed with the scene
         Material occluderMaterial;
         SquareLight squareLight;
+        RectangleRenderer eraser;
 
         @Override
         public void launch(String[] args) {
@@ -86,6 +89,8 @@ class Lighting2DShadowGLTest {
                 occluderMaterial.release();
             if (squareLight != null && squareLight.material != null)
                 squareLight.material.release();
+            if (eraser != null)
+                eraser.unload();
         }
     }
 
@@ -426,6 +431,24 @@ class Lighting2DShadowGLTest {
         square.setShadows(false);
         runner.frames(1);
         assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "without shadows");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aFreeOcclusionDrawingComesAfterTheGridsInASortedView(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> {
+            s.setDrawSortKey(DrawSortKeys.layerThenDepth());
+            s.eraser = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            s.eraser.setColorMode(new Color4f(0f, 0f, 0f, 1f));
+            s.eraser.setBlendMode(EBlendMode.NONE);
+            s.eraser.setSizePix(200f, 200f);
+            s.eraser.setLayer(-1);
+            s.lighting.addOcclusionDrawer((lighting, batch, camera) -> {
+                s.eraser.setReferenceCamera(camera);
+                s.eraser.display();
+            });
+        });
+        assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "the wall erased by the drawing after it");
         runner.toEmptyScene();
     }
 

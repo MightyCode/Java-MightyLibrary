@@ -107,8 +107,10 @@ final class OcclusionImage implements IOcclusion2D {
             }
             drawOccluders(occluders);
         }
-        for (int i = 0; i < drawers.size(); ++i)
+        for (int i = 0; i < drawers.size(); ++i) {
+            Lighting2D.KeepOrder(batch);
             drawers.get(i).drawOcclusion(lighting, batch, camera);
+        }
         batch = null;
 
         // The draws sent into the image

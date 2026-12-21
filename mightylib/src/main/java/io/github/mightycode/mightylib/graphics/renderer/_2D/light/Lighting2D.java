@@ -450,8 +450,10 @@ public final class Lighting2D {
         glClearBufferfv(GL_COLOR, 0, ambientClear);
 
         lastDrawnLights = drawLights(batch, placed);
-        for (int i = 0; i < drawers.size(); ++i)
+        for (int i = 0; i < drawers.size(); ++i) {
+            KeepOrder(batch);
             drawers.get(i).drawLights(this, batch);
+        }
 
         // The lights sent into the image
         image.unbindFrameBuffer();
@@ -560,9 +562,22 @@ public final class Lighting2D {
             if (!culling.visible(light, at.x(), at.y()))
                 continue;
 
+            // Over the whole world, whatever its layers
+            if (lastAirLights == 0)
+                KeepOrder(batch);
             light.draw(this, batch, at.x(), at.y(), light.getAirIntensity());
             ++lastAirLights;
         }
+        // Under the whole HUD
+        if (lastAirLights > 0)
+            KeepOrder(batch);
+    }
+
+    // In a sorted view, the draws asked so far stay under the next ones whatever their layers: a barrier. Not sorted,
+    // the draws keep their order by themselves
+    static void KeepOrder(DrawBatch2D batch) {
+        if (batch.getDrawSortKey() != null)
+            batch.flush();
     }
 
     /** The light image: linear, RGBA16F, at the size of the surface of the view. */
@@ -690,6 +705,7 @@ public final class Lighting2D {
     private void surfaceEnding() {
         if (released || !showOcclusion || !surface.isBound() || !occlusion.isDrawn())
             return;
+        KeepOrder(view.batch2D());
         occlusion.drawOverlay(view.batch2D(), camera);
     }
 

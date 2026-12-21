@@ -305,6 +305,9 @@ public final class Cutout2D {
         if (overlayState < 0)
             return;
 
+        // Over every draw of a sorted view, whatever its layer: a barrier
+        if (viewBatch.getDrawSortKey() != null)
+            viewBatch.flush();
         float right = image.getWidth() / screen.getPixelsPerUnit();
         float bottom = image.getHeight() / screen.getPixelsPerUnit();
         // Its top row at the top of the view: the rows of the texture go up
