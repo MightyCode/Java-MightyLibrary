@@ -292,6 +292,9 @@ class CutTest(unittest.TestCase):
         frame = result.rows[0][0]
         self.assertEqual((0, 2), frame.offset)
         self.assertTrue(any("moved by -4" in w for w in frame.warnings), frame.warnings)
+        # Placed by the middle of its box, it fits without moving
+        boxed = cut_sheet.cut(source, cell=(8, 8), anchor='box').rows[0][0]
+        self.assertEqual(((0, 2), 4.0, []), (boxed.offset, boxed.anchor, boxed.warnings))
 
     def test_a_scale_not_whole_by_the_height_of_the_tallest_frame(self):
         rng = random.Random(6)
@@ -306,6 +309,23 @@ class CutTest(unittest.TestCase):
         self.assertEqual((8, 10), (frame.width, frame.height))
         same = sum(1 for a, b in zip(art.pixels, frame.pixels) if a == b)
         self.assertGreaterEqual(same / len(art.pixels), 0.9)
+
+    def test_a_given_scale_checks_the_frames_and_is_not_measured(self):
+        source, _ = messy(random.Random(12), [3], 2, False)
+        given = cut_sheet.cut(source, scale=2)
+        self.assertIsNone(given.scale_share)
+        self.assertEqual([], [w for f in given.frames() for w in f.warnings])
+        wrong = cut_sheet.cut(source, scale=4, cell=(64, 64))
+        self.assertTrue(all(any("does not follow the scale 4" in w for w in f.warnings) for f in wrong.frames()))
+        self.assertIsNotNone(cut_sheet.cut(source).scale_share)
+
+    def test_a_length_not_a_multiple_of_the_scale_keeps_its_last_pixels(self):
+        source = Image(14, 12)
+        for y in range(2, 10):
+            for x in range(2, 12):
+                source.pixels[y * 14 + x] = PALETTE[0]  # 10 x 8 source pixels
+        art = cut_sheet.cut(source, scale=4).rows[0][0].art
+        self.assertEqual((3, 2), (art.width, art.height), "the 2 last columns: half of a block")
 
     def test_check_finds_what_must_not_happen(self):
         source, _ = messy(random.Random(8), [2], 1, False)
@@ -370,6 +390,13 @@ class OutputTest(unittest.TestCase):
             self.assertEqual("../textures/clean.png", data["texture"])
             sheet = cut_sheet.read_png(output)
             self.assertEqual(3 * data["clips"]["walk"]["frames"][0]["rect"][2], sheet.width)
+
+            code, out, _ = run_main([os.path.join(folder, "messy.png"), output, "--scale", "3", "--cell", "40x48",
+                                     "--anchor", "box", "--background", "#FF00FF"])
+            self.assertEqual(0, code)
+            self.assertIn("background #FF00FF", out)
+            self.assertIn("(from the options)", out)
+            self.assertIn("cell 40 x 48", out)
 
     def test_main_writes_nothing_on_an_error(self):
         source, _ = messy(random.Random(11), [3, 2], 1, False)

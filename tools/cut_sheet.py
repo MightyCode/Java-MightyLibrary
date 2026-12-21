@@ -241,9 +241,8 @@ class Result:
         self.rows = []
         self.cell = (0, 0)
         self.scale = 1.0
-        self.scale_share = 1.0
+        self.scale_share = None  # share of the runs that are multiples of the scale found; None when given
         self.background = None  # None: transparent, else the 0xRRGGBB of the key color
-        self.warnings = []
 
     def frames(self):
         return [frame for row in self.rows for frame in row]
@@ -390,18 +389,22 @@ def reduce(image, mask, box, scale):
     """The art pixels of a box of the source, one per block it covers (block_color), trimmed to its opaque pixels;
     None if nothing opaque is left."""
     x0, y0, x1, y1 = box
-    width = max(1, int(round((x1 - x0) / scale)))
-    height = max(1, int(round((y1 - y0) / scale)))
+    # Every source pixel of the box in a block: the last block of a length that is not a multiple of the scale is
+    # smaller (opaque from half of it, as the others)
+    width = max(1, int(math.ceil((x1 - x0) / scale - 1e-6)))
+    height = max(1, int(math.ceil((y1 - y0) / scale - 1e-6)))
 
-    def bounds(start, end, i):
-        low = start + int(round(i * scale))
+    def bounds(start, end, i, count):
+        low = start + min(end - start - 1, int(round(i * scale)))
+        if i == count - 1:
+            return low, end
         return low, max(low + 1, min(end, start + int(round((i + 1) * scale))))
 
     art = Image(width, height)
     for j in range(height):
-        sy0, sy1 = bounds(y0, y1, j)
+        sy0, sy1 = bounds(y0, y1, j, height)
         for i in range(width):
-            sx0, sx1 = bounds(x0, x1, i)
+            sx0, sx1 = bounds(x0, x1, i, width)
             colors = [image.pixels[y * image.width + x] for y in range(sy0, sy1) for x in range(sx0, sx1)
                       if mask[y * image.width + x]]
             art.pixels[j * width + i] = block_color(colors, (sy1 - sy0) * (sx1 - sx0))
@@ -476,7 +479,9 @@ def cut(image, cell=None, frames_per_row=None, scale=None, height=None, backgrou
     result.rows = find_frames(mask, image.width, image.height, frames_per_row)
     frames = result.frames()
 
-    # The scale: given, from the height of the tallest frame, or found from the runs of all frames
+    # The scale: given, from the height of the tallest frame, or found from the runs of all frames; each frame is
+    # checked against a whole scale, found or given
+    frame_lengths = None
     if scale is not None:
         if not positive(scale):
             raise CutError("the scale must be greater than 0, got %s" % scale)
@@ -486,19 +491,19 @@ def cut(image, cell=None, frames_per_row=None, scale=None, height=None, backgrou
             raise CutError("the height must be 1 art pixel or more, got %s" % height)
         result.scale = max(f.box[3] - f.box[1] for f in frames) / height
     else:
-        lengths = []
-        frame_lengths = []
-        for frame in frames:
-            frame_lengths.append(runs(image, mask, frame.box))
-            lengths += frame_lengths[-1]
+        frame_lengths = [runs(image, mask, frame.box) for frame in frames]
         smallest = min(min(f.box[2] - f.box[0], f.box[3] - f.box[1]) for f in frames)
-        found, result.scale_share = find_scale(lengths, smallest)
+        found, result.scale_share = find_scale([n for own in frame_lengths for n in own], smallest)
         result.scale = float(found)
+    if height is None and result.scale.is_integer():
+        whole = int(result.scale)
+        if frame_lengths is None:
+            frame_lengths = [runs(image, mask, frame.box) for frame in frames]
         for frame, own in zip(frames, frame_lengths):
-            share = share_of_multiples(own, found)
+            share = share_of_multiples(own, whole)
             if share < SCALE_SHARE:
                 frame.warnings.append("does not follow the scale %d of the sheet (%d%% of its runs)"
-                                      % (found, round(share * 100)))
+                                      % (whole, round(share * 100)))
 
     for frame in frames:
         frame.art = reduce(image, mask, frame.box, result.scale)
@@ -606,7 +611,8 @@ def report(result, source, clips):
     return {
         "source": {"width": source.width, "height": source.height,
                    "background": None if result.background is None else "#%06X" % result.background},
-        "scale": result.scale, "scaleShare": round(result.scale_share, 3),
+        "scale": result.scale,
+        "scaleShare": None if result.scale_share is None else round(result.scale_share, 3),
         "cell": list(result.cell), "sheet": [result.sheet.width, result.sheet.height],
         "rows": [{"clip": clips[r].name, "frames": [{
             "column": f.column, "box": list(f.box), "size": [f.art.width, f.art.height], "offset": list(f.offset),
@@ -617,7 +623,11 @@ def report(result, source, clips):
 def print_report(data):
     source = data["source"]
     print("source %d x %d, background %s" % (source["width"], source["height"], source["background"] or "transparent"))
-    print("scale %g source pixels per art pixel (%d%% of the runs)" % (data["scale"], round(data["scaleShare"] * 100)))
+    if data["scaleShare"] is None:
+        print("scale %g source pixels per art pixel (from the options)" % data["scale"])
+    else:
+        print("scale %g source pixels per art pixel (%d%% of the runs)" % (data["scale"],
+                                                                           round(data["scaleShare"] * 100)))
     print("cell %d x %d, sheet %d x %d" % tuple(data["cell"] + data["sheet"]))
     for r, row in enumerate(data["rows"]):
         print("row %d (%s): %d frames" % (r, row["clip"], len(row["frames"])))
