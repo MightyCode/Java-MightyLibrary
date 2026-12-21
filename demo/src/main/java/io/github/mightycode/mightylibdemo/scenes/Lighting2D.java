@@ -22,6 +22,7 @@ import io.github.mightycode.mightylibdemo.scenes.lighting.GlowZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.MapLightsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.PointsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.ReceptionsZone;
+import io.github.mightycode.mightylibdemo.scenes.lighting.ScaleZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.ScriptsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.ShadowsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.Torches;
@@ -57,7 +58,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
  * wall and a bridge cut by a circle carried by an actor (CutoutRoom), the same pixels drawn, shadowed and solid, a
  * foreground erased around the circle with a dithered edge, an actor caught by the stone moved away or shrunk moved out to the nearest free place (or the change refused), and a
  * room whose entities are all in Lua, and what a game writes on the hooks of the lighting (a cone of light, a turned
- * occluder, a free drawing into the light image, an animated pattern, a lit shader of the demo). The scene keeps the camera, the help, the keys and the text of the measures.
+ * occluder, a free drawing into the light image, an animated pattern, a lit shader of the demo), and hundreds of
+ * torches with shadows over ten screens made by code (the cost at the scale of a game). The scene keeps the camera, the help, the keys and the text of the measures.
  * ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
  */
@@ -89,6 +91,10 @@ public class Lighting2D extends Scene {
     private static final float[] CUTOUT = {40, 1790, CutoutZone.WIDTH, CutoutZone.HEIGHT};
     private static final float[] SCRIPTS = {740, 1790, ScriptsZone.WIDTH, ScriptsZone.HEIGHT};
     private static final float[] CUSTOM = {1360, 90, CustomLightsZone.WIDTH, CustomLightsZone.HEIGHT};
+    // Ten screens made by code, under the other zones; framed on its first four screens (framed whole, the lights
+    // with shadows of the view would reach farther than the occlusion image allows)
+    private static final float[] SCALE = {40, 2170, ScaleZone.WIDTH, ScaleZone.HEIGHT};
+    private static final float[] SCALE_FRAME = {SCALE[0], SCALE[1], 2560, 1440};
 
     private static final Color4f AMBIENT = new Color4f(0.32f, 0.32f, 0.4f, 1f);
     // In the zones of the shadows, the cutout, the scripts and the custom lights: a dark room lit by its lights
@@ -103,6 +109,7 @@ public class Lighting2D extends Scene {
     private CutoutZone cutout;
     private ScriptsZone scripts;
     private CustomLightsZone custom;
+    private ScaleZone scale;
     private boolean airDrawn = true;
     private boolean dark;
     private float time;
@@ -143,7 +150,8 @@ public class Lighting2D extends Scene {
                         demoHelp.key(ROOM_AGAIN) + " leaves the room and enters it again, its state kept (scripts)",
                         demoHelp.key(CONE) + " held turns the cone of light (custom)")
                 .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
-                        "light show occlusion", "cutout", "cutout show", "physics", "stats");
+                        "light show occlusion", "cutout", "cutout show", "physics", "stats",
+                        "tweak set demo:lighting.scale_torches 1000", "tweak set demo:lighting.scale_view_only true");
         setClearColor(0.55f, 0.55f, 0.6f, 1f);
 
         lighting = enableLighting2D();
@@ -165,6 +173,7 @@ public class Lighting2D extends Scene {
         scripts = new ScriptsZone(world, shapes, resources().getResource(TileMap.class, ScriptsZone.MAP),
                 SCRIPTS[0], SCRIPTS[1]);
         custom = new CustomLightsZone(lighting, world, shapes, resources(), CUSTOM[0], CUSTOM[1]);
+        scale = new ScaleZone(lighting, world, shapes, cutout.room().set(), (int) SCALE[0], (int) SCALE[1]);
         place("points", POINTS);
         place("receptions", RECEPTIONS);
         place("glow", GLOW);
@@ -173,6 +182,7 @@ public class Lighting2D extends Scene {
         place("cutout", CUTOUT);
         place("scripts", SCRIPTS);
         place("custom", CUSTOM);
+        place("scale", SCALE_FRAME);
 
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
@@ -235,11 +245,12 @@ public class Lighting2D extends Scene {
             scripts.enterAgain();
         // The step of the physics before the update of the entities: the zone carried is the one of the step
         cutoutKeys(keyboard);
+        scale.step();
 
-        // A dark ambient in the rooms of the shadows, the cutout, the scripts and the custom lights
+        // A dark ambient in the rooms of the shadows, the cutout, the scripts, the custom lights and the scale
         camera2D().getViewCenter(viewCenter);
         boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter) || inside(SCRIPTS, viewCenter)
-                || inside(CUSTOM, viewCenter);
+                || inside(CUSTOM, viewCenter) || inside(SCALE, viewCenter);
         if (inShadows != dark) {
             dark = inShadows;
             lighting.setAmbient(dark ? DARK : AMBIENT);
@@ -249,6 +260,7 @@ public class Lighting2D extends Scene {
         cutout.update();
         receptions.update(time);
         custom.update(GameTime.DeltaTime(), keyboard.getKeyState(CONE));
+        scale.update(GameTime.DeltaTime(), camera2D());
         world.update();
         shadows.update();
 
@@ -256,10 +268,11 @@ public class Lighting2D extends Scene {
         if (statusTimer <= 0) {
             statusTimer = 0.5f;
             status.setText(String.format(Locale.ROOT, "lighting %s   lights %d (drawn %d)   dither %s   air %s   "
-                            + "torches %d (shadowed %d)   image %.3f ms CPU %.3f ms GPU",
+                            + "torches %d (shadowed %d)   image %.3f ms CPU (placing %.3f) %.3f ms GPU",
                     lighting.isEnabled() ? "on" : "off", lighting.lightCount(), lighting.lastDrawnLights(),
-                    lighting.isDither() ? "on" : "off", airDrawn ? "on" : "off", torches.count(),
-                    lighting.lastShadowLights(), lighting.lastImageMillis(), lighting.lastImageGpuMillis()));
+                    lighting.isDither() ? "on" : "off", airDrawn ? "on" : "off", torches.count() + scale.torchCount(),
+                    lighting.lastShadowLights(), lighting.lastImageMillis(), lighting.lastPlaceMillis(),
+                    lighting.lastImageGpuMillis()));
             CutoutRoom room = cutout.room();
             cutoutStatus.setText(String.format(Locale.ROOT, "cutout: an actor caught in the wall is %s   caught %d",
                     room.reaction() == CutoutRoom.EEmbedReaction.MOVE_OUT ? "moved out" : "never (change refused)",
@@ -280,6 +293,7 @@ public class Lighting2D extends Scene {
         shadows.display();
         cutout.display();
         custom.display(batch2D(), camera2D());
+        scale.display(batch2D(), camera2D());
         world.draw();
         // In front of the entities
         cutout.displayFront();
@@ -314,5 +328,7 @@ public class Lighting2D extends Scene {
             cutout.unload();
         if (custom != null)
             custom.unload();
+        if (scale != null)
+            scale.unload();
     }
 }

@@ -111,6 +111,7 @@ public final class EngineStats {
     private long lightsTotal;
     private long lightsDrawn;
     private long lightImageNanos;
+    private long lightPlaceNanos;
     private long lightImagesGpu;
     private long lightImageGpuNanos;
     // SVG files: geometries built, draws of a level nearest to the one asked (it was building); bytes of the cache
@@ -176,6 +177,7 @@ public final class EngineStats {
     private double lightsPerFrame;
     private double lightsDrawnPerFrame;
     private double lightImageCpuMs;
+    private double lightPlaceCpuMs;
     private double lightImageGpuMs = -1;
     private double svgBuildsPerFrame;
     private double svgNearestDrawsPerFrame;
@@ -276,14 +278,15 @@ public final class EngineStats {
 
     /**
      * A drawing of the light image of a 2D lighting: its lights, those drawn (the others off or out of the view), its
-     * CPU time in nanoseconds, and the last GPU time known of its image in nanoseconds (a few frames late; negative
-     * when not known yet: not counted).
+     * CPU time in nanoseconds and the part of it spent placing the lights, and the last GPU time known of its image in
+     * nanoseconds (a few frames late; negative when not known yet: not counted).
      */
-    public void countLightImage(int lights, int drawn, long nanos, long gpuNanos) {
+    public void countLightImage(int lights, int drawn, long nanos, long placeNanos, long gpuNanos) {
         ++lightImages;
         lightsTotal += lights;
         lightsDrawn += drawn;
         lightImageNanos += nanos;
+        lightPlaceNanos += placeNanos;
         if (gpuNanos >= 0) {
             ++lightImagesGpu;
             lightImageGpuNanos += gpuNanos;
@@ -391,9 +394,11 @@ public final class EngineStats {
         lightsPerFrame = lightsTotal / frameCount;
         lightsDrawnPerFrame = lightsDrawn / frameCount;
         lightImageCpuMs = lightImageNanos / 1e6 / frameCount;
+        lightPlaceCpuMs = lightPlaceNanos / 1e6 / frameCount;
         // Per frame like the CPU time, from the images whose GPU time was known
         lightImageGpuMs = lightImagesGpu == 0 ? -1 : lightImageGpuNanos / 1e6 / lightImagesGpu * lightImagesPerFrame;
-        lightImages = lightsTotal = lightsDrawn = lightImageNanos = lightImagesGpu = lightImageGpuNanos = 0;
+        lightImages = lightsTotal = lightsDrawn = lightImageNanos = lightPlaceNanos = lightImagesGpu = 0;
+        lightImageGpuNanos = 0;
         svgBuildsPerFrame = svgBuilds / frameCount;
         svgNearestDrawsPerFrame = svgNearestDraws / frameCount;
         svgCacheBytesRead = svgCacheBytes;
@@ -473,7 +478,8 @@ public final class EngineStats {
         json.put("tilesDrawnPerFrame", round(tilesDrawnPerFrame));
         json.put("lights2D", new JSONObject().put("imagesPerFrame", round(lightImagesPerFrame))
                 .put("lightsPerFrame", round(lightsPerFrame)).put("drawnPerFrame", round(lightsDrawnPerFrame))
-                .put("imageCpuMs", round(lightImageCpuMs)).put("imageGpuMs", round(lightImageGpuMs)));
+                .put("imageCpuMs", round(lightImageCpuMs)).put("placeCpuMs", round(lightPlaceCpuMs))
+                .put("imageGpuMs", round(lightImageGpuMs)));
         json.put("svgBuildsPerFrame", round(svgBuildsPerFrame));
         json.put("svgNearestDrawsPerFrame", round(svgNearestDrawsPerFrame));
         json.put("svgCacheBytes", svgCacheBytesRead);

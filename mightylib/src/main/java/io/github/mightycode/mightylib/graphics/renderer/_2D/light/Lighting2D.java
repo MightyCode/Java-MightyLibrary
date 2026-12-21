@@ -103,6 +103,8 @@ public final class Lighting2D {
     private int lastDrawnLights;
     private int lastAirLights;
     private long lastImageNanos;
+    // The part of it spent placing the lights (anchors read, the boxes of the lights with shadows)
+    private long lastPlaceNanos;
     // The GPU time of the image: its draws are sent when it is unbound
     private final GpuTimer gpuTimer = new GpuTimer("light image");
     private boolean released;
@@ -419,6 +421,7 @@ public final class Lighting2D {
         DrawBatch2D batch = view.batch2D();
         // Each light placed once: its anchor read once for the occlusion and for its drawing
         int placed = placeLights();
+        lastPlaceNanos = System.nanoTime() - start;
 
         boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
         boolean timed = false;
@@ -457,7 +460,8 @@ public final class Lighting2D {
             state.capability(GLStateCache.SCISSOR_TEST, true);
         GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
         lastImageNanos = System.nanoTime() - start;
-        view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos, gpuTimer.lastNanos());
+        view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos, lastPlaceNanos,
+                gpuTimer.lastNanos());
     }
 
     /** Lights in this lighting, turned off or not. */
@@ -579,6 +583,14 @@ public final class Lighting2D {
     /** CPU time of the last drawing of the image, in milliseconds (the GPU works later). */
     public double lastImageMillis() {
         return lastImageNanos / 1_000_000.0;
+    }
+
+    /**
+     * The part of lastImageMillis spent placing the lights, in milliseconds: every light turned on is placed (its
+     * anchor read), in the view or not, and the box of a light with shadows is read.
+     */
+    public double lastPlaceMillis() {
+        return lastPlaceNanos / 1_000_000.0;
     }
 
     /**

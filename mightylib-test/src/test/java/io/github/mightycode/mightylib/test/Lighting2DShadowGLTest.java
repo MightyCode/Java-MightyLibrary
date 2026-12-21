@@ -236,6 +236,7 @@ class Lighting2DShadowGLTest {
         assertEquals(8, data.getInt("occlusionRects"), "a column: the runs are merged along a row only");
         assertTrue(data.getJSONObject("occlusion").getBoolean("drawn"));
         assertTrue(data.getJSONObject("image").has("gpuMs"));
+        assertTrue(data.getJSONObject("image").getDouble("placeMs") <= data.getJSONObject("image").getDouble("cpuMs"));
 
         assertTrue(runner.execute("light shadows off").isSuccess());
         runner.frames(1);

@@ -242,7 +242,9 @@ public final class DemoScenes {
                             + "a dithered foreground; actor freed")
                     .zone("scripts", "Scripts: Lua lever lighting a lamp, opening a door, lowering a flame torch; stone of a cutout")
                     .zone("custom", "Custom: a cone and a turned occluder of the game, a window shaft, animated "
-                            + "patterns, a lit shader"),
+                            + "patterns, a lit shader")
+                    .zone("scale", "Scale: hundreds of shadowed torches on ten screens, doors, platforms, "
+                            + "an actor through hollow walls"),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The first things a 2D game draws, all through the 2D batch: a tile map and a texture atlas, "
                             + "animated sprites and an export of Aseprite, texts and the debug renderers. A camera "
