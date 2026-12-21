@@ -231,14 +231,20 @@ public final class DemoScenes {
                     "A rope simulation driven by the mouse."),
             scene(Lighting2D.class, Lighting2D::new, EDemoGroup.LIGHTING_2D, EDemoKind.TESTBED,
                     "The 2D lighting: point lights added into a light image read by the 2D shaders, under an "
-                            + "ambient light. Each draw receives all the light, the ambient alone or none.")
+                            + "ambient light, stopped by the occluders. Each draw receives all the light, the ambient "
+                            + "alone or none; a game writes its own lights.")
                     .zone("points", "Point lights: radial falloff, a textured pattern, an intensity above 1, colors")
                     .zone("receptions", "Receptions: FULL, AMBIENT and NONE under a moving light, a fixed text unlit")
                     .zone("glow", "Glow: lights drawn again in the air over black, a dark gradient for the dither")
                     .zone("map", "Map: light objects made by the factory, a lamp carried by a moving platform")
                     .zone("shadows", "Shadows: torches stopped by the walls of a map, a door, a moving platform")
-                    .zone("cutout", "Cutout: hollow wall and bridge cut by a carried circle, drawn, shadowed, solid; caught actor freed")
-                    .zone("scripts", "Scripts: Lua lever lighting a lamp, opening a door, lowering a flame torch; stone of a cutout"),
+                    .zone("cutout", "Cutout: wall and bridge cut by a circle, drawn, shadowed, solid; "
+                            + "a dithered foreground; actor freed")
+                    .zone("scripts", "Scripts: Lua lever lighting a lamp, opening a door, lowering a flame torch; stone of a cutout")
+                    .zone("custom", "Custom: a cone and a turned occluder of the game, a window shaft, animated "
+                            + "patterns, a lit shader")
+                    .zone("scale", "Scale: hundreds of shadowed torches on ten screens, doors, platforms, "
+                            + "an actor through hollow walls"),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The first things a 2D game draws, all through the 2D batch: a tile map and a texture atlas, "
                             + "animated sprites and an export of Aseprite, texts and the debug renderers. A camera "

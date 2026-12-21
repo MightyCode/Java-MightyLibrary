@@ -1,9 +1,12 @@
 package io.github.mightycode.mightylibdemo.scenes.lighting;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderCell;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOccluderGrid2D;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import org.json.JSONArray;
@@ -14,6 +17,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 import static io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom.ACTOR_HEIGHT;
 import static io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom.ACTOR_WIDTH;
@@ -61,8 +65,8 @@ class CutoutRoomTest {
         JSONObject map = new JSONObject(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
         assertEquals(CutoutRoom.COLUMNS, map.getInt("width"));
         assertEquals(CutoutRoom.ROWS, map.getInt("height"));
-        String[] names = {"Walls", "HollowWalls", "Bridge"};
-        char[] kinds = {'#', 'H', 'B'};
+        String[] names = {"Walls", "HollowWalls", "Bridge", "Foreground"};
+        char[] kinds = {'#', 'H', 'B', 'F'};
         JSONArray layers = map.getJSONArray("layers");
         int found = 0;
         for (int i = 0; i < layers.length(); ++i) {
@@ -80,7 +84,7 @@ class CutoutRoomTest {
             }
             ++found;
         }
-        assertEquals(3, found);
+        assertEquals(4, found);
     }
 
     @Test
@@ -239,5 +243,74 @@ class CutoutRoomTest {
         assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
         room.world().step(TICK);
         assertFalse(room.actor().isEmbedded(), "free at the start");
+    }
+
+    @Test
+    void shadowsStopTheLightByThePixelsThatStopTheActor() {
+        CutoutRoom room = room();
+        IOccluderGrid2D[] shadows = room.shadowGrids();
+        IArcadeGrid[] collisions = {room.hollowGrid(), room.bridgeGrid()};
+        String[] names = {"hollow wall", "bridge"};
+        CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40));
+        CutoutZone2D square = new CutoutZone2D(CutoutShapes.rectangle(50, 30));
+        // Without zone, then a circle across the hollow wall and a rectangle across the bridge, at odd pixels
+        int[][] places = {null, {14 * TILE + 7, 9 * TILE + 3}, {28 * TILE + 5, FLOOR + 3}};
+        for (int i = 0; i < places.length; ++i) {
+            if (places[i] != null) {
+                CutoutZone2D zone = i == 1 ? circle : square;
+                room.set().add(zone);
+                zone.setPosition(places[i][0], places[i][1]);
+            }
+            for (int layer = 0; layer < shadows.length; ++layer) {
+                for (int row = 0; row < CutoutRoom.ROWS; ++row) {
+                    for (int column = 0; column < CutoutRoom.COLUMNS; ++column) {
+                        assertArrayEquals(stopped(collisions[layer], column, row),
+                                stopped(shadows[layer], column, row),
+                                names[layer] + ", place " + i + ", cell " + column + ", " + row);
+                    }
+                }
+            }
+        }
+        boolean[] bridge = stopped(shadows[1], 29, FLOOR_ROW);
+        assertTrue(bridge[0] || bridge[TILE * TILE - 1], "the bridge stops the light in the rectangle");
+    }
+
+    // The pixels of a cell that block the actor, row by row
+    private static boolean[] stopped(IArcadeGrid grid, int column, int row) {
+        boolean[] pixels = new boolean[TILE * TILE];
+        if (grid.cell(column, row) == EArcadeCell.EMPTY)
+            return pixels;
+        int count = grid.boxCount(column, row);
+        if (count == 0)
+            Arrays.fill(pixels, true);
+        int[] box = new int[4];
+        for (int i = 0; i < count; ++i) {
+            grid.box(column, row, i, box);
+            fill(pixels, box);
+        }
+        return pixels;
+    }
+
+    // The pixels of a cell that stop the light, row by row
+    private static boolean[] stopped(IOccluderGrid2D grid, int column, int row) {
+        boolean[] pixels = new boolean[TILE * TILE];
+        EOccluderCell cell = grid.cell(column, row);
+        if (cell == EOccluderCell.OPAQUE)
+            Arrays.fill(pixels, true);
+        if (cell != EOccluderCell.BOXES)
+            return pixels;
+        int[] box = new int[4];
+        for (int i = 0; i < grid.boxCount(column, row); ++i) {
+            grid.box(column, row, i, box);
+            fill(pixels, box);
+        }
+        return pixels;
+    }
+
+    private static void fill(boolean[] pixels, int[] box) {
+        for (int y = box[1]; y < box[1] + box[3]; ++y) {
+            for (int x = box[0]; x < box[0] + box[2]; ++x)
+                pixels[y * TILE + x] = true;
+        }
     }
 }

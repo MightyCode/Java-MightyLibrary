@@ -69,7 +69,7 @@ public final class EntityMethod {
         ((IEntityMethod<Entity>) body).call(entity, call);
     }
 
-    /** {@code Player:takeStone() -> taken: boolean} */
+    /** {@code Player:takeKey() -> taken: boolean} */
     @Override
     public String toString() {
         return Entity.TypeName(type) + (field ? "." + name + ": " + signature.description()

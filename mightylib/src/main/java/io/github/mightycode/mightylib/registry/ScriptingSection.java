@@ -22,18 +22,18 @@ import java.util.regex.Pattern;
 
 /**
  * What a plugin gives to the scripts (EngineRegistry.scripting), as the engine does for its own: the functions of
- * Java by module ({@code sound.play(...)}), the methods of the entities by class ({@code self:takeStone()}) and the
+ * Java by module ({@code sound.play(...)}), the methods of the entities by class ({@code self:takeKey()}) and the
  * callbacks a script of an entity may define ({@code onInteract}), the components seen as sub-objects of {@code self}
  * ({@code self.sprite:setVisible(false)}), the components a script declares in its {@code components}
  * ({@code Thief.components = { body = { categories = {"enemy"} } }}). A name is a name of the scripts, so no namespace:
  * two plugins cannot share one. Read once when the scripts start: nothing is registered afterwards.
  *
  * <pre>{@code
- * registry.scripting().module("stone")
- *         .function("holder", ScriptSignature.of("The name of who holds the stone")
- *                 .returnsOptional("name", EScriptType.STRING), call -> call.result(stone.holderName()));
- * registry.scripting().entityMethod(Player.class, "takeStone", ScriptSignature.of("Takes the stone")
- *         .returns("taken", EScriptType.BOOLEAN), (player, call) -> call.result(player.takeStone()));
+ * registry.scripting().module("key")
+ *         .function("holder", ScriptSignature.of("The name of who holds the key")
+ *                 .returnsOptional("name", EScriptType.STRING), call -> call.result(key.holderName()));
+ * registry.scripting().entityMethod(Player.class, "takeKey", ScriptSignature.of("Takes the key")
+ *         .returns("taken", EScriptType.BOOLEAN), (player, call) -> call.result(player.takeKey()));
  * registry.scripting().callback("onInteract", ScriptSignature.of("Someone interacts with the entity")
  *         .argument("who", EScriptType.ENTITY));
  * }</pre>

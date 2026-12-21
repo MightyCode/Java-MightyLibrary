@@ -9,7 +9,7 @@ import io.github.mightycode.mightylib.physics.cutout.internal.CutoutPixels;
 import java.util.Objects;
 
 /**
- * Carries a cutout zone with its entity (the stone that opens hollow walls): in the cutout set of its world
+ * Carries a cutout zone with its entity (an object carried that opens hollow walls): in the cutout set of its world
  * ({@link EntityWorld#setCutouts}) while the entity is in it, removed with it; without a set, the zone waits and cuts
  * nothing. Placed at each {@link EntityWorld#update} and by {@link #place}, at whole physics pixels: at the pixel
  * corner of the body of the entity ({@link ArcadeBodyComponent}, the position of the step, never the smoothed one of

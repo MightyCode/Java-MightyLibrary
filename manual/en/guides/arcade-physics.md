@@ -258,4 +258,5 @@ arcade physics today.
 - [Follow camera](follow-camera.md): a camera that follows the player.
 - [Tiled maps](tiled-maps.md): the grid read from a map, with the boxes of its partial tiles.
 - [The time of the game](game-time.md): pause, slow motion, a world with its own clock.
+- [Cutout zones](cutout-zones.md): a grid cut by zones, a wall that closes on a body.
 - [Reference of the commands](../reference/commands.md): `physics` in full.

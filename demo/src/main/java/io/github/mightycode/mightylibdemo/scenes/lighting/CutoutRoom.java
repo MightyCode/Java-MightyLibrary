@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes.lighting;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.CutoutOccluderGrid;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOccluderGrid2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
@@ -23,15 +26,19 @@ import java.util.Objects;
  * The room of the zone cutout of Lighting2D, without GL: three layers of cells of 16 pixels at 1 pixel per unit
  * (cutoutRoom.tmj, the same as LAYOUT), the floor and the real walls whole, a hollow wall that exists outside the
  * zones of the set, a bridge over a pit that exists only inside them; an actor that walks and jumps, with a step
- * height. The zones come from the scene (an entity carries them). An actor caught in the grid by a zone that moved
- * away or shrank is moved out to the nearest free place (back to its start when there is none), or the room refuses
- * the change of the zones (REFUSE: beginChange() before it, the scene puts the zone back when accepts() is false).
+ * height. The map has a fourth layer drawn only, in front of the actor (the foreground), neither solid nor opaque.
+ * The two cut layers stop the light by the same pixels as they stop the actor (shadowGrids: the bridge makes a shadow
+ * only where it exists). The zones come from the scene (an entity carries them). An actor caught in the grid
+ * by a zone that moved away or shrank is moved out to the nearest free place (back to its start when there is none),
+ * or the room refuses the change of the zones (REFUSE: beginChange() before it, the scene puts the zone back when
+ * accepts() is false).
  */
 public final class CutoutRoom {
     public static final int TILE = 16;
     public static final int COLUMNS = 40;
     public static final int ROWS = 20;
-    // '#': floor and walls (Walls), 'H': the hollow wall (HollowWalls), 'B': the bridge (Bridge)
+    // '#': floor and walls (Walls), 'H': the hollow wall (HollowWalls), 'B': the bridge (Bridge), 'F': the
+    // foreground (Foreground, drawn only)
     public static final String[] LAYOUT = {
             "########################################",
             "#             HH                       #",
@@ -41,12 +48,12 @@ public final class CutoutRoom {
             "#             HH                       #",
             "#             HH                       #",
             "#             HH                       #",
-            "#             HH                       #",
-            "#             HH                       #",
-            "#             HH                       #",
-            "#             HH                       #",
-            "#             HH                       #",
-            "#             HH                       #",
+            "#     FFFFFF  HH                       #",
+            "#     FFFFFF  HH                       #",
+            "#     FFFFFF  HH                       #",
+            "#     FFFFFF  HH                       #",
+            "#     FFFFFF  HH                       #",
+            "#     FFFFFF  HH                       #",
             "##########################BBBBBB########",
             "##########################      ########",
             "##########################      ########",
@@ -78,6 +85,10 @@ public final class CutoutRoom {
     private final ArcadeWorld2D world;
     private final CutoutSet2D set;
     private final ArcadeBody actor;
+    private final CutoutArcadeGrid hollowCut;
+    private final CutoutArcadeGrid bridgeCut;
+    private final IOccluderGrid2D hollowShadows;
+    private final IOccluderGrid2D bridgeShadows;
     private final int originX;
     private final int originY;
     private final float startX;
@@ -100,9 +111,13 @@ public final class CutoutRoom {
         set = CutoutSet2D.of(world);
         originX = walls.originX();
         originY = walls.originY();
-        world.setGravity(0, 900).setGrid(new StackedArcadeGrid(walls,
-                new CutoutArcadeGrid(hollow, set, ECutoutSide.OUTSIDE),
-                new CutoutArcadeGrid(bridge, set, ECutoutSide.INSIDE)));
+        hollowCut = new CutoutArcadeGrid(hollow, set, ECutoutSide.OUTSIDE);
+        bridgeCut = new CutoutArcadeGrid(bridge, set, ECutoutSide.INSIDE);
+        world.setGravity(0, 900).setGrid(new StackedArcadeGrid(walls, hollowCut, bridgeCut));
+        // The same layers and the same sides for the light: what stops the actor stops the light
+        float pixelsPerUnit = world.pixelsPerUnit();
+        hollowShadows = new CutoutOccluderGrid(OccluderGrids.of(hollow, pixelsPerUnit), set, ECutoutSide.OUTSIDE);
+        bridgeShadows = new CutoutOccluderGrid(OccluderGrids.of(bridge, pixelsPerUnit), set, ECutoutSide.INSIDE);
         startX = originX + 4 * TILE;
         startY = originY + FLOOR_ROW * TILE - ACTOR_HEIGHT;
         actor = world.createActor(startX, startY, ACTOR_WIDTH, ACTOR_HEIGHT);
@@ -194,6 +209,20 @@ public final class CutoutRoom {
     /** The zones that cut the hollow wall and show the bridge. */
     public CutoutSet2D set() {
         return set;
+    }
+
+    /** The occluder grids of the hollow wall and of the bridge, cut as the collisions are: to add to the lighting. */
+    public IOccluderGrid2D[] shadowGrids() {
+        return new IOccluderGrid2D[]{hollowShadows, bridgeShadows};
+    }
+
+    // The collision grids of the hollow wall and of the bridge, cut (the tests compare them with shadowGrids)
+    CutoutArcadeGrid hollowGrid() {
+        return hollowCut;
+    }
+
+    CutoutArcadeGrid bridgeGrid() {
+        return bridgeCut;
     }
 
     public ArcadeBody actor() {

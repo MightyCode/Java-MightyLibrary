@@ -24,6 +24,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -439,7 +440,9 @@ class Lighting2DGLTest {
         assertTrue(scene.lighting.isEnabled());
 
         // The stats count the drawings of the image
-        assertTrue(runner.execute("stats").getData().has("lights2D"));
+        JSONObject lights2D = runner.execute("stats").getData().getJSONObject("lights2D");
+        assertTrue(lights2D.has("imageCpuMs"));
+        assertTrue(lights2D.getDouble("placeCpuMs") <= lights2D.getDouble("imageCpuMs"), "a part of the image");
         runner.toEmptyScene();
     }
 
