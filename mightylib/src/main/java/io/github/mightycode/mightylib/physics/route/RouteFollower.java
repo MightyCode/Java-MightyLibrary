@@ -116,7 +116,8 @@ public final class RouteFollower {
      */
     public RouteFollower setAcceleration(float unitsPerSecondSquared) {
         if (!(unitsPerSecondSquared >= 0) || Float.isInfinite(unitsPerSecondSquared))
-            throw new IllegalArgumentException("The acceleration of a route follower is from 0: " + unitsPerSecondSquared);
+            throw new IllegalArgumentException("The acceleration of a route follower is from 0: "
+                    + unitsPerSecondSquared);
         acceleration = unitsPerSecondSquared;
         return this;
     }

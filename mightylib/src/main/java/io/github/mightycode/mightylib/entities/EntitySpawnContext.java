@@ -48,6 +48,11 @@ public final class EntitySpawnContext {
         return group.map();
     }
 
+    // The object of the map being spawned (MapRoutes)
+    MapObject object() {
+        return object;
+    }
+
     /** The object layer of the object. */
     public ObjectLayer layer() {
         return layer;

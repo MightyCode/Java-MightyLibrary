@@ -217,9 +217,9 @@ public final class CratesLevel {
     // ---- Tick ----
 
     /**
-     * One step: the commands of the player, the step of the world (the routes of the platforms before it, at the time of
-     * the physics: they stop with it), then the body carried placed. The scene
-     * calls it as many times as the clock of the world grants steps ({@code ArcadeWorld2D.stepsDue}).
+     * One step: the commands of the player, the step of the world (the routes of the platforms before it, at the time
+     * of the physics: they stop with it), then the body carried placed. The scene calls it as many times as the clock
+     * of the world grants steps ({@code ArcadeWorld2D.stepsDue}).
      */
     public void tick(CratesInput input) {
         controlPlayer(input);

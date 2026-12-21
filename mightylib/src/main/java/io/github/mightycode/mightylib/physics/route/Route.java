@@ -7,8 +7,9 @@ import java.util.Arrays;
  * {@link #builder()} or {@link #of(float...)}, then shared by any number of followers.
  *
  * <p>Each point may carry its own pause and its own speed up to the next point ({@code NaN}: the value of the
- * follower). A closed route goes back from its last point to its first by one more segment. A {@link ERouteShape#SMOOTH}
- * route is cut into a fine polyline when built; its points keep their index, so pauses and arrivals stay on them.
+ * follower). A closed route goes back from its last point to its first by one more segment. A
+ * {@link ERouteShape#SMOOTH} route is cut into a fine polyline when built; its points keep their index, so pauses and
+ * arrivals stay on them.
  */
 public final class Route {
     // Largest number of pieces of one segment of a smooth route
@@ -59,7 +60,8 @@ public final class Route {
         vertexY = Arrays.copyOf(line.y, line.count);
         vertexDistance = new double[line.count];
         for (int i = 1; i < line.count; ++i)
-            vertexDistance[i] = vertexDistance[i - 1] + Math.hypot(vertexX[i] - vertexX[i - 1], vertexY[i] - vertexY[i - 1]);
+            vertexDistance[i] = vertexDistance[i - 1]
+                    + Math.hypot(vertexX[i] - vertexX[i - 1], vertexY[i] - vertexY[i - 1]);
         int last = line.count - 1;
         closingLength = closed ? 0 : Math.hypot(vertexX[0] - vertexX[last], vertexY[0] - vertexY[last]);
     }
@@ -103,7 +105,9 @@ public final class Route {
         return pointWait[index];
     }
 
-    /** Speed from the point to the next one it goes to, in units per second; {@code NaN} = the speed of the follower. */
+    /**
+     * Speed from the point to the next one it goes to, in units per second; {@code NaN} = the speed of the follower.
+     */
     public float pointSpeed(int index) {
         return pointSpeed[index];
     }
@@ -264,7 +268,8 @@ public final class Route {
         }
     }
 
-    // The four control points of the segment s → s + 1: wrapped on a closed route, mirrored at the ends of an open one
+    // The four control points of the segment s to s + 1: wrapped on a closed route, mirrored at the ends of an open
+    // one
     private void controlPoints(int s, double[] p) {
         int count = pointX.length;
         for (int k = 0; k < 4; ++k) {

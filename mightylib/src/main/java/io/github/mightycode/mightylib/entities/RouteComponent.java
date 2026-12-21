@@ -19,7 +19,8 @@ import java.util.Objects;
  * Its anchor, a fraction of the box of the entity (its center by default), is the point put on the route. When the
  * entity enters its world it is put on the position of the route (its start point, or the state restored) and starts
  * unless {@link #setAutoStart} said no. The points reached are told to its listener during the update of the entity,
- * never during the step of the physics. A carried entity ({@link Entity#attachTo}) follows its carrier: its route waits.
+ * never during the step of the physics. A carried entity ({@link Entity#attachTo}) follows its carrier: its route
+ * waits.
  */
 public final class RouteComponent extends EntityComponent {
     private final RouteFollower follower;
