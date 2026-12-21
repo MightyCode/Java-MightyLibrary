@@ -1,10 +1,14 @@
 package io.github.mightycode.mightylibdemo.scenes.physicscrates;
 
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRouteMover;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.IArcadeListener;
+import io.github.mightycode.mightylib.physics.route.ERouteMode;
+import io.github.mightycode.mightylib.physics.route.ERouteShape;
+import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.tweaks.FloatTweak;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
@@ -18,18 +22,22 @@ import java.util.List;
  * screen of 480 x 270, a small room smaller than it on its right. A fast player (15 tiles per second, 4 pixels per
  * tick) pushes stacks of crates, picks up a crate or the stone and carries it above the head, takes a knockback, drops
  * through the one-way tiles, grabs a moving grating. Three crates ride a horizontal platform, two a vertical one, a press
- * crushes a crate against a wall, a stone bounces in the small room.
+ * crushes a crate against a wall, a stone bounces in the small room. A room of routes, out of the way of the player,
+ * shows platforms on routes, each with a crate: straight and smooth side by side on the same points, a loop, a pause
+ * at a point, a route done once and started again on demand.
  * <p>
- * A tick ({@link #tick}): the commands of the player, the paths of the platforms, the step of the world, then the body
- * carried placed on the player. The camera follows after it ({@link CratesCamera}).
+ * A tick ({@link #tick}): the commands of the player, the step of the world (the platforms on their routes before it,
+ * by {@link ArcadeRouteMover}), then the body carried placed on the player. The camera follows after it
+ * ({@link CratesCamera}).
  */
 public final class CratesLevel {
     public static final int PIXELS_PER_UNIT = 16;
-    public static final int COLUMNS = 78, ROWS = 24;
+    public static final int COLUMNS = 108, ROWS = 24;
     // The big room and the small one (with their walls), in units: min x, min y, max x, max y; package-private as an
     // array is mutable (only the camera of the scene reads them)
     static final float[] BIG_ROOM = {0, 0, 60, 24};
     static final float[] SMALL_ROOM = {60, 12, 78, 24};
+    static final float[] ROUTES_ROOM = {78, 6, 108, 24};
 
     // Tuned while the game runs: command tweak (debug mode), tweak list demo:crates
     static final FloatTweak RUN_SPEED = Tweaks.floatValue("demo:crates.run_speed", 15f).range(0f, 60f)
@@ -52,37 +60,10 @@ public final class CratesLevel {
     // The stone falls again from its start every this many seconds, unless carried
     static final float STONE_PERIOD = 4f;
 
-    // A kinematic solid that goes back and forth by an offset, smoothly, in a period, from where it is created
-    static final class Mover {
-        final ArcadeBody body;
-        final float x;
-        final float y;
-        final float dx;
-        final float dy;
-        final float period;
-        // The time of its creation: its path starts there (one added in the sandbox does not jump)
-        final float start;
-
-        Mover(ArcadeBody body, float dx, float dy, float period, float start) {
-            this.body = body;
-            this.x = body.x();
-            this.y = body.y();
-            this.dx = dx;
-            this.dy = dy;
-            this.period = period;
-            this.start = start;
-        }
-
-        void moveAt(float time) {
-            float phase = 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * (time - start) / period);
-            body.moveTo(x + dx * phase, y + dy * phase);
-        }
-    }
-
     private final float tickSeconds;
     private final ArcadeWorld2D world;
     private final ArrayArcadeGrid grid;
-    private final List<Mover> movers = new ArrayList<>();
+    private final List<ArcadeRouteMover> routes = new ArrayList<>();
     private final List<ArcadeBody> crushed = new ArrayList<>();
 
     final ArcadeBody player;
@@ -94,11 +75,13 @@ public final class CratesLevel {
     final ArcadeBody stepTop;
     final ArcadeBody carryCrate;
     // Three crates on the horizontal platform, two on the vertical one (from the bottom)
-    final Mover horizontal;
+    final ArcadeRouteMover horizontal;
     final ArcadeBody[] horizontalStack = new ArcadeBody[3];
-    final Mover vertical;
+    final ArcadeRouteMover vertical;
     final ArcadeBody[] verticalStack = new ArcadeBody[2];
-    final Mover press;
+    final ArcadeRouteMover press;
+    // The room of routes: the platform of the route done once, started again by relaunchOnce
+    final ArcadeRouteMover once;
     final ArcadeBody pressCrate;
 
     private ArcadeBody carried;
@@ -147,6 +130,40 @@ public final class CratesLevel {
         mover(grating, 8, 0, 6);
 
         stone = world.createActor(STONE_X, STONE_Y, 0.75f, 0.75f).setName("stone").setRestitution(0.6f, 4);
+
+        once = buildRoutes();
+    }
+
+    // The room of routes: a platform of 2 x 0.5 units with a crate on it on each route, the middle of its top on it
+    private ArcadeRouteMover buildRoutes() {
+        float[] zigzag = {81, 9, 84, 12, 87, 9, 90, 12};
+        Route.Builder linear = Route.builder();
+        Route.Builder smooth = Route.builder().shape(ERouteShape.SMOOTH);
+        for (int i = 0; i < zigzag.length; i += 2) {
+            linear.point(zigzag[i], zigzag[i + 1]);
+            // The same points, 13 units on the right
+            smooth.point(zigzag[i] + 13, zigzag[i + 1]);
+        }
+        onRoute("route linear", linear.build(), 3, 6);
+        onRoute("route smooth", smooth.build(), 3, 6);
+        onRoute("route loop", Route.builder().point(81, 15).point(89, 15).point(89, 20).point(81, 20).closed(true)
+                .build(), 3, 0);
+        onRoute("route pause", Route.builder().point(92, 16).point(98, 16, 1.5f, Float.NaN).point(104, 16).build(),
+                3, 6);
+        ArcadeRouteMover mover = onRoute("route once", Route.of(92, 21, 104, 18), 4, 8);
+        mover.follower().setMode(ERouteMode.ONCE);
+        return mover;
+    }
+
+    private ArcadeRouteMover onRoute(String name, Route route, float speed, float acceleration) {
+        ArcadeBody body = world.createKinematic(0, 0, 2, 0.5f).setName(name);
+        ArcadeRouteMover mover = new ArcadeRouteMover(body, route).setAnchor(0.5f, 0);
+        mover.follower().setSpeed(speed).setAcceleration(acceleration);
+        mover.attach();
+        mover.follower().start();
+        routes.add(mover);
+        crate(route.pointX(0) - 0.5f, route.pointY(0) - 1);
+        return mover;
     }
 
     // All solid, then the inside of the two rooms, a door between them, a step, one-way platforms and ledges
@@ -164,13 +181,22 @@ public final class CratesLevel {
                 .fill(28, 12, 4, 1, EArcadeCell.SOLID)
                 // In the small room
                 .fill(66, 20, 3, 1, EArcadeCell.SOLID)
-                .fill(71, 17, 4, 1, EArcadeCell.ONE_WAY);
+                .fill(71, 17, 4, 1, EArcadeCell.ONE_WAY)
+                // The room of routes, closed
+                .fill(79, 7, 28, 16, EArcadeCell.EMPTY);
     }
 
-    private Mover mover(ArcadeBody body, float dx, float dy, float period) {
-        // The time of the paths is (stepCount + 1) * tick at the next step (tick)
-        Mover mover = new Mover(body, dx, dy, period, world.stepCount() * tickSeconds);
-        movers.add(mover);
+    // Back and forth by an offset from where it is created, in a period, at rest at both ends: a trapezoid close to a
+    // cosine, a third of each way ramping up, a third at full speed, a third braking
+    private ArcadeRouteMover mover(ArcadeBody body, float dx, float dy, float period) {
+        float x = body.x();
+        float y = body.y();
+        float half = period / 2;
+        float length = (float) Math.hypot(dx, dy);
+        ArcadeRouteMover mover = new ArcadeRouteMover(body, Route.of(x, y, x + dx, y + dy)).setAnchor(0, 0);
+        mover.follower().setSpeed(1.5f * length / half).setAcceleration(4.5f * length / (half * half));
+        mover.attach();
+        mover.follower().start();
         return mover;
     }
 
@@ -191,16 +217,12 @@ public final class CratesLevel {
     // ---- Tick ----
 
     /**
-     * One step: the commands of the player, the paths, the step of the world, then the body carried placed. The scene
+     * One step: the commands of the player, the step of the world (the routes of the platforms before it, at the time of
+     * the physics: they stop with it), then the body carried placed. The scene
      * calls it as many times as the clock of the world grants steps ({@code ArcadeWorld2D.stepsDue}).
      */
     public void tick(CratesInput input) {
         controlPlayer(input);
-
-        // The time of the paths is the one of the physics: they stop with it (a pause of its clock)
-        float time = (world.stepCount() + 1) * tickSeconds;
-        for (int i = 0; i < movers.size(); ++i)
-            movers.get(i).moveAt(time);
 
         // The stone falls again from its start at each period, unless carried
         if (carried != stone && world.stepCount() % Math.round(STONE_PERIOD / tickSeconds) == 0)
@@ -377,6 +399,16 @@ public final class CratesLevel {
     /** The last body picked up, carried or dropped since; null before the first. */
     public ArcadeBody lastCarried() {
         return lastCarried;
+    }
+
+    /** The platforms of the room of routes (to draw their routes). */
+    public List<ArcadeRouteMover> routes() {
+        return Collections.unmodifiableList(routes);
+    }
+
+    /** Starts again the platform of the route done once, from the end where it stopped. */
+    public void relaunchOnce() {
+        once.follower().start();
     }
 
     /** The top crate of the horizontal platform and of the vertical one. */

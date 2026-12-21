@@ -2,6 +2,8 @@ package io.github.mightycode.mightylibdemo.scenes.physicscrates;
 
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRouteMover;
+import io.github.mightycode.mightylib.physics.route.ERouteMode;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.Allocations;
 import io.github.mightycode.mightylib.test.TestCameras;
@@ -17,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -98,18 +101,18 @@ class CratesLevelTest {
             ArcadeBody[] crates = {level.horizontalStack[0], level.horizontalStack[1], level.horizontalStack[2],
                     level.verticalStack[0], level.verticalStack[1]};
             for (int i = 0; i < crates.length; ++i) {
-                ArcadeBody platform = i < 3 ? level.horizontal.body : level.vertical.body;
+                ArcadeBody platform = i < 3 ? level.horizontal.body() : level.vertical.body();
                 int[] gap = {crates[i].pixelX() - platform.pixelX(), crates[i].pixelY() - platform.pixelY()};
                 if (gaps[i] == null)
                     gaps[i] = gap;
                 assertArrayEquals(gaps[i], gap, "gap of the crate " + i + " to its platform" + at(step));
             }
             if (step == 0) {
-                first[0] = level.horizontal.body.pixelX();
-                first[1] = level.vertical.body.pixelY();
+                first[0] = level.horizontal.body().pixelX();
+                first[1] = level.vertical.body().pixelY();
             }
-            moved[0] |= level.horizontal.body.pixelX() != first[0];
-            moved[1] |= level.vertical.body.pixelY() != first[1];
+            moved[0] |= level.horizontal.body().pixelX() != first[0];
+            moved[1] |= level.vertical.body().pixelY() != first[1];
         });
         assertTrue(moved[0] && moved[1], "both platforms moved");
         // On their platform, stacked: the gaps are those of a stack of crates of 16 pixels
@@ -343,6 +346,36 @@ class CratesLevelTest {
         level.tick(input);
         assertEquals(10 * PPU, platform.pixelX(), "the platform did not jump at its first step");
         assertEquals(4 * PPU, platform.pixelY());
+    }
+
+    @Test
+    void thePlatformsOfTheRoomOfRoutesCarryTheirCrates() {
+        start();
+        input.clear();
+        List<ArcadeRouteMover> routes = level.routes();
+        List<ArcadeBody> bodies = level.world().bodies();
+        ArcadeRouteMover once = null;
+        for (int step = 0; step < 900; ++step) {
+            level.tick(input);
+            for (ArcadeRouteMover route : routes) {
+                ArcadeBody platform = route.body();
+                // Each crate is created just after its platform
+                ArcadeBody crate = bodies.get(bodies.indexOf(platform) + 1);
+                assertEquals(platform.pixelY(), crate.pixelY() + crate.pixelHeight(),
+                        "no gap under the crate of " + platform.name() + " at " + step);
+                assertTrue(right(crate) > platform.pixelX() && crate.pixelX() < right(platform),
+                        "the crate stays on " + platform.name() + " at " + step);
+                if (route.follower().mode() == ERouteMode.ONCE)
+                    once = route;
+            }
+        }
+        assertNotNull(once);
+        assertFalse(once.follower().isRunning(), "the route done once stopped at its end");
+        assertEquals(once.follower().route().length(), once.follower().progress(), 1e-3f);
+        level.relaunchOnce();
+        level.tick(input);
+        assertTrue(once.follower().isRunning());
+        assertTrue(once.follower().progress() < once.follower().route().length(), "on its way back");
     }
 
     // ---- Whole ----

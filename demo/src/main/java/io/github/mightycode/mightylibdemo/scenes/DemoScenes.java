@@ -113,9 +113,9 @@ public final class DemoScenes {
                             + "calls a function of Java. A script that fails and one that never ends are stopped, "
                             + "shown and logged; the calls, the time and the memory of the state are shown."),
             scene(PhysicsCrates2D.class, PhysicsCrates2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "The arcade 2D physics, the display at the pixel and the follow camera in a window of 480 x 270 "
-                            + "pixels, its scale, rounding and borders switched. The scenario of the acceptance test "
-                            + "replays, then the scene is a sandbox of edited tiles."),
+                    "The arcade 2D physics, the display at the pixel and the follow camera in a window of 480 x 270, "
+                            + "its scale, rounding and borders switched, platforms on routes. The scenario of the "
+                            + "acceptance test replays, then the scene is a sandbox of edited tiles."),
             scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
                     "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
                             + "a mix like in a game, SVG files, or a world of every renderer for the view culling. "
