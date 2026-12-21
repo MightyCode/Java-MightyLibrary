@@ -25,6 +25,11 @@ final class BatchPictures {
     static final ImageTolerance BATCHED = SAME.withDifferentFraction(1 / 2000.0)
             .withReason("the vertices of a batched draw may be rounded otherwise than alone, at the edges");
 
+    // N of the allocation tests of a GL draw (Allocations): a draw on the GL thread allocates now and then a few hundred
+    // bytes to 2 KB that grow with nothing (seen with the interpreter alone too); with N = 200, the 600 bytes allowed
+    // (1 byte by 3N operations) fell below that noise on the CI
+    static final int DRAW_OPERATIONS = 1000;
+
     // A 2D texture of the test, different in every corner (a gradient and a grid): flips and rotations show
     static final class Pattern implements IRenderTextureBindable {
         static final int SIZE = 64;

@@ -801,7 +801,7 @@ class SVGTextureGLTest {
                 }, () -> {
                     BatchAccess.drawBatch().endView(batch);
                     assertTrue(batch.lastFrameDraws() > 0);
-                }, 200);
+                }, BatchPictures.DRAW_OPERATIONS);
             }
             unload(runner, scene, renderers);
         });

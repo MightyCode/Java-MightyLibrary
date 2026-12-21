@@ -208,6 +208,10 @@ class Vector2DTest {
         assertTrue(runner.execute("zone smil").isSuccess());
         runner.engine().loadUntilDone();
         runner.frames(10);
+        // The levels asked by these frames are built on the workers: all published (each one takes its gradient rows),
+        // and a whole frame counted, before the rows are read
+        runner.engine().loadUntilDone();
+        runner.engine().frames(1);
         JSONObject stats = runner.engine().engine().stats().toJson();
         // The bounce, the rings, the dashes and the morph at least
         assertTrue(stats.getJSONObject("svgInstances").getInt("ranges") >= 4, stats.getJSONObject("svgInstances")
@@ -217,7 +221,8 @@ class Vector2DTest {
         assertEquals("smil-gradient", gradient.getSVG().getDataName());
         scene.smil().files().remove(gradient);
         gradient.unload();
-        runner.frames(2);
+        // Frames without tick: the animations stay still and ask no new level, whose rows would be counted too
+        runner.engine().frames(2);
         // The two animated gradients of the file had a row each
         assertEquals(rows - 2, runner.engine().engine().stats().toJson().getJSONObject("svgGradients").getInt("rows"));
         runner.start("Stress2D").untilLoaded();
