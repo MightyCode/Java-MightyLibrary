@@ -40,6 +40,9 @@ public final class PathTessellator {
     private static final int MAX_SPLIT_PASSES = 8;
     // Most edges once cut at the crossings: beyond them the fill is dropped with a WARNING
     private static final int MAX_CUT_EDGES = 1_000_000;
+    // Most pairs of edges tested by one pass (about 5 ns each): many edges in a few cells would otherwise take minutes;
+    // beyond them the fill is dropped with a WARNING
+    private static final long MAX_PAIRS = 2_000_000_000L;
     private static final int MAX_CELLS_PER_SIDE = 1024;
     // Most entries of the edges in the cells of the grid (an edge in every cell it passes through): long edges across
     // the grid would otherwise ask for gigabytes before any other bound; beyond them the fill is dropped with a WARNING
@@ -81,6 +84,8 @@ public final class PathTessellator {
     private int[] cellStart = new int[2], cellEdges = new int[64];
     private int cellsX, cellsY;
     private long cellWidth, cellHeight;
+    // Whether the cells of the last pass gave more than MAX_PAIRS pairs of edges to test (none tested)
+    private boolean tooManyPairs;
     // Entries counted by the first pass of buildCells, and whether they went beyond MAX_CELL_ENTRIES (nothing placed)
     private long cellEntries;
     private boolean cellsTooFull;
@@ -236,6 +241,9 @@ public final class PathTessellator {
             if (cellsTooFull)
                 return refuse("The fill of " + (name != null ? name : "a path") + " would put more than "
                         + MAX_CELL_ENTRIES + " edges in the cells of its grid (long edges across it): not filled");
+            if (tooManyPairs)
+                return refuse("The fill of " + (name != null ? name : "a path") + " would test more than "
+                        + MAX_PAIRS + " pairs of edges for crossings (too many edges in one place): not filled");
             if (passes == MAX_SPLIT_PASSES) {
                 Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path")
                         + " still has crossings after " + MAX_SPLIT_PASSES + " passes of cuts: it may be wrong");
@@ -384,25 +392,57 @@ public final class PathTessellator {
 
     // True when the cuts to make were found (the splits); stops as soon as they would make more than MAX_CUT_EDGES
     // edges (tooManyCuts), without keeping the others; also true, with cellsTooFull, when the grid would hold more
-    // than MAX_CELL_ENTRIES entries (no cell built)
+    // than MAX_CELL_ENTRIES entries (no cell built), and with tooManyPairs, when its cells would give more than
+    // MAX_PAIRS pairs to test (none tested)
     private boolean findSplits() {
         splitCount = 0;
+        tooManyPairs = false;
         if (!buildCells())
             return true;
         int cells = cellsX * cellsY;
+        if (pairs(cells) > MAX_PAIRS) {
+            tooManyPairs = true;
+            return true;
+        }
         for (int cell = 0; cell < cells; cell++) {
             int from = cellStart[cell];
             int to = cellStart[cell + 1];
             for (int i = from; i < to; i++) {
                 int e = cellEdges[i];
                 for (int j = i + 1; j < to; j++) {
-                    testPair(e, cellEdges[j]);
+                    int f = cellEdges[j];
+                    int before = splitCount;
+                    testPair(e, f);
+                    // Two edges meet in several cells (each is in the rows around its own): their cuts kept once
+                    if (splitCount != before && !isFirstSharedCell(e, f, cell))
+                        splitCount = before;
                     if (tooManyCuts())
                         return true;
                 }
             }
         }
         return splitCount > 0;
+    }
+
+    // The pairs of edges the cells give to test
+    private long pairs(int cells) {
+        long pairs = 0;
+        for (int cell = 0; cell < cells; cell++) {
+            long edges = cellStart[cell + 1] - cellStart[cell];
+            pairs += edges * (edges - 1) / 2;
+        }
+        return pairs;
+    }
+
+    // Whether the cell, that holds both edges, is the first row of the first column that holds both
+    private boolean isFirstSharedCell(int e, int f, int cell) {
+        int cellColumn = cell % cellsX;
+        int column = (int) (Math.max(Math.min(ex0[e], ex1[e]), Math.min(ex0[f], ex1[f])) / cellWidth);
+        for (; column < cellColumn; column++) {
+            if (Math.max(firstRow(e, column), firstRow(f, column)) <= Math.min(lastRow(e, column), lastRow(f, column)))
+                return false;
+        }
+        return cell / cellsX == Math.max(firstRow(e, cellColumn), firstRow(f, cellColumn));
     }
 
     private boolean tooManyCuts() {
@@ -452,33 +492,11 @@ public final class PathTessellator {
 
     // The cells a segment passes through (a row more on each side of its rows in each column)
     private void registerEdge(int e, boolean place) {
-        long x0 = ex0[e], y0 = ey0[e], x1 = ex1[e], y1 = ey1[e];
-        if (x0 > x1) {
-            long t = x0;
-            x0 = x1;
-            x1 = t;
-            t = y0;
-            y0 = y1;
-            y1 = t;
-        }
-        int column0 = (int) (x0 / cellWidth);
-        int column1 = (int) (x1 / cellWidth);
+        int column0 = (int) (Math.min(ex0[e], ex1[e]) / cellWidth);
+        int column1 = (int) (Math.max(ex0[e], ex1[e]) / cellWidth);
         for (int column = column0; column <= column1; column++) {
-            int row0, row1;
-            if (x0 == x1) {
-                row0 = (int) (Math.min(y0, y1) / cellHeight);
-                row1 = (int) (Math.max(y0, y1) / cellHeight);
-            } else {
-                double xa = Math.max(x0, (long) column * cellWidth);
-                double xb = Math.min(x1, (long) (column + 1) * cellWidth);
-                double slope = (double) (y1 - y0) / (x1 - x0);
-                double ya = y0 + (xa - x0) * slope;
-                double yb = y0 + (xb - x0) * slope;
-                row0 = (int) Math.floor(Math.min(ya, yb) / cellHeight) - 1;
-                row1 = (int) Math.floor(Math.max(ya, yb) / cellHeight) + 1;
-            }
-            row0 = Math.max(0, row0);
-            row1 = Math.min(cellsY - 1, row1);
+            int row0 = firstRow(e, column);
+            int row1 = lastRow(e, column);
             if (!place)
                 cellEntries += Math.max(0, row1 - row0 + 1);
             for (int row = row0; row <= row1; row++) {
@@ -489,6 +507,38 @@ public final class PathTessellator {
                     cellStart[cell + 1]++;
             }
         }
+    }
+
+    // The first row of a segment in a column it passes through
+    private int firstRow(int e, int column) {
+        if (ex0[e] == ex1[e])
+            return (int) (Math.min(ey0[e], ey1[e]) / cellHeight);
+        double y = Math.min(yAtLeft(e, column), yAtRight(e, column));
+        return Math.max(0, (int) Math.floor(y / cellHeight) - 1);
+    }
+
+    private int lastRow(int e, int column) {
+        if (ex0[e] == ex1[e])
+            return (int) (Math.max(ey0[e], ey1[e]) / cellHeight);
+        double y = Math.max(yAtLeft(e, column), yAtRight(e, column));
+        return Math.min(cellsY - 1, (int) Math.floor(y / cellHeight) + 1);
+    }
+
+    // The y of a segment, not vertical, where it enters a column (or starts in it), from the left
+    private double yAtLeft(int e, int column) {
+        return yAt(e, Math.max(Math.min(ex0[e], ex1[e]), column * cellWidth));
+    }
+
+    private double yAtRight(int e, int column) {
+        return yAt(e, Math.min(Math.max(ex0[e], ex1[e]), (column + 1) * cellWidth));
+    }
+
+    private double yAt(int e, double x) {
+        // From its left end, whatever its direction
+        boolean leftFirst = ex0[e] <= ex1[e];
+        long x0 = leftFirst ? ex0[e] : ex1[e], y0 = leftFirst ? ey0[e] : ey1[e];
+        long x1 = leftFirst ? ex1[e] : ex0[e], y1 = leftFirst ? ey1[e] : ey0[e];
+        return y0 + (x - x0) * ((double) (y1 - y0) / (x1 - x0));
     }
 
     private void testPair(int e, int f) {

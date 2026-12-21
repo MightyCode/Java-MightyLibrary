@@ -350,7 +350,34 @@ class PathTessellatorTest {
         assertHatchingIsNotFilled(8000, 5);
     }
 
+    // 450 rows across 450 columns: 202 500 crossings, 405 000 cuts. Each pair of edges shares three cells: its cuts
+    // counted in each went beyond the bound
+    @Test
+    void aCutFoundInSeveralCellsCountsOnce() {
+        int refusals = tessellator.refusalCount();
+        FillGeometry geometry = tessellator.fill(hatching(450), EFillRule.EVEN_ODD, 0, "the hatching test path");
+        assertEquals(refusals, tessellator.refusalCount(), tessellator.lastRefusal());
+        assertFalse(geometry.isEmpty());
+    }
+
+    // 60 000 edges in one cell of the grid, that a far point makes wide: billions of pairs, refused before any test
+    @Test
+    void tooManyEdgesInOnePlaceAreNotFilledWithAWarning() {
+        Polylines crowd = new Polylines();
+        crowd.beginSubpath();
+        for (int i = 0; i < 60_000; i++)
+            crowd.addPoint(i % 2 == 0 ? 0 : 3, i * 3.5f / 60_000, false);
+        crowd.addPoint(1000, 1000, false);
+        crowd.endSubpath(true);
+        assertNotFilled(crowd, 5, "pairs of edges");
+    }
+
     private void assertHatchingIsNotFilled(int lines, int seconds) {
+        assertNotFilled(hatching(lines), seconds, "edges once cut");
+    }
+
+    // Rows across columns, each a zigzag
+    private static Polylines hatching(int lines) {
         Polylines hatching = new Polylines();
         hatching.beginSubpath();
         for (int i = 0; i < lines; i++) {
@@ -364,14 +391,18 @@ class PathTessellatorTest {
             hatching.addPoint(i + 0.5f, i % 2 == 0 ? lines : -1, false);
         }
         hatching.endSubpath(true);
+        return hatching;
+    }
 
+    // One WARNING that names the path and says why, within the time
+    private void assertNotFilled(Polylines path, int seconds, String reason) {
         List<LogEntry> entries = new CopyOnWriteArrayList<>();
         ILogListener listener = entries::add;
         Logger.AddListener(listener);
         FillGeometry[] geometry = new FillGeometry[1];
         try {
             OutputCapture.errorsOf(() -> geometry[0] = assertTimeoutPreemptively(Duration.ofSeconds(seconds),
-                    () -> tessellator.fill(hatching, EFillRule.EVEN_ODD, 0, "the hatching test path")));
+                    () -> tessellator.fill(path, EFillRule.EVEN_ODD, 0, "the hatching test path")));
         } finally {
             Logger.RemoveListener(listener);
         }
@@ -379,7 +410,7 @@ class PathTessellatorTest {
         assertEquals(1, entries.stream().filter(entry -> entry.level().isProblem()
                 && Logger.CATEGORY_GL.equals(entry.category())
                 && entry.message().contains("the hatching test path")
-                && entry.message().contains("edges once cut")).count());
+                && entry.message().contains(reason)).count());
     }
 
     // A zigzag of 100 000 rows across the whole path: each row passes through every column of the 448 × 448 grid of
