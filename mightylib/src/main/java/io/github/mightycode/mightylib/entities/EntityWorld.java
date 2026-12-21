@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
@@ -63,6 +64,7 @@ public final class EntityWorld {
     private static final Color4f INACTIVE_COLOR = new Color4f(0.55f, 0.55f, 0.55f, 1f);
     private static final Color4f LINK_COLOR = new Color4f(1f, 0.8f, 0.2f, 1f);
     private static final Color4f CARRY_COLOR = new Color4f(0.4f, 0.7f, 1f, 1f);
+    private static final Color4f ROUTE_COLOR = new Color4f(1f, 0.6f, 0.2f, 0.8f);
     private static final Color4f AREA_COLOR = new Color4f(1f, 0.35f, 0.9f, 1f);
     // Side of a cell of the spatial index, in pixels of the project (divided by its pixels per unit)
     private static final float DEFAULT_CELL_PIXELS = 64;
@@ -267,9 +269,22 @@ public final class EntityWorld {
                 draw.line(debugPosition.x + carrier.width() / 2, debugPosition.y + carrier.height() / 2, centerX,
                         centerY, CARRY_COLOR);
             }
+            debugDrawRoutes(entity, draw);
         }
         if (combat != null)
             combat.debugDraw(draw);
+    }
+
+    // The polyline of each route of the entity, the path of its anchor
+    private static void debugDrawRoutes(Entity entity, DebugDraw2D draw) {
+        List<EntityComponent> components = entity.components();
+        for (int c = 0; c < components.size(); ++c) {
+            if (!(components.get(c) instanceof RouteComponent))
+                continue;
+            Route route = ((RouteComponent) components.get(c)).route();
+            for (int i = 1; i < route.vertexCount(); ++i)
+                draw.line(route.vertexX(i - 1), route.vertexY(i - 1), route.vertexX(i), route.vertexY(i), ROUTE_COLOR);
+        }
     }
 
     private void debugDrawAnimations(DebugDraw2D draw) {

@@ -1,30 +1,26 @@
 package io.github.mightycode.mightylibdemo.scenes.lighting;
 
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.RouteComponent;
+import io.github.mightycode.mightylib.physics.route.Route;
 
 /**
- * A platform of the zones of Lighting2D that goes from left to right and back: what it carries follows it between two
- * updates.
+ * A platform of the zones of Lighting2D that goes from left to right and back on a route: what it carries follows it
+ * between two updates.
  */
-public final class MovingPlatform extends Entity {
-    private final float left;
-    private final float right;
-    private float speed = 90f;
+public final class MovingPlatform {
+    private static final float SPEED = 90f;
 
-    /**
-     * @param left  the leftmost x of the platform, in pixels of the world
-     * @param right the rightmost x of the platform, in pixels of the world
-     */
-    public MovingPlatform(float left, float right) {
-        super("platform");
-        this.left = left;
-        this.right = right;
+    private MovingPlatform() {
     }
 
-    @Override
-    protected void update(float seconds) {
-        if ((x() >= right && speed > 0) || (x() <= left && speed < 0))
-            speed = -speed;
-        moveBy(speed * seconds, 0f);
+    /**
+     * A platform whose top left corner goes from {@code left} to {@code right} and back at the row {@code top}, in
+     * pixels of the world.
+     */
+    public static Entity of(float left, float right, float top, float width, float height) {
+        Entity platform = new Entity("platform").setBox(left, top, width, height);
+        platform.add(new RouteComponent(Route.of(left, top, right, top)).setAnchor(0, 0).setSpeed(SPEED));
+        return platform;
     }
 }

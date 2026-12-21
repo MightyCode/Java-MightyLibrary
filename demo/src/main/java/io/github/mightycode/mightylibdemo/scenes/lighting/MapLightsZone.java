@@ -36,7 +36,7 @@ public final class MapLightsZone {
 
         world.spawnMap(map(), x, y);
 
-        Entity platform = new MovingPlatform(x + 60, x + 460).setBox(x + 60, y + 300, 80, 12);
+        Entity platform = MovingPlatform.of(x + 60, x + 460, y + 300, 80, 12);
         platform.add(new SpriteComponent(ZoneShapes.rectangleOf(80, 12, new Color4f(0.3f, 0.3f, 0.35f, 1f))))
                 .setOwnsRenderer(true);
         Entity lamp = new Entity("lamp").setSize(12, 12);
