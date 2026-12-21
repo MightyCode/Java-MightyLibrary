@@ -15,6 +15,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.main.WorldView;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CustomLightsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutZone;
@@ -113,7 +114,7 @@ public class Lighting2D extends Scene {
     private boolean airDrawn = true;
     private boolean dark;
     private float time;
-    private final Vector2f viewCenter = new Vector2f();
+    private final WorldView worldView = new WorldView();
 
     private Text status;
     // The reaction of the zone cutout to an actor caught in the grid, and the actors caught
@@ -248,7 +249,8 @@ public class Lighting2D extends Scene {
         scale.step();
 
         // A dark ambient in the rooms of the shadows, the cutout, the scripts, the custom lights and the scale
-        camera2D().getViewCenter(viewCenter);
+        worldView.read(camera2D());
+        Vector2f viewCenter = worldView.center();
         boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter) || inside(SCRIPTS, viewCenter)
                 || inside(CUSTOM, viewCenter) || inside(SCALE, viewCenter);
         if (inShadows != dark) {
@@ -304,7 +306,7 @@ public class Lighting2D extends Scene {
 
         // On the screen camera: never darkened
         status.display();
-        if (inside(CUTOUT, viewCenter))
+        if (inside(CUTOUT, worldView.center()))
             cutoutStatus.display();
         super.display();
         demoHelp.display();
