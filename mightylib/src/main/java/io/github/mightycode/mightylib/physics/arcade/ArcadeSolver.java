@@ -665,6 +665,33 @@ final class ArcadeSolver {
         return out.size();
     }
 
+    // Whether a body of the world but the excluded one, whose categories have a bit of the mask, overlaps the box
+    // (pixels, right and bottom excluded): query without list
+    boolean anyBodyIn(int left, int top, int right, int bottom, int mask, ArcadeBody exclude) {
+        if (mask == 0)
+            return false;
+        if (exhaustive) {
+            for (int i = 0; i < bodies.size(); ++i) {
+                ArcadeBody other = bodies.get(i);
+                if (other != exclude && (other.categories & mask) != 0 && overlaps(other, left, top, right, bottom))
+                    return true;
+            }
+            return false;
+        }
+
+        int count = hash.query(left, top, right, bottom);
+        try {
+            for (int i = 0; i < count; ++i) {
+                ArcadeBody other = hash.result(i);
+                if (other != exclude && (other.categories & mask) != 0)
+                    return true;
+            }
+        } finally {
+            hash.releaseResults();
+        }
+        return false;
+    }
+
     private static boolean overlaps(ArcadeBody body, int left, int top, int right, int bottom) {
         return body.x < right && body.x + body.width > left && body.y < bottom && body.y + body.height > top;
     }

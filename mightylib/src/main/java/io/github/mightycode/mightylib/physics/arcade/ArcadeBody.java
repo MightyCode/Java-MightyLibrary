@@ -641,9 +641,10 @@ public final class ArcadeBody {
      * count). The cause is not known: the grid changed under it (a tile set, a cutout zone moved, switched off or
      * resized), or the game placed it there ({@link #setPosition}, {@link #setSize}, created in a wall). An actor
      * caught still moves through what it overlaps and stops at the next edge; what to do of it is up to the game
-     * ({@link IArcadeListener#onEmbed}). Not updated by a move between two steps
-     * ({@link ArcadeWorld2D#fits(ArcadeBody)} reads it at once). Always false for a kinematic solid, a body out of its
-     * world, and an actor covering more than {@link ArcadeWorld2D#MAX_FIT_CELLS} cells (not tested).
+     * ({@link IArcadeListener#onEmbed}, {@link ArcadeWorld2D#findFreePlace}). Not updated by a move between two steps
+     * ({@link ArcadeWorld2D#fits(ArcadeBody)} and {@link ArcadeWorld2D#embeddedBodies} read it at once). Always false
+     * for a kinematic solid, a body out of its world, and an actor covering more than
+     * {@link ArcadeWorld2D#MAX_FIT_CELLS} cells (not tested).
      */
     public boolean isEmbedded() {
         return embedded;

@@ -120,6 +120,33 @@ class ArcadeQueryTest {
     }
 
     @Test
+    void embeddedBodiesSeenAtOnce() {
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(20, 12, 16);
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(grid);
+        ArcadeBody first = world.createActor(36, 36, 8, 8);
+        ArcadeBody free = world.createActor(100, 36, 8, 8);
+        ArcadeBody tagged = world.createActor(40, 40, 4, 4).setCategories(BIT_3);
+        world.createKinematic(34, 34, 8, 8);
+        world.step(TICK);
+        out.add(free);
+        assertEquals(0, world.embeddedBodies(ALL_BITS, out));
+        assertTrue(out.isEmpty(), "out cleared");
+
+        grid.set(2, 2, EArcadeCell.SOLID);
+        assertEquals(2, world.embeddedBodies(ALL_BITS, out), "seen without a step, never the kinematic solid");
+        assertEquals(List.of(first, tagged), out, "in the order of the world");
+        assertFalse(first.isEmbedded(), "the state waits for the step");
+        assertEquals(List.of(first), embedded(world, ACTOR_BIT));
+        assertEquals(List.of(tagged), embedded(world, BIT_3));
+        assertEquals(List.of(), embedded(world, 0));
+    }
+
+    private List<ArcadeBody> embedded(ArcadeWorld2D world, int mask) {
+        world.embeddedBodies(mask, out);
+        return new ArrayList<>(out);
+    }
+
+    @Test
     void hashGivesTheResultsOfTheExhaustiveSearch() {
         for (long seed = 1; seed <= 4; ++seed) {
             ArcadeWorld2D hashed = randomWorld(seed, false);

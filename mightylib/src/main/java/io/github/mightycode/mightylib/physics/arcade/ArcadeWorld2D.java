@@ -52,6 +52,8 @@ public final class ArcadeWorld2D {
     public static final String DEFAULT_NAME = "world";
     /** Most cells of the grid that {@link #fits} reads for one box (1 048 576: a square of 1 024 cells per side). */
     public static final int MAX_FIT_CELLS = 1 << 20;
+    /** Farthest shift that {@link #findFreePlace} searches, in pixels of physics (256). */
+    public static final int MAX_FREE_PLACE_PIXELS = 256;
 
     // Beyond it a float of fits is out of the pixels of a body, before any rounding (2^32: no overflow of a long)
     private static final float FIT_PIXEL_LIMIT = 4294967296f;
@@ -367,6 +369,124 @@ public final class ArcadeWorld2D {
         int right = (int) Math.min((long) body.x + body.width, Integer.MAX_VALUE);
         int bottom = (int) Math.min((long) body.y + body.height, Integer.MAX_VALUE);
         return solver.query(body.x, body.y, right, bottom, mask, body, out);
+    }
+
+    /**
+     * The actors of the world caught in the grid now ({@link ArcadeBody#isEmbedded} read at once, without waiting for
+     * the step): their box overlaps a solid cell or a box of one, the rule of {@link #fits(ArcadeBody)}. For a game
+     * that refuses a change of the grid (a cutout zone that would close on an actor is put back). Goes through every
+     * body of the world; to test only a region, {@link #bodiesIn} then {@link #fits(ArcadeBody)}. Read on the thread
+     * of the steps, also from the listener. Allocation free when {@code out} has the room.
+     * @param mask the categories looked for ({@link CollisionCategories#ALL_BITS} for all): an actor is found when its
+     *             {@link ArcadeBody#categories()} have one of these bits (an actor without category never is)
+     * @param out  cleared, then filled with the actors found, in the order of the world ({@link #bodies()})
+     * @return the number of actors found; never a kinematic solid, nor an actor covering more than
+     *         {@link #MAX_FIT_CELLS} cells (not tested, as for {@link ArcadeBody#isEmbedded})
+     */
+    public int embeddedBodies(int mask, List<ArcadeBody> out) {
+        Objects.requireNonNull(out, "out");
+        out.clear();
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            if (body.role() == EArcadeRole.ACTOR && (body.categories & mask) != 0 && overlapsSolidCell(body))
+                out.add(body);
+        }
+        return out.size();
+    }
+
+    /**
+     * The nearest place where a body would be free, in every direction, without moving it: a place in whole pixels
+     * where its box overlaps no solid cell ({@link #fits(ArcadeBody)}) and no other body of the world whose categories
+     * have a bit of the mask. The nearest is the smallest shift {@code dx² + dy²} in pixels, within the distance; on a
+     * tie the smallest {@code dy} (upward), then the smallest {@code dx} (leftward): the same answer for the same
+     * world. The place where the body is when it is free already. For an actor caught in the grid
+     * ({@link IArcadeListener#onEmbed}): the game calls {@link ArcadeBody#setPosition} with it (a teleport), or kills
+     * the actor when there is none. Also for a body out of the world (a carried object put down). Read on the thread
+     * of the steps, also from the listener; allocation free. Costs at worst {@code (2r + 1)²} tests of a box, {@code r}
+     * the distance in pixels (nothing free nearby).
+     * @param maxDistance the farthest shift, in units (rounded down to the pixels), at most
+     *                    {@link #MAX_FREE_PLACE_PIXELS} pixels
+     * @param mask        the categories of the bodies that must not overlap the place (usually {@link ArcadeBody#mask()};
+     *                    0 for the grid alone); the body itself never counts
+     * @param out         set to the top left corner of the place in units (whole pixels) when one is found, unchanged
+     *                    otherwise
+     * @return whether a free place was found within the distance
+     * @throws IllegalArgumentException for a distance not finite, negative or beyond {@link #MAX_FREE_PLACE_PIXELS}
+     *                                  pixels, a body of another world, or a box refused by {@link #fits(ArcadeBody)}
+     */
+    public boolean findFreePlace(ArcadeBody body, float maxDistance, int mask, Vector2f out) {
+        requireOwn(body);
+        Objects.requireNonNull(out, "out");
+        double pixels = (double) maxDistance * pixelsPerUnit;
+        if (!Double.isFinite(pixels) || pixels < 0 || pixels > MAX_FREE_PLACE_PIXELS)
+            throw new IllegalArgumentException("Distance not finite, negative or beyond " + MAX_FREE_PLACE_PIXELS
+                    + " pixels: " + maxDistance + " units (" + pixelsPerUnit + " pixels per unit)");
+        int radius = (int) Math.floor(pixels);
+        long squaredRadius = (long) radius * radius;
+
+        // The place of the body: also the refusals of fits for its box
+        if (fitsPixels(body.x, body.y, (long) body.x + body.width, (long) body.y + body.height)
+                && isFreeOfBodies(body, 0, 0, mask)) {
+            out.set(body.x / pixelsPerUnit, body.y / pixelsPerUnit);
+            return true;
+        }
+
+        // Rings of Chebyshev distance k: a shift of the ring k is at least k² away, the search ends past the best
+        long bestSquared = Long.MAX_VALUE;
+        int bestX = 0;
+        int bestY = 0;
+        for (int k = 1; k <= radius && (long) k * k <= bestSquared; ++k) {
+            for (int dy = -k; dy <= k; ++dy) {
+                boolean edgeRow = dy == -k || dy == k;
+                int step = edgeRow ? 1 : 2 * k;
+                for (int dx = -k; dx <= k; dx += step) {
+                    long squared = (long) dx * dx + (long) dy * dy;
+                    if (squared > squaredRadius || !isBefore(squared, dx, dy, bestSquared, bestX, bestY))
+                        continue;
+                    if (isFreePlace(body, dx, dy, mask)) {
+                        bestSquared = squared;
+                        bestX = dx;
+                        bestY = dy;
+                    }
+                }
+            }
+        }
+        if (bestSquared == Long.MAX_VALUE)
+            return false;
+
+        out.set((float) ((double) ((long) body.x + bestX) / pixelsPerUnit),
+                (float) ((double) ((long) body.y + bestY) / pixelsPerUnit));
+        return true;
+    }
+
+    // Whether the shift (dx, dy) comes before the best one in the order of findFreePlace
+    private static boolean isBefore(long squared, int dx, int dy, long bestSquared, int bestX, int bestY) {
+        if (squared != bestSquared)
+            return squared < bestSquared;
+        if (dy != bestY)
+            return dy < bestY;
+        return dx < bestX;
+    }
+
+    // Whether the body shifted by (dx, dy) pixels would be free of the grid and of the bodies of the mask; a place out
+    // of the pixels of a body, or that the grid cannot test, is not
+    private boolean isFreePlace(ArcadeBody body, int dx, int dy, int mask) {
+        long left = (long) body.x + dx;
+        long top = (long) body.y + dy;
+        long right = left + body.width;
+        long bottom = top + body.height;
+        if (left < Integer.MIN_VALUE || top < Integer.MIN_VALUE || right > Integer.MAX_VALUE
+                || bottom > Integer.MAX_VALUE)
+            return false;
+        return fitPixels(left, top, right, bottom) == FIT_FREE && isFreeOfBodies(body, dx, dy, mask);
+    }
+
+    private boolean isFreeOfBodies(ArcadeBody body, int dx, int dy, int mask) {
+        int left = body.x + dx;
+        int top = body.y + dy;
+        int right = (int) Math.min((long) left + body.width, Integer.MAX_VALUE);
+        int bottom = (int) Math.min((long) top + body.height, Integer.MAX_VALUE);
+        return !solver.anyBodyIn(left, top, right, bottom, mask, body);
     }
 
     private void requireOwn(ArcadeBody body) {
