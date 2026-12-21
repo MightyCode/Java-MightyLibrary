@@ -17,8 +17,8 @@ void main()
 {
     float distance = length(lightLocal);
     float angle = distance > 1e-4 ? abs(atan(lightLocal.y, lightLocal.x)) : 0.0;
-    // Soft over the last sixth of the half angle
-    float falloff = 1.0 - smoothstep(coneHalfAngle * 0.83, coneHalfAngle, angle);
+    // Soft over the last sixth of the half angle; a full disc (PI) has no side
+    float falloff = coneHalfAngle >= 3.14159 ? 1.0 : 1.0 - smoothstep(coneHalfAngle * 0.83, coneHalfAngle, angle);
     float along = clamp(1.0 - distance, 0.0, 1.0);
     if (lightValue.w > 0.0)
         falloff *= pow(along, lightValue.w);

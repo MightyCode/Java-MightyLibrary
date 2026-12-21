@@ -47,6 +47,9 @@ class ScaleRoomTest {
         ScaleRoom again = new ScaleRoom(0, 0, 11);
         float[] place = new float[2];
         float[] same = new float[2];
+        // Every door closed: no torch stands where a door closes later
+        for (int door = 0; door < room.doorCount(); ++door)
+            room.switchDoor(door);
         for (int i = 0; i < MAX_TORCHES; ++i) {
             room.torch(i, place);
             again.torch(i, same);
