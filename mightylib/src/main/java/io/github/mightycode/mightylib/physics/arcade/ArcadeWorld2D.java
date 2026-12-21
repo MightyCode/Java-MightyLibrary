@@ -70,6 +70,8 @@ public final class ArcadeWorld2D {
     private static final Color4f PUSHABLE_COLOR = new Color4f(0.85f, 0.5f, 1f, 1f);
     private static final Color4f KINEMATIC_COLOR = new Color4f(1f, 0.55f, 0.15f, 1f);
     private static final Color4f GRATING_COLOR = new Color4f(1f, 0.85f, 0.6f, 1f);
+    // An actor caught in the grid (isEmbedded), whatever its kind
+    private static final Color4f EMBEDDED_COLOR = new Color4f(1f, 0.15f, 0.75f, 1f);
     private static final Color4f GROUND_COLOR = new Color4f(1f, 1f, 1f, 1f);
     private static final Color4f CONTACT_COLOR = new Color4f(0.2f, 1f, 0.3f, 1f);
     private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
@@ -920,9 +922,12 @@ public final class ArcadeWorld2D {
     }
 
     // Box of a body by role and settings: a body of no category is a grating, an actor that is solid blocks
-    private static Color4f debugColor(ArcadeBody body) {
+    // The color of the box of a body in the debug drawing
+    static Color4f debugColor(ArcadeBody body) {
         if (body.role() == EArcadeRole.KINEMATIC)
             return body.categories != 0 ? KINEMATIC_COLOR : GRATING_COLOR;
+        if (body.embedded)
+            return EMBEDDED_COLOR;
         if (body.pushable)
             return PUSHABLE_COLOR;
         return (body.categories & CollisionCategories.SOLID_BIT) != 0 ? BLOCKING_COLOR : ACTOR_COLOR;
@@ -1068,6 +1073,7 @@ public final class ArcadeWorld2D {
                     .put("velocity", new JSONArray().put(body.velocityX).put(body.velocityY))
                     .put("contacts", contacts)
                     .put("dropping", body.isDroppingThrough())
+                    .put("embedded", body.embedded)
                     .put("categories", new JSONArray(collisionCategories.names(body.categories)))
                     .put("mask", new JSONArray(collisionCategories.names(body.mask)))
                     .put("pushable", body.pushable)

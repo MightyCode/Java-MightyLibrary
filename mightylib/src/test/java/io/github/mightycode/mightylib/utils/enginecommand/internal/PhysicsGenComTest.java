@@ -86,6 +86,11 @@ class PhysicsGenComTest {
         assertEquals("actor", body.getJSONArray("categories").getString(0), "the categories by name");
         assertEquals(1, body.getJSONArray("categories").length());
         assertEquals("solid", body.getJSONArray("mask").getString(0));
+        assertFalse(body.getBoolean("embedded"));
+        player.setPosition(1, 8);
+        world.step(TICK);
+        assertTrue(run("physics bodies world").getData().getJSONArray("worlds").getJSONObject(0)
+                .getJSONArray("bodies").getJSONObject(0).getBoolean("embedded"), "in the floor");
         assertFalse(result.getData().getJSONArray("worlds").getJSONObject(0).getJSONArray("bodies")
                 .getJSONObject(1).has("name"));
 
