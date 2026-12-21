@@ -18,17 +18,18 @@ La PR est ouverte **après** l'analyse, les corrections et les docs, pas avant :
 - Un plan existe-t-il (`docs/plan/`, sa section « Bilan ») ? Le lire en entier : il décrit ce que la branche devait faire et ce qui est à vérifier à la main.
 
 ## 2. Analyser le diff (rien n'est modifié ici)
+- **Rien ne se vérifie deux fois** (règle de `CLAUDE.md`) : ce qui a déjà passé sur le dernier commit de la branche (suite complète, `scenario.py`, `manual.py build` : noté dans le bilan du plan ou plus haut dans la discussion) n'est pas relancé, et l'analyse se réduit à la relecture. Une seule relecture.
 - Petit diff (quelques fichiers, `--stat`) : lire `git diff dev...<branche>` ici, par extraits (fichier par fichier) ; ne relire en entier que ce qui le demande.
 - Gros diff : confier la relecture à un sous-agent (`cavecrew-reviewer`, ou `general-purpose`), qui garde les fichiers hors du contexte. Son brief : la branche, le plan `docs/plan/…` s'il existe, la liste « Chercher » ci-dessous, et la demande de constats `fichier:ligne` avec leur raison ; ne pas lui donner ses propres hypothèses. Vérifier soi-même chaque constat retenu (lecture de l'extrait cité) avant de le présenter.
 - Chercher : bugs (états, cas limites, threads : tout GL sur le thread principal), ressources GL non libérées (`unload`/`release`), fuites, écarts au plan, règles de `CLAUDE.md` non respectées (conventions, commandes déclarées avec syntaxe/niveau, imports de `mightylibdemo` depuis `mightylib`), code mort ou doublon avec un modèle existant, tests manquants (logique sans GL non couverte ; pour un bug corrigé, un test qui le reproduit).
-- Compiler, puis `mvn -o -q test` (commandes de `CLAUDE.md` selon l'OS).
+- Suite complète (`mvn -o -q test`, commandes de `CLAUDE.md` selon l'OS), seulement si elle n'a pas passé sur ce commit : en arrière-plan, pendant la relecture.
 - Manuel : `python tools/manual.py affected --base dev` liste les pages de `manual/en/` touchées par le diff (liens vers un type changé, exemple inclus changé, type changé nommé en code) ; relire chacune contre le nouveau comportement, et relever comme erreur ce qui est devenu faux. Si `manual/` ou `tools/manual.py` changent : `python tools/manual.py build` et `python -m unittest discover -s tools/tests`.
 - En jeu, si rendu, entrées, fenêtre, scènes ou ressources sont touchés : un seul appel `python tools/scenario.py` sur les scènes concernées (prévenir l'utilisateur qu'une fenêtre s'ouvre) ; `leakcheck <Scène>` si des ressources GL de scène ont changé. Journal : 0 ligne de problème.
 - Rendre la liste des erreurs, du plus grave au moins grave : fichier:ligne, le problème, la correction proposée. « Rien trouvé » est une réponse valable, à dire telle quelle avec ce qui a été vérifié.
 
 ## 3. Discuter, puis corriger
 - Attendre la réponse de l'utilisateur : il écarte, précise ou ajoute. Ne rien corriger avant.
-- Corriger ce qui est retenu, un commit par changement logique sur la branche, message en anglais au style des précédents (`git log --oneline -10`), terminé par la ligne `Co-Authored-By` demandée par le système. Relancer compilation et tests, et la vérification en jeu des zones touchées.
+- Corriger ce qui est retenu, un commit par changement logique sur la branche, message en anglais au style des précédents (`git log --oneline -10`), terminé par la ligne `Co-Authored-By` demandée par le système. Puis compiler et lancer les seuls tests de ce que les corrections touchent (`scenario.py` seulement si une correction change ce qu'une scène montre ou libère) : pas de seconde suite complète, le CI la refait.
 - Un problème de conception découvert en corrigeant : s'arrêter et demander. Un bug hors du sujet de la branche : le noter (règle de `CLAUDE.md`), pas le corriger ici.
 
 ## 4. Docs (commit de docs sur la même branche)
@@ -43,11 +44,14 @@ La PR est ouverte **après** l'analyse, les corrections et les docs, pas avant :
   - **Fixes** : les erreurs trouvées à l'analyse et corrigées ;
   - **Test plan** : ce qui a été exécuté (tests, scènes) avec cases cochées, et ce que l'utilisateur doit vérifier à la main (quelle scène, quoi observer) ;
   - se termine par la ligne d'attribution des pull requests demandée par le système.
-- **Fusionner seulement sur un CI vert** : `gh pr checks <n>` (le CI tourne à chaque push, environ 15 min) ; en cours, attendre sa fin (notification, pas de boucle de sondage) ; rouge, lire l'échec (`gh run view <run> --log-failed`, filtré) et le corriger sur la branche avant de fusionner (référence d'image d'un rendu voulu : `python tools/references.py --from-ci <run>`, images comparées à la série de la machine avant de les commiter) ; un échec qui vient déjà de `dev` se corrige sur sa propre branche, fusionnée d'abord. Jamais de fusion sur un CI rouge ou en cours sans l'accord de l'utilisateur.
-- Fusionner : `gh pr merge <n> --merge --delete-branch` (commit de fusion, pas de squash).
-- `git checkout dev`, `git pull origin dev`, `git branch -d <branche>` si elle existe encore en local ; `git status --short` propre.
+- **Ne pas attendre le CI** (8 à 11 min, à chaque push) : aussitôt la PR ouverte, lancer **en arrière-plan** une seule commande qui attend le CI et fusionne seulement s'il est vert, sans toucher au dossier de travail : `sleep 30; gh pr checks <n> --watch --interval 60 && gh pr merge <n> -R <owner/repo> --merge --delete-branch` (commit de fusion, pas de squash ; avec `-R`, rien ne change en local), puis rendre le compte rendu (étape 6) tout de suite. Le sujet suivant peut commencer : nouvelle branche depuis `dev`, ou depuis cette branche s'il en dépend.
+- À la fin de la commande, **fusionnée** : mettre `dev` à jour sans déranger le travail en cours (`git fetch origin dev:dev` si le dossier est sur une autre branche ; sinon `git pull --ff-only origin dev`), supprimer la branche locale (`git branch -d`) si le dossier n'est pas dessus ; un dossier resté sur la branche fusionnée, et propre, revient sur `dev`. Le dire en une ligne.
+- **CI rouge** : rien n'est fusionné ; lire l'échec (`gh run view <run> --log-failed`, filtré), le corriger sur la branche (référence d'image d'un rendu voulu : `python tools/references.py --from-ci <run>`, images comparées à la série de la machine avant de les commiter), pousser, relancer la même commande ; un échec qui vient déjà de `dev` se corrige sur sa propre branche, fusionnée d'abord. Jamais de fusion sur un CI rouge ou en cours sans l'accord de l'utilisateur.
+- Discussion fermée avant la fin du CI : la PR reste ouverte ; la fusionner à la reprise si son CI est vert.
 
 ## 6. Compte rendu
+Rendu dès la PR ouverte (« fusion au CI vert »), complété d'une ligne à la fusion.
+
 Lien de la PR (`[owner/repo#n](url)`), les erreurs corrigées et celles écartées, ce qui a été vérifié (tests, scènes), ce qui ne l'a pas été et comment le vérifier à la main, l'état de `dev` (par rapport à `origin` et à `master`).
 
 ## Version

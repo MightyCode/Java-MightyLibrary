@@ -35,7 +35,7 @@ Présenter trois listes à l'utilisateur et attendre son accord :
 - Branche dédiée depuis `dev` (jamais dev ni master), un commit par thème, `Co-Authored-By` demandé par le système.
 - Ne jamais lancer `mvn clean` à la racine : il efface `target/analyse` (l'export). Nettoyer les modules seuls : `-pl mightylib,demo clean`.
 - Les numéros de ligne de l'export sont ceux d'avant les modifications : éditer par contenu (Edit), et supprimer les lignes d'un même fichier du bas vers le haut.
-- Après chaque thème : compiler, `mvn -o -q test`, et `tools/scenario.py` sur les scènes touchées (prévenir l'utilisateur qu'une fenêtre s'ouvre).
+- Après chaque thème : compiler et lancer les tests des systèmes touchés. À la fin seulement, une fois : `mvn -o -q test` et `tools/scenario.py` sur les scènes touchées (prévenir l'utilisateur qu'une fenêtre s'ouvre).
 - Un bug existant découvert mais hors sujet : le noter dans `docs/limites.md` (section de son système) ou `docs/futur-discussion.md`, pas le corriger en douce.
 - Docs dans le même commit (fichier du système dans `architecture/`, conventions de `CLAUDE.md` si une règle naît). Une nouvelle sorte de constat corrigée devient une règle du point 14 de `docs/bonnes-pratiques.md` (pour ne pas la réécrire) ; une sorte acceptée devient une ligne de configuration avec sa raison.
 
