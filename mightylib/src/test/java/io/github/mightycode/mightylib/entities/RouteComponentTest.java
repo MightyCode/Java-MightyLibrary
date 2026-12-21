@@ -1,19 +1,26 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.physics.route.ERouteMode;
 import io.github.mightycode.mightylib.physics.route.Route;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.entities.EntityWorldTest.TICK;
 import static org.junit.jupiter.api.Assertions.*;
 
 // An entity on a route: by its kinematic body before each step of the physics, or by itself in its update
+@ExtendWith(BareEngineExtension.class)
 class RouteComponentTest {
     private static final float EPSILON = 1e-3f;
 
@@ -176,14 +183,26 @@ class RouteComponentTest {
     }
 
     @Test
-    void anActorBodyMovesTheEntityItself() {
-        ArcadeWorld2D physics = new ArcadeWorld2D();
-        EntityWorld world = new EntityWorld();
-        Entity box = new Entity("box").setBox(0, 0, 1, 1);
-        box.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
-        RouteComponent route = box.add(new RouteComponent(Route.of(0, 0, 10, 0)).setMode(ERouteMode.ONCE));
-        world.add(box);
-        assertFalse(route.movesByBody(), "only a kinematic body is moved along a route");
+    void anActorBodyIsNotMovedAndSaysSo() {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry.message());
+        };
+        Engine.current().log().addListener(listener);
+        try {
+            ArcadeWorld2D physics = new ArcadeWorld2D();
+            EntityWorld world = new EntityWorld();
+            Entity box = new Entity("box").setBox(0, 0, 1, 1);
+            box.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
+            RouteComponent route = box.add(new RouteComponent(Route.of(0, 0, 10, 0)).setMode(ERouteMode.ONCE));
+            world.add(box);
+            assertFalse(route.movesByBody(), "only a kinematic body is moved along a route");
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains("box") && warnings.get(0).contains("ACTOR"), warnings.get(0));
+        } finally {
+            Engine.current().log().removeListener(listener);
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeRouteMover;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
@@ -14,7 +15,8 @@ import java.util.Objects;
  * Moves its entity along a {@link Route}, in units of the world. An entity with a kinematic body
  * ({@link ArcadeBodyComponent} of role {@link EArcadeRole#KINEMATIC}) moves by its body before each step of the
  * physics ({@link ArcadeRouteMover}: what stands on it follows, it stops with the clock of the physics); any other
- * entity (a saw, a decor) moves in its {@link #update}, at the time of the world of entities.
+ * entity (a saw, a decor) moves in its {@link #update}, at the time of the world of entities. The body is chosen when
+ * the entity awakes; a body of another role, which the entity follows, stays still (WARNING).
  * <p>
  * Its anchor, a fraction of the box of the entity (its center by default), is the point put on the route. When the
  * entity enters its world it is put on the position of the route (its start point, or the state restored) and starts
@@ -183,6 +185,10 @@ public final class RouteComponent extends EntityComponent {
         if (body != null && body.role() == EArcadeRole.KINEMATIC && bodyComponent.isSolid()) {
             mover = new ArcadeRouteMover(body, follower).setAnchor(anchorX, anchorY);
             mover.attach();
+        } else if (body != null && bodyComponent.isSolid()) {
+            // The entity follows its body: the moves of the route would be lost
+            Logger.Warn(Logger.CATEGORY_ENTITIES, "Entity \"" + entity().name() + "\": a route moves a kinematic body,"
+                    + " not a body " + body.role() + "; it stays still");
         }
         place();
         if (autoStart && !restored)
