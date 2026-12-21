@@ -157,10 +157,10 @@ class Lighting2DShadowGLTest {
     }
 
     @Test
-    void theDepthIsMeasuredFromTheFaceEntered(SceneRunner runner) {
+    void theDepthIsMeasuredUnderTheFaceLit(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(8f));
         Light light = new Light(scene.lighting);
-        // A path at 45 degrees enters the wall by its left face (x 144): 8 pixels deep whatever its length inside
+        // A path at 45 degrees comes by the left face of the wall (x 144): 8 pixels deep whatever its length inside
         assertEquals(1f, light.at(151, 49), 1e-3f, "8 pixels from the face, 11 along the path");
         assertEquals(0f, light.at(152, 48), 1e-3f, "9 pixels from the face");
 
@@ -179,6 +179,56 @@ class Lighting2DShadowGLTest {
         light = new Light(scene.lighting);
         assertEquals(1f, light.at(150, 143), 1e-3f, "its last row");
         assertEquals(0f, light.at(150, 150), 1e-3f);
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theShadowCastOnAFaceDarkensItsBand(SceneRunner runner) {
+        // A pillar (x from 144 to 159, y from 80 to 127) standing on a floor (y from 128 to 143), a grazing light
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY).fill(2, 8, 10, 1, EArcadeCell.SOLID)
+                    .fill(9, 5, 1, 3, EArcadeCell.SOLID);
+            s.lighting.setShadowDepth(8f);
+            s.light.setSize(400f, 400f).setPosition(40f, 100f);
+        });
+        Light light = new Light(scene.lighting);
+        assertEquals(1f, light.at(130, 132), 1e-3f, "the band of the floor before the pillar");
+        assertEquals(0f, light.at(150, 132), 1e-3f, "under the pillar: no face there");
+        assertEquals(0f, light.at(170, 132), 1e-3f, "behind the pillar: its shadow on the band");
+        assertEquals(0f, light.at(170, 120), 1e-3f, "and in the air above");
+        assertEquals(1f, light.at(146, 100), 1e-3f, "the band of the pillar");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aTurnedOccluderHasAnEvenBand(SceneRunner runner) {
+        // A slab drawn by a drawer of the game, its top face from (120, 60) down to (280, 140): half a pixel by pixel
+        IOcclusionDrawer slab = (lighting, batch, camera) -> {
+            ShadowScene scene = (ShadowScene) runner.scene();
+            if (scene.occluderMaterial == null) {
+                scene.occluderMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
+                scene.occluderMaterial.retain();
+            }
+            int state = batch.state(scene.occluderMaterial, camera, ELightReception2D.NONE);
+            if (state >= 0)
+                batch.quad(state, 0, 0f, 120f, 60f, 0f, 0f, 280f, 140f, 1f, 0f, 280f, 200f, 1f, 1f, 120f, 120f, 0f, 1f,
+                        0xFFFFFFFF);
+        };
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(slab);
+            s.lighting.setShadowDepth(8f);
+            s.light.setSize(600f, 600f).setPosition(100f, 20f);
+        });
+        Light light = new Light(scene.lighting);
+        // Every column of the face, whether the path comes by the tread or by the riser of its step
+        for (int x = 140; x <= 270; ++x) {
+            int top = 60 + (x - 120) / 2;
+            assertEquals(1f, light.at(x, top - 3), 1e-3f, "above the face, x " + x);
+            assertEquals(1f, light.at(x, top + 4), 1e-3f, "4 pixels under the face, x " + x);
+            assertEquals(0f, light.at(x, top + 12), 1e-3f, "12 pixels under it, x " + x);
+            assertEquals(0f, light.at(x, top + 70), 1e-3f, "behind the slab, x " + x);
+        }
         runner.toEmptyScene();
     }
 

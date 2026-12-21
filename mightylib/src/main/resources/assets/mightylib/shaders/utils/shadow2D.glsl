@@ -11,58 +11,61 @@ bool mlOccluded(ivec2 texel, ivec2 size) {
     return texelFetch(mlOcclusion, texel, 0).r > 0.5;
 }
 
-// 1 when the light at light reaches the fragment, 0 in the shadow (hard shadows). The path is walked from the light
-// to the fragment one texel at a time along its longer axis: the run of opaque texels that holds the light is skipped
-// (a light inside a wall); then the fragment is lit when the opaque texels met form a single run that ends at the
-// fragment, no deeper than depth texels from the face the light entered it by (measured across that face, whatever the
-// angle of the light: the face of a wall is lit on a band of that depth, a block or a platform thinner than it is lit
-// whole). A thin wall never lets light through.
-float shadow2D(vec2 fragment, vec2 light, float depth) {
-    ivec2 size = textureSize(mlOcclusion, 0);
-    vec2 delta = fragment - light;
+// The path from the light to a target, walked one texel at a time along its longer axis, the run of opaque texels that
+// holds the light skipped (a light inside a wall): 0 when it meets an opaque texel after that run, 1 when it reaches
+// the target in the clear, 2 when it never leaves that run.
+int mlWalk(vec2 light, vec2 target, ivec2 size) {
+    vec2 delta = target - light;
     int steps = int(ceil(max(abs(delta.x), abs(delta.y))));
     vec2 stepDelta = steps > 0 ? delta / float(steps) : vec2(0.0);
     bool leftLight = false;
-    bool inWall = false;
-    ivec2 previous = ivec2(floor(light));
-    ivec2 entry = ivec2(0);
-    // The axes the depth is measured on: x for a wall entered by a vertical face, y by a horizontal one, the
-    // smaller of both at a corner
-    bvec2 axes = bvec2(false);
     for (int i = 0; i <= steps; ++i) {
-        ivec2 texel = ivec2(floor(light + stepDelta * float(i)));
-        bool opaque = mlOccluded(texel, size);
-        if (!leftLight) {
+        bool opaque = mlOccluded(ivec2(floor(light + stepDelta * float(i))), size);
+        if (!leftLight)
             leftLight = !opaque;
-            previous = texel;
-            continue;
-        }
-        if (!opaque) {
-            // A wall crossed before the fragment
-            if (inWall)
-                return 0.0;
-            previous = texel;
-            continue;
-        }
-        if (!inWall) {
-            inWall = true;
-            entry = texel;
-            bool movedX = texel.x != previous.x;
-            bool movedY = texel.y != previous.y;
-            if (movedX && movedY) {
-                // A step in diagonal: the face is the one of the clear texel the path came by
-                bool byColumn = !mlOccluded(ivec2(previous.x, texel.y), size);
-                bool byRow = !mlOccluded(ivec2(texel.x, previous.y), size);
-                axes = byColumn == byRow ? bvec2(true) : bvec2(byColumn, byRow);
-            } else {
-                axes = bvec2(movedX, movedY);
-            }
-        }
-        // Texels from the face entered, the first one inside being 1: it only grows along the path
-        ivec2 inside = abs(texel - entry) + 1;
-        int deep = axes.x && axes.y ? min(inside.x, inside.y) : (axes.x ? inside.x : inside.y);
-        if (float(deep) > depth)
-            return 0.0;
+        else if (opaque)
+            return 0;
     }
-    return 1.0;
+    return leftLight ? 1 : 2;
+}
+
+// 1 when the light at light reaches the fragment, 0 in the shadow (hard shadows). A fragment in the clear is lit when
+// the path from the light meets no opaque texel (mlWalk). A fragment in an opaque texel is lit as the surface above
+// it: the first clear texel back from it toward the light, along x or along y, no farther than depth texels, the light
+// not being behind that texel, and that texel reached by the light. The face of a wall is lit on a band of that depth
+// whatever the angle of the light and of the face (a turned occluder has an even band), a block or a platform thinner
+// than it is lit whole, the shadow cast on a face darkens its band too. The wall that holds the light is lit whole. A
+// thin wall never lets light through.
+float shadow2D(vec2 fragment, vec2 light, float depth) {
+    ivec2 size = textureSize(mlOcclusion, 0);
+    ivec2 texel = ivec2(floor(fragment));
+    if (!mlOccluded(texel, size))
+        return mlWalk(light, fragment, size) == 1 ? 1.0 : 0.0;
+    ivec2 origin = ivec2(floor(light));
+    if (mlOccluded(origin, size) && mlWalk(light, fragment, size) == 2)
+        return 1.0;
+    ivec2 back = -ivec2(sign(vec2(texel - origin)));
+    // No farther back than the light
+    ivec2 reach = min(ivec2(int(floor(depth))), abs(texel - origin));
+    // The fragment is the k-th texel under a face when the k-th texel back from it is the first clear one. The faces
+    // are searched before any walk: a walk inside this loop would be run at each of its turns
+    ivec2 found = ivec2(0);
+    int last = max(reach.x, reach.y);
+    for (int k = 1; k <= last; ++k) {
+        if (found.x == 0 && k <= reach.x && !mlOccluded(texel + ivec2(back.x * k, 0), size))
+            found.x = k;
+        if (found.y == 0 && k <= reach.y && !mlOccluded(texel + ivec2(0, back.y * k), size))
+            found.y = k;
+    }
+    if (found.x == 0 && found.y == 0)
+        return 0.0;
+    // The nearer face first
+    ivec2 byX = texel + ivec2(back.x * found.x, 0);
+    ivec2 byY = texel + ivec2(0, back.y * found.y);
+    bool xFirst = found.x != 0 && (found.y == 0 || found.x <= found.y);
+    if (mlWalk(light, vec2(xFirst ? byX : byY) + 0.5, size) == 1)
+        return 1.0;
+    if (found.x == 0 || found.y == 0)
+        return 0.0;
+    return mlWalk(light, vec2(xFirst ? byY : byX) + 0.5, size) == 1 ? 1.0 : 0.0;
 }
