@@ -477,7 +477,6 @@ public class Lighting2D extends Scene {
         }
     }
 
-    // A torch with shadows at the middle of a tile of the map, its flame drawn unlit
     // A room whose entities are all scripts in Lua (resources/scripts/demo/lighting): a lever that lights a lamp with
     // shadows, opens a door (a declared occluder) and lowers a torch whose light is a clip of a set of animations, a
     // stone that carries a declared cutout zone; the room left and entered again finds their saved state
@@ -499,6 +498,7 @@ public class Lighting2D extends Scene {
             toggle.call().arg(script.self()).invoke();
     }
 
+    // A torch with shadows at the middle of a tile of the map, its flame drawn unlit
     private void torch(int column, int row) {
         torch(SHADOWS[0] + column * TILE + TILE * 0.5f, SHADOWS[1] + row * TILE + TILE * 0.5f);
     }
