@@ -69,6 +69,16 @@ class SVGGeometryTest {
         assertEquals(1f, geometry.element(0).strokeWidth());
     }
 
+    // Short dashes along a closed curve (the track of the icon smil-orbit): their stroke once refused from the level 6
+    @Test
+    void shortDashesOfAClosedCurveAreFilledAtEveryLevel() {
+        for (int level = 0; level <= 10; level++) {
+            SVGGeometry geometry = build("<path d='M10 32 C10 12 54 12 54 32 C54 52 10 52 10 32 Z' fill='none'"
+                    + " stroke='#2a3550' stroke-width='2' stroke-dasharray='3 3'/>", level);
+            assertTrue(geometry.indexCount() > 0, "level " + level);
+        }
+    }
+
     @Test
     void shapesThatDrawNothingAreLeftOut() {
         // Hidden without a node with an id to show them: never drawn
