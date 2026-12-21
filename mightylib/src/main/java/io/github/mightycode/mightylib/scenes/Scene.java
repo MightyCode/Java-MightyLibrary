@@ -296,7 +296,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     // Changes the scene of the window, preloads the next one or quits the game; null before init()
     protected final SceneManagerInterface sceneManager() { return sceneManagerInterface; }
 
-    // A copy of the arguments the scene was set with (scene command, setNewScene), empty before init()
+    // A copy of the arguments the scene was set with (scene command, setNewScene): known from getInvolvedBatch
+    // on, empty before
     protected final String[] args() {
         return args == null ? new String[0] : args.clone();
     }
@@ -447,6 +448,11 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     final void adopt(SceneManagerInterface sceneManagerInterface, WindowContext window) {
         this.sceneManagerInterface = sceneManagerInterface;
         mainContext = window;
+    }
+
+    // Before getInvolvedBatch, which may read them
+    final void setArgs(String[] args) {
+        this.args = args;
     }
 
     final void updateByManager(){
@@ -657,7 +663,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     /**
      * Hook called when the scene is set, before init: the batches (resources/batch files) the scene needs, loaded
-     * before launch and kept while a scene needs them.
+     * before launch and kept while a scene needs them. {@link #args()} is known: the arguments of the scene may choose
+     * them. Asked once each time the scene is set, and once when it is preloaded.
      */
     protected String[] getInvolvedBatch(){
         return new String[]{};

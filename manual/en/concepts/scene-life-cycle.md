@@ -9,7 +9,7 @@ leaks, even when the player leaves it before it finishes loading.
 
 ```text
 new MyScene()            in the code that asks for the scene
-getInvolvedBatch()       the batches the scene needs
+getInvolvedBatch()       the batches the scene needs (args() is known)
 init(args)               ┐
    ... loading ...       │ the loading scene is displayed
 launch(args)             ┘

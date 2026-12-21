@@ -45,8 +45,7 @@ public class ReferenceSVG2D extends Scene {
 
     @Override
     protected String[] getInvolvedBatch() {
-        // gui for its variant gui only, loaded in every variant: the batches are asked before the arguments are known
-        return new String[]{"svg", "gui"};
+        return Arrays.asList(args()).contains("gui") ? new String[]{"svg", "gui"} : new String[]{"svg"};
     }
 
     // The times the animated files are stopped at (smil), in seconds: none at the end of an interval (rounded either
