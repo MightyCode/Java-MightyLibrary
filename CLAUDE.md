@@ -36,7 +36,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL, OpenGL 3.3 core), destiné à devenir une
 - **Philosophie du moteur** (`docs/decisions.md`) : classes de base simples + implémentations concrètes + injection ; usage courant facile (niveau Processing), réimplémentation (presque) complète possible ; bases sans hypothèse sur un jeu précis, rien de propre à la démo dans la bibliothèque ; signaler tout système qui impose une implémentation en dur.
 - **Penser à l'échelle d'un vrai jeu** (milliers de ressources, chargement continu, mods, projets tiers) : une solution qui ne suffit qu'à la démo est signalée avec sa cible durable, inscrite dans `current.md`, `later.md` (gros point) ou `limites.md` (limite connue). Corriger le modèle qui produit les bugs plutôt qu'empiler des pansements.
 - **Économiser les tokens** (tout résultat lu est relu à chaque appel suivant) :
-  - lire des extraits (Grep, `head_limit`, Read avec offset/limit), compter avant de lister (`grep -c`/`-l`), `git diff --stat` avant le diff puis fichier par fichier ; filtrer les journaux ;
+  - lire des extraits plutôt que des fichiers entiers, filtrer les journaux et les gros diffs ;
   - déléguer à un sous-agent (Explore, `cavecrew-investigator`, `cavecrew-reviewer`) une recherche dans de nombreux fichiers ou la relecture d'un gros diff : seule sa conclusion entre dans le contexte ;
   - pas de capture d'écran sauf rendu impossible à vérifier autrement (une seule, zone utile : `screenshot --rect`/`--corners`, cadrer avec `camera`) ; une information qui manque devient une commande qui la rend en texte/JSON ;
   - proposer une nouvelle session à chaque changement d'étape (plan, implémentation, `/pr-ml`) : le plan dans `docs/plan/` sert de relais.
