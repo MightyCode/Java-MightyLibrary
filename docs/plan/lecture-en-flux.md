@@ -159,3 +159,28 @@ Une seule, matérielle : ffmpeg est-il installé (`ffmpeg -version`) ? Sans lui,
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/sound-streaming`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les huit étapes, un commit chacune (plus un commit `IDE:` pour le dictionnaire), sur `feature/sound-streaming`.
+
+**Écarts au plan**
+- ffmpeg n'est pas dans le `PATH`, et rien n'a été installé : `tools/generate_sounds.py` prend `--ffmpeg <chemin>`, donné avec celui de RomStation (2016, libvorbis). Les fichiers OGG se refont à l'identique avec lui.
+- `SoundLoadInfo.Read(source, checkCancelled)` est public : un décodeur de jeu qui lit en flux obtient ainsi son décodage entier sans l'écrire deux fois.
+- Inspection : `keptStreams`, `openStreams` et `streamUnderruns` ont une implémentation par défaut dans `ISoundDevice` (0) ; un périphérique écrit par un jeu n'a rien à ajouter.
+- `SoundAccess.draw` (interne) s'appelle `played` : il rend aussi la donnée jouée.
+- Démo : `voices` et `variants` passent à un texte de 16 px pour tenir à trois à côté de `formats`. Un clic sur la barre lance aussi la musique arrêtée, depuis cette position (`startAt`).
+- Toutes les étapes ont été faites avec Opus 5.6.
+
+**Vérifié**
+- Suite complète (`mvn -o -q test`) : 4868 tests des quatre modules, aucun échec, 24 ignorés, sur le code de `c080eade` (seul ce plan a changé depuis). Compté dans les rapports de Surefire : le filtre de la console avait coupé la ligne finale de Maven.
+- `python -m unittest discover -s tools/tests` : 211 tests passés.
+- En jeu (`scenario.py`, `Sound2D`) : départ, saut avant la fin de boucle et retour au début de boucle (7,5 s lu à l'écran), clic, pause, boucle coupée puis musique finie et flux fermé ; aucun silence faute de données, aucune erreur ni WARNING ; `leakcheck Sound2D` : `no leak`.
+- Couture : les échantillons d'un flux sont ceux d'un buffer, retour de boucle compris (`SoundStreamerTest`).
+
+**Pas fait** : `manual.py build` (ni `manual/` ni exemple changé), `tools/analyse.py` et `tools/coverage.py` (plancher inchangé), rien d'écouté par une oreille.
+
+**À vérifier à la main**, `Sound2D`, zone `stream` (M lance et arrête, U met en pause, T saute 2 s avant la fin de boucle, O coupe la boucle, clic sur la barre) :
+- la couture de la boucle ne s'entend pas (M, puis T) ;
+- la musique continue pendant qu'on déplace la fenêtre sous Windows ;
+- elle continue pendant un changement de sortie audio (casque débranché) ;
+- pause, reprise et clic sur la barre tombent au bon endroit, sans claquement gênant.
