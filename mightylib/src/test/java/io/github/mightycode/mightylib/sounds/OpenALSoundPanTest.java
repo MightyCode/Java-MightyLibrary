@@ -142,6 +142,34 @@ class OpenALSoundPanTest {
         }
     }
 
+    // Another output: headphones plugged or unplugged while a placed stereo file plays
+    @Test
+    void aVoiceIsPlacedAgainWhenHrtfChanges() {
+        long handle = ALC10.alcGetContextsDevice(EXTThreadLocalContext.alcGetThreadContext());
+        assumeTrue(ALC10.alcIsExtensionPresent(handle, "ALC_SOFT_HRTF"), "no ALC_SOFT_HRTF");
+        int both = tone(0.5f, 0.5f);
+        float[] speakers = levels(both, true, 0.4f);
+
+        reset(handle, true);
+        assumeTrue(ALC10.alcGetInteger(handle, SOFTHRTF.ALC_HRTF_SOFT) == ALC10.ALC_TRUE, "no HRTF");
+        float[] kept = levels();
+        device.update(0);
+        float[] followed = levels();
+        assertArrayEquals(levels(both, true, 0.4f), followed, TOLERANCE, "as if it were launched now");
+        assertTrue(followed[1] - followed[0] > kept[1] - kept[0] + TOLERANCE, "further than its former angle");
+
+        reset(handle, false);
+        device.update(0);
+        assertArrayEquals(speakers, levels(), TOLERANCE);
+    }
+
+    private static void reset(long handle, boolean hrtf) {
+        assertTrue(SOFTHRTF.alcResetDeviceSOFT(handle, new int[]{
+                SOFTLoopback.ALC_FORMAT_CHANNELS_SOFT, SOFTLoopback.ALC_STEREO_SOFT,
+                SOFTLoopback.ALC_FORMAT_TYPE_SOFT, SOFTLoopback.ALC_FLOAT_SOFT, ALC10.ALC_FREQUENCY, RATE,
+                SOFTHRTF.ALC_HRTF_SOFT, hrtf ? ALC10.ALC_TRUE : ALC10.ALC_FALSE, 0}));
+    }
+
     @Test
     void aPlacedStereoFileIsMixedAndAsLoudAsInMono() {
         int mono = tone(0.5f);

@@ -85,6 +85,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
     // A stereo file can be mixed and placed (AL_SOFT_source_spatialize); changed by the tests
     boolean spatializes;
     private final boolean hasHrtf;
+    // OpenAL Soft uses it now: another output may change it
+    private boolean hrtf;
     // The stereo buffers placed without this extension, each reported once
     private final Set<Integer> reportedStereo = new HashSet<>();
 
@@ -104,6 +106,11 @@ public final class OpenALSoundDevice implements ISoundDevice {
         this.capabilities = capabilities;
         outputEvents = deviceCaps.ALC_SOFT_system_events ? OutputEvents.PROCESS.follow() : null;
         output = new OutputFollower(new Output(device, deviceCaps), outputEvents);
+        hrtf = readHrtf();
+    }
+
+    private boolean readHrtf() {
+        return hasHrtf && alcGetInteger(device, ALC_HRTF_SOFT) == ALC_TRUE;
     }
 
     private static final class Output implements OutputFollower.IOutput {
@@ -259,9 +266,22 @@ public final class OpenALSoundDevice implements ISoundDevice {
     @Override
     public void update(float seconds) {
         output.update(seconds);
+        followHrtf();
         int error = alGetError();
         if (error != AL_NO_ERROR)
             DisplayError("al sources", error);
+    }
+
+    // The angle sent for a pan depends on it: the voices that play are placed again
+    private void followHrtf() {
+        boolean now = readHrtf();
+        if (now == hrtf)
+            return;
+        hrtf = now;
+        for (int voice = 0; voice < sources.length; ++voice) {
+            if (placed[voice])
+                sendPlace(voice);
+        }
     }
 
     @Override
@@ -293,8 +313,7 @@ public final class OpenALSoundDevice implements ISoundDevice {
             return;
         }
         // With HRTF, the sides differ the most at 60 degrees, whatever the file
-        boolean furtherRound = stereo[voice] && !(hasHrtf && alcGetInteger(device, ALC_HRTF_SOFT) == ALC_TRUE);
-        double angle = Math.asin(pans[voice]) / (furtherRound ? STEREO_ANGLE_SCALE : MONO_ANGLE_SCALE);
+        double angle = Math.asin(pans[voice]) / (stereo[voice] && !hrtf ? STEREO_ANGLE_SCALE : MONO_ANGLE_SCALE);
         alSource3f(source, AL_POSITION, (float) Math.sin(angle), 0, (float) -Math.cos(angle));
     }
 
