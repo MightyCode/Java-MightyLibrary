@@ -288,8 +288,10 @@ class SoundVoicesTest {
         SoundService small = new SoundService(bench.resources, null, device, 32);
         assertEquals(3, small.getVoices());
         assertEquals(1, bench.problems.size());
-        assertThrows(IllegalArgumentException.class,
-                () -> new SoundService(bench.resources, null, new SilentSoundDevice(), 0));
+        // Refused: the device given is closed
+        RecordingSoundDevice unused = new RecordingSoundDevice();
+        assertThrows(IllegalArgumentException.class, () -> new SoundService(bench.resources, null, unused, 0));
+        assertTrue(unused.terminated);
     }
 
     @Test

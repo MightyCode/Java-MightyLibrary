@@ -44,6 +44,8 @@ final class PlayedSound implements ISound {
     // By the game, and with the time of the game: each ends on its own
     boolean paused;
     boolean gamePaused;
+    // Launched while the time of the game was paused: this pause does not hold it
+    boolean launchedInPause;
     // A pause ended since the last tick: its time goes on from the next one
     boolean resumed;
     float delay;

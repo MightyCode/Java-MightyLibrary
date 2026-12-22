@@ -35,6 +35,8 @@ final class SoundBench implements AutoCloseable {
     final SoundService service;
     // What the sounds launched now belong to
     Object owner = "scene";
+    // The time of the game is paused now: the next tick sees it (tick sets it too)
+    boolean gamePaused;
     // The WARNING and ERROR lines of the sound
     final List<LogEntry> problems = new CopyOnWriteArrayList<>();
     private final ILogListener listener = entry -> {
@@ -63,7 +65,7 @@ final class SoundBench implements AutoCloseable {
         write(folder, LONG, 10);
         resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
                 List.of(new SoundLoader()));
-        service = new SoundService(resources, gainTree(), device, voices, () -> owner);
+        service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused);
         resources.setSoundBuffers(service);
         resources.init();
     }
@@ -133,6 +135,7 @@ final class SoundBench implements AutoCloseable {
     }
 
     void tick(boolean gamePaused, float seconds) {
+        this.gamePaused = gamePaused;
         service.tick(gamePaused, seconds);
     }
 

@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -41,6 +42,8 @@ public final class SoundService implements ISoundService {
     private final ISoundDevice device;
     // Whom a sound launched now stops with
     private final Supplier<Object> currentOwner;
+    // The time of the game is paused now, before the tick that follows the pause
+    private final BooleanSupplier gamePausedNow;
 
     // The sound of each voice, null for a free one
     private final PlayedSound[] holders;
@@ -71,20 +74,21 @@ public final class SoundService implements ISoundService {
      * @param voices   the sounds heard at once at most, 1 at least
      */
     public SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
-        this(resources, gainTree, device, voices, SoundService::CurrentOwner);
+        this(resources, gainTree, device, voices, SoundService::CurrentOwner, SoundService::GamePaused);
     }
 
-    // Tests: the owner of the sounds is the one they give
+    // Tests: the owner of the sounds and the pause of the game are those they give
     SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices,
-                 Supplier<Object> currentOwner) {
-        if (voices < 1)
-            throw new IllegalArgumentException("One voice at least, not " + voices);
+                 Supplier<Object> currentOwner, BooleanSupplier gamePausedNow) {
         this.resources = resources;
         this.device = device;
         this.currentOwner = currentOwner;
+        this.gamePausedNow = gamePausedNow;
 
         int made;
         try {
+            if (voices < 1)
+                throw new IllegalArgumentException("One voice at least, not " + voices);
             this.gainTree = new GainTree(gainTree);
             made = device.openVoices(voices);
         } catch (RuntimeException e) {
@@ -107,6 +111,11 @@ public final class SoundService implements ISoundService {
                 : window.getContext().getSceneManager();
         Object scene = scenes == null ? null : scenes.getCurrentScene();
         return scene != null ? scene : view.engine();
+    }
+
+    private static boolean GamePaused() {
+        Engine engine = Engine.currentOrNull();
+        return engine != null && engine.time().game().isPaused();
     }
 
     // ---- Launches ----
@@ -161,6 +170,7 @@ public final class SoundService implements ISoundService {
         sound.started = false;
         sound.paused = false;
         sound.gamePaused = false;
+        sound.launchedInPause = gamePausedNow.getAsBoolean();
         sound.resumed = false;
         sound.dropped = false;
         sound.delay = 0;
@@ -230,7 +240,7 @@ public final class SoundService implements ISoundService {
     /** One tick of the engine of the current thread: the pause of its game, the real duration of its last tick. */
     @Override
     public void lateUpdate() {
-        tick(Engine.current().time().game().isPaused(), GameTime.RealDeltaTime());
+        tick(GamePaused(), GameTime.RealDeltaTime());
     }
 
     /**
@@ -258,6 +268,9 @@ public final class SoundService implements ISoundService {
     private void advance(List<PlayedSound> list, float seconds) {
         for (int i = 0; i < list.size(); ++i) {
             PlayedSound sound = list.get(i);
+            // The next pause holds it as the others
+            if (!gamePaused)
+                sound.launchedInPause = false;
             if (sound.ended || sound.isHeld())
                 continue;
             if (!sound.started && sound.delay > 0) {
@@ -286,6 +299,11 @@ public final class SoundService implements ISoundService {
         }
         if (!source.isLoaded()) {
             leaveBuffer(sound);
+            // Unloaded since its launch: played once, it is not waited for
+            if (sound.once) {
+                end(sound);
+                return true;
+            }
             if (!source.isReferenced() && reportedUnwanted.add(sound.name))
                 Logger.Warn(Logger.CATEGORY_SOUND, "The sound " + sound.name + " waits for its file, that nothing loads "
                         + "(a batch of the scene, Resources.reference, or a sound across scenes)");
@@ -299,11 +317,6 @@ public final class SoundService implements ISoundService {
         if (source != sound.source)
             sound.played = 0;
         sound.source = source;
-            // Unloaded since its launch: played once, it is not waited for
-            if (sound.once) {
-                end(sound);
-                return true;
-            }
         sound.buffer = source.getBufferId();
         sound.duration = source.duration();
         sound.started = true;
@@ -369,7 +382,7 @@ public final class SoundService implements ISoundService {
     }
 
     // At the start of the pause, the sounds under the nodes stop at their position, those that wait keep the rest of
-    // their delay; at its end, these ones go on. A sound launched meanwhile plays
+    // their delay; at its end, these ones go on. A sound launched meanwhile plays, even before this tick saw the pause
     private void followGame(boolean paused) {
         if (paused == gamePaused)
             return;
@@ -382,7 +395,7 @@ public final class SoundService implements ISoundService {
         for (PlayedSound sound : list) {
             if (sound.ended)
                 continue;
-            if (gamePaused && nodeFollowsGameTime(sound.node)) {
+            if (gamePaused && !sound.launchedInPause && nodeFollowsGameTime(sound.node)) {
                 sound.gamePaused = true;
                 takeVoice(sound);
             } else if (!gamePaused && sound.gamePaused) {

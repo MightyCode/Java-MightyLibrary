@@ -12,6 +12,7 @@ final class RecordingSoundDevice implements ISoundDevice {
     int maxVoices = Integer.MAX_VALUE;
     boolean refusesToPlay;
     boolean connected = true;
+    boolean terminated;
     // By voice
     float[] volumes;
     float[] pitches;
@@ -123,6 +124,7 @@ final class RecordingSoundDevice implements ISoundDevice {
 
     @Override
     public void terminate() {
+        terminated = true;
         silent.terminate();
     }
 }
