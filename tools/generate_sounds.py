@@ -3,15 +3,25 @@ Generates the short sounds of the demo (Sound2D, zone variants; the walker of it
 noise over a low thump, and two hits, a noise that falls faster over a tone that slides down. Mono, 16 bits, 22050 Hz.
 Written for the project, always the same samples (a seed per sound). Without dependency.
 
-    python tools/generate_sounds.py
+Then the OGG files with loop points (the tags LOOPSTART and LOOPLENGTH, in samples), encoded by ffmpeg with libvorbis:
+the short one of the tests of the library. They are in the repository: ffmpeg only makes them again.
+
+    python tools/generate_sounds.py [--ffmpeg path/to/ffmpeg]
 """
+import argparse
 import math
 import os
 import random
+import shutil
 import struct
+import subprocess
+import sys
+import tempfile
 import wave
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resources", "sounds")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+OUT = os.path.join(ROOT, "resources", "sounds")
+TEST_OUT = os.path.join(ROOT, "mightylib", "src", "test", "resources", "sounds")
 RATE = 22050
 # Of the loudest sample
 PEAK = 0.8
@@ -49,16 +59,62 @@ def samples(name):
     return [value * PEAK / loudest for value in values]
 
 
-def write_wav(path, values):
+def write_wav(path, values, rate=RATE, channels=1):
     with wave.open(path, "wb") as file:
-        file.setnchannels(1)
+        file.setnchannels(channels)
         file.setsampwidth(2)
-        file.setframerate(RATE)
+        file.setframerate(rate)
         file.writeframes(b"".join(struct.pack("<h", round(value * 32767)) for value in values))
 
 
-if __name__ == "__main__":
+# The OGG of the tests: a second in stereo, a tone that rises on the left and another that falls on the right, so that
+# no two places of the file are alike
+TEST_RATE = 44100
+TEST_LOOP = (11000, 20000)
+
+
+def loop_test():
+    values = []
+    for i in range(TEST_RATE):
+        time = i / TEST_RATE
+        values.append(0.5 * math.sin(2 * math.pi * (200 * time + 300 * time * time)))
+        values.append(0.4 * math.sin(2 * math.pi * (900 * time - 250 * time * time)))
+    return values
+
+
+def ogg_command(ffmpeg, wav, ogg, loop_start, loop_length):
+    """Always the same file for the same samples (bitexact: no version of the encoder, no random serial number)."""
+    return [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", wav, "-c:a", "libvorbis", "-q:a", "4",
+            "-map_metadata", "-1", "-metadata", f"LOOPSTART={loop_start}", "-metadata", f"LOOPLENGTH={loop_length}",
+            "-fflags", "+bitexact", "-flags:a", "+bitexact", ogg]
+
+
+def write_ogg(ffmpeg, path, values, rate, channels, loop):
+    with tempfile.TemporaryDirectory() as folder:
+        wav = os.path.join(folder, "sound.wav")
+        write_wav(wav, values, rate, channels)
+        subprocess.run(ogg_command(ffmpeg, wav, path, *loop), check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Generates the sounds of the demo and the OGG of the tests.")
+    parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg"), help="ffmpeg with libvorbis (default: of the PATH)")
+    options = parser.parse_args()
+
     for sound in SOUNDS:
         out = os.path.normpath(os.path.join(OUT, sound + ".wav"))
         write_wav(out, samples(sound))
         print(out)
+
+    if not options.ffmpeg:
+        print("ffmpeg not found: the OGG files are not made again (install it, or give it with --ffmpeg)",
+              file=sys.stderr)
+        return 1
+    out = os.path.normpath(os.path.join(TEST_OUT, "looped.ogg"))
+    write_ogg(options.ffmpeg, out, loop_test(), TEST_RATE, 2, TEST_LOOP)
+    print(out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.sound.decoder;
 
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
 import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
 
 /**
@@ -17,4 +18,13 @@ public interface SoundDecoder {
      * and throws a ResourceException when the file is missing or invalid.
      */
     SoundLoadInfo decode(ResourceSources sources, String path, Runnable checkCancelled);
+
+    /**
+     * The same file, to decode chunk after chunk while it plays: asked for first, {@link #decode} only when it gives
+     * {@code null}, the default (a format always decoded whole). A sound too short for it is read whole
+     * ({@link SoundLoadInfo#Read}). Fails and stops as decode; the caller releases the source.
+     */
+    default ISoundStreamSource stream(ResourceSources sources, String path, Runnable checkCancelled) {
+        return null;
+    }
 }
