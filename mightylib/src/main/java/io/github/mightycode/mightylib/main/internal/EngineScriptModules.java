@@ -381,14 +381,17 @@ public final class EngineScriptModules {
         scripting.module("sound")
                 .function("play", PlayedOnce(ScriptSignature.of("Plays a sound once, heard everywhere, and forgets it "
                                 + "(when every voice is busy, the lowest priority gives its own first, then the least "
-                                + "loud sound, then the oldest; a sound played so has the normal priority); it is "
-                                + "loaded with the script when its name is written in the call").argument("name",
+                                + "loud sound, then the oldest; a sound played so has the priority of its description "
+                                + "(.sound), normal without one). The volume and the pitch multiply those drawn from "
+                                + "the description; without node, its own, else sfx, else the root. The sound is loaded "
+                                + "with the script when its name is written in the call").argument("name",
                                 EScriptType.SYMBOL)),
                         call -> playOnce(call, "sound.play", 1, false, 0, 0))
                 .function("playAt", PlayedOnce(ScriptSignature.of("Plays a sound once at a point of the world, units, "
-                                + "and forgets it: heard from the listener (sound.listen), nothing out of the default "
-                                + "range, the width of the view").argument("name", EScriptType.SYMBOL)
-                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)),
+                                + "and forgets it: heard from the listener (sound.listen), nothing out of the range "
+                                + "of its description (.sound), else of the width of the view")
+                                .argument("name", EScriptType.SYMBOL).argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER)),
                         call -> playOnce(call, "sound.playAt", 3, true, call.number(1), call.number(2)))
                 .function("listen", ScriptSignature.of("Hears the placed sounds of the scene from the middle of this "
                                 + "entity, at each tick (from its last place once it left its world); without entity, "

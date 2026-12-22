@@ -163,9 +163,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Draws the listener of the current scene (a cross) and the placed sounds it hears, in units of the world, when
-     * {@link #isDebugDrawEnabled}: the name and the point of each one (green when it has a voice, grey when it is
-     * virtual, paused or waiting), its box if it has an extent, its full volume radius and its range. Called by the scene at each frame or
-     * tick; the drawings last one frame. The camera of the view shows the world.
+     * {@link #isDebugDrawEnabled}: the name (with its variant) and the point of each one (green when it has a voice,
+     * grey when it is virtual, paused or waiting), its box if it has an extent, its full volume radius and its range.
+     * Called by the scene at each frame or tick; the drawings last one frame. The camera of the view shows the world.
      */
     void debugDraw(DebugDraw2D draw);
 

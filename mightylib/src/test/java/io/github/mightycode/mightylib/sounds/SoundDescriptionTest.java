@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.DataType;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
@@ -14,6 +15,7 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -255,6 +257,20 @@ class SoundDescriptionTest {
         assertFalse(bench.data("step.wav").isLoaded());
         assertTrue(bench.data(SECOND).isLoaded());
         assertEquals(List.of(), warnings());
+    }
+
+    // Command resources
+    @Test
+    void itsVariantsAndItsLimitsAreGivenToTheCommands() throws Exception {
+        describe("step", "{\"variants\": [\"short\", \"second\"], \"maxVoices\": 3, \"minInterval\": 0.25}");
+        bench = new SoundBench(folder, 1);
+        JSONObject details = new JSONObject();
+        DataTypeTestAccess.describeDetails(bench.data(SHORT), details);
+        assertTrue(details.isEmpty(), "an audio file");
+        DataTypeTestAccess.describeDetails(bench.data("step"), details);
+        assertEquals(List.of("short", "second"), details.getJSONArray("variants").toList());
+        assertEquals(3, details.getInt("maxVoices"));
+        assertEquals(0.25, details.getDouble("minInterval"));
     }
 
     @Test

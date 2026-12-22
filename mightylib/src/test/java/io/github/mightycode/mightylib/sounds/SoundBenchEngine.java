@@ -50,6 +50,16 @@ public final class SoundBenchEngine implements AutoCloseable {
         assertSame(bench.service, Engine.current().sound());
     }
 
+    // With this described sound too (sounds/<name>.sound), drawn from the files of the bench
+    public SoundBenchEngine(Path folder, int voices, String name, String description) throws IOException {
+        this(Described(folder, name, description), voices);
+    }
+
+    private static Path Described(Path folder, String name, String description) throws IOException {
+        SoundBench.describe(folder.resolve("bench"), name, description);
+        return folder;
+    }
+
     // A silent file sounds/<name>.wav of this folder
     public static void write(Path folder, String name, float seconds) throws IOException {
         SoundBench.write(folder, name, seconds);

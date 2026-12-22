@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundListener;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -64,6 +65,11 @@ public final class SoundsGenCom extends BaseCommand {
             json.put("pitch", round(sound.pitch()));
             json.put("placed", sound.isPlaced());
             json.put("fallback", sound.playsFallback());
+            if (sound.variant() != null) {
+                json.put("variant", sound.variant());
+                json.put("drawnVolume", round(SoundAccess.draw().drawnVolume(sound)));
+                json.put("drawnPitch", round(SoundAccess.draw().drawnPitch(sound)));
+            }
             if (sound.isPlaced()) {
                 json.put("position", vector(position));
                 json.put("width", round(sound.width()));
@@ -87,6 +93,7 @@ public final class SoundsGenCom extends BaseCommand {
                     .append(sound.isLooping() ? ", loop" : "")
                     .append(sound.pitch() == 1 ? "" : ", pitch " + format(sound.pitch()))
                     .append(sound.playsFallback() ? ", fallback" : "")
+                    .append(sound.variant() != null ? drawn(sound) : "")
                     .append(sound.isPlaced() ? place(sound, position) : "")
                     .append(", volume ").append(format(sound.volume()))
                     .append(" -> ").append(format(sound.finalVolume()))
@@ -105,6 +112,7 @@ public final class SoundsGenCom extends BaseCommand {
         data.put("usedVoices", service.getUsedVoices());
         data.put("virtual", service.getVirtualSounds());
         data.put("dropped", service.getDroppedSounds());
+        data.put("limited", service.getLimitedSounds());
         data.put("acrossScenes", acrossScenes);
         data.put("silent", service.isSilent());
         data.put("listener", listener);
@@ -114,8 +122,9 @@ public final class SoundsGenCom extends BaseCommand {
 
         return CommandResult.ok(service.getUsedVoices() + "/" + service.getVoices() + " voice(s) used, "
                 + service.getVirtualSounds() + " virtual sound(s), " + service.getDroppedSounds()
-                + " dropped since the start; " + sounds.length() + " sound(s) followed, " + acrossScenes
-                + " across scenes; listener at " + text(point) + " (" + follows + "), pan strength "
+                + " dropped and " + service.getLimitedSounds() + " limited (by their description) since the start; "
+                + sounds.length() + " sound(s) followed, " + acrossScenes + " across scenes; listener at "
+                + text(point) + " (" + follows + "), pan strength "
                 + format(service.getPanStrength()) + message, data);
     }
 
@@ -127,6 +136,11 @@ public final class SoundsGenCom extends BaseCommand {
         try (Views.Scope ignored = Views.enter(window.getContext())) {
             return service.getListener();
         }
+    }
+
+    private static String drawn(ISound sound) {
+        return ", drawn " + sound.variant() + " (volume x" + format(SoundAccess.draw().drawnVolume(sound)) + ", pitch x"
+                + format(SoundAccess.draw().drawnPitch(sound)) + ")";
     }
 
     private static String place(ISound sound, Vector2f position) {

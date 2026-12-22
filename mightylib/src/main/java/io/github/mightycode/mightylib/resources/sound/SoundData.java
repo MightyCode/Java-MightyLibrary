@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
 
 import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.Collections;
 import java.util.List;
@@ -134,6 +136,20 @@ public class SoundData extends SingleSourceDataType {
         for (int i = 0; i < variants.size(); ++i)
             longest = Math.max(longest, variants.get(i).duration());
         return longest;
+    }
+
+    @Override
+    protected void describeDetails(JSONObject details) {
+        if (description == null)
+            return;
+        JSONArray names = new JSONArray();
+        for (SoundDescription.Variant variant : description.variants())
+            names.put(variant.name());
+        details.put("variants", names);
+        if (description.maxVoices() > 0)
+            details.put("maxVoices", description.maxVoices());
+        if (description.minInterval() > 0)
+            details.put("minInterval", description.minInterval());
     }
 
     @Override

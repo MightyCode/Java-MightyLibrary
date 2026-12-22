@@ -236,6 +236,10 @@ final class PlayedSound implements ISound {
         return history != null && description.maxVoices() > 0 && history.voices >= description.maxVoices();
     }
 
+    float drawnVolume() { return drawnVolume; }
+
+    float drawnPitch() { return drawnPitch; }
+
     // Before its place and its node: its own volume, with the one drawn
     float playedVolume() {
         return volume * drawnVolume;

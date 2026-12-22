@@ -26,24 +26,27 @@ public final class SoundDeclaration {
     public static final ScriptFields FIELDS = ScriptFields.of("A sound carried by the entity, heard from it and "
                     + "stopped when it leaves its world (a machine, a voice): self.sound; for a short sound, "
                     + "self:playSound")
-            .field("name", EScriptFieldType.STRING, "The name of the sound (required), loaded with the script")
-            .field("volume", EScriptFieldType.NUMBER, "0 or more, 1 (as recorded) by default")
-            .field("pitch", EScriptFieldType.NUMBER, "Its speed (more than 0): 2 is one octave higher; 1 by default")
+            .field("name", EScriptFieldType.STRING, "The name of the sound (required), loaded with the script: an "
+                    + "audio file, or a description (.sound) that draws one of several at each launch")
+            .field("volume", EScriptFieldType.NUMBER, "0 or more, 1 (as recorded) by default; multiplies the one drawn "
+                    + "from its description")
+            .field("pitch", EScriptFieldType.NUMBER, "Its speed (more than 0): 2 is one octave higher; 1 by default; "
+                    + "multiplies the one drawn from its description")
             .field("loop", EScriptFieldType.BOOLEAN, "It starts again at its end, false by default")
             .field("autoPlay", EScriptFieldType.BOOLEAN, "It starts with the entity, after its init (stopped in "
                     + "it, it is not heard); by default, when it loops")
             .field("range", EScriptFieldType.NUMBER, "The distance from which it is no longer heard, units (more than "
-                    + "0); the width of the view by default")
+                    + "0); by default the one of its description, else the width of the view")
             .field("fullVolumeRadius", EScriptFieldType.NUMBER, "The distance up to which it keeps its whole volume, "
-                    + "units (0 or more); 0 by default")
+                    + "units (0 or more); by default the one of its description, else 0")
             .field("size", EScriptFieldType.NUMBERS, "{width, height}: the box it is heard from, centered on its "
                     + "place, units (0 or more); a point by default")
             .field("offset", EScriptFieldType.NUMBERS, "{x, y}: its place at the top left corner of the entity plus "
                     + "this offset, units; the middle of the entity by default")
-            .field("node", EScriptFieldType.STRING, "Its node of the gain tree of the project; sfx when it exists, "
-                    + "otherwise the root")
+            .field("node", EScriptFieldType.STRING, "Its node of the gain tree of the project; by default the one of "
+                    + "its description, else sfx when it exists, otherwise the root")
             .field("priority", EScriptFieldType.STRING, "Which sound keeps its voice when there are too many: \"low\", "
-                    + "\"normal\" (by default), \"high\" or \"always\"")
+                    + "\"normal\", \"high\" or \"always\"; by default the one of its description, else \"normal\"")
             .field("fadeOut", EScriptFieldType.NUMBER, "The time it takes to stop, real seconds (0 or more, 0: cut); "
                     + "0.2 by default")
             .field("finishesAlone", EScriptFieldType.BOOLEAN, "Heard to its end when the entity leaves its world, "

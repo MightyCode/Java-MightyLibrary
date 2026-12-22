@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.resources.sound.SoundDescription;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
@@ -59,6 +60,22 @@ public final class SoundService implements ISoundService {
     private static final float SOUND_RADIUS = 1f / 200;
     // The segments of a rounded corner around the box of a sound
     private static final int CORNER_SEGMENTS = 6;
+
+    static {
+        SoundAccess.setDraw(new DrawAccess());
+    }
+
+    private static final class DrawAccess implements SoundAccess.ISoundDrawAccess {
+        @Override
+        public float drawnVolume(ISound sound) {
+            return sound instanceof PlayedSound ? ((PlayedSound) sound).drawnVolume() : 1;
+        }
+
+        @Override
+        public float drawnPitch(ISound sound) {
+            return sound instanceof PlayedSound ? ((PlayedSound) sound).drawnPitch() : 1;
+        }
+    }
 
     private final Resources resources;
     private final GainTree gainTree;
@@ -1107,7 +1124,8 @@ public final class SoundService implements ISoundService {
             debugDrawAround(sound, sound.range(), draw, color);
             if (sound.fullVolumeRadius() > 0)
                 debugDrawAround(sound, sound.fullVolumeRadius(), draw, color);
-            draw.text(sound.x, sound.y, sound.name, color);
+            String variant = sound.variant();
+            draw.text(sound.x, sound.y, variant == null ? sound.name : sound.name + " (" + variant + ")", color);
         }
     }
 
