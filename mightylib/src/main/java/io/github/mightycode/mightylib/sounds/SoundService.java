@@ -670,6 +670,8 @@ public final class SoundService implements ISoundService {
         sound.source = source;
         sound.buffer = source.getBufferId();
         sound.duration = source.duration();
+        sound.loopStart = source.loopStart();
+        sound.loopEnd = source.loopEnd();
         if (!sound.started && sound.history != null)
             starts.add(sound);
         sound.started = true;
@@ -683,13 +685,11 @@ public final class SoundService implements ISoundService {
         sound.buffer = 0;
     }
 
-    // Past its end: starts again or ends
+    // Past the end of its loop: goes back to its start; past the end of the sound: ends
     private void stayInside(PlayedSound sound) {
-        if (sound.played == 0 || sound.played < sound.duration)
-            return;
         if (sound.loop && sound.duration > 0) {
-            sound.played %= sound.duration;
-        } else {
+            sound.played = SoundLoop.Inside(sound.played, sound.loopStart, sound.loopEnd);
+        } else if (sound.played > 0 && sound.played >= sound.duration) {
             sound.played = sound.duration;
             end(sound);
         }

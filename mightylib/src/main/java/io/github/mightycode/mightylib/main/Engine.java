@@ -875,6 +875,7 @@ public final class Engine implements IView {
             return ListError.SERVICE_FAIL;
         // Before the resources are loaded: the sounds keep their samples in the sound service
         resources.setSoundBuffers(sound());
+        resources.setSoundStreamSeconds(config.getSoundStreamSeconds());
         // A sound service of the game manages its own context
         if (sound() instanceof SoundService) {
             ISoundDevice device = ((SoundService) sound()).getDevice();

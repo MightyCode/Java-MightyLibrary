@@ -218,6 +218,18 @@ public final class Resources {
         return soundBuffers;
     }
 
+    public static final float DEFAULT_SOUND_STREAM_SECONDS = 10;
+
+    // Read by the workers, set before the first loading
+    private volatile float soundStreamSeconds = DEFAULT_SOUND_STREAM_SECONDS;
+
+    /** From this duration, in seconds, the sounds are decoded while they play; for those read from now on. */
+    public void setSoundStreamSeconds(float seconds) {
+        soundStreamSeconds = seconds;
+    }
+
+    public float soundStreamSeconds() { return soundStreamSeconds; }
+
     // Reloads reading their new version at the same time (both versions stay in memory); the others wait
     public void setMaxReloadCopies(int maxReloadCopies) {
         reloads.setMaxCopies(maxReloadCopies);

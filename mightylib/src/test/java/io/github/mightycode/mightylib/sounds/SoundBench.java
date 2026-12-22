@@ -45,6 +45,8 @@ final class SoundBench implements AutoCloseable {
     static final float VIEW_WIDTH = 100;
 
     final RecordingSoundDevice device = new RecordingSoundDevice();
+    // Of the .tone files (ToneDecoder.write), before the bench is made or before a reload
+    final ToneDecoder tones = new ToneDecoder();
     final Resources resources;
     final SoundService service;
     // What the sounds launched now belong to
@@ -79,8 +81,9 @@ final class SoundBench implements AutoCloseable {
         write(folder, SHORT, 0.5f);
         write(folder, SECOND, 1);
         write(folder, LONG, 10);
-        resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
-                List.of(new SoundLoader()));
+        SoundLoader loader = new SoundLoader();
+        loader.addDecoder(tones);
+        resources = new Resources(method, 2, LoaderTestAccess.sources(folder), List.of(loader));
         service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused,
                 cameras::get, () -> VIEW_WIDTH, new Random(SEED));
         resources.setSoundBuffers(service);

@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.resources.sound;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.sounds.ISoundBuffers;
+import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
 import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
 
 import io.github.mightycode.mightylib.utils.Logger;
@@ -15,19 +16,28 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * A sound as a resource, played by its name: an audio file decoded into a buffer of the sound device, or the
- * description of a sound drawn from several of them ({@link #description}).
+ * A sound as a resource, played by its name: an audio file decoded into a buffer of the sound device, or while it plays
+ * for a long one ({@link #isStreamed}), or the description of a sound drawn from several of them ({@link #description}).
  */
 public class SoundData extends SingleSourceDataType {
+    // An Ogg at its highest quality: a bigger file for its duration is not expected
+    private static final int MOST_OGG_BYTES_PER_SECOND = 500_000 / Byte.SIZE;
+
     // Null for an audio file; its variants are the sounds of its list, dependencies of this data
     private SoundDescription description;
     private List<SoundData> variants = Collections.emptyList();
     private int bufferId;
+    // What the file gave, until it is loaded: one or the other
     private SoundLoadInfo tempInfo;
-    // Size of the samples once decoded (kept by OpenAL after the loading), 0 until the file is read
-    private long decodedBytes;
+    private ISoundStreamSource tempSource;
+    private boolean streamed;
+    // What the sound keeps in memory: its samples (in OpenAL after the loading), or its file for a stream; 0 until the
+    // file is read
+    private long keptBytes;
     // In seconds, 0 until the file is read
     private float duration;
+    private float loopStart;
+    private float loopEnd;
 
     public SoundData(String dataName, String path) {
         super(TYPE_SET_UP.THREAD_CONTEXT, dataName, path);
@@ -56,25 +66,47 @@ public class SoundData extends SingleSourceDataType {
         other.bufferId = bufferId;
         bufferId = otherBuffer;
 
-        long otherDecoded = other.decodedBytes;
-        other.decodedBytes = decodedBytes;
-        decodedBytes = otherDecoded;
+        boolean otherStreamed = other.streamed;
+        other.streamed = streamed;
+        streamed = otherStreamed;
+
+        long otherKept = other.keptBytes;
+        other.keptBytes = keptBytes;
+        keptBytes = otherKept;
 
         float otherDuration = other.duration;
         other.duration = duration;
         duration = otherDuration;
+
+        float otherLoopStart = other.loopStart;
+        other.loopStart = loopStart;
+        loopStart = otherLoopStart;
+
+        float otherLoopEnd = other.loopEnd;
+        other.loopEnd = loopEnd;
+        loopEnd = otherLoopEnd;
     }
 
     /**
-     * The decoded samples (16 bits) once read; before, a guess from the file: a WAV is already raw,
-     * a FLAC (lossless) about twice smaller, an OGG or MP3 about ten times smaller.
+     * The decoded samples (16 bits), or the compressed file of a stream, once read; before, a guess from the file: a WAV
+     * is already raw, a FLAC (lossless) about twice smaller, an OGG or MP3 about ten times smaller, an OGG big enough to
+     * be surely streamed stays as it is. One just long enough, or with loop points, is counted as decoded until it is
+     * read.
      */
     @Override
     public long estimatedCpuBytes() {
-        if (decodedBytes > 0)
-            return decodedBytes;
+        if (keptBytes > 0)
+            return keptBytes;
 
-        return super.estimatedCpuBytes() * CompressionRatio(path());
+        long file = super.estimatedCpuBytes();
+        if (file > 0 && IsOgg(path())
+                && file >= (double) resources().soundStreamSeconds() * MOST_OGG_BYTES_PER_SECOND)
+            return file;
+        return file * CompressionRatio(path());
+    }
+
+    private static boolean IsOgg(String path) {
+        return path != null && path.toLowerCase(Locale.ROOT).endsWith(".ogg");
     }
 
     static long CompressionRatio(String path) {
@@ -82,7 +114,7 @@ public class SoundData extends SingleSourceDataType {
             return 1;
 
         String lower = path.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".ogg") || lower.endsWith(".mp3"))
+        if (IsOgg(path) || lower.endsWith(".mp3"))
             return 10;
         if (lower.endsWith(".flac"))
             return 2;
@@ -91,15 +123,61 @@ public class SoundData extends SingleSourceDataType {
     }
 
     public void setSoundLoadInfo(SoundLoadInfo info) {
-        // Read again before being loaded: the previous samples are not used
-        if (tempInfo != null && tempInfo != info)
-            tempInfo.release();
+        // Read again before being loaded: what was read is not used
+        if (tempInfo != info)
+            releaseRead();
 
         tempInfo = info;
         if (info != null && info.getBuffer() != null) {
-            decodedBytes = (long) info.getBuffer().capacity() * Short.BYTES;
+            streamed = false;
+            keptBytes = (long) info.getBuffer().capacity() * Short.BYTES;
             duration = info.duration();
+            loopStart = 0;
+            loopEnd = duration;
         }
+    }
+
+    /**
+     * Called by the loader instead of {@link #setSoundLoadInfo} for a sound decoded while it plays: the source belongs
+     * to this data, then to the sound device, which release it.
+     */
+    public void setStreamSource(ISoundStreamSource source) {
+        Objects.requireNonNull(source, "The source of the sound");
+        releaseRead();
+        tempSource = source;
+        streamed = true;
+        keptBytes = source.bytes();
+        double rate = source.sampleRate();
+        duration = (float) (source.frames() / rate);
+        loopStart = (float) (source.loopStart() / rate);
+        loopEnd = (float) (source.loopEnd() / rate);
+    }
+
+    private void releaseRead() {
+        if (tempInfo != null)
+            tempInfo.release();
+        tempInfo = null;
+        if (tempSource != null)
+            tempSource.release();
+        tempSource = null;
+    }
+
+    /**
+     * Its file stays compressed in memory and is decoded while it plays (EngineConfig.setSoundStreamSeconds). False
+     * until the file is read, and for a described sound, even when one of its variants is.
+     */
+    public boolean isStreamed() { return streamed; }
+
+    /**
+     * Where a loop of this audio file starts again, in seconds: 0 without loop points in the file.
+     */
+    public float loopStart() { return loopStart; }
+
+    /** Where a loop of this audio file ends, in seconds: its duration without loop points in the file. */
+    public float loopEnd() { return loopEnd; }
+
+    private boolean hasLoopPoints() {
+        return loopStart > 0 || loopEnd < duration;
     }
 
     /** Called by the reader of a file that describes a sound, instead of {@link #setSoundLoadInfo}. */
@@ -145,8 +223,13 @@ public class SoundData extends SingleSourceDataType {
 
     @Override
     protected void describeDetails(JSONObject details) {
-        if (description == null)
+        if (description == null) {
+            if (streamed)
+                details.put("streamed", true);
+            if (hasLoopPoints())
+                details.put("loopStart", loopStart).put("loopEnd", loopEnd);
             return;
+        }
         JSONArray names = new JSONArray();
         for (SoundDescription.Variant variant : description.variants())
             names.put(variant.name());
@@ -173,10 +256,16 @@ public class SoundData extends SingleSourceDataType {
             return false;
         }
 
-        this.bufferId = buffers.createBuffer(tempInfo);
-        // The sound service has its own copy
-        tempInfo.release();
-        tempInfo = null;
+        if (tempSource != null) {
+            // The sound service has it now, even if it refuses it
+            bufferId = buffers.createStream(tempSource);
+            tempSource = null;
+        } else {
+            bufferId = buffers.createBuffer(tempInfo);
+            // The sound service has its own copy
+            tempInfo.release();
+            tempInfo = null;
+        }
 
         if (bufferId == -1)
             Logger.Warn(Logger.CATEGORY_SOUND, "The buffer of the sound " + path() + " can't be created");
@@ -184,18 +273,14 @@ public class SoundData extends SingleSourceDataType {
     }
 
 
-    // Preloaded then no longer wanted (or failed to load): the decoded samples are freed
+    // Preloaded then no longer wanted (or failed to load): what was read is freed
     @Override
     protected void internCancelPreload() {
-        if (tempInfo != null) {
-            tempInfo.release();
-            tempInfo = null;
-        }
-
+        releaseRead();
         internUnload();
     }
 
-    /** The buffer of the samples in the sound device; -1 until it is loaded, and always for a described sound. */
+    /** The buffer of the samples, or the stream, in the sound device; -1 until it is loaded, and always for a described sound. */
     public int getBufferId(){
         return bufferId;
     }
