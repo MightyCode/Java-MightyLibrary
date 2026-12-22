@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.game;
 
+import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
@@ -89,6 +90,55 @@ class TileMapRendererTest {
         assertArrayEquals(new float[]{ 0, Y, Z, Y, W, X, W, X, Z, 0 }, corners(0, 1));
         assertArrayEquals(new float[]{ 0, X, W, X, Z, Y, Z, Y, W, 0 }, corners(0, 2));
         assertArrayEquals(new float[]{ 0, Y, W, Y, Z, X, Z, X, W, 0 }, corners(0, 3));
+    }
+
+    private static float[] oriented(float[] corners, int rotation, int flip) {
+        float[] result = corners.clone();
+        TileMapRenderer.orientTexturePosition(result, 1, rotation, flip);
+        return result;
+    }
+
+    // A frame without orientation shown by an oriented tile: as this oriented frame itself
+    @Test
+    void anOrientationPutOverAPlainFrameIsTheOrientedFrame() {
+        for (int rotation = 0; rotation < 4; ++rotation) {
+            for (int flip = 0; flip < 4; ++flip)
+                assertArrayEquals(corners(rotation, flip), oriented(corners(0, 0), rotation, flip),
+                        "rotation " + rotation + ", flip " + flip);
+        }
+    }
+
+    // An oriented frame shown by an oriented tile: one orientation after the other
+    @Test
+    void anOrientationIsPutOverTheOneOfTheFrame() {
+        assertArrayEquals(corners(3, 0), oriented(corners(1, 0), 2, 0), "quarter turns added");
+        assertArrayEquals(corners(0, 0), oriented(corners(0, 1), 0, 1), "flipped twice");
+        assertArrayEquals(corners(2, 0), oriented(corners(0, 1), 0, 2), "both flips: a half turn");
+        assertArrayEquals(corners(0, 0), oriented(corners(3, 0), 1, 0), "turned back");
+    }
+
+    private static TileSet animatedTileSet(int... animatedTiles) {
+        TileSet tileSet = new TileSet("tiles", "tiles.tileset");
+        tileSet.setTileParameters(true, true);
+        for (int tile : animatedTiles)
+            tileSet.addAnimation(tile, new TileSet.TileAnimation(tile, 1));
+        return tileSet;
+    }
+
+    // Ids with their orientation in the low 4 bits
+    @Test
+    void anOrientedTileTakesTheAnimationOfTheTileUnlessItHasItsOwn() {
+        TileSet plain = animatedTileSet(2 * 16);
+        assertSame(plain.getAnimation(2 * 16), TileMapRenderer.AnimationOf(plain, 2 * 16));
+        assertSame(plain.getAnimation(2 * 16), TileMapRenderer.AnimationOf(plain, 2 * 16 + 4), "flipped");
+        assertNull(TileMapRenderer.AnimationOf(plain, 3 * 16 + 4), "another tile");
+
+        TileSet both = animatedTileSet(2 * 16, 2 * 16 + 1);
+        assertSame(both.getAnimation(2 * 16 + 1), TileMapRenderer.AnimationOf(both, 2 * 16 + 1), "its own");
+
+        TileSet oriented = animatedTileSet(2 * 16 + 1);
+        assertNull(TileMapRenderer.AnimationOf(oriented, 2 * 16), "the animation of the turned tile only");
+        assertNull(TileMapRenderer.AnimationOf(oriented, 2 * 16 + 2), "the animation of another orientation");
     }
 
     // The rect of the tile is read, never flipped in place: the region set after it is still the tile

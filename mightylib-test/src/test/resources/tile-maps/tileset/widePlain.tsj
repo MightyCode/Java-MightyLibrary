@@ -1,0 +1,13 @@
+{ "columns":2,
+ "image":"..\/textures\/tiles\/wideTiles.png",
+ "imageheight":1,
+ "imagewidth":4,
+ "margin":0,
+ "name":"widePlain",
+ "spacing":0,
+ "tilecount":2,
+ "tileheight":1,
+ "tilewidth":2,
+ "type":"tileset",
+ "version":"1.10"
+}
