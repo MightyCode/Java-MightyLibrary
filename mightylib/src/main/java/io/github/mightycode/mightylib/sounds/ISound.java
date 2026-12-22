@@ -10,7 +10,17 @@ import org.joml.Vector2f;
 public interface ISound {
     String name();
 
-    /** The node of the gain tree that multiplies its volume, {@code null} for none. */
+    /**
+     * The name of the sound it plays, drawn from its description at each launch, once this one is loaded
+     * ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription}); {@code null} before, and for a sound
+     * of a single file.
+     */
+    String variant();
+
+    /**
+     * The node of the gain tree that multiplies its volume: the one of its settings, or the default one
+     * ({@link SoundSettings#node(String)}); {@code null} only for a project without gain tree.
+     */
     String node();
 
     ESoundState state();
@@ -51,20 +61,25 @@ public interface ISound {
      */
     void stop(float seconds);
 
-    /** From 0 (1: as recorded), multiplied by the gain of its node. */
+    /** From 0 (1: as recorded), multiplied by the gain of its node and by the volume drawn from its description. */
     ISound setVolume(float volume);
 
+    /** The one it was given, without what multiplies it. */
     float volume();
 
     /**
-     * What is heard: its volume times the gain of its node, times {@link #distanceVolume} once placed, times what is
-     * left of a fade out.
+     * What is heard: its volume times the one drawn from its description, times the gain of its node, times
+     * {@link #distanceVolume} once placed, times what is left of a fade out.
      */
     float finalVolume();
 
-    /** The speed of the sound, above 0: 2 is twice as fast and one octave higher. */
+    /**
+     * The speed of the sound, above 0: 2 is twice as fast and one octave higher; multiplied by the pitch drawn from its
+     * description.
+     */
     ISound setPitch(float pitch);
 
+    /** The one it was given, without what multiplies it. */
     float pitch();
 
     /** A looping sound made no loop ends at the end of its current pass. */
@@ -113,7 +128,8 @@ public interface ISound {
     ISound setRange(float distance);
 
     /**
-     * In units; without one given, the width of the view of its scene at the last tick (0 until the sound is placed).
+     * In units; without one given, the one of its description, else the width of the view of its scene at the last tick
+     * (0 until the sound is placed).
      */
     float range();
 
@@ -141,6 +157,7 @@ public interface ISound {
     /** Its side at the last tick, from -1 (left) to 1 (right); 0 for a sound that is not placed. */
     float pan();
 
+    /** The one of its settings, else of its description, else {@link ESoundPriority#NORMAL}. */
     ESoundPriority priority();
 
     /** It goes on when the scene that launched it ends ({@link SoundSettings#acrossScenes()}). */

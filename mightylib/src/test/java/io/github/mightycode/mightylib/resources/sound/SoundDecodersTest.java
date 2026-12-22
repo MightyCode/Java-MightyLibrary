@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.sound;
 
+import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.sound.decoder.*;
 import io.github.mightycode.mightylib.resources.source.ClasspathSource;
@@ -97,7 +98,7 @@ class SoundDecodersTest {
 
     @Test
     void loaderKnowsTheFormatsAndAddedDecoders() {
-        SoundLoader loader = new SoundLoader();
+        SoundLoader loader = LoaderTestAccess.attached(new SoundLoader(), SOURCES);
         for (String file : new String[]{"a.ogg", "a.wav", "a.mp3", "a.flac", "a.OGG"})
             assertEquals("a", loader.filterFile("sounds/" + file), file);
         assertNull(loader.filterFile("sounds/a.txt"));

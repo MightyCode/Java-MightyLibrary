@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.resources.sound.SoundDescription;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
@@ -19,22 +20,36 @@ final class PlayedSound implements ISound {
     String name;
     // Null: an unknown name
     SoundData data;
-    // What is played: the data, or the fallback (failed, unknown); null until it is loaded once
+    // The last one read of the data, null for an audio file: its values are those the settings do not give
+    private SoundDescription description;
+    // Of its name, null without description
+    SoundHistory history;
+    // Drawn from the description, once per launch; null before, and for an audio file
+    private SoundData variant;
+    // Where the volume and the pitch drawn are in their ranges, from 0 to 1, then what they multiply
+    private float volumePart;
+    private float pitchPart;
+    private float drawnVolume = 1;
+    private float drawnPitch = 1;
+    // What is played: the data, its variant, or the fallback (failed, unknown); null until it is loaded once
     SoundData source;
     // The buffer of the source and its duration; 0 while there is nothing to play (loading, unloaded, reloading)
     int buffer;
     float duration;
 
     // Its settings; those the voice has are compared to them at the end of each tick
-    String node;
-    float volume;
-    float pitch;
+    private float volume;
+    private float pitch;
     boolean loop;
+    // Those its launch gives, null for none, then those it has: of its description, or the default ones
+    private String givenNode;
+    private ESoundPriority givenPriority;
+    String node;
     ESoundPriority priority;
     boolean resumable;
     boolean resumableChosen;
 
-    // Its place in the world, in units; 0 for the range and the pan width: from the width of the view
+    // Its place in the world, in units; 0 for the range and the pan width: not given
     boolean placed;
     float x;
     float y;
@@ -44,9 +59,10 @@ final class PlayedSound implements ISound {
     // Null: it stays at its position
     ITarget2D target;
     boolean targetReported;
-    float range;
-    float panWidth;
-    float fullVolumeRadius;
+    private float range;
+    private float panWidth;
+    private float fullVolumeRadius;
+    private boolean fullVolumeRadiusChosen;
     ISoundFalloff falloff = ISoundFalloff.LINEAR;
     // Placed: who hears it, null once its scene ended (it stays as its last tick heard it)
     SoundListener listener;
@@ -61,6 +77,8 @@ final class PlayedSound implements ISound {
     boolean once;
     boolean listed;
     boolean started;
+    // Played again by the game that holds it: the time since the last start does not hold it back
+    boolean relaunched;
     boolean ended = true;
     // By the game, and with the time of the game: each ends on its own
     boolean paused;
@@ -106,11 +124,10 @@ final class PlayedSound implements ISound {
 
     void set(SoundSettings settings) {
         name = settings.name();
-        priority = settings.priority();
         resumable = settings.isResumable();
         resumableChosen = settings.isResumableChosen();
         delay = settings.delay();
-        set(settings.node(), settings.volume(), settings.pitch(), settings.isLooping());
+        set(settings.node(), settings.priority(), settings.volume(), settings.pitch(), settings.isLooping());
         placed = settings.isPlaced();
         x = settings.x();
         y = settings.y();
@@ -120,6 +137,7 @@ final class PlayedSound implements ISound {
         range = settings.range();
         panWidth = settings.panWidth();
         fullVolumeRadius = settings.fullVolumeRadius();
+        fullVolumeRadiusChosen = settings.isFullVolumeRadiusChosen();
         falloff = settings.falloff();
         acrossScenes = settings.isAcrossScenes();
     }
@@ -129,22 +147,108 @@ final class PlayedSound implements ISound {
         once = true;
         name = sound.getDataName();
         data = sound;
-        priority = ESoundPriority.NORMAL;
+        relaunched = false;
         resumableChosen = false;
         delay = 0;
-        set(node, volume, pitch, false);
+        set(node, null, volume, pitch, false);
         placed = false;
         range = 0;
         panWidth = 0;
         fullVolumeRadius = 0;
+        fullVolumeRadiusChosen = false;
     }
 
-    private void set(String node, float volume, float pitch, boolean loop) {
-        this.node = node;
-        gainVersion = -1;
+    private void set(String node, ESoundPriority priority, float volume, float pitch, boolean loop) {
+        givenNode = node;
+        givenPriority = priority;
         this.volume = volume;
         this.pitch = pitch;
         this.loop = loop;
+    }
+
+    // ---- Its description ----
+
+    SoundDescription description() { return description; }
+
+    // At its launch, then for each new version of its description: null for an audio file, or one not loaded yet
+    void describe(SoundDescription description, SoundHistory history) {
+        this.description = description;
+        this.history = history;
+        node = service.nodeOr(givenNode, description);
+        gainVersion = -1;
+        priority = givenPriority;
+        if (priority == null && description != null)
+            priority = description.priority();
+        if (priority == null)
+            priority = ESoundPriority.NORMAL;
+    }
+
+    void forgetDraw() {
+        variant = null;
+        drawnVolume = 1;
+        drawnPitch = 1;
+    }
+
+    // The variant of its description, drawn if it is not yet
+    SoundData variant(SoundDraw draw) {
+        if (variant == null) {
+            int index = draw.variant(description.variants(), history.lastVariant);
+            // A launch that may be held back is not heard yet: it counts once it is accepted
+            if (relaunched || started || description.minInterval() == 0)
+                history.lastVariant = description.variants().get(index).name();
+            volumePart = draw.part();
+            pitchPart = draw.part();
+            keepVariant(index);
+        }
+        return variant;
+    }
+
+    // The same draw in a new version of its description; its variant may be there no more: another one is drawn
+    void findVariantAgain() {
+        if (variant == null)
+            return;
+        int index = data.variants().indexOf(variant);
+        if (index == -1) {
+            forgetDraw();
+            source = null;
+        } else {
+            keepVariant(index);
+        }
+    }
+
+    private void keepVariant(int index) {
+        SoundDescription.Variant drawn = description.variants().get(index);
+        variant = data.variants().get(index);
+        drawnVolume = drawn.volume()
+                * SoundDraw.Between(description.minVolume(), description.maxVolume(), volumePart);
+        drawnPitch = drawn.pitch() * SoundDraw.Between(description.minPitch(), description.maxPitch(), pitchPart);
+    }
+
+    // Used again for another sound: it holds nothing of this one
+    void forgetData() {
+        data = null;
+        source = null;
+        description = null;
+        history = null;
+        forgetDraw();
+    }
+
+    // As many of this sound as its description allows have a voice
+    boolean isAtLimit() {
+        return history != null && description.maxVoices() > 0 && history.voices >= description.maxVoices();
+    }
+
+    float drawnVolume() { return drawnVolume; }
+
+    float drawnPitch() { return drawnPitch; }
+
+    // Before its place and its node: its own volume, with the one drawn
+    float playedVolume() {
+        return volume * drawnVolume;
+    }
+
+    float playedPitch() {
+        return pitch * drawnPitch;
     }
 
     boolean isHeld() {
@@ -200,7 +304,12 @@ final class PlayedSound implements ISound {
 
     @Override
     public boolean playsFallback() {
-        return source != null && source != data;
+        return source != null && source != (variant != null ? variant : data);
+    }
+
+    @Override
+    public String variant() {
+        return variant == null ? null : variant.getDataName();
     }
 
     @Override
@@ -316,17 +425,22 @@ final class PlayedSound implements ISound {
 
     @Override
     public float range() {
-        return range > 0 ? range : viewWidth;
+        if (range > 0)
+            return range;
+        return SoundService.RangeOf(description, viewWidth);
     }
 
     @Override
     public PlayedSound setFullVolumeRadius(float distance) {
         fullVolumeRadius = SoundSettings.CheckFullVolumeRadius(distance);
+        fullVolumeRadiusChosen = true;
         return this;
     }
 
     @Override
-    public float fullVolumeRadius() { return fullVolumeRadius; }
+    public float fullVolumeRadius() {
+        return fullVolumeRadiusChosen ? fullVolumeRadius : SoundService.FullVolumeRadiusOf(description);
+    }
 
     @Override
     public PlayedSound setPanWidth(float distance) {

@@ -24,7 +24,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /**
      * Launches a sound, to follow, change or play again: nothing to release. It starts at the end of the tick, once its
      * delay is over and its file loaded (it waits in silence meanwhile); an unknown name or a file that failed plays a
-     * beep. It stops with the current scene, unless its settings say {@link SoundSettings#acrossScenes()}.
+     * beep. It stops with the current scene, unless its settings say {@link SoundSettings#acrossScenes()}. It ends when
+     * it should start if its description finds it too soon after another
+     * ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#minInterval}).
      *
      * @param settings copied: a later change of them does not touch this sound
      */
@@ -38,9 +40,12 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /**
      * Plays a sound once and forgets it: nothing to follow, nothing allocated. Heard everywhere, at its volume;
      * stops with the current scene. A file that failed plays a beep. Not played: a sound not loaded yet, or no longer
-     * (a DEBUG line), a volume of zero, or every voice taken by more important sounds.
+     * (a DEBUG line), a volume of zero, every voice taken by more important sounds, or the limits of its description
+     * ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#maxVoices maxVoices},
+     * {@link io.github.mightycode.mightylib.resources.sound.SoundDescription#minInterval minInterval}).
      *
-     * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for none
+     * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for the default one
+     *                 ({@link SoundSettings#node(String)})
      * @param volume   from 0 (1: as recorded)
      * @param pitch    the speed of the sound, above 0 (1: as recorded)
      */
@@ -52,11 +57,27 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     }
 
     /**
+     * As {@link #playOnce(SoundData, String, float, float)}, as recorded or as its description says, under its default
+     * node.
+     */
+    default void playOnce(SoundData sound) {
+        playOnce(sound, null, 1, 1);
+    }
+
+    /**
      * Plays a sound once at a point of the world, in units, and forgets it: as {@link #playOnce(SoundData, String,
-     * float, float)}, heard from the listener of the current scene with the default range ({@link SoundSettings#range}).
-     * Not played if it is out of range now; the listener may move meanwhile.
+     * float, float)}, heard from the listener of the current scene with the range of its description, else the default
+     * one ({@link SoundSettings#range}). Not played if it is out of range now; the listener may move meanwhile.
      */
     void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y);
+
+    /**
+     * As {@link #playOnce(SoundData, String, float, float, float, float)}, as recorded or as its description says,
+     * under its default node.
+     */
+    default void playOnce(SoundData sound, float x, float y) {
+        playOnce(sound, null, 1, 1, x, y);
+    }
 
     /**
      * Where the placed sounds of the current scene are heard from (those of the engine without scene): the center of
@@ -99,8 +120,18 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** The sounds whose time runs without voice ({@link ISound#isVirtual}). */
     int getVirtualSounds();
 
-    /** The short sounds not heard to their end since the start, for lack of a voice. */
+    /**
+     * The short sounds not heard to their end since the start, for lack of a voice: many of them, and the device needs
+     * more voices. Those left out by the limits of their description are not counted ({@link #getLimitedSounds}).
+     */
     long getDroppedSounds();
+
+    /**
+     * The sounds left out since the start by the limits of their description: the short ones beyond the number heard at
+     * once ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#maxVoices}), and those launched too
+     * soon after another ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#minInterval}).
+     */
+    long getLimitedSounds();
 
     List<KeyTreeNode<String, Float>> getGainNodes();
 
@@ -134,9 +165,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Draws the listener of the current scene (a cross) and the placed sounds it hears, in units of the world, when
-     * {@link #isDebugDrawEnabled}: the name and the point of each one (green when it has a voice, grey when it is
-     * virtual, paused or waiting), its box if it has an extent, its full volume radius and its range. Called by the scene at each frame or
-     * tick; the drawings last one frame. The camera of the view shows the world.
+     * {@link #isDebugDrawEnabled}: the name (with its variant) and the point of each one (green when it has a voice,
+     * grey when it is virtual, paused or waiting), its box if it has an extent, its full volume radius and its range.
+     * Called by the scene at each frame or tick; the drawings last one frame. The camera of the view shows the world.
      */
     void debugDraw(DebugDraw2D draw);
 

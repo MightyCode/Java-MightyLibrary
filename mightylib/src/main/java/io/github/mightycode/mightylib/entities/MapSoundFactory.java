@@ -8,9 +8,9 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
+import io.github.mightycode.mightylib.sounds.internal.SoundPriorities;
 import io.github.mightycode.mightylib.utils.Logger;
 
-import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -21,8 +21,9 @@ import java.util.function.Consumer;
  * inside, from its nearest point outside), a point a source at this point. Properties: {@code Sound} (the name of the
  * sound, required, loaded with the map), {@code Volume} (1), {@code Pitch} (1), {@code Loop} (true), {@code AutoPlay}
  * (starts with the map, as {@code Loop}), {@code Range} and {@code FullVolumeRadius} (units, the defaults of
- * {@link SoundSettings}), {@code Node} (of the gain tree: sfx if the project has it, otherwise its root),
- * {@code Priority} (low, normal, high or always). An unknown or invalid property: a WARNING, its default kept.
+ * {@link SoundSettings}), {@code Node} (of the gain tree: by default the one of the description of the sound, else sfx
+ * if the project has it, otherwise its root), {@code Priority} (low, normal, high or always; by default the one of the
+ * description, else normal). An unknown or invalid property: a WARNING, its default kept.
  */
 public final class MapSoundFactory implements IEntityFactory {
     /** The property of the object that names its sound: the sound is loaded with the map, whatever the class. */
@@ -67,27 +68,23 @@ public final class MapSoundFactory implements IEntityFactory {
 
     private static void node(MapObject object, SoundSettings settings) {
         ISoundService service = SoundNodes.Service();
-        if (service == null)
-            return;
-        settings.node(SoundNodes.Default(service));
-        if (!object.properties().has("Node"))
+        if (service == null || !object.properties().has("Node"))
             return;
         String node = text(object, "Node");
         if (node != null && SoundNodes.Has(service, node))
             settings.node(node);
         else
-            warn(object, "Node is not a node of the gain tree, " + settings.node() + " kept");
+            warn(object, "Node is not a node of the gain tree, its default kept");
     }
 
     private static void priority(MapObject object, SoundSettings settings) {
         if (!object.properties().has("Priority"))
             return;
-        ESoundPriority priority = SoundNodes.Priority(text(object, "Priority"));
+        ESoundPriority priority = SoundPriorities.Of(text(object, "Priority"));
         if (priority != null)
             settings.priority(priority);
         else
-            warn(object, "Priority is not " + SoundNodes.PRIORITIES + ", "
-                    + settings.priority().name().toLowerCase(Locale.ROOT) + " kept");
+            warn(object, "Priority is not " + SoundPriorities.NAMES + ", its default kept");
     }
 
     // The text of a property, null when it is absent, empty or not a string (the sound of a file property would not be

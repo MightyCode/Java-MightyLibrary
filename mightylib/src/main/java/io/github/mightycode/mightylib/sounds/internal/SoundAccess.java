@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.sounds.internal;
 
+import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
+import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 /** The access of the engine to the package-private members of the package sounds (AccessSlot). */
@@ -17,9 +19,22 @@ public final class SoundAccess {
         void restore(OpenALSoundDevice previous);
     }
 
+    public interface ISoundDrawAccess {
+        // What the draw of its description multiplies the volume and the pitch of the sound by: 1 before the draw and
+        // for a sound without description
+        float drawnVolume(ISound sound);
+
+        float drawnPitch(ISound sound);
+    }
+
     private static final AccessSlot<IOpenALAccess> OPENAL = new AccessSlot<>(OpenALSoundDevice.class);
+    private static final AccessSlot<ISoundDrawAccess> DRAW = new AccessSlot<>(SoundService.class);
 
     public static IOpenALAccess openAL() { return OPENAL.get(); }
 
     public static void setOpenAL(IOpenALAccess access) { OPENAL.set(access); }
+
+    public static ISoundDrawAccess draw() { return DRAW.get(); }
+
+    public static void setDraw(ISoundDrawAccess access) { DRAW.set(access); }
 }

@@ -345,14 +345,16 @@ entity wherever it goes, and it fades out when the entity leaves the world: no l
 | `loop` | it starts again at its end, `false` by default |
 | `autoPlay` | it starts with the entity; by default, a loop does and another sound waits for `play` |
 | `volume`, `pitch` | 1 by default, as recorded; a pitch of 2 is one octave higher and twice as fast |
-| `range` | the distance from which it is no longer heard, in units: the width of the view by default |
-| `fullVolumeRadius` | the distance up to which it keeps its whole volume, 0 by default |
+| `range` | the distance from which it is no longer heard, in units: the width of the view by default * |
+| `fullVolumeRadius` | the distance up to which it keeps its whole volume, 0 by default * |
 | `size` | `{width, height}`: the box it is heard from, a point by default |
 | `offset` | `{x, y}`: placed at the top left corner of the entity plus this offset, else at its middle |
-| `node` | its node of the gain tree: `sfx` when your project has it, its root else |
-| `priority` | which sound is heard when there are too many: `"low"`, `"normal"`, `"high"` or `"always"` |
+| `node` | its node of the gain tree: `sfx` when your project has it, its root else * |
+| `priority` | which sound is heard when there are too many: `"low"`, `"normal"`, `"high"` or `"always"`, `"normal"` by default * |
 | `fadeOut` | the seconds it takes to stop, 0.2 by default, 0 to cut it |
 | `finishesAlone` | heard to its end after the entity is gone, a loop to the end of its pass; it still stops when its room is removed or the world cleared |
+
+\* When the sound has a description (a `.sound` file) that gives this value, it is the default one.
 
 | Function | Effect |
 |---|---|
@@ -367,6 +369,10 @@ it is now. It is heard to its end even when the entity leaves, so an enemy can p
 `onRemoved`. While its room is removed or the world cleared, nothing is played: leaving a room does not sound like the
 death of everyone in it. `sound.playAt(name, x, y[, volume[, pitch[, node]]])` plays it at a point of the world, and
 `sound.play(name[, volume[, pitch[, node]]])` everywhere at the same volume, for the interface.
+
+**Steps that do not repeat.** The name can be the one of a description, a file `sounds/footstep.sound` that lists several
+recordings and gives ranges of volume and pitch: `self:playSound("footstep")` draws one of them each time, so the script
+does not change when a sound gets variants.
 
 **Who hears them.** The placed sounds are heard from the center of the camera. `sound.listen(self)`, in the `init` of the
 player, hears them from the middle of the player instead; `sound.listen()` goes back to the camera.

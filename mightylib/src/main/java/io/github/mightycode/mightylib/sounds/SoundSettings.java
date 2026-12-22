@@ -10,15 +10,14 @@ import java.util.Objects;
  * any number of sounds, and changing it changes none of the sounds already launched.
  */
 public final class SoundSettings {
-    /** The node of the gain tree of a sound whose settings name none. */
-    public static final String DEFAULT_NODE = "global";
-
     private final String name;
-    private String node = DEFAULT_NODE;
+    // Null: not given
+    private String node;
     private float volume = 1;
     private float pitch = 1;
     private boolean loop;
-    private ESoundPriority priority = ESoundPriority.NORMAL;
+    // Null: not given
+    private ESoundPriority priority;
     private boolean resumable;
     // Otherwise a looping sound only
     private boolean resumableChosen;
@@ -35,6 +34,8 @@ public final class SoundSettings {
     private float range;
     private float panWidth;
     private float fullVolumeRadius;
+    // Otherwise the one of the description of the sound: 0 given is not the same
+    private boolean fullVolumeRadiusChosen;
     private ISoundFalloff falloff = ISoundFalloff.LINEAR;
 
     /** @param name the name of the sound in the resources */
@@ -62,6 +63,7 @@ public final class SoundSettings {
         copy.range = range;
         copy.panWidth = panWidth;
         copy.fullVolumeRadius = fullVolumeRadius;
+        copy.fullVolumeRadiusChosen = fullVolumeRadiusChosen;
         copy.falloff = falloff;
         return copy;
     }
@@ -69,15 +71,15 @@ public final class SoundSettings {
     public String name() { return name; }
 
     /**
-     * The node of the gain tree whose gain multiplies the volume ({@link #DEFAULT_NODE} by default), {@code null} for
-     * none.
+     * The node of the gain tree whose gain multiplies the volume; not given or {@code null}, the one of the description
+     * of the sound, else the node {@code sfx} if the project has it, otherwise the root of its tree.
      */
     public SoundSettings node(String node) {
         this.node = node;
         return this;
     }
 
-    /** {@code null} for none. */
+    /** {@code null} when it is not given. */
     public String node() { return node; }
 
     /** From 0 (1, the default: as recorded). */
@@ -108,12 +110,16 @@ public final class SoundSettings {
 
     public boolean isLooping() { return loop; }
 
-    /** {@link ESoundPriority#NORMAL} by default. */
+    /**
+     * Which sounds are heard when there are too many; not given or {@code null}, the priority of the description of the
+     * sound, else {@link ESoundPriority#NORMAL}.
+     */
     public SoundSettings priority(ESoundPriority priority) {
-        this.priority = Objects.requireNonNull(priority, "The priority of the sound " + name);
+        this.priority = priority;
         return this;
     }
 
+    /** {@code null} when it is not given. */
     public ESoundPriority priority() { return priority; }
 
     /**
@@ -214,23 +220,30 @@ public final class SoundSettings {
 
     /**
      * The distance to the listener, in units and above 0, from which a placed sound is no longer heard; by default, the
-     * width of the view of its scene (without the zoom of its camera).
+     * one of the description of the sound, else the width of the view of its scene (without the zoom of its camera).
      */
     public SoundSettings range(float distance) {
         range = CheckRange(distance);
         return this;
     }
 
-    /** 0 for the default one, the width of the view. */
+    /** 0 when it is not given. */
     public float range() { return range; }
 
-    /** The distance to the listener, in units, up to which a placed sound keeps its whole volume; 0 by default. */
+    /**
+     * The distance to the listener, in units, up to which a placed sound keeps its whole volume; by default, the one of
+     * the description of the sound, else 0.
+     */
     public SoundSettings fullVolumeRadius(float distance) {
         fullVolumeRadius = CheckFullVolumeRadius(distance);
+        fullVolumeRadiusChosen = true;
         return this;
     }
 
+    /** 0 when it is not given. */
     public float fullVolumeRadius() { return fullVolumeRadius; }
+
+    boolean isFullVolumeRadiusChosen() { return fullVolumeRadiusChosen; }
 
     /**
      * The horizontal gap to the listener, in units and above 0, from which a placed sound is the most on its side

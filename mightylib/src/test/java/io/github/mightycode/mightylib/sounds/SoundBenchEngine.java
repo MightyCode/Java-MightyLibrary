@@ -17,14 +17,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * For the tests of the other packages: an engine without window, current on the thread of the test, whose sound service
- * is the one of a SoundBench (its files, its time, its gain tree: global > noise, music) that hears from the origin with
- * a view of 100 units, the sides as they are computed. The bench loads its files with the engine of the thread before
- * (BareEngineExtension).
+ * is the one of a SoundBench (its files, its time, its gain tree: global > noise, music; full) that hears from the
+ * origin with a view of 100 units, the sides as they are computed. The bench loads its files with the engine of the
+ * thread before (BareEngineExtension).
  */
 public final class SoundBenchEngine implements AutoCloseable {
     public static final String SHORT = SoundBench.SHORT;
     public static final String SECOND = SoundBench.SECOND;
     public static final String LONG = SoundBench.LONG;
+    public static final String PLAIN = SoundBench.PLAIN;
 
     private final SoundBench bench;
     private final Engine engine;
@@ -47,6 +48,16 @@ public final class SoundBenchEngine implements AutoCloseable {
         assertNotNull(engine);
         leave = HeadlessEngineTestAccess.enter(engine);
         assertSame(bench.service, Engine.current().sound());
+    }
+
+    // With this described sound too (sounds/<name>.sound), drawn from the files of the bench
+    public SoundBenchEngine(Path folder, int voices, String name, String description) throws IOException {
+        this(Described(folder, name, description), voices);
+    }
+
+    private static Path Described(Path folder, String name, String description) throws IOException {
+        SoundBench.describe(folder.resolve("bench"), name, description);
+        return folder;
     }
 
     // A silent file sounds/<name>.wav of this folder

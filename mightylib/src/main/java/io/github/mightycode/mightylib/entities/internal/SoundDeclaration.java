@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
+import io.github.mightycode.mightylib.sounds.internal.SoundPriorities;
 
 /**
  * The sound a script declares for its entities ({@code components = { sound = { name = "hum", loop = true } }}): a
@@ -25,24 +26,27 @@ public final class SoundDeclaration {
     public static final ScriptFields FIELDS = ScriptFields.of("A sound carried by the entity, heard from it and "
                     + "stopped when it leaves its world (a machine, a voice): self.sound; for a short sound, "
                     + "self:playSound")
-            .field("name", EScriptFieldType.STRING, "The name of the sound (required), loaded with the script")
-            .field("volume", EScriptFieldType.NUMBER, "0 or more, 1 (as recorded) by default")
-            .field("pitch", EScriptFieldType.NUMBER, "Its speed (more than 0): 2 is one octave higher; 1 by default")
+            .field("name", EScriptFieldType.STRING, "The name of the sound (required), loaded with the script: an "
+                    + "audio file, or a description (.sound) that draws one of several at each launch")
+            .field("volume", EScriptFieldType.NUMBER, "0 or more, 1 (as recorded) by default; multiplies the one drawn "
+                    + "from its description")
+            .field("pitch", EScriptFieldType.NUMBER, "Its speed (more than 0): 2 is one octave higher; 1 by default; "
+                    + "multiplies the one drawn from its description")
             .field("loop", EScriptFieldType.BOOLEAN, "It starts again at its end, false by default")
             .field("autoPlay", EScriptFieldType.BOOLEAN, "It starts with the entity, after its init (stopped in "
                     + "it, it is not heard); by default, when it loops")
             .field("range", EScriptFieldType.NUMBER, "The distance from which it is no longer heard, units (more than "
-                    + "0); the width of the view by default")
+                    + "0); by default the one of its description, else the width of the view")
             .field("fullVolumeRadius", EScriptFieldType.NUMBER, "The distance up to which it keeps its whole volume, "
-                    + "units (0 or more); 0 by default")
+                    + "units (0 or more); by default the one of its description, else 0")
             .field("size", EScriptFieldType.NUMBERS, "{width, height}: the box it is heard from, centered on its "
                     + "place, units (0 or more); a point by default")
             .field("offset", EScriptFieldType.NUMBERS, "{x, y}: its place at the top left corner of the entity plus "
                     + "this offset, units; the middle of the entity by default")
-            .field("node", EScriptFieldType.STRING, "Its node of the gain tree of the project; sfx when it exists, "
-                    + "otherwise the root")
+            .field("node", EScriptFieldType.STRING, "Its node of the gain tree of the project; by default the one of "
+                    + "its description, else sfx when it exists, otherwise the root")
             .field("priority", EScriptFieldType.STRING, "Which sound keeps its voice when there are too many: \"low\", "
-                    + "\"normal\" (by default), \"high\" or \"always\"")
+                    + "\"normal\", \"high\" or \"always\"; by default the one of its description, else \"normal\"")
             .field("fadeOut", EScriptFieldType.NUMBER, "The time it takes to stop, real seconds (0 or more, 0: cut); "
                     + "0.2 by default")
             .field("finishesAlone", EScriptFieldType.BOOLEAN, "Heard to its end when the entity leaves its world, "
@@ -70,15 +74,16 @@ public final class SoundDeclaration {
         Check(() -> settings.pitch((float) fields.number("pitch", 1)), "pitch");
         if (fields.has("range"))
             Check(() -> settings.range((float) fields.number("range", 0)), "range");
-        Check(() -> settings.fullVolumeRadius((float) fields.number("fullVolumeRadius", 0)), "fullVolumeRadius");
+        if (fields.has("fullVolumeRadius"))
+            Check(() -> settings.fullVolumeRadius((float) fields.number("fullVolumeRadius", 0)), "fullVolumeRadius");
         double[] size = Pair(fields, "size", "{width, height}");
         if (size != null)
             Check(() -> settings.size((float) size[0], (float) size[1]), "size");
         SetNode(settings, fields.string("node", null));
         if (fields.has("priority")) {
-            ESoundPriority priority = SoundNodes.Priority(fields.string("priority", null));
+            ESoundPriority priority = SoundPriorities.Of(fields.string("priority", null));
             if (priority == null)
-                throw new ScriptException("priority: " + SoundNodes.PRIORITIES + ", got \""
+                throw new ScriptException("priority: " + SoundPriorities.NAMES + ", got \""
                         + fields.string("priority", null) + "\"");
             settings.priority(priority);
         }
@@ -100,14 +105,11 @@ public final class SoundDeclaration {
 
     private static void SetNode(SoundSettings settings, String node) {
         ISoundService service = SoundNodes.Service();
-        if (service == null)
+        if (service == null || node == null)
             return;
-        if (node == null)
-            settings.node(SoundNodes.Default(service));
-        else if (SoundNodes.Has(service, node))
-            settings.node(node);
-        else
+        if (!SoundNodes.Has(service, node))
             throw new ScriptException("node: unknown gain node " + node + " (a node of the gain tree of the project)");
+        settings.node(node);
     }
 
     private static double[] Pair(DeclaredFields fields, String field, String form) {

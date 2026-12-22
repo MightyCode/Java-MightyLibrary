@@ -1,0 +1,7 @@
+{
+    "variants": ["chime"],
+    "node": "sfx",
+    "range": 420,
+    "fullVolumeRadius": 60,
+    "maxVoices": 3
+}

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -377,6 +378,33 @@ class SoundLifeTest {
         assertState(ESoundState.PLAYING, music);
     }
 
+    // The same node for every way to play it: sfx if the project has it, otherwise the root
+    @Test
+    void aSoundWhoseNodeIsNotGivenIsUnderTheDefaultOne() {
+        ISound sound = service.play(SECOND);
+        assertEquals("global", sound.node());
+        assertEquals("global", service.play(under(null)).node());
+        service.playOnce(bench.data(SECOND), null, 1);
+        bench.tick(TICK);
+        assertEquals(0.7f, sound.finalVolume());
+        assertEquals(List.of(0.7f, 0.7f, 0.7f), List.of(bench.device.volumes[0], bench.device.volumes[1],
+                bench.device.volumes[2]));
+        service.setNodeFollowsGameTime("global", true);
+        bench.tick(true, TICK);
+        assertState(ESoundState.PAUSED, sound);
+        assertEquals(0, service.getUsedVoices(), "the sound played once too");
+
+        service.changeGain("global", 0);
+        service.playOnce(bench.data(SECOND), null, 1);
+        bench.tick(false, TICK);
+        assertEquals(0, service.getUsedVoices());
+
+        assertEquals("sfx", new GainTree(new JSONObject("{\"all\": {\"value\": 1, \"sfx\": {\"value\": 1}}}"))
+                .defaultNode());
+        assertEquals("all", new GainTree(new JSONObject("{\"all\": {\"value\": 1}}")).defaultNode());
+        assertNull(new GainTree(null).defaultNode());
+    }
+
     // The end of one pause does not end the other
     @Test
     void thePauseOfTheGameAndTheOneOfTheSoundAreIndependent() {
@@ -425,7 +453,7 @@ class SoundLifeTest {
         ISound playing = service.play(under("music").loop());
         ISound paused = service.play(under("music"));
         ISound waiting = service.play(under("music").delay(10));
-        service.playOnce(bench.data(SECOND), null, 1);
+        service.playOnce(bench.data(SECOND), PLAIN, 1);
         ISound music = service.play(under("music").loop().acrossScenes());
         bench.owner = "other scene";
         ISound other = service.play(under("music"));
@@ -497,7 +525,7 @@ class SoundLifeTest {
     void aSoundWaitsForItsFileThenStartsAtItsStart() throws Exception {
         use(SoundBench.unloaded(folder, 4));
         ISound sound = service.play(settings(SECOND));
-        service.playOnce(bench.data(SECOND), null, 1);
+        service.playOnce(bench.data(SECOND), PLAIN, 1);
         bench.resources.reference(SoundData.class, SECOND, "test");
         bench.tick(0.5f);
         assertState(ESoundState.WAITING, sound);
@@ -514,7 +542,7 @@ class SoundLifeTest {
     void aSoundPlayedOnceWhoseFileIsUnloadedBeforeTheTickIsForgotten() throws Exception {
         use(SoundBench.unloaded(folder, 4));
         bench.loadNow(SECOND);
-        service.playOnce(bench.data(SECOND), null, 1);
+        service.playOnce(bench.data(SECOND), PLAIN, 1);
         bench.unloadNow(SECOND);
         bench.tick(TICK);
         bench.loadNow(SECOND);
@@ -546,7 +574,7 @@ class SoundLifeTest {
             assertTrue(sound.playsFallback());
         }
         assertFalse(right.playsFallback());
-        service.playOnce(bench.data("broken"), null, 1);
+        service.playOnce(bench.data("broken"), PLAIN, 1);
         bench.tick(TICK);
         assertEquals(4, service.getUsedVoices(), "the sound played once beeps too");
         // The beep lasts a quarter of a second
@@ -560,7 +588,7 @@ class SoundLifeTest {
     void aReloadedSoundGoesOnAtItsPositionInTheNewVersion() throws Exception {
         ISound music = service.play(settings(LONG).loop());
         ISound second = service.play(settings(LONG));
-        service.playOnce(bench.data(LONG), null, 1);
+        service.playOnce(bench.data(LONG), PLAIN, 1);
         bench.tick(TICK);
         bench.tick(5);
         SoundBench.write(folder, LONG, 4);

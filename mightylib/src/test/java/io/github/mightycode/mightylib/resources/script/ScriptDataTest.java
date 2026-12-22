@@ -278,8 +278,9 @@ class ScriptDataTest {
 
     @Test
     void theSoundsAScriptNamesAreLoadedWithIt() throws Exception {
-        for (String name : List.of("hum", "pull", "drip", "other"))
+        for (String name : List.of("hum", "pull", "drip1", "drip2", "other"))
             SoundBenchEngine.write(folder, name, 0.1f);
+        write(folder.resolve("sounds/drip.sound"), "{\"variants\": [\"drip1\", \"drip2\"]}");
         script("lever", "local Lever = {}\nLever.components = {sound = {name = \"hum\"}}\n"
                 + "function Lever:pull() self:playSound(\"pull\"); sound.playAt(\"drip\", 0, 0) end\n"
                 + "function Lever:wrong() sound.play(\"absent\") end\nreturn Lever");
@@ -289,11 +290,13 @@ class ScriptDataTest {
         assertTrue(data("lever").isLoaded(), "a name no sound has is left to the call");
         assertTrue(resources.getResource(SoundData.class, "hum").isLoaded());
         assertTrue(resources.getResource(SoundData.class, "pull").isLoaded());
+        assertTrue(resources.getResource(SoundData.class, "drip2").isLoaded(), "a variant of the sound named");
         assertFalse(resources.getResource(SoundData.class, "other").isLoaded());
 
         resources.unloadBatch("game");
         pumpUntil(() -> true);
         assertFalse(resources.getResource(SoundData.class, "hum").isLoaded());
+        assertFalse(resources.getResource(SoundData.class, "drip2").isLoaded());
     }
 
     @Test

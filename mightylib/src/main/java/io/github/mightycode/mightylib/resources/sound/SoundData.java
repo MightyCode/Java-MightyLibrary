@@ -6,13 +6,22 @@ import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
 
 import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
- * A sound as a resource: its file decoded into a buffer of the sound device.
+ * A sound as a resource, played by its name: an audio file decoded into a buffer of the sound device, or the
+ * description of a sound drawn from several of them ({@link #description}).
  */
 public class SoundData extends SingleSourceDataType {
+    // Null for an audio file; its variants are the sounds of its list, dependencies of this data
+    private SoundDescription description;
+    private List<SoundData> variants = Collections.emptyList();
     private int bufferId;
     private SoundLoadInfo tempInfo;
     // Size of the samples once decoded (kept by OpenAL after the loading), 0 until the file is read
@@ -35,6 +44,14 @@ public class SoundData extends SingleSourceDataType {
     @Override
     protected void swapContent(DataType copy) {
         SoundData other = (SoundData) copy;
+        SoundDescription otherDescription = other.description;
+        other.description = description;
+        description = otherDescription;
+
+        List<SoundData> otherVariants = other.variants;
+        other.variants = variants;
+        variants = otherVariants;
+
         int otherBuffer = other.bufferId;
         other.bufferId = bufferId;
         bufferId = otherBuffer;
@@ -85,13 +102,67 @@ public class SoundData extends SingleSourceDataType {
         }
     }
 
-    /** How long the sound lasts at its normal pitch, in seconds; 0 until its file is read. */
+    /** Called by the reader of a file that describes a sound, instead of {@link #setSoundLoadInfo}. */
+    public void setDescription(SoundDescription description) {
+        this.description = Objects.requireNonNull(description, "The description of the sound");
+    }
+
+    // Its variants cannot be used: the data fails without anything of its file
+    void forgetDescription() {
+        description = null;
+    }
+
+    /** What is drawn at each launch, and how; {@code null} for an audio file, and until the file is read. */
+    public SoundDescription description() {
+        return description;
+    }
+
+    // The sounds of the variants of the description, in its order
+    void setVariants(List<SoundData> variants) {
+        this.variants = Collections.unmodifiableList(variants);
+    }
+
+    /**
+     * The sounds of the variants of the {@link #description}, in its order, loaded along with this one; empty for an
+     * audio file. Read-only.
+     */
+    public List<SoundData> variants() {
+        return variants;
+    }
+
+    /**
+     * How long the sound lasts at its normal pitch, in seconds, the longest variant for a described one; 0 until its
+     * file is read.
+     */
     public float duration() {
-        return duration;
+        if (description == null)
+            return duration;
+        float longest = 0;
+        for (int i = 0; i < variants.size(); ++i)
+            longest = Math.max(longest, variants.get(i).duration());
+        return longest;
+    }
+
+    @Override
+    protected void describeDetails(JSONObject details) {
+        if (description == null)
+            return;
+        JSONArray names = new JSONArray();
+        for (SoundDescription.Variant variant : description.variants())
+            names.put(variant.name());
+        details.put("variants", names);
+        if (description.maxVoices() > 0)
+            details.put("maxVoices", description.maxVoices());
+        if (description.minInterval() > 0)
+            details.put("minInterval", description.minInterval());
     }
 
     @Override
     protected boolean internLoad(){
+        // Its variants have the samples
+        if (description != null)
+            return true;
+
         if (bufferId != -1) {
             return false;
         }
@@ -124,12 +195,15 @@ public class SoundData extends SingleSourceDataType {
         internUnload();
     }
 
+    /** The buffer of the samples in the sound device; -1 until it is loaded, and always for a described sound. */
     public int getBufferId(){
         return bufferId;
     }
 
     @Override
     public void internUnload() {
+        description = null;
+        variants = Collections.emptyList();
         if (this.bufferId != -1) {
             ISoundBuffers buffers = resources().soundBuffers();
             if (buffers != null)

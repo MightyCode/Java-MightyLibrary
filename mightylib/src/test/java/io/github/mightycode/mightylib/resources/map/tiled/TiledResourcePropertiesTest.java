@@ -8,12 +8,19 @@ import io.github.mightycode.mightylib.resources.map.MapResourceProperties;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.resources.sound.SoundDescriptionReader;
+import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,6 +59,22 @@ class TiledResourcePropertiesTest {
         assertNotNull(script("test/dependency"));
         assertTrue(DataTypeTestAccess.dependencies(map).contains(script("test/dependency")));
         assertFalse(DataTypeTestAccess.dependencies(map).contains(script("test/other")));
+    }
+
+    // A sound drawn from several files is named as any other
+    @Test
+    void theDescribedSoundOfAnObjectIsADependencyOfItsMap(@TempDir Path folder) throws IOException {
+        Files.createDirectories(folder.resolve("textures"));
+        Files.writeString(folder.resolve("textures/textures.json"), "{\"textures\": {}}");
+        Files.createDirectories(folder.resolve("sounds"));
+        Files.writeString(folder.resolve("sounds/river.sound"), "{\"variants\": [\"river1\"]}");
+        files = new TiledTestResources(folder, List.of(new SoundLoader()), new SoundDescriptionReader());
+        files.resources.setMapResourceProperties(MapResourceProperties.builder()
+                .add("Sound", SoundData.class).build());
+        context = new TiledObjects.Context(MAP, files.resources, TiledClasses.NONE, map, List.of());
+        read("[{\"name\":\"Sound\", \"type\":\"string\", \"value\":\"river\"}]");
+        assertEquals(List.of(files.resources.getResource(SoundData.class, "river")),
+                DataTypeTestAccess.dependencies(map));
     }
 
     @Test
