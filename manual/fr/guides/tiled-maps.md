@@ -53,8 +53,7 @@ le joueur est dessiné sous `Front`. [[api:TileMap#slices()|slices()]] donne cha
 premier et son dernier calque : le code trouve la place d'un calque d'objets sans connaître la carte. Un calque de
 tuiles caché n'est pas dessiné.
 
-Les animations de tuiles faites dans Tiled jouent sur la carte ; une tuile animée retournée ou tournée montre sa
-première image.
+Les animations de tuiles faites dans Tiled jouent sur la carte, retournées ou tournées comme la tuile.
 
 ## Objets et propriétés
 
@@ -64,8 +63,9 @@ classe :
 
 [[example:TiledRoom#objects]]
 
-Un objet tuile (une caisse posée comme tuile) a pour position son coin haut gauche, comme les autres formes, et garde sa
-tuile ([[api:MapObject#tileSet()|tileSet()]], [[api:MapObject#tileId()|tileId()]]) pour la dessiner.
+Un objet tuile (une caisse posée comme tuile) a pour position son coin haut gauche, comme les autres formes, quel que
+soit l'*alignement des objets* de son tileset, et garde sa tuile ([[api:MapObject#tileSet()|tileSet()]],
+[[api:MapObject#tileId()|tileId()]]) pour la dessiner.
 
 [[api:MapProperties]] contient les propriétés de la carte, d'un calque, d'un objet ou d'une tuile, lues par
 [[api:MapProperties#getBool|getBool]], [[api:MapProperties#getInt|getInt]],
