@@ -16,6 +16,12 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 ## Son (`architecture/son.md`)
 - **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
 - **Jeu démarré sans aucun périphérique de son** : muet jusqu'au redémarrage, même si une sortie arrive ensuite (le service a pris son repli muet). Cible : ouvrir le périphérique à la première sortie branchée.
+- **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
+- **Écran partagé** : un seul écouteur par scène. Cible : plusieurs écouteurs, chaque son entendu du plus proche.
+- **Distance depuis le joueur et panoramique depuis la caméra** : un seul point d'écoute pour les deux ; contournement : une cible entre les deux. Cible : deux points sur l'écouteur.
+- **Effet Doppler** : absent. Cible : calculé par le service dans la hauteur (la détection d'une voix coupée, `CUT_MARGIN`, reste juste).
+- **Rotation de la caméra** ignorée par le panoramique : il suit l'axe x du monde. Cible : l'écart projeté sur l'axe horizontal de la vue.
+- **Fichier stéréo placé sur une sortie à plus de deux enceintes** : OpenAL Soft n'y étire pas l'angle, le son ne va qu'à 30° sur le côté (60° pour un fichier mono) ; non mesuré. Contournement : un fichier mono.
 - **Réverbération et filtres** (écho d'une caverne, son étouffé sous l'eau) : absents ; contournement : l'effet enregistré dans le fichier du son. Cible : extension EFX d'OpenAL Soft, par zone de la carte ou par nœud de l'arbre de gains.
 - **Son étouffé par les murs** : un son placé s'entend à travers un mur comme en terrain libre. Cible : une accroche du jeu qui filtre le son d'après la grille (rayon jusqu'à l'écouteur).
 - **Baisse automatique de la musique** pendant un son important (voix, alarme) : à faire par le jeu, en changeant le gain du nœud. Cible : une règle entre deux nœuds de l'arbre de gains.

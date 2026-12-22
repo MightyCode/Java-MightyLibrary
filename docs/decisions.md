@@ -44,6 +44,11 @@ Pourquoi tel choix a été fait, pour ne pas le rediscuter. Une section par syst
 - **Un service, un périphérique injecté** : toute la logique est écrite une fois, au-dessus d'un petit contrat (jouer un buffer sur une voix à une position). Elle se teste sans carte son, et le son muet se comporte comme le vrai (durées, fins, budget).
 - **Priorités nommées** (`LOW`, `NORMAL`, `HIGH`, `ALWAYS`) plutôt qu'un nombre : un nombre n'a de sens que comparé à ceux des autres, mods compris. À priorité égale, le volume entendu décide.
 - **Un son finit avec sa scène, sauf demande** (`acrossScenes`) : l'oubli le plus courant (une boucle jamais arrêtée) ne laisse rien, et ce qui continue est visible dans `sounds` et les fuites.
+- **Le moteur calcule le volume et le panoramique** (2026-12-22), OpenAL les reçoit faits : les voix vont aux sons vraiment entendus, un son hors de portée se tait exactement, tout se teste sans carte son. Écarté : le modèle de distance d'OpenAL (jamais nul, inconnu du partage des voix). Pas d'effet Doppler.
+- **Un son n'est placé que sur demande** : sans position, il s'entend partout (musique, interface) ; le cas courant n'a rien à déclarer. Positions en 2D, en unités du monde.
+- **Un écouteur par scène**, au centre de sa caméra par défaut et oublié avec elle : une scène suivante n'hérite de rien, une scène finie n'est pas retenue. Un seul point d'écoute pour la distance et le côté.
+- **Portée et largeur du panoramique tirées de la vue** (sans le zoom) : une unité vaut un pixel ou une tuile selon le jeu, aucune constante ne convient aux deux.
+- **Force du panoramique globale, 0,8 par défaut** : un son dans une seule oreille fatigue au casque ; 0 pour un joueur qui n'entend que d'un côté.
 - **La sortie par défaut du système est suivie** : casque débranché, le jeu reprend ses sons à leur position, connue du moteur ; pas d'extension expérimentale d'OpenAL Soft (`AL_SOFTX_hold_on_disconnect`).
 
 ## Shaders et matériaux (`rendu-materiaux.md`)
