@@ -22,6 +22,8 @@ final class PlayedSound implements ISound {
     SoundData data;
     // The last one read of the data, null for an audio file: its values are those the settings do not give
     private SoundDescription description;
+    // Of its name, null without description
+    SoundHistory history;
     // Drawn from the description, once per launch; null before, and for an audio file
     private SoundData variant;
     // Where the volume and the pitch drawn are in their ranges, from 0 to 1, then what they multiply
@@ -166,8 +168,9 @@ final class PlayedSound implements ISound {
     SoundDescription description() { return description; }
 
     // At its launch, then for each new version of its description: null for an audio file, or one not loaded yet
-    void describe(SoundDescription description) {
+    void describe(SoundDescription description, SoundHistory history) {
         this.description = description;
+        this.history = history;
         node = service.nodeOr(givenNode, description);
         gainVersion = -1;
         priority = givenPriority;
@@ -184,7 +187,7 @@ final class PlayedSound implements ISound {
     }
 
     // The variant of its description, drawn if it is not yet
-    SoundData variant(SoundDraw draw, SoundHistory history) {
+    SoundData variant(SoundDraw draw) {
         if (variant == null) {
             int index = draw.variant(description.variants(), history.lastVariant);
             history.lastVariant = description.variants().get(index).name();
@@ -219,7 +222,13 @@ final class PlayedSound implements ISound {
         data = null;
         source = null;
         description = null;
+        history = null;
         forgetDraw();
+    }
+
+    // As many of this sound as its description allows have a voice
+    boolean isAtLimit() {
+        return history != null && description.maxVoices() > 0 && history.voices >= description.maxVoices();
     }
 
     // Before its place and its node: its own volume, with the one drawn

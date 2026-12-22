@@ -116,8 +116,17 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** The sounds whose time runs without voice ({@link ISound#isVirtual}). */
     int getVirtualSounds();
 
-    /** The short sounds not heard to their end since the start, for lack of a voice. */
+    /**
+     * The short sounds not heard to their end since the start, for lack of a voice: many of them, and the device needs
+     * more voices. Those left out by the limits of their description are not counted ({@link #getLimitedSounds}).
+     */
     long getDroppedSounds();
+
+    /**
+     * The short sounds not heard to their end since the start because their description limits how many are heard at
+     * once ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#maxVoices}).
+     */
+    long getLimitedSounds();
 
     List<KeyTreeNode<String, Float>> getGainNodes();
 
