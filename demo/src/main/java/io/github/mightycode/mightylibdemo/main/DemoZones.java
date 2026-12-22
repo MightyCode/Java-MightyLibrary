@@ -91,6 +91,9 @@ public final class DemoZones implements IUpdatable {
     // The four sides of the frame around the highlighted zone on the screen, empty in a world
     private final List<RectangleRenderer> frame = new ArrayList<>();
 
+    // Under each title, null without plates (titlesOnPlates)
+    private TextPlate titlePlate;
+
     // The zone gone to last, -1 before the first one
     private int current = -1;
     private boolean checked;
@@ -157,6 +160,15 @@ public final class DemoZones implements IUpdatable {
         zones.scene.addUpdatable(zones);
         zones.scene.engine().commands().register(zones.new ZoneCommand(), CommandOwner.Of(zones.scene, "scene"));
         return zones;
+    }
+
+    /** Draws each title on a white plate that no light changes: for a 2D world with dark zones. */
+    public DemoZones titlesOnPlates() {
+        if (mode != EMode.WORLD)
+            throw new IllegalStateException("Only the titles of the zones of a 2D world are dark");
+        if (titlePlate == null)
+            titlePlate = new TextPlate(null);
+        return this;
     }
 
     private boolean onScreen() {
@@ -266,8 +278,12 @@ public final class DemoZones implements IUpdatable {
         // No title in a 3D world before the first zone gone to
         if (mode == EMode.WORLD_3D && current < 0)
             return;
-        for (Text title : titles)
-            title.display();
+        for (Text title : titles) {
+            if (titlePlate == null)
+                title.display();
+            else
+                titlePlate.display(title);
+        }
         if (current >= 0) {
             for (RectangleRenderer side : frame)
                 side.display();
@@ -279,6 +295,9 @@ public final class DemoZones implements IUpdatable {
         for (Text title : titles)
             title.unload();
         titles.clear();
+        if (titlePlate != null)
+            titlePlate.unload();
+        titlePlate = null;
         for (RectangleRenderer side : frame)
             side.unload();
         frame.clear();

@@ -15,6 +15,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.main.TextPlate;
 import io.github.mightycode.mightylibdemo.main.WorldView;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CustomLightsZone;
@@ -102,7 +103,7 @@ public class Lighting2D extends Scene {
     private static final Color4f DARK = new Color4f(0.04f, 0.04f, 0.07f, 1f);
 
     private io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D lighting;
-    private final ZoneShapes shapes = new ZoneShapes();
+    private ZoneShapes shapes;
     private Torches torches;
     private EntityWorld world;
     private ReceptionsZone receptions;
@@ -119,6 +120,8 @@ public class Lighting2D extends Scene {
     private Text status;
     // The reaction of the zone cutout to an actor caught in the grid, and the actors caught
     private Text cutoutStatus;
+    // Under the texts of the screen, black: the zones behind them are dark
+    private TextPlate screenPlate;
     private float statusTimer;
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -131,7 +134,7 @@ public class Lighting2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        zones = DemoZones.of(this, DemoCamera.free(this));
+        zones = DemoZones.of(this, DemoCamera.free(this)).titlesOnPlates();
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ESCAPE goes back to the menu",
                         demoHelp.key(LIGHTING) + " turns the lighting off and on, to compare",
@@ -157,6 +160,7 @@ public class Lighting2D extends Scene {
 
         lighting = enableLighting2D();
         lighting.setAmbient(AMBIENT);
+        shapes = new ZoneShapes();
         torches = new Torches(lighting, shapes);
         world = new EntityWorld("lights")
                 .setFactories(EntityFactories.builder().add("Light", new MapLightFactory()).build());
@@ -185,6 +189,7 @@ public class Lighting2D extends Scene {
         place("custom", CUSTOM);
         place("scale", SCALE_FRAME);
 
+        screenPlate = new TextPlate(screenCamera2D());
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
         status.setFontSize(16)
@@ -305,9 +310,9 @@ public class Lighting2D extends Scene {
         zones.display();
 
         // On the screen camera: never darkened
-        status.display();
+        screenPlate.display(status);
         if (inside(CUTOUT, worldView.center()))
-            cutoutStatus.display();
+            screenPlate.display(cutoutStatus);
         super.display();
         demoHelp.display();
         setAndDisplayRealScene();
@@ -319,7 +324,10 @@ public class Lighting2D extends Scene {
 
         if (world != null)
             world.clear();
-        shapes.unload();
+        if (shapes != null)
+            shapes.unload();
+        if (screenPlate != null)
+            screenPlate.unload();
         if (status != null)
             status.unload();
         if (cutoutStatus != null)

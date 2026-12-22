@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.TextPlate;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.List;
 public final class ZoneShapes {
     private final List<RectangleRenderer> rectangles = new ArrayList<>();
     private final List<Text> texts = new ArrayList<>();
+    private final TextPlate plate = new TextPlate(null);
 
     /** A rectangle of the world, drawn by display() and released by unload(). */
     public RectangleRenderer rectangle(float x, float y, float width, float height, Color4f color) {
@@ -26,7 +28,7 @@ public final class ZoneShapes {
         return rectangle;
     }
 
-    /** A label of the world centered on x, its top at y. */
+    /** A label of the world on a white plate, centered on x, its top at y. */
     public Text label(String text, float x, float y) {
         Text label = new Text();
         label.setFontSize(18).setReference(EDirection.Up).setAlignment(ETextAlignment.Center)
@@ -40,7 +42,7 @@ public final class ZoneShapes {
         for (RectangleRenderer rectangle : rectangles)
             rectangle.display();
         for (Text text : texts)
-            text.display();
+            plate.display(text);
     }
 
     public void unload() {
@@ -48,6 +50,7 @@ public final class ZoneShapes {
             rectangle.unload();
         for (Text text : texts)
             text.unload();
+        plate.unload();
         rectangles.clear();
         texts.clear();
     }
