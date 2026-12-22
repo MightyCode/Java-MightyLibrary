@@ -126,3 +126,30 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feat/map-layer-attributes`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les six étapes, un commit chacune (l'étape 6 en trois : Javadoc, démo, manuel et docs). Note laissée au jeu dans `docs/notes-moteur.md` d'Historia, « Salles » (modifiée, non commitée dans son dépôt).
+
+### Écarts au plan
+- `SlicedTileMapRenderer.getSlice(int)` ajouté (public) : après un rechargement, la carte peut avoir déjà ses nouvelles tranches quand les renderers dessinent encore les anciennes ; `EntityWorld.draw` lit la tranche dessinée.
+- `Texture.isUpToDate()` demande lui-même le renvoi d'une donnée rechargée : l'atlas que plus rien ne dessinait n'était jamais renvoyé, et les nouvelles tranches jamais prises.
+- Les nouveaux renderers sont faits avant de libérer les anciens : libérer d'abord supprimait la texture partagée (tuiles noires).
+- Aucun accès ajouté à `Camera2D` : la vue écrite et le centre dessiné se lisaient déjà.
+- Tests GL dans une classe à part, `TileMapAttributesGLTest` (carte faite par un lecteur de test), plutôt que dans `TileMapSlicesGLTest`.
+- Plafond de 65 536 copies d'une image par dessin, avec un WARNING (non testé) ; un calque d'image caché n'a ni tranche ni dépendance.
+- WARNING des attributs non appliqués donné par le renderer de catégories (`TileMapRenderer`, `LayersTileMapRenderer`), plus par le lecteur ; `getTileMapRenderer` rend `null` pour une tranche d'image.
+- Estompe de la démo : le seul calque de propriété `Fades` (salles A et B), pas l'herbe de la salle C.
+- Étape 6 faite sur Opus 5.6 (Sonnet 5.6 recommandé).
+- Page française « Cartes Tiled » remise à jour en entier : elle était en retard sur d'autres sujets (listes, animations, taille des cases, mondes).
+
+### Vérifié (commit `39e152d9`)
+- Suite complète `mvn -o -q test` : 4 566 tests, aucun échec, 24 ignorés.
+- `scenario.py` sur `JavaPlatformer2D` : `map info entitiesRoomA` (4 tranches, attributs attendus), capture (ciel répété, collines teintées, mur estompé devant le joueur), `leakcheck` sans fuite, 0 erreur et 0 avertissement.
+- `manual.py build` et `python -m unittest discover -s tools/tests` (208 tests) : passent.
+
+### À vérifier à la main
+Scène `JavaPlatformer2D` :
+- courir lentement puis vite dans la salle A : le ciel et les collines avancent sans trembler, en `INTEGER` et en `FIT` ;
+- changer de salle (A vers B et retour) : chaque salle a son fond, sans saut au fondu ;
+- passer derrière le mur `Front` : il s'estompe, puis revient.
