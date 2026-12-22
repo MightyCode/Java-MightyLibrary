@@ -153,3 +153,29 @@ Aucune. Si la mesure de l'étape 5 montre que 0,8 est mal choisi, le dire à l'u
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/sound-placement-2d`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (2026-12-22)
+**Fait** : les huit étapes, un commit chacune (plus un commit de réglage de la démo). Note pour Historia ajoutée dans son `docs/notes-moteur.md`, section « Son », non commitée (ce fichier avait déjà des changements en cours).
+
+**Écarts au plan et raison**
+- **Conversion du panoramique en position** (étape 5, prévue « si la mesure l'exige ») : en stéréo, OpenAL Soft étire l'angle des sources (× 1,5 en mono, × 3 pour un fichier stéréo mixé). Avec la position prévue, l'autre oreille était presque vide dès 0,8 et muette à 0,9. `OpenALSoundDevice.sendPlace` divise l'angle d'autant : l'écart entre les deux côtés est proportionnel au panoramique. **0,8 est gardé** : l'autre oreille est 16 dB plus bas (0,039 contre 0,239).
+- **HRTF** (casque annoncé par le système) : pas d'étirement ; le périphérique le lit et place un fichier stéréo comme un mono.
+- **Fichier stéréo placé** : deux fois plus fort que le même son en mono sans correction ; chaque côté compte pour moitié.
+- **WARNING du fichier stéréo sans l'extension** : une fois par buffer, avec son numéro : le périphérique ne connaît pas le nom du son. OpenAL Soft livré avec LWJGL a l'extension.
+- **Force du panoramique sur un son figé** (`acrossScenes` après sa scène) : elle compte encore, car c'est un réglage du joueur ; seuls son volume de distance et son écart sont figés.
+- **Son `acrossScenes` non placé** : il lâche aussi sa scène à la fin de celle-ci (elle restait retenue jusqu'à la fin du son).
+- **Ajouts à l'API** pour la commande et le dessin : `ISound.distance()`, `range()`, `fullVolumeRadius()` ; `ISoundListener.isOnCamera()`, `target()` ; `SoundSettings.x()`, `y()`, `target()`.
+- **Taille virtuelle non donnée** (`EngineConfig.getVirtualSize()` = `null`) : largeur virtuelle de la fenêtre principale, ou 1280 sans fenêtre.
+- **Zone de la démo** : le personnage se déplace aux touches de déplacement ; L change l'écouteur, N joue le son sous la souris. Les cercles de portée débordent sur la zone `voices`.
+
+**Vérifié** (code du commit `a0dfc123`, les suivants ne touchent que les documents)
+- Suite complète avec couverture (`coverage.py --check`) : 4 685 tests dont 24 ignorés (bancs, générateurs du manuel…), aucun échec ; couverture 91,27 % (plancher 90 %).
+- En jeu (`scenario.py`) : `Sound2D` (`sounds`, les trois écouteurs, son sous la souris, dessin), `LuaPlatformer2D` (musique non placée entendue), `leakcheck Sound2D` sans fuite, aucun ERROR ni WARNING ; une capture de la zone regardée (avant de rapprocher deux carillons du personnage).
+- Niveaux gauche et droite mesurés sur les échantillons d'OpenAL Soft (`OpenALSoundPanTest`), avec et sans HRTF.
+- Analyse statique (`analyse.py`, avant ce même réglage) : rien de nouveau dans les fichiers du son ni dans la zone.
+- `manual.py build` : construit sans erreur (guide de la caméra, liens `api:` vers `ITarget2D`).
+
+**À vérifier à la main**, au casque, zone `positional` de `Sound2D` (rien n'a été écouté) :
+- un émetteur à droite de l'écouteur s'entend à droite, sans vider l'autre oreille (déplacer le personnage autour d'un carré bleu) ;
+- aucun clic quand l'écouteur change de cible (L) ou qu'un son entre dans sa portée et en sort (cercle vert ou gris) ;
+- la force du panoramique à 0 (curseur de droite) met tout au centre.
