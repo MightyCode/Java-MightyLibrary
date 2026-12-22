@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
+import io.github.mightycode.mightylib.entities.internal.SoundNodes;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
@@ -26,13 +27,11 @@ import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
-import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.tweaks.internal.ScriptTweaks;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ScriptCommands;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
-import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -47,8 +46,6 @@ import java.util.function.Supplier;
  * commands, log, input, entities, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
-    // The node of the gain tree of the sounds of the scripts, when the project has one
-    private static final String EFFECTS = "sfx";
     // Most names of categories given to physics.bodiesIn (optional arguments: no table read at each call)
     private static final int QUERY_CATEGORIES = 4;
 
@@ -65,8 +62,7 @@ public final class EngineScriptModules {
     private static final ISounds ENGINE_SOUNDS = new ISounds() {
         @Override
         public ISoundService service() {
-            Engine engine = Engine.currentOrNull();
-            return engine == null || !engine.hasService(EngineServices.SOUND) ? null : engine.sound();
+            return SoundNodes.Service();
         }
 
         @Override
@@ -400,11 +396,11 @@ public final class EngineScriptModules {
         String node;
         if (call.has(1)) {
             node = call.service().symbolName(call.symbol(1));
-            if (!HasNode(service, node))
+            if (!SoundNodes.Has(service, node))
                 throw new ScriptException("sound.play: unknown gain node " + node + " (a node of the gain tree of "
                         + "the project)");
         } else {
-            node = DefaultNode(service);
+            node = SoundNodes.Default(service);
         }
         float volume = (float) call.number(2, 1);
         if (!(volume >= 0) || Float.isInfinite(volume))
@@ -417,28 +413,6 @@ public final class EngineScriptModules {
         service.playOnce(sound, node, volume);
     }
 
-    private static boolean HasNode(ISoundService service, String name) {
-        List<KeyTreeNode<String, Float>> nodes = service.getGainNodes();
-        for (int index = 0; index < nodes.size(); ++index) {
-            if (name.equals(nodes.get(index).getKey()))
-                return true;
-        }
-        return false;
-    }
-
-    // sfx when the project has it, else the root of the gain tree, else none
-    private static String DefaultNode(ISoundService service) {
-        String root = null;
-        List<KeyTreeNode<String, Float>> nodes = service.getGainNodes();
-        for (int index = 0; index < nodes.size(); ++index) {
-            KeyTreeNode<String, Float> node = nodes.get(index);
-            if (EFFECTS.equals(node.getKey()))
-                return EFFECTS;
-            if (root == null && node.parent() == null)
-                root = node.getKey();
-        }
-        return root;
-    }
 
     // The same arguments, another description
     private static ScriptSignature Described(ScriptSignature arguments, String description) {

@@ -7,7 +7,8 @@ import java.util.Objects;
 /**
  * The properties of the map objects whose text names a resource (EngineRegistry.mapResources): the reader of a map
  * declares those resources as dependencies of the map. The property name is written in Tiled as it is (case
- * sensitive, no namespace: the property names are shared by the plugins). The engine registers {@code LuaScript}.
+ * sensitive, no namespace: the property names are shared by the plugins). The engine registers {@code LuaScript} and
+ * {@code Sound}.
  */
 public final class MapResourcesSection {
     private final Registrations registrations;
