@@ -1,5 +1,5 @@
 ---
-translation_of: 1cd2bc4ac03b
+translation_of: a546f7a43f4f
 ---
 
 # Cartes Tiled

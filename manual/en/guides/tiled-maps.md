@@ -64,12 +64,12 @@ parallax. A room with a sky, hills and a wall in front needs no more code than a
 [[example:ParallaxRoom#display]]
 
 The *Parallax Factor* of a layer says how fast it scrolls when the camera moves: 1 as fast as the room, 0.5 half as
-fast, 0 stays fixed on the screen, more than 1 passes faster than the room, for a foreground. The layer is where Tiled shows it when the center of the view
-is on the *Parallax Origin* of the map (its properties; the top left corner by default): set the origin where the
-camera starts, and the background you see in the editor is the one the player sees first. The origin follows the
-position of the map, so rooms placed side by side keep each their own background. With a camera that rounds its view to
-the pixel ([Pixel-perfect display](pixel-perfect-display.md)), a layer in parallax is placed on whole pixels of the
-screen too, and does not shake while the camera moves.
+fast, 0 stays fixed on the screen, more than 1 passes faster than the room, for a foreground. The layer is where Tiled
+shows it when the center of the view is on the *Parallax Origin* of the map (its properties; the top left corner by
+default): set the origin where the camera starts, and the background you see in the editor is the one the player sees
+first. The origin follows the position of the map, so rooms placed side by side keep each their own background. With a
+camera that rounds its view to the pixel ([Pixel-perfect display](pixel-perfect-display.md)), a layer in parallax is
+placed on whole pixels of the screen too, and does not shake while the camera moves.
 
 An image layer draws a texture of the game: declare its image in `textures.json`, like the one of a tile set (an image
 not declared is left out, with a warning). *Repeat X* and *Repeat Y* fill the view with copies, wherever the camera
