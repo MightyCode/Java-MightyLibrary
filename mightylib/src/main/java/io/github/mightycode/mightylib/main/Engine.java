@@ -55,9 +55,11 @@ import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.RunningService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
-import io.github.mightycode.mightylib.sounds.OpenALSoundService;
+import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
+import io.github.mightycode.mightylib.sounds.ISoundDevice;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.EngineLog;
@@ -118,8 +120,8 @@ public final class Engine implements IView {
     private Commands commands;
     // The services registered by the plugins, created by setup; null before
     private ServiceSet services;
-    // The sound service when it is the OpenAL one: its context is current on the thread while the engine is activated
-    private OpenALSoundService openAL;
+    // The device of the sound service when it is the OpenAL one: its context is current on the thread while the engine is activated
+    private OpenALSoundDevice openAL;
     private DebugServer debugServer;
     // The HTTP debug server, started by the command web (main thread), null until then
     private volatile DebugHttpServer webServer;
@@ -278,14 +280,14 @@ public final class Engine implements IView {
     /*
      * The engine is the one of the current thread and its view until closed, the previous ones restored: around each
      * step of this engine (setup, tick, frame, shutdown) and each GLFW callback of its windows, on a thread that may run
-     * several engines. Its OpenAL context becomes the one of the thread (OpenALSoundService). The GL context is not part
+     * several engines. Its OpenAL context becomes the one of the thread (OpenALSoundDevice). The GL context is not part
      * of it: each step binds the window it works in.
      */
     static final class Activation implements AutoCloseable {
         private final ThreadBinding binding;
         private final Views.Scope scope;
-        // The OpenAL service of the thread before (its context restored), null for none
-        private final OpenALSoundService previousSound;
+        // The OpenAL device of the thread before (its context restored), null for none
+        private final OpenALSoundDevice previousSound;
 
         private Activation(Engine engine) {
             ThreadBinding bound = bind(engine);
@@ -874,8 +876,11 @@ public final class Engine implements IView {
         // Before the resources are loaded: the sounds keep their samples in the sound service
         resources.setSoundBuffers(sound());
         // A sound service of the game manages its own context
-        if (sound() instanceof OpenALSoundService)
-            openAL = (OpenALSoundService) sound();
+        if (sound() instanceof SoundService) {
+            ISoundDevice device = ((SoundService) sound()).getDevice();
+            if (device instanceof OpenALSoundDevice)
+                openAL = (OpenALSoundDevice) device;
+        }
 
         return ListError.NO_ERROR;
     }
@@ -1281,7 +1286,7 @@ public final class Engine implements IView {
         // What every window shows, then the resources, while the OpenGL contexts exist
         contexts.unloadViews();
 
-        // The sources of the sound, the GL objects of the console (in the main window when it exists)
+        // The voices of the sound, the GL objects of the console (in the main window when it exists)
         WindowContext mainWindow = contexts.getMainWindow();
         boolean windowExists = mainWindow != null && mainWindow.getWindow().getInfo().isWindowCreated();
         if (windowExists) {

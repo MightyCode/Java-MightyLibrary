@@ -15,8 +15,7 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
-import io.github.mightycode.mightylib.sounds.ISoundSource;
-import io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo;
+import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -66,7 +65,6 @@ public class LuaPlatformer2D extends Scene {
     private Text status;
     private Text pauseMenu;
     private final Color4f pauseColor = new Color4f(1f, 1f, 1f, 1f);
-    private ISoundSource music;
     private String statusShown = "";
     private int savedVisits = 1;
     private boolean drawing;
@@ -138,14 +136,7 @@ public class LuaPlatformer2D extends Scene {
         if (!engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, true))
             Logger.Warn(DemoPlugin.CATEGORY, "LuaPlatformer2D: no gain node '" + SCRIPT_SOUNDS
                     + "' (sounds.gaintree), the sounds of the scripts do not pause with the game");
-        SoundSourceCreationInfo info = new SoundSourceCreationInfo();
-        info.name = "chime";
-        info.gainNode = "music";
-        info.gain = 0.3f;
-        info.loop = true;
-        info.owned = true;
-        info.relative = true;
-        music = engine().sound().createSoundSource(info);
+        engine().sound().play(new SoundSettings("chime").node("music").volume(0.3f).loop().relative());
     }
 
     private Text text(Vector2f position, int size, Color4f color) {
@@ -280,10 +271,6 @@ public class LuaPlatformer2D extends Scene {
         game.setScale(1);
         game.unfreeze();
         engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, false);
-        if (music != null) {
-            music.release();
-            music = null;
-        }
         if (level != null) {
             // Closed first: what a script writes in self.saved at its onRemoved is saved too
             level.close();

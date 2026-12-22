@@ -17,7 +17,7 @@ Steps are game commands (see `help` in the game) plus:
     leakcheck SCENE [N] [VIA]       load SCENE, do one round trip through VIA (default Menu2D) to warm up,
                                     count, do N round trips (default 2), count again and
                                     print "no leak" or only the counters that changed (OpenGL objects,
-                                    owned sound sources); a scene with its words between quotes:
+                                    sounds across scenes); a scene with its words between quotes:
                                     leakcheck 'room prototype 0' 3 menu
                                     (the window of the tweaks is closed during the check, opened again after;
                                     each scene stays until its SVG geometries and images are made)
@@ -377,10 +377,10 @@ def gl_snapshot(connection, reader, timeout):
 
 
 def leak_snapshot(connection, reader, timeout):
-    # The OpenGL counters and the owned sound sources (one-shot sources end by themselves, they are not counted)
+    # The OpenGL counters and the sounds across scenes (the others stop with their scene)
     counters = gl_snapshot(connection, reader, timeout)
     data = mighty.send(connection, reader, "sounds").get("data", {})
-    counters["sound.ownedSources"] = data.get("owned", 0)
+    counters["sound.acrossScenes"] = data.get("acrossScenes", 0)
     return counters
 
 

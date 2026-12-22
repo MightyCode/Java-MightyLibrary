@@ -93,7 +93,7 @@ by its full identifier), `entities.find(name)`, `entities.byScript(script)` and 
 height)` in the world of the entity that calls, `physics.bodiesIn(x, y, width, height[, category...])` (the entities
 whose body overlaps the area, the caller left out; up to four names of categories, all without them) and
 `physics.fits(x, y, width, height)` (no solid tile in the area) in its physics world, `sound.play(name)` (a sound loaded with the scene, played once and
-forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
+forgotten, stopped with its scene), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
 and `camera.position()`, and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.

@@ -3,7 +3,6 @@ package io.github.mightycode.mightylibdemo.scenes.services;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.services.RunningService;
-import io.github.mightycode.mightylib.sounds.SilentSoundService;
 import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import io.github.mightycode.mightylibdemo.main.TickCounterService;
 
@@ -48,7 +47,7 @@ public final class ServicesZone {
                     .append(running.isFallback() ? " - fallback" : "");
         }
 
-        boolean silent = engine.sound() instanceof SilentSoundService;
+        boolean silent = engine.sound().isSilent();
         text.append("\n\nSound: ").append(silent ? "silent, nothing is heard" : "OpenAL")
                 .append("\nConsole: ").append(engine.console() != null ? "service present" : "none")
                 .append("\ntick_counter created after the console: ").append(tickCounter.isAfterConsole());

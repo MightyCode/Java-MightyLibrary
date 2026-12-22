@@ -8,7 +8,7 @@ import java.nio.ShortBuffer;
 
 /**
  * Fallback of the sounds: a short strident beep generated in memory, it can't fail and can't go unnoticed.
- * Played in place of a sound that failed, is still loading or has an unknown name.
+ * Played in place of a sound that failed or has an unknown name (one still loading is waited for in silence).
  */
 public final class FallbackSoundData extends SoundData {
     private static final int SAMPLE_RATE = 44100;

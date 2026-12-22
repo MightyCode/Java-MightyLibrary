@@ -10,38 +10,40 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.FloatTweening;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.sounds.ISoundSource;
-import io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo;
+import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.sound.VoicesZone;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-import org.lwjgl.openal.AL10;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Sounds to listen to, two zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
+ * Sounds to listen to, three zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
  * supported format (ogg, wav, mp3, flac) through the batch "soundformats" (with the chime), each line shows the
- * state of its sound and plays it when the mouse enters it (ENTER plays the next one). positional: a looping chime
+ * state of its sound and plays it when the mouse enters it (ENTER plays the next one). voices: more sounds
+ * than the voices of the engine (VoicesZone). positional: a looping chime
  * follows a square that goes back and forth, the listener at the middle of its track (use headphones), its volume set
  * by the slider.
  * ESCAPE goes back to the menu.
- * Check: python tools/scenario.py "scene Sound2D" wait-loaded "?resources SoundData" "zone positional"
+ * Check: python tools/scenario.py "scene Sound2D" wait-loaded "input key C" "input key B" "?sounds"
  */
 public class Sound2D extends Scene {
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
-    private static final float[] FORMATS_ZONE = {20, 60, 1240, 300};
+    private static final float[] FORMATS_ZONE = {20, 60, 1240, 140};
+    private static final float[] VOICES = {20, 236, 1240, 140};
     private static final float[] POSITIONAL = {20, 420, 1240, 280};
 
     private static final String[] SOUNDS = {"selectogg", "selectwav", "selectmp3", "selectflac"};
     private static final String[] FORMATS = {"ogg", "wav", "mp3", "flac"};
-    private static final float LINE_SIZE = 32f;
-    private static final float LINE_GAP = 66f;
+    private static final float LINE_SIZE = 20f;
+    private static final float LINE_GAP = 31f;
     private static final Color4f TEXT_COLOR = new Color4f(1f);
 
     // The track of the chime, in the zone positional: the listener at its middle, the middle of the zone
@@ -62,6 +64,8 @@ public class Sound2D extends Scene {
     // Line under the mouse at the previous tick, a sound is played when it changes
     private int hovered = -1;
 
+    private VoicesZone voices;
+
     private HorizontalSlider volumeSlider;
     private RectangleRenderer track;
     private RectangleRenderer square;
@@ -69,8 +73,7 @@ public class Sound2D extends Scene {
     private Text volumeText;
     private String shownVolume;
     private FloatTweening travel;
-    private ISoundSource chime;
-    private boolean chimeConfigured;
+    private ISound chime;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -82,27 +85,35 @@ public class Sound2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("The mouse over a line of format plays its sound",
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("The mouse over a line of format plays its sound",
                         "ENTER plays the next format",
-                        "The slider sets the volume of the chime: use headphones",
+                        demoHelp.key(VoicesZone.CHIMES) + " adds looping chimes, " + demoHelp.key(VoicesZone.STOP)
+                                + " stops them, their slider sets their pitch",
+                        demoHelp.key(VoicesZone.BURST) + " launches a burst of short sounds",
+                        demoHelp.key(VoicesZone.PAUSE) + " pauses the time of the game: the chimes added and the "
+                                + "bursts wait, the positional chime goes on",
+                        "The last slider sets the volume of the positional chime: use headphones",
                         "ESCAPE goes back to the menu")
                 .commands("input ENTER",
-                        "resources SoundData");
+                        "sounds");
 
         setClearColor(0.2f, 0.2f, 0.2f);
         context().getMouseManager().setCursor(true);
 
         zones = DemoZones.screen(this)
                 .place("formats", FORMATS_ZONE[0], FORMATS_ZONE[1], FORMATS_ZONE[2], FORMATS_ZONE[3])
+                .place("voices", VOICES[0], VOICES[1], VOICES[2], VOICES[3])
                 .place("positional", POSITIONAL[0], POSITIONAL[1], POSITIONAL[2], POSITIONAL[3]);
 
         for (int i = 0; i < SOUNDS.length; ++i) {
-            lines.add(text(new Vector2f(FORMATS_ZONE[0] + 40, FORMATS_ZONE[1] + 30 + LINE_GAP * i), LINE_SIZE));
+            lines.add(text(new Vector2f(FORMATS_ZONE[0] + 40, FORMATS_ZONE[1] + 10 + LINE_GAP * i), LINE_SIZE));
             shownLines.add(" ");
         }
         showLines();
 
+        voices = new VoicesZone(this, VOICES, "selectwav");
+        voices.launch();
         launchPositional();
     }
 
@@ -134,16 +145,9 @@ public class Sound2D extends Scene {
         // The listener sits at the middle of the track, the looping chime follows the square
         engine().sound().getListener().setPosition(toSoundSpace(new Vector2f((LEFT + RIGHT) / 2f, TRACK_Y)));
 
-        SoundSourceCreationInfo info = new SoundSourceCreationInfo();
-        info.name = "chime";
-        info.gainNode = "music";
-        info.gain = DEFAULT_VOLUME;
-        info.loop = true;
-        // Kept by the scene until unload, played again if the sound is reloaded
-        info.owned = true;
-        info.position.set(soundPosition());
-        chime = engine().sound().createSoundSource(info);
-        chimeConfigured = false;
+        // The volume falls slowly with the distance: still audible at the ends of the track. Stops with the scene
+        chime = engine().sound().play(new SoundSettings("chime").node("music").volume(DEFAULT_VOLUME).loop()
+                .referenceDistance(2).position(soundPosition()));
     }
 
     private Text text(Vector2f position, float size) {
@@ -185,7 +189,7 @@ public class Sound2D extends Scene {
         return (index == lastPlayed ? "> " : "  ") + "Play the sound in " + FORMATS[index] + state;
     }
 
-    // The box of the text with a margin, in virtual pixels (the texts are on the screen camera)
+    // The box of the text with a margin at its sides, in virtual pixels (the texts are on the screen camera)
     private int lineUnderMouse() {
         Vector2f mouse = screenCamera2D().transformPosition(context().getMouseManager().pos());
 
@@ -194,7 +198,7 @@ public class Sound2D extends Scene {
             Vector2f size = lines.get(i).size();
 
             if (mouse.x >= position.x - size.x * 0.1f && mouse.x <= position.x + size.x * 1.1f
-                    && mouse.y >= position.y - size.y * 0.1f && mouse.y <= position.y + size.y * 1.1f)
+                    && mouse.y >= position.y && mouse.y <= position.y + size.y)
                 return i;
         }
 
@@ -202,14 +206,9 @@ public class Sound2D extends Scene {
     }
 
     private void play(int index) {
-        SoundSourceCreationInfo info = new SoundSourceCreationInfo();
-        info.name = SOUNDS[index];
-        info.gainNode = "noise";
-        info.gain = 0.2f;
-        // At the listener: the listener is moved to the track of the chime, a source at the origin would be ~8 units
+        // At the listener: the listener is moved to the track of the chime, a sound at the origin would be ~8 units
         // away and nearly silent
-        info.relative = true;
-        engine().sound().createSoundSource(info);
+        engine().sound().play(new SoundSettings(SOUNDS[index]).node("noise").volume(0.2f).relative());
 
         lastPlayed = index;
     }
@@ -234,6 +233,7 @@ public class Sound2D extends Scene {
         hovered = under;
         showLines();
 
+        voices.update();
         volumeSlider.update();
         travel.update();
         square.setPosition(new Vector2f(travel.value(), TRACK_Y - SQUARE / 2f));
@@ -259,21 +259,7 @@ public class Sound2D extends Scene {
     }
 
     private void updateChime() {
-        // The source only exists once the sound manager has created it
-        if (chime == null || !chime.isReady())
-            return;
-
-        if (!chimeConfigured) {
-            // Gain falls slowly with the distance: still audible at the ends of the track
-            chime.setProperty(AL10.AL_REFERENCE_DISTANCE, 2f);
-            chimeConfigured = true;
-        }
-
-        chime.setPosition(soundPosition());
-
-        float volume = (float) volumeSlider.getCurrentValue();
-        if (volume != chime.getSelfGain())
-            chime.setGain(volume);
+        chime.setPosition(soundPosition()).setVolume((float) volumeSlider.getCurrentValue());
     }
 
     @Override
@@ -283,6 +269,7 @@ public class Sound2D extends Scene {
 
         for (Text line : lines)
             line.display();
+        voices.display();
 
         volumeText.display();
         track.display();
@@ -303,14 +290,13 @@ public class Sound2D extends Scene {
             line.unload();
         lines.clear();
         shownLines.clear();
+        if (voices != null)
+            voices.unload();
 
         if (square == null)
             return;
 
-        // The owned looping sound outlives the scene otherwise; the listener goes back to the origin
-        if (chime != null)
-            chime.release();
-        chime = null;
+        // The chime stops with the scene; the listener goes back to the origin
         engine().sound().getListener().setPosition(new Vector2f());
 
         volumeSlider.unload();

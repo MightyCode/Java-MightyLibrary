@@ -35,9 +35,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * The OpenAL sound service on a real device: the null output of OpenAL Soft (ALSOFT_DRIVERS=null, set by Surefire in
- * the pom of the module), which plays without a sound card or a sound server. A sound of the test files is loaded into
- * an OpenAL buffer; the sources wait for their delay, keep their own settings, follow the gain tree; no ERROR.
+ * The sound service on OpenAL: the null output of OpenAL Soft (ALSOFT_DRIVERS=null, set by Surefire in the pom of the
+ * module), which plays without a sound card or a sound server. A sound of the test files is loaded into an OpenAL
+ * buffer, played, moved, unloaded and reloaded while it plays; two services on one thread; no WARNING nor ERROR. The
+ * rules of the voices are tested without OpenAL (SoundVoicesTest, SoundLifeTest).
  */
 @ExtendWith(BareEngineExtension.class)
 class OpenALSoundServiceTest {
@@ -56,7 +57,8 @@ class OpenALSoundServiceTest {
     };
 
     private Resources resources;
-    private OpenALSoundService service;
+    private OpenALSoundDevice device;
+    private SoundService service;
 
     @BeforeEach
     void open() throws IOException {
@@ -68,14 +70,14 @@ class OpenALSoundServiceTest {
         Files.copy(TestFiles.path("sounds/selectogg.ogg"), folder.resolve("sounds/" + SOUND + ".ogg"));
         resources = new Resources(new Resources.AllResourcesMethod(), 2, LoaderTestAccess.sources(folder),
                 List.of(new SoundLoader()));
-        service = OpenALSoundService.Open(resources,
-                new JSONObject(Files.readString(TestFiles.path("sounds/sounds.gaintree"))));
+        device = OpenALSoundDevice.Open();
+        service = new SoundService(resources, SoundBench.gainTree(), device, 4);
         resources.setSoundBuffers(service);
         resources.init();
         resources.load();
     }
 
-    // In the order of the engine: the sources, then the buffers, then the device
+    // In the order of the engine: the voices, then the buffers, then the device
     @AfterEach
     void close() {
         try {
@@ -91,13 +93,14 @@ class OpenALSoundServiceTest {
         assertEquals(List.of(), problems, "no WARNING nor ERROR of the sound");
     }
 
-    private static SoundSourceCreationInfo info(String name, boolean owned) {
-        SoundSourceCreationInfo info = new SoundSourceCreationInfo();
-        info.name = name;
-        info.owned = owned;
-        info.gain = 0.5f;
-        info.gainNode = "noise";
-        return info;
+    // Loops: the sound of the test files lasts 30 ms
+    private static SoundSettings loop() {
+        return new SoundSettings(SOUND).node("noise").volume(0.5f).loop();
+    }
+
+    private static void assertHeard(ISound sound) {
+        assertEquals(ESoundState.PLAYING, sound.state());
+        assertFalse(sound.isVirtual());
     }
 
     // Under Maven, the null output: the same device on every machine, sound card or not
@@ -118,21 +121,74 @@ class OpenALSoundServiceTest {
         assertTrue(sound.getBufferId() > 0, "buffer " + sound.getBufferId());
     }
 
-
-    // The sounds played once: voices of a pool made at the first one, the oldest cut, a sound not loaded not played
     @Test
-    void soundsPlayedOnceTakeTheVoicesOfThePool() {
-        SoundData sound = resources.getResource(SoundData.class, SOUND);
-        service.setOneShotVoices(2);
-        service.playOnce(sound, "noise", 0.5f);
-        assertThrows(IllegalStateException.class, () -> service.setOneShotVoices(4), "made");
-        service.playOnce(sound, null, 1f);
-        service.playOnce(sound, "noise", 1f);
-        assertTrue(service.changeGain("noise", 0.3f));
-        service.lateUpdate(0.016f);
-        assertEquals(0, service.getSources().size(), "no source of its own");
+    void aSoundPlaysWithItsSettingsThenStops() {
+        ISound sound = service.play(loop().position(1, 2, 3).pitch(1.5f));
+        assertEquals(ESoundState.WAITING, sound.state());
+        service.tick(false, TICK);
+        assertHeard(sound);
+        assertTrue(device.isPlaying(0));
+        // 0.5 * noise 0.7 * global 0.7
+        assertEquals(0.5f * 0.7f * 0.7f, sound.finalVolume(), 1e-6);
 
-        service.playOnce(new SoundData("absent", "sounds/absent.ogg"), "noise", 1f);
+        sound.setPosition(new Vector3f(4, 5, 6)).setSpeed(new Vector3f(1)).setRelative(true).setPitch(0.5f)
+                .setReferenceDistance(3).setVolume(1);
+        assertTrue(service.changeGain("global", 1));
+        service.tick(false, TICK);
+        assertHeard(sound);
+        assertEquals(0.7f, sound.finalVolume(), 1e-6);
+        sound.pause();
+        assertFalse(device.isPlaying(0));
+        sound.play();
+        service.tick(false, TICK);
+        assertHeard(sound);
+        sound.stop();
+        assertFalse(device.isPlaying(0));
+    }
+
+    @Test
+    void moreSoundsThanVoicesOnlyTakeTheVoices() {
+        SoundData sound = resources.getResource(SoundData.class, SOUND);
+        for (int i = 0; i < 6; ++i)
+            service.play(loop());
+        for (int i = 0; i < 6; ++i)
+            service.playOnce(sound, "noise", 1);
+        service.playOnce(new SoundData("absent", "sounds/absent.ogg"), "noise", 1);
+        service.tick(false, TICK);
+        assertEquals(4, service.getUsedVoices());
+        assertEquals(6, service.getVirtualSounds());
+        assertEquals(2, service.getDroppedSounds());
+    }
+
+    // The buffer is let go first (OpenAL refuses to delete it otherwise, an ERROR)
+    @Test
+    void aSoundReloadedWhilePlayingGoesOn() throws InterruptedException {
+        ISound sound = service.play(loop());
+        service.tick(false, TICK);
+        SoundData data = resources.getResource(SoundData.class, SOUND);
+        int version = data.getVersion();
+        resources.reload(data);
+        long end = System.currentTimeMillis() + 10_000;
+        while (data.getVersion() == version || !resources.finishedCurrentLoading()) {
+            assertTrue(System.currentTimeMillis() < end, "still loading");
+            resources.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        }
+        assertFalse(device.isPlaying(0));
+        service.tick(false, TICK);
+        assertHeard(sound);
+    }
+
+    @Test
+    void aBufferHeldByAVoiceIsLetGoBeforeItsDeletion() {
+        ISound sound = service.play(loop());
+        service.tick(false, TICK);
+        assertHeard(sound);
+        resources.unload();
+        resources = null;
+        assertFalse(device.isPlaying(0));
+        assertEquals(ESoundState.WAITING, sound.state());
     }
 
     // Two engines on one thread: each service plays in its own context, current while its engine is activated
@@ -145,8 +201,8 @@ class OpenALSoundServiceTest {
         // The resources of another engine, with their sound buffers in its own service
         Resources otherResources = new Resources(new Resources.AllResourcesMethod(), 2,
                 LoaderTestAccess.sources(folder), List.of(new SoundLoader()));
-        OpenALSoundService other = OpenALSoundService.Open(otherResources,
-                new JSONObject(Files.readString(TestFiles.path("sounds/sounds.gaintree"))));
+        OpenALSoundDevice otherDevice = OpenALSoundDevice.Open();
+        SoundService other = new SoundService(otherResources, SoundBench.gainTree(), otherDevice, 4);
         try {
             // Opened: its context is the one of the thread
             long otherContext = ALC10.alcGetCurrentContext();
@@ -154,20 +210,20 @@ class OpenALSoundServiceTest {
             otherResources.setSoundBuffers(other);
             otherResources.init();
             otherResources.load();
-            ISoundSource otherSource = other.createSoundSource(info(SOUND, true));
-            other.lateUpdate(TICK);
-            assertEquals("playing", otherSource.state());
+            other.play(loop());
+            other.tick(false, TICK);
+            assertTrue(otherDevice.isPlaying(0));
 
-            // The first engine activated: its own context, its own sources and buffers
-            OpenALSoundService previous = SoundAccess.openAL().enter(service);
-            assertSame(other, previous);
+            // The first engine activated: its own context, its own voices and buffers
+            OpenALSoundDevice previous = SoundAccess.openAL().enter(device);
+            assertSame(otherDevice, previous);
             assertEquals(firstContext, ALC10.alcGetCurrentContext());
-            ISoundSource source = service.createSoundSource(info(SOUND, true));
-            service.lateUpdate(TICK);
-            assertEquals("playing", source.state());
+            service.play(loop());
+            service.tick(false, TICK);
+            assertTrue(device.isPlaying(0));
             SoundAccess.openAL().restore(previous);
             assertEquals(otherContext, ALC10.alcGetCurrentContext());
-            assertEquals("playing", otherSource.state());
+            assertTrue(otherDevice.isPlaying(0));
 
             // The other engine stops: the first one still plays
             other.unload();
@@ -176,136 +232,53 @@ class OpenALSoundServiceTest {
             other.terminate();
             other = null;
             assertEquals(0L, ALC10.alcGetCurrentContext());
-            assertNull(SoundAccess.openAL().enter(service));
+            assertNull(SoundAccess.openAL().enter(device));
             assertEquals(firstContext, ALC10.alcGetCurrentContext());
-            assertEquals("playing", source.state());
+            assertTrue(device.isPlaying(0));
         } finally {
             if (other != null) {
-                SoundAccess.openAL().enter(other);
+                SoundAccess.openAL().enter(otherDevice);
                 other.unload();
                 if (otherResources != null)
                     otherResources.unload();
                 other.terminate();
-                SoundAccess.openAL().enter(service);
+                SoundAccess.openAL().enter(device);
             }
         }
     }
 
-    // Without ALC_EXT_thread_local_context: one service has the context of the process, the next one fails (its engine
-    // falls back to the silent sound), and the context is free again once the first one ends
+    // A gain tree that can't be read: the service fails once the context of its device is the one of the thread, and
+    // closes it; the thread gets back the one it had
     @Test
-    void aServiceThatFailsToOpenGivesBackTheContextOfTheThread() {
+    void aServiceThatFailsClosesItsDevice() {
         long before = EXTThreadLocalContext.alcGetThreadContext();
         assertNotEquals(0L, before);
-
-        // A gain tree that can't be read: the service fails once its context is the one of the thread
-        assertThrows(JSONException.class, () -> OpenALSoundService.Open(null, new JSONObject("{\"global\": 3}")));
+        OpenALSoundDevice failed = OpenALSoundDevice.Open();
+        assertThrows(JSONException.class,
+                () -> new SoundService(null, new JSONObject("{\"global\": 3}"), failed, 4));
+        assertEquals(0L, EXTThreadLocalContext.alcGetThreadContext());
+        SoundAccess.openAL().restore(device);
         assertEquals(before, EXTThreadLocalContext.alcGetThreadContext());
     }
 
+    // Without ALC_EXT_thread_local_context: one device has the context of the process, the next one fails (its engine
+    // falls back to the silent device), and the context is free again once the first one ends
     @Test
-    void withoutThreadContextsOnlyOneServiceHasTheContextOfTheProcess() {
-        OpenALSoundService first = OpenALSoundService.Open(null, null, false);
+    void withoutThreadContextsOnlyOneDeviceHasTheContextOfTheProcess() {
+        OpenALSoundDevice first = OpenALSoundDevice.Open(false);
         try {
             IllegalStateException e = assertThrows(IllegalStateException.class,
-                    () -> OpenALSoundService.Open(null, null, false));
+                    () -> OpenALSoundDevice.Open(false));
             assertTrue(e.getMessage().contains("ALC_EXT_thread_local_context"), e.getMessage());
         } finally {
             first.terminate();
         }
 
-        OpenALSoundService again = OpenALSoundService.Open(null, null, false);
+        OpenALSoundDevice again = OpenALSoundDevice.Open(false);
         again.terminate();
-        // alcMakeContextCurrent also cleared the thread context of the service of the test (both ways in one process
+        // alcMakeContextCurrent also cleared the thread context of the device of the test (both ways in one process
         // happen only here): set again
         SoundAccess.openAL().restore(null);
-        SoundAccess.openAL().enter(service);
-    }
-
-    @Test
-    void aSourceWaitsForTheUpdateThenPlaysWithItsSettings() {
-        SoundSourceCreationInfo info = info(SOUND, true);
-        info.position = new Vector3f(1, 2, 3);
-        info.loop = true;
-        ISoundSource source = service.createSoundSource(info);
-        assertEquals("waiting", source.state());
-        assertFalse(source.isReady());
-
-        service.lateUpdate(TICK);
-        assertTrue(source.isReady());
-        assertEquals("playing", source.state());
-        assertEquals(new Vector3f(1, 2, 3), source.getPosition());
-        // 0.5 * noise 0.7 * global 0.7
-        assertEquals(0.5f * 0.7f * 0.7f, source.getFinalGain(), 1e-6);
-
-        source.pause();
-        assertEquals("paused", source.state());
-        source.stop();
-        assertEquals("stopped", source.state());
-    }
-
-    // Each waiting source keeps its own settings, whatever the sources created, started or removed around it
-    @Test
-    void theWaitingSourcesKeepTheirOwnSettings() {
-        SoundSourceCreationInfo later = info(SOUND, true);
-        later.delay = 60;
-        later.position = new Vector3f(7, 8, 9);
-        ISoundSource delayed = service.createSoundSource(later);
-
-        ISoundSource released = service.createSoundSource(info(SOUND, true));
-        SoundSourceCreationInfo now = info(SOUND, true);
-        now.position = new Vector3f(4, 5, 6);
-        ISoundSource started = service.createSoundSource(now);
-        // Released before its delay ended: never created, removed by the update
-        released.release();
-
-        service.lateUpdate(TICK);
-        assertEquals(List.of(delayed, started), service.getSources());
-        assertEquals("waiting", delayed.state());
-        assertEquals("playing", started.state());
-        assertEquals(new Vector3f(4, 5, 6), started.getPosition());
-
-        // A scene change: the waiting sources are forgotten (never created), the others stay
-        service.clearAwaitedSong();
-        assertEquals(List.of(started), service.getSources());
-    }
-
-    @Test
-    void anOwnedSourceLivesUntilReleased() {
-        ISoundSource owned = service.createSoundSource(info(SOUND, true));
-        service.lateUpdate(TICK);
-        owned.stop();
-        service.lateUpdate(TICK);
-        assertEquals(List.of(owned), service.getSources(), "an owned source stopped stays");
-
-        owned.release();
-        service.lateUpdate(TICK);
-        assertTrue(service.getSources().isEmpty());
-    }
-
-    @Test
-    void changeGainUpdatesThePlayingSources() {
-        ISoundSource source = service.createSoundSource(info(SOUND, true));
-        service.lateUpdate(TICK);
-
-        assertFalse(service.changeGain("absent", 0.5f));
-        assertTrue(service.changeGain("global", 2f));
-        assertEquals(1f, service.getNodeGain("global"));
-        assertEquals(0.5f * 0.7f, source.getFinalGain(), 1e-6);
-    }
-
-    // The sounds unloaded while a source plays one: its buffer detached first (OpenAL refuses to delete it otherwise,
-    // an ERROR), the source stopped
-    @Test
-    void aBufferHeldByASourceIsDetachedBeforeItsDeletion() {
-        SoundSourceCreationInfo info = info(SOUND, true);
-        info.loop = true;
-        ISoundSource source = service.createSoundSource(info);
-        service.lateUpdate(TICK);
-        assertEquals("playing", source.state());
-
-        resources.unload();
-        resources = null;
-        assertEquals("stopped", source.state());
+        SoundAccess.openAL().enter(device);
     }
 }

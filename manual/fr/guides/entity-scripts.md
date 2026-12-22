@@ -85,7 +85,7 @@ fichier, la ligne et l'entité), `input.held("game:jump")` (et `pressed`, `relea
 identifiant complet), `entities.find(name)`, `entities.byScript(script)` et `entities.findIn(x, y, width, height)`
 dans le monde de l'entité qui appelle, `physics.bodiesIn(x, y, width, height[, category...])` (les entités dont le
 corps chevauche la zone, l'appelante exclue ; jusqu'à quatre noms de catégories, toutes sans eux) et
-`physics.fits(x, y, width, height)` (aucune tuile solide dans la zone) dans son monde physique, `sound.play(name)` (un son chargé avec la scène, joué une fois et oublié),
+`physics.fits(x, y, width, height)` (aucune tuile solide dans la zone) dans son monde physique, `sound.play(name)` (un son chargé avec la scène, joué une fois et oublié, arrêté avec sa scène),
 `camera.shake(seconds, amplitudeX[, amplitudeY])` et `camera.position()`, et en tête du fichier `tweaks` et
 `commands` (plus bas). La page [Lua API](../reference/lua-api.md) (en anglais)
 les liste tous avec leurs arguments ; `lua api` liste aussi ceux de votre jeu.

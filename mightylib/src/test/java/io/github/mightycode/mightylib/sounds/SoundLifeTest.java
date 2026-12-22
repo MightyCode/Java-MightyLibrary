@@ -1,0 +1,449 @@
+package io.github.mightycode.mightylib.sounds;
+
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static io.github.mightycode.mightylib.sounds.SoundBench.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The life of a sound: its delay, its pauses (by the game, with the time of the game), its scene, the loading of its
+ * file, its reload, the fallback; on the device without output.
+ */
+@ExtendWith(BareEngineExtension.class)
+class SoundLifeTest {
+    private static final float TICK = 1f / 64;
+
+    @TempDir
+    Path folder;
+
+    private SoundBench bench;
+    private SoundService service;
+
+    @BeforeEach
+    void open() throws IOException {
+        use(new SoundBench(folder, 6));
+    }
+
+    private void use(SoundBench bench) {
+        if (this.bench != null)
+            this.bench.close();
+        this.bench = bench;
+        service = bench.service;
+    }
+
+    @AfterEach
+    void close() {
+        bench.close();
+    }
+
+    private static void assertState(ESoundState state, ISound sound) {
+        assertEquals(state, sound.state());
+    }
+
+    private void noProblem() {
+        assertEquals(List.of(), bench.problems);
+    }
+
+    private static SoundSettings under(String node) {
+        return new SoundSettings(LONG).node(node);
+    }
+
+    // ---- Delay, pause, end ----
+
+    @Test
+    void aDelayedSoundStartsAfterItsDelay() {
+        ISound sound = service.play(settings(SECOND).delay(0.5f));
+        bench.tick(0.25f);
+        assertState(ESoundState.WAITING, sound);
+        assertEquals(0, service.getUsedVoices());
+        bench.tick(0.25f);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(0, sound.playedSeconds());
+    }
+
+    @Test
+    void aPausedSoundGivesItsVoiceAndGoesOnFromItsPosition() {
+        ISound sound = service.play(settings(SECOND));
+        bench.tick(TICK);
+        bench.tick(0.25f);
+        sound.pause();
+        assertState(ESoundState.PAUSED, sound);
+        assertEquals(0, service.getUsedVoices(), "at once");
+        bench.tick(5);
+        assertEquals(0.25f, sound.playedSeconds());
+        assertEquals(List.of(sound), service.getSounds());
+
+        sound.play();
+        bench.tick(0.25f);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(0.25f, sound.playedSeconds());
+        assertEquals(1, service.getUsedVoices());
+        bench.tick(0.25f);
+        assertEquals(0.5f, sound.playedSeconds());
+        sound.play();
+        bench.tick(0.125f);
+        assertEquals(0.625f, sound.playedSeconds(), "no effect on a sound that plays");
+    }
+
+    @Test
+    void aWaitingSoundPausedKeepsTheRestOfItsDelay() {
+        ISound sound = service.play(settings(SECOND).delay(0.5f));
+        bench.tick(0.25f);
+        sound.pause();
+        bench.tick(5);
+        assertState(ESoundState.PAUSED, sound);
+        sound.play();
+        assertState(ESoundState.WAITING, sound);
+        bench.tick(0.25f);
+        assertState(ESoundState.PLAYING, sound);
+    }
+
+    @Test
+    void anEndedSoundPlaysAgainFromTheStartWithItsSettings() {
+        ISound sound = service.play(settings(SECOND).delay(0.25f));
+        sound.setVolume(0.5f).setPitch(2);
+        bench.tick(0.25f);
+        bench.tick(0.5f);
+        assertState(ESoundState.ENDED, sound);
+        assertEquals(List.of(), service.getSounds());
+        sound.stop();
+        sound.pause();
+        assertState(ESoundState.ENDED, sound);
+        sound.setVolume(0.25f);
+
+        sound.play();
+        assertEquals(List.of(sound), service.getSounds());
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(0, sound.playedSeconds(), "without its delay");
+        assertEquals(0.25f, bench.device.volumes[0]);
+        assertEquals(2, bench.device.pitches[0]);
+
+        // Ended and launched again before the tick: listed once
+        sound.stop();
+        sound.play();
+        bench.tick(TICK);
+        assertEquals(List.of(sound), service.getSounds());
+    }
+
+    @Test
+    void restartGoesBackToTheStartWhateverTheState() {
+        ISound sound = service.play(settings(SECOND).delay(10));
+        sound.restart();
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, sound);
+        bench.tick(0.5f);
+        sound.restart();
+        bench.tick(TICK);
+        assertEquals(0, sound.playedSeconds());
+        sound.pause();
+        sound.restart();
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(1, service.getUsedVoices());
+    }
+
+    // ---- The time of the game ----
+
+    @Test
+    void theSoundsOfTheNodesThatFollowTheGamePauseWithIt() {
+        assertTrue(service.setNodeFollowsGameTime("noise", true));
+        assertFalse(service.setNodeFollowsGameTime("unknown", true));
+        assertTrue(service.nodeFollowsGameTime("noise"));
+        assertFalse(service.nodeFollowsGameTime("music"));
+        assertFalse(service.nodeFollowsGameTime("global"));
+        assertFalse(service.nodeFollowsGameTime(null));
+
+        ISound noise = service.play(under("noise"));
+        ISound music = service.play(under("music"));
+        service.playOnce(bench.data(SECOND), "noise", 1);
+        bench.tick(TICK);
+        assertEquals(3, service.getUsedVoices());
+
+        bench.tick(true, 0.5f);
+        assertState(ESoundState.PAUSED, noise);
+        assertState(ESoundState.PLAYING, music);
+        assertEquals(1, service.getUsedVoices(), "the sound played once too");
+        bench.tick(true, 0.5f);
+        assertEquals(0.5f, noise.playedSeconds());
+
+        // Launched during the pause: plays
+        ISound started = service.play(under("noise"));
+        bench.tick(true, TICK);
+        assertState(ESoundState.PLAYING, started);
+
+        bench.tick(false, 0.25f);
+        assertState(ESoundState.PLAYING, noise);
+        assertEquals(4, service.getUsedVoices());
+        bench.tick(false, 0.25f);
+        assertEquals(0.75f, noise.playedSeconds());
+        bench.tick(false, 0.25f);
+        assertEquals(3, service.getUsedVoices(), "the sound played once ended after its second");
+    }
+
+    // The scene pauses the game, then plays the click of its menu, before the tick of the sounds
+    @Test
+    void aSoundLaunchedInTheTickOfThePausePlays() {
+        service.setNodeFollowsGameTime("noise", true);
+        ISound before = service.play(under("noise"));
+        bench.tick(TICK);
+        bench.gamePaused = true;
+        ISound click = service.play(under("noise"));
+        service.playOnce(bench.data(SECOND), "noise", 1);
+        bench.tick(true, TICK);
+        assertState(ESoundState.PAUSED, before);
+        assertState(ESoundState.PLAYING, click);
+        assertEquals(2, service.getUsedVoices(), "the sound played once too");
+
+        // The next pause holds it
+        bench.tick(false, TICK);
+        bench.tick(true, TICK);
+        assertState(ESoundState.PAUSED, click);
+        assertEquals(0, service.getUsedVoices());
+    }
+
+    @Test
+    void aNodeLeadsItsDescendants() {
+        service.setNodeFollowsGameTime("global", true);
+        assertTrue(service.nodeFollowsGameTime("music"));
+        ISound music = service.play(under("music"));
+        bench.tick(TICK);
+        bench.tick(true, TICK);
+        assertState(ESoundState.PAUSED, music);
+        service.setNodeFollowsGameTime("global", false);
+        assertFalse(service.nodeFollowsGameTime("music"));
+        bench.tick(false, TICK);
+        assertState(ESoundState.PLAYING, music);
+    }
+
+    // The end of one pause does not end the other
+    @Test
+    void thePauseOfTheGameAndTheOneOfTheSoundAreIndependent() {
+        service.setNodeFollowsGameTime("noise", true);
+        ISound pausedBefore = service.play(under("noise"));
+        ISound pausedMeanwhile = service.play(under("noise"));
+        ISound resumedMeanwhile = service.play(under("noise"));
+        ISound stopped = service.play(under("noise"));
+        bench.tick(TICK);
+        pausedBefore.pause();
+        resumedMeanwhile.pause();
+        bench.tick(true, TICK);
+        pausedMeanwhile.pause();
+        resumedMeanwhile.play();
+        stopped.stop();
+        bench.tick(true, TICK);
+        assertState(ESoundState.PAUSED, resumedMeanwhile);
+
+        bench.tick(false, TICK);
+        assertState(ESoundState.PAUSED, pausedBefore);
+        assertState(ESoundState.PAUSED, pausedMeanwhile);
+        assertState(ESoundState.PLAYING, resumedMeanwhile);
+        assertState(ESoundState.ENDED, stopped);
+    }
+
+    @Test
+    void theDelayOfAWaitingSoundStopsWithTheGame() {
+        service.setNodeFollowsGameTime("noise", true);
+        ISound noise = service.play(under("noise").delay(0.5f));
+        ISound music = service.play(under("music").delay(0.5f));
+        bench.tick(TICK);
+        bench.tick(true, TICK);
+        ISound started = service.play(under("noise").delay(0.5f));
+        bench.tick(true, 1);
+        assertState(ESoundState.WAITING, noise);
+        assertState(ESoundState.PLAYING, music);
+        assertState(ESoundState.PLAYING, started);
+        bench.tick(false, 0.5f);
+        assertState(ESoundState.PLAYING, noise);
+    }
+
+    // ---- The scene ----
+
+    @Test
+    void theSoundsOfASceneStopWithIt() {
+        ISound playing = service.play(under("music").loop());
+        ISound paused = service.play(under("music"));
+        ISound waiting = service.play(under("music").delay(10));
+        service.playOnce(bench.data(SECOND), null, 1);
+        ISound music = service.play(under("music").loop().acrossScenes());
+        bench.owner = "other scene";
+        ISound other = service.play(under("music"));
+        bench.tick(TICK);
+        paused.pause();
+        assertEquals(4, service.getUsedVoices());
+
+        service.stopSoundsOf("scene");
+        assertState(ESoundState.ENDED, playing);
+        assertState(ESoundState.ENDED, paused);
+        assertState(ESoundState.ENDED, waiting);
+        assertState(ESoundState.PLAYING, music);
+        assertState(ESoundState.PLAYING, other);
+        assertEquals(2, service.getUsedVoices(), "at once, the sound played once too");
+        bench.tick(TICK);
+        assertEquals(List.of(music, other), service.getSounds());
+
+        // Played again: it belongs to the scene of this launch
+        playing.play();
+        service.stopSoundsOf("scene");
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, playing);
+        service.stopSoundsOf("other scene");
+        assertState(ESoundState.ENDED, playing);
+        assertThrows(NullPointerException.class, () -> service.stopSoundsOf(null));
+    }
+
+    @Test
+    void aSoundAcrossScenesKeepsItsFileUntilItsEnd() throws Exception {
+        use(SoundBench.unloaded(folder, 4));
+        bench.loadNow(SECOND);
+        ISound music = service.play(settings(SECOND).acrossScenes());
+        ISound twice = service.play(settings(SECOND).acrossScenes());
+        bench.tick(TICK);
+        SoundData data = bench.data(SECOND);
+
+        // The batch of its scene goes
+        service.stopSoundsOf("scene");
+        bench.unloadNow(SECOND);
+        assertTrue(data.isLoaded());
+        bench.tick(0.5f);
+        assertEquals(0.5f, music.playedSeconds());
+        twice.stop();
+        bench.pump();
+        assertTrue(data.isLoaded(), "one owner per sound");
+
+        music.restart();
+        bench.tick(TICK);
+        bench.tick(1);
+        bench.pump();
+        assertState(ESoundState.ENDED, music);
+        assertFalse(data.isLoaded());
+
+        // Loads its file itself
+        music.play();
+        bench.pump();
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, music);
+        service.unload();
+        bench.pump();
+        assertFalse(data.isLoaded());
+        assertEquals(List.of(), service.getSounds());
+        noProblem();
+    }
+
+    // ---- The file ----
+
+    @Test
+    void aSoundWaitsForItsFileThenStartsAtItsStart() throws Exception {
+        use(SoundBench.unloaded(folder, 4));
+        ISound sound = service.play(settings(SECOND));
+        service.playOnce(bench.data(SECOND), null, 1);
+        bench.resources.reference(SoundData.class, SECOND, "test");
+        bench.tick(0.5f);
+        assertState(ESoundState.WAITING, sound);
+        assertFalse(sound.playsFallback());
+        noProblem();
+        bench.pump();
+        bench.tick(0.5f);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(0, sound.playedSeconds());
+        assertEquals(1, service.getUsedVoices(), "the sound played once is not waited for");
+    }
+
+    @Test
+    void aSoundPlayedOnceWhoseFileIsUnloadedBeforeTheTickIsForgotten() throws Exception {
+        use(SoundBench.unloaded(folder, 4));
+        bench.loadNow(SECOND);
+        service.playOnce(bench.data(SECOND), null, 1);
+        bench.unloadNow(SECOND);
+        bench.tick(TICK);
+        bench.loadNow(SECOND);
+        bench.tick(TICK);
+        assertEquals(0, service.getUsedVoices());
+        noProblem();
+    }
+
+    @Test
+    void aSoundWhoseFileNothingLoadsIsReported() throws Exception {
+        use(SoundBench.unloaded(folder, 4));
+        bench.play(3, settings(SECOND));
+        bench.tick(TICK);
+        bench.tick(TICK);
+        assertEquals(1, bench.problems.size());
+        assertTrue(bench.problems.get(0).message().contains(SECOND));
+    }
+
+    @Test
+    void anUnknownNameAndAFileThatFailsPlayTheFallback() throws Exception {
+        Files.writeString(folder.resolve("sounds/broken.wav"), "not a sound");
+        use(new SoundBench(folder, 4));
+        ISound unknown = service.play(settings("absent"));
+        ISound broken = service.play(settings("broken").acrossScenes());
+        ISound right = service.play(settings(SECOND));
+        bench.tick(TICK);
+        for (ISound sound : List.of(unknown, broken)) {
+            assertState(ESoundState.PLAYING, sound);
+            assertTrue(sound.playsFallback());
+        }
+        assertFalse(right.playsFallback());
+        service.playOnce(bench.data("broken"), null, 1);
+        bench.tick(TICK);
+        assertEquals(4, service.getUsedVoices(), "the sound played once beeps too");
+        // The beep lasts a quarter of a second
+        bench.tick(0.25f);
+        assertState(ESoundState.ENDED, unknown);
+        assertState(ESoundState.PLAYING, right);
+        assertEquals(1, service.getUsedVoices());
+    }
+
+    @Test
+    void aReloadedSoundGoesOnAtItsPositionInTheNewVersion() throws Exception {
+        ISound music = service.play(settings(LONG).loop());
+        ISound second = service.play(settings(LONG));
+        service.playOnce(bench.data(LONG), null, 1);
+        bench.tick(TICK);
+        bench.tick(5);
+        SoundBench.write(folder, LONG, 4);
+        SoundData data = bench.data(LONG);
+        int buffer = data.getBufferId();
+        bench.resources.reload(data);
+        bench.pump();
+        assertNotEquals(buffer, data.getBufferId());
+        assertEquals(4, data.duration());
+        assertEquals(0, service.getUsedVoices(), "the old buffer is let go before its deletion");
+        assertState(ESoundState.WAITING, music);
+
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, music);
+        assertEquals(1, music.playedSeconds(), "5 s in a loop of 4 s");
+        assertState(ESoundState.ENDED, second);
+        assertEquals(1, service.getUsedVoices(), "the sound played once ends");
+        noProblem();
+    }
+
+    @Test
+    void aSoundUnloadedWhilePlayingWaitsForItsFile() throws Exception {
+        use(SoundBench.unloaded(folder, 4));
+        bench.loadNow(SECOND);
+        ISound sound = service.play(settings(SECOND));
+        bench.tick(TICK);
+        bench.tick(0.25f);
+        bench.unloadNow(SECOND);
+        bench.tick(5);
+        assertState(ESoundState.WAITING, sound);
+        bench.loadNow(SECOND);
+        bench.tick(5);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(0.25f, sound.playedSeconds());
+    }
+}

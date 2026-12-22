@@ -270,11 +270,13 @@ public final class DemoScenes {
                     .zone("discord", "Discord: the state of the presence, a menu, a level with a party, a boss with "
                             + "a small image"),
             scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
-                    "Sounds to listen to on a fixed interface: the same sound in each supported format, and a "
-                            + "positional chime that follows a moving square. Use headphones to hear it go from "
-                            + "one side to the other.")
+                    "Sounds to listen to on a fixed interface: the same sound in each supported format, more "
+                            + "sounds than voices, and a positional chime that follows a moving square, from one "
+                            + "side of the headphones to the other.")
                     .zone("formats", "Formats: the same sound in ogg, wav, mp3 and flac, played when the mouse "
                             + "enters its line")
+                    .zone("voices", "Voices: chimes beyond the voices of the engine, bursts, pause of the game, "
+                            + "pitch")
                     .zone("positional", "Positional sound: a looping chime follows a square, the listener in the "
                             + "middle, its volume"),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,

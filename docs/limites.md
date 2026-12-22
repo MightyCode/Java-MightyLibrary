@@ -9,9 +9,17 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 
 ## Temps (`architecture/temps.md`)
 - Horloge par entité ou par composant (dilatation d'un seul acteur, comme Unreal) ; contournement aujourd'hui : un monde à horloge fille.
-- Hauteur du son suivant l'échelle du temps (ralenti grave) ; sons `playOnce` sous un nœud qui suit le temps du jeu : pas mis en pause aujourd'hui.
+- Hauteur du son suivant l'échelle du temps (ralenti grave) : absente ; contournement : le jeu règle `ISound.setPitch` lui-même (rien pour `playOnce`).
 - **Rendu entre deux ticks : ce qui reste** : les renderers posés à la main (hors `SpriteComponent`/`AnimationComponent`), `Tweening` et les images des animations (voulu en pixel art) ne sont pas interpolés : un jeu qui dessine lui-même lit `drawPosition` (corps, entité) ; la caméra qui suit interpole par la fraction du tick (`GameTime.tickFraction`) du moteur, même quand son horloge (`setClock`) est celle d'un monde ralenti ; une `IClock` du jeu sans `sinceAdvance` est dessinée à l'état d'avant sa dernière avance (un tick de retard, sans fluidité) ; une échelle du temps qui ne donne pas un nombre entier de ticks par pas (0,8, 0,3…) : la fraction compte depuis le tick qui a fait les pas, le dessin marque un petit arrêt ou un petit saut quand le pas suivant arrive un tick plus tôt ou plus tard (cible si un jeu le demande : un historique des états et un retard constant).
 - Une touche pressée pendant un tick sans pas de physique (ralenti) est perdue par un jeu qui lit ses commandes à chaque pas (`PhysicsCrates2D`) : à garder jusqu'au pas suivant si un jeu le demande.
+
+## Son (`architecture/son.md`)
+- **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
+- **Jeu démarré sans aucun périphérique de son** : muet jusqu'au redémarrage, même si une sortie arrive ensuite (le service a pris son repli muet). Cible : ouvrir le périphérique à la première sortie branchée.
+- **Réverbération et filtres** (écho d'une caverne, son étouffé sous l'eau) : absents ; contournement : l'effet enregistré dans le fichier du son. Cible : extension EFX d'OpenAL Soft, par zone de la carte ou par nœud de l'arbre de gains.
+- **Son étouffé par les murs** : un son placé s'entend à travers un mur comme en terrain libre. Cible : une accroche du jeu qui filtre le son d'après la grille (rayon jusqu'à l'écouteur).
+- **Baisse automatique de la musique** pendant un son important (voix, alarme) : à faire par le jeu, en changeant le gain du nœud. Cible : une règle entre deux nœuds de l'arbre de gains.
+- **Transitions de musique à la mesure** : ni tempo ni mesures ; un changement de couche ou de morceau part tout de suite, sans attendre le temps suivant. Cible : tempo et mesures décrits avec la musique, transition au prochain temps, à la mesure ou à un repère.
 
 ## Kit de test (`architecture/kit-de-test.md`)
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.

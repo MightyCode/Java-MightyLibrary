@@ -22,6 +22,11 @@ public final class HeadlessEngineTestAccess {
         }
     }
 
+    // On the thread of the test, as a step of this engine (Engine.current)
+    public static void run(Engine engine, Runnable step) {
+        Engine.RunActivated(engine, step);
+    }
+
     // Stops it, once: NO_ERROR when it is already stopped
     public static int shutdown(Engine engine) {
         if ("stopping".equals(engine.describe().getString("state")))

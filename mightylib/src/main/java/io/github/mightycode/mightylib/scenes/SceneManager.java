@@ -105,9 +105,9 @@ public final class SceneManager implements ISceneManager {
         if (previousScene != null) {
             Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + previousScene.getClass().getName());
             previousScene.unloadByManager();
+            // Before its batches go; those its unload launched too
+            sound.stopSoundsOf(previousScene);
         }
-
-        sound.clearAwaitedSong();
 
         // Assign the new scene
         currentScene = sceneInterface.getNewScene();
@@ -192,6 +192,7 @@ public final class SceneManager implements ISceneManager {
         if (currentScene != null){
             Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + currentScene.getClass().getName());
             currentScene.unloadByManager();
+            sound.stopSoundsOf(currentScene);
         }
     }
 

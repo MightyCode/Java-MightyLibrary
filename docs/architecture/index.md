@@ -9,7 +9,8 @@
 - `threads.md` (`main`) : thread principal, workers, règles GL.
 - `moteur-et-vue.md` (`main`) : `Engine`, vue courante, moteur du thread.
 - `plugins-registre.md` (`registry`) : `IPlugin`, sections du registre, identifiants.
-- `services.md` (`services`, `sounds`) : services remplaçables, ordre, son.
+- `services.md` (`services`) : services remplaçables, ordre.
+- `son.md` (`sounds`) : sons et voix, budget, sons virtuels, fin avec la scène, périphérique, sortie audio qui change.
 - `discord.md` (`integrations/discord`) : présence Discord.
 - `contextes-fenetres.md` (`main`) : `Context`, fenêtres, image agrandie, sous-fenêtres.
 - `scenes.md` (`scenes`) : cycle de vie d'une scène.

@@ -28,8 +28,9 @@ import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.services.IServiceFactory;
 import io.github.mightycode.mightylib.sounds.ISoundService;
-import io.github.mightycode.mightylib.sounds.OpenALSoundService;
-import io.github.mightycode.mightylib.sounds.SilentSoundService;
+import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
+import io.github.mightycode.mightylib.sounds.SilentSoundDevice;
+import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ListGeneralCommand;
 
@@ -113,8 +114,8 @@ final class EnginePlugin implements IPlugin {
         registry.services().register(EngineServices.COLORS, engine -> new ColorService(engine.config().getColorSpace(), engine.resources()));
 
         registry.services().register(EngineServices.SOUND,
-                        engine -> OpenALSoundService.Open(engine.resources(), GainTree(engine))
-                                .setOneShotVoices(engine.config().getOneShotSoundVoices()))
+                        engine -> new SoundService(engine.resources(), GainTree(engine), OpenALSoundDevice.Open(),
+                                engine.config().getSoundVoices()))
                 .fallback(SilentSound());
 
         // The fallback: the native library of Lua is missing
@@ -134,7 +135,8 @@ final class EnginePlugin implements IPlugin {
 
     // The silent sound: fallback of the OpenAL one, forced by -Dmightylib.sound=silent
     static IServiceFactory<ISoundService> SilentSound() {
-        return engine -> new SilentSoundService(GainTree(engine));
+        return engine -> new SoundService(engine.resources(), GainTree(engine), new SilentSoundDevice(),
+                engine.config().getSoundVoices());
     }
 
     // No script: fallback of the Lua service, forced by -Dmightylib.scripting=off

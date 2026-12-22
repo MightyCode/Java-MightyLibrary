@@ -28,7 +28,7 @@ mightylib/src/main/java/io/github/mightycode/
     console/       # IConsoleService/Console (²/F2, service mightylib:console), rendu (ConsolePanel, ConsoleWindowView) ; internal/ : ConsoleLog (journal), LogCapture (stdout/stderr), ConsoleInput, ConsoleLayout, LogSelection
     inputs/        # InputAction/InputAxis (clés), InputRegistry (actions et axes déclarés, instance de l'Engine), IInputManager/InputManager (liaisons, fabrique remplaçable), KeyboardManager (dont `keyLabel`, noms fixes `KeyNames`), MouseManager, focus ; text/ (CommandLineEditor, LineEditKeys, IClipboard, ClickCounter : édition d'une ligne, partagée par la console et TextField)
     registry/      # Identifier (namespace:path), IPlugin, EngineRegistry et ses sections, Registrations (registre gelé), LifecycleHooks
-    sounds/        # ISoundService (service mightylib:sound) : OpenALSoundService, SilentSoundService (muet) ; sources, écouteur, arbre de gains, sons lancés et oubliés (OneShotPool)
+    sounds/        # ISoundService (service mightylib:sound) : SoundService sur un ISoundDevice (OpenALSoundDevice, SilentSoundDevice) ; sons, voix, réglages, écouteur, arbre de gains
     services/      # IEngineService, ServiceKey, IServiceFactory, ServiceDeclaration, ServiceOrder (tri), ServiceSet (création, phases), EngineServices (clés du moteur)
     physics/       # physique arcade, collisions maison, tweenings
     scripting/     # scripts : IScriptService (service mightylib:scripting), poignées, signatures des fonctions Java ; internal/ : LuaScriptService (Lua 5.4 par LuaJava), LuaBindings

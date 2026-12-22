@@ -9,7 +9,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo;
+import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
@@ -35,11 +35,7 @@ public final class FallbacksZone {
     private static final String BROKEN_SHADER = "brokenShader";
     private static final String NOT_COMPILING_SHADER = "notCompilingShader";
     private static final String MISSING_INCLUDE_SHADER = "missingIncludeShader";
-    private static final SoundSourceCreationInfo UNKNOWN_SOUND = new SoundSourceCreationInfo();
-    static {
-        UNKNOWN_SOUND.name = "missingSound";
-        UNKNOWN_SOUND.gainNode = "noise";
-    }
+    private static final SoundSettings UNKNOWN_SOUND = new SoundSettings("missingSound").node("noise");
 
     private static final float SIZE = 200;
     private static final float STEP = 240;
@@ -111,7 +107,7 @@ public final class FallbacksZone {
         add(ShaderData.class, new ShaderData(MISSING_INCLUDE_SHADER, true,
                 vertex, folder + "fallbackDemo/missingIncludeF.glsl"));
 
-        scene.engine().sound().createSoundSource(UNKNOWN_SOUND);
+        scene.engine().sound().play(UNKNOWN_SOUND);
     }
 
     private void add(Class<? extends DataType> type, DataType data) {
