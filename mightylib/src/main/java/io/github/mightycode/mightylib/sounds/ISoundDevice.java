@@ -19,6 +19,12 @@ public interface ISoundDevice extends ISoundBuffers {
     void update(float seconds);
 
     /**
+     * False while the output is lost (headphones unplugged, nothing to replace them): the service gives no voice, the
+     * time of the sounds goes on.
+     */
+    boolean isConnected();
+
+    /**
      * Where the voice is heard, kept until the next call; before {@link #play} for a new sound.
      *
      * @param relative          the position is relative to the listener

@@ -51,6 +51,11 @@ public final class SilentSoundDevice implements ISoundDevice {
     }
 
     @Override
+    public boolean isConnected() {
+        return true;
+    }
+
+    @Override
     public void setSpace(int voice, boolean relative, Vector3fc position, Vector3fc speed, float referenceDistance) {
         // Nothing is heard from anywhere
     }

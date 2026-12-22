@@ -11,6 +11,7 @@ final class RecordingSoundDevice implements ISoundDevice {
     final SilentSoundDevice silent = new SilentSoundDevice();
     int maxVoices = Integer.MAX_VALUE;
     boolean refusesToPlay;
+    boolean connected = true;
     // By voice
     float[] volumes;
     float[] pitches;
@@ -27,6 +28,17 @@ final class RecordingSoundDevice implements ISoundDevice {
         positions = new Vector3f[made];
         Arrays.setAll(positions, voice -> new Vector3f());
         return made;
+    }
+
+    // The loss of the output: OpenAL stops every voice
+    void cut() {
+        for (int voice = 0; voice < volumes.length; ++voice)
+            silent.stop(voice);
+    }
+
+    @Override
+    public boolean isConnected() {
+        return connected;
     }
 
     @Override

@@ -9,12 +9,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.BufferUtils;
+import org.lwjgl.openal.ALC10;
+import org.lwjgl.openal.EXTThreadLocalContext;
+import org.lwjgl.openal.SOFTReopenDevice;
 
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 // The voices of the OpenAL device, on the null output of OpenAL Soft: positions, settings, errors
 class OpenALSoundDeviceTest {
@@ -70,6 +76,21 @@ class OpenALSoundDeviceTest {
         device.stop(1);
         assertFalse(device.isPlaying(1));
         device.update(0.1f);
+        assertEquals(List.of(), problems);
+    }
+
+    // The callback of the process set and removed, and the null output opened again if it accepts it: the voice goes on
+    @Test
+    void theOutputIsOpenedAgainWithoutCuttingTheVoices() {
+        device.openVoices(1);
+        assertTrue(device.play(0, buffer(1, 60), 30, false, 1, 1));
+        long handle = ALC10.alcGetContextsDevice(EXTThreadLocalContext.alcGetThreadContext());
+        assumeTrue(ALC10.alcIsExtensionPresent(handle, "ALC_SOFT_reopen_device"), "no ALC_SOFT_reopen_device");
+        assumeTrue(SOFTReopenDevice.alcReopenDeviceSOFT(handle, (ByteBuffer) null, (IntBuffer) null), "refused");
+        device.update(2);
+        assertTrue(device.isConnected());
+        assertTrue(device.isPlaying(0));
+        assertTrue(device.playedSeconds(0) >= 30);
         assertEquals(List.of(), problems);
     }
 

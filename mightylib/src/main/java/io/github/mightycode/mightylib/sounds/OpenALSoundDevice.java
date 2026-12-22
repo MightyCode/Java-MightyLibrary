@@ -17,13 +17,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.lwjgl.openal.AL10.*;
 import static org.lwjgl.openal.AL11.AL_SEC_OFFSET;
 import static org.lwjgl.openal.ALC10.*;
+import static org.lwjgl.openal.EXTDisconnect.ALC_CONNECTED;
 import static org.lwjgl.openal.EXTThreadLocalContext.alcSetThreadContext;
+import static org.lwjgl.openal.SOFTReopenDevice.alcReopenDeviceSOFT;
 
 /**
  * The device of the sounds with OpenAL: the default output and a context of its own, current on the thread of its engine during each
  * step of the engine (ALC_EXT_thread_local_context, OpenAL Soft): several engines of the process play at once. Without
  * this extension, the context is the one of the process: the first engine has the sound, the next ones fall back to the
- * silent device.
+ * silent device. It follows the default output of the system when it changes or is lost (headphones unplugged), with the
+ * extensions of OpenAL Soft that allow it.
  */
 public final class OpenALSoundDevice implements ISoundDevice {
     private static final long NULL = 0L;
@@ -68,14 +71,48 @@ public final class OpenALSoundDevice implements ISoundDevice {
 
     private final OpenALSoundListener listener;
 
+    // The changes of the outputs of the system, null without ALC_SOFT_system_events
+    private final OutputEvents.Flags outputEvents;
+    private final OutputFollower output;
+
     // The OpenAL source of each voice
     private int[] sources = {};
 
-    private OpenALSoundDevice(long device, long context, ALCapabilities capabilities) {
+    private OpenALSoundDevice(long device, long context, ALCapabilities capabilities, ALCCapabilities deviceCaps) {
         this.device = device;
         this.context = context;
         this.capabilities = capabilities;
         listener = new OpenALSoundListener();
+        outputEvents = deviceCaps.ALC_SOFT_system_events ? OutputEvents.PROCESS.follow() : null;
+        output = new OutputFollower(new Output(device, deviceCaps), outputEvents);
+    }
+
+    private static final class Output implements OutputFollower.IOutput {
+        private final long device;
+        private final boolean seesLoss;
+        private final boolean canReopen;
+
+        Output(long device, ALCCapabilities deviceCaps) {
+            this.device = device;
+            seesLoss = deviceCaps.ALC_EXT_disconnect;
+            canReopen = deviceCaps.ALC_SOFT_reopen_device;
+        }
+
+        @Override
+        public boolean isConnected() {
+            return !seesLoss || alcGetInteger(device, ALC_CONNECTED) != ALC_FALSE;
+        }
+
+        @Override
+        public boolean canReopen() {
+            return canReopen;
+        }
+
+        // About 25 ms; the voices that play go on
+        @Override
+        public boolean reopen() {
+            return alcReopenDeviceSOFT(device, (ByteBuffer) null, (IntBuffer) null);
+        }
     }
 
     /**
@@ -118,7 +155,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
                 alcMakeContextCurrent(context);
             ALCapabilities capabilities = AL.createCapabilities(deviceCaps);
 
-            OpenALSoundDevice opened = new OpenALSoundDevice(device, context, threadLocal ? capabilities : null);
+            OpenALSoundDevice opened = new OpenALSoundDevice(device, context, threadLocal ? capabilities : null,
+                    deviceCaps);
             if (threadLocal)
                 CURRENT.set(opened);
             return opened;
@@ -182,12 +220,18 @@ public final class OpenALSoundDevice implements ISoundDevice {
         return sources.length;
     }
 
-    /** Reports what OpenAL refused since the last tick. */
+    /** Follows the default output of the system, and reports what OpenAL refused since the last tick. */
     @Override
     public void update(float seconds) {
+        output.update(seconds);
         int error = alGetError();
         if (error != AL_NO_ERROR)
             DisplayError("al sources", error);
+    }
+
+    @Override
+    public boolean isConnected() {
+        return output.isConnected();
     }
 
     @Override
@@ -312,6 +356,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
         if (terminated)
             return;
         terminated = true;
+        if (outputEvents != null)
+            OutputEvents.PROCESS.leave(outputEvents);
 
         if (capabilities != null) {
             // The context of the thread only: the other engines keep theirs

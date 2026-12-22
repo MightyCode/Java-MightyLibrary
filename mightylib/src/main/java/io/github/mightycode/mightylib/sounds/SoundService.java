@@ -30,6 +30,9 @@ public final class SoundService implements ISoundService {
     // How much louder than a sound that has a voice a virtual one must be to take it: two sounds of about the same
     // volume do not exchange a voice at each tick
     static final float RETURN_MARGIN = 1.25f;
+    // A voice silent this long before the end of its sound, in seconds, was cut (the output lost), it did not end
+    private static final double CUT_MARGIN = 0.25;
+    private static final double NANOSECONDS = 1e9;
     // More sounds followed at once: probably looping ones launched again and again
     static final int MANY_SOUNDS = 1000;
 
@@ -54,6 +57,9 @@ public final class SoundService implements ISoundService {
 
     // The names of the sounds waited for that nothing loads, each reported once
     private final Set<String> reportedUnwanted = new HashSet<>();
+    private long lastTick;
+    // Since the last tick: the time given, or the real one if it is longer (a loading within this tick)
+    private double elapsed;
     private long launches;
     private long dropped;
     private boolean manySoundsReported;
@@ -231,7 +237,14 @@ public final class SoundService implements ISoundService {
      * @param seconds    the real duration of the last tick
      */
     void tick(boolean gamePaused, float seconds) {
+        long now = System.nanoTime();
+        elapsed = lastTick == 0 ? seconds : Math.max(seconds, (now - lastTick) / NANOSECONDS);
+        lastTick = now;
+
         device.update(seconds);
+        // Without output, every sound goes on in silence
+        if (!device.isConnected())
+            takeVoices();
         followGame(gamePaused);
         advance(sounds, seconds);
         advance(onces, seconds);
@@ -317,15 +330,16 @@ public final class SoundService implements ISoundService {
         } else if (device.isPlaying(sound.voice)) {
             sound.played = device.playedSeconds(sound.voice);
             return;
+        } else if (sound.duration == 0) {
+            end(sound);
+            return;
         } else {
+            boolean cut = sound.sentLoop
+                    || sound.played + elapsed * sound.sentPitch + CUT_MARGIN < sound.duration;
             takeVoice(sound);
-            sound.played = sound.duration;
-            // Made a loop while its voice was ending
+            // Cut: it takes a voice again, further by this tick. Ended: it may have been made a loop meanwhile
+            sound.played = cut ? sound.played + (double) seconds * sound.pitch : sound.duration;
             sound.fresh = true;
-            if (sound.duration == 0) {
-                end(sound);
-                return;
-            }
         }
         stayInside(sound);
     }
@@ -383,6 +397,8 @@ public final class SoundService implements ISoundService {
     private void shareVoices() {
         hear(sounds);
         hear(onces);
+        if (!device.isConnected())
+            return;
 
         PlayedSound best = bestWaiting();
         while (best != null) {
@@ -516,6 +532,15 @@ public final class SoundService implements ISoundService {
         device.stop(voice);
         holders[voice] = null;
         sound.voice = PlayedSound.NO_VOICE;
+    }
+
+    private void takeVoices() {
+        for (PlayedSound sound : holders) {
+            if (sound == null)
+                continue;
+            takeVoice(sound);
+            sound.fresh = true;
+        }
     }
 
     // Every voice has a more important sound
