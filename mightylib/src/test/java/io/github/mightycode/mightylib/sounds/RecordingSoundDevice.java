@@ -108,6 +108,11 @@ final class RecordingSoundDevice implements ISoundDevice {
     }
 
     @Override
+    public int createStream(ISoundStreamSource source) {
+        return silent.createStream(source);
+    }
+
+    @Override
     public void deleteBuffer(int bufferId) {
         silent.deleteBuffer(bufferId);
     }

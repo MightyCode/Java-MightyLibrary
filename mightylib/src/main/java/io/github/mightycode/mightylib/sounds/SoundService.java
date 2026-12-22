@@ -1236,6 +1236,11 @@ public final class SoundService implements ISoundService {
         return device.createBuffer(info);
     }
 
+    @Override
+    public int createStream(ISoundStreamSource source) {
+        return device.createStream(source);
+    }
+
     // Reloaded or unloaded sound: the followed sounds wait for its next version, those played once end
     @Override
     public void deleteBuffer(int bufferId) {
