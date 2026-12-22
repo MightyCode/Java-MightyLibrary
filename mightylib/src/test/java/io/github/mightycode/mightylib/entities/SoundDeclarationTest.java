@@ -371,10 +371,42 @@ class SoundDeclarationTest {
         assertNotSame(before, after);
         assertEquals(ESoundState.ENDED, old.state(), "cut");
         assertTrue(after.isPlaying(), "whatever its autoPlay");
+        assertEquals(1, after.playedSeconds(), "the same sound, on from its position");
         sounds.tick(TICK);
-        assertEquals(0, after.sound().playedSeconds());
+        assertEquals(1, after.sound().playedSeconds());
         assertEquals(0.5f, after.sound().volume());
         assertEquals(1, sounds.service().getUsedVoices());
+    }
+
+    @Test
+    void anotherSoundPlaysFromItsStartAfterAReload() throws Exception {
+        Entity entity = source("name = \"long\", loop = true", "");
+        sounds.tick(TICK);
+        sounds.tick(0.75f);
+        reload("name = \"second\", loop = true");
+        assertTrue(soundOf(entity).isPlaying());
+        sounds.tick(TICK);
+        assertEquals("second", soundOf(entity).sound().name());
+        assertEquals(0, soundOf(entity).playedSeconds());
+    }
+
+    @Test
+    void theScriptGoesToAPositionInItsSound() throws Exception {
+        Entity entity = source("name = \"long\", loop = true",
+                "function Source:init() self.sound:seek(4) end\n"
+                        + "function Source:read() return self.sound:position() end\n"
+                        + "function Source:seek(seconds) self.sound:seek(seconds) end");
+        sounds.tick(TICK);
+        assertEquals(4, invoke(entity, "read", 1).number(0));
+        sounds.tick(0.5f);
+        assertEquals(4.5, invoke(entity, "read", 1).number(0));
+        assertTrue(fixture.call(entity, "seek").arg(8.5).invoke(), fixture.errors());
+        assertEquals(8.5, invoke(entity, "read", 1).number(0));
+        assertTrue(fixture.call(entity, "seek").arg(11.0).invoke(), fixture.errors());
+        assertEquals(1, invoke(entity, "read", 1).number(0), "it loops");
+
+        assertFalse(fixture.call(entity, "seek").arg(-1.0).invoke());
+        assertTrue(fixture.errors().contains("sound:seek: "), fixture.errors());
     }
 
     @Test

@@ -65,6 +65,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // version refused meanwhile makes none
     private boolean soundReplaced;
     private boolean replacedSoundPlayed;
+    private String replacedSoundName;
+    private float replacedSoundSeconds;
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
@@ -932,8 +934,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     // The components declared by the previous version removed, those of the new one made: false when they could not
-    // be made (disabled). A body keeps its velocity; a sound that played plays the new one from its start, one that did
-    // not stays silent, whatever the new version says of its start
+    // be made (disabled). A body keeps its velocity; a sound that played plays the new one, from its position if it is
+    // still the same sound; one that did not stays silent, whatever the new version says of its start
     private boolean redeclare(Entity entity) {
         ArcadeBody previousBody = null;
         for (int i = 0; i < declaredComponents.size(); ++i) {
@@ -945,6 +947,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 SoundComponent previousSound = (SoundComponent) component;
                 soundReplaced = true;
                 replacedSoundPlayed = previousSound.isPlaying();
+                replacedSoundName = previousSound.soundName();
+                replacedSoundSeconds = previousSound.playedSeconds();
                 previousSound.stop(0);
             }
             entity.remove(component);
@@ -970,10 +974,14 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 EntityComponent component = declaredComponents.get(i);
                 if (!(component instanceof SoundComponent))
                     continue;
-                if (replacedSoundPlayed)
-                    ((SoundComponent) component).play();
-                else
-                    ((SoundComponent) component).stop(0);
+                SoundComponent sound = (SoundComponent) component;
+                if (!replacedSoundPlayed) {
+                    sound.stop(0);
+                    continue;
+                }
+                sound.play();
+                if (sound.soundName().equals(replacedSoundName))
+                    sound.seek(replacedSoundSeconds);
             }
         }
         return true;
