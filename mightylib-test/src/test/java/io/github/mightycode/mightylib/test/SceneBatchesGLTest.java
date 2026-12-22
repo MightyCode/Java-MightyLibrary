@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -88,7 +89,10 @@ class SceneBatchesGLTest {
         try (Views.Scope ignored = Views.enter(scene)) {
             scene.preload(new ChoosingScene(), "painting");
         }
-        runner.engine().loadUntilDone();
+        // loadUntilDone does not wait for what is only preloaded
+        long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (!isPaintingLoaded(runner) && System.nanoTime() < end)
+            runner.engine().step();
         assertTrue(isPaintingLoaded(runner), "preloaded");
 
         scene.cancelPreload();
