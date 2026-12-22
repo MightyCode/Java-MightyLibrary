@@ -361,6 +361,7 @@ entity wherever it goes, and it fades out when the entity leaves the world: no l
 | `self.sound:play()` | plays it, unless it plays already |
 | `self.sound:restart()` | plays it from its start |
 | `self.sound:stop([seconds])` | stops it, faded out in `fadeOut` or in this time |
+| `self.sound:seek(seconds)`, `position()` | goes to a position in its file, tells the one it is at |
 | `self.sound:isPlaying()` | `false` once it is over or stopped |
 | `self.sound:setVolume(v)`, `volume()`, `setPitch(p)`, `pitch()` | change it while it plays |
 
@@ -383,7 +384,8 @@ A sound that needs no behavior, a waterfall or a crowd, needs no script either: 
 ([Tiled maps](tiled-maps.md#sounds-in-the-map)).
 
 When a script is changed while the game runs, its declared sound goes on if it does not change; a sound whose declaration
-changes is made again and starts from its beginning if the one before was playing.
+changes is made again. If the one before was playing, the new one goes on from the same position when it has the same
+`name`; with another name, or a description that draws among several recordings, it starts from its beginning.
 
 ## An entity drawn by its tile
 

@@ -29,7 +29,7 @@ Le moteur et ses démos sont **gratuits** : tant que c'est le cas, rien de ce qu
 
 Code porté d'un autre projet : le découpage en triangles du remplissage des chemins (`graphics/path/Earcut`, package-private) est un port Java d'earcut 3 (Mapbox, licence **ISC**, permissive). Obligation : garder l'avis de copyright et le texte de la licence. Ils sont recopiés en tête du fichier source et seront à reprendre dans `THIRD-PARTY-LICENSES` ; l'année du copyright est à revérifier dans le `LICENSE` d'earcut avant une distribution.
 
-Code écrit pour le moteur, sans dépendance : décodeur FLAC (`FlacStream`, contrôlé par le MD5 du fichier), `SoundDecoder` et les autres décodeurs. Le wav utilise `javax.sound.sampled` (JDK). `OggDecoder.readVorbis` et `ioResourceToByteBuffer` ressemblent à l'exemple audio de LWJGL (BSD-3) : si elles en viennent, l'avis de LWJGL couvre ce cas, à vérifier si la provenance compte.
+Code écrit pour le moteur, sans dépendance : décodeur FLAC (`FlacStream`, contrôlé par le MD5 du fichier), `SoundDecoder` et les autres décodeurs. Le wav utilise `javax.sound.sampled` (JDK). `OggStreamSource` n'appelle STB Vorbis que par les liaisons de LWJGL (BSD-3, tableau ci-dessus).
 
 ### JLayer (LGPL)
 JavaMP3 (MIT) avait été essayé à sa place : il plante sur un mp3 dont la dernière trame est coupée (le fichier de démo `selectmp3.mp3`), JLayer non. JLayer est donc gardé. Pour un projet payant, deux façons de respecter la LGPL :
