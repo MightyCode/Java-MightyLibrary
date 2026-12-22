@@ -5,7 +5,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL, OpenGL 3.3 core), destiné à devenir une
 **But à court terme : le jeu « Historia — La Pierre de Vision »** (plateformer 2D / puzzle, pixel art 16 × 16, 480 × 270), dans `C:\Autres\Projet\historia-vision-stone` (GDD `documents/`, besoins du moteur `documents/06-besoins-moteur.md`, règles `CLAUDE.md` = copie courte des règles communes à garder alignée). Le moteur reste générique, le propre du jeu reste dans son projet. Le jeu note les manques du moteur dans son `docs/manques-moteur.md` (lu et vidé à chaque `/planification-ml`) ; le moteur lui laisse ce qu'il doit faire d'un ajout dans son `docs/notes-moteur.md` (section du sujet), marqué « (moteur, branche `…`) ».
 
 ## Documentation (à lire seulement quand la tâche le demande)
-- `docs/current.md` : le gros point en cours (un `/planification-ml` par objectif).
+- `docs/current.md` : le gros point en cours (un `/planification-ml` par objectif, sauf un objectif simple : `/implement-next-objective`).
 - `docs/later.md` : réserve des gros points à venir, dans l'ordre (guidée par Historia) ; rien de conditionnel.
 - `docs/limites.md` : limites connues, suites « si un jeu le demande » et bugs relevés, par système, sans ordre (à lire par section).
 - `docs/tests.md` : **ce que couvrent les tests** (liste par système), couverture, bancs, tests du manuel, références d'images, détails du build (nouvelle machine, `-am`, `MIGHTY_*`).

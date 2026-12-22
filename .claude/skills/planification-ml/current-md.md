@@ -13,7 +13,7 @@ Quand un point passe de `later.md` à `current.md` (seul cas où une discussion 
 
 ## Format
 - **Titre** : `# Gros point actuel — <nom du point>` (le nom de la section de `later.md`).
-- **Paragraphe de règles** (fixe, recopié d'un point à l'autre) : ce qui reste seulement, pas d'historique, propositions à valider avant d'appliquer, changements cassants maintenant, un `/planification-ml` par objectif, signification de (U).
+- **Paragraphe de règles** (fixe, recopié d'un point à l'autre) : ce qui reste seulement, pas d'historique, propositions à valider avant d'appliquer, changements cassants maintenant, un `/planification-ml` par objectif sauf un objectif simple (`/implement-next-objective`), signification de (U).
 - **Paragraphe de philosophie** (fixe, recopié d'un point à l'autre) : la philosophie de `decisions.md`, qui s'applique à tout point ; elle n'a pas de fin.
 - **Paragraphe de cadrage** (trois ou quatre phrases) : pourquoi ce point passe avant les autres (ce qui en dépend), et le **critère de fin** du point entier, vérifiable (ex. « la démo compile contre la seule API publique »). Le critère se formule **sans rien de propre à un jeu** : le besoin d'Historia justifie l'ordre du point (phrase de cadrage), jamais sa fin ; le branchement d'un jeu tiers est une vérification du jar par un projet externe, écrite hors du critère.
 - **Objectifs** : une puce de premier niveau par objectif, `- **Nom court** : …`, dans l'ordre d'exécution (du moins risqué au plus cassant, prérequis d'abord). Une puce = un objectif planifiable et fusionnable seul (une branche, une PR), ni une tâche de dix minutes ni un point entier. `(U)` sur le plus urgent seulement.
