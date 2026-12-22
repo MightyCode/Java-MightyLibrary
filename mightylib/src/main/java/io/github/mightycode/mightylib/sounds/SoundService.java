@@ -124,7 +124,8 @@ public final class SoundService implements ISoundService {
     @Override
     public void playOnce(SoundData sound, String gainNode, float volume) {
         SoundSettings.CheckVolume(volume);
-        if (!sound.isLoaded()) {
+        // A file that failed plays the fallback, as in play
+        if (!sound.isLoaded() && !sound.hasFailed()) {
             if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_SOUND))
                 Logger.Debug(Logger.CATEGORY_SOUND, "Sound " + sound.getDataName() + " not loaded: not played");
             return;
@@ -298,6 +299,11 @@ public final class SoundService implements ISoundService {
         if (source != sound.source)
             sound.played = 0;
         sound.source = source;
+            // Unloaded since its launch: played once, it is not waited for
+            if (sound.once) {
+                end(sound);
+                return true;
+            }
         sound.buffer = source.getBufferId();
         sound.duration = source.duration();
         sound.started = true;

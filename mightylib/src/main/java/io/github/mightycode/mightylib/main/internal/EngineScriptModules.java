@@ -410,7 +410,8 @@ public final class EngineScriptModules {
         if (!(volume >= 0) || Float.isInfinite(volume))
             throw new ScriptException("sound.play: the volume " + volume + " is not a number from 0 (1: as "
                     + "loud as its node)");
-        if (!sound.isLoaded())
+        // A file that failed plays the fallback
+        if (!sound.isLoaded() && !sound.hasFailed())
             throw new ScriptException("sound.play: the sound " + name + " is not loaded: load it with the scene "
                     + "(a batch, or a dependency of a resource)");
         service.playOnce(sound, node, volume);

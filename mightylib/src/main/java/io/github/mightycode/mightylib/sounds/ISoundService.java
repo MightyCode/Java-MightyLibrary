@@ -32,8 +32,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Plays a sound once and forgets it: nothing to follow, nothing allocated. Heard at the listener, whatever its place;
-     * stops with the current scene. Not played: a sound not loaded (a DEBUG line), a volume of zero, or every voice taken
-     * by more important sounds.
+     * stops with the current scene. A file that failed plays a beep. Not played: a sound not loaded yet, or no longer (a
+     * DEBUG line), a volume of zero, or every voice taken by more important sounds.
      *
      * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for none
      * @param volume   from 0 (1: as recorded)

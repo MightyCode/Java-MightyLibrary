@@ -360,6 +360,19 @@ class SoundLifeTest {
         for (ISound sound : List.of(unknown, broken)) {
             assertState(ESoundState.PLAYING, sound);
             assertTrue(sound.playsFallback());
+    @Test
+    void aSoundPlayedOnceWhoseFileIsUnloadedBeforeTheTickIsForgotten() throws Exception {
+        use(SoundBench.unloaded(folder, 4));
+        bench.loadNow(SECOND);
+        service.playOnce(bench.data(SECOND), null, 1);
+        bench.unloadNow(SECOND);
+        bench.tick(TICK);
+        bench.loadNow(SECOND);
+        bench.tick(TICK);
+        assertEquals(0, service.getUsedVoices());
+        noProblem();
+    }
+
         }
         assertFalse(right.playsFallback());
         // The beep lasts a quarter of a second
@@ -383,10 +396,14 @@ class SoundLifeTest {
         assertNotEquals(buffer, data.getBufferId());
         assertEquals(4, data.duration());
         assertEquals(0, service.getUsedVoices(), "the old buffer is let go before its deletion");
+        service.playOnce(bench.data("broken"), null, 1);
+        bench.tick(TICK);
+        assertEquals(4, service.getUsedVoices(), "the sound played once beeps too");
         assertState(ESoundState.WAITING, music);
 
         bench.tick(TICK);
         assertState(ESoundState.PLAYING, music);
+        assertEquals(1, service.getUsedVoices());
         assertEquals(1, music.playedSeconds(), "5 s in a loop of 4 s");
         assertState(ESoundState.ENDED, second);
         assertEquals(1, service.getUsedVoices(), "the sound played once ends");
