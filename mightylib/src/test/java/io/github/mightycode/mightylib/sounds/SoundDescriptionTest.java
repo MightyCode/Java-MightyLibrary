@@ -188,6 +188,19 @@ class SoundDescriptionTest {
         assertEquals(1, SoundDescription.builder().variant("a").build().variants().size());
     }
 
+    @Test
+    void aBuilderUsedAgainDoesNotChangeWhatItBuilt() {
+        SoundDescription.Builder builder = SoundDescription.builder().variant("a").variantWeight(2);
+        SoundDescription built = builder.build();
+        builder.variantWeight(5).variantVolume(0.5f).variantPitch(3).variant("b");
+        assertEquals(1, built.variants().size());
+        SoundDescription.Variant variant = built.variants().get(0);
+        assertEquals(2, variant.weight());
+        assertEquals(1, variant.volume());
+        assertEquals(1, variant.pitch());
+        assertEquals(5, builder.build().variants().get(0).weight());
+    }
+
     // ---- The names ----
 
     // The name of each sound found, with its file

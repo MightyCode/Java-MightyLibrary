@@ -25,7 +25,11 @@ public final class SoundDescription {
     private final float minInterval;
 
     private SoundDescription(Builder builder) {
-        variants = Collections.unmodifiableList(new ArrayList<>(builder.variants));
+        // Copied: the builder still changes its last one
+        List<Variant> copies = new ArrayList<>();
+        for (Variant variant : builder.variants)
+            copies.add(new Variant(variant));
+        variants = Collections.unmodifiableList(copies);
         minVolume = builder.minVolume;
         maxVolume = builder.maxVolume;
         minPitch = builder.minPitch;
@@ -51,6 +55,13 @@ public final class SoundDescription {
 
         private Variant(String name) {
             this.name = name;
+        }
+
+        private Variant(Variant other) {
+            name = other.name;
+            weight = other.weight;
+            volume = other.volume;
+            pitch = other.pitch;
         }
 
         /** The name of its sound in the resources. */
