@@ -184,13 +184,14 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
 
         StringBuilder objectLayers = new StringBuilder();
         for (MapLayer layer : reading.layers) {
-            if (layer instanceof ObjectLayer && layer.usesDrawingAttributes())
+            if (layer instanceof ObjectLayer && (layer.usesDrawingAttributes() || layer.lightReception() != null))
                 objectLayers.append(objectLayers.length() == 0 ? "" : ", ").append(layer.id()).append(' ')
                         .append(layer.name());
         }
         if (objectLayers.length() > 0)
-            Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": object layers with an opacity, an offset, a tint"
-                    + " or a parallax, kept for the game, not applied to the objects: " + objectLayers);
+            Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": object layers with an opacity, an offset, a tint,"
+                    + " a parallax or a light reception, kept for the game, not applied to the objects: "
+                    + objectLayers);
     }
 
     private static void readTileSets(JSONObject json, Reading reading) {

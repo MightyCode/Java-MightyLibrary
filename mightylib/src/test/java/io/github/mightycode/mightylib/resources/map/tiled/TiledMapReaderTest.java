@@ -281,6 +281,16 @@ class TiledMapReaderTest {
         assertEquals(0f, read("room").parallaxOriginX(), "by default");
     }
 
+    // Kept for the game, like the other attributes of an object layer
+    @Test
+    void theLightReceptionOfAnObjectLayerReported() {
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> read("litObjects"));
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).message().contains("a light reception, kept for the game, not applied to the"
+                + " objects: 1 Lamps"), problems.toString());
+        assertEquals(ELightReception2D.NONE, read("litObjects").layers().get(0).lightReception());
+    }
+
     // Each visible image layer is a slice at its place; an undeclared image is reported, the map read without it
     @Test
     void imageLayers() {
