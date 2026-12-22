@@ -41,7 +41,7 @@ public final class MapSoundFactory implements IEntityFactory {
         Entity entity = context.place(new Entity(object.name()));
         String sound = text(object, PROPERTY);
         if (sound == null) {
-            warn(object, "no " + PROPERTY + " (the name of a sound), nothing is played");
+            warn(object, "no " + PROPERTY + " (a string: the name of a sound), nothing is played");
             return entity;
         }
 
@@ -90,10 +90,10 @@ public final class MapSoundFactory implements IEntityFactory {
                     + settings.priority().name().toLowerCase(Locale.ROOT) + " kept");
     }
 
-    // The text of a property, null when it is absent, empty or not a text
+    // The text of a property, null when it is absent, empty or not a string (the sound of a file property would not be
+    // loaded with the map)
     private static String text(MapObject object, String name) {
-        EPropertyType type = object.properties().type(name);
-        String text = type == EPropertyType.STRING || type == EPropertyType.FILE
+        String text = object.properties().type(name) == EPropertyType.STRING
                 ? object.properties().getString(name, "") : "";
         return text.isEmpty() ? null : text;
     }

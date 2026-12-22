@@ -126,6 +126,26 @@ class SoundComponentTest {
     }
 
     @Test
+    void whatIsAskedWhileTheEntityLeavesIsNotKept() {
+        Entity entity = at(0, 0);
+        SoundComponent loop = entity.add(loop());
+        SoundComponent shot = entity.add(shot());
+        // Its departure comes after the one of the sounds
+        entity.add(new EntityComponent() {
+            @Override
+            protected void onRemoved() {
+                loop.stop();
+                shot.play();
+            }
+        });
+        world.add(entity);
+        world.remove(entity);
+        world.add(entity);
+        assertTrue(loop.isPlaying());
+        assertFalse(shot.isPlaying());
+    }
+
+    @Test
     void aSoundStoppedWhenItsEntityAwakesIsNeverHeard() {
         Entity entity = new Entity("machine") {
             @Override

@@ -141,10 +141,11 @@ class MapSoundFactoryTest {
     void anObjectWithoutSoundIsAnEntityWithoutSound() {
         world.spawnMap(room(object(1).name("mute").point(0, 0).build(),
                 object(2).point(0, 0).properties(named("").build()).build(),
-                object(3).point(0, 0).properties(MapProperties.builder().integer("Sound", 3).build()).build()), 0, 0);
-        for (int id = 1; id <= 3; ++id)
+                object(3).point(0, 0).properties(MapProperties.builder().integer("Sound", 3).build()).build(),
+                object(4).point(0, 0).properties(MapProperties.builder().file("Sound", LONG).build()).build()), 0, 0);
+        for (int id = 1; id <= 4; ++id)
             assertNull(soundOf(id));
-        assertEquals(3, warnings().size(), warnings().toString());
+        assertEquals(4, warnings().size(), warnings().toString());
         assertTrue(warnings().get(0).startsWith("Sound object 1 (mute): no Sound"), warnings().get(0));
     }
 

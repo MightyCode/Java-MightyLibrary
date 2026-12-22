@@ -221,6 +221,10 @@ public final class SoundComponent extends EntityComponent {
     }
 
     private void ask(boolean starts) {
+        // Asked by a hook of the departure, after the one of this component: not kept for the next entry
+        Entity entity = entity();
+        if (entity != null && entity.place() == Entity.PENDING_REMOVE)
+            return;
         startAsked = true;
         this.starts = starts;
     }
