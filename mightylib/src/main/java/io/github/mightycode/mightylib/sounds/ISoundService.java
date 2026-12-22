@@ -42,15 +42,21 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      *
      * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for none
      * @param volume   from 0 (1: as recorded)
+     * @param pitch    the speed of the sound, above 0 (1: as recorded)
      */
-    void playOnce(SoundData sound, String gainNode, float volume);
+    void playOnce(SoundData sound, String gainNode, float volume, float pitch);
+
+    /** As {@link #playOnce(SoundData, String, float, float)}, at the pitch the sound was recorded with. */
+    default void playOnce(SoundData sound, String gainNode, float volume) {
+        playOnce(sound, gainNode, volume, 1);
+    }
 
     /**
      * Plays a sound once at a point of the world, in units, and forgets it: as {@link #playOnce(SoundData, String,
-     * float)}, heard from the listener of the current scene with the default range ({@link SoundSettings#range}). Not
-     * played if it is out of range now; the listener may move meanwhile.
+     * float, float)}, heard from the listener of the current scene with the default range ({@link SoundSettings#range}).
+     * Not played if it is out of range now; the listener may move meanwhile.
      */
-    void playOnce(SoundData sound, String gainNode, float volume, float x, float y);
+    void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y);
 
     /**
      * Where the placed sounds of the current scene are heard from (those of the engine without scene): the center of
@@ -129,7 +135,7 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /**
      * Draws the listener of the current scene (a cross) and the placed sounds it hears, in units of the world, when
      * {@link #isDebugDrawEnabled}: the name and the point of each one (green when it has a voice, grey when it is
-     * virtual, paused or waiting), its full volume radius and its range (circles). Called by the scene at each frame or
+     * virtual, paused or waiting), its box if it has an extent, its full volume radius and its range. Called by the scene at each frame or
      * tick; the drawings last one frame. The camera of the view shows the world.
      */
     void debugDraw(DebugDraw2D draw);

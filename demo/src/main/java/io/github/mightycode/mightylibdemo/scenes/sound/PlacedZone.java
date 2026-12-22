@@ -189,7 +189,7 @@ public final class PlacedZone {
         if (scene.context().getKeyboardManager().keyPressed(SHOT)) {
             Vector2f mouse = scene.camera2D().transformPosition(scene.context().getMouseManager().pos());
             sounds.playOnce(scene.engine().resources().getResource(SoundData.class, shortSound), NODE, SHOT_VOLUME,
-                    mouse.x, mouse.y);
+                    1, mouse.x, mouse.y);
         }
 
         moveCharacter();

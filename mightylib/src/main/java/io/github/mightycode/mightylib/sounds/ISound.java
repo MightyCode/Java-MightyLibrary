@@ -27,7 +27,10 @@ public interface ISound {
     /** The beep of the sounds that failed is played instead: unknown name or file that can't be read. */
     boolean playsFallback();
 
-    /** Resumes a paused sound at its position, starts an ended one again; nothing on a sound that plays or waits. */
+    /**
+     * Resumes a paused sound at its position, cancels a fade out ({@link #stop(float)}), starts an ended sound again;
+     * nothing on a sound that plays or waits.
+     */
     void play();
 
     /** From the start and at once, whatever the state of the sound (without its delay). */
@@ -38,12 +41,25 @@ public interface ISound {
 
     void stop();
 
+    /**
+     * Fades the sound out, linearly, then ends it. It plays meanwhile ({@link ESoundState#PLAYING}), with the volume of
+     * distance and the side it had: neither its place nor the listener changes them any more. {@link #play} and
+     * {@link #restart} cancel the fade. A sound not heard yet, or held by a pause, ends at once; a sound that already
+     * fades keeps the shorter of the two fades.
+     *
+     * @param seconds of real time, from 0 (at once)
+     */
+    void stop(float seconds);
+
     /** From 0 (1: as recorded), multiplied by the gain of its node. */
     ISound setVolume(float volume);
 
     float volume();
 
-    /** What is heard: its volume times the gain of its node and, once placed, times {@link #distanceVolume}. */
+    /**
+     * What is heard: its volume times the gain of its node, times {@link #distanceVolume} once placed, times what is
+     * left of a fade out.
+     */
     float finalVolume();
 
     /** The speed of the sound, above 0: 2 is twice as fast and one octave higher. */
@@ -81,6 +97,18 @@ public interface ISound {
      */
     Vector2f position(Vector2f out);
 
+    /**
+     * Gives the placed sound an extent, a box centered on its position, in units from 0 (0 and 0: a point): its distance
+     * and its side are those of the point of the box nearest to the listener.
+     */
+    ISound setSize(float width, float height);
+
+    /** Of its box, in units; 0 for a point. */
+    float width();
+
+    /** Of its box, in units; 0 for a point. */
+    float height();
+
     /** The distance to the listener, in units and above 0, from which the placed sound is no longer heard. */
     ISound setRange(float distance);
 
@@ -102,7 +130,7 @@ public interface ISound {
     /** How the volume of the placed sound falls from its full volume radius to its range. */
     ISound setFalloff(ISoundFalloff falloff);
 
-    /** To the listener at the last tick, in units; 0 for a sound that is not placed. */
+    /** To the listener at the last tick, in units; 0 inside its box, or for a sound that is not placed. */
     float distance();
 
     /**

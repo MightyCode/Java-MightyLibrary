@@ -137,6 +137,142 @@ class SoundLifeTest {
         assertEquals(List.of(sound), service.getSounds());
     }
 
+    // ---- Fade out ----
+
+    private ISound fading(float seconds) {
+        ISound sound = service.play(loop(0.5f));
+        bench.tick(TICK);
+        sound.stop(seconds);
+        return sound;
+    }
+
+    @Test
+    void aSoundFadesOutThenEnds() {
+        ISound sound = fading(1);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(0.5f, sound.finalVolume());
+        for (float left : new float[]{0.75f, 0.5f, 0.25f}) {
+            bench.tick(0.25f);
+            assertState(ESoundState.PLAYING, sound);
+            assertEquals(0.5f * left, bench.device.volumes[0], 1e-5f);
+        }
+        assertEquals(0.75f, sound.playedSeconds(), 1e-5f, "it still plays");
+        bench.tick(0.25f);
+        assertState(ESoundState.ENDED, sound);
+        assertEquals(0, service.getUsedVoices());
+        assertEquals(List.of(), service.getSounds());
+
+        sound.play();
+        bench.tick(TICK);
+        assertEquals(0.5f, bench.device.volumes[0], "whole again");
+        noProblem();
+    }
+
+    @Test
+    void theShorterOfTwoFadesIsKept() {
+        ISound sound = fading(1);
+        bench.tick(0.5f);
+        sound.stop(5);
+        bench.tick(0.25f);
+        assertEquals(0.125f, bench.device.volumes[0], 1e-5f, "not lengthened");
+
+        ISound shortened = fading(10);
+        bench.tick(5);
+        assertEquals(0.25f, shortened.finalVolume(), 1e-5f);
+        shortened.stop(0.5f);
+        assertEquals(0.25f, shortened.finalVolume(), 1e-5f, "from its present volume");
+        bench.tick(0.25f);
+        assertEquals(0.125f, shortened.finalVolume(), 1e-5f);
+        bench.tick(0.25f);
+        assertState(ESoundState.ENDED, shortened);
+
+        ISound cut = fading(10);
+        cut.stop();
+        assertState(ESoundState.ENDED, cut);
+    }
+
+    @Test
+    void playAndRestartCancelAFade() {
+        ISound sound = fading(1);
+        bench.tick(0.5f);
+        sound.play();
+        assertEquals(0.5f, sound.finalVolume());
+        bench.tick(2);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(2.5f, sound.playedSeconds(), 1e-5f, "it kept its position");
+
+        sound.stop(1);
+        bench.tick(0.5f);
+        sound.restart();
+        bench.tick(TICK);
+        assertEquals(0, sound.playedSeconds());
+        assertEquals(0.5f, bench.device.volumes[0]);
+        bench.tick(2);
+        assertState(ESoundState.PLAYING, sound);
+    }
+
+    @Test
+    void aSoundThatIsNotHeardYetOrIsHeldEndsAtOnce() {
+        ISound none = fading(0);
+        assertState(ESoundState.ENDED, none);
+
+        ISound launched = service.play(loop(1));
+        launched.stop(1);
+        assertState(ESoundState.ENDED, launched);
+        ISound delayed = service.play(loop(1).delay(5));
+        bench.tick(TICK);
+        delayed.stop(1);
+        assertState(ESoundState.ENDED, delayed);
+
+        ISound paused = service.play(loop(1));
+        bench.tick(TICK);
+        paused.pause();
+        paused.stop(1);
+        assertState(ESoundState.ENDED, paused);
+
+        service.setNodeFollowsGameTime("noise", true);
+        ISound held = service.play(under("noise"));
+        ISound fades = service.play(under("noise"));
+        bench.tick(TICK);
+        fades.stop(1);
+        bench.tick(true, TICK);
+        assertState(ESoundState.ENDED, fades);
+        held.stop(1);
+        assertState(ESoundState.ENDED, held);
+        assertEquals(0, service.getUsedVoices());
+    }
+
+    @Test
+    void aVirtualSoundEndsAtTheTimeOfItsFade() {
+        ISound sound = service.play(loop(0));
+        bench.tick(TICK);
+        assertTrue(sound.isVirtual());
+        sound.stop(0.5f);
+        bench.tick(0.25f);
+        assertState(ESoundState.PLAYING, sound);
+        bench.tick(0.25f);
+        assertState(ESoundState.ENDED, sound);
+    }
+
+    @Test
+    void theEndOfTheSceneCutsAFade() {
+        ISound sound = fading(5);
+        service.stopSoundsOf("scene");
+        assertState(ESoundState.ENDED, sound);
+        assertEquals(0, service.getUsedVoices());
+    }
+
+    @Test
+    void aFadeThatMeansNothingIsRefused() {
+        ISound sound = service.play(loop(1));
+        bench.tick(TICK);
+        for (float bad : new float[]{-1, Float.NaN, Float.POSITIVE_INFINITY})
+            assertThrows(IllegalArgumentException.class, () -> sound.stop(bad));
+        bench.tick(1);
+        assertState(ESoundState.PLAYING, sound);
+        assertEquals(1, sound.finalVolume());
+    }
+
     @Test
     void restartGoesBackToTheStartWhateverTheState() {
         ISound sound = service.play(settings(SECOND).delay(10));

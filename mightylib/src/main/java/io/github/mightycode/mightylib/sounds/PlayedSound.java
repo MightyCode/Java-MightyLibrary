@@ -38,6 +38,9 @@ final class PlayedSound implements ISound {
     boolean placed;
     float x;
     float y;
+    // Its box, centered on this place; 0 for a point
+    float width;
+    float height;
     // Null: it stays at its position
     ITarget2D target;
     boolean targetReported;
@@ -47,7 +50,7 @@ final class PlayedSound implements ISound {
     ISoundFalloff falloff = ISoundFalloff.LINEAR;
     // Placed: who hears it, null once its scene ended (it stays as its last tick heard it)
     SoundListener listener;
-    // At the last tick, from the listener
+    // At the last tick, from the listener to the nearest point of the sound; the gap is along x
     float viewWidth;
     float gap;
     float distance;
@@ -68,6 +71,10 @@ final class PlayedSound implements ISound {
     boolean resumed;
     float delay;
     double played;
+    // Stopped, it goes down to silence before its end: what is left of its volume and of the seconds
+    boolean fading;
+    float fade = 1;
+    float fadeLeft;
     // The order of the launches: the lowest is the oldest
     long order;
     // The scene it stops with, or the engine
@@ -107,6 +114,8 @@ final class PlayedSound implements ISound {
         placed = settings.isPlaced();
         x = settings.x();
         y = settings.y();
+        width = settings.width();
+        height = settings.height();
         target = settings.target();
         range = settings.range();
         panWidth = settings.panWidth();
@@ -115,15 +124,15 @@ final class PlayedSound implements ISound {
         acrossScenes = settings.isAcrossScenes();
     }
 
-    // Heard everywhere until it is placed, at its own pitch
-    void setOnce(SoundData sound, String node, float volume) {
+    // Heard everywhere until it is placed
+    void setOnce(SoundData sound, String node, float volume, float pitch) {
         once = true;
         name = sound.getDataName();
         data = sound;
         priority = ESoundPriority.NORMAL;
         resumableChosen = false;
         delay = 0;
-        set(node, volume, 1, false);
+        set(node, volume, pitch, false);
         placed = false;
         range = 0;
         panWidth = 0;
@@ -218,6 +227,11 @@ final class PlayedSound implements ISound {
     }
 
     @Override
+    public void stop(float seconds) {
+        service.fadeOut(this, SoundSettings.CheckFadeOut(seconds));
+    }
+
+    @Override
     public PlayedSound setVolume(float volume) {
         this.volume = SoundSettings.CheckVolume(volume);
         return this;
@@ -279,6 +293,20 @@ final class PlayedSound implements ISound {
     public Vector2f position(Vector2f out) {
         return out.set(x, y);
     }
+
+    @Override
+    public PlayedSound setSize(float width, float height) {
+        SoundSettings.CheckSize(width, height);
+        this.width = width;
+        this.height = height;
+        return this;
+    }
+
+    @Override
+    public float width() { return width; }
+
+    @Override
+    public float height() { return height; }
 
     @Override
     public PlayedSound setRange(float distance) {

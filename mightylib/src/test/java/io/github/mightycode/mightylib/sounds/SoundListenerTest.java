@@ -310,7 +310,7 @@ class SoundListenerTest {
     @Test
     void aSoundPlayedOnceIsHeardFromItsPoint() {
         SoundData sound = bench.data(SECOND);
-        service.playOnce(sound, null, 1, 25, 0);
+        service.playOnce(sound, null, 1, 1, 25, 0);
         bench.tick(TICK);
         // The view: 100 units
         assertEquals(0.75f, bench.device.volumes[0], EPSILON);
@@ -318,16 +318,16 @@ class SoundListenerTest {
         service.getListener().setPosition(25, 0);
         bench.tick(TICK);
         assertEquals(1, bench.device.volumes[0], EPSILON);
-        assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, null, 1, Float.NaN, 0));
+        assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, null, 1, 1, Float.NaN, 0));
 
         // Out of range: ignored, even when it could come back
-        service.playOnce(sound, null, 1, 125, 0);
+        service.playOnce(sound, null, 1, 1, 125, 0);
         service.getListener().setPosition(125, 0);
         bench.tick(TICK);
         assertEquals(0, service.getUsedVoices());
         assertEquals(1, service.getVirtualSounds(), "the first one only");
         // The listener moved since the last tick: in range now
-        service.playOnce(sound, null, 1, 200, 0);
+        service.playOnce(sound, null, 1, 1, 200, 0);
         bench.tick(TICK);
         assertEquals(1, service.getUsedVoices());
     }
@@ -335,8 +335,9 @@ class SoundListenerTest {
     @Test
     void theRecordOfAPlacedSoundServesForAnyOther() {
         SoundData sound = bench.data(SHORT);
-        service.playOnce(sound, null, 1, 25, 0);
+        service.playOnce(sound, null, 1, 1.5f, 25, 0);
         bench.tick(TICK);
+        assertEquals(1.5f, bench.device.pitches[0]);
         bench.tick(1);
         assertEquals(1, service.spares.size());
         PlayedSound record = service.spares.get(0);
@@ -353,6 +354,85 @@ class SoundListenerTest {
         assertEquals(1, bench.device.volumes[0]);
         assertFalse(bench.device.placed[0]);
         assertEquals(0, bench.device.pans[0]);
+        assertEquals(1, bench.device.pitches[0]);
+    }
+
+    @Test
+    void aSoundPlayedOnceHasItsPitch() {
+        SoundData sound = bench.data(SECOND);
+        service.playOnce(sound, null, 0.5f, 2);
+        bench.tick(TICK);
+        assertEquals(2, bench.device.pitches[0]);
+        assertEquals(0.5f, bench.device.volumes[0]);
+        assertFalse(bench.device.placed[0]);
+        bench.tick(0.5f);
+        assertEquals(0, service.getUsedVoices(), "twice as fast");
+        for (float bad : new float[]{0, -1, Float.NaN, Float.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, null, 1, bad));
+            assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, null, 1, bad, 0, 0));
+        }
+    }
+
+    // ---- Sounds that have an extent ----
+
+    @Test
+    void aSoundWithASizeIsHeardFromItsNearestPoint() {
+        // A river 40 units wide
+        ISound river = service.play(at(30, 0).size(40, 6));
+        bench.tick(TICK);
+        assertEquals(10, river.distance(), EPSILON);
+        assertTrue(river.isVirtual(), "its range starts from its edge");
+
+        service.getListener().setPosition(5, 0);
+        bench.tick(TICK);
+        assertEquals(0.5f, bench.device.volumes[0], EPSILON);
+        assertEquals(1, river.pan(), EPSILON);
+
+        // Inside: whole, in the middle, wherever
+        for (float x : new float[]{10, 15, 30, 49}) {
+            service.getListener().setPosition(x, 2);
+            bench.tick(TICK);
+            assertEquals(1, river.finalVolume());
+            assertEquals(0, river.pan());
+        }
+        service.getListener().setPosition(15, 8);
+        bench.tick(TICK);
+        assertEquals(0.5f, river.finalVolume(), EPSILON);
+        assertEquals(0, river.pan(), "above it");
+        assertEquals(1, service.getUsedVoices());
+
+        river.setSize(0, 0);
+        assertEquals(0, river.width());
+        bench.tick(TICK);
+        assertEquals(17, river.distance(), EPSILON);
+        assertThrows(IllegalArgumentException.class, () -> river.setSize(-1, 0));
+    }
+
+    // ---- Fade out ----
+
+    @Test
+    void aFadingSoundKeepsThePlaceItWasHeardAt() {
+        Vector2f point = new Vector2f(3, 0);
+        ISound sound = service.play(at(0, 0).follow(out -> out.set(point)));
+        bench.tick(TICK);
+        sound.stop(1);
+        // Another room, and what it follows is gone
+        service.getListener().setPosition(1000, 0);
+        point.set(Float.NaN, 0);
+        bench.tick(0.25f);
+        assertEquals(0.7f * 0.75f, bench.device.volumes[0], EPSILON);
+        assertEquals(0.6f, bench.device.pans[0], EPSILON);
+        assertEquals(new Vector2f(3, 0), position(sound));
+        // The setting of the player still counts
+        service.setPanStrength(0.5f);
+        bench.tick(0.25f);
+        assertEquals(0.3f, bench.device.pans[0], EPSILON);
+
+        // Played again: heard from where the listener is
+        point.set(3, 0);
+        sound.play();
+        bench.tick(TICK);
+        assertTrue(sound.isVirtual());
     }
 
     // ---- The end of the scene ----
@@ -459,13 +539,14 @@ class SoundListenerTest {
 
         service.play(at(1, 0));
         service.play(at(100, 0).fullVolumeRadius(2));
+        service.play(at(0, 0).size(4, 2).fullVolumeRadius(1));
         service.play(loop(1));
-        service.playOnce(bench.data(SECOND), null, 1, 3, 0);
+        service.playOnce(bench.data(SECOND), null, 1, 1, 3, 0);
         bench.tick(TICK);
         DebugDraw2D draw = drawing();
         service.debugDraw(draw);
-        // The listener; the point, the range and the name of three sounds; one radius
-        assertEquals(1 + 3 * 3 + 1, draw.size());
+        // The listener; the point, the range and the name of four sounds; two radii; one box
+        assertEquals(1 + 4 * 3 + 2 + 1, draw.size());
 
         bench.owner = "other";
         DebugDraw2D other = drawing();
@@ -486,19 +567,22 @@ class SoundListenerTest {
     void theTicksOfPlacedSoundsAllocateNothing() {
         Camera2D camera = bench.camera("scene", 0, 0);
         for (int i = 0; i < 200; ++i)
-            service.play(loop(0.5f).position(i % 40 - 20, i % 7).falloff(ISoundFalloff.QUADRATIC));
+            service.play(loop(0.5f).position(i % 40 - 20, i % 7).size(i % 3, 1).falloff(ISoundFalloff.QUADRATIC));
         Vector2f point = new Vector2f(3, 4);
         ITarget2D target = out -> out.set(point);
         for (int i = 0; i < 50; ++i)
             service.play(loop(0.5f).follow(target));
         SoundData shot = bench.data(SHORT);
+        ISound faded = service.play(loop(1));
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int i = 0; i < count; ++i) {
                 service.getListener().setPosition(i % 10, 0);
                 bench.tick(TICK);
                 service.getListener().followCamera();
-                service.playOnce(shot, "noise", 1, 2, 3);
+                service.playOnce(shot, "noise", 1, 1, 2, 3);
+                faded.stop(1);
                 bench.tick(TICK);
+                faded.play();
             }
         }, 1000);
         assertEquals(30, camera.getViewWidth());

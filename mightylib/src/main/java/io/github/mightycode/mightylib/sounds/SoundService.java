@@ -53,6 +53,8 @@ public final class SoundService implements ISoundService {
     // The cross of the listener and the point of a sound, in parts of the width of the view
     private static final float LISTENER_SIZE = 1f / 40;
     private static final float SOUND_RADIUS = 1f / 200;
+    // The segments of a rounded corner around the box of a sound
+    private static final int CORNER_SEGMENTS = 6;
 
     private final Resources resources;
     private final GainTree gainTree;
@@ -179,29 +181,31 @@ public final class SoundService implements ISoundService {
     }
 
     @Override
-    public void playOnce(SoundData sound, String gainNode, float volume) {
-        if (canPlayOnce(sound, gainNode, volume))
-            begin(once(sound, gainNode, volume), onces);
+    public void playOnce(SoundData sound, String gainNode, float volume, float pitch) {
+        if (canPlayOnce(sound, gainNode, volume, pitch))
+            begin(once(sound, gainNode, volume, pitch), onces);
     }
 
     @Override
-    public void playOnce(SoundData sound, String gainNode, float volume, float x, float y) {
+    public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y) {
         SoundSettings.CheckPosition(x, y);
-        if (!canPlayOnce(sound, gainNode, volume))
+        if (!canPlayOnce(sound, gainNode, volume, pitch))
             return;
         SoundListener listener = listenerOf(currentOwner.get());
         listen(listener);
-        if (SoundPlacement.Volume(listener.distanceTo(x, y), 0, listener.viewWidth, ISoundFalloff.LINEAR) == 0)
+        float distance = SoundPlacement.Distance(listener.gapToX(x), listener.gapToY(y));
+        if (SoundPlacement.Volume(distance, 0, listener.viewWidth, ISoundFalloff.LINEAR) == 0)
             return;
-        PlayedSound once = once(sound, gainNode, volume);
+        PlayedSound once = once(sound, gainNode, volume, pitch);
         once.placed = true;
         once.x = x;
         once.y = y;
         begin(once, onces);
     }
 
-    private boolean canPlayOnce(SoundData sound, String gainNode, float volume) {
+    private boolean canPlayOnce(SoundData sound, String gainNode, float volume, float pitch) {
         SoundSettings.CheckVolume(volume);
+        SoundSettings.CheckPitch(pitch);
         // A file that failed plays the fallback, as in play
         if (!sound.isLoaded() && !sound.hasFailed()) {
             if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_SOUND))
@@ -211,9 +215,9 @@ public final class SoundService implements ISoundService {
         return volume * (gainNode == null ? 1 : gainTree.gain(gainNode)) != 0;
     }
 
-    private PlayedSound once(SoundData sound, String gainNode, float volume) {
+    private PlayedSound once(SoundData sound, String gainNode, float volume, float pitch) {
         PlayedSound once = spares.isEmpty() ? new PlayedSound(this) : spares.remove(spares.size() - 1);
-        once.setOnce(sound, gainNode, volume);
+        once.setOnce(sound, gainNode, volume, pitch);
         return once;
     }
 
@@ -245,6 +249,7 @@ public final class SoundService implements ISoundService {
         sound.dropped = false;
         sound.delay = 0;
         sound.played = 0;
+        KeepVolume(sound);
         sound.source = null;
         sound.buffer = 0;
         sound.order = ++launches;
@@ -265,10 +270,19 @@ public final class SoundService implements ISoundService {
     void play(PlayedSound sound) {
         if (sound.ended) {
             launch(sound);
-        } else if (sound.paused) {
+            return;
+        }
+        KeepVolume(sound);
+        if (sound.paused) {
             sound.paused = false;
             Resume(sound);
         }
+    }
+
+    // No fade out, or no longer
+    private static void KeepVolume(PlayedSound sound) {
+        sound.fading = false;
+        sound.fade = 1;
     }
 
     private static void Resume(PlayedSound sound) {
@@ -281,6 +295,27 @@ public final class SoundService implements ISoundService {
             return;
         sound.paused = true;
         takeVoice(sound);
+    }
+
+    // Nothing to fade while its time does not run: it ends at once
+    void fadeOut(PlayedSound sound, float seconds) {
+        if (seconds == 0 || !sound.runs()) {
+            end(sound);
+        } else if (!sound.fading || seconds < sound.fadeLeft) {
+            sound.fading = true;
+            sound.fadeLeft = seconds;
+        }
+    }
+
+    // One tick of the fade out, from its present volume to 0 in the seconds left; at its end, so does the sound
+    private void fade(PlayedSound sound, float seconds) {
+        float left = sound.fadeLeft - seconds;
+        if (left <= 0) {
+            end(sound);
+            return;
+        }
+        sound.fade *= left / sound.fadeLeft;
+        sound.fadeLeft = left;
     }
 
     // Out of its list at the next tick
@@ -395,12 +430,14 @@ public final class SoundService implements ISoundService {
 
     private void hearPlace(PlayedSound sound) {
         SoundListener listener = sound.listener;
-        if (listener != null) {
+        // A sound that fades out keeps the place it was heard at: the listener may be elsewhere at once (another room)
+        if (listener != null && !sound.fading) {
             if (sound.target != null)
                 followTarget(sound, sound.target);
             sound.viewWidth = listener.viewWidth;
-            sound.gap = listener.gapTo(sound.x);
-            sound.distance = listener.distanceTo(sound.x, sound.y);
+            sound.gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
+            sound.distance = SoundPlacement.Distance(sound.gap,
+                    SoundPlacement.Gap(listener.gapToY(sound.y), sound.height));
             sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius, sound.range(),
                     sound.falloff);
         }
@@ -477,6 +514,11 @@ public final class SoundService implements ISoundService {
             // Its time starts, or starts again, with this tick when it has something new to play
             boolean resumed = sound.resumed;
             sound.resumed = false;
+            if (sound.fading && !resumed) {
+                fade(sound, seconds);
+                if (sound.ended)
+                    continue;
+            }
             if (!findSource(sound) && !resumed)
                 move(sound, seconds);
         }
@@ -592,6 +634,11 @@ public final class SoundService implements ISoundService {
             if (sound.ended)
                 continue;
             if (gamePaused && !sound.launchedInPause && nodeFollowsGameTime(sound.node)) {
+                // It was ending: nothing of it is left for the end of the pause
+                if (sound.fading) {
+                    end(sound);
+                    continue;
+                }
                 sound.gamePaused = true;
                 takeVoice(sound);
             } else if (!gamePaused && sound.gamePaused) {
@@ -603,7 +650,7 @@ public final class SoundService implements ISoundService {
 
     // What the listener hears of the sound: the only place where it is computed
     float volumeOf(PlayedSound sound) {
-        return sound.volume * sound.nodeGain(gainTree) * sound.distanceVolume;
+        return sound.volume * sound.nodeGain(gainTree) * sound.distanceVolume * sound.fade;
     }
 
     // ---- The voices ----
@@ -859,11 +906,32 @@ public final class SoundService implements ISoundService {
                 continue;
             Color4f color = sound.voice == PlayedSound.NO_VOICE ? SILENT_COLOR : HEARD_COLOR;
             draw.circle(sound.x, sound.y, listener.viewWidth * SOUND_RADIUS, color);
-            draw.circle(sound.x, sound.y, sound.range(), color);
+            if (sound.width > 0 || sound.height > 0)
+                draw.rect(sound.x - sound.width / 2, sound.y - sound.height / 2, sound.width, sound.height, color);
+            debugDrawAround(sound, sound.range(), draw, color);
             if (sound.fullVolumeRadius > 0)
-                draw.circle(sound.x, sound.y, sound.fullVolumeRadius, color);
+                debugDrawAround(sound, sound.fullVolumeRadius, draw, color);
             draw.text(sound.x, sound.y, sound.name, color);
         }
+    }
+
+    // The points at this distance of the sound: a circle, or a rounded box around the one of the sound
+    private static void debugDrawAround(PlayedSound sound, float distance, DebugDraw2D draw, Color4f color) {
+        if (sound.width == 0 && sound.height == 0) {
+            draw.circle(sound.x, sound.y, distance, color);
+            return;
+        }
+        List<Vector2f> points = new ArrayList<>();
+        for (int corner = 0; corner < 4; ++corner) {
+            float x = sound.x + (corner == 0 || corner == 3 ? 1 : -1) * sound.width / 2;
+            float y = sound.y + (corner < 2 ? 1 : -1) * sound.height / 2;
+            for (int i = 0; i <= CORNER_SEGMENTS; ++i) {
+                double angle = Math.PI / 2 * (corner + (double) i / CORNER_SEGMENTS);
+                points.add(new Vector2f(x + distance * (float) Math.cos(angle),
+                        y + distance * (float) Math.sin(angle)));
+            }
+        }
+        draw.polyline(points, true, color);
     }
 
     // ---- Inspection ----

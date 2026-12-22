@@ -48,12 +48,12 @@ final class SoundListener implements ISoundListener {
         }
     }
 
-    float gapTo(float x) {
+    float gapToX(float x) {
         return x - position.x;
     }
 
-    float distanceTo(float x, float y) {
-        return position.distance(x, y);
+    float gapToY(float y) {
+        return y - position.y;
     }
 
     void forget() {

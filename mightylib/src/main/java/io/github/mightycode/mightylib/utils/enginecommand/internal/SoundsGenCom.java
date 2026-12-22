@@ -34,7 +34,7 @@ public final class SoundsGenCom extends BaseCommand {
                 .then(literal("gains", "The nodes of the gain tree: own value and value with their ancestors")
                         .executes(context -> gains()))
                 .then(literal("draw", "Debug drawing of the listener and the placed sounds (the scene calls debugDraw)")
-                        .then(literal("on", "Draw the listener, the sounds, their full volume radius and their range")
+                        .then(literal("on", "Draw the listener, the sounds, their box, their full volume radius and their range")
                                 .executes(context -> draw(true)))
                         .then(literal("off", "Draw nothing")
                                 .executes(context -> draw(false))));
@@ -66,6 +66,8 @@ public final class SoundsGenCom extends BaseCommand {
             json.put("fallback", sound.playsFallback());
             if (sound.isPlaced()) {
                 json.put("position", vector(position));
+                json.put("width", round(sound.width()));
+                json.put("height", round(sound.height()));
                 json.put("on", sound.target() != null ? "target" : "point");
                 json.put("distance", round(sound.distance()));
                 json.put("range", round(sound.range()));
@@ -129,8 +131,10 @@ public final class SoundsGenCom extends BaseCommand {
 
     private static String place(ISound sound, Vector2f position) {
         return (sound.target() != null ? ", on a target at " : ", placed at ") + text(position)
-                + " (distance " + format(sound.distance()) + " of " + format(sound.range()) + ", volume x" + format(sound.distanceVolume()) + ", pan "
-                + format(sound.pan()) + ")";
+                + (sound.width() == 0 && sound.height() == 0 ? "" : ", size " + format(sound.width()) + " x "
+                + format(sound.height()))
+                + " (distance " + format(sound.distance()) + " of " + format(sound.range()) + ", volume x"
+                + format(sound.distanceVolume()) + ", pan " + format(sound.pan()) + ")";
     }
 
     // What the listener of the current scene is on

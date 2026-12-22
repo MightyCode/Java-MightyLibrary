@@ -107,7 +107,7 @@ class SoundsGenComTest {
         JSONObject listener = sounds().getJSONObject("listener");
         assertEquals("camera", listener.getString("on"), "the default, without scene too");
         engine.sound().getListener().setPosition(1, 2);
-        engine.sound().play(beep().position(4, 6).range(10).panWidth(6));
+        engine.sound().play(beep().position(5, 6).size(2, 0).range(10).panWidth(6));
         HeadlessEngineTestAccess.run(engine, engine.sound()::lateUpdate);
 
         JSONObject data = sounds();
@@ -117,7 +117,9 @@ class SoundsGenComTest {
         assertEquals(0.8, data.getDouble("panStrength"));
         JSONObject sound = data.getJSONArray("sounds").getJSONObject(0);
         assertTrue(sound.getBoolean("placed"));
-        assertEquals(4, sound.getJSONObject("position").getDouble("x"));
+        assertEquals(5, sound.getJSONObject("position").getDouble("x"));
+        assertEquals(2, sound.getDouble("width"));
+        assertEquals(0, sound.getDouble("height"));
         assertEquals(5, sound.getDouble("distance"));
         assertEquals(10, sound.getDouble("range"));
         assertEquals(0.5, sound.getDouble("distanceVolume"));
