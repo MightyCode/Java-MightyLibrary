@@ -48,7 +48,7 @@ class SoundDeclarationTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        sounds = new SoundBenchEngine(folder, 4);
+        sounds = new SoundBenchEngine(folder, 4, "described", "{\"variants\": [\"long\", \"second\"]}");
     }
 
     @AfterEach
@@ -387,6 +387,22 @@ class SoundDeclarationTest {
         assertTrue(soundOf(entity).isPlaying());
         sounds.tick(TICK);
         assertEquals("second", soundOf(entity).sound().name());
+        assertEquals(0, soundOf(entity).playedSeconds());
+    }
+
+    // The position in a variant says nothing of the next one, that may be shorter
+    @Test
+    void aDescribedSoundPlaysItsNewVariantFromItsStartAfterAReload() throws Exception {
+        Entity entity = source("name = \"described\", loop = true", "");
+        sounds.tick(TICK);
+        sounds.tick(0.5f);
+        String before = soundOf(entity).sound().variant();
+        assertNotNull(before);
+        assertEquals(0.5f, soundOf(entity).playedSeconds(), EPSILON);
+        reload("name = \"described\", loop = true, volume = 0.5");
+        assertTrue(soundOf(entity).isPlaying());
+        sounds.tick(TICK);
+        assertNotEquals(before, soundOf(entity).sound().variant());
         assertEquals(0, soundOf(entity).playedSeconds());
     }
 

@@ -65,6 +65,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // version refused meanwhile makes none
     private boolean soundReplaced;
     private boolean replacedSoundPlayed;
+    // Null: its position is not kept
     private String replacedSoundName;
     private float replacedSoundSeconds;
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
@@ -935,7 +936,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     // The components declared by the previous version removed, those of the new one made: false when they could not
     // be made (disabled). A body keeps its velocity; a sound that played plays the new one, from its position if it is
-    // still the same sound; one that did not stays silent, whatever the new version says of its start
+    // still the same sound (a described one draws another variant, from its start); one that did not stays silent,
+    // whatever the new version says of its start
     private boolean redeclare(Entity entity) {
         ArcadeBody previousBody = null;
         for (int i = 0; i < declaredComponents.size(); ++i) {
@@ -947,7 +949,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 SoundComponent previousSound = (SoundComponent) component;
                 soundReplaced = true;
                 replacedSoundPlayed = previousSound.isPlaying();
-                replacedSoundName = previousSound.soundName();
+                replacedSoundName = previousSound.playsVariant() ? null : previousSound.soundName();
                 replacedSoundSeconds = previousSound.playedSeconds();
                 previousSound.stop(0);
             }

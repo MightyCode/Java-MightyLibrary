@@ -181,6 +181,11 @@ public final class SoundComponent extends EntityComponent {
         return settings.name();
     }
 
+    // Drawn from its description: another launch may play another one
+    boolean playsVariant() {
+        return sound != null && sound.variant() != null;
+    }
+
     /** The sound was launched and is neither over nor stopped: false while it fades out, true while a pause holds it. */
     public boolean isPlaying() {
         return sound != null && !stopped && sound.state() != ESoundState.ENDED;
