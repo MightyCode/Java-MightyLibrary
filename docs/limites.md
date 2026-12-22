@@ -28,7 +28,10 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Forme d'une source étendue** : une boîte droite ; une ellipse ou un polygone de Tiled est pris pour la boîte qui l'entoure, la rotation d'un objet est ignorée (la boîte d'avant elle). Contournement : plusieurs rectangles non tournés. Cible : la distance à la forme.
 - **Un seul son déclaré par entité** (`components.sound`), dont le nom ne change pas en cours de jeu. Contournement : une seconde entité portée, ou `self:playSound`. Cible : plusieurs sons nommés.
 - **Son qui finit seul dont le fichier est déchargé** (`setFinishesAlone`, entité morte juste avant le départ de sa salle) : il attend son fichier, avec un WARNING, jusqu'à la fin de la scène, et reprendrait si le fichier revenait ; le service ne le distingue pas d'un son suivi par le jeu. Cible : un son que plus personne ne suit finit avec son fichier, comme un `playOnce`.
-- **Son déclaré refait au rechargement à chaud** : il repart du début, sa position est perdue. Cible : une position de lecture réglable (objectif « Lecture en flux »).
+- **Flux des WAV, MP3 et FLAC** : décodés en entier quelle que soit leur durée (ligne DEBUG). Contournement : une longue musique en OGG. Cible : `SoundDecoder.stream` de ces formats.
+- **Choix du flux par son** : absent, une durée pour tout le moteur (`setSoundStreamSeconds`). Cible : un champ de la description.
+- **Points de boucle hors des étiquettes d'un OGG** (bloc `smpl` d'un WAV, description d'un son) : absents.
+- **Fichier d'un flux lu depuis le disque** : absent, il reste compressé en mémoire (environ 1 Mo par minute). Cible, pour des heures de musique ou de voix chargées ensemble : une source qui lit le fichier par morceaux.
 - **Écran partagé** : un seul écouteur par scène. Cible : plusieurs écouteurs, chaque son entendu du plus proche.
 - **Distance depuis le joueur et panoramique depuis la caméra** : un seul point d'écoute pour les deux ; contournement : une cible entre les deux. Cible : deux points sur l'écouteur.
 - **Effet Doppler** : absent. Cible : calculé par le service dans la hauteur (la détection d'une voix coupée, `CUT_MARGIN`, reste juste).

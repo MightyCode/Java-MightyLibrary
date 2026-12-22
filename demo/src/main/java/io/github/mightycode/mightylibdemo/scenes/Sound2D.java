@@ -30,7 +30,7 @@ import java.util.List;
  * headphones). entities: the sounds of the entities of a room of Tiled, sound objects and scripts in Lua (EntitiesZone).
  * ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Sound2D" wait-loaded "input key C" "input key B" "input key H" "input key G"
- * "input key L" "input key E" "input key M" "wait 1" "input key T" "wait 3" "?sounds"
+ * "input key L" "input key E" "input key M" sleep:1 "input key T" sleep:3 "?sounds"
  */
 public class Sound2D extends Scene {
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
