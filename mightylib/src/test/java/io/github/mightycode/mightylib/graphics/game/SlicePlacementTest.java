@@ -52,7 +52,8 @@ class SlicePlacementTest {
     }
 
     private Vector3f place(TileMap map, Camera2D camera) {
-        return placement.place(map, map.slices().get(0), camera, position, scale, out);
+        placement.follow(map);
+        return placement.place(map.slices().get(0), camera, position, scale, out);
     }
 
     private void assertPlaced(float x, float y) {
@@ -181,8 +182,74 @@ class SlicePlacementTest {
     @Test
     void anotherCameraGivesTheOffsetAlone() {
         TileMap map = map(new MapLayer.Attributes().offset(16, 0).parallax(0, 0));
-        placement.place(map, map.slices().get(0), null, position, scale, out);
+        placement.follow(map);
+        placement.place(map.slices().get(0), null, position, scale, out);
         assertPlaced(1, 0);
+    }
+
+    // The slices of the previous version are still drawn: the origin of the new one waits for its slices
+    @Test
+    void aMapNotFollowedKeepsTheOriginItHad() {
+        TileMap map = parallax(0.5f);
+        Camera2D camera = camera(EPixelSnap.OFF);
+        camera.setViewCenter(20, 10);
+        place(map, camera);
+        map.setParallaxOrigin(160, 0);
+        placement.place(map.slices().get(0), camera, position, scale, out);
+        assertPlaced(10, 5);
+        place(map, camera);
+        assertPlaced(5, 5);
+    }
+
+    // The place of the slice on the screen, in units: turned around the origin of the world by the camera
+    private Vector3f onScreen(TileMap map, Camera2D camera) {
+        return camera.getViewMatrix().transformPosition(place(map, camera), new Vector3f());
+    }
+
+    // Fixed at 0; at 0.5, half of the way of the world; in place when the origin is at the center of the view
+    @ParameterizedTest
+    @ValueSource(floats = {0.5f, (float) (Math.PI / 2), -2})
+    void theParallaxOfATurnedCamera(float rotation) {
+        for (EPixelSnap snap : new EPixelSnap[]{EPixelSnap.OFF, EPixelSnap.ON}) {
+            Camera2D camera = camera(snap);
+            camera.setZoomLevel(2);
+            camera.setRotation(rotation);
+            camera.setPos(3, 4);
+            Vector3f fixed = onScreen(parallax(0), camera), half = onScreen(parallax(0.5f), camera);
+            for (int step = 1; step < 50; ++step) {
+                camera.setPos(3 + step * 0.25f, 4 - step * 0.5f);
+                Vector3f moved = onScreen(parallax(0), camera);
+                assertEquals(fixed.x, moved.x, 1e-3f, snap + ": x at the step " + step);
+                assertEquals(fixed.y, moved.y, 1e-3f, snap + ": y at the step " + step);
+                moved = onScreen(parallax(0.5f), camera);
+                assertEquals(half.x - step * 0.25f, moved.x, 1e-3f, snap + ": half, x at the step " + step);
+                assertEquals(half.y + step * 0.5f, moved.y, 1e-3f, snap + ": half, y at the step " + step);
+            }
+
+            camera.setPos(-camera.getViewWidth() / 2, -camera.getViewHeight() / 2);
+            place(parallax(0.5f), camera);
+            assertEquals(0, out.x, 0.05f, snap + ": the origin at the center");
+            assertEquals(0, out.y, 0.05f, snap + ": the origin at the center");
+        }
+    }
+
+    // A view of an odd height: the fixed layer falls on a half pixel of the screen, always rounded to the same side
+    @Test
+    void aFixedLayerOnAHalfPixelDoesNotMove() {
+        TileMap map = new TileMap("room", "room.tmj");
+        map.setLayers(new Vector2i(2, 2), List.of(new TileLayer(new Vector2i(2, 2),
+                new MapLayer.Attributes().parallax(0, 0))));
+        map.setProperties(MapProperties.builder().decimal("pixelsPerUnit", 24).build());
+        map.setParallaxOrigin(0, 40);
+        Camera2D camera = new Camera2D(WindowInfoTestAccess.create(400, 225), new Vector2f());
+        camera.setPixelsPerUnit(24);
+        camera.setPixelSnap(EPixelSnap.ON);
+        for (int step = 0; step < 5000; ++step) {
+            camera.setPos(0, step * 0.0137f);
+            place(map, camera);
+            float y = (camera.getViewMatrix().m11() * out.y + camera.getViewMatrix().m31()) * 24;
+            assertEquals(73, y, 0.02f, "at the step " + step);
+        }
     }
 
     @Test

@@ -74,16 +74,16 @@ final class ImageLayerRenderer extends MeshRenderer {
     /**
      * Draws the copies in view, the left top corner of the image itself (the copy 0) at this position.
      * @param scale of the map, already given to setScale
+     * @param pixelsPerUnit pixels of the map per unit: a pixel of the image is one of them
      */
-    void displayCopies(Vector3f position, Vector3fc scale) {
+    void displayCopies(Vector3f position, Vector3fc scale, float pixelsPerUnit) {
         IRenderTextureBindable image = getMainTexture();
         width = image.getWidth();
         height = image.getHeight();
         if (width <= 0 || height <= 0)
             return;
 
-        // A pixel of the image is a pixel of the map
-        float unit = 1f / map.pixelsPerUnit();
+        float unit = 1f / pixelsPerUnit;
         setModelUnit(unit);
         setPosition(position);
         findCopies();

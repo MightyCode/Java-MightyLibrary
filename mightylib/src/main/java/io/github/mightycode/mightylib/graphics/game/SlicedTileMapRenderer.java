@@ -79,6 +79,7 @@ public final class SlicedTileMapRenderer {
         renderers.clear();
         slices = tileMap.slices();
         builtVersion = tileMap.getVersion();
+        placement.follow(tileMap);
         for (int slice = 0; slice < slices.size(); ++slice) {
             MeshRenderer renderer = newRenderer(slice);
             renderer.setPosition(position);
@@ -255,6 +256,7 @@ public final class SlicedTileMapRenderer {
             }
             slices = tileMap.slices();
             builtVersion = tileMap.getVersion();
+            placement.follow(tileMap);
             for (int slice = 0; slice < renderers.size(); ++slice) {
                 // A slice that has no offset any more is not placed at each display
                 MeshRenderer renderer = renderers.get(slice);
@@ -300,11 +302,15 @@ public final class SlicedTileMapRenderer {
         MeshRenderer renderer = renderers.get(slice);
         TileMapSlice drawn = slices.get(slice);
         boolean image = renderer instanceof ImageLayerRenderer;
-        // From the camera of this display: the same map in two views has two shifts
-        if (image || drawn.isShifted())
-            renderer.setPosition(placement.place(tileMap, drawn, renderer.getCamera(), position, scale, placed));
+        if (image || drawn.isShifted()) {
+            // A reloaded map is followed once its slices are drawn: the previous ones keep the origin they had
+            if (tileMap.getVersion() == builtVersion)
+                placement.follow(tileMap);
+            // From the camera of this display: the same map in two views has two shifts
+            renderer.setPosition(placement.place(drawn, renderer.getCamera(), position, scale, placed));
+        }
         if (image)
-            ((ImageLayerRenderer) renderer).displayCopies(placed, scale);
+            ((ImageLayerRenderer) renderer).displayCopies(placed, scale, placement.pixelsPerUnit());
         else
             renderer.display();
     }
