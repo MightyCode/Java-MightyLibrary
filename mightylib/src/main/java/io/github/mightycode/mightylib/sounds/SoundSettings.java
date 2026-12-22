@@ -10,11 +10,9 @@ import java.util.Objects;
  * any number of sounds, and changing it changes none of the sounds already launched.
  */
 public final class SoundSettings {
-    /** The node of the gain tree of a sound whose settings name none. */
-    public static final String DEFAULT_NODE = "global";
-
     private final String name;
-    private String node = DEFAULT_NODE;
+    // Null: not given
+    private String node;
     private float volume = 1;
     private float pitch = 1;
     private boolean loop;
@@ -69,15 +67,15 @@ public final class SoundSettings {
     public String name() { return name; }
 
     /**
-     * The node of the gain tree whose gain multiplies the volume ({@link #DEFAULT_NODE} by default), {@code null} for
-     * none.
+     * The node of the gain tree whose gain multiplies the volume; not given or {@code null}, the node {@code sfx} if
+     * the project has it, otherwise the root of its tree.
      */
     public SoundSettings node(String node) {
         this.node = node;
         return this;
     }
 
-    /** {@code null} for none. */
+    /** {@code null} when it is not given. */
     public String node() { return node; }
 
     /** From 0 (1, the default: as recorded). */

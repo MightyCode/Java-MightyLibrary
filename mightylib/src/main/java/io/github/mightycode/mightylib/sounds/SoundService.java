@@ -212,7 +212,13 @@ public final class SoundService implements ISoundService {
                 Logger.Debug(Logger.CATEGORY_SOUND, "Sound " + sound.getDataName() + " not loaded: not played");
             return false;
         }
-        return volume * (gainNode == null ? 1 : gainTree.gain(gainNode)) != 0;
+        String node = nodeOr(gainNode);
+        return volume * (node == null ? 1 : gainTree.gain(node)) != 0;
+    }
+
+    // The node given, else the default one; null without gain tree
+    String nodeOr(String given) {
+        return given != null ? given : gainTree.defaultNode();
     }
 
     private PlayedSound once(SoundData sound, String gainNode, float volume, float pitch) {

@@ -100,14 +100,11 @@ public final class SoundDeclaration {
 
     private static void SetNode(SoundSettings settings, String node) {
         ISoundService service = SoundNodes.Service();
-        if (service == null)
+        if (service == null || node == null)
             return;
-        if (node == null)
-            settings.node(SoundNodes.Default(service));
-        else if (SoundNodes.Has(service, node))
-            settings.node(node);
-        else
+        if (!SoundNodes.Has(service, node))
             throw new ScriptException("node: unknown gain node " + node + " (a node of the gain tree of the project)");
+        settings.node(node);
     }
 
     private static double[] Pair(DeclaredFields fields, String field, String form) {

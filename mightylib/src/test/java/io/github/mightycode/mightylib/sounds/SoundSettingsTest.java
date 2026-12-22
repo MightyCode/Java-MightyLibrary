@@ -11,7 +11,7 @@ class SoundSettingsTest {
     void theDefaultValuesPlayTheSoundAsRecorded() {
         SoundSettings settings = new SoundSettings("chime");
         assertEquals("chime", settings.name());
-        assertEquals(SoundSettings.DEFAULT_NODE, settings.node());
+        assertNull(settings.node(), "not given");
         assertEquals(1, settings.volume());
         assertEquals(1, settings.pitch());
         assertEquals(0, settings.fullVolumeRadius());

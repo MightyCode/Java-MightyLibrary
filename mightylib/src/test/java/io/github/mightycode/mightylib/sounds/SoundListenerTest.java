@@ -310,7 +310,7 @@ class SoundListenerTest {
     @Test
     void aSoundPlayedOnceIsHeardFromItsPoint() {
         SoundData sound = bench.data(SECOND);
-        service.playOnce(sound, null, 1, 1, 25, 0);
+        service.playOnce(sound, PLAIN, 1, 1, 25, 0);
         bench.tick(TICK);
         // The view: 100 units
         assertEquals(0.75f, bench.device.volumes[0], EPSILON);
@@ -318,16 +318,16 @@ class SoundListenerTest {
         service.getListener().setPosition(25, 0);
         bench.tick(TICK);
         assertEquals(1, bench.device.volumes[0], EPSILON);
-        assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, null, 1, 1, Float.NaN, 0));
+        assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, PLAIN, 1, 1, Float.NaN, 0));
 
         // Out of range: ignored, even when it could come back
-        service.playOnce(sound, null, 1, 1, 125, 0);
+        service.playOnce(sound, PLAIN, 1, 1, 125, 0);
         service.getListener().setPosition(125, 0);
         bench.tick(TICK);
         assertEquals(0, service.getUsedVoices());
         assertEquals(1, service.getVirtualSounds(), "the first one only");
         // The listener moved since the last tick: in range now
-        service.playOnce(sound, null, 1, 1, 200, 0);
+        service.playOnce(sound, PLAIN, 1, 1, 200, 0);
         bench.tick(TICK);
         assertEquals(1, service.getUsedVoices());
     }
@@ -335,7 +335,7 @@ class SoundListenerTest {
     @Test
     void theRecordOfAPlacedSoundServesForAnyOther() {
         SoundData sound = bench.data(SHORT);
-        service.playOnce(sound, null, 1, 1.5f, 25, 0);
+        service.playOnce(sound, PLAIN, 1, 1.5f, 25, 0);
         bench.tick(TICK);
         assertEquals(1.5f, bench.device.pitches[0]);
         bench.tick(1);
@@ -348,7 +348,7 @@ class SoundListenerTest {
         assertNull(record.source);
         assertSame(ISoundFalloff.LINEAR, record.falloff);
 
-        service.playOnce(sound, null, 1);
+        service.playOnce(sound, PLAIN, 1);
         assertEquals(0, service.spares.size(), "the same record");
         bench.tick(TICK);
         assertEquals(1, bench.device.volumes[0]);
@@ -360,7 +360,7 @@ class SoundListenerTest {
     @Test
     void aSoundPlayedOnceHasItsPitch() {
         SoundData sound = bench.data(SECOND);
-        service.playOnce(sound, null, 0.5f, 2);
+        service.playOnce(sound, PLAIN, 0.5f, 2);
         bench.tick(TICK);
         assertEquals(2, bench.device.pitches[0]);
         assertEquals(0.5f, bench.device.volumes[0]);
@@ -368,8 +368,8 @@ class SoundListenerTest {
         bench.tick(0.5f);
         assertEquals(0, service.getUsedVoices(), "twice as fast");
         for (float bad : new float[]{0, -1, Float.NaN, Float.POSITIVE_INFINITY}) {
-            assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, null, 1, bad));
-            assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, null, 1, bad, 0, 0));
+            assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, PLAIN, 1, bad));
+            assertThrows(IllegalArgumentException.class, () -> service.playOnce(sound, PLAIN, 1, bad, 0, 0));
         }
     }
 
@@ -541,7 +541,7 @@ class SoundListenerTest {
         service.play(at(100, 0).fullVolumeRadius(2));
         service.play(at(0, 0).size(4, 2).fullVolumeRadius(1));
         service.play(loop(1));
-        service.playOnce(bench.data(SECOND), null, 1, 1, 3, 0);
+        service.playOnce(bench.data(SECOND), PLAIN, 1, 1, 3, 0);
         bench.tick(TICK);
         DebugDraw2D draw = drawing();
         service.debugDraw(draw);

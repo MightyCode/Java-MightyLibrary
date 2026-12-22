@@ -11,7 +11,12 @@ import java.util.Set;
 
 // The gains of the sound services: each node multiplies the gain of its sources and of its children
 final class GainTree {
+    // The node of the effects, when the project has one
+    private static final String EFFECTS = "sfx";
+
     private final KeyTree<String, Float> tree = new KeyTree<>();
+    // Of a sound that names none; null without node
+    private final String defaultNode;
     // Another one at each change: the gain of a node kept by its reader is still right
     private int version;
 
@@ -19,6 +24,15 @@ final class GainTree {
     GainTree(JSONObject content) {
         if (content != null)
             SoundLoader.loadGainTree(content, tree);
+        if (tree.getNode(EFFECTS) != null)
+            defaultNode = EFFECTS;
+        else
+            defaultNode = tree.nodes().isEmpty() ? null : tree.nodes().get(0).getKey();
+    }
+
+    // sfx if the project has it, else the root
+    String defaultNode() {
+        return defaultNode;
     }
 
     List<KeyTreeNode<String, Float>> nodes() {

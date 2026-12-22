@@ -427,15 +427,10 @@ public final class EngineScriptModules {
         float pitch = (float) call.number(options + 1, 1);
         if (!(pitch > 0) || Float.isInfinite(pitch))
             throw new ScriptException(function + ": the pitch " + pitch + " is not a number above 0 (1: as recorded)");
-        String node;
-        if (call.has(options + 2)) {
-            node = call.service().symbolName(call.symbol(options + 2));
-            if (!SoundNodes.Has(service, node))
-                throw new ScriptException(function + ": unknown gain node " + node + " (a node of the gain tree of "
-                        + "the project)");
-        } else {
-            node = SoundNodes.Default(service);
-        }
+        String node = call.has(options + 2) ? call.service().symbolName(call.symbol(options + 2)) : null;
+        if (node != null && !SoundNodes.Has(service, node))
+            throw new ScriptException(function + ": unknown gain node " + node + " (a node of the gain tree of the "
+                    + "project)");
         if (!Float.isFinite((float) x) || !Float.isFinite((float) y))
             throw new ScriptException(function + ": a finite position expected, got " + x + ", " + y);
         // A file that failed plays the fallback

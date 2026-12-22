@@ -11,9 +11,6 @@ import java.util.Locale;
 
 /** The nodes of the gain tree and the priorities the data of a game names: its scripts, its maps. */
 public final class SoundNodes {
-    // The node of the effects, when the project has one
-    private static final String EFFECTS = "sfx";
-
     /** The names of the priorities, for the messages. */
     public static final String PRIORITIES = "low, normal, high or always";
 
@@ -41,19 +38,5 @@ public final class SoundNodes {
                 return true;
         }
         return false;
-    }
-
-    /** The node of a sound whose data names none: sfx if the project has it, else the root, {@code null} without tree. */
-    public static String Default(ISoundService service) {
-        String root = null;
-        List<KeyTreeNode<String, Float>> nodes = service.getGainNodes();
-        for (int index = 0; index < nodes.size(); ++index) {
-            KeyTreeNode<String, Float> node = nodes.get(index);
-            if (EFFECTS.equals(node.getKey()))
-                return EFFECTS;
-            if (root == null && node.parent() == null)
-                root = node.getKey();
-        }
-        return root;
     }
 }

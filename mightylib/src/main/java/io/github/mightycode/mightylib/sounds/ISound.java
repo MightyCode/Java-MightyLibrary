@@ -10,7 +10,10 @@ import org.joml.Vector2f;
 public interface ISound {
     String name();
 
-    /** The node of the gain tree that multiplies its volume, {@code null} for none. */
+    /**
+     * The node of the gain tree that multiplies its volume: the one of its settings, or the default one
+     * ({@link SoundSettings#node(String)}); {@code null} only for a project without gain tree.
+     */
     String node();
 
     ESoundState state();

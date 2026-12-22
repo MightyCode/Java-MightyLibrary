@@ -210,7 +210,7 @@ class SoundOutputTest {
             ISound music = bench.service.play(settings(LONG).loop());
             ISound talk = bench.service.play(settings(LONG).pitch(2));
             ISound ending = bench.service.play(settings(SECOND));
-            bench.service.playOnce(bench.data(LONG), null, 1);
+            bench.service.playOnce(bench.data(LONG), PLAIN, 1);
             bench.tick(TICK);
             bench.tick(0.9375f);
             bench.device.cut();
@@ -252,7 +252,7 @@ class SoundOutputTest {
             bench.device.connected = false;
             int plays = bench.device.plays;
             bench.tick(0.25f);
-            bench.service.playOnce(bench.data(SHORT), null, 1);
+            bench.service.playOnce(bench.data(SHORT), PLAIN, 1);
             bench.tick(0.25f);
             assertTrue(music.isVirtual());
             assertEquals(ESoundState.ENDED, shot.state());

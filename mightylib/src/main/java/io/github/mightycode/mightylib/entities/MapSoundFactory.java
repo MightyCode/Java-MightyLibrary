@@ -67,16 +67,13 @@ public final class MapSoundFactory implements IEntityFactory {
 
     private static void node(MapObject object, SoundSettings settings) {
         ISoundService service = SoundNodes.Service();
-        if (service == null)
-            return;
-        settings.node(SoundNodes.Default(service));
-        if (!object.properties().has("Node"))
+        if (service == null || !object.properties().has("Node"))
             return;
         String node = text(object, "Node");
         if (node != null && SoundNodes.Has(service, node))
             settings.node(node);
         else
-            warn(object, "Node is not a node of the gain tree, " + settings.node() + " kept");
+            warn(object, "Node is not a node of the gain tree, its default kept");
     }
 
     private static void priority(MapObject object, SoundSettings settings) {

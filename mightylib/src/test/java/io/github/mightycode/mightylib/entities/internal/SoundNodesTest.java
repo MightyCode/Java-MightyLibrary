@@ -10,20 +10,14 @@ import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The node of a sound of a script or of a map that names none, and the names the data writes
+// The names the data of a game writes: nodes and priorities
 class SoundNodesTest {
-    private static SoundService service(String tree) {
-        return new SoundService(null, tree == null ? null : new JSONObject(tree), new SilentSoundDevice(), 1);
-    }
-
     @Test
-    void theNodeIsSfxOtherwiseTheRoot() {
-        SoundService effects = service("{\"all\": {\"value\": 1, \"sfx\": {\"value\": 1}}}");
-        assertTrue(SoundNodes.Has(effects, "sfx"), effects.getGainNodes().toString());
-        assertEquals("sfx", SoundNodes.Default(effects));
-        assertFalse(SoundNodes.Has(effects, "music"));
-        assertEquals("all", SoundNodes.Default(service("{\"all\": {\"value\": 1}}")));
-        assertNull(SoundNodes.Default(service(null)));
+    void aNodeIsOneOfTheTree() {
+        SoundService service = new SoundService(null,
+                new JSONObject("{\"all\": {\"value\": 1, \"sfx\": {\"value\": 1}}}"), new SilentSoundDevice(), 1);
+        assertTrue(SoundNodes.Has(service, "sfx"), service.getGainNodes().toString());
+        assertFalse(SoundNodes.Has(service, "music"));
     }
 
     @Test

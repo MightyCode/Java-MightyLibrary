@@ -140,7 +140,7 @@ final class PlayedSound implements ISound {
     }
 
     private void set(String node, float volume, float pitch, boolean loop) {
-        this.node = node;
+        this.node = service.nodeOr(node);
         gainVersion = -1;
         this.volume = volume;
         this.pitch = pitch;

@@ -48,11 +48,11 @@ class SoundComponentTest {
     }
 
     private static SoundComponent loop() {
-        return new SoundComponent(new SoundSettings(LONG).node(null).loop().range(10).panWidth(5));
+        return new SoundComponent(new SoundSettings(LONG).node(PLAIN).loop().range(10).panWidth(5));
     }
 
     private static SoundComponent shot() {
-        return new SoundComponent(new SoundSettings(SECOND).node(null).range(10));
+        return new SoundComponent(new SoundSettings(SECOND).node(PLAIN).range(10));
     }
 
     // An entity of 2 x 2 units whose middle is here
@@ -362,7 +362,7 @@ class SoundComponentTest {
 
     @Test
     void theSettingsAreCopiedAndHaveNoPlaceOfTheirOwn() {
-        SoundSettings settings = new SoundSettings(LONG).node(null).loop();
+        SoundSettings settings = new SoundSettings(LONG).node(PLAIN).loop();
         Entity entity = at(0, 0);
         SoundComponent loop = entity.add(new SoundComponent(settings));
         settings.volume(0);

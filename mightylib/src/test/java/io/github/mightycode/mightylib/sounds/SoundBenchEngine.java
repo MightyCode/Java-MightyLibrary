@@ -17,14 +17,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * For the tests of the other packages: an engine without window, current on the thread of the test, whose sound service
- * is the one of a SoundBench (its files, its time, its gain tree: global > noise, music) that hears from the origin with
- * a view of 100 units, the sides as they are computed. The bench loads its files with the engine of the thread before
- * (BareEngineExtension).
+ * is the one of a SoundBench (its files, its time, its gain tree: global > noise, music; full) that hears from the
+ * origin with a view of 100 units, the sides as they are computed. The bench loads its files with the engine of the
+ * thread before (BareEngineExtension).
  */
 public final class SoundBenchEngine implements AutoCloseable {
     public static final String SHORT = SoundBench.SHORT;
     public static final String SECOND = SoundBench.SECOND;
     public static final String LONG = SoundBench.LONG;
+    public static final String PLAIN = SoundBench.PLAIN;
 
     private final SoundBench bench;
     private final Engine engine;

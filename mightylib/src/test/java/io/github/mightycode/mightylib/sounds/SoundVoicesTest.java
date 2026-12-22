@@ -79,7 +79,7 @@ class SoundVoicesTest {
     void theVoicesNeverExceedTheBudgetAndTheRestIsVirtual() {
         bench.play(5, loop(1));
         for (int i = 0; i < 6; ++i)
-            service.playOnce(bench.data(SHORT), null, 0.5f);
+            service.playOnce(bench.data(SHORT), PLAIN, 0.5f);
         bench.tick(TICK);
         assertEquals(2, service.getVoices());
         assertEquals(2, service.getUsedVoices());
@@ -140,7 +140,7 @@ class SoundVoicesTest {
 
     @Test
     void theGainOfANodeStaysFromZeroToOne() {
-        assertEquals(3, service.getGainNodes().size());
+        assertEquals(4, service.getGainNodes().size());
         assertEquals(1, service.getNodeGain("absent"));
         assertFalse(service.changeGain("noise", 0.7f), "it has this gain");
         assertTrue(service.changeGain("global", 2));
@@ -242,7 +242,7 @@ class SoundVoicesTest {
         assertEquals(0.5f, shot.playedSeconds());
         assertEquals(0, service.getDroppedSounds());
 
-        service.playOnce(bench.data(SHORT), null, 0);
+        service.playOnce(bench.data(SHORT), PLAIN, 0);
         bench.tick(TICK);
         assertEquals(1, service.getUsedVoices(), "ignored");
         assertEquals(0, service.getVirtualSounds());
