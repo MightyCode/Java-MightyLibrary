@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // A sound service on the device without output, whose time is the one the test gives, with silent files of known
@@ -38,6 +39,8 @@ final class SoundBench implements AutoCloseable {
     // A node beside the tree of the project, whose gain is 1. The JSON has no order of its own: with this name, global
     // stays the first root, so the default node
     static final String PLAIN = "full";
+    // Of the draws of the variants
+    private static final long SEED = 7;
     // Of a listener without camera, in units
     static final float VIEW_WIDTH = 100;
 
@@ -79,7 +82,7 @@ final class SoundBench implements AutoCloseable {
         resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
                 List.of(new SoundLoader()));
         service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused,
-                cameras::get, () -> VIEW_WIDTH);
+                cameras::get, () -> VIEW_WIDTH, new Random(SEED));
         resources.setSoundBuffers(service);
         resources.init();
     }
@@ -140,6 +143,17 @@ final class SoundBench implements AutoCloseable {
         wav.put("data".getBytes(StandardCharsets.US_ASCII)).putInt(bytes);
         Files.createDirectories(folder.resolve("sounds"));
         Files.write(folder.resolve("sounds/" + name + ".wav"), wav.array());
+    }
+
+    // A sound drawn from others (.sound), before the bench is made or before a reload
+    static void describe(Path folder, String name, String json) throws IOException {
+        Files.createDirectories(folder.resolve("sounds"));
+        Files.writeString(folder.resolve("sounds/" + name + ".sound"), json);
+    }
+
+    void reload(String name) throws InterruptedException {
+        resources.reload(data(name));
+        pump();
     }
 
     SoundData data(String name) {

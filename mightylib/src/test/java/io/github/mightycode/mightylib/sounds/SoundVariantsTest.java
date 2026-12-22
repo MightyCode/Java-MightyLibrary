@@ -1,0 +1,405 @@
+package io.github.mightycode.mightylib.sounds;
+
+import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.resources.sound.SoundDescription;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+
+import static io.github.mightycode.mightylib.sounds.SoundBench.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * A sound drawn from several others: its variant, its volume and its pitch at each launch, the values its description
+ * gives to a launch that says nothing, and what a reload changes of it while it plays.
+ */
+@ExtendWith(BareEngineExtension.class)
+class SoundVariantsTest {
+    private static final float TICK = 1f / 64;
+    // "step", from two sounds: each launch draws the other one
+    private static final String TWO = "{\"variants\": [\"second\", \"long\"]}";
+
+    @TempDir
+    Path folder;
+
+    private SoundBench bench;
+    private SoundService service;
+
+    private void open(String description, int voices) throws IOException {
+        describe(folder, "step", description);
+        bench = new SoundBench(folder, voices);
+        service = bench.service;
+    }
+
+    @AfterEach
+    void close() {
+        if (bench != null)
+            bench.close();
+    }
+
+    // Launched and started
+    private ISound played(SoundSettings settings) {
+        ISound sound = service.play(settings);
+        bench.tick(TICK);
+        return sound;
+    }
+
+    private static String Other(String variant) {
+        return variant.equals(SECOND) ? LONG : SECOND;
+    }
+
+    // ---- The draw ----
+
+    private static List<SoundDescription.Variant> variants(SoundDescription.Builder builder) {
+        return builder.build().variants();
+    }
+
+    @Test
+    void theVariantsAreDrawnByTheirWeights() {
+        SoundDraw draw = new SoundDraw(new Random(3));
+        List<SoundDescription.Variant> variants = variants(SoundDescription.builder()
+                .variant("a").variant("b").variantWeight(2).variant("c").variantWeight(5));
+        int[] counts = new int[3];
+        int draws = 40_000;
+        for (int i = 0; i < draws; ++i)
+            ++counts[draw.variant(variants, null)];
+        assertEquals(1 / 8f, counts[0] / (float) draws, 0.01f);
+        assertEquals(2 / 8f, counts[1] / (float) draws, 0.01f);
+        assertEquals(5 / 8f, counts[2] / (float) draws, 0.01f);
+    }
+
+    @Test
+    void theLastVariantIsNotDrawnAgain() {
+        SoundDraw draw = new SoundDraw(new Random(3));
+        List<SoundDescription.Variant> variants = variants(SoundDescription.builder()
+                .variant("a").variant("b").variantWeight(100).variant("c"));
+        Set<String> drawn = new HashSet<>();
+        String last = null;
+        for (int i = 0; i < 1000; ++i) {
+            String name = variants.get(draw.variant(variants, last)).name();
+            assertNotEquals(last, name);
+            drawn.add(name);
+            last = name;
+        }
+        assertEquals(Set.of("a", "b", "c"), drawn);
+    }
+
+    @Test
+    void aSoundOfASingleVariantPlaysItAgain() {
+        SoundDraw draw = new SoundDraw(new Random(3));
+        assertEquals(0, draw.variant(variants(SoundDescription.builder().variant("a")), "a"));
+        int same = draw.variant(variants(SoundDescription.builder().variant("a").variant("a")), "a");
+        assertTrue(same == 0 || same == 1, "the same sound twice");
+    }
+
+    @Test
+    void theVolumeAndThePitchAreDrawnInTheirRanges() throws IOException {
+        open("{\"variants\": [{\"name\": \"long\", \"volume\": 0.5, \"pitch\": 2}], \"volume\": [0.4, 0.8],"
+                + "\"pitch\": [0.9, 1.1]}", 1);
+        float lowest = 1;
+        float highest = 0;
+        for (int i = 0; i < 200; ++i) {
+            ISound sound = played(settings("step"));
+            assertTrue(sound.finalVolume() >= 0.2f && sound.finalVolume() <= 0.4f, "" + sound.finalVolume());
+            assertEquals(sound.finalVolume(), bench.device.volumes[0]);
+            float pitch = bench.device.pitches[0];
+            assertTrue(pitch >= 1.8f && pitch <= 2.2f, "" + pitch);
+            lowest = Math.min(lowest, sound.finalVolume());
+            highest = Math.max(highest, sound.finalVolume());
+            sound.stop();
+        }
+        assertTrue(lowest < 0.22f && highest > 0.38f, lowest + " to " + highest);
+    }
+
+    @Test
+    void theVolumeAndThePitchOfTheGameKeepTheVariation() throws IOException {
+        open("{\"variants\": [\"long\"], \"volume\": 0.5, \"pitch\": 1.5}", 1);
+        ISound sound = played(settings("step").volume(0.8f).pitch(2));
+        assertEquals(0.8f, sound.volume());
+        assertEquals(2, sound.pitch());
+        assertEquals(0.4f, bench.device.volumes[0], 1e-6f);
+        assertEquals(3, bench.device.pitches[0], 1e-6f);
+
+        sound.setVolume(0.2f).setPitch(1);
+        bench.tick(TICK);
+        assertEquals(0.1f, bench.device.volumes[0], 1e-6f);
+        assertEquals(1.5f, bench.device.pitches[0], 1e-6f);
+        assertEquals(0.1f, sound.finalVolume(), 1e-6f);
+    }
+
+    // ---- One draw per launch ----
+
+    @Test
+    void everyLaunchOfTheSoundSharesItsLastVariant() throws IOException {
+        open(TWO, 2);
+        ISound sound = played(settings("step"));
+        assertEquals(bench.data(sound.variant()).getBufferId(), bench.device.buffers[0]);
+        // Then the other one, whoever plays it
+        service.playOnce(bench.data("step"));
+        bench.tick(TICK);
+        assertEquals(bench.data(Other(sound.variant())).getBufferId(), bench.device.buffers[1]);
+        assertEquals(sound.variant(), played(settings("step")).variant());
+    }
+
+    @Test
+    void theVariantIsKnownOnceTheSoundStarts() throws Exception {
+        describe(folder, "step", TWO);
+        bench = SoundBench.unloaded(folder, 1);
+        service = bench.service;
+        ISound sound = played(settings("step"));
+        assertNull(sound.variant(), "its file is not loaded");
+        bench.loadNow("step");
+        bench.tick(TICK);
+        assertNotNull(sound.variant());
+        assertEquals(ESoundState.PLAYING, sound.state());
+        assertFalse(sound.playsFallback());
+
+        ISound late = service.play(settings("step").delay(1));
+        bench.tick(0.5f);
+        assertNull(late.variant());
+        bench.tick(0.6f);
+        assertNotNull(late.variant());
+
+        bench.loadNow(SHORT);
+        assertNull(played(settings(SHORT)).variant(), "a sound of a single file");
+    }
+
+    @Test
+    void aLoopKeepsItsVariantAndANewLaunchDrawsAgain() throws IOException {
+        open(TWO, 1);
+        ISound sound = played(settings("step").loop());
+        String variant = sound.variant();
+        for (int i = 0; i < 40; ++i)
+            bench.tick(0.7f);
+        assertEquals(variant, sound.variant());
+        sound.pause();
+        bench.tick(TICK);
+        sound.play();
+        bench.tick(TICK);
+        assertEquals(variant, sound.variant());
+
+        sound.restart();
+        assertNull(sound.variant());
+        bench.tick(TICK);
+        assertEquals(Other(variant), sound.variant());
+        sound.stop();
+        sound.play();
+        bench.tick(TICK);
+        assertEquals(variant, sound.variant());
+    }
+
+    @Test
+    void aVirtualSoundComesBackOnItsVariantAndAtItsPosition() throws IOException {
+        open("{\"variants\": [\"second\", \"long\"], \"pitch\": 0.5}", 1);
+        ISound sound = played(settings("step").loop().volume(0.5f));
+        String variant = sound.variant();
+        ISound louder = played(settings(LONG));
+        assertTrue(sound.isVirtual());
+        float before = sound.playedSeconds();
+        bench.tick(1);
+        assertEquals(before + 0.5f, sound.playedSeconds(), 1e-4f, "at the pitch drawn");
+        louder.stop();
+        bench.tick(TICK);
+        assertFalse(sound.isVirtual());
+        assertEquals(variant, sound.variant());
+        assertEquals(bench.data(variant).getBufferId(), bench.device.buffers[0]);
+        assertEquals(0.5f, bench.device.pitches[0]);
+    }
+
+    @Test
+    void aVariantThatFailedPlaysTheFallback() throws IOException {
+        Files.createDirectories(folder.resolve("sounds"));
+        Files.writeString(folder.resolve("sounds/broken.wav"), "not a sound");
+        open("{\"variants\": [\"broken\", \"long\"]}", 2);
+        for (ISound sound : List.of(played(settings("step")), played(settings("step"))))
+            assertEquals(sound.variant().equals("broken"), sound.playsFallback());
+    }
+
+    // ---- The values a launch does not give ----
+
+    private static final String VALUES = "{\"variants\": [\"long\"], \"node\": \"noise\", \"priority\": \"high\","
+            + "\"range\": 20, \"fullVolumeRadius\": 5}";
+
+    @Test
+    void theDescriptionGivesWhatTheLaunchDoesNot() throws IOException {
+        open(VALUES, 4);
+        ISound sound = service.play(new SoundSettings("step").position(4, 0));
+        assertEquals("noise", sound.node());
+        assertEquals(ESoundPriority.HIGH, sound.priority());
+        assertEquals(20, sound.range());
+        assertEquals(5, sound.fullVolumeRadius());
+        assertEquals(1, sound.distanceVolume(), "heard so at its launch already");
+
+        ISound given = service.play(new SoundSettings("step").position(0, 0).node("music")
+                .priority(ESoundPriority.NORMAL).range(30).fullVolumeRadius(0));
+        assertEquals("music", given.node());
+        assertEquals(ESoundPriority.NORMAL, given.priority());
+        assertEquals(30, given.range());
+        assertEquals(0, given.fullVolumeRadius(), "0 is given");
+
+        sound.setRange(40).setFullVolumeRadius(0);
+        assertEquals(40, sound.range());
+        assertEquals(0, sound.fullVolumeRadius());
+
+        ISound plain = service.play(new SoundSettings(LONG).position(0, 0));
+        assertEquals("global", plain.node());
+        assertEquals(ESoundPriority.NORMAL, plain.priority());
+        assertEquals(VIEW_WIDTH, plain.range());
+        assertEquals(0, plain.fullVolumeRadius());
+    }
+
+    @Test
+    void theValuesOfADescriptionLoadedLaterCountFromItsLoading() throws Exception {
+        describe(folder, "step", VALUES);
+        bench = SoundBench.unloaded(folder, 1);
+        service = bench.service;
+        ISound sound = played(new SoundSettings("step").position(30, 0));
+        assertEquals("global", sound.node());
+        assertEquals(ESoundPriority.NORMAL, sound.priority());
+        assertEquals(VIEW_WIDTH, sound.range());
+        bench.loadNow("step");
+        bench.tick(TICK);
+        assertEquals("noise", sound.node());
+        assertEquals(ESoundPriority.HIGH, sound.priority());
+        assertEquals(20, sound.range());
+        assertEquals(0, sound.distanceVolume(), "out of its range");
+    }
+
+    @Test
+    void aSoundPlayedOnceHasTheRangeOfItsDescription() throws IOException {
+        describe(folder, "far", "{\"variants\": [\"long\"], \"node\": \"" + PLAIN
+                + "\", \"range\": 300, \"fullVolumeRadius\": 200}");
+        open(VALUES, 4);
+        service.playOnce(bench.data("step"), 25, 0);
+        bench.tick(TICK);
+        assertEquals(0, service.getUsedVoices(), "in the view, but out of its range");
+        service.playOnce(bench.data("far"), 150, 0);
+        bench.tick(TICK);
+        assertEquals(1, service.getUsedVoices(), "out of the view, but in its range");
+        assertEquals(1, bench.device.volumes[0]);
+    }
+
+    @Test
+    void anUnknownNodeOfADescriptionIsReportedOnce() throws IOException {
+        open("{\"variants\": [\"long\"], \"node\": \"nose\"}", 4);
+        played(new SoundSettings("step"));
+        service.playOnce(bench.data("step"));
+        bench.tick(TICK);
+        assertEquals(2, service.getUsedVoices());
+        assertEquals(1, bench.problems.size());
+        assertTrue(bench.problems.get(0).message().contains("step names the node nose"),
+                bench.problems.get(0).message());
+    }
+
+    @Test
+    void theNodeOfADescriptionLoadedDuringAPauseOfTheGameIsTheOneThatCounts() throws Exception {
+        describe(folder, "step", VALUES);
+        describe(folder, "tune", "{\"variants\": [\"long\"], \"node\": \"" + PLAIN + "\"}");
+        bench = SoundBench.unloaded(folder, 4);
+        service = bench.service;
+        service.setNodeFollowsGameTime("noise", true);
+        ISound step = played(new SoundSettings("step"));
+        bench.tick(true, TICK);
+        assertEquals(ESoundState.WAITING, step.state());
+        bench.loadNow("step");
+        bench.tick(true, TICK);
+        assertEquals(0, service.getUsedVoices(), "under a node that follows the pause");
+        bench.tick(false, TICK);
+        assertEquals(ESoundState.PLAYING, step.state());
+
+        // Held under the default node, not under its own
+        service.setNodeFollowsGameTime("global", true);
+        ISound tune = played(new SoundSettings("tune"));
+        bench.tick(true, TICK);
+        bench.loadNow("tune");
+        bench.tick(true, TICK);
+        assertEquals(ESoundState.PLAYING, tune.state());
+    }
+
+    // ---- Reloads ----
+
+    @Test
+    void aReloadThatKeepsTheVariantKeepsThePositionAndTheDraw() throws Exception {
+        open("{\"variants\": [\"long\"], \"volume\": [0, 1]}", 1);
+        ISound sound = played(settings("step"));
+        float part = sound.finalVolume();
+        bench.tick(2);
+        float position = sound.playedSeconds();
+        int plays = bench.device.plays;
+
+        describe(folder, "step", "{\"variants\": [\"second\", \"long\"], \"volume\": [1, 2], \"pitch\": 2}");
+        bench.reload("step");
+        bench.tick(TICK);
+        assertEquals(LONG, sound.variant());
+        assertEquals(plays, bench.device.plays, "not cut");
+        assertTrue(sound.playedSeconds() >= position);
+        assertEquals(1 + part, bench.device.volumes[0], 1e-5f, "the same draw in the new range");
+        assertEquals(2, bench.device.pitches[0]);
+    }
+
+    @Test
+    void aVariantRemovedByAReloadIsReplacedByAnother() throws Exception {
+        open("{\"variants\": [\"long\"]}", 1);
+        ISound sound = played(settings("step").loop());
+        bench.tick(2);
+        describe(folder, "step", "{\"variants\": [\"second\"]}");
+        bench.reload("step");
+        bench.tick(TICK);
+        assertEquals(SECOND, sound.variant());
+        assertEquals(ESoundState.PLAYING, sound.state());
+        assertTrue(sound.playedSeconds() < 1);
+        assertEquals(bench.data(SECOND).getBufferId(), bench.device.buffers[0]);
+    }
+
+    @Test
+    void aSoundWaitsForItsUnloadedDescription() throws Exception {
+        describe(folder, "step", TWO);
+        bench = SoundBench.unloaded(folder, 2);
+        service = bench.service;
+        bench.loadNow("step");
+        // The variants stay loaded: the sound waits all the same
+        bench.loadNow(SECOND);
+        bench.loadNow(LONG);
+        ISound sound = played(settings("step").loop());
+        String variant = sound.variant();
+        service.playOnce(bench.data("step"));
+        bench.tick(TICK);
+        assertEquals(2, service.getUsedVoices());
+        bench.unloadNow("step");
+        bench.tick(TICK);
+        assertEquals(0, service.getUsedVoices());
+        assertEquals(ESoundState.WAITING, sound.state());
+        bench.loadNow("step");
+        bench.tick(TICK);
+        assertEquals(ESoundState.PLAYING, sound.state());
+        assertEquals(variant, sound.variant());
+        assertEquals(1, service.getUsedVoices(), "the one played once ended");
+    }
+
+    // ---- Allocations ----
+
+    @Test
+    void playingOnceAVariantAllocatesNothing() throws IOException {
+        open("{\"variants\": [\"short\", \"second\", \"long\"], \"volume\": [0.5, 1], \"pitch\": [0.9, 1.1],"
+                + "\"node\": \"noise\", \"range\": 50}", 2);
+        SoundData step = bench.data("step");
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                service.playOnce(step);
+                service.playOnce(step, 10, 0);
+                bench.tick(TICK);
+            }
+        }, 1000);
+    }
+}

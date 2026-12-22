@@ -9,6 +9,7 @@ final class RecordingSoundDevice implements ISoundDevice {
     boolean connected = true;
     boolean terminated;
     // By voice
+    int[] buffers;
     float[] volumes;
     float[] pitches;
     boolean[] placed;
@@ -20,6 +21,7 @@ final class RecordingSoundDevice implements ISoundDevice {
     @Override
     public int openVoices(int wanted) {
         int made = silent.openVoices(Math.min(wanted, maxVoices));
+        buffers = new int[made];
         volumes = new float[made];
         pitches = new float[made];
         placed = new boolean[made];
@@ -54,6 +56,7 @@ final class RecordingSoundDevice implements ISoundDevice {
     public boolean play(int voice, int buffer, float seconds, boolean loop, float volume, float pitch) {
         if (refusesToPlay)
             return false;
+        buffers[voice] = buffer;
         volumes[voice] = volume;
         pitches[voice] = pitch;
         ++plays;

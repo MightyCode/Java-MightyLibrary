@@ -53,11 +53,27 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     }
 
     /**
+     * As {@link #playOnce(SoundData, String, float, float)}, as recorded or as its description says, under its default
+     * node.
+     */
+    default void playOnce(SoundData sound) {
+        playOnce(sound, null, 1, 1);
+    }
+
+    /**
      * Plays a sound once at a point of the world, in units, and forgets it: as {@link #playOnce(SoundData, String,
-     * float, float)}, heard from the listener of the current scene with the default range ({@link SoundSettings#range}).
-     * Not played if it is out of range now; the listener may move meanwhile.
+     * float, float)}, heard from the listener of the current scene with the range of its description, else the default
+     * one ({@link SoundSettings#range}). Not played if it is out of range now; the listener may move meanwhile.
      */
     void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y);
+
+    /**
+     * As {@link #playOnce(SoundData, String, float, float, float, float)}, as recorded or as its description says,
+     * under its default node.
+     */
+    default void playOnce(SoundData sound, float x, float y) {
+        playOnce(sound, null, 1, 1, x, y);
+    }
 
     /**
      * Where the placed sounds of the current scene are heard from (those of the engine without scene): the center of

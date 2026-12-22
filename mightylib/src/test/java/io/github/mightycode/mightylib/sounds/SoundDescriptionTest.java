@@ -64,12 +64,7 @@ class SoundDescriptionTest {
     }
 
     private void describe(String name, String json) throws IOException {
-        describe(folder, name, json);
-    }
-
-    private static void describe(Path folder, String name, String json) throws IOException {
-        Files.createDirectories(folder.resolve("sounds"));
-        Files.writeString(folder.resolve("sounds/" + name + ".sound"), json);
+        SoundBench.describe(folder, name, json);
     }
 
     // The file alone, its variants not looked for
@@ -223,8 +218,8 @@ class SoundDescriptionTest {
         Path mod = folder.resolve("mod");
         SoundBench.write(game, "jump", 0.1f);
         SoundBench.write(game, "land", 0.1f);
-        describe(game, "land", "{}");
-        describe(mod, "jump", "{}");
+        SoundBench.describe(game, "land", "{}");
+        SoundBench.describe(mod, "jump", "{}");
         SoundBench.write(mod, "land", 0.1f);
         ResourceSources sources = ResourceSources.builder().add(ResourceSources.GAME_OWNER, new FolderSource(game))
                 .add("mod", new FolderSource(mod)).build();
@@ -299,8 +294,7 @@ class SoundDescriptionTest {
         SoundData step = bench.data("step");
 
         describe("step", "{\"variants\": [\"second\", \"long\"]}");
-        bench.resources.reload(step);
-        bench.pump();
+        bench.reload("step");
         assertEquals(List.of(bench.data(SECOND), bench.data(LONG)), step.variants());
         assertEquals(0, step.description().maxVoices());
         assertTrue(bench.data(LONG).isLoaded());
@@ -308,16 +302,14 @@ class SoundDescriptionTest {
 
         // A wrong version: the one before is kept
         describe("step", "{\"variants\": []}");
-        bench.resources.reload(step);
-        bench.pump();
+        bench.reload("step");
         assertTrue(step.isLoaded());
         assertEquals(List.of(bench.data(SECOND), bench.data(LONG)), step.variants());
         assertTrue(bench.data(LONG).isLoaded());
 
         // A variant read again: still those of the description
         SoundBench.write(folder, LONG, 4);
-        bench.resources.reload(bench.data(LONG));
-        bench.pump();
+        bench.reload(LONG);
         assertEquals(4, step.duration());
         assertEquals(2, step.variants().size());
     }

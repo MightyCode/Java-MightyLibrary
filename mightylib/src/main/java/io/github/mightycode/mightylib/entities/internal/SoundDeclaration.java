@@ -71,7 +71,8 @@ public final class SoundDeclaration {
         Check(() -> settings.pitch((float) fields.number("pitch", 1)), "pitch");
         if (fields.has("range"))
             Check(() -> settings.range((float) fields.number("range", 0)), "range");
-        Check(() -> settings.fullVolumeRadius((float) fields.number("fullVolumeRadius", 0)), "fullVolumeRadius");
+        if (fields.has("fullVolumeRadius"))
+            Check(() -> settings.fullVolumeRadius((float) fields.number("fullVolumeRadius", 0)), "fullVolumeRadius");
         double[] size = Pair(fields, "size", "{width, height}");
         if (size != null)
             Check(() -> settings.size((float) size[0], (float) size[1]), "size");

@@ -21,12 +21,11 @@ class SoundSettingsTest {
         assertEquals(0, settings.panWidth(), "from the view");
         assertSame(ISoundFalloff.LINEAR, settings.falloff());
         assertEquals(0, settings.delay());
-        assertEquals(ESoundPriority.NORMAL, settings.priority());
+        assertNull(settings.priority(), "not given");
         assertFalse(settings.isLooping());
         assertFalse(settings.isPlaced());
         assertFalse(settings.isAcrossScenes());
         assertThrows(NullPointerException.class, () -> new SoundSettings(null));
-        assertThrows(NullPointerException.class, () -> settings.priority(null));
         assertThrows(NullPointerException.class, () -> settings.falloff(null));
     }
 

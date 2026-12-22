@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.resources.sound.SoundDescription;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -23,9 +24,12 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -89,8 +93,14 @@ public final class SoundService implements ISoundService {
     private final Set<String> gameNodes = new HashSet<>();
     private boolean gamePaused;
 
-    // The names of the sounds waited for that nothing loads, each reported once
+    // Of each described sound played since the start, by its name
+    private final Map<String, SoundHistory> histories = new HashMap<>();
+    private final SoundDraw draw;
+
+    // The names of the sounds waited for that nothing loads, and of those whose description names an unknown node, each
+    // reported once
     private final Set<String> reportedUnwanted = new HashSet<>();
+    private final Set<String> reportedNodes = new HashSet<>();
     private long lastTick;
     // Since the last tick: the time given, or the real one if it is longer (a loading within this tick)
     private double elapsed;
@@ -106,13 +116,14 @@ public final class SoundService implements ISoundService {
      */
     public SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
         this(resources, gainTree, device, voices, SoundService::CurrentOwner, SoundService::GamePaused,
-                SoundService::CameraOf, SoundService::DefaultViewWidth);
+                SoundService::CameraOf, SoundService::DefaultViewWidth, new Random());
     }
 
-    // Tests: the owner of the sounds, the pause of the game, the cameras and the view are those they give
+    // Tests: the owner of the sounds, the pause of the game, the cameras, the view and the draws are those they give
     SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices,
                  Supplier<Object> currentOwner, BooleanSupplier gamePausedNow, Function<Object, Camera2D> cameraOf,
-                 DoubleSupplier defaultViewWidth) {
+                 DoubleSupplier defaultViewWidth, Random random) {
+        draw = new SoundDraw(random);
         this.resources = resources;
         this.device = device;
         this.currentOwner = currentOwner;
@@ -194,7 +205,9 @@ public final class SoundService implements ISoundService {
         SoundListener listener = listenerOf(currentOwner.get());
         listen(listener);
         float distance = SoundPlacement.Distance(listener.gapToX(x), listener.gapToY(y));
-        if (SoundPlacement.Volume(distance, 0, listener.viewWidth, ISoundFalloff.LINEAR) == 0)
+        SoundDescription description = DescriptionOf(sound);
+        if (SoundPlacement.Volume(distance, FullVolumeRadiusOf(description), RangeOf(description, listener.viewWidth),
+                ISoundFalloff.LINEAR) == 0)
             return;
         PlayedSound once = once(sound, gainNode, volume, pitch);
         once.placed = true;
@@ -212,14 +225,57 @@ public final class SoundService implements ISoundService {
                 Logger.Debug(Logger.CATEGORY_SOUND, "Sound " + sound.getDataName() + " not loaded: not played");
             return false;
         }
-        String node = nodeOr(gainNode);
+        String node = nodeOr(gainNode, DescriptionOf(sound));
         return volume * (node == null ? 1 : gainTree.gain(node)) != 0;
     }
 
-    // The node given, else the default one; null without gain tree
-    String nodeOr(String given) {
-        return given != null ? given : gainTree.defaultNode();
+    // ---- The values a launch does not give: those of the description of the sound, null for none, else the default ----
+
+    private static SoundDescription DescriptionOf(SoundData sound) {
+        return sound.isLoaded() ? sound.description() : null;
     }
+
+    // Null without gain tree
+    String nodeOr(String given, SoundDescription description) {
+        if (given != null)
+            return given;
+        return description != null && description.node() != null ? description.node() : gainTree.defaultNode();
+    }
+
+    static float RangeOf(SoundDescription description, float viewWidth) {
+        return description != null && description.range() > 0 ? description.range() : viewWidth;
+    }
+
+    static float FullVolumeRadiusOf(SoundDescription description) {
+        return description == null ? 0 : description.fullVolumeRadius();
+    }
+
+    // True if its description was loaded, or loaded again, since it was read
+    private boolean describe(PlayedSound sound) {
+        SoundData data = sound.data;
+        if (data == null || !data.isLoaded() || data.description() == sound.description())
+            return false;
+        SoundDescription description = data.description();
+        sound.describe(description);
+        sound.findVariantAgain();
+        // Without gain tree, no node is known
+        if (description != null && description.node() != null && gainTree.defaultNode() != null
+                && !gainTree.has(description.node()) && reportedNodes.add(sound.name))
+            Logger.Warn(Logger.CATEGORY_SOUND, "The description of the sound " + sound.name + " names the node "
+                    + description.node() + ", that the gain tree does not have: its gain is 1");
+        return true;
+    }
+
+    private SoundHistory historyOf(PlayedSound sound) {
+        SoundHistory history = histories.get(sound.name);
+        if (history == null) {
+            history = new SoundHistory();
+            histories.put(sound.name, history);
+        }
+        return history;
+    }
+
+    // ---- The life of the sounds ----
 
     private PlayedSound once(SoundData sound, String gainNode, float volume, float pitch) {
         PlayedSound once = spares.isEmpty() ? new PlayedSound(this) : spares.remove(spares.size() - 1);
@@ -256,6 +312,9 @@ public final class SoundService implements ISoundService {
         sound.delay = 0;
         sound.played = 0;
         KeepVolume(sound);
+        sound.forgetDraw();
+        sound.describe(null);
+        describe(sound);
         sound.source = null;
         sound.buffer = 0;
         sound.order = ++launches;
@@ -449,7 +508,7 @@ public final class SoundService implements ISoundService {
             sound.gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
             sound.distance = SoundPlacement.Distance(sound.gap,
                     SoundPlacement.Gap(listener.gapToY(sound.y), sound.height));
-            sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius, sound.range(),
+            sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius(), sound.range(),
                     sound.falloff);
         }
         // The setting of the player also counts for a sound whose scene ended
@@ -515,6 +574,11 @@ public final class SoundService implements ISoundService {
             // The next pause holds it as the others
             if (!gamePaused)
                 sound.launchedInPause = false;
+            if (sound.ended)
+                continue;
+            // Its node may no longer be the one it had when the time of the game paused
+            if (describe(sound) && gamePaused)
+                followGame(sound);
             if (sound.ended || sound.isHeld())
                 continue;
             if (!sound.started && sound.delay > 0) {
@@ -535,10 +599,12 @@ public final class SoundService implements ISoundService {
         }
     }
 
-    // What the sound plays now: its data, or the fallback once it failed. True if it is not what it played; without
-    // buffer, it waits in silence for the loading (or the end of a reload)
+    // What the sound plays now: its data or the variant drawn from it, or the fallback once it failed. True if it is not
+    // what it played; without buffer, it waits in silence for the loading (or the end of a reload)
     private boolean findSource(PlayedSound sound) {
         SoundData source = sound.data;
+        if (source != null && source.isLoaded() && sound.description() != null)
+            source = sound.variant(draw, historyOf(sound));
         if (source == null || (!source.isLoaded() && source.hasFailed()))
             source = resources.getFallback(SoundData.class);
         if (source == null) {
@@ -594,7 +660,7 @@ public final class SoundService implements ISoundService {
     // The position: read on the voice, else moved by the time
     private void move(PlayedSound sound, float seconds) {
         if (sound.voice == PlayedSound.NO_VOICE) {
-            sound.played += (double) seconds * sound.pitch;
+            sound.played += (double) seconds * sound.playedPitch();
         } else if (device.isPlaying(sound.voice)) {
             sound.played = device.playedSeconds(sound.voice);
             return;
@@ -606,7 +672,7 @@ public final class SoundService implements ISoundService {
                     || sound.played + elapsed * sound.sentPitch + CUT_MARGIN < sound.duration;
             takeVoice(sound);
             // Cut: it takes a voice again, further by this tick. Ended: it may have been made a loop meanwhile
-            sound.played = cut ? sound.played + (double) seconds * sound.pitch : sound.duration;
+            sound.played = cut ? sound.played + (double) seconds * sound.playedPitch() : sound.duration;
             sound.fresh = true;
         }
         stayInside(sound);
@@ -642,26 +708,29 @@ public final class SoundService implements ISoundService {
 
     private void followGame(List<PlayedSound> list) {
         for (PlayedSound sound : list) {
-            if (sound.ended)
-                continue;
-            if (gamePaused && !sound.launchedInPause && nodeFollowsGameTime(sound.node)) {
-                // It was ending: nothing of it is left for the end of the pause
-                if (sound.fading) {
-                    end(sound);
-                    continue;
-                }
-                sound.gamePaused = true;
-                takeVoice(sound);
-            } else if (!gamePaused && sound.gamePaused) {
-                sound.gamePaused = false;
-                Resume(sound);
+            if (!sound.ended)
+                followGame(sound);
+        }
+    }
+
+    private void followGame(PlayedSound sound) {
+        if (gamePaused && !sound.launchedInPause && nodeFollowsGameTime(sound.node)) {
+            // It was ending: nothing of it is left for the end of the pause
+            if (sound.fading) {
+                end(sound);
+                return;
             }
+            sound.gamePaused = true;
+            takeVoice(sound);
+        } else if (sound.gamePaused) {
+            sound.gamePaused = false;
+            Resume(sound);
         }
     }
 
     // What the listener hears of the sound: the only place where it is computed
     float volumeOf(PlayedSound sound) {
-        return sound.volume * sound.nodeGain(gainTree) * sound.distanceVolume * sound.fade;
+        return sound.playedVolume() * sound.nodeGain(gainTree) * sound.distanceVolume * sound.fade;
     }
 
     // ---- The voices ----
@@ -780,7 +849,8 @@ public final class SoundService implements ISoundService {
 
     private void giveVoice(PlayedSound sound, int voice) {
         device.setPan(voice, sound.placed, sound.pan);
-        if (!device.play(voice, sound.buffer, (float) sound.played, sound.loop, sound.heard, sound.pitch)) {
+        float pitch = sound.playedPitch();
+        if (!device.play(voice, sound.buffer, (float) sound.played, sound.loop, sound.heard, pitch)) {
             end(sound);
             return;
         }
@@ -789,7 +859,7 @@ public final class SoundService implements ISoundService {
         sound.fresh = false;
         sound.dropped = false;
         sound.sentVolume = sound.heard;
-        sound.sentPitch = sound.pitch;
+        sound.sentPitch = pitch;
         sound.sentLoop = sound.loop;
         sound.sentPlaced = sound.placed;
         sound.sentPan = sound.pan;
@@ -847,9 +917,10 @@ public final class SoundService implements ISoundService {
                 device.setVolume(sound.voice, sound.heard);
                 sound.sentVolume = sound.heard;
             }
-            if (sound.pitch != sound.sentPitch) {
-                device.setPitch(sound.voice, sound.pitch);
-                sound.sentPitch = sound.pitch;
+            float pitch = sound.playedPitch();
+            if (pitch != sound.sentPitch) {
+                device.setPitch(sound.voice, pitch);
+                sound.sentPitch = pitch;
             }
             if (sound.loop != sound.sentLoop) {
                 device.setLoop(sound.voice, sound.loop);
@@ -876,8 +947,7 @@ public final class SoundService implements ISoundService {
             if (sound.ended) {
                 sound.listed = false;
                 if (usedAgain) {
-                    sound.data = null;
-                    sound.source = null;
+                    sound.forgetData();
                     spares.add(sound);
                 }
             } else {
@@ -920,8 +990,8 @@ public final class SoundService implements ISoundService {
             if (sound.width > 0 || sound.height > 0)
                 draw.rect(sound.x - sound.width / 2, sound.y - sound.height / 2, sound.width, sound.height, color);
             debugDrawAround(sound, sound.range(), draw, color);
-            if (sound.fullVolumeRadius > 0)
-                debugDrawAround(sound, sound.fullVolumeRadius, draw, color);
+            if (sound.fullVolumeRadius() > 0)
+                debugDrawAround(sound, sound.fullVolumeRadius(), draw, color);
             draw.text(sound.x, sound.y, sound.name, color);
         }
     }
