@@ -139,6 +139,20 @@ class SoundVoicesTest {
         assertFalse(service.changeGain("absent", 1));
     }
 
+    @Test
+    void theGainOfANodeStaysFromZeroToOne() {
+        assertEquals(3, service.getGainNodes().size());
+        assertEquals(1, service.getNodeGain("absent"));
+        assertFalse(service.changeGain("noise", 0.7f), "it has this gain");
+        assertTrue(service.changeGain("global", 2));
+        assertEquals(1, service.getNodeGain("global"));
+        assertEquals(0.7f, service.getNodeGain("noise"));
+        assertTrue(service.changeGain("global", -1));
+        assertEquals(0, service.getNodeGain("noise"));
+        assertThrows(IllegalArgumentException.class, () -> service.changeGain("global", Float.NaN));
+        assertEquals(0, service.getNodeGain("global"));
+    }
+
     // About as loud: no exchange; clearly louder: the voice comes back
     @Test
     void twoCloseSoundsDoNotExchangeAVoiceAtEachTick() {

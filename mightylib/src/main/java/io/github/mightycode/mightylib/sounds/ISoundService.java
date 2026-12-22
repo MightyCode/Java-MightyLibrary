@@ -73,7 +73,7 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     float getNodeGain(String name);
 
     /**
-     * Gives a node its own gain, kept from 0 to 1; its sounds and those of its descendants follow.
+     * Gives a node its own gain, kept from 0 to 1 (NaN is refused); its sounds and those of its descendants follow.
      *
      * @return false if the node is unknown or keeps its gain
      */

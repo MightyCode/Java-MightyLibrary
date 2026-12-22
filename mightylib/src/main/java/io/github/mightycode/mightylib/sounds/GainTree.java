@@ -57,6 +57,9 @@ final class GainTree {
 
     // Clamped to [0, 1]; false if the node is unknown or keeps its value
     boolean change(String name, float value) {
+        // Kept, it would be sent to the voices at each tick
+        if (Float.isNaN(value))
+            throw new IllegalArgumentException("The gain of the node " + name + " is not a number");
         KeyTreeNode<String, Float> node = tree.getNode(name);
 
         float clamped = value > 1 ? 1 : value < 0 ? 0 : value;
