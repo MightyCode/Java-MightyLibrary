@@ -144,10 +144,12 @@ the map and stops in a short fade when its room is removed. Its properties:
 | `Volume`, `Pitch` | float | 1 by default, as recorded |
 | `Loop` | bool | `true` by default: a source of a map lasts |
 | `AutoPlay` | bool | starts with the map; by default, a loop does |
-| `Range` | float | the distance from which it is no longer heard, in units: the width of the view by default |
-| `FullVolumeRadius` | float | the distance up to which it keeps its whole volume, in units, 0 by default |
-| `Node` | string | its node of the gain tree: `sfx` when your project has it, its root else |
-| `Priority` | string | `low`, `normal`, `high` or `always`: which sound is heard when there are too many |
+| `Range` | float | the distance from which it is no longer heard, in units: the width of the view by default * |
+| `FullVolumeRadius` | float | the distance up to which it keeps its whole volume, in units, 0 by default * |
+| `Node` | string | its node of the gain tree: `sfx` when your project has it, its root else * |
+| `Priority` | string | `low`, `normal`, `high` or `always`: which sound is heard when there are too many, `normal` by default * |
+
+\* When the sound has a description (a `.sound` file) that gives this value, it is the default one.
 
 An unknown property or a wrong value is a warning, and its default is kept. An ellipse or a polygon is heard from the box
 around it. A rotation is ignored, with a warning: the box is the one before the object was turned, so draw a river that

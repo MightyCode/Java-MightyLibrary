@@ -20,6 +20,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
 - **Description d'un son** (`.sound`) : un fichier seulement, pas de description faite en code ; un mod la remplace en entier, il n'y ajoute pas une variante.
 - **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
+- **`minInterval` sur des boucles** : lancées dans le même tick (torches d'une salle), seule la plus forte reste, les autres finissent pour de bon. Contournement : `maxVoices` pour les boucles.
 - **Courbe de volume et largeur du panoramique** : absentes de la description, données par l'appel seul.
 - **Description ajoutée pendant le jeu** à côté d'un audio de même nom déjà connu : prise au redémarrage.
 - **Variante choisie selon une surface ou un paramètre** : absente ; contournement : le jeu choisit le nom du son.

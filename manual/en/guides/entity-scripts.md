@@ -345,14 +345,16 @@ entity wherever it goes, and it fades out when the entity leaves the world: no l
 | `loop` | it starts again at its end, `false` by default |
 | `autoPlay` | it starts with the entity; by default, a loop does and another sound waits for `play` |
 | `volume`, `pitch` | 1 by default, as recorded; a pitch of 2 is one octave higher and twice as fast |
-| `range` | the distance from which it is no longer heard, in units: the width of the view by default |
-| `fullVolumeRadius` | the distance up to which it keeps its whole volume, 0 by default |
+| `range` | the distance from which it is no longer heard, in units: the width of the view by default * |
+| `fullVolumeRadius` | the distance up to which it keeps its whole volume, 0 by default * |
 | `size` | `{width, height}`: the box it is heard from, a point by default |
 | `offset` | `{x, y}`: placed at the top left corner of the entity plus this offset, else at its middle |
-| `node` | its node of the gain tree: `sfx` when your project has it, its root else |
-| `priority` | which sound is heard when there are too many: `"low"`, `"normal"`, `"high"` or `"always"` |
+| `node` | its node of the gain tree: `sfx` when your project has it, its root else * |
+| `priority` | which sound is heard when there are too many: `"low"`, `"normal"`, `"high"` or `"always"`, `"normal"` by default * |
 | `fadeOut` | the seconds it takes to stop, 0.2 by default, 0 to cut it |
 | `finishesAlone` | heard to its end after the entity is gone, a loop to the end of its pass; it still stops when its room is removed or the world cleared |
+
+\* When the sound has a description (a `.sound` file) that gives this value, it is the default one.
 
 | Function | Effect |
 |---|---|

@@ -105,7 +105,11 @@ public final class SoundDescription {
     /** How many of this sound are heard at once at most, 0 for no limit. */
     public int maxVoices() { return maxVoices; }
 
-    /** The time between two launches of this sound, in real seconds: one that comes sooner is ignored; 0 for no limit. */
+    /**
+     * The time between two launches of this sound, in real seconds: one that comes sooner is ignored; 0 for no limit.
+     * For short sounds: of several loops launched together, only the loudest one is kept, the others end for good
+     * ({@link #maxVoices} limits loops).
+     */
     public float minInterval() { return minInterval; }
 
     /**

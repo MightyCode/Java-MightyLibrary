@@ -40,7 +40,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /**
      * Plays a sound once and forgets it: nothing to follow, nothing allocated. Heard everywhere, at its volume;
      * stops with the current scene. A file that failed plays a beep. Not played: a sound not loaded yet, or no longer
-     * (a DEBUG line), a volume of zero, or every voice taken by more important sounds.
+     * (a DEBUG line), a volume of zero, every voice taken by more important sounds, or the limits of its description
+     * ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#maxVoices maxVoices},
+     * {@link io.github.mightycode.mightylib.resources.sound.SoundDescription#minInterval minInterval}).
      *
      * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for the default one
      *                 ({@link SoundSettings#node(String)})

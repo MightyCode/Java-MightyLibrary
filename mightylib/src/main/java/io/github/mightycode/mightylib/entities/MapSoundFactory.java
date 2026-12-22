@@ -21,8 +21,9 @@ import java.util.function.Consumer;
  * inside, from its nearest point outside), a point a source at this point. Properties: {@code Sound} (the name of the
  * sound, required, loaded with the map), {@code Volume} (1), {@code Pitch} (1), {@code Loop} (true), {@code AutoPlay}
  * (starts with the map, as {@code Loop}), {@code Range} and {@code FullVolumeRadius} (units, the defaults of
- * {@link SoundSettings}), {@code Node} (of the gain tree: sfx if the project has it, otherwise its root),
- * {@code Priority} (low, normal, high or always). An unknown or invalid property: a WARNING, its default kept.
+ * {@link SoundSettings}), {@code Node} (of the gain tree: by default the one of the description of the sound, else sfx
+ * if the project has it, otherwise its root), {@code Priority} (low, normal, high or always; by default the one of the
+ * description, else normal). An unknown or invalid property: a WARNING, its default kept.
  */
 public final class MapSoundFactory implements IEntityFactory {
     /** The property of the object that names its sound: the sound is loaded with the map, whatever the class. */
