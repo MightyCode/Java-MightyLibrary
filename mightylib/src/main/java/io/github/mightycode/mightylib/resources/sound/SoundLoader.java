@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.sound;
 
 import io.github.mightycode.mightylib.resources.DataType;
+import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.sound.decoder.*;
@@ -11,13 +12,19 @@ import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Loads the sounds of the resources (SoundData) with the decoder of their extension; a game adds its own decoders.
+ * Loads the sounds of the resources (SoundData), named by their file without its extension: the descriptions of sounds
+ * (.sound) with the reader of their extension, the audio files with its decoder; a game adds its own decoders. Beside a
+ * description of the same name, an audio file keeps its extension in its name (jump.sound is jump, jump.wav is
+ * jump.wav).
  */
 public final class SoundLoader extends ResourceLoader {
     // The file formats supported (SoundDecoder), a decoder added later replaces the one of the same extension
@@ -61,9 +68,44 @@ public final class SoundLoader extends ResourceLoader {
     }
 
 
+    // Maybe on the thread of the resource watcher (discover): nothing is kept in the loader
     @Override
     public void create(Map<String, DataType> data){
-        exploreResourcesFile(data, "");
+        Map<String, DataType> files = new LinkedHashMap<>();
+        exploreResourcesFile(files, "");
+
+        Set<String> described = new HashSet<>();
+        for (DataType file : files.values()) {
+            String path = ((SoundData) file).path();
+            String extension = descriptionExtension(path);
+            if (extension == null)
+                continue;
+            String name = path.substring(path.lastIndexOf('/') + 1, path.length() - extension.length());
+            described.add(name);
+            register(data, new SoundData(name, path));
+        }
+
+        for (DataType file : files.values()) {
+            String path = ((SoundData) file).path();
+            if (descriptionExtension(path) == null)
+                register(data, described.contains(file.getDataName()) ? new SoundData(FileName(path), path) : file);
+        }
+    }
+
+    private static void register(Map<String, DataType> data, DataType sound) {
+        String name = sound.getDataName();
+        if (data.put(name, sound) != null)
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "Sound name " + name + " used by several files, "
+                    + ((SoundData) sound).path() + " replaces the other");
+    }
+
+    // Null for the file of another sound, an audio one
+    private String descriptionExtension(String path) {
+        return path == null ? null : resources().readers().extension(SoundData.class, path);
+    }
+
+    private static String FileName(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
     }
 
     @Override
@@ -71,8 +113,12 @@ public final class SoundLoader extends ResourceLoader {
         return new FallbackSoundData();
     }
 
+    // A description under the whole name of its file, so that it does not compete with an audio file of the same name:
+    // create gives both their final names
     @Override
     public String filterFile(String path) {
+        if (descriptionExtension(path) != null)
+            return FileName(path);
         return findDecoder(path) != null ? getFileName(path) : null;
     }
 
@@ -93,6 +139,13 @@ public final class SoundLoader extends ResourceLoader {
 
         String path = sound.path();
 
+        IResourceReader<SoundData> reader = resources().readers().find(SoundData.class, path);
+        if (reader != null) {
+            reader.read(sound, resources());
+            findVariants(sound);
+            return;
+        }
+
         // Failing here makes the preload fail: the fallback replaces the sound
         SoundDecoder decoder = findDecoder(path);
         if (decoder == null)
@@ -108,6 +161,27 @@ public final class SoundLoader extends ResourceLoader {
         sound.setSoundLoadInfo(info);
     }
 
+    // Loaded and released with the description. One of them that fails plays the beep alone
+    private void findVariants(SoundData sound) {
+        String path = sound.path();
+        if (sound.description() == null)
+            throw new ResourceException(path + ": its reader gave no description");
+
+        List<SoundData> variants = new ArrayList<>();
+        for (SoundDescription.Variant variant : sound.description().variants()) {
+            String place = path + ": variants[" + variants.size() + "]: ";
+            String name = variant.name();
+            if (!resources().isExistingResource(SoundData.class, name))
+                throw new ResourceException(place + "no sound " + name);
+            SoundData file = resources().getResource(SoundData.class, name);
+            if (descriptionExtension(file.path()) != null)
+                throw new ResourceException(place + name + " is itself a description (" + file.path()
+                        + "), an audio file is expected (with its extension beside a description of the same name)");
+            sound.addDependency(file);
+            variants.add(file);
+        }
+        sound.setVariants(variants);
+    }
 
     // The content of a gain tree file (EngineConfig.setGainTreePath)
     public static void loadGainTree(JSONObject obj, KeyTree<String, Float> gainTree){

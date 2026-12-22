@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
+import io.github.mightycode.mightylib.sounds.internal.SoundPriorities;
 
 /**
  * The sound a script declares for its entities ({@code components = { sound = { name = "hum", loop = true } }}): a
@@ -76,9 +77,9 @@ public final class SoundDeclaration {
             Check(() -> settings.size((float) size[0], (float) size[1]), "size");
         SetNode(settings, fields.string("node", null));
         if (fields.has("priority")) {
-            ESoundPriority priority = SoundNodes.Priority(fields.string("priority", null));
+            ESoundPriority priority = SoundPriorities.Of(fields.string("priority", null));
             if (priority == null)
-                throw new ScriptException("priority: " + SoundNodes.PRIORITIES + ", got \""
+                throw new ScriptException("priority: " + SoundPriorities.NAMES + ", got \""
                         + fields.string("priority", null) + "\"");
             settings.priority(priority);
         }

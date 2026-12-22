@@ -8,9 +8,9 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
+import io.github.mightycode.mightylib.sounds.internal.SoundPriorities;
 import io.github.mightycode.mightylib.utils.Logger;
 
-import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -79,12 +79,11 @@ public final class MapSoundFactory implements IEntityFactory {
     private static void priority(MapObject object, SoundSettings settings) {
         if (!object.properties().has("Priority"))
             return;
-        ESoundPriority priority = SoundNodes.Priority(text(object, "Priority"));
+        ESoundPriority priority = SoundPriorities.Of(text(object, "Priority"));
         if (priority != null)
             settings.priority(priority);
         else
-            warn(object, "Priority is not " + SoundNodes.PRIORITIES + ", "
-                    + settings.priority().name().toLowerCase(Locale.ROOT) + " kept");
+            warn(object, "Priority is not " + SoundPriorities.NAMES + ", its default kept");
     }
 
     // The text of a property, null when it is absent, empty or not a string (the sound of a file property would not be
