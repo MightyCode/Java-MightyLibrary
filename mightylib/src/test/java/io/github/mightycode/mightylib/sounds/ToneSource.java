@@ -27,6 +27,8 @@ final class ToneSource implements ISoundStreamSource {
     // Each decoding waits for it, and tells it waits
     volatile CountDownLatch held;
     final CountDownLatch waits = new CountDownLatch(1);
+    // Runs once, during the next decoding
+    volatile Runnable meanwhile;
 
     ToneSource(int channels, int rate, int frames, int loopStart, int loopEnd) {
         this.channels = channels;
@@ -115,6 +117,11 @@ final class ToneSource implements ISoundStreamSource {
                 } catch (InterruptedException e) {
                     throw new AssertionError(e);
                 }
+            }
+            Runnable task = meanwhile;
+            if (task != null) {
+                meanwhile = null;
+                task.run();
             }
             if (at >= failsAt)
                 throw new IllegalStateException("fails at " + at);

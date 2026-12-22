@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.EXTThreadLocalContext;
 import org.lwjgl.openal.SOFTLoopback;
@@ -312,6 +313,93 @@ class SoundStreamerTest {
         streamer.fill();
         assertEquals(2, streamer.underruns());
         assertEquals(1, problems.size(), "told once");
+    }
+
+    // The end of the queue is heard while the chunk that follows it is decoded
+    private void assertNothingIsSkippedDuringADecoding(int frames) {
+        ToneSource source = new ToneSource(1, RATE, frames);
+        int queued = SoundStreamer.CHUNKS * CHUNK;
+        float[] expected = fromBuffer(source, queued, CHUNK, false);
+        play(stream(source), 0, false);
+        streamer.fill();
+        render(CHUNK + 1000);
+        source.meanwhile = () -> render(queued);
+        streamer.fill();
+        assertNull(source.meanwhile);
+        assertTrue(device.isPlaying(0));
+        assertEquals(queued, heard(), 1);
+        assertSameFrom(FADE, expected, render(CHUNK), "after the silence");
+        assertEquals(1, streamer.underruns());
+        assertEquals(1, problems.size(), problems.toString());
+        assertEquals(ELogLevel.WARNING, problems.get(0).level());
+    }
+
+    @Test
+    void aQueueThatRunsDryDuringADecodingSkipsNothing() {
+        assertNothingIsSkippedDuringADecoding(10 * CHUNK);
+    }
+
+    @Test
+    void theLastChunkIsHeardWhenTheQueueRanDryDuringItsDecoding() {
+        assertNothingIsSkippedDuringADecoding(5 * CHUNK);
+        streamer.fill();
+        assertFalse(device.isPlaying(0), "at its end");
+    }
+
+    // OpenAL stops the sources with the output
+    private void loseTheOutput() {
+        streamer.connected = () -> false;
+        for (int name = 1; name < 100; ++name) {
+            if (AL10.alIsSource(name))
+                AL10.alSourceStop(name);
+        }
+    }
+
+    @Test
+    void aSoundCutInTheMiddleOfItsQueueKeepsThePositionHeard() {
+        play(stream(new ToneSource(1, RATE, 60 * RATE)), 0, true);
+        streamer.fill();
+        render(CHUNK / 2);
+        assertEquals(CHUNK / 2, heard(), 1);
+        loseTheOutput();
+        // Before the thread looks at it
+        assertEquals(CHUNK / 2, heard(), 1);
+        assertFalse(device.isPlaying(0));
+        streamer.fill();
+        assertEquals(CHUNK / 2, heard(), 1);
+        assertEquals(0, streamer.underruns());
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    void anOutputOpenedAgainBeforeTheThreadLooksIsNotAQueueThatRanDry() {
+        play(stream(new ToneSource(1, RATE, 60 * RATE)), 0, true);
+        streamer.fill();
+        render(CHUNK / 2);
+        assertEquals(CHUNK / 2, heard(), 1);
+        loseTheOutput();
+        device.update(0);
+        streamer.connected = () -> true;
+        streamer.fill();
+        assertFalse(device.isPlaying(0), "cut");
+        assertEquals(CHUNK / 2, heard(), 1);
+        assertEquals(0, streamer.underruns());
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    void anOutputLostDuringADecodingCutsTheSound() {
+        ToneSource source = new ToneSource(1, RATE, 60 * RATE);
+        play(stream(source), 0, true);
+        streamer.fill();
+        render(CHUNK + 1000);
+        assertEquals(CHUNK + 1000, heard(), 1);
+        source.meanwhile = this::loseTheOutput;
+        streamer.fill();
+        assertFalse(device.isPlaying(0));
+        assertEquals(CHUNK + 1000, heard(), 1);
+        assertEquals(0, streamer.underruns());
+        assertEquals(List.of(), problems);
     }
 
     @Test

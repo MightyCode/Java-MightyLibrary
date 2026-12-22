@@ -89,6 +89,8 @@ final class SoundStreamer {
         boolean begun;
         // Stopped by the loss of the output
         boolean cut;
+        // The last position read while it played: where it goes on once cut
+        long heard;
 
         Streamed read;
         ISoundStream reading;
@@ -212,6 +214,7 @@ final class SoundStreamer {
         empty(voice);
         ++voice.launch;
         voice.next = frame;
+        voice.heard = frame;
         voice.begun = false;
         voice.cut = false;
     }
@@ -281,7 +284,7 @@ final class SoundStreamer {
     boolean isPlaying(int index) {
         Voice voice = voices[index];
         synchronized (voice) {
-            if (voice.streamed == null || voice.streamed.failed || voice.cut)
+            if (voice.streamed == null || voice.streamed.failed || isCut(voice))
                 return false;
             return !voice.isAllQueued() || (voice.queued > 0 && !hasStopped(voice));
         }
@@ -290,6 +293,23 @@ final class SoundStreamer {
     // All that was queued is played: the output is lost, or nothing came after
     private static boolean hasStopped(Voice voice) {
         return voice.begun && alGetSourcei(voice.source, AL_SOURCE_STATE) == AL_STOPPED;
+    }
+
+    // The output was lost before its last sample was queued: what its queue held is not heard
+    private boolean isCut(Voice voice) {
+        if (!voice.cut && hasStopped(voice) && !voice.isAllQueued() && !connected.getAsBoolean())
+            voice.cut = true;
+        return voice.cut;
+    }
+
+    /** Before the output is opened again: after it, a voice cut by the loss would look like one that ran dry. */
+    void followOutput() {
+        for (Voice voice : voices) {
+            synchronized (voice) {
+                if (voice.streamed != null)
+                    isCut(voice);
+            }
+        }
     }
 
     /** The position heard in the sound, in seconds. */
@@ -301,7 +321,7 @@ final class SoundStreamer {
         }
     }
 
-    private static long position(Voice voice) {
+    private long position(Voice voice) {
         ISoundStreamSource source = voice.streamed.source;
         if (voice.queued > 0 && !hasStopped(voice)) {
             // From the start of the queue, the chunks played and still in it included
@@ -310,11 +330,14 @@ final class SoundStreamer {
                 Chunk chunk = voice.chunks[(voice.first + i) % CHUNKS];
                 if (offset < chunk.frames) {
                     long position = chunk.start + offset;
-                    return chunk.lastJump > 0 ? inLoop(source, position) : position;
+                    voice.heard = chunk.lastJump > 0 ? inLoop(source, position) : position;
+                    return voice.heard;
                 }
                 offset -= chunk.frames;
             }
         }
+        if (isCut(voice))
+            return voice.heard;
         return voice.loop ? inLoop(source, voice.next) : Math.min(voice.next, source.frames());
     }
 
@@ -426,15 +449,10 @@ final class SoundStreamer {
     private boolean order(Voice voice) {
         synchronized (voice) {
             order.streamed = voice.streamed;
-            if (voice.streamed == null || voice.streamed.failed || voice.cut)
+            if (voice.streamed == null || voice.streamed.failed || isCut(voice))
                 return false;
-            if (hasStopped(voice) && !voice.isAllQueued()) {
-                if (!connected.getAsBoolean()) {
-                    voice.cut = true;
-                    return false;
-                }
+            if (hasStopped(voice) && !voice.isAllQueued())
                 runDry(voice);
-            }
             takePlayed(voice);
             if (voice.queued == CHUNKS || voice.isAllQueued())
                 return false;
@@ -455,8 +473,11 @@ final class SoundStreamer {
     }
 
     private static void takePlayed(Voice voice) {
-        int played = alGetSourcei(voice.source, AL_BUFFERS_PROCESSED);
-        for (int i = 0; i < played; ++i) {
+        take(voice, alGetSourcei(voice.source, AL_BUFFERS_PROCESSED));
+    }
+
+    private static void take(Voice voice, int chunks) {
+        for (int i = 0; i < chunks; ++i) {
             alSourceUnqueueBuffers(voice.source);
             voice.first = (voice.first + 1) % CHUNKS;
             --voice.queued;
@@ -560,6 +581,14 @@ final class SoundStreamer {
             alBufferData(chunk.buffer, source.channels() == 1 ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16, samples,
                     source.sampleRate());
             alSourceQueueBuffers(voice.source, chunk.buffer);
+            // The queue ran dry during the decoding: OpenAL counts this chunk as played, unheard. Looked at after it
+            // is queued, for the source may stop until then
+            if (hasStopped(voice)) {
+                if (isCut(voice))
+                    return;
+                runDry(voice);
+                take(voice, voice.queued);
+            }
             ++voice.queued;
             voice.next = order.next;
             if (!voice.begun) {

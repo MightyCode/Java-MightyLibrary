@@ -275,6 +275,7 @@ public final class OpenALSoundDevice implements ISoundDevice {
     /** Follows the default output of the system, and reports what OpenAL refused since the last tick. */
     @Override
     public void update(float seconds) {
+        streamer.followOutput();
         output.update(seconds);
         followHrtf();
         reportError("al sources");
