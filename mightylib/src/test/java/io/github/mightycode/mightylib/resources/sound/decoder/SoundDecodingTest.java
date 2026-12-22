@@ -18,6 +18,8 @@ import java.nio.ByteBuffer;
 import java.nio.ShortBuffer;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -38,6 +40,7 @@ class SoundDecodingTest {
     // A second in stereo, no two places alike, with loop points (tools/generate_sounds.py)
     private static final String LOOPED = "looped.ogg";
     private static final int LOOPED_FRAMES = 44100;
+    private static final Path MUSIC = Paths.get("../resources/sounds/loopmusic.ogg");
 
     private static ISoundStreamSource source(String file) {
         return new OggDecoder().stream(SOURCES, file, () -> {});
@@ -213,22 +216,41 @@ class SoundDecodingTest {
         assertWrongLoop("LOOPSTART=1", "LOOPLENGTH=" + Long.MAX_VALUE);
     }
 
+    // All that is read of the first bytes of a file in stereo, as much as it tells
+    private static short[] readCut(byte[] bytes, int length) {
+        ByteBuffer file = MemoryUtil.memAlloc(length);
+        file.put(bytes, 0, length).flip();
+        ISoundStreamSource source = new OggStreamSource(file, "cut.ogg");
+        try (ISoundStream stream = source.open()) {
+            short[] samples = read(stream, 2, Math.toIntExact(source.frames()) + 1000, 1000);
+            assertEquals(source.frames(), samples.length / 2);
+            return samples;
+        } finally {
+            source.release();
+        }
+    }
+
     // Cut in the middle: what is left is played, as much as the file tells
     @Test
     void aTruncatedFileIsReadToWhereItIsCut() throws IOException {
         byte[] bytes = Files.readAllBytes(TestFiles.path("sounds/" + LOOPED));
         // The length is the one of its last whole page: with a single page of sound, none is left
-        for (int length : new int[]{bytes.length - 10, bytes.length * 3 / 4}) {
-            ByteBuffer file = MemoryUtil.memAlloc(length);
-            file.put(bytes, 0, length).flip();
-            ISoundStreamSource source = new OggStreamSource(file, "cut.ogg");
-            try (ISoundStream stream = source.open()) {
-                int read = read(stream, 2, LOOPED_FRAMES, 1000).length / 2;
-                assertTrue(read <= source.frames(), read + " of " + source.frames());
-                assertTrue(source.frames() < LOOPED_FRAMES);
-            } finally {
-                source.release();
-            }
+        for (int length : new int[]{bytes.length - 10, bytes.length * 3 / 4})
+            assertEquals(0, readCut(bytes, length).length);
+
+        // The music of the demo has many pages
+        byte[] music = Files.readAllBytes(MUSIC);
+        SoundLoadInfo info = new OggDecoder().decode(ResourceSources.of(new FolderSource(MUSIC.getParent())),
+                MUSIC.getFileName().toString(), () -> {});
+        short[] whole = new short[info.getBuffer().remaining()];
+        info.getBuffer().get(whole);
+        info.release();
+        for (int length : new int[]{music.length - 10, music.length * 3 / 4, music.length / 2}) {
+            short[] cut = readCut(music, length);
+            // Its pages hold about the same time
+            assertTrue(cut.length < whole.length && cut.length > (long) whole.length * length / music.length * 3 / 4,
+                    cut.length + " of " + whole.length + " with " + length + " bytes");
+            assertArrayEquals(Arrays.copyOf(whole, cut.length), cut);
         }
 
         // The tables of the codec, before the sound, take almost half of it

@@ -251,6 +251,16 @@ class HeadlessEngineTest {
     }
 
     @Test
+    void theDurationOfTheStreamedSoundsIsTheOneOfTheConfiguration(@TempDir Path resources) {
+        for (float wrong : new float[]{0, -1, Float.NaN})
+            assertThrows(IllegalArgumentException.class, () -> new EngineConfig().setSoundStreamSeconds(wrong));
+        assertEquals(10, new EngineConfig().getSoundStreamSeconds());
+        assertEquals(Float.POSITIVE_INFINITY,
+                new EngineConfig().setSoundStreamSeconds(Float.POSITIVE_INFINITY).getSoundStreamSeconds());
+        assertEquals(3, start(resources, config -> config.setSoundStreamSeconds(3)).resources().soundStreamSeconds());
+    }
+
+    @Test
     void theBudgetOfTheSVGGeometriesIsTheOneOfTheConfiguration(@TempDir Path resources) {
         assertThrows(IllegalArgumentException.class, () -> new EngineConfig().setSVGGeometryBudget(-1));
         assertEquals(64L << 20, new EngineConfig().getSVGGeometryBudget());
