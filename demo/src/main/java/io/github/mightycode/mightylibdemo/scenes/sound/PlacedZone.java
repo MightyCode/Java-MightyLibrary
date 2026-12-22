@@ -31,10 +31,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
 
 /**
  * A small map seen from above, with sounds placed in it: four chimes that stay, at different pitches, and one that goes
- * back and forth (a target followed), each heard up to its range only. The listener goes from the character, moved by the
- * player, to the moving chime, then to the center of the camera; a short sound is played once under the mouse. The
- * drawing of the sounds (listener, points, ranges) is on. The world camera of the scene does not move: a unit is a pixel
- * of the interface.
+ * back and forth (a target followed), each heard up to its range only. The listener goes from the character, moved by
+ * the player, to the moving chime, then to the center of the camera; a short sound is played once under the mouse. The
+ * drawing of the sounds (listener, points, ranges) is on. The world camera of the scene does not move: a unit is a
+ * pixel of the interface.
  */
 public final class PlacedZone {
     /** The listener goes to its next place. */
@@ -45,7 +45,7 @@ public final class PlacedZone {
     private static final String NODE = "music";
     private static final String[] LISTENER_NAMES = {"the character", "the moving chime", "the center of the camera"};
     // From the left of the zone and from its top; the pitch
-    private static final float[][] CHIMES = {{130, 170, 0.7f}, {440, 85, 0.85f}, {800, 170, 1.2f}, {1110, 85, 1.5f}};
+    private static final float[][] CHIMES = {{130, 170, 0.7f}, {500, 85, 0.85f}, {760, 170, 1.2f}, {1110, 85, 1.5f}};
     private static final float RANGE = 190;
     private static final float FULL_VOLUME_RADIUS = 25;
     private static final float PAN_WIDTH = 150;
@@ -208,12 +208,14 @@ public final class PlacedZone {
     private void moveCharacter() {
         IInputManager inputs = scene.context().getInputManager();
         float step = CHARACTER_SPEED * GameTime.DeltaTime();
-        float x = character.x + (inputs.getValue(ActionId.MOVE_RIGHT_2D) - inputs.getValue(ActionId.MOVE_LEFT_2D)) * step;
-        float y = character.y + (inputs.getValue(ActionId.MOVE_DOWN_2D) - inputs.getValue(ActionId.MOVE_UP_2D)) * step;
+        float right = inputs.getValue(ActionId.MOVE_RIGHT_2D) - inputs.getValue(ActionId.MOVE_LEFT_2D);
+        float down = inputs.getValue(ActionId.MOVE_DOWN_2D) - inputs.getValue(ActionId.MOVE_UP_2D);
         float half = SQUARE / 2;
+        float left = rect[0] + MARGIN + half;
+        float top = rect[1] + MAP_TOP + half;
         character.set(
-                Math.max(rect[0] + MARGIN + half, Math.min(rect[0] + rect[2] - MARGIN - half, x)),
-                Math.max(rect[1] + MAP_TOP + half, Math.min(rect[1] + MAP_BOTTOM - half, y)));
+                Math.max(left, Math.min(rect[0] + rect[2] - MARGIN - half, character.x + right * step)),
+                Math.max(top, Math.min(rect[1] + MAP_BOTTOM - half, character.y + down * step)));
         center(characterSquare, character.x, character.y);
     }
 
@@ -250,7 +252,7 @@ public final class PlacedZone {
         scene.engine().sound().debugDraw(scene.debugDraw());
     }
 
-    /** The chimes and the listener go with the scene; the strength of the pan and the drawing are those of the engine. */
+    /** The chimes and the listener go with the scene; the strength of the pan and the drawing belong to the engine. */
     public void unload() {
         if (state == null)
             return;
