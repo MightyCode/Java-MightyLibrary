@@ -169,6 +169,25 @@ class SoundOutputTest {
     }
 
     @Test
+    void aRefusedOpeningIsTriedAgainAtEachCheckWithoutEvent() {
+        OutputFollower follower = new OutputFollower(output, null);
+        output.connected = false;
+        output.refuses = true;
+        follower.update(OutputFollower.CHECK_PERIOD);
+        follower.update(TICK);
+        assertEquals(1, output.reopened);
+        follower.update(OutputFollower.CHECK_PERIOD);
+        assertEquals(2, output.reopened);
+        assertEquals(1, warnings.size(), warnings.toString());
+
+        output.refuses = false;
+        follower.update(OutputFollower.CHECK_PERIOD);
+        assertTrue(follower.isConnected());
+        follower.update(OutputFollower.CHECK_PERIOD);
+        assertEquals(3, output.reopened, "nothing more once the output is back");
+    }
+
+    @Test
     void withoutTheExtensionTheLossIsReportedOnce() {
         output.canReopen = false;
         OutputFollower follower = new OutputFollower(output, events.follow());
@@ -206,6 +225,20 @@ class SoundOutputTest {
             bench.tick(1);
             assertEquals(2, music.playedSeconds());
             assertEquals(4, talk.playedSeconds());
+        }
+    }
+
+    // A loading within the tick: the voice played on meanwhile, up to its end
+    @Test
+    void aLongTickIsNotACut() throws Exception {
+        try (SoundBench bench = new SoundBench(folder, 4)) {
+            ISound sound = bench.service.play(settings(SECOND));
+            bench.tick(TICK);
+            bench.tick(0.5f);
+            Thread.sleep(300);
+            bench.device.cut();
+            bench.tick(TICK);
+            assertEquals(ESoundState.ENDED, sound.state());
         }
     }
 

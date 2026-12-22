@@ -23,11 +23,11 @@ final class OutputFollower {
     static final float CHECK_PERIOD = 1;
 
     private final IOutput output;
-    // Null without events: only the loss is seen
+    // Null without events: only the loss is seen, and a lost output is tried again at each check
     private final OutputEvents.Flags events;
     private float sinceCheck;
     private boolean connected = true;
-    // The last opening was refused: tried again at the next event
+    // The last opening was refused: tried again at the next event, or check
     private boolean refused;
 
     OutputFollower(IOutput output, OutputEvents.Flags events) {
@@ -56,7 +56,8 @@ final class OutputFollower {
                         + "ALC_SOFT_reopen_device): no sound until the game starts again");
             return;
         }
-        if (defaultChanged || lost || (outputsChanged && (refused || !connected)))
+        boolean missed = events == null && !connected;
+        if (defaultChanged || lost || missed || (outputsChanged && (refused || !connected)))
             reopen();
     }
 
@@ -70,7 +71,7 @@ final class OutputFollower {
         if (!refused)
             Logger.Warn(Logger.CATEGORY_SOUND, "The default sound output can't be opened"
                     + (connected ? ", the sound stays on the previous one" : ": no sound")
-                    + "; tried again when the outputs change");
+                    + (events == null ? "; tried again each second" : "; tried again when the outputs change"));
         refused = true;
     }
 }

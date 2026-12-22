@@ -58,6 +58,11 @@ final class OutputEvents {
         private final AtomicBoolean defaultOutput = new AtomicBoolean();
         private final AtomicBoolean outputs = new AtomicBoolean();
 
+        // Any thread
+        void changed(boolean ofDefault) {
+            (ofDefault ? defaultOutput : outputs).set(true);
+        }
+
         boolean takeDefaultOutput() {
             return defaultOutput.get() && defaultOutput.getAndSet(false);
         }
@@ -92,6 +97,6 @@ final class OutputEvents {
     // Any thread
     private void dispatch(boolean defaultOutput) {
         for (Flags flags : followers)
-            (defaultOutput ? flags.defaultOutput : flags.outputs).set(true);
+            flags.changed(defaultOutput);
     }
 }

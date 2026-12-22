@@ -71,8 +71,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
 
     private final OpenALSoundListener listener;
 
-    // The changes of the outputs of the system, null without ALC_SOFT_system_events
-    private final OutputEvents.Flags outputEvents;
+    // The changes of the outputs of the system, null without ALC_SOFT_system_events; raised by the tests too
+    final OutputEvents.Flags outputEvents;
     private final OutputFollower output;
 
     // The OpenAL source of each voice
