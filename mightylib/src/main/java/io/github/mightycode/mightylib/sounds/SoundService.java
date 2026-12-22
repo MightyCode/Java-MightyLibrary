@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.main.DisplaySettings;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
@@ -14,6 +15,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
@@ -45,6 +47,13 @@ public final class SoundService implements ISoundService {
     // More sounds followed at once: probably looping ones launched again and again
     static final int MANY_SOUNDS = 1000;
 
+    private static final Color4f LISTENER_COLOR = new Color4f(1f, 1f, 1f, 1f);
+    private static final Color4f HEARD_COLOR = new Color4f(0.3f, 0.95f, 0.4f, 1f);
+    private static final Color4f SILENT_COLOR = new Color4f(0.6f, 0.6f, 0.6f, 1f);
+    // The cross of the listener and the point of a sound, in parts of the width of the view
+    private static final float LISTENER_SIZE = 1f / 40;
+    private static final float SOUND_RADIUS = 1f / 200;
+
     private final Resources resources;
     private final GainTree gainTree;
     private final ISoundDevice device;
@@ -71,6 +80,7 @@ public final class SoundService implements ISoundService {
     private float panStrength = DEFAULT_PAN_STRENGTH;
     // What a target gives
     private final Vector2f read = new Vector2f();
+    private boolean debugDrawEnabled;
 
     // The nodes whose sounds follow the pause of the time of the game
     private final Set<String> gameNodes = new HashSet<>();
@@ -321,11 +331,18 @@ public final class SoundService implements ISoundService {
         return listenerOf(currentOwner.get());
     }
 
-    private SoundListener listenerOf(Object owner) {
+    private SoundListener knownListener(Object owner) {
         for (int i = 0; i < listeners.size(); ++i) {
             if (listeners.get(i).owner == owner)
                 return listeners.get(i);
         }
+        return null;
+    }
+
+    private SoundListener listenerOf(Object owner) {
+        SoundListener known = knownListener(owner);
+        if (known != null)
+            return known;
         SoundListener listener = new SoundListener(owner, (float) defaultViewWidth.getAsDouble());
         listen(listener);
         listeners.add(listener);
@@ -337,11 +354,10 @@ public final class SoundService implements ISoundService {
     }
 
     private void forgetListener(Object owner) {
-        for (int i = 0; i < listeners.size(); ++i) {
-            if (listeners.get(i).owner == owner) {
-                listeners.remove(i).forget();
-                return;
-            }
+        SoundListener listener = knownListener(owner);
+        if (listener != null) {
+            listeners.remove(listener);
+            listener.forget();
         }
     }
 
@@ -808,6 +824,42 @@ public final class SoundService implements ISoundService {
         }
         for (int i = list.size() - 1; i >= kept; --i)
             list.remove(i);
+    }
+
+    // ---- Debug drawing ----
+
+    @Override
+    public boolean isDebugDrawEnabled() { return debugDrawEnabled; }
+
+    @Override
+    public void setDebugDrawEnabled(boolean enabled) {
+        debugDrawEnabled = enabled;
+    }
+
+    @Override
+    public void debugDraw(DebugDraw2D draw) {
+        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+            return;
+        SoundListener listener = knownListener(currentOwner.get());
+        if (listener == null)
+            return;
+        Vector2f point = listener.position(new Vector2f());
+        draw.cross(point.x, point.y, listener.viewWidth * LISTENER_SIZE, LISTENER_COLOR);
+        debugDraw(sounds, listener, draw);
+        debugDraw(onces, listener, draw);
+    }
+
+    private static void debugDraw(List<PlayedSound> list, SoundListener listener, DebugDraw2D draw) {
+        for (PlayedSound sound : list) {
+            if (sound.listener != listener)
+                continue;
+            Color4f color = sound.voice == PlayedSound.NO_VOICE ? SILENT_COLOR : HEARD_COLOR;
+            draw.circle(sound.x, sound.y, listener.viewWidth * SOUND_RADIUS, color);
+            draw.circle(sound.x, sound.y, sound.range(), color);
+            if (sound.fullVolumeRadius > 0)
+                draw.circle(sound.x, sound.y, sound.fullVolumeRadius, color);
+            draw.text(sound.x, sound.y, sound.name, color);
+        }
     }
 
     // ---- Inspection ----

@@ -1,7 +1,11 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
@@ -13,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -409,6 +414,45 @@ class SoundListenerTest {
         sound.play();
         assertEquals(0.8f, sound.finalVolume(), EPSILON);
     }
+
+    // ---- Debug drawing ----
+
+    private static DebugDraw2D drawing() {
+        return DebugAccess.debugDraw2D().create(new DebugDraws(true), (IView) Proxy.newProxyInstance(
+                IView.class.getClassLoader(), new Class<?>[]{IView.class}, (view, method, args) -> null), "View");
+    }
+
+    @Test
+    void theSoundsOfTheCurrentSceneAreDrawnOnceAskedFor() {
+        service.setDebugDrawEnabled(true);
+        DebugDraw2D nothing = drawing();
+        service.debugDraw(nothing);
+        assertEquals(0, nothing.size(), "no listener yet, and none made");
+
+        service.play(at(1, 0));
+        service.play(at(100, 0).fullVolumeRadius(2));
+        service.play(loop(1));
+        service.playOnce(bench.data(SECOND), null, 1, 3, 0);
+        bench.tick(TICK);
+        DebugDraw2D draw = drawing();
+        service.debugDraw(draw);
+        // The listener; the point, the range and the name of three sounds; one radius
+        assertEquals(1 + 3 * 3 + 1, draw.size());
+
+        bench.owner = "other";
+        DebugDraw2D other = drawing();
+        service.getListener();
+        service.debugDraw(other);
+        assertEquals(1, other.size(), "its listener only");
+
+        service.setDebugDrawEnabled(false);
+        DebugDraw2D off = drawing();
+        service.debugDraw(off);
+        assertEquals(0, off.size());
+        service.debugDraw(null);
+    }
+
+    // ---- Allocations ----
 
     @Test
     void theTicksOfPlacedSoundsAllocateNothing() {

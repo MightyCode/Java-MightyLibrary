@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
@@ -119,6 +120,19 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /** Whether the sounds of this node follow the pause of the time of the game (the node or one of its ancestors). */
     boolean nodeFollowsGameTime(String name);
+
+    /** Whether {@link #debugDraw} draws (off by default; also switched by the command {@code sounds draw}). */
+    boolean isDebugDrawEnabled();
+
+    void setDebugDrawEnabled(boolean enabled);
+
+    /**
+     * Draws the listener of the current scene (a cross) and the placed sounds it hears, in units of the world, when
+     * {@link #isDebugDrawEnabled}: the name and the point of each one (green when it has a voice, grey when it is
+     * virtual, paused or waiting), its full volume radius and its range (circles). Called by the scene at each frame or
+     * tick; the drawings last one frame. The camera of the view shows the world.
+     */
+    void debugDraw(DebugDraw2D draw);
 
     /** Writes the gain tree in the log. */
     void printGainTree();

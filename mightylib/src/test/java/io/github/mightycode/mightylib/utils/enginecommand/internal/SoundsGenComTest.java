@@ -92,5 +92,49 @@ class SoundsGenComTest {
         assertTrue(music.isNull("node"));
         assertTrue(data.getJSONArray("sounds").getJSONObject(1).getBoolean("virtual"));
         assertEquals("paused", data.getJSONArray("sounds").getJSONObject(2).getString("state"));
+        assertFalse(music.getBoolean("placed"));
+        assertFalse(music.has("distance"));
+    }
+
+    private JSONObject sounds() {
+        CommandResult result = engine.commands().execute("sounds");
+        assertTrue(result.isSuccess(), result.getMessage());
+        return result.getData();
+    }
+
+    @Test
+    void thePlaceOfASoundAndTheListenerAreGiven() {
+        JSONObject listener = sounds().getJSONObject("listener");
+        assertEquals("camera", listener.getString("on"), "the default, without scene too");
+        engine.sound().getListener().setPosition(1, 2);
+        engine.sound().play(beep().position(4, 6).range(10).panWidth(6));
+        HeadlessEngineTestAccess.run(engine, engine.sound()::lateUpdate);
+
+        JSONObject data = sounds();
+        assertEquals("point", data.getJSONObject("listener").getString("on"));
+        assertEquals(1, data.getJSONObject("listener").getDouble("x"));
+        assertEquals(2, data.getJSONObject("listener").getDouble("y"));
+        assertEquals(0.8, data.getDouble("panStrength"));
+        JSONObject sound = data.getJSONArray("sounds").getJSONObject(0);
+        assertTrue(sound.getBoolean("placed"));
+        assertEquals(4, sound.getJSONObject("position").getDouble("x"));
+        assertEquals(5, sound.getDouble("distance"));
+        assertEquals(10, sound.getDouble("range"));
+        assertEquals(0.5, sound.getDouble("distanceVolume"));
+        assertEquals(0.4, sound.getDouble("pan"));
+        assertEquals(0.5, sound.getDouble("finalVolume"));
+
+        engine.sound().getListener().follow(out -> out.set(0, 0));
+        assertEquals("target", sounds().getJSONObject("listener").getString("on"));
+    }
+
+    @Test
+    void theDrawingIsSwitched() {
+        assertFalse(sounds().getBoolean("draw"));
+        assertTrue(engine.commands().execute("sounds draw on").isSuccess());
+        assertTrue(engine.sound().isDebugDrawEnabled());
+        assertTrue(sounds().getBoolean("draw"));
+        assertTrue(engine.commands().execute("sounds draw off").isSuccess());
+        assertFalse(engine.sound().isDebugDrawEnabled());
     }
 }
