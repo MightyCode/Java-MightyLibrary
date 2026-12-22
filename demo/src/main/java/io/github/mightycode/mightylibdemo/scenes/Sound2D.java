@@ -70,9 +70,10 @@ public class Sound2D extends Scene {
                         demoHelp.key(VoicesZone.BURST) + " launches a burst of short sounds",
                         demoHelp.key(VoicesZone.PAUSE) + " pauses the time of the game: the chimes added and the "
                                 + "bursts wait, the room of the entities too, the placed chimes go on",
-                        "The move keys (arrows) move the character heard from: use headphones",
+                        "The move keys (arrows) move the character of the map, or the visitor of the room when it is "
+                                + "the listener: use headphones",
                         demoHelp.key(PlacedZone.LISTENER) + " changes the listener: the character, the moving chime, "
-                                + "the center of the camera, the visitor of the room of the entities",
+                                + "the center of the camera, the visitor of the room of the entities (unless it is left)",
                         demoHelp.key(PlacedZone.SHOT) + " plays a short sound under the mouse",
                         demoHelp.key(EntitiesZone.LEVER) + " pulls the lever of the machine of the room, "
                                 + demoHelp.key(EntitiesZone.KILL) + " kills its walker, "

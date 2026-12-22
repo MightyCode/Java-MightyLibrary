@@ -141,4 +141,34 @@ class SoundRoomTest {
         engine.releaseInputs();
         assertTrue(engine.problems().isEmpty(), engine.problems().toString());
     }
+
+    @Test
+    void theVisitorHearsAgainOnceTheRoomIsEnteredAgain() {
+        engine.run(() -> room.setVisited(true));
+        steps(2);
+        engine.run(room::leaveOrEnter);
+        steps(2);
+        engine.run(room::leaveOrEnter);
+        steps(2);
+        engine.hold(ActionId.MOVE_LEFT_2D);
+        steps(10);
+        engine.run(() -> {
+            Entity visitor = room.world().find("visitor");
+            assertTrue(visitor.x() < LEFT + 560, "moved");
+            Vector2f heard = new Vector2f();
+            engine.engine().sound().getListener().target().position(heard);
+            assertEquals(visitor.centerX(), heard.x, 1e-3f);
+        });
+        engine.releaseInputs();
+        assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+    }
+
+    @Test
+    void theVisitorIsNotChosenWhileTheRoomIsLeft() {
+        int camera = PlacedZone.VISITOR - 1;
+        assertEquals(PlacedZone.VISITOR, PlacedZone.NextListener(camera, true));
+        assertEquals(PlacedZone.CHARACTER, PlacedZone.NextListener(camera, false));
+        assertEquals(PlacedZone.CHARACTER, PlacedZone.NextListener(PlacedZone.VISITOR, true));
+        assertEquals(camera, PlacedZone.NextListener(camera - 1, false));
+    }
 }

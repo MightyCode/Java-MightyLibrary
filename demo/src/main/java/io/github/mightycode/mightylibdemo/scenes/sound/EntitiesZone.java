@@ -87,6 +87,11 @@ public final class EntitiesZone {
         room.setVisited(visited);
     }
 
+    /** The room is not left: its visitor is there. */
+    public boolean isIn() {
+        return room.isIn();
+    }
+
     public void update() {
         KeyboardManager keyboard = scene.context().getKeyboardManager();
         if (keyboard.keyPressed(LEVER))
@@ -95,8 +100,7 @@ public final class EntitiesZone {
             room.killWalker();
         if (keyboard.keyPressed(LEAVE))
             room.leaveOrEnter();
-        if (!scene.engine().time().game().isPaused())
-            room.update();
+        room.update();
         show();
     }
 

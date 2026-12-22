@@ -57,7 +57,7 @@ public class LuaPlatformer2D extends Scene {
     private static final float ZOOM = 3f;
     // The scales of the time of the game of the keys 1 2 3; none above 1: the level takes at most one step per tick
     private static final float[] SCALES = {0.25f, 0.5f, 1f};
-    // The node of the gain tree of the sounds of the scripts (sound.play without node), paused with the game
+    // The node of the gain tree of the sounds of the scripts (self:playSound without node), paused with the game
     private static final String SCRIPT_SOUNDS = "sfx";
 
     private PlatformerLevel level;

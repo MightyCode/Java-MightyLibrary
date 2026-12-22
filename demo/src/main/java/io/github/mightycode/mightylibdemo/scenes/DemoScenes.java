@@ -277,7 +277,7 @@ public final class DemoScenes {
                             + "enters its line")
                     .zone("voices", "Voices: chimes beyond the voices of the engine, bursts, pause of the game, "
                             + "pitch")
-                    .zone("positional", "Placed sounds: chimes in a map, one follows a target; three listeners, "
+                    .zone("positional", "Placed sounds: chimes in a map, one follows a target; four listeners, "
                             + "strength of the pan")
                     .zone("entities", "Entities: sound objects of Tiled, scripts in Lua, a room left"),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
