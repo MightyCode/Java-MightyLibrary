@@ -70,8 +70,8 @@ Sur `self` :
   de champ portant l'un de ces noms, ni `props`, `saved` ou le nom d'un composant : il est refusé au chargement du
   script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire, `rawset` compris ;
 - **ses composants**, en sous-objets : `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isEmbedded`, `isInWorld`, `fits`,
-  `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
+  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isOnWall`, `isOnCeiling`,
+  `hasGroundAhead`, `isEmbedded`, `isInWorld`, `fits`, `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
   [[api:ArcadeBodyComponent]], `nil` sinon : `self.body:setVelocity(4, 0)` ;
 - **`self.props`** : les propriétés de l'objet de la carte, en lecture seule (une couleur est un entier `0xAARRGGBB`,
   une classe imbriquée une table). Une propriété de type objet donne l'entité qu'elle lie, relue à chaque accès : elle
@@ -124,6 +124,7 @@ Ses champs, tous facultatifs :
 | `oneWay` | il ne bloque que par le dessus |
 | `dropThrough` | il traverse toujours les tuiles traversables |
 | `stepHeight` | un acteur monte et descend des marches de cette hauteur (unités) sans quitter le sol ; 0 par défaut |
+| `cornerCorrection` | de combien un acteur glisse (unités) autour d'un coin qui arrête son saut ; 0 par défaut |
 
 Les noms des catégories sont ceux de votre jeu, déclarés par son plugin (`registry.physics().category("enemy")`, voir
 la page de la physique arcade). `components` peut aussi être une fonction de `self.props` qui rend la table, pour lire
@@ -134,6 +135,11 @@ les propriétés de l'objet de la carte : `Thief.components = function(props) re
 place de l'entité et si quelque chose l'a arrêté : le voleur fait demi-tour contre un mur. Un corps cinématique se
 déplace au pas suivant. `setMask(nom, actif)` et `setCategory(nom, actif)` changent ce que le corps voit et ce qu'il est
 pendant le jeu.
+
+Un ennemi déplacé par sa vitesse fait demi-tour contre un mur, une porte fermée ou au bord du vide en interrogeant son
+corps, `side` valant `"left"` ou `"right"` :
+`if body:isOnGround() and (body:isOnWall(side) or not body:hasGroundAhead(side)) then`. Sans côté, `isOnWall()`
+répond pour les deux.
 
 Une erreur dans `components` (un champ ou une catégorie inconnus, une valeur du mauvais type, pas de monde de physique,
 un corps que votre code Java a déjà donné à l'entité) désactive le script, avec une erreur à la ligne de `components`.
