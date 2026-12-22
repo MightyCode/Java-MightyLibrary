@@ -18,7 +18,7 @@ if "--since" in sys.argv:
     since = sys.argv[sys.argv.index("--since") + 1]
 
 # The Maven modules (sources in <module>/src/main/java, tests in <module>/src/test/java)
-MODULES = ("mightylib", "demo")
+MODULES = ("mightylib", "mightylib-test", "demo", "manual/examples")
 LEGACY = ("network/", "graphics/gui/","algorithms/", "resources/data/", "graphics/text/FontFile")
 
 
@@ -42,7 +42,7 @@ merged = [b for b in git("branch", "--merged", BASE, "--format=%(refname:short)"
 print("fusionnées non supprimées:", ", ".join(merged) or "aucune")
 for branch in git("branch", "--no-merged", BASE, "--format=%(refname:short)").splitlines():
     print(f"non fusionnée: {branch} (+{git('rev-list', '--count', BASE + '..' + branch)}) {git('log', '-1', '--format=%ad %s', '--date=short', branch)[:80]}")
-DOC_FILES = re.compile(r"^(docs/|CLAUDE\.md$|README\.md$|licence\.md$)")
+DOC_FILES = re.compile(r"^(docs/|(.+/)?CLAUDE\.md$|README\.md$|licence\.md$)")
 TINY_LINES = 20
 
 
@@ -80,7 +80,7 @@ flagged = {"correctif sans test": [], "code ancien sans test": []}
 for title, files in commits:
     # Main sources and tests of the Maven modules (old layout before the split: src/ and test/)
     code = [f for f in files if "/src/main/" in f or f.startswith("src/")]
-    docs = [f for f in files if f.startswith("docs/") or f == "CLAUDE.md"]
+    docs = [f for f in files if f.startswith("docs/") or f.endswith("CLAUDE.md")]
     tests = [f for f in files if "/src/test/" in f or f.startswith("test/")]
     if not code:
         continue
