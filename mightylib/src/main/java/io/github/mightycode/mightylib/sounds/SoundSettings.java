@@ -23,6 +23,7 @@ public final class SoundSettings {
     private boolean resumableChosen;
     private boolean acrossScenes;
     private float delay;
+    private float startAt;
     private boolean placed;
     private float x;
     private float y;
@@ -54,6 +55,7 @@ public final class SoundSettings {
         copy.resumableChosen = resumableChosen;
         copy.acrossScenes = acrossScenes;
         copy.delay = delay;
+        copy.startAt = startAt;
         copy.placed = placed;
         copy.x = x;
         copy.y = y;
@@ -163,6 +165,17 @@ public final class SoundSettings {
     }
 
     public float delay() { return delay; }
+
+    /**
+     * Where the sound starts, in seconds of its file; 0 by default. The first time only, as the delay: played again, it
+     * starts from 0. Past its end, a loop starts in its loop, another sound ends at once.
+     */
+    public SoundSettings startAt(float seconds) {
+        startAt = CheckPlayedSeconds(seconds);
+        return this;
+    }
+
+    public float startAt() { return startAt; }
 
     /**
      * Places the sound in the world, in units: its volume and its side come from the listener of its scene
@@ -297,6 +310,12 @@ public final class SoundSettings {
     static float CheckFadeOut(float seconds) {
         if (!(seconds >= 0) || Float.isInfinite(seconds))
             throw new IllegalArgumentException("The fade out of a sound is a number of seconds from 0, not " + seconds);
+        return seconds;
+    }
+
+    static float CheckPlayedSeconds(float seconds) {
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("A position in a sound is a number of seconds from 0, not " + seconds);
         return seconds;
     }
 

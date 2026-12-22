@@ -11,7 +11,8 @@
                 "footstep",
                 "footstep1",
                 "hit",
-                "beacon"
+                "beacon",
+                "loopmusic"
             ],
             "regex" : [
             ]

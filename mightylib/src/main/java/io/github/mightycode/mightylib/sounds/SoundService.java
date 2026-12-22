@@ -62,10 +62,10 @@ public final class SoundService implements ISoundService {
     private static final int CORNER_SEGMENTS = 6;
 
     static {
-        SoundAccess.setDraw(new DrawAccess());
+        SoundAccess.setPlayed(new PlayedAccess());
     }
 
-    private static final class DrawAccess implements SoundAccess.ISoundDrawAccess {
+    private static final class PlayedAccess implements SoundAccess.IPlayedAccess {
         @Override
         public float drawnVolume(ISound sound) {
             return sound instanceof PlayedSound ? ((PlayedSound) sound).drawnVolume() : 1;
@@ -74,6 +74,11 @@ public final class SoundService implements ISoundService {
         @Override
         public float drawnPitch(ISound sound) {
             return sound instanceof PlayedSound ? ((PlayedSound) sound).drawnPitch() : 1;
+        }
+
+        @Override
+        public SoundData source(ISound sound) {
+            return sound instanceof PlayedSound && ((PlayedSound) sound).buffer != 0 ? ((PlayedSound) sound).source : null;
         }
     }
 
@@ -212,6 +217,7 @@ public final class SoundService implements ISoundService {
         launch(sound);
         sound.relaunched = false;
         sound.delay = delay;
+        seek(sound, settings.startAt());
         return sound;
     }
 
@@ -342,6 +348,7 @@ public final class SoundService implements ISoundService {
         sound.dropped = false;
         sound.delay = 0;
         sound.played = 0;
+        sound.sought = -1;
         KeepVolume(sound);
         sound.forgetDraw();
         sound.describe(null, null);
@@ -396,6 +403,24 @@ public final class SoundService implements ISoundService {
         }
         sound.paused = true;
         takeVoice(sound);
+    }
+
+    void seek(PlayedSound sound, float seconds) {
+        if (sound.ended)
+            return;
+        sound.played = seconds;
+        if (sound.buffer == 0) {
+            sound.sought = seconds;
+            return;
+        }
+        stayInside(sound);
+        if (sound.ended || sound.voice == PlayedSound.NO_VOICE)
+            return;
+        // Its voice starts again there, as it was
+        sound.sentLoop = sound.loop;
+        if (!device.play(sound.voice, sound.buffer, (float) sound.played, sound.loop, sound.sentVolume,
+                sound.sentPitch))
+            end(sound);
     }
 
     // Nothing to fade while its time does not run: it ends at once
@@ -667,9 +692,15 @@ public final class SoundService implements ISoundService {
         // The position is kept from one version of the same file to the next
         if (source != sound.source)
             sound.played = 0;
+        // The beep of a sound that failed is heard, whatever the position asked
+        if (sound.sought >= 0 && !resources.isFallback(source))
+            sound.played = sound.sought;
+        sound.sought = -1;
         sound.source = source;
         sound.buffer = source.getBufferId();
         sound.duration = source.duration();
+        sound.loopStart = source.loopStart();
+        sound.loopEnd = source.loopEnd();
         if (!sound.started && sound.history != null)
             starts.add(sound);
         sound.started = true;
@@ -683,15 +714,14 @@ public final class SoundService implements ISoundService {
         sound.buffer = 0;
     }
 
-    // Past its end: starts again or ends
+    // Past the end of its loop: goes back to its start; past the end of the sound: ends
     private void stayInside(PlayedSound sound) {
-        if (sound.played == 0 || sound.played < sound.duration)
-            return;
         if (sound.loop && sound.duration > 0) {
-            sound.played %= sound.duration;
-        } else {
-            sound.played = sound.duration;
+            sound.played = SoundLoop.Inside(sound.played, sound.loopStart, sound.loopEnd);
+        } else if (sound.played > 0 && sound.played >= sound.duration) {
+            // Its voice, if it has one, knows its former position
             end(sound);
+            sound.played = sound.duration;
         }
     }
 
@@ -1206,6 +1236,21 @@ public final class SoundService implements ISoundService {
         return limitedSounds;
     }
 
+    @Override
+    public int getKeptStreams() {
+        return device.keptStreams();
+    }
+
+    @Override
+    public int getOpenStreams() {
+        return device.openStreams();
+    }
+
+    @Override
+    public long getStreamUnderruns() {
+        return device.streamUnderruns();
+    }
+
     // ---- Gain tree ----
 
     @Override
@@ -1234,6 +1279,11 @@ public final class SoundService implements ISoundService {
     @Override
     public int createBuffer(SoundLoadInfo info) {
         return device.createBuffer(info);
+    }
+
+    @Override
+    public int createStream(ISoundStreamSource source) {
+        return device.createStream(source);
     }
 
     // Reloaded or unloaded sound: the followed sounds wait for its next version, those played once end

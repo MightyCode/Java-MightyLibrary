@@ -34,6 +34,8 @@ public final class SoundComponent extends EntityComponent {
     // Asked before the entity is awake, instead of the automatic start: play or stop
     private boolean startAsked;
     private boolean starts;
+    // Asked before the first launch in this world: where it starts; -1 for none
+    private float sought = -1;
     // Null before the first launch in this world
     private ISound sound;
     // Stopped by the component: it may still fade out
@@ -124,6 +126,7 @@ public final class SoundComponent extends EntityComponent {
 
     /** Plays the sound from its start, even if it already plays. */
     public void restart() {
+        sought = -1;
         if (!isAwoken()) {
             ask(true);
         } else if (sound == null) {
@@ -152,6 +155,35 @@ public final class SoundComponent extends EntityComponent {
             stopped = true;
             sound.stop(seconds);
         }
+    }
+
+    /**
+     * Goes to a position in the sound, in seconds of its file, as {@link ISound#seek}: nothing once it is over. Before
+     * its first launch, the sound will start there.
+     */
+    public SoundComponent seek(float seconds) {
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("A position in a sound is a number of seconds from 0, not " + seconds);
+        if (sound != null)
+            sound.seek(seconds);
+        else if (!isLeaving())
+            sought = seconds;
+        return this;
+    }
+
+    /** The position in the sound, in seconds of its file ({@link ISound#playedSeconds}). */
+    public float playedSeconds() {
+        return sound != null ? sound.playedSeconds() : Math.max(sought, 0);
+    }
+
+    // Of its settings
+    String soundName() {
+        return settings.name();
+    }
+
+    // Drawn from its description: another launch may play another one
+    boolean playsVariant() {
+        return sound != null && sound.variant() != null;
     }
 
     /** The sound was launched and is neither over nor stopped: false while it fades out, true while a pause holds it. */
@@ -202,6 +234,7 @@ public final class SoundComponent extends EntityComponent {
     @Override
     protected void onRemoved() {
         startAsked = false;
+        sought = -1;
         ISound leaving = sound;
         sound = null;
         if (leaving == null)
@@ -221,12 +254,16 @@ public final class SoundComponent extends EntityComponent {
     }
 
     private void ask(boolean starts) {
-        // Asked by a hook of the departure, after the one of this component: not kept for the next entry
-        Entity entity = entity();
-        if (entity != null && entity.place() == Entity.PENDING_REMOVE)
+        if (isLeaving())
             return;
         startAsked = true;
         this.starts = starts;
+    }
+
+    // Asked by a hook of the departure, after the one of this component: not kept for the next entry
+    private boolean isLeaving() {
+        Entity entity = entity();
+        return entity != null && entity.place() == Entity.PENDING_REMOVE;
     }
 
     private void launch() {
@@ -235,6 +272,9 @@ public final class SoundComponent extends EntityComponent {
             return;
         stopped = false;
         sound = service.play(settings);
+        if (sought >= 0)
+            sound.seek(sought);
+        sought = -1;
     }
 
     // The end of its scene, or the game, may have taken its target from the sound

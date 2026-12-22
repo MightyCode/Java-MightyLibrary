@@ -133,6 +133,18 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      */
     long getLimitedSounds();
 
+    /** The loaded sounds that are decoded while they play, their compressed files kept in memory. */
+    int getKeptStreams();
+
+    /** The sounds being decoded now: those that have a voice, and those a moment ago. */
+    int getOpenStreams();
+
+    /**
+     * How many times, since the start, a sound decoded while it plays waited for its samples: a short silence each time,
+     * the computer was too busy. The sound goes on where it stopped.
+     */
+    long getStreamUnderruns();
+
     List<KeyTreeNode<String, Float>> getGainNodes();
 
     /** The gain of the node times those of its ancestors; 1 for an unknown node. */

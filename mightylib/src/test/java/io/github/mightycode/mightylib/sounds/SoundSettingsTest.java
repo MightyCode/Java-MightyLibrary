@@ -21,6 +21,7 @@ class SoundSettingsTest {
         assertEquals(0, settings.panWidth(), "from the view");
         assertSame(ISoundFalloff.LINEAR, settings.falloff());
         assertEquals(0, settings.delay());
+        assertEquals(0, settings.startAt());
         assertNull(settings.priority(), "not given");
         assertFalse(settings.isLooping());
         assertFalse(settings.isPlaced());
@@ -32,11 +33,11 @@ class SoundSettingsTest {
     @Test
     void aCopyKeepsEveryValueAndNothingOfTheChangesAfterIt() {
         SoundSettings settings = new SoundSettings("chime").node("music").volume(0.3f).pitch(1.2f).loop()
-                .priority(ESoundPriority.HIGH).resumable(false).acrossScenes().delay(2)
+                .priority(ESoundPriority.HIGH).resumable(false).acrossScenes().delay(2).startAt(8)
                 .position(1, 2).size(3, 4).range(5).fullVolumeRadius(6).panWidth(7).falloff(ISoundFalloff.QUADRATIC);
         SoundSettings copy = settings.copy();
         settings.node(null).volume(1).pitch(1).loop(false).priority(ESoundPriority.LOW).resumable(true)
-                .acrossScenes(false).delay(0).position(0, 0).size(0, 0).range(1).fullVolumeRadius(0).panWidth(1)
+                .acrossScenes(false).delay(0).startAt(0).position(0, 0).size(0, 0).range(1).fullVolumeRadius(0).panWidth(1)
                 .falloff(ISoundFalloff.LINEAR);
 
         assertEquals("music", copy.node());
@@ -47,6 +48,7 @@ class SoundSettingsTest {
         assertFalse(copy.isResumable());
         assertTrue(copy.isAcrossScenes());
         assertEquals(2, copy.delay());
+        assertEquals(8, copy.startAt());
         assertTrue(copy.isPlaced());
         assertEquals(1, copy.x());
         assertEquals(2, copy.y());
@@ -83,6 +85,7 @@ class SoundSettingsTest {
             assertThrows(IllegalArgumentException.class, () -> settings.volume(bad));
             assertThrows(IllegalArgumentException.class, () -> settings.pitch(bad));
             assertThrows(IllegalArgumentException.class, () -> settings.delay(bad));
+            assertThrows(IllegalArgumentException.class, () -> settings.startAt(bad));
             assertThrows(IllegalArgumentException.class, () -> settings.range(bad));
             assertThrows(IllegalArgumentException.class, () -> settings.fullVolumeRadius(bad));
             assertThrows(IllegalArgumentException.class, () -> settings.panWidth(bad));

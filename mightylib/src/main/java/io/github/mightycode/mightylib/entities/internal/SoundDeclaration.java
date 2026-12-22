@@ -132,6 +132,13 @@ public final class SoundDeclaration {
                                 .optional("seconds", EScriptType.NUMBER),
                         (sound, call) -> Check(() -> sound.stop((float) call.number(0, sound.fadeOut())),
                                 "sound:stop"))
+                .function("seek", ScriptSignature.of("Goes to this position in the sound, seconds of its file (0 or "
+                                + "more): past its end, a loop goes on, another sound ends; nothing once it is over. "
+                                + "In init, the sound starts there").argument("seconds", EScriptType.NUMBER),
+                        (sound, call) -> Check(() -> sound.seek((float) call.number(0)), "sound:seek"))
+                .function("position", ScriptSignature.of("The position in the sound, seconds of its file")
+                                .returns("seconds", EScriptType.NUMBER),
+                        (sound, call) -> call.result((double) sound.playedSeconds()))
                 .function("isPlaying", ScriptSignature.of("The sound was launched and is neither over nor stopped")
                                 .returns("playing", EScriptType.BOOLEAN),
                         (sound, call) -> call.result(sound.isPlaying()))

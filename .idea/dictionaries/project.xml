@@ -106,14 +106,19 @@
       <w>legendre</w>
       <w>lerp</w>
       <w>libdecor</w>
+      <w>libvorbis</w>
       <w>lightpos</w>
       <w>listdir</w>
       <w>litcrates</w>
       <w>llvmpipe</w>
       <w>logf</w>
       <w>lookat</w>
+      <w>loopend</w>
+      <w>looplength</w>
       <w>loopmirrored</w>
+      <w>loopmusic</w>
       <w>loopreversed</w>
+      <w>loopstart</w>
       <w>lstrip</w>
       <w>lwjgl</w>
       <w>makedirs</w>
@@ -217,6 +222,8 @@
       <w>tweenings</w>
       <w>tweens</w>
       <w>ubershader</w>
+      <w>underrun</w>
+      <w>underruns</w>
       <w>unpreload</w>
       <w>updatables</w>
       <w>updatevbo</w>
@@ -226,6 +233,7 @@
       <w>vbos</w>
       <w>viewpos</w>
       <w>virgl</w>
+      <w>vorbis</w>
       <w>wavecollapse</w>
       <w>wayland</w>
       <w>wbmp</w>

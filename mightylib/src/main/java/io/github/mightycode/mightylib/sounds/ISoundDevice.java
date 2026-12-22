@@ -2,7 +2,8 @@ package io.github.mightycode.mightylib.sounds;
 
 /**
  * What plays the sounds of a {@link SoundService}: a fixed number of voices, each playing one buffer at a time, the
- * buffers of the sounds. No rule here: which sound has a voice, its volume and its side are computed by the service.
+ * buffers of the sounds. A stream is one of them for every call: the device decodes it while it plays, and a voice that
+ * loops it goes back to the start of its loop points. No rule here: which sound has a voice, its volume and its side are computed by the service.
  * Main thread of the engine, except the buffers, made by the workers too.
  */
 public interface ISoundDevice extends ISoundBuffers {
@@ -55,6 +56,15 @@ public interface ISoundDevice extends ISoundBuffers {
 
     /** Nothing is heard: no output. */
     boolean isSilent();
+
+    /** The streams made and not deleted. */
+    default int keptStreams() { return 0; }
+
+    /** The streams being decoded, one per voice. */
+    default int openStreams() { return 0; }
+
+    /** How many times, since the start, a voice was silent for want of decoded samples. */
+    default long streamUnderruns() { return 0; }
 
     /** The voices are deleted, before the buffers. */
     void closeVoices();

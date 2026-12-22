@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds.internal;
 
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.SoundService;
@@ -19,22 +20,25 @@ public final class SoundAccess {
         void restore(OpenALSoundDevice previous);
     }
 
-    public interface ISoundDrawAccess {
+    public interface IPlayedAccess {
         // What the draw of its description multiplies the volume and the pitch of the sound by: 1 before the draw and
         // for a sound without description
         float drawnVolume(ISound sound);
 
         float drawnPitch(ISound sound);
+
+        // The file it plays: its own, the variant drawn, or the fallback; null while it waits for it
+        SoundData source(ISound sound);
     }
 
     private static final AccessSlot<IOpenALAccess> OPENAL = new AccessSlot<>(OpenALSoundDevice.class);
-    private static final AccessSlot<ISoundDrawAccess> DRAW = new AccessSlot<>(SoundService.class);
+    private static final AccessSlot<IPlayedAccess> PLAYED = new AccessSlot<>(SoundService.class);
 
     public static IOpenALAccess openAL() { return OPENAL.get(); }
 
     public static void setOpenAL(IOpenALAccess access) { OPENAL.set(access); }
 
-    public static ISoundDrawAccess draw() { return DRAW.get(); }
+    public static IPlayedAccess played() { return PLAYED.get(); }
 
-    public static void setDraw(ISoundDrawAccess access) { DRAW.set(access); }
+    public static void setPlayed(IPlayedAccess access) { PLAYED.set(access); }
 }

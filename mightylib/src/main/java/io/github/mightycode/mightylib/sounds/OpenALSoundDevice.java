@@ -96,6 +96,11 @@ public final class OpenALSoundDevice implements ISoundDevice {
     private float[] pans = {};
     private boolean[] placed = {};
     private boolean[] stereo = {};
+    // The buffer, or the number of the stream, that each voice holds; 0 for none
+    private int[] held = {};
+    private boolean[] streamed = {};
+    // The sounds decoded while they play; read by the tests
+    final SoundStreamer streamer;
 
     private OpenALSoundDevice(long device, long context, ALCapabilities capabilities, ALCCapabilities deviceCaps,
                               boolean spatializes) {
@@ -105,7 +110,9 @@ public final class OpenALSoundDevice implements ISoundDevice {
         this.context = context;
         this.capabilities = capabilities;
         outputEvents = deviceCaps.ALC_SOFT_system_events ? OutputEvents.PROCESS.follow() : null;
-        output = new OutputFollower(new Output(device, deviceCaps), outputEvents);
+        Output followed = new Output(device, deviceCaps);
+        output = new OutputFollower(followed, outputEvents);
+        streamer = new SoundStreamer(this, followed::isConnected);
         hrtf = readHrtf();
     }
 
@@ -259,17 +266,33 @@ public final class OpenALSoundDevice implements ISoundDevice {
         pans = new float[sources.length];
         placed = new boolean[sources.length];
         stereo = new boolean[sources.length];
+        held = new int[sources.length];
+        streamed = new boolean[sources.length];
+        streamer.openVoices(sources);
         return sources.length;
     }
 
     /** Follows the default output of the system, and reports what OpenAL refused since the last tick. */
     @Override
     public void update(float seconds) {
+        streamer.followOutput();
         output.update(seconds);
         followHrtf();
+        reportError("al sources");
+    }
+
+    // True if OpenAL refused something on this thread
+    boolean reportError(String action) {
+        return reportError(action, null);
+    }
+
+    // The subject, null for none, is written only if there is an error
+    boolean reportError(String action, Object subject) {
         int error = alGetError();
-        if (error != AL_NO_ERROR)
-            DisplayError("al sources", error);
+        if (error == AL_NO_ERROR)
+            return false;
+        DisplayError(subject == null ? action : action + " of " + subject, error);
+        return true;
     }
 
     // The angle sent for a pan depends on it: the voices that play are placed again
@@ -294,11 +317,10 @@ public final class OpenALSoundDevice implements ISoundDevice {
         this.placed[voice] = placed;
         pans[voice] = pan;
         // Otherwise at its play, which tells a mono file from a stereo one
-        int buffer = alGetSourcei(sources[voice], AL_BUFFER);
-        if (buffer != 0) {
+        if (held[voice] != 0) {
             sendPlace(voice);
             sendVolume(voice);
-            reportStereo(voice, buffer);
+            reportStereo(voice);
         }
     }
 
@@ -318,9 +340,9 @@ public final class OpenALSoundDevice implements ISoundDevice {
     }
 
     // Without the extension, OpenAL plays a stereo file as recorded, wherever its source is
-    private void reportStereo(int voice, int buffer) {
-        if (placed[voice] && stereo[voice] && !spatializes && reportedStereo.add(buffer))
-            Logger.Warn(Logger.CATEGORY_SOUND, "The stereo sound of the buffer " + buffer + " is placed: its volume "
+    private void reportStereo(int voice) {
+        if (placed[voice] && stereo[voice] && !spatializes && reportedStereo.add(held[voice]))
+            Logger.Warn(Logger.CATEGORY_SOUND, "The stereo sound of the buffer " + held[voice] + " is placed: its volume "
                     + "follows the distance, not its side, without AL_SOFT_source_spatialize (use a mono file)");
     }
 
@@ -333,24 +355,31 @@ public final class OpenALSoundDevice implements ISoundDevice {
     @Override
     public boolean play(int voice, int buffer, float seconds, boolean loop, float volume, float pitch) {
         int source = sources[voice];
-        alSourceStop(source);
-        alSourcei(source, AL_BUFFER, buffer);
-        alSourcei(source, AL_LOOPING, loop ? AL_TRUE : AL_FALSE);
-        stereo[voice] = alGetBufferi(buffer, AL_CHANNELS) == 2;
+        ISoundStreamSource stream = streamer.source(buffer);
+        stop(voice);
+        alSourcei(source, AL_BUFFER, stream == null ? buffer : 0);
+        // The queue of a stream makes its loop
+        alSourcei(source, AL_LOOPING, loop && stream == null ? AL_TRUE : AL_FALSE);
+        stereo[voice] = (stream == null ? alGetBufferi(buffer, AL_CHANNELS) : stream.channels()) == 2;
+        held[voice] = buffer;
+        streamed[voice] = stream != null;
         volumes[voice] = volume;
         sendPlace(voice);
         sendVolume(voice);
         alSourcef(source, AL_PITCH, pitch);
-        if (seconds > 0)
-            alSourcef(source, AL_SEC_OFFSET, Math.min(seconds, LastSample(buffer)));
-        alSourcePlay(source);
+        boolean accepted = true;
+        if (stream != null) {
+            accepted = streamer.play(voice, buffer, seconds, loop);
+        } else {
+            if (seconds > 0)
+                alSourcef(source, AL_SEC_OFFSET, Math.min(seconds, LastSample(buffer)));
+            alSourcePlay(source);
+        }
 
-        int error = alGetError();
-        if (error == AL_NO_ERROR) {
-            reportStereo(voice, buffer);
+        if (!reportError("al source play") && accepted) {
+            reportStereo(voice);
             return true;
         }
-        DisplayError("al source play", error);
         stop(voice);
         return false;
     }
@@ -377,31 +406,55 @@ public final class OpenALSoundDevice implements ISoundDevice {
 
     @Override
     public void setLoop(int voice, boolean loop) {
-        alSourcei(sources[voice], AL_LOOPING, loop ? AL_TRUE : AL_FALSE);
+        if (streamed[voice])
+            streamer.setLoop(voice, loop);
+        else
+            alSourcei(sources[voice], AL_LOOPING, loop ? AL_TRUE : AL_FALSE);
     }
 
     @Override
     public void stop(int voice) {
+        streamer.stop(voice);
         alSourceStop(sources[voice]);
         alSourcei(sources[voice], AL_BUFFER, 0);
+        held[voice] = 0;
+        streamed[voice] = false;
     }
 
     @Override
     public boolean isPlaying(int voice) {
+        if (streamed[voice])
+            return output.isConnected() && streamer.isPlaying(voice);
         return alGetSourcei(sources[voice], AL_SOURCE_STATE) == AL_PLAYING;
     }
 
     @Override
     public float playedSeconds(int voice) {
-        return alGetSourcef(sources[voice], AL_SEC_OFFSET);
+        return streamed[voice] ? streamer.playedSeconds(voice) : alGetSourcef(sources[voice], AL_SEC_OFFSET);
+    }
+
+    @Override
+    public int keptStreams() {
+        return streamer.keptSources();
+    }
+
+    @Override
+    public int openStreams() {
+        return streamer.openReadings();
+    }
+
+    @Override
+    public long streamUnderruns() {
+        return streamer.underruns();
     }
 
     @Override
     public void closeVoices() {
-        for (int voice = 0; voice < sources.length; ++voice) {
+        for (int voice = 0; voice < sources.length; ++voice)
             stop(voice);
-            alDeleteSources(sources[voice]);
-        }
+        streamer.closeVoices();
+        for (int source : sources)
+            alDeleteSources(source);
         sources = new int[0];
     }
 
@@ -429,16 +482,47 @@ public final class OpenALSoundDevice implements ISoundDevice {
         }
     }
 
+    // Its number is the name of an empty buffer: never the one of another sound
+    @Override
+    public int createStream(ISoundStreamSource source) {
+        if (!SoundLoop.Accept(source))
+            return -1;
+        OpenALSoundDevice previous = ACCESS.enter(this);
+        try {
+            int number = alGenBuffers();
+            if (reportError("al gen buffers")) {
+                source.release();
+                return -1;
+            }
+            streamer.add(number, source);
+            return number;
+        } finally {
+            ACCESS.restore(previous);
+        }
+    }
+
+    // The thread that decodes: the context of the device is its own meanwhile
+    void runWithContext(Runnable task) {
+        OpenALSoundDevice previous = ACCESS.enter(this);
+        try {
+            task.run();
+        } finally {
+            ACCESS.restore(previous);
+        }
+    }
+
     // OpenAL refuses to delete a buffer a source holds: the service stopped the voices that play it
     @Override
     public void deleteBuffer(int bufferId) {
         OpenALSoundDevice previous = ACCESS.enter(this);
         try {
+            if (streamer.source(bufferId) != null && !streamer.delete(bufferId)) {
+                Logger.Error(Logger.CATEGORY_SOUND, "The stream " + bufferId + " is held by a voice: not deleted");
+                return;
+            }
             alDeleteBuffers(bufferId);
             reportedStereo.remove(bufferId);
-            int error = alGetError();
-            if (error != AL_NO_ERROR)
-                DisplayError("al delete buffers", error);
+            reportError("al delete buffers");
         } finally {
             ACCESS.restore(previous);
         }
@@ -450,6 +534,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
         if (terminated)
             return;
         terminated = true;
+        // Its thread uses the context
+        streamer.terminate();
         if (outputEvents != null)
             OutputEvents.PROCESS.leave(outputEvents);
 

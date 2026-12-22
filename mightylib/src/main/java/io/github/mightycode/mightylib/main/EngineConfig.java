@@ -68,6 +68,7 @@ public final class EngineConfig {
     // Null: no gain tree, every sound keeps a gain of 1
     private String gainTreePath;
     private int soundVoices = ISoundService.DEFAULT_VOICES;
+    private float soundStreamSeconds = Resources.DEFAULT_SOUND_STREAM_SECONDS;
 
     private EEngineMode mode = EEngineMode.RELEASE;
     private boolean strictResources;
@@ -272,6 +273,18 @@ public final class EngineConfig {
         if (voices < 1)
             throw new IllegalArgumentException("One voice at least, not " + voices);
         soundVoices = voices;
+        return this;
+    }
+
+    /**
+     * From this duration, in seconds, a sound is decoded while it plays and its file stays compressed in memory: a
+     * music takes 3 MB, not 30. 10 by default; {@code Float.POSITIVE_INFINITY} for none. Only for the formats that can
+     * be (Ogg); a file with loop points always is, whatever its duration.
+     */
+    public EngineConfig setSoundStreamSeconds(float seconds) {
+        if (!(seconds > 0))
+            throw new IllegalArgumentException("The duration of the streamed sounds is above 0, not " + seconds);
+        soundStreamSeconds = seconds;
         return this;
     }
 
@@ -697,6 +710,9 @@ public final class EngineConfig {
 
     /** The sounds heard at once at most ({@link #setSoundVoices}). */
     public int getSoundVoices() { return soundVoices; }
+
+    /** The duration from which a sound is decoded while it plays, in seconds ({@link #setSoundStreamSeconds}). */
+    public float getSoundStreamSeconds() { return soundStreamSeconds; }
     public EEngineMode getMode() { return mode; }
 
     public ETextureUpload getTextureUpload() {

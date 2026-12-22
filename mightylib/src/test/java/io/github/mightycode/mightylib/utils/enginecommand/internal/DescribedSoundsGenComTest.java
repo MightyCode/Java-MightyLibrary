@@ -52,4 +52,31 @@ class DescribedSoundsGenComTest {
             assertFalse(sound(1).has("variant"), "a single file");
         }
     }
+
+    // A file with loop points, and one of a single pass
+    @Test
+    void theStreamsAndTheirLoopPointsAreGiven(@TempDir Path folder) throws IOException {
+        SoundBenchEngine.writeTone(folder, "music", 20, 5, 15);
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 4);
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            bench.service().play(new SoundSettings("music").loop());
+            bench.service().play(new SoundSettings(SoundBenchEngine.LONG).loop());
+            assertFalse(sound(0).getBoolean("streamed"), "not started yet");
+            bench.tick(0.01f);
+
+            JSONObject data = sounds().getData();
+            assertEquals(1, data.getInt("keptStreams"));
+            assertEquals(0, data.getInt("openStreams"), "not decoded without output");
+            assertEquals(0, data.getLong("streamUnderruns"));
+            assertTrue(sound(0).getBoolean("streamed"));
+            assertEquals(20, sound(0).getDouble("duration"));
+            assertEquals(5, sound(0).getDouble("loopStart"));
+            assertEquals(15, sound(0).getDouble("loopEnd"));
+            assertFalse(sound(1).getBoolean("streamed"));
+            assertEquals(10, sound(1).getDouble("loopEnd"));
+            String message = sounds().getMessage();
+            assertTrue(message.contains("streamed, loop from 5.00 to 15.00 s"), message);
+            assertTrue(message.contains("s, loop, volume"), "the whole sound: " + message);
+        }
+    }
 }

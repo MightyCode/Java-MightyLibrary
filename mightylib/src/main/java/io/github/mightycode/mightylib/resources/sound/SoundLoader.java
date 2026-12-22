@@ -5,7 +5,9 @@ import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.sound.decoder.*;
+import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
 import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTree;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 
 /**
  * Loads the sounds of the resources (SoundData), named by their file without its extension: the descriptions of sounds
@@ -156,14 +159,51 @@ public final class SoundLoader extends ResourceLoader {
         if (decoder == null)
             throw new ResourceException("unsupported sound format: " + path);
 
-        SoundLoadInfo info = decoder.decode(resources().sources(), path, sound::checkCancelled);
-        if (info.getChannels() != 1 && info.getChannels() != 2) {
-            int channels = info.getChannels();
-            info.release();
-            throw new ResourceException("sound with " + channels + " channels (mono or stereo only): " + path);
+        ISoundStreamSource stream = decoder.stream(resources().sources(), path, sound::checkCancelled);
+        if (stream != null) {
+            readStream(sound, stream);
+            return;
         }
 
+        SoundLoadInfo info = decoder.decode(resources().sources(), path, sound::checkCancelled);
+        try {
+            checkChannels(info.getChannels(), path);
+        } catch (ResourceException e) {
+            info.release();
+            throw e;
+        }
         sound.setSoundLoadInfo(info);
+        if (sound.duration() >= resources().soundStreamSeconds()
+                && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_RESOURCES))
+            Logger.Debug(Logger.CATEGORY_RESOURCES, "The long sound " + path + " (" + sound.duration()
+                    + " s) is decoded whole, its format can't be streamed: an Ogg file takes less memory");
+    }
+
+    // Kept compressed for a long one, or one with loop points; decoded now for a short one
+    private void readStream(SoundData sound, ISoundStreamSource stream) {
+        boolean kept = false;
+        try {
+            checkChannels(stream.channels(), sound.path());
+            if (stream.hasLoopPoints()
+                    || (double) stream.frames() / stream.sampleRate() >= resources().soundStreamSeconds()) {
+                sound.setStreamSource(stream);
+                kept = true;
+            } else {
+                sound.setSoundLoadInfo(SoundLoadInfo.Read(stream, sound::checkCancelled));
+            }
+        } catch (ResourceException | CancellationException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ResourceException("can't read the sound file " + sound.path(), e);
+        } finally {
+            if (!kept)
+                stream.release();
+        }
+    }
+
+    private static void checkChannels(int channels, String path) {
+        if (channels != 1 && channels != 2)
+            throw new ResourceException("sound with " + channels + " channels (mono or stereo only): " + path);
     }
 
     // Loaded and released with the description. One of them that fails plays the beep alone

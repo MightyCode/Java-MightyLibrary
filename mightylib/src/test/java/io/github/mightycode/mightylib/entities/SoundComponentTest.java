@@ -321,6 +321,40 @@ class SoundComponentTest {
         assertTrue(loop.isPlaying());
     }
 
+    @Test
+    void aPositionIsAskedBeforeTheSoundOrWhileItPlays() {
+        Entity entity = at(0, 0);
+        SoundComponent loop = entity.add(loop());
+        assertEquals(0, loop.playedSeconds());
+        loop.seek(3);
+        assertEquals(3, loop.playedSeconds());
+        world.add(entity);
+        sounds.tick(TICK);
+        assertEquals(3, loop.playedSeconds());
+        assertSame(loop, loop.seek(6));
+        sounds.tick(0.5f);
+        assertEquals(6.5f, loop.playedSeconds());
+        assertThrows(IllegalArgumentException.class, () -> loop.seek(-1));
+        assertThrows(IllegalArgumentException.class, () -> loop.seek(Float.NaN));
+
+        // The next entry is a new launch
+        world.remove(entity);
+        assertEquals(0, loop.playedSeconds());
+        world.add(entity);
+        sounds.tick(TICK);
+        assertEquals(0, loop.playedSeconds());
+        world.remove(entity);
+
+        Entity other = at(0, 0);
+        SoundComponent shot = other.add(shot());
+        world.add(other);
+        shot.seek(0.25f);
+        assertFalse(shot.isPlaying(), "not launched by it");
+        shot.restart();
+        sounds.tick(TICK);
+        assertEquals(0, shot.playedSeconds(), "from the start");
+    }
+
     // Its scene ended while the world of the game went on
     @Test
     void aSoundThatLostItsTargetFollowsItsEntityAgainOncePlayed() {

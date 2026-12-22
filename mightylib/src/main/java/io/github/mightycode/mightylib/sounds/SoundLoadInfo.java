@@ -9,6 +9,9 @@ import java.util.Objects;
  * The decoded samples of a sound, until they are sent to the sound device.
  */
 public final class SoundLoadInfo {
+    // Samples (all channels) decoded between two checks of the cancellation
+    private static final int CHUNK_SAMPLES = 64 * 1024;
+
     private final int channels;
     private final int sampleRate;
     private ShortBuffer buffer;
@@ -20,6 +23,36 @@ public final class SoundLoadInfo {
         this.sampleRate = sampleRate;
         this.buffer = Objects.requireNonNull(buffer, "buffer");
         this.nativeBuffer = nativeBuffer;
+    }
+
+    /**
+     * Decodes a whole sound at once, for a short one. The source stays the caller's; the samples are in native memory,
+     * freed by {@link #release()}.
+     *
+     * @param checkCancelled called between two chunks, throws to stop
+     */
+    public static SoundLoadInfo Read(ISoundStreamSource source, Runnable checkCancelled) {
+        checkCancelled.run();
+        int channels = source.channels();
+        ShortBuffer samples = MemoryUtil.memAllocShort(Math.toIntExact(source.frames() * channels));
+        boolean done = false;
+        try (ISoundStream stream = source.open()) {
+            int decoded = 0;
+            while (decoded < samples.capacity()) {
+                checkCancelled.run();
+                samples.limit(Math.min(samples.capacity(), decoded + CHUNK_SAMPLES)).position(decoded);
+                int read = stream.read(samples);
+                if (read == 0)
+                    break;
+                decoded += read * channels;
+            }
+            samples.limit(decoded).position(0);
+            done = true;
+            return new SoundLoadInfo(channels, source.sampleRate(), samples, true);
+        } finally {
+            if (!done)
+                MemoryUtil.memFree(samples);
+        }
     }
 
     public int getChannels() {

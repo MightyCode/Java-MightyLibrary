@@ -16,12 +16,33 @@ public final class SilentSoundDevice implements ISoundDevice {
         boolean playing;
         boolean loop;
         double seconds;
-        float duration;
+        Content content;
         float pitch;
     }
 
-    // The durations by buffer, filled by the workers too; the buffers are names only, never 0 (no buffer)
-    private final Map<Integer, Float> durations = new ConcurrentHashMap<>();
+    // What a buffer or a stream plays, in seconds
+    private static final class Content {
+        final float duration;
+        final double loopStart;
+        final double loopEnd;
+        // Null for a buffer
+        final ISoundStreamSource source;
+
+        Content(float duration, double loopStart, double loopEnd, ISoundStreamSource source) {
+            this.duration = duration;
+            this.loopStart = loopStart;
+            this.loopEnd = loopEnd;
+            this.source = source;
+        }
+
+        void release() {
+            if (source != null)
+                source.release();
+        }
+    }
+
+    // By buffer, filled by the workers too; the buffers are names only, never 0 (no buffer)
+    private final Map<Integer, Content> contents = new ConcurrentHashMap<>();
     private final AtomicInteger lastBuffer = new AtomicInteger();
     private Voice[] voices = {};
 
@@ -39,11 +60,10 @@ public final class SilentSoundDevice implements ISoundDevice {
             if (!voice.playing)
                 continue;
             voice.seconds += (double) seconds * voice.pitch;
-            if (voice.seconds < voice.duration)
-                continue;
-            if (voice.loop && voice.duration > 0)
-                voice.seconds %= voice.duration;
-            else
+            Content content = voice.content;
+            if (voice.loop && content.duration > 0)
+                voice.seconds = SoundLoop.Inside(voice.seconds, content.loopStart, content.loopEnd);
+            else if (voice.seconds >= content.duration)
                 voice.playing = false;
         }
     }
@@ -61,13 +81,13 @@ public final class SilentSoundDevice implements ISoundDevice {
     @Override
     public boolean play(int voice, int buffer, float seconds, boolean loop, float volume, float pitch) {
         Voice played = voices[voice];
-        Float duration = durations.get(buffer);
-        if (duration == null) {
+        Content content = contents.get(buffer);
+        if (content == null) {
             Logger.Error(Logger.CATEGORY_SOUND, "The buffer " + buffer + " does not exist: not played");
             return false;
         }
         played.buffer = buffer;
-        played.duration = duration;
+        played.content = content;
         played.seconds = seconds;
         played.loop = loop;
         played.pitch = pitch;
@@ -114,7 +134,19 @@ public final class SilentSoundDevice implements ISoundDevice {
     @Override
     public int createBuffer(SoundLoadInfo info) {
         int buffer = lastBuffer.incrementAndGet();
-        durations.put(buffer, info.duration());
+        contents.put(buffer, new Content(info.duration(), 0, info.duration(), null));
+        return buffer;
+    }
+
+    // Nothing is decoded: its lengths are enough
+    @Override
+    public int createStream(ISoundStreamSource source) {
+        if (!SoundLoop.Accept(source))
+            return -1;
+        int buffer = lastBuffer.incrementAndGet();
+        double rate = source.sampleRate();
+        contents.put(buffer, new Content((float) (source.frames() / rate), source.loopStart() / rate,
+                source.loopEnd() / rate, source));
         return buffer;
     }
 
@@ -127,7 +159,19 @@ public final class SilentSoundDevice implements ISoundDevice {
                 return;
             }
         }
-        durations.remove(bufferId);
+        Content content = contents.remove(bufferId);
+        if (content != null)
+            content.release();
+    }
+
+    @Override
+    public int keptStreams() {
+        int kept = 0;
+        for (Content content : contents.values()) {
+            if (content.source != null)
+                ++kept;
+        }
+        return kept;
     }
 
     @Override
@@ -137,6 +181,7 @@ public final class SilentSoundDevice implements ISoundDevice {
 
     @Override
     public void terminate() {
-        durations.clear();
+        contents.values().forEach(Content::release);
+        contents.clear();
     }
 }
