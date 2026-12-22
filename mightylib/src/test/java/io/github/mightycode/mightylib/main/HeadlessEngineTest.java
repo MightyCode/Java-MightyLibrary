@@ -18,7 +18,6 @@ import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
 import io.github.mightycode.mightylib.scripting.ScriptException;
-import io.github.mightycode.mightylib.sounds.SilentSoundService;
 import io.github.mightycode.mightylib.tweaks.FloatTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
@@ -232,7 +231,7 @@ class HeadlessEngineTest {
 
         assertTrue(started.registrations().loaders().contains(loader));
         assertTrue(started.hasService(COUNTER));
-        assertInstanceOf(SilentSoundService.class, started.sound());
+        assertTrue(started.sound().isSilent());
     }
 
     @Test

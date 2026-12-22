@@ -7,7 +7,7 @@ import org.joml.Vector3fc;
  * A sound launched by {@link ISoundService#play(SoundSettings)}, to follow, change and play again. Nothing to release:
  * every method is valid at any time, even before the sound starts and after its end. Main thread.
  */
-interface ISound {
+public interface ISound {
     String name();
 
     /** The node of the gain tree that multiplies its volume, {@code null} for none. */

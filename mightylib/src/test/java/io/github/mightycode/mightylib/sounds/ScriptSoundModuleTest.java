@@ -27,11 +27,12 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The module sound of the engine: a sound unknown or not loaded, a gain node unknown, a negative volume refused at
-// the line of the script; the silent service plays nothing
+// the line of the script; a sound not loaded is not played
 class ScriptSoundModuleTest {
     private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
     private final ILogListener listener = logs::add;
-    private final SilentSoundService silent = new SilentSoundService(new JSONObject("{\"sfx\": {\"value\": 1}}"));
+    private final SoundService silent = new SoundService(null, new JSONObject("{\"sfx\": {\"value\": 1}}"),
+            new SilentSoundDevice(), 2);
     private LuaScriptService service;
     private IScriptRef helpers;
 
@@ -107,8 +108,10 @@ class ScriptSoundModuleTest {
     }
 
     @Test
-    void theSilentServicePlaysNothing() {
+    void aSoundNotLoadedIsNotPlayed() {
         silent.playOnce(new SoundData("click", "sounds/click.ogg"), "sfx", 1);
-        assertTrue(silent.getSources().isEmpty());
+        silent.tick(false, 0.1f);
+        assertEquals(0, silent.getUsedVoices());
+        assertTrue(silent.getSounds().isEmpty());
     }
 }

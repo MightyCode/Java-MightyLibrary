@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The device without output: nothing is heard, but the time of its voices runs as with a real one (a sound lasts its
  * duration, at its pitch). For an engine without sound card, and for the tests.
  */
-final class SilentSoundDevice implements ISoundDevice {
+public final class SilentSoundDevice implements ISoundDevice {
     private static final class Voice {
         int buffer;
         boolean playing;

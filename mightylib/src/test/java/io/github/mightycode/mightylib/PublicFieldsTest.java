@@ -30,7 +30,6 @@ class PublicFieldsTest {
     private static final String EXCLUDED_PACKAGE = ROOT + "network/";
 
     private static final Set<String> PURE_DATA_STRUCTURES = Set.of(
-            "io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo",
             "io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo",
             "io.github.mightycode.mightylib.utils.math.ID",
             "io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera3DComponent$Inputs",

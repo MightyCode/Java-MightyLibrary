@@ -23,7 +23,7 @@ import io.github.mightycode.mightylib.scenes.DefaultLoadingScene;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
-import io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo;
+import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.MightyMath;
@@ -61,12 +61,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
  * scrolls a summary too long for it (SummaryScroll).
  */
 public class Menu2D extends Scene {
-    private static final SoundSourceCreationInfo CREATION_INFO_SELECT = new SoundSourceCreationInfo();
-    static {
-        CREATION_INFO_SELECT.name = "selectogg";
-        CREATION_INFO_SELECT.gainNode = "noise";
-        CREATION_INFO_SELECT.gain = 0.2f;
-    }
+    private static final SoundSettings SELECT_SOUND = new SoundSettings("selectogg").node("noise").volume(0.2f);
 
     private static final Color4f PANEL_COLOR = new Color4f(0.1f, 0.25f, 0.55f, 1f);
     private static final Color4f TEXT_COLOR = new Color4f(1f, 1f, 1f, 1f);
@@ -125,6 +120,8 @@ public class Menu2D extends Scene {
     // For the sound of the selection
     private EZone lastZone;
     private Integer lastSelected;
+    // A scene was launched: the menu ends with this tick
+    private boolean leaving;
 
     @Override
     protected TemplateSceneLoading createLoadingScene(String[] args) {
@@ -381,7 +378,8 @@ public class Menu2D extends Scene {
         // A sound when the choice changes, not when the filter changes it
         Integer selected = sceneList.getSelected();
         if (lastZone != null && !filterChanged && (zone != lastZone || !Objects.equals(selected, lastSelected)))
-            engine().sound().createSoundSource(CREATION_INFO_SELECT);
+            // The choice of a click opens its scene at once: the sound goes on after the menu
+            engine().sound().play(leaving ? SELECT_SOUND.copy().acrossScenes() : SELECT_SOUND);
         lastZone = zone;
         lastSelected = selected;
     }
@@ -440,7 +438,8 @@ public class Menu2D extends Scene {
         }
 
         CommandResult result = engine().commands().execute("scene " + identifiers.get(entry.name()));
-        if (!result.isSuccess())
+        leaving = result.isSuccess();
+        if (!leaving)
             fail(result.getMessage());
     }
 

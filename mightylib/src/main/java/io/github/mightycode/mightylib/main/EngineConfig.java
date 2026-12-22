@@ -67,7 +67,7 @@ public final class EngineConfig {
 
     // Null: no gain tree, every sound keeps a gain of 1
     private String gainTreePath;
-    private int oneShotSoundVoices = ISoundService.DEFAULT_ONE_SHOT_VOICES;
+    private int soundVoices = ISoundService.DEFAULT_VOICES;
 
     private EEngineMode mode = EEngineMode.RELEASE;
     private boolean strictResources;
@@ -264,14 +264,14 @@ public final class EngineConfig {
     }
 
     /**
-     * The voices of the sounds played once and forgotten ({@code ISoundService.playOnce}, {@code sound.play} of the
-     * scripts): as many play together, the oldest is cut beyond. {@code ISoundService.DEFAULT_ONE_SHOT_VOICES} by
-     * default.
+     * The sounds heard at once at most, whoever plays them (the game, the scripts, a music): beyond, the most important
+     * ones ({@code ESoundPriority}, then the loudest). {@code ISoundService.DEFAULT_VOICES} by default; the device may
+     * give fewer.
      */
-    public EngineConfig setOneShotSoundVoices(int voices) {
+    public EngineConfig setSoundVoices(int voices) {
         if (voices < 1)
             throw new IllegalArgumentException("One voice at least, not " + voices);
-        oneShotSoundVoices = voices;
+        soundVoices = voices;
         return this;
     }
 
@@ -695,8 +695,8 @@ public final class EngineConfig {
     public IMonitorSelector getMonitorSelector() { return monitorSelector; }
     public String getGainTreePath() { return gainTreePath; }
 
-    /** The voices of the sounds played once and forgotten ({@link #setOneShotSoundVoices}). */
-    public int getOneShotSoundVoices() { return oneShotSoundVoices; }
+    /** The sounds heard at once at most ({@link #setSoundVoices}). */
+    public int getSoundVoices() { return soundVoices; }
     public EEngineMode getMode() { return mode; }
 
     public ETextureUpload getTextureUpload() {

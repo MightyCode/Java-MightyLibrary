@@ -10,8 +10,8 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.FloatTweening;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.sounds.ISoundSource;
-import io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo;
+import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -19,7 +19,6 @@ import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-import org.lwjgl.openal.AL10;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,8 +68,7 @@ public class Sound2D extends Scene {
     private Text volumeText;
     private String shownVolume;
     private FloatTweening travel;
-    private ISoundSource chime;
-    private boolean chimeConfigured;
+    private ISound chime;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -134,16 +132,9 @@ public class Sound2D extends Scene {
         // The listener sits at the middle of the track, the looping chime follows the square
         engine().sound().getListener().setPosition(toSoundSpace(new Vector2f((LEFT + RIGHT) / 2f, TRACK_Y)));
 
-        SoundSourceCreationInfo info = new SoundSourceCreationInfo();
-        info.name = "chime";
-        info.gainNode = "music";
-        info.gain = DEFAULT_VOLUME;
-        info.loop = true;
-        // Kept by the scene until unload, played again if the sound is reloaded
-        info.owned = true;
-        info.position.set(soundPosition());
-        chime = engine().sound().createSoundSource(info);
-        chimeConfigured = false;
+        // The volume falls slowly with the distance: still audible at the ends of the track. Stops with the scene
+        chime = engine().sound().play(new SoundSettings("chime").node("music").volume(DEFAULT_VOLUME).loop()
+                .referenceDistance(2).position(soundPosition()));
     }
 
     private Text text(Vector2f position, float size) {
@@ -202,14 +193,9 @@ public class Sound2D extends Scene {
     }
 
     private void play(int index) {
-        SoundSourceCreationInfo info = new SoundSourceCreationInfo();
-        info.name = SOUNDS[index];
-        info.gainNode = "noise";
-        info.gain = 0.2f;
-        // At the listener: the listener is moved to the track of the chime, a source at the origin would be ~8 units
+        // At the listener: the listener is moved to the track of the chime, a sound at the origin would be ~8 units
         // away and nearly silent
-        info.relative = true;
-        engine().sound().createSoundSource(info);
+        engine().sound().play(new SoundSettings(SOUNDS[index]).node("noise").volume(0.2f).relative());
 
         lastPlayed = index;
     }
@@ -259,21 +245,7 @@ public class Sound2D extends Scene {
     }
 
     private void updateChime() {
-        // The source only exists once the sound manager has created it
-        if (chime == null || !chime.isReady())
-            return;
-
-        if (!chimeConfigured) {
-            // Gain falls slowly with the distance: still audible at the ends of the track
-            chime.setProperty(AL10.AL_REFERENCE_DISTANCE, 2f);
-            chimeConfigured = true;
-        }
-
-        chime.setPosition(soundPosition());
-
-        float volume = (float) volumeSlider.getCurrentValue();
-        if (volume != chime.getSelfGain())
-            chime.setGain(volume);
+        chime.setPosition(soundPosition()).setVolume((float) volumeSlider.getCurrentValue());
     }
 
     @Override
@@ -307,10 +279,7 @@ public class Sound2D extends Scene {
         if (square == null)
             return;
 
-        // The owned looping sound outlives the scene otherwise; the listener goes back to the origin
-        if (chime != null)
-            chime.release();
-        chime = null;
+        // The chime stops with the scene; the listener goes back to the origin
         engine().sound().getListener().setPosition(new Vector2f());
 
         volumeSlider.unload();

@@ -1,8 +1,9 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.sounds.ESoundPriority;
+import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundService;
-import io.github.mightycode.mightylib.sounds.ISoundSource;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -21,62 +22,78 @@ public final class SoundsGenCom extends BaseCommand {
 
     public SoundsGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The sound sources (state, position, gains) and the listener, or the gain tree");
+                "The voices and the sounds (state, position, volumes) with the listener, or the gain tree");
     }
 
     @Override
     protected void syntax(CommandNode root) {
-        root.executes("Compare the owned sources before and after a scene change to find the forgotten ones",
-                        context -> sources())
+        root.executes("Compare the sounds across scenes before and after a scene change to find the forgotten ones",
+                        context -> sounds())
                 .then(literal("gains", "The nodes of the gain tree: own value and value with their ancestors")
                         .executes(context -> gains()));
     }
 
-    private static CommandResult sources() {
-        ISoundService manager = Views.engine().sound();
+    private static CommandResult sounds() {
+        ISoundService service = Views.engine().sound();
 
-        JSONArray sources = new JSONArray();
+        JSONArray sounds = new JSONArray();
         StringBuilder message = new StringBuilder();
-        int owned = 0;
-        for (ISoundSource source : manager.getSources()) {
-            if (source.isOwned())
-                ++owned;
+        int acrossScenes = 0;
+        for (ISound sound : service.getSounds()) {
+            if (sound.isAcrossScenes())
+                ++acrossScenes;
 
-            String state = source.state();
-            Vector3f position = source.getPosition();
+            String state = sound.state().name().toLowerCase(Locale.ROOT);
+            Vector3f position = sound.position();
 
             JSONObject json = new JSONObject();
-            json.put("sound", String.valueOf(source.getSoundName()));
+            json.put("sound", sound.name());
             json.put("state", state);
-            json.put("owned", source.isOwned());
-            json.put("loop", source.isLooping());
-            json.put("relative", source.isRelative());
-            json.put("fallback", source.playsFallback());
+            json.put("virtual", sound.isVirtual());
+            json.put("seconds", round(sound.playedSeconds()));
+            json.put("acrossScenes", sound.isAcrossScenes());
+            json.put("priority", sound.priority().name());
+            json.put("loop", sound.isLooping());
+            json.put("pitch", round(sound.pitch()));
+            json.put("relative", sound.isRelative());
+            json.put("fallback", sound.playsFallback());
             json.put("position", vector(position));
-            json.put("gain", round(source.getSelfGain()));
-            json.put("finalGain", round(source.getFinalGain()));
-            json.put("gainNode", source.getGainNodeName());
-            sources.put(json);
+            json.put("volume", round(sound.volume()));
+            json.put("finalVolume", round(sound.finalVolume()));
+            json.put("node", sound.node() == null ? JSONObject.NULL : sound.node());
+            sounds.put(json);
 
-            message.append("\n").append(source.getSoundName()).append(" ").append(state)
-                    .append(source.isOwned() ? ", owned" : "").append(source.isLooping() ? ", loop" : "")
-                    .append(source.playsFallback() ? ", fallback" : "")
-                    .append(" at ").append(text(position))
-                    .append(", gain ").append(format(source.getSelfGain()))
-                    .append(" -> ").append(format(source.getFinalGain()))
-                    .append(" (").append(source.getGainNodeName()).append(")");
+            message.append("\n").append(sound.name()).append(" ").append(state)
+                    .append(sound.isVirtual() ? " (virtual)" : "")
+                    .append(" at ").append(format(sound.playedSeconds())).append(" s")
+                    .append(sound.isAcrossScenes() ? ", across scenes" : "")
+                    .append(sound.priority() == ESoundPriority.NORMAL ? "" : ", priority " + sound.priority())
+                    .append(sound.isLooping() ? ", loop" : "")
+                    .append(sound.pitch() == 1 ? "" : ", pitch " + format(sound.pitch()))
+                    .append(sound.playsFallback() ? ", fallback" : "")
+                    .append(", placed at ").append(text(position)).append(sound.isRelative() ? " (relative)" : "")
+                    .append(", volume ").append(format(sound.volume()))
+                    .append(" -> ").append(format(sound.finalVolume()))
+                    .append(" (").append(sound.node() == null ? "no node" : sound.node()).append(")");
         }
 
-        Vector3f listener = manager.getListener().get3DPosition();
+        Vector3f listener = service.getListener().get3DPosition();
 
         JSONObject data = new JSONObject();
-        data.put("count", sources.length());
-        data.put("owned", owned);
+        data.put("count", sounds.length());
+        data.put("voices", service.getVoices());
+        data.put("usedVoices", service.getUsedVoices());
+        data.put("virtual", service.getVirtualSounds());
+        data.put("dropped", service.getDroppedSounds());
+        data.put("acrossScenes", acrossScenes);
+        data.put("silent", service.isSilent());
         data.put("listener", vector(listener));
-        data.put("sources", sources);
+        data.put("sounds", sounds);
 
-        return CommandResult.ok(sources.length() + " sound source(s), " + owned + " owned, listener at "
-                + text(listener) + message, data);
+        return CommandResult.ok(service.getUsedVoices() + "/" + service.getVoices() + " voice(s) used, "
+                + service.getVirtualSounds() + " virtual sound(s), " + service.getDroppedSounds()
+                + " dropped since the start; " + sounds.length() + " sound(s) followed, " + acrossScenes
+                + " across scenes; listener at " + text(listener) + message, data);
     }
 
     private static CommandResult gains() {

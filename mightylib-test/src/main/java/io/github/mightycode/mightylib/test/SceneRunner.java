@@ -412,7 +412,7 @@ public final class SceneRunner {
 
     /**
      * The OpenGL objects alive and the references of the shared GL elements (names without their #id), the referenced
-     * resources by type, the sound sources owned, and the contexts and windows open (windows command). Measured once the
+     * resources by type, the sounds that go on across the scenes, and the contexts and windows open (windows command). Measured once the
      * urgent GL elements are loaded.
      */
     public Map<String, Integer> leakSnapshot() {
@@ -453,7 +453,7 @@ public final class SceneRunner {
                     counters.put("resources." + type + ".referenced", types.getJSONObject(type).optInt("referenced"));
             }
 
-            counters.put("sound.ownedSources", data("sounds").optInt("owned"));
+            counters.put("sound.acrossScenes", data("sounds").optInt("acrossScenes"));
 
             // The windows and contexts a scene opened and did not close (names of the contexts as the windows command)
             JSONArray contexts = data("windows").optJSONArray("contexts");

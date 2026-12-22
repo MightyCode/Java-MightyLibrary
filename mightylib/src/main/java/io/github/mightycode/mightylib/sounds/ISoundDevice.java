@@ -7,7 +7,7 @@ import org.joml.Vector3fc;
  * buffers of the sounds and the listener. No rule here: which sound has a voice is the choice of the service. Main thread
  * of the engine, except the buffers, made by the workers too.
  */
-interface ISoundDevice extends ISoundBuffers {
+public interface ISoundDevice extends ISoundBuffers {
     /**
      * Makes the voices, once.
      *

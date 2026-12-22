@@ -1,6 +1,6 @@
 package io.github.mightycode.mightylib.sounds.internal;
 
-import io.github.mightycode.mightylib.sounds.OpenALSoundService;
+import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 /** The access of the engine to the package-private members of the package sounds (AccessSlot). */
@@ -8,16 +8,16 @@ public final class SoundAccess {
     private SoundAccess() {}
 
     public interface IOpenALAccess {
-        // The OpenAL context of the service becomes the one of the current thread (ALC_EXT_thread_local_context);
-        // returns the service of the thread before it, null for none. Null or a service of the process-wide context
+        // The OpenAL context of the device becomes the one of the current thread (ALC_EXT_thread_local_context);
+        // returns the device of the thread before it, null for none. Null or a device of the process-wide context
         // (without the extension): nothing changes
-        OpenALSoundService enter(OpenALSoundService service);
+        OpenALSoundDevice enter(OpenALSoundDevice device);
 
-        // Back to the service returned by enter (null: no context on the thread; a terminated one counts as null)
-        void restore(OpenALSoundService previous);
+        // Back to the device returned by enter (null: no context on the thread; a terminated one counts as null)
+        void restore(OpenALSoundDevice previous);
     }
 
-    private static final AccessSlot<IOpenALAccess> OPENAL = new AccessSlot<>(OpenALSoundService.class);
+    private static final AccessSlot<IOpenALAccess> OPENAL = new AccessSlot<>(OpenALSoundDevice.class);
 
     public static IOpenALAccess openAL() { return OPENAL.get(); }
 

@@ -381,8 +381,9 @@ public final class EngineScriptModules {
 
     private void registerSound(ScriptingSection scripting) {
         scripting.module("sound")
-                .function("play", ScriptSignature.of("Plays a sound once and forgets it (a voice of a pool, the "
-                                + "oldest cut when all are busy): a sound loaded with the scene (a batch, a dependency)")
+                .function("play", ScriptSignature.of("Plays a sound once and forgets it (when every voice is busy, "
+                                + "the least loud sound is cut, then the oldest): a sound loaded with the scene (a "
+                                + "batch, a dependency)")
                                 .argument("name", EScriptType.SYMBOL).optional("node", EScriptType.SYMBOL)
                                 .optional("volume", EScriptType.NUMBER),
                         this::play);
@@ -405,14 +406,14 @@ public final class EngineScriptModules {
         } else {
             node = DefaultNode(service);
         }
-        double volume = call.number(2, 1);
-        if (!(volume >= 0))
+        float volume = (float) call.number(2, 1);
+        if (!(volume >= 0) || Float.isInfinite(volume))
             throw new ScriptException("sound.play: the volume " + volume + " is not a number from 0 (1: as "
                     + "loud as its node)");
         if (!sound.isLoaded())
             throw new ScriptException("sound.play: the sound " + name + " is not loaded: load it with the scene "
                     + "(a batch, or a dependency of a resource)");
-        service.playOnce(sound, node, (float) volume);
+        service.playOnce(sound, node, volume);
     }
 
     private static boolean HasNode(ISoundService service, String name) {

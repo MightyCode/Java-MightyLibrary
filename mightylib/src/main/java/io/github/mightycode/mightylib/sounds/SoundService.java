@@ -4,11 +4,13 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -24,7 +26,7 @@ import java.util.function.Supplier;
  * heard through a fixed number of voices. A sound that lasts and has no voice goes on in silence (virtual) and comes back
  * at its position; a short one is dropped.
  */
-final class SoundService {
+public final class SoundService implements ISoundService {
     // How much louder than a sound that has a voice a virtual one must be to take it: two sounds of about the same
     // volume do not exchange a voice at each tick
     static final float RETURN_MARGIN = 1.25f;
@@ -59,10 +61,10 @@ final class SoundService {
 
     /**
      * @param gainTree the content of the gain tree file, {@code null} for none (every sound keeps a gain of 1)
-     * @param device   without voices yet; the service closes it ({@link #terminate})
+     * @param device   without voices yet; the service closes it ({@link #terminate}), or this constructor if it fails
      * @param voices   the sounds heard at once at most, 1 at least
      */
-    SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
+    public SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
         this(resources, gainTree, device, voices, SoundService::CurrentOwner);
     }
 
@@ -72,11 +74,18 @@ final class SoundService {
         if (voices < 1)
             throw new IllegalArgumentException("One voice at least, not " + voices);
         this.resources = resources;
-        this.gainTree = new GainTree(gainTree);
         this.device = device;
         this.currentOwner = currentOwner;
 
-        int made = device.openVoices(voices);
+        int made;
+        try {
+            this.gainTree = new GainTree(gainTree);
+            made = device.openVoices(voices);
+        } catch (RuntimeException e) {
+            // Nothing stays open: another service may take over
+            device.terminate();
+            throw e;
+        }
         if (made < voices)
             Logger.Warn(Logger.CATEGORY_SOUND, "The sound device gives " + made + " voices instead of " + voices);
         holders = new PlayedSound[made];
@@ -96,7 +105,8 @@ final class SoundService {
 
     // ---- Launches ----
 
-    ISound play(SoundSettings settings) {
+    @Override
+    public ISound play(SoundSettings settings) {
         PlayedSound sound = new PlayedSound(this);
         sound.set(settings);
         float delay = sound.delay;
@@ -105,11 +115,8 @@ final class SoundService {
         return sound;
     }
 
-    ISound play(String name) {
-        return play(new SoundSettings(name));
-    }
-
-    void playOnce(SoundData sound, String gainNode, float volume) {
+    @Override
+    public void playOnce(SoundData sound, String gainNode, float volume) {
         SoundSettings.CheckVolume(volume);
         if (!sound.isLoaded()) {
             if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_SOUND))
@@ -196,8 +203,8 @@ final class SoundService {
         }
     }
 
-    // Those that go on across the scenes excepted
-    void stopSoundsOf(Object owner) {
+    @Override
+    public void stopSoundsOf(Object owner) {
         Objects.requireNonNull(owner, "The owner of the sounds to stop");
         endOf(sounds, owner);
         endOf(onces, owner);
@@ -212,6 +219,12 @@ final class SoundService {
     }
 
     // ---- Each tick ----
+
+    /** One tick of the engine of the current thread: the pause of its game, the real duration of its last tick. */
+    @Override
+    public void lateUpdate() {
+        tick(Engine.current().time().game().isPaused(), GameTime.RealDeltaTime());
+    }
 
     /**
      * @param gamePaused the time of the game is paused
@@ -319,8 +332,8 @@ final class SoundService {
 
     // ---- The time of the game ----
 
-    /** False for an unknown node. */
-    boolean setNodeFollowsGameTime(String name, boolean follows) {
+    @Override
+    public boolean setNodeFollowsGameTime(String name, boolean follows) {
         if (!gainTree.has(name))
             return false;
         if (follows)
@@ -330,8 +343,8 @@ final class SoundService {
         return true;
     }
 
-    /** The node or one of its ancestors follows the time of the game. */
-    boolean nodeFollowsGameTime(String name) {
+    @Override
+    public boolean nodeFollowsGameTime(String name) {
         return !gameNodes.isEmpty() && gainTree.isUnder(name, gameNodes);
     }
 
@@ -577,15 +590,32 @@ final class SoundService {
 
     // ---- Inspection ----
 
-    List<ISound> getSounds() {
+    public ISoundDevice getDevice() {
+        return device;
+    }
+
+    @Override
+    public ISoundListener getListener() {
+        return device.getListener();
+    }
+
+    @Override
+    public boolean isSilent() {
+        return device.isSilent();
+    }
+
+    @Override
+    public List<ISound> getSounds() {
         return soundsView;
     }
 
-    int getVoices() {
+    @Override
+    public int getVoices() {
         return holders.length;
     }
 
-    int getUsedVoices() {
+    @Override
+    public int getUsedVoices() {
         int used = 0;
         for (PlayedSound holder : holders) {
             if (holder != null)
@@ -594,7 +624,8 @@ final class SoundService {
         return used;
     }
 
-    int getVirtualSounds() {
+    @Override
+    public int getVirtualSounds() {
         return Virtual(sounds) + Virtual(onces);
     }
 
@@ -607,24 +638,44 @@ final class SoundService {
         return count;
     }
 
-    long getDroppedSounds() {
+    @Override
+    public long getDroppedSounds() {
         return dropped;
     }
 
     // ---- Gain tree ----
 
-    boolean changeGain(String name, float value) {
+    @Override
+    public List<KeyTreeNode<String, Float>> getGainNodes() {
+        return gainTree.nodes();
+    }
+
+    @Override
+    public float getNodeGain(String name) {
+        return gainTree.gain(name);
+    }
+
+    @Override
+    public void printGainTree() {
+        gainTree.print();
+    }
+
+    @Override
+    public boolean changeGain(String name, float value) {
         return gainTree.change(name, value);
     }
 
     // ---- Buffers of the sounds ----
 
-    int createBuffer(SoundLoadInfo info) {
+    // On any thread: the workers load the sounds
+    @Override
+    public int createBuffer(SoundLoadInfo info) {
         return device.createBuffer(info);
     }
 
     // Reloaded or unloaded sound: the followed sounds wait for its next version, those played once end
-    void deleteBuffer(int bufferId) {
+    @Override
+    public void deleteBuffer(int bufferId) {
         for (int i = 0; i < sounds.size(); ++i) {
             if (sounds.get(i).buffer == bufferId)
                 leaveBuffer(sounds.get(i));
@@ -642,7 +693,8 @@ final class SoundService {
     // ---- End of the engine ----
 
     // After the scenes, before the resources: the voices let their buffers go
-    void unload() {
+    @Override
+    public void unload() {
         for (int i = 0; i < sounds.size(); ++i)
             end(sounds.get(i));
         for (int i = 0; i < onces.size(); ++i)
@@ -651,7 +703,8 @@ final class SoundService {
         device.closeVoices();
     }
 
-    void terminate() {
+    @Override
+    public void terminate() {
         device.terminate();
     }
 }

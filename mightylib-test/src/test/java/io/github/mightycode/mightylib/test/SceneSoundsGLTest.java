@@ -1,0 +1,110 @@
+package io.github.mightycode.mightylib.test;
+
+import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.main.WindowConfig;
+import io.github.mightycode.mightylib.main.WindowView;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.sound.SoundLoader;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.sounds.ESoundState;
+import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.sounds.SoundSettings;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Paths;
+import java.util.function.Supplier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The sounds of a scene stop when it ends, those launched by the view of its second window and by its unload too; a sound
+ * across the scenes goes on, and is a leak while nothing stops it.
+ */
+@MightySceneTest(config = SceneSoundsGLTest.Config.class)
+class SceneSoundsGLTest {
+    static final class Config implements Supplier<EngineConfig> {
+        @Override
+        public EngineConfig get() {
+            return new EngineConfig().setResourcesFolder(Paths.get("target", "no-game-folder").toString())
+                    .addPlugin(new IPlugin() {
+                        @Override
+                        public String namespace() {
+                            return "scenesounds";
+                        }
+
+                        @Override
+                        public void register(EngineRegistry registry) {
+                            registry.resources().add(new SoundLoader());
+                        }
+                    });
+        }
+    }
+
+    // The beep of the engine: a sound without file
+    private static SoundSettings beep() {
+        return new SoundSettings(Resources.FALLBACK_NAME).loop();
+    }
+
+    static final class SoundScene extends Scene {
+        ISound own;
+        ISound across;
+        ISound ofTheWindow;
+        ISound last;
+
+        @Override
+        public void launch(String[] args) {
+            own = engine().sound().play(beep());
+            across = engine().sound().play(beep().acrossScenes());
+            openWindow(new WindowConfig("Second").setSize(64, 64), new SoundView(this));
+        }
+
+        @Override
+        public void unload() {
+            last = engine().sound().play(beep());
+            super.unload();
+        }
+    }
+
+    static final class SoundView extends WindowView {
+        private final SoundScene scene;
+
+        SoundView(SoundScene scene) {
+            this.scene = scene;
+        }
+
+        @Override
+        public void update() {
+            super.update();
+            if (scene.ofTheWindow == null)
+                scene.ofTheWindow = engine().sound().play(beep());
+        }
+    }
+
+    @Test
+    void theSoundsOfASceneStopWithIt(SceneRunner runner) {
+        SoundScene scene = new SoundScene();
+        runner.start(() -> scene).untilLoaded().frames(3);
+        ISoundService sound = runner.engine().engine().sound();
+        assertTrue(sound.isSilent());
+        assertEquals(ESoundState.PLAYING, scene.own.state());
+        assertEquals(ESoundState.PLAYING, scene.across.state());
+        assertEquals(ESoundState.PLAYING, scene.ofTheWindow.state());
+        assertEquals(3, sound.getUsedVoices());
+
+        runner.toEmptyScene().untilLoaded().frames(2);
+        assertEquals(ESoundState.ENDED, scene.own.state());
+        assertEquals(ESoundState.ENDED, scene.ofTheWindow.state());
+        assertEquals(ESoundState.ENDED, scene.last.state());
+        assertEquals(ESoundState.PLAYING, scene.across.state());
+        assertEquals(1, runner.leakSnapshot().get("sound.acrossScenes"));
+
+        scene.across.stop();
+        assertEquals(0, sound.getUsedVoices());
+        runner.frames(1);
+        assertEquals(0, runner.leakSnapshot().get("sound.acrossScenes"));
+    }
+}

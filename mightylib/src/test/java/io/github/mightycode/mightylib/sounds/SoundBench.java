@@ -64,17 +64,7 @@ final class SoundBench implements AutoCloseable {
         resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
                 List.of(new SoundLoader()));
         service = new SoundService(resources, gainTree(), device, voices, () -> owner);
-        resources.setSoundBuffers(new ISoundBuffers() {
-            @Override
-            public int createBuffer(SoundLoadInfo info) {
-                return service.createBuffer(info);
-            }
-
-            @Override
-            public void deleteBuffer(int bufferId) {
-                service.deleteBuffer(bufferId);
-            }
-        });
+        resources.setSoundBuffers(service);
         resources.init();
     }
 
