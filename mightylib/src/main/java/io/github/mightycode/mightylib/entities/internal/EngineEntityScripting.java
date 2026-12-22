@@ -444,6 +444,7 @@ public final class EngineEntityScripting {
 
         RegisterRoute(scripting);
         LightDeclaration.Register(scripting);
+        SoundDeclaration.Register(scripting);
 
         RegisterCombat(scripting);
     }

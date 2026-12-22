@@ -20,6 +20,7 @@ import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
+import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -68,6 +69,12 @@ final class ScriptedWorldFixture implements AutoCloseable {
 
     ScriptedWorldFixture(Path folder, Consumer<EngineRegistry> test, List<ResourceLoader> moreLoaders)
             throws InterruptedException {
+        this(folder, test, moreLoaders, null);
+    }
+
+    // soundBuffers: where the sounds of the folder are loaded, null for none
+    ScriptedWorldFixture(Path folder, Consumer<EngineRegistry> test, List<ResourceLoader> moreLoaders,
+                         ISoundBuffers soundBuffers) throws InterruptedException {
         Logger.AddListener(listener);
         MainThreadTestAccess.setCurrentAsMain();
         IPlugin engine = Plugin(Identifier.ENGINE_NAMESPACE,
@@ -78,6 +85,7 @@ final class ScriptedWorldFixture implements AutoCloseable {
         resources = new Resources(new Resources.AllResourcesMethod(), 1, ResourceSources.builder()
                 .add(ResourceSources.GAME_OWNER, new FolderSource(folder)).build(),
                 loaders(moreLoaders), ResourceReaders.of(moreLoaders.isEmpty() ? List.of() : LibraryLoaders.readers()));
+        resources.setSoundBuffers(soundBuffers);
         resources.init();
         resources.load();
         pumpUntil(() -> true);

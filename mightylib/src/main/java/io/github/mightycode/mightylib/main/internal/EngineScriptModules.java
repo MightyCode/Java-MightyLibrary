@@ -27,11 +27,13 @@ import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylib.sounds.ISoundListener;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.tweaks.internal.ScriptTweaks;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ScriptCommands;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -377,40 +379,104 @@ public final class EngineScriptModules {
 
     private void registerSound(ScriptingSection scripting) {
         scripting.module("sound")
-                .function("play", ScriptSignature.of("Plays a sound once and forgets it (when every voice is busy, "
-                                + "the least loud sound is cut, then the oldest): a sound loaded with the scene (a "
-                                + "batch, a dependency)")
-                                .argument("name", EScriptType.SYMBOL).optional("node", EScriptType.SYMBOL)
-                                .optional("volume", EScriptType.NUMBER),
-                        this::play);
+                .function("play", PlayedOnce(ScriptSignature.of("Plays a sound once, heard everywhere, and forgets it "
+                                + "(when every voice is busy, the lowest priority gives its own first, then the least "
+                                + "loud sound, then the oldest; a sound played so has the normal priority); it is "
+                                + "loaded with the script when its name is written in the call").argument("name",
+                                EScriptType.SYMBOL)),
+                        call -> playOnce(call, "sound.play", 1, false, 0, 0))
+                .function("playAt", PlayedOnce(ScriptSignature.of("Plays a sound once at a point of the world, units, "
+                                + "and forgets it: heard from the listener (sound.listen), nothing out of the default "
+                                + "range, the width of the view").argument("name", EScriptType.SYMBOL)
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)),
+                        call -> playOnce(call, "sound.playAt", 3, true, call.number(1), call.number(2)))
+                .function("listen", ScriptSignature.of("Hears the placed sounds of the scene from the middle of this "
+                                + "entity, at each tick (from its last place once it left its world); without entity, "
+                                + "from the center of the camera again").optional("entity", EScriptType.ENTITY),
+                        this::listen);
+        scripting.entityMethod(Entity.class, "playSound", PlayedOnce(ScriptSignature.of("Plays a sound once at the "
+                                + "middle of the entity, where it is now, and forgets it: heard to its end even when "
+                                + "the entity leaves (a death, a pickup); nothing while its room is removed or its "
+                                + "world cleared. For a sound that lasts, declare components.sound")
+                                .argument("name", EScriptType.SYMBOL)),
+                (entity, call) -> {
+                    if (EntitiesAccess.scriptSpawns().takesCreatedBy(entity))
+                        playOnce(call, "playSound", 1, true, entity.x() + entity.width() * 0.5f,
+                                entity.y() + entity.height() * 0.5f);
+                });
     }
 
-    private void play(IHostCall call) {
+    private static ScriptSignature PlayedOnce(ScriptSignature signature) {
+        return signature.optional("volume", EScriptType.NUMBER).optional("pitch", EScriptType.NUMBER)
+                .optional("node", EScriptType.SYMBOL);
+    }
+
+    // The sound of the first argument; options: the index of the volume, then the pitch and the node
+    private void playOnce(IHostCall call, String function, int options, boolean placed, double x, double y) {
         String name = call.service().symbolName(call.symbol(0));
         SoundData sound = sounds.find(name);
         if (sound == null)
-            throw new ScriptException("sound.play: the sound " + name + " is unknown");
+            throw new ScriptException(function + ": the sound " + name + " is unknown");
         ISoundService service = sounds.service();
         if (service == null)
-            throw new ScriptException("sound.play: no sound here");
+            throw new ScriptException(function + ": no sound here");
+        float volume = (float) call.number(options, 1);
+        if (!(volume >= 0) || Float.isInfinite(volume))
+            throw new ScriptException(function + ": the volume " + volume + " is not a number from 0 (1: as "
+                    + "loud as its node)");
+        float pitch = (float) call.number(options + 1, 1);
+        if (!(pitch > 0) || Float.isInfinite(pitch))
+            throw new ScriptException(function + ": the pitch " + pitch + " is not a number above 0 (1: as recorded)");
         String node;
-        if (call.has(1)) {
-            node = call.service().symbolName(call.symbol(1));
+        if (call.has(options + 2)) {
+            node = call.service().symbolName(call.symbol(options + 2));
             if (!SoundNodes.Has(service, node))
-                throw new ScriptException("sound.play: unknown gain node " + node + " (a node of the gain tree of "
+                throw new ScriptException(function + ": unknown gain node " + node + " (a node of the gain tree of "
                         + "the project)");
         } else {
             node = SoundNodes.Default(service);
         }
-        float volume = (float) call.number(2, 1);
-        if (!(volume >= 0) || Float.isInfinite(volume))
-            throw new ScriptException("sound.play: the volume " + volume + " is not a number from 0 (1: as "
-                    + "loud as its node)");
+        if (!Float.isFinite((float) x) || !Float.isFinite((float) y))
+            throw new ScriptException(function + ": a finite position expected, got " + x + ", " + y);
         // A file that failed plays the fallback
         if (!sound.isLoaded() && !sound.hasFailed())
-            throw new ScriptException("sound.play: the sound " + name + " is not loaded: load it with the scene "
-                    + "(a batch, or a dependency of a resource)");
-        service.playOnce(sound, node, volume);
+            throw new ScriptException(function + ": the sound " + name + " is not loaded: write its name in the text "
+                    + "of the script (" + function + "(\"" + name + "\")) or load it in a batch");
+        if (placed)
+            service.playOnce(sound, node, volume, pitch, (float) x, (float) y);
+        else
+            service.playOnce(sound, node, volume, pitch);
+    }
+
+    private void listen(IHostCall call) {
+        ISoundService service = sounds.service();
+        if (service == null)
+            throw new ScriptException("sound.listen: no sound here");
+        ISoundListener listener = service.getListener();
+        Entity entity = ScriptComponent.entity(call, 0);
+        if (entity == null) {
+            listener.followCamera();
+            return;
+        }
+        ITarget2D target = listener.target();
+        // Asked again at each update by a script: nothing made
+        if (!(target instanceof MiddleOf) || ((MiddleOf) target).entity != entity)
+            listener.follow(new MiddleOf(entity));
+    }
+
+    // The middle of an entity, its last one in a world
+    private static final class MiddleOf implements ITarget2D {
+        private final Entity entity;
+
+        MiddleOf(Entity entity) {
+            this.entity = entity;
+        }
+
+        @Override
+        public void position(Vector2f out) {
+            if (entity.world() != null)
+                out.set(entity.x() + entity.width() * 0.5f, entity.y() + entity.height() * 0.5f);
+        }
     }
 
 

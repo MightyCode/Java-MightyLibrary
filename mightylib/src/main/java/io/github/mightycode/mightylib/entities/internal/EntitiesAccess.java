@@ -41,6 +41,12 @@ public final class EntitiesAccess {
          * the thread), the sets of animations they name included; null for none.
          */
         Resources resourcesOf(Entity entity);
+
+        /**
+         * False while the room of the calling entity is removed or its world cleared, or once it is in no world: what
+         * its script makes then would stay after its room.
+         */
+        boolean takesCreatedBy(Entity caller);
     }
 
     /** What the commands ask of the scripts of the entities. */

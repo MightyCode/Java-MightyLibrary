@@ -927,13 +927,22 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     // The components declared by the previous version removed, those of the new one made: false when they could not
-    // be made (disabled). A body keeps its velocity
+    // be made (disabled). A body keeps its velocity; a sound that played plays the new one from its start, one that did
+    // not stays silent, whatever the new version says of its start
     private boolean redeclare(Entity entity) {
         ArcadeBody previousBody = null;
+        SoundComponent previousSound = null;
+        boolean played = false;
         for (int i = 0; i < declaredComponents.size(); ++i) {
             EntityComponent component = declaredComponents.get(i);
             if (component instanceof ArcadeBodyComponent)
                 previousBody = ((ArcadeBodyComponent) component).body();
+            // Before the entity is awake, no sound started: the new one starts with it
+            if (component instanceof SoundComponent && component.isAwoken()) {
+                previousSound = (SoundComponent) component;
+                played = previousSound.isPlaying();
+                previousSound.stop(0);
+            }
             entity.remove(component);
         }
         declaredComponents.clear();
@@ -948,6 +957,17 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 if (component instanceof ArcadeBodyComponent)
                     ((ArcadeBodyComponent) component).body().setVelocity(previousBody.velocityX(),
                             previousBody.velocityY());
+            }
+        }
+        if (previousSound != null) {
+            for (int i = 0; i < declaredComponents.size(); ++i) {
+                EntityComponent component = declaredComponents.get(i);
+                if (!(component instanceof SoundComponent))
+                    continue;
+                if (played)
+                    ((SoundComponent) component).play();
+                else
+                    ((SoundComponent) component).stop(0);
             }
         }
         return true;
