@@ -64,9 +64,13 @@ public interface ISound {
 
     /**
      * Places the sound on a target, read at each tick, even while the time of the game is paused, until
-     * {@link #setPosition} or the end of its scene.
+     * {@link #setPosition} or the end of its scene. A sound that ended before its scene keeps its target, to follow it
+     * again when it is played again.
      */
     ISound follow(ITarget2D target);
+
+    /** What it follows, {@code null} for none. */
+    ITarget2D target();
 
     /** It has a place in the world; otherwise it is heard everywhere, at its volume. */
     boolean isPlaced();

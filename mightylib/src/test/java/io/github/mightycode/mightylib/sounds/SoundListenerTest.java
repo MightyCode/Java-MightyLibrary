@@ -338,7 +338,17 @@ class SoundListenerTest {
         service.playOnce(sound, null, 1, 25, 0);
         bench.tick(TICK);
         bench.tick(1);
+        assertEquals(1, service.spares.size());
+        PlayedSound record = service.spares.get(0);
+        assertNull(record.listener);
+        assertNull(record.owner);
+        assertNull(record.target);
+        assertNull(record.data);
+        assertNull(record.source);
+        assertSame(ISoundFalloff.LINEAR, record.falloff);
+
         service.playOnce(sound, null, 1);
+        assertEquals(0, service.spares.size(), "the same record");
         bench.tick(TICK);
         assertEquals(1, bench.device.volumes[0]);
         assertFalse(bench.device.placed[0]);
@@ -346,6 +356,24 @@ class SoundListenerTest {
     }
 
     // ---- The end of the scene ----
+
+    @Test
+    void aSoundPlayedAgainByAnotherSceneNoLongerFollowsTheTargetOfItsScene() {
+        Vector2f point = new Vector2f(3, 0);
+        ISound sound = service.play(at(0, 0).follow(out -> out.set(point)));
+        assertNotNull(sound.target());
+        bench.tick(TICK);
+        service.stopSoundsOf("scene");
+        assertEquals(ESoundState.ENDED, sound.state());
+        assertNull(sound.target());
+
+        bench.owner = "other";
+        point.set(9, 0);
+        sound.restart();
+        bench.tick(TICK);
+        assertEquals(new Vector2f(3, 0), position(sound), "at its last position");
+        assertEquals(0.7f, sound.finalVolume(), EPSILON);
+    }
 
     @Test
     void aSoundAcrossScenesStaysAsHeardWhenItsSceneEnds() {

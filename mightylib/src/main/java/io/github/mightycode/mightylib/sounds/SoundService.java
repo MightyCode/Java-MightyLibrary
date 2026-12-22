@@ -72,7 +72,8 @@ public final class SoundService implements ISoundService {
     // The sounds given to the game, those played once and forgotten, and the ended ones of these, to use again
     private final List<PlayedSound> sounds = new ArrayList<>();
     private final List<PlayedSound> onces = new ArrayList<>();
-    private final List<PlayedSound> spares = new ArrayList<>();
+    // Read by the tests
+    final List<PlayedSound> spares = new ArrayList<>();
     private final List<ISound> soundsView = Collections.unmodifiableList(sounds);
 
     // One per owner of placed sounds, or asked for by the game; forgotten with its owner
@@ -310,10 +311,13 @@ public final class SoundService implements ISoundService {
             PlayedSound sound = list.get(i);
             if (sound.ended || sound.owner != owner)
                 continue;
-            if (sound.acrossScenes)
+            if (sound.acrossScenes) {
                 leaveScene(sound);
-            else
+            } else {
                 end(sound);
+                // Played again by another scene, it does not follow an object of this one
+                sound.target = null;
+            }
         }
     }
 

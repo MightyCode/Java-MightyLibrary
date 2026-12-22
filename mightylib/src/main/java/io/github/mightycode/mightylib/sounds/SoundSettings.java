@@ -169,7 +169,7 @@ public final class SoundSettings {
 
     /**
      * Places the sound on a target instead of a {@link #position}: read at the launch then at each tick, even while the
-     * time of the game is paused, until the sound ends, is placed elsewhere or loses its scene.
+     * time of the game is paused, until the sound is placed elsewhere or its scene ends ({@link ISound#follow}).
      */
     public SoundSettings follow(ITarget2D target) {
         this.target = Objects.requireNonNull(target, "The target of the sound " + name);

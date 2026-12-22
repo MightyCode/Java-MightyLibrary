@@ -270,6 +270,9 @@ final class PlayedSound implements ISound {
     }
 
     @Override
+    public ITarget2D target() { return target; }
+
+    @Override
     public boolean isPlaced() { return placed; }
 
     @Override
