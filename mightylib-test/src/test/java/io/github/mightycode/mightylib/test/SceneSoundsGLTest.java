@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.main.Context;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowView;
@@ -13,13 +15,16 @@ import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundListener;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -151,5 +156,34 @@ class SceneSoundsGLTest {
         assertNotSame(scene.listener, sound.getListener());
         scene.across.stop();
         runner.frames(1);
+    }
+
+    private static double listenerX(SceneRunner runner) {
+        CompletableFuture<CommandResult> result = runner.engine().engine().commands().submit("sounds");
+        runner.frames(1);
+        return result.join().getData().getJSONObject("listener").getDouble("x");
+    }
+
+    @Test
+    void theCommandGivesTheListenerOfTheTargetedWindow(SceneRunner runner) {
+        PlacedScene scene = new PlacedScene();
+        runner.toEmptyScene().untilLoaded().frames(1);
+        Engine engine = runner.engine().engine();
+        engine.sound().getListener().setPosition(7, 0);
+        Context second = engine.openContext("sounds-second", new WindowConfig("Second").setSize(64, 64), () -> scene);
+        try {
+            for (int i = 0; i < 100 && scene.listener == null; ++i)
+                runner.frames(1);
+            assertNotNull(scene.listener, "launched");
+            assertEquals(7, listenerX(runner));
+            engine.setCommandWindow(second.getMainWindow());
+            assertEquals(500, listenerX(runner));
+        } finally {
+            engine.setCommandWindow(null);
+            if (scene.across != null)
+                scene.across.stop();
+            second.requestClose();
+            runner.frames(2);
+        }
     }
 }

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundListener;
@@ -65,6 +66,7 @@ public final class SoundsGenCom extends BaseCommand {
             json.put("fallback", sound.playsFallback());
             if (sound.isPlaced()) {
                 json.put("position", vector(position));
+                json.put("on", sound.target() != null ? "target" : "point");
                 json.put("distance", round(sound.distance()));
                 json.put("range", round(sound.range()));
                 json.put("distanceVolume", round(sound.distanceVolume()));
@@ -89,8 +91,9 @@ public final class SoundsGenCom extends BaseCommand {
                     .append(" (").append(sound.node() == null ? "no node" : sound.node()).append(")");
         }
 
-        Vector2f point = service.getListener().position(new Vector2f());
-        String follows = Follows(service.getListener());
+        ISoundListener heardFrom = targetListener(service);
+        Vector2f point = heardFrom.position(new Vector2f());
+        String follows = Follows(heardFrom);
         JSONObject listener = vector(point);
         listener.put("on", follows);
 
@@ -114,9 +117,19 @@ public final class SoundsGenCom extends BaseCommand {
                 + format(service.getPanStrength()) + message, data);
     }
 
+    // Of the current scene of the targeted window, of the view that runs in an engine without window
+    private static ISoundListener targetListener(ISoundService service) {
+        WindowContext window = Views.engine().targetWindow();
+        if (window == null)
+            return service.getListener();
+        try (Views.Scope ignored = Views.enter(window.getContext())) {
+            return service.getListener();
+        }
+    }
+
     private static String place(ISound sound, Vector2f position) {
-        return ", placed at " + text(position) + " (distance " + format(sound.distance()) + " of "
-                + format(sound.range()) + ", volume x" + format(sound.distanceVolume()) + ", pan "
+        return (sound.target() != null ? ", on a target at " : ", placed at ") + text(position)
+                + " (distance " + format(sound.distance()) + " of " + format(sound.range()) + ", volume x" + format(sound.distanceVolume()) + ", pan "
                 + format(sound.pan()) + ")";
     }
 

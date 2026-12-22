@@ -123,7 +123,10 @@ class SoundsGenComTest {
         assertEquals(0.5, sound.getDouble("distanceVolume"));
         assertEquals(0.4, sound.getDouble("pan"));
         assertEquals(0.5, sound.getDouble("finalVolume"));
+        assertEquals("point", sound.getString("on"));
 
+        engine.sound().getSounds().get(0).follow(out -> out.set(4, 6));
+        assertEquals("target", sounds().getJSONArray("sounds").getJSONObject(0).getString("on"));
         engine.sound().getListener().follow(out -> out.set(0, 0));
         assertEquals("target", sounds().getJSONObject("listener").getString("on"));
     }
