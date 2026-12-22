@@ -154,6 +154,24 @@ class ArcadeStepHeightTest {
     }
 
     @Test
+    void solidRiderCarriedUpTheStep() {
+        ArcadeWorld2D world = world(stairs(), new Events());
+        ArcadeBody carrier = world.createActor(140, 150, 16, 10).setStepHeight(2)
+                .setCategories(CollisionCategories.SOLID_BIT);
+        ArcadeBody rider = world.createActor(144, 142, 8, 8).setCategories(CollisionCategories.SOLID_BIT);
+        steps(world, 2, TICK);
+        assertSame(carrier, rider.ground());
+        for (int i = 0; i < 24; ++i) {
+            carrier.setVelocityX(60);
+            world.step(TICK);
+        }
+        assertEquals(164, carrier.pixelX());
+        assertEquals(146, carrier.pixelY(), "two steps up");
+        assertEquals(168, rider.pixelX());
+        assertEquals(138, rider.pixelY());
+    }
+
+    @Test
     void moveByTheGameWalksUpToo() {
         ArcadeWorld2D world = world(stairs(), new Events());
         ArcadeBody body = world.createActor(150, 148, 8, 12).setStepHeight(2);

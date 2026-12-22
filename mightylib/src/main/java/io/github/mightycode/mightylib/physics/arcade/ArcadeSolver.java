@@ -446,7 +446,7 @@ final class ArcadeSolver {
     }
 
     // Whether a box (physics pixels) overlaps no solid cell of the grid and no body that blocks the actor, by its
-    // mask: one-way bodies and the bodies it overlaps already left out
+    // mask: one-way bodies, the bodies it overlaps already and those standing on it, that move along with it, left out
     private boolean isFree(ArcadeBody body, int left, int top, int width, int height) {
         if (!world.fitsPixels(left, top, (long) left + width, (long) top + height))
             return false;
@@ -471,7 +471,8 @@ final class ArcadeSolver {
 
     private static boolean blocksBox(ArcadeBody body, ArcadeBody other, int left, int top, int right, int bottom) {
         return other != body && other.inWorld && !other.oneWay && body.sees(other)
-                && overlaps(other, left, top, right, bottom) && !overlaps(other, body);
+                && overlaps(other, left, top, right, bottom) && !overlaps(other, body)
+                && !(other.carrier == body && other.y + other.height <= body.y);
     }
 
     // One pixel of an actor with its group, then its riders; false (nothing moved) when blocked

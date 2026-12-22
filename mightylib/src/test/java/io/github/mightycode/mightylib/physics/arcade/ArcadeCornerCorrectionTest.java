@@ -155,11 +155,17 @@ class ArcadeCornerCorrectionTest {
 
     @Test
     void itsRidersCarriedAlong() {
+        carriedAlong(CollisionCategories.ACTOR_BIT);
+        // A rider that would block its carrier is no obstacle above it
+        carriedAlong(CollisionCategories.SOLID_BIT);
+    }
+
+    private static void carriedAlong(int riderCategories) {
         ArcadeWorld2D world = world(cell(), new Events()).setGravity(0, 600);
         world.createKinematic(100, 120, 100, 4);
         ArcadeBody carrier = world.createActor(143, 112, 20, 8).setCornerCorrection(4)
                 .setCategories(CollisionCategories.SOLID_BIT);
-        ArcadeBody rider = world.createActor(143, 106, 6, 6);
+        ArcadeBody rider = world.createActor(143, 106, 6, 6).setCategories(riderCategories);
         steps(world, 3, TICK);
         assertSame(carrier, rider.ground());
         carrier.setVelocityY(-300);
