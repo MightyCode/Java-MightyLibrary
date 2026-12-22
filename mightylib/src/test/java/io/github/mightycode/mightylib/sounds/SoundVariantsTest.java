@@ -363,6 +363,23 @@ class SoundVariantsTest {
     }
 
     @Test
+    void aPausedSoundWhoseVariantIsRemovedPlaysNoFallback() throws Exception {
+        open("{\"variants\": [\"long\"]}", 1);
+        ISound sound = played(settings("step").loop());
+        sound.pause();
+        describe(folder, "step", "{\"variants\": [\"second\"]}");
+        bench.reload("step");
+        bench.tick(TICK);
+        assertFalse(sound.playsFallback());
+        assertNull(sound.variant());
+
+        sound.play();
+        bench.tick(TICK);
+        assertEquals(SECOND, sound.variant());
+        assertFalse(sound.playsFallback());
+    }
+
+    @Test
     void aSoundWaitsForItsUnloadedDescription() throws Exception {
         describe(folder, "step", TWO);
         bench = SoundBench.unloaded(folder, 2);

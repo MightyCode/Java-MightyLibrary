@@ -208,10 +208,12 @@ final class PlayedSound implements ISound {
         if (variant == null)
             return;
         int index = data.variants().indexOf(variant);
-        if (index == -1)
+        if (index == -1) {
             forgetDraw();
-        else
+            source = null;
+        } else {
             keepVariant(index);
+        }
     }
 
     private void keepVariant(int index) {
