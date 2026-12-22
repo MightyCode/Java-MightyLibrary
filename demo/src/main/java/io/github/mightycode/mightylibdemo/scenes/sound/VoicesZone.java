@@ -48,7 +48,8 @@ public final class VoicesZone {
     private static final float BURST_VOLUME = 0.05f;
     private static final float MIN_PITCH = 0.5f;
     private static final float MAX_PITCH = 2f;
-    private static final float MARGIN = 20f;
+    private static final float MARGIN = 12f;
+    private static final float FONT_SIZE = 16;
 
     private final Scene scene;
     private final float[] rect;
@@ -83,7 +84,7 @@ public final class VoicesZone {
 
     private Text text(float dy) {
         Text text = new Text();
-        text.setFontSize(20).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
+        text.setFontSize(FONT_SIZE).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
                 .setPosition(new Vector2f(rect[0] + MARGIN, rect[1] + dy)).setColor(new Color4f(1f)).setText(" ");
         text.setReferenceCamera(scene.screenCamera2D());
         return text;
@@ -128,14 +129,14 @@ public final class VoicesZone {
 
     // Each text set again only when it changes
     private void show(ISoundService sounds, boolean paused) {
-        String line = "Voices: " + sounds.getUsedVoices() + " / " + sounds.getVoices() + "    virtual: "
-                + sounds.getVirtualSounds() + "    dropped: " + sounds.getDroppedSounds();
+        String line = "Voices: " + sounds.getUsedVoices() + " / " + sounds.getVoices() + "  virtual: "
+                + sounds.getVirtualSounds() + "  dropped: " + sounds.getDroppedSounds();
         if (!line.equals(shownState)) {
             shownState = line;
             state.setText(line);
         }
-        String pitch = "Chimes: " + chimes.size() + "    their pitch: " + Math.round(pitch() * 100) + " %"
-                + (paused ? "    time of the game paused" : "");
+        String pitch = "Chimes: " + chimes.size() + "  their pitch: " + Math.round(pitch() * 100) + " %"
+                + (paused ? "  paused" : "");
         if (!pitch.equals(shownPitch)) {
             shownPitch = pitch;
             pitchText.setText(pitch);

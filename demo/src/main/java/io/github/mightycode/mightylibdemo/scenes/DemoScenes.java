@@ -271,14 +271,16 @@ public final class DemoScenes {
                             + "a small image"),
             scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "Sounds to listen to on a fixed interface: the same sound in each supported format, more "
-                            + "sounds than voices, variants of a sound, sounds placed in a small map heard from a "
-                            + "listener that moves, and the sounds of entities.")
+                            + "sounds than voices, variants of a sound, a music in a stream, sounds placed in a small map "
+                            + "and the sounds of entities.")
                     .zone("formats", "Formats: the same sound in ogg, wav, mp3 and flac, played when the mouse "
                             + "enters its line")
                     .zone("voices", "Voices: chimes beyond the voices of the engine, bursts, pause of the game, "
                             + "pitch")
                     .zone("variants", "Variants: steps drawn among several files, hits and loops limited by their "
                             + "description")
+                    .zone("stream", "Stream: a long music decoded while it plays, its loop points, a click to move "
+                            + "in it")
                     .zone("positional", "Placed sounds: chimes in a map, one follows a target; four listeners, "
                             + "strength of the pan")
                     .zone("entities", "Entities: sound objects of Tiled, scripts in Lua, a room left"),

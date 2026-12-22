@@ -52,7 +52,8 @@ public final class VariantsZone {
     private static final Color4f HEARD = new Color4f(0.95f, 0.8f, 0.2f, 1f);
     private static final Color4f SILENT = new Color4f(0.35f, 0.38f, 0.42f, 1f);
 
-    private static final float MARGIN = 20;
+    private static final float MARGIN = 12;
+    private static final float FONT_SIZE = 16;
     private static final float WALK_Y = 86;
     private static final float BEACON_Y = 118;
     private static final float SQUARE = 14;
@@ -104,7 +105,7 @@ public final class VariantsZone {
 
     private Text text(float dy) {
         Text text = new Text();
-        text.setFontSize(20).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
+        text.setFontSize(FONT_SIZE).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
                 .setPosition(new Vector2f(rect[0] + MARGIN, rect[1] + dy)).setColor(new Color4f(1f)).setText(" ");
         text.setReferenceCamera(scene.screenCamera2D());
         return text;
@@ -203,7 +204,7 @@ public final class VariantsZone {
                 beaconSquares.get(i).setColorMode(isHeard ? HEARD : SILENT);
             }
         }
-        String line = "Limited: " + sounds.getLimitedSounds() + "    beacons heard: " + heard + " / " + beacons.size();
+        String line = "Limited: " + sounds.getLimitedSounds() + "  beacons heard: " + heard + " / " + beacons.size();
         if (!line.equals(shownLimit)) {
             shownLimit = line;
             limitText.setText(line);
