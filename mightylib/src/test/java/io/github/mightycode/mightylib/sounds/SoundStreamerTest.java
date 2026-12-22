@@ -406,7 +406,7 @@ class SoundStreamerTest {
     void anErrorOfTheDecodingStopsOnlyItsSound() {
         ToneSource source = new ToneSource(1, RATE, 5 * RATE);
         source.meanwhile = () -> {
-            throw new OutOfMemoryError("none left");
+            throw new AssertionError("a decoder of the game is wrong");
         };
         play(stream(source), 0, true);
         assertTrue(device.play(1, stream(new ToneSource(1, RATE, 5 * RATE)), 0, true, 1, 1));
