@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.graphics.game;
 
+import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
+import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -21,13 +23,14 @@ import java.util.Set;
  * Draws a tile map slice by slice (TileMap.slices()), one renderer per slice: the game draws the objects of an
  * object layer between the slice before it and the slice after it. Each slice is drawn with its attributes, as in
  * the editor: opacity, tint, offset, parallax (from the camera of its renderer, read at each display) and light
- * reception. A reload of the map takes its new slices and attributes at an update, with what is set here.
+ * reception; the slice of an image layer draws its image, repeated over the view. A reload of the map takes its new slices and attributes at an update, with what is set here.
  */
 @API(status = API.Status.EXPERIMENTAL)
 public final class SlicedTileMapRenderer {
     private final String shader;
     private final boolean frequentlyUpdate;
-    private final List<TileMapRenderer> renderers = new ArrayList<>();
+    // A TileMapRenderer or, for an image layer, an ImageLayerRenderer
+    private final List<MeshRenderer> renderers = new ArrayList<>();
     // The slices the renderers draw, and the version of the map they come from: those of the map once it is reloaded
     // and its new atlas shown
     private List<TileMapSlice> slices = Collections.emptyList();
@@ -71,21 +74,43 @@ public final class SlicedTileMapRenderer {
 
     private void build() {
         // Freed once the new ones hold the texture of the atlas: it would be sent again, black meanwhile
-        List<TileMapRenderer> previous = new ArrayList<>(renderers);
+        List<MeshRenderer> previous = new ArrayList<>(renderers);
         renderers.clear();
         slices = tileMap.slices();
         builtVersion = tileMap.getVersion();
         for (int slice = 0; slice < slices.size(); ++slice) {
-            TileMapRenderer renderer = TileMapRenderer.ofSlice(shader, frequentlyUpdate, slice);
-            renderer.setTilemap(tileMap);
+            MeshRenderer renderer = newRenderer(slice);
             renderer.setPosition(position);
             renderer.setScale(scale);
             renderer.setCutout(cutoutOf(slice));
             renderers.add(renderer);
             applyAttributes(slice);
         }
-        for (TileMapRenderer renderer : previous)
+        for (MeshRenderer renderer : previous)
             renderer.unload();
+    }
+
+    private MeshRenderer newRenderer(int slice) {
+        ImageLayer image = slices.get(slice).imageLayer();
+        if (image != null) {
+            ImageLayerRenderer renderer = new ImageLayerRenderer(shader);
+            renderer.setLayer(tileMap, image);
+            return renderer;
+        }
+        TileMapRenderer renderer = TileMapRenderer.ofSlice(shader, frequentlyUpdate, slice);
+        renderer.setTilemap(tileMap);
+        return renderer;
+    }
+
+    // As many slices, each of the same kind (tiles or image) as its renderer
+    private boolean matchesRenderers(List<TileMapSlice> newer) {
+        if (newer.size() != renderers.size())
+            return false;
+        for (int slice = 0; slice < newer.size(); ++slice) {
+            if ((newer.get(slice).imageLayer() != null) != (renderers.get(slice) instanceof ImageLayerRenderer))
+                return false;
+        }
+        return true;
     }
 
     // The attributes of a slice that its renderer keeps (its place is computed at each display)
@@ -103,7 +128,11 @@ public final class SlicedTileMapRenderer {
         Color4f tint = sliceTints.get(slice);
         if (tint != null)
             color.mul(tint);
-        renderers.get(slice).setSliceColor(color);
+        MeshRenderer renderer = renderers.get(slice);
+        if (renderer instanceof ImageLayerRenderer)
+            ((ImageLayerRenderer) renderer).setSliceColor(color);
+        else
+            ((TileMapRenderer) renderer).setSliceColor(color);
     }
 
     // What the game set for the slice, else what the map says, else what the game set for every slice
@@ -117,7 +146,7 @@ public final class SlicedTileMapRenderer {
     // The position of the map for every slice, in units of the camera
     public void setPosition(Vector3f position) {
         this.position.set(position);
-        for (TileMapRenderer renderer : renderers)
+        for (MeshRenderer renderer : renderers)
             renderer.setPosition(position);
     }
 
@@ -210,7 +239,7 @@ public final class SlicedTileMapRenderer {
     // The scale of the map for every slice
     public void setScale(Vector3f scale) {
         this.scale.set(scale);
-        for (TileMapRenderer renderer : renderers)
+        for (MeshRenderer renderer : renderers)
             renderer.setScale(scale);
     }
 
@@ -219,7 +248,7 @@ public final class SlicedTileMapRenderer {
         if (tileMap == null)
             return;
         if (tileMap.getVersion() != builtVersion && tileMap.isLoaded() && !isWaitingForAtlas()) {
-            if (tileMap.slices().size() != renderers.size()) {
+            if (!matchesRenderers(tileMap.slices())) {
                 build();
                 return;
             }
@@ -227,17 +256,26 @@ public final class SlicedTileMapRenderer {
             builtVersion = tileMap.getVersion();
             for (int slice = 0; slice < renderers.size(); ++slice) {
                 // A slice that has no offset any more is not placed at each display
-                renderers.get(slice).setPosition(position);
+                MeshRenderer renderer = renderers.get(slice);
+                renderer.setPosition(position);
+                if (renderer instanceof ImageLayerRenderer)
+                    ((ImageLayerRenderer) renderer).setLayer(tileMap, slices.get(slice).imageLayer());
                 applyAttributes(slice);
             }
         }
-        for (TileMapRenderer renderer : renderers)
-            renderer.update();
+        for (MeshRenderer renderer : renderers) {
+            if (renderer instanceof TileMapRenderer)
+                ((TileMapRenderer) renderer).update();
+        }
     }
 
     // The tiles of the map reloaded are drawn once the texture of its atlas shows them: the previous ones until then
     private boolean isWaitingForAtlas() {
-        return !renderers.isEmpty() && renderers.get(0).isWaitingForAtlas();
+        for (MeshRenderer renderer : renderers) {
+            if (renderer instanceof TileMapRenderer)
+                return ((TileMapRenderer) renderer).isWaitingForAtlas();
+        }
+        return false;
     }
 
     // The number of slices drawn
@@ -258,12 +296,16 @@ public final class SlicedTileMapRenderer {
         if (slice < 0 || slice >= renderers.size())
             return;
 
-        TileMapRenderer renderer = renderers.get(slice);
+        MeshRenderer renderer = renderers.get(slice);
         TileMapSlice drawn = slices.get(slice);
+        boolean image = renderer instanceof ImageLayerRenderer;
         // From the camera of this display: the same map in two views has two shifts
-        if (drawn.isShifted())
+        if (image || drawn.isShifted())
             renderer.setPosition(placement.place(tileMap, drawn, renderer.getCamera(), position, scale, placed));
-        renderer.display();
+        if (image)
+            ((ImageLayerRenderer) renderer).displayCopies(placed, scale);
+        else
+            renderer.display();
     }
 
     // Draws one slice of the map
@@ -277,14 +319,15 @@ public final class SlicedTileMapRenderer {
             display(slice);
     }
 
-    // The renderer of a slice (its mesh, its reference), null for a slice the map does not have
+    // The renderer of a slice of tiles (its mesh, its reference), null for a slice the map does not have or an image
     public TileMapRenderer getTileMapRenderer(int slice) {
-        return slice >= 0 && slice < renderers.size() ? renderers.get(slice) : null;
+        MeshRenderer renderer = slice >= 0 && slice < renderers.size() ? renderers.get(slice) : null;
+        return renderer instanceof TileMapRenderer ? (TileMapRenderer) renderer : null;
     }
 
     // Frees the renderers (in the unload of the scene)
     public void unload() {
-        for (TileMapRenderer renderer : renderers)
+        for (MeshRenderer renderer : renderers)
             renderer.unload();
     }
 }

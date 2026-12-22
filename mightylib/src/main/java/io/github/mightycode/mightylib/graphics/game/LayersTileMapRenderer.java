@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.graphics.game;
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapSlice;
+import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -10,8 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Draws a whole tile map, one category of layers at a time in the order of the map (the back ones first): the game can
- * draw its own objects between two categories.
+ * Draws the tile layers of a map, one category of layers at a time in the order of the map (the back ones first): the
+ * game can draw its own objects between two categories. The drawing attributes of the layers (opacity, offset...) and
+ * the image layers are those of {@link SlicedTileMapRenderer}: not drawn here, a warning.
  */
 public final class LayersTileMapRenderer {
     // In the order of the categories of the map: the order display() draws them in (the back ones first)
@@ -36,6 +39,15 @@ public final class LayersTileMapRenderer {
             renderer.setTilemap(tilemap);
             renderer.setCutout(cutouts.get(category));
             layerTileMapRenderer.put(category, renderer);
+        }
+
+        for (TileMapSlice slice : tilemap.slices()) {
+            if (slice.imageLayer() != null) {
+                Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + tilemap.getDataName() + ": the image layer "
+                        + slice.imageLayer().id() + " " + slice.imageLayer().name() + " is not drawn by a renderer of"
+                        + " categories: draw the map with SlicedTileMapRenderer");
+                break;
+            }
         }
     }
 

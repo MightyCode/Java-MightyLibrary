@@ -1,9 +1,13 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -11,28 +15,34 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
@@ -41,18 +51,20 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The drawing attributes of the layers: a map of 3 x 2 tiles of one texel, drawn x16 from (16, 16), of the layers the
  * test gives (LayersReader), reloaded to change them. Far (red everywhere) has the attributes of the test, Near (a
- * blue tile at (1, 0)) has none.
+ * blue tile at (1, 0)) has none. The image of the image layers: 3 texels side by side, red, green and blue.
  */
 @MightySceneTest(config = TileMapAttributesGLTest.Config.class, sources = "src/test/resources/tile-maps")
 class TileMapAttributesGLTest {
     private static final int SCALE = 16, LEFT = 16, TOP = 16;
-    private static final int RED = 0xFF0000, BLUE = 0x0000FF, CLEAR = 0x334D66;
+    private static final int RED = 0xFF0000, GREEN = 0x00FF00, BLUE = 0x0000FF, CLEAR = 0x334D66;
+    private static final int[] IMAGE = {RED, GREEN, BLUE};
     // The tiles of sliceTiles.tsj: 16 ids per tile
     private static final int RED_TILE = 0, BLUE_TILE = 2 * 16;
     private static final Vector2i SIZE = new Vector2i(3, 2);
 
     // The layers of the next read of the map
-    private static volatile Supplier<List<MapLayer>> layers = () -> farAndNear(new MapLayer.Attributes());
+    private static volatile Function<TextureData, List<MapLayer>> layers =
+            image -> farAndNear(new MapLayer.Attributes());
 
     static final class LayersReader implements IResourceReader<TileMap> {
         @Override
@@ -69,7 +81,10 @@ class TileMapAttributesGLTest {
         public void read(TileMap map, Resources resources) {
             map.addTileset(resources.resolveResource(TileSet.class, map.path(), "../tileset/sliceTiles.tsj"), 0);
             map.setTileSize(1, 1);
-            map.setLayers(SIZE, layers.get());
+            TextureData image = resources.resolveResource(TextureData.class, map.path(),
+                    "../textures/tiles/layerTiles.png");
+            map.addDependency(image);
+            map.setLayers(SIZE, layers.apply(image));
         }
     }
 
@@ -110,7 +125,7 @@ class TileMapAttributesGLTest {
 
     // Reads the map again with these layers, until its new version is used
     private static void reload(SceneRunner runner, TileMap map, SlicedTileMapRenderer slices,
-                               Supplier<List<MapLayer>> next) {
+                               Function<TextureData, List<MapLayer>> next) {
         layers = next;
         int version = map.getVersion();
         Views.engine().resources().reload(map);
@@ -127,7 +142,7 @@ class TileMapAttributesGLTest {
             assertSame(map.slices().get(0), slices.getSlice(0), "the slices of the new version drawn");
     }
 
-    private static void withLayers(SceneRunner runner, Supplier<List<MapLayer>> first, Drawing test) {
+    private static void withLayers(SceneRunner runner, Function<TextureData, List<MapLayer>> first, Drawing test) {
         inScene(runner, scene -> {
             runner.engine().loadUntilDone();
             try (Views.Scope ignored = Views.enter(scene)) {
@@ -152,7 +167,15 @@ class TileMapAttributesGLTest {
     }
 
     private static void withFar(SceneRunner runner, Supplier<MapLayer.Attributes> far, Drawing test) {
-        withLayers(runner, () -> farAndNear(far.get()), test);
+        withLayers(runner, image -> farAndNear(far.get()), test);
+    }
+
+    // An image, an object layer (index 1), then Near
+    private static List<MapLayer> imageAndNear(TextureData image, MapLayer.Attributes attributes, boolean repeatX,
+                                               boolean repeatY) {
+        return List.of(new ImageLayer(attributes.id(3).name("Sky"), image, repeatX, repeatY),
+                new ObjectLayer(new MapLayer.Attributes().id(4).name("Actors"), List.of()),
+                tiles(new MapLayer.Attributes().id(2).name("Near"), -1, BLUE_TILE, -1, -1, -1, -1));
     }
 
     // The color at the center of the cell (x, y) of the grid of the map in the world, 0xRRGGBB
@@ -283,17 +306,121 @@ class TileMapAttributesGLTest {
             slices.setOpacity(0, 0.5f);
             assertColor(over(RED, 0.25f), cell(capture.draw(slices::display), 2, 1), "before");
 
-            reload(runner, map, slices, () -> farAndNear(new MapLayer.Attributes().tint(0xFF80FFFF)));
+            reload(runner, map, slices, image -> farAndNear(new MapLayer.Attributes().tint(0xFF80FFFF)));
             assertEquals(2, slices.sliceCount());
             CapturedDrawing picture = capture.draw(slices::display);
             assertColor(over(0x800000, 0.5f), cell(picture, 0, 1), "in place again, tinted");
             assertColor(CLEAR, cell(picture, 3, 1), "nothing left of the offset");
 
-            reload(runner, map, slices, () -> farAndNear(new MapLayer.Attributes()));
+            reload(runner, map, slices, image -> farAndNear(new MapLayer.Attributes()));
             assertEquals(1, slices.sliceCount(), "the same attributes: one slice");
             assertNull(slices.getSlice(1));
             assertColor(over(RED, 0.5f), cell(capture.draw(slices::display), 0, 1), "the opacity of the game kept");
         });
+    }
+
+    @Test
+    void anImageLayerAtItsPlaceWithItsAttributes(SceneRunner runner) {
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes().offset(0, 1).opacity(0.5f), false,
+                false), (map, slices, capture) -> {
+            assertEquals(2, slices.sliceCount());
+            assertNull(slices.getTileMapRenderer(0), "an image");
+            inEveryMode(capture, slices::display, (picture, mode) -> {
+                for (int x = 0; x < 3; ++x)
+                    assertColor(over(IMAGE[x], 0.5f), cell(picture, x, 1), mode + "texel " + x);
+                assertColor(CLEAR, cell(picture, 3, 1), mode + "not repeated");
+                assertColor(CLEAR, cell(picture, 0, 2), mode + "one texel high");
+                assertColor(CLEAR, cell(picture, 0, 0), mode + "above its offset");
+                assertColor(BLUE, cell(picture, 1, 0), mode + "Near");
+            });
+
+            Views.current().camera2D().setX(5000);
+            assertEquals(0, capture.draw(slices::display).drawnPixels(), "out of the view");
+        });
+    }
+
+    // Far from the map, along one axis then along both: every texel of the view is the one of the image
+    @Test
+    void aRepeatedImageCoversTheView(SceneRunner runner) {
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes(), true, false),
+                (map, slices, capture) -> {
+                    Camera2D camera = Views.current().camera2D();
+                    camera.setViewCenter(LEFT - 3000 * SCALE, TOP);
+                    int across = (int) (camera.getViewWidth() / SCALE / 2) - 1;
+                    inEveryMode(capture, () -> slices.display(0), (picture, mode) -> {
+                        for (int x = -3000 - across; x < -3000 + across; ++x)
+                            assertColor(IMAGE[Math.floorMod(x, 3)], cell(picture, x, 0), mode + "texel " + x);
+                        assertColor(CLEAR, cell(picture, -3000, 1), mode + "not repeated in y");
+                    });
+                });
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes().parallax(0.5f, 0), true, true),
+                (map, slices, capture) -> {
+                    Camera2D camera = Views.current().camera2D();
+                    camera.setViewCenter(LEFT + 2 * 1001 * SCALE, TOP + 700 * SCALE);
+                    int across = (int) (camera.getViewWidth() / SCALE / 2) - 1;
+                    int down = (int) (camera.getViewHeight() / SCALE / 2) - 1;
+                    // Shifted by 1001 texels
+                    inEveryMode(capture, () -> slices.display(0), (picture, mode) -> {
+                        for (int x = 2002 - across; x < 2002 + across; ++x) {
+                            for (int y = 700 - down; y < 700 + down; y += 3)
+                                assertColor(IMAGE[Math.floorMod(x - 1001, 3)], cell(picture, x, y),
+                                        mode + "texel " + x + ", " + y);
+                        }
+                    });
+                });
+    }
+
+    // An entity of the object layer over the image and under the tiles
+    @Test
+    void anEntityBetweenAnImageAndTheTiles(SceneRunner runner) {
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes(), true, true),
+                (map, slices, capture) -> {
+                    RectangleRenderer rectangle = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+                    rectangle.setReferenceDirection(EDirection.LeftUp);
+                    rectangle.setColorMode(new Color4f(1, 1, 1, 1));
+                    rectangle.setSizePix(2 * SCALE, SCALE);
+                    Entity entity = new Entity().setBox(LEFT, TOP, 1, 1);
+                    entity.setLayer(1);
+                    entity.add(new SpriteComponent(rectangle));
+                    EntityWorld world = new EntityWorld();
+                    world.add(entity);
+                    try {
+                        inEveryMode(capture, () -> world.draw(slices), (picture, mode) -> {
+                            assertColor(0xFFFFFF, cell(picture, 0, 0), mode + "the entity over the image");
+                            assertColor(BLUE, cell(picture, 1, 0), mode + "Near over the entity");
+                            assertColor(BLUE, cell(picture, 2, 0), mode + "the image");
+                        });
+                    } finally {
+                        world.clear();
+                    }
+                });
+    }
+
+    // A reload that makes an image of a slice of tiles, as many slices: another renderer
+    @Test
+    void aSliceOfTilesBecomesAnImage(SceneRunner runner) {
+        withFar(runner, () -> new MapLayer.Attributes().opacity(0.5f), (map, slices, capture) -> {
+            slices.setTint(0, new Color4f(0, 1, 1, 1));
+            reload(runner, map, slices, image -> imageAndNear(image, new MapLayer.Attributes(), false, false));
+            assertEquals(2, slices.sliceCount());
+            runner.engine().step();
+            CapturedDrawing picture = capture.draw(slices::display);
+            assertColor(0, cell(picture, 0, 0), "red without its red");
+            assertColor(BLUE, cell(picture, 2, 0), "the image");
+        });
+    }
+
+    @Test
+    void nothingLeftOnTheGPU(SceneRunner runner) {
+        runner.toEmptyScene();
+        Map<String, Integer> before = runner.leakSnapshot();
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes(), true, true),
+                (map, slices, capture) -> {
+                    inEveryMode(capture, slices::display, (picture, mode) -> { });
+                    reload(runner, map, slices, image -> farAndNear(new MapLayer.Attributes().opacity(0.5f)));
+                });
+        runner.toEmptyScene();
+        runner.assertNoLeak(before);
     }
 
     @Test
