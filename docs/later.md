@@ -7,20 +7,13 @@ Réserve des gros points à venir, **dans l'ordre**, guidée par le jeu Historia
 - **Lire** : la liste des points (`grep -n '^## ' docs/later.md`), puis la seule section du point traité et les sections de `limites.md` qu'elle nomme (« Limites liées »).
 
 ## Feuille de route : Historia d'abord
-Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autres\Projet\historia-vision-stone`, plateformer 2D / puzzle en pixel art) ; ce qu'il demande au moteur est dans son `documents/06-besoins-moteur.md`, à relire à chaque changement de son GDD. D'où l'ordre des sections qui suivent : les points du moteur que le jeu demande, dans l'ordre décidé par son GDD (son, post-traitement, options, succès), puis le jeu lui-même, projet séparé qui dépend du moteur par un jar temporaire. Les sections après « Historia sur un jar temporaire » ne sont pas demandées par le jeu : on les reprend après, ou plus tôt quand le jeu les montre (bug, coût mesuré). Cette section n'est pas un point : le « point en tête de `later.md` » (cycle de vie du skill `/planification-ml`, `CLAUDE.md`, `/implement-next-objective`) est la première section `## ` qui la suit.
+Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autres\Projet\historia-vision-stone`, plateformer 2D / puzzle en pixel art) ; ce qu'il demande au moteur est dans son `documents/06-besoins-moteur.md`, à relire à chaque changement de son GDD. D'où l'ordre des sections qui suivent : les points du moteur que le jeu demande, dans l'ordre décidé par son GDD (post-traitement, options, succès ; le son est dans `current.md`), puis le jeu lui-même, projet séparé qui dépend du moteur par un jar temporaire. Les sections après « Historia sur un jar temporaire » ne sont pas demandées par le jeu : on les reprend après, ou plus tôt quand le jeu les montre (bug, coût mesuré). Cette section n'est pas un point : le « point en tête de `later.md` » (cycle de vie du skill `/planification-ml`, `CLAUDE.md`, `/implement-next-objective`) est la première section `## ` qui la suit.
 - Chaque point reste générique : rien de propre à Historia dans la bibliothèque (règles du jeu, noms de ses entités), seulement les points d'accroche dont il a besoin.
 - Les scènes de démo de ces points peuvent reprendre un morceau du jeu (objet lourd porté, caméra fixée sur lui, plateforme mouvante qui l'emporte) pour éprouver tôt le cœur du concept ; ce morceau n'est jamais le critère de fin d'un point ni son seul test d'acceptation (skill `/planification-ml`, « Écrire `docs/current.md` »).
 - Un point qui ne sert qu'un autre jeu attend son tour plus bas.
 
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
-
-## Son : positionnel 2D, musique et streaming
-Le service OpenAL a des sources possédées et ponctuelles, un écouteur, un arbre de gains et un son muet ; tout est décodé en mémoire.
-- Sources placées dans l'espace 2D du monde (attachées aux entités), écouteur attaché à une entité, atténuation réglable ; sources fixes posées dans Tiled.
-- **Streaming** des musiques longues.
-- **Sons des scripts** : `sound.play` lance un son non positionnel dans le pool des sons oubliés ; restent les variantes d'un son (tirage parmi plusieurs, hauteur variée) et le son positionnel (`sound.playAt(nom, x, y)` ou attaché à l'entité qui appelle), avec les sources placées ci-dessus.
-- Musique en couches synchronisées, fondus entre couches et entre morceaux ; groupes de volume (musique, effets, voix), variation de hauteur des effets répétés.
 
 ## Effets 2D : particules et post-traitement
 D'après LearnOpenGL « 2D Game » (Breakout).
