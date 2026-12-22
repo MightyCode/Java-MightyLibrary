@@ -283,10 +283,15 @@ public final class OpenALSoundDevice implements ISoundDevice {
 
     // True if OpenAL refused something on this thread
     boolean reportError(String action) {
+        return reportError(action, null);
+    }
+
+    // The subject, null for none, is written only if there is an error
+    boolean reportError(String action, Object subject) {
         int error = alGetError();
         if (error == AL_NO_ERROR)
             return false;
-        DisplayError(action, error);
+        DisplayError(subject == null ? action : action + " of " + subject, error);
         return true;
     }
 

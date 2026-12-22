@@ -403,6 +403,34 @@ class SoundStreamerTest {
     }
 
     @Test
+    void anErrorOfTheDecodingStopsOnlyItsSound() {
+        ToneSource source = new ToneSource(1, RATE, 5 * RATE);
+        source.meanwhile = () -> {
+            throw new OutOfMemoryError("none left");
+        };
+        play(stream(source), 0, true);
+        assertTrue(device.play(1, stream(new ToneSource(1, RATE, 5 * RATE)), 0, true, 1, 1));
+        streamer.fill();
+        assertFalse(device.isPlaying(0));
+        assertTrue(device.isPlaying(1));
+        assertEquals(1, problems.size(), problems.toString());
+        assertEquals(ELogLevel.ERROR, problems.get(0).level());
+        assertTrue(problems.get(0).message().contains("tone"), problems.get(0).message());
+    }
+
+    @Test
+    void anErrorOfOpenALTellsItsSound() {
+        ToneSource source = new ToneSource(1, RATE, 5 * RATE);
+        // Refused, on the thread that decodes
+        source.meanwhile = () -> AL10.alSourcePlay(-1);
+        play(stream(source), 0, true);
+        streamer.fill();
+        assertFalse(device.isPlaying(0));
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).message().contains("tone"), problems.get(0).message());
+    }
+
+    @Test
     void theLossOfTheOutputIsNotAQueueThatRunsDry() {
         ToneSource source = new ToneSource(1, RATE, 60 * RATE);
         play(stream(source), 0, true);

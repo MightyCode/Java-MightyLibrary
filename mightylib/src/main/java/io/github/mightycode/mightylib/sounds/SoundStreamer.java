@@ -431,14 +431,15 @@ final class SoundStreamer {
                     return false;
             }
             decode(voice, streamed.source);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | Error e) {
+            // Whatever it is (no memory left): the thread goes on for the other sounds
             streamed.failed = true;
             Logger.Error(Logger.CATEGORY_SOUND, "The decoding of the sound " + streamed.source + " failed: it stops", e);
             return false;
         }
         queue(voice, streamed.source);
         // The errors of OpenAL are those of each thread
-        if (device.reportError("al stream")) {
+        if (device.reportError("al stream", streamed.source)) {
             streamed.failed = true;
             return false;
         }
@@ -490,7 +491,7 @@ final class SoundStreamer {
         ISoundStream reading;
         try {
             reading = streamed.source.open();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | Error e) {
             streamed.endReading();
             throw e;
         }
@@ -509,7 +510,7 @@ final class SoundStreamer {
         openReadings.decrementAndGet();
         try {
             voice.reading.close();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             Logger.LogException("The reading of the sound " + streamed.source + " can't be closed", e);
         }
         voice.reading = null;
