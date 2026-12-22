@@ -1,0 +1,473 @@
+package io.github.mightycode.mightylib.sounds;
+
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * The sounds of an engine on a device ({@link ISoundDevice}): as many sounds as the game wants, the most important ones
+ * heard through a fixed number of voices. A sound that lasts and has no voice goes on in silence (virtual) and comes back
+ * at its position; a short one is dropped.
+ */
+final class SoundService {
+    // How much louder than a sound that has a voice a virtual one must be to take it: two sounds of about the same
+    // volume do not exchange a voice at each tick
+    static final float RETURN_MARGIN = 1.25f;
+    // More sounds followed at once: probably looping ones launched again and again
+    static final int MANY_SOUNDS = 1000;
+
+    private final Resources resources;
+    private final GainTree gainTree;
+    private final ISoundDevice device;
+
+    // The sound of each voice, null for a free one
+    private final PlayedSound[] holders;
+
+    // The sounds given to the game, those played once and forgotten, and the ended ones of these, to use again
+    private final List<PlayedSound> sounds = new ArrayList<>();
+    private final List<PlayedSound> onces = new ArrayList<>();
+    private final List<PlayedSound> spares = new ArrayList<>();
+    private final List<ISound> soundsView = Collections.unmodifiableList(sounds);
+
+    private long launches;
+    private long dropped;
+    private boolean manySoundsReported;
+    private boolean alwaysReported;
+
+    /**
+     * @param gainTree the content of the gain tree file, {@code null} for none (every sound keeps a gain of 1)
+     * @param device   without voices yet; the service closes it ({@link #terminate})
+     * @param voices   the sounds heard at once at most, 1 at least
+     */
+    SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
+        if (voices < 1)
+            throw new IllegalArgumentException("One voice at least, not " + voices);
+        this.resources = resources;
+        this.gainTree = new GainTree(gainTree);
+        this.device = device;
+
+        int made = device.openVoices(voices);
+        if (made < voices)
+            Logger.Warn(Logger.CATEGORY_SOUND, "The sound device gives " + made + " voices instead of " + voices);
+        holders = new PlayedSound[made];
+    }
+
+    // ---- Launches ----
+
+    ISound play(SoundSettings settings) {
+        PlayedSound sound = new PlayedSound(this);
+        sound.set(settings);
+        float delay = sound.delay;
+        launch(sound);
+        sound.delay = delay;
+        return sound;
+    }
+
+    ISound play(String name) {
+        return play(new SoundSettings(name));
+    }
+
+    void playOnce(SoundData sound, String gainNode, float volume) {
+        SoundSettings.CheckVolume(volume);
+        if (!sound.isLoaded()) {
+            if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_SOUND))
+                Logger.Debug(Logger.CATEGORY_SOUND, "Sound " + sound.getDataName() + " not loaded: not played");
+            return;
+        }
+        if (volume * (gainNode == null ? 1 : gainTree.gain(gainNode)) == 0)
+            return;
+
+        PlayedSound once = spares.isEmpty() ? new PlayedSound(this) : spares.remove(spares.size() - 1);
+        once.setOnce(sound, gainNode, volume);
+        begin(once, onces);
+    }
+
+    // From the start, without delay
+    void launch(PlayedSound sound) {
+        takeVoice(sound);
+        sound.data = resources.getResourceOrFallback(SoundData.class, sound.name);
+        if (sound.data == null) {
+            Logger.Warn(Logger.CATEGORY_SOUND, "Sound not played, no data for it: " + sound.name);
+            sound.ended = true;
+            return;
+        }
+        begin(sound, sounds);
+        if (sounds.size() > MANY_SOUNDS && !manySoundsReported) {
+            manySoundsReported = true;
+            Logger.Warn(Logger.CATEGORY_SOUND, "More than " + MANY_SOUNDS + " sounds are followed at once, the last one: "
+                    + sound.name + " (a looping sound launched again and again and never stopped?)");
+        }
+    }
+
+    private void begin(PlayedSound sound, List<PlayedSound> list) {
+        sound.ended = false;
+        sound.started = false;
+        sound.paused = false;
+        sound.dropped = false;
+        sound.delay = 0;
+        sound.played = 0;
+        sound.buffer = 0;
+        sound.order = ++launches;
+        if (!sound.listed) {
+            sound.listed = true;
+            list.add(sound);
+        }
+    }
+
+    void play(PlayedSound sound) {
+        if (sound.ended) {
+            launch(sound);
+        } else if (sound.paused) {
+            sound.paused = false;
+            sound.fresh = true;
+        }
+    }
+
+    void pause(PlayedSound sound) {
+        if (sound.ended)
+            return;
+        sound.paused = true;
+        takeVoice(sound);
+    }
+
+    // Out of its list at the next tick
+    void end(PlayedSound sound) {
+        if (sound.ended)
+            return;
+        takeVoice(sound);
+        sound.ended = true;
+    }
+
+    // ---- Each tick ----
+
+    /** The real duration of the last tick, in seconds. */
+    void tick(float seconds) {
+        device.update(seconds);
+        advance(sounds, seconds);
+        advance(onces, seconds);
+        shareVoices();
+        sendChanges();
+        forgetEnded();
+    }
+
+    // Indexed loops: the end of a sound may launch or stop others
+    private void advance(List<PlayedSound> list, float seconds) {
+        for (int i = 0; i < list.size(); ++i) {
+            PlayedSound sound = list.get(i);
+            if (sound.ended || sound.paused)
+                continue;
+            if (sound.started)
+                move(sound, seconds);
+            else
+                start(sound, seconds);
+        }
+    }
+
+    // Waits for its delay, then for its file
+    private void start(PlayedSound sound, float seconds) {
+        if (sound.delay > 0) {
+            sound.delay -= seconds;
+            if (sound.delay > 0)
+                return;
+        }
+        if (!sound.data.isLoaded())
+            return;
+        sound.buffer = sound.data.getBufferId();
+        sound.duration = sound.data.duration();
+        sound.started = true;
+        sound.fresh = true;
+    }
+
+    // The position: read on the voice, else moved by the time
+    private void move(PlayedSound sound, float seconds) {
+        if (sound.voice == PlayedSound.NO_VOICE) {
+            sound.played += (double) seconds * sound.pitch;
+        } else if (device.isPlaying(sound.voice)) {
+            sound.played = device.playedSeconds(sound.voice);
+            return;
+        } else {
+            takeVoice(sound);
+            sound.played = sound.duration;
+            // Made a loop while its voice was ending
+            sound.fresh = true;
+        }
+
+        if (sound.played < sound.duration)
+            return;
+        if (sound.loop && sound.duration > 0) {
+            sound.played %= sound.duration;
+        } else {
+            sound.played = sound.duration;
+            end(sound);
+        }
+    }
+
+    // What the listener hears of the sound: the only place where it is computed
+    float volumeOf(PlayedSound sound) {
+        return sound.volume * sound.nodeGain(gainTree);
+    }
+
+    // ---- The voices ----
+
+    // The sounds that need a voice take the free ones, then those of less important sounds
+    private void shareVoices() {
+        hear(sounds);
+        hear(onces);
+
+        PlayedSound best = bestWaiting();
+        while (best != null) {
+            int voice = freeVoice();
+            if (voice == PlayedSound.NO_VOICE) {
+                PlayedSound weakest = weakestHolder();
+                if (weakest == null || !Beats(best, weakest))
+                    break;
+                voice = weakest.voice;
+                takeVoice(weakest);
+                weakest.fresh = false;
+            }
+            giveVoice(best, voice);
+            best = bestWaiting();
+        }
+
+        if (best != null) {
+            leaveWithoutVoice(sounds);
+            leaveWithoutVoice(onces);
+        }
+    }
+
+    // The volumes of this tick; a sound at zero needs no voice
+    private void hear(List<PlayedSound> list) {
+        for (int i = 0; i < list.size(); ++i) {
+            PlayedSound sound = list.get(i);
+            if (!sound.runs())
+                continue;
+            sound.heard = volumeOf(sound);
+            if (sound.heard == 0)
+                takeVoice(sound);
+        }
+    }
+
+    private static boolean WantsVoice(PlayedSound sound) {
+        return sound.runs() && sound.voice == PlayedSound.NO_VOICE && sound.heard > 0
+                && (!sound.dropped || sound.comesBack());
+    }
+
+    private PlayedSound bestWaiting() {
+        return bestWaiting(onces, bestWaiting(sounds, null));
+    }
+
+    private static PlayedSound bestWaiting(List<PlayedSound> list, PlayedSound best) {
+        for (int i = 0; i < list.size(); ++i) {
+            PlayedSound sound = list.get(i);
+            if (WantsVoice(sound) && (best == null || IsBefore(sound, best)))
+                best = sound;
+        }
+        return best;
+    }
+
+    // Its volume against the sounds that have a voice: the margin of a virtual sound taken off
+    private static float Claim(PlayedSound sound) {
+        return sound.fresh ? sound.heard : sound.heard / RETURN_MARGIN;
+    }
+
+    // Among the sounds without voice: the priority, the loudest, the newest
+    private static boolean IsBefore(PlayedSound sound, PlayedSound other) {
+        if (sound.priority != other.priority)
+            return sound.priority.compareTo(other.priority) > 0;
+        float claim = Claim(sound);
+        float otherClaim = Claim(other);
+        if (claim != otherClaim)
+            return claim > otherClaim;
+        if (sound.fresh != other.fresh)
+            return sound.fresh;
+        return sound.order > other.order;
+    }
+
+    // A sound without voice takes the one of this sound
+    private static boolean Beats(PlayedSound sound, PlayedSound holder) {
+        if (holder.priority == ESoundPriority.ALWAYS)
+            return false;
+        if (sound.priority != holder.priority)
+            return sound.priority.compareTo(holder.priority) > 0;
+        float claim = Claim(sound);
+        return claim > holder.heard || (claim == holder.heard && sound.fresh && sound.order > holder.order);
+    }
+
+    // The first to give its voice: the lowest priority, the least loud, the oldest
+    private PlayedSound weakestHolder() {
+        PlayedSound weakest = null;
+        for (PlayedSound holder : holders) {
+            if (holder == null)
+                continue;
+            if (weakest == null) {
+                weakest = holder;
+                continue;
+            }
+            int priority = holder.priority.compareTo(weakest.priority);
+            if (priority < 0 || (priority == 0 && (holder.heard < weakest.heard
+                    || (holder.heard == weakest.heard && holder.order < weakest.order))))
+                weakest = holder;
+        }
+        return weakest;
+    }
+
+    private int freeVoice() {
+        for (int voice = 0; voice < holders.length; ++voice) {
+            if (holders[voice] == null)
+                return voice;
+        }
+        return PlayedSound.NO_VOICE;
+    }
+
+    private void giveVoice(PlayedSound sound, int voice) {
+        device.setSpace(voice, sound.relative, sound.position, sound.speed, sound.referenceDistance);
+        if (!device.play(voice, sound.buffer, (float) sound.played, sound.loop, sound.heard, sound.pitch)) {
+            end(sound);
+            return;
+        }
+        holders[voice] = sound;
+        sound.voice = voice;
+        sound.fresh = false;
+        sound.dropped = false;
+        sound.sentVolume = sound.heard;
+        sound.sentPitch = sound.pitch;
+        sound.sentLoop = sound.loop;
+        sound.spaceChanged = false;
+    }
+
+    // Its voice is free at once; the sound keeps its position
+    private void takeVoice(PlayedSound sound) {
+        int voice = sound.voice;
+        if (voice == PlayedSound.NO_VOICE)
+            return;
+        // Ended since the last tick: its last known position, a moment before its end
+        if (device.isPlaying(voice))
+            sound.played = device.playedSeconds(voice);
+        device.stop(voice);
+        holders[voice] = null;
+        sound.voice = PlayedSound.NO_VOICE;
+    }
+
+    // Every voice has a more important sound
+    private void leaveWithoutVoice(List<PlayedSound> list) {
+        for (int i = 0; i < list.size(); ++i) {
+            PlayedSound sound = list.get(i);
+            if (!WantsVoice(sound))
+                continue;
+            sound.fresh = false;
+            if (sound.priority == ESoundPriority.ALWAYS && !alwaysReported) {
+                alwaysReported = true;
+                Logger.Warn(Logger.CATEGORY_SOUND, "The " + holders.length + " voices play sounds of priority ALWAYS: "
+                        + sound.name + ", of this priority too, is not heard");
+            }
+            if (sound.comesBack())
+                continue;
+            sound.dropped = true;
+            ++dropped;
+            if (sound.once)
+                end(sound);
+        }
+    }
+
+    // The values changed since the voices have them
+    private void sendChanges() {
+        for (PlayedSound sound : holders) {
+            if (sound == null)
+                continue;
+            if (sound.heard != sound.sentVolume) {
+                device.setVolume(sound.voice, sound.heard);
+                sound.sentVolume = sound.heard;
+            }
+            if (sound.pitch != sound.sentPitch) {
+                device.setPitch(sound.voice, sound.pitch);
+                sound.sentPitch = sound.pitch;
+            }
+            if (sound.loop != sound.sentLoop) {
+                device.setLoop(sound.voice, sound.loop);
+                sound.sentLoop = sound.loop;
+            }
+            if (sound.spaceChanged) {
+                device.setSpace(sound.voice, sound.relative, sound.position, sound.speed, sound.referenceDistance);
+                sound.spaceChanged = false;
+            }
+        }
+    }
+
+    // Each list closed up in one pass, in its order
+    private void forgetEnded() {
+        closeUp(sounds, false);
+        closeUp(onces, true);
+    }
+
+    private void closeUp(List<PlayedSound> list, boolean usedAgain) {
+        int kept = 0;
+        for (int i = 0; i < list.size(); ++i) {
+            PlayedSound sound = list.get(i);
+            if (sound.ended) {
+                sound.listed = false;
+                if (usedAgain) {
+                    sound.data = null;
+                    spares.add(sound);
+                }
+            } else {
+                list.set(kept++, sound);
+            }
+        }
+        for (int i = list.size() - 1; i >= kept; --i)
+            list.remove(i);
+    }
+
+    // ---- Inspection ----
+
+    List<ISound> getSounds() {
+        return soundsView;
+    }
+
+    int getVoices() {
+        return holders.length;
+    }
+
+    int getUsedVoices() {
+        int used = 0;
+        for (PlayedSound holder : holders) {
+            if (holder != null)
+                ++used;
+        }
+        return used;
+    }
+
+    int getVirtualSounds() {
+        return Virtual(sounds) + Virtual(onces);
+    }
+
+    private static int Virtual(List<PlayedSound> list) {
+        int count = 0;
+        for (PlayedSound sound : list) {
+            if (sound.isVirtual())
+                ++count;
+        }
+        return count;
+    }
+
+    long getDroppedSounds() {
+        return dropped;
+    }
+
+    // ---- Gain tree ----
+
+    boolean changeGain(String name, float value) {
+        return gainTree.change(name, value);
+    }
+
+    // ---- Buffers of the sounds ----
+
+    int createBuffer(SoundLoadInfo info) {
+        return device.createBuffer(info);
+    }
+}

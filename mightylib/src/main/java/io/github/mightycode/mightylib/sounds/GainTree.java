@@ -12,6 +12,8 @@ import java.util.Set;
 // The gains of the sound services: each node multiplies the gain of its sources and of its children
 final class GainTree {
     private final KeyTree<String, Float> tree = new KeyTree<>();
+    // Another one at each change: the gain of a node kept by its reader is still right
+    private int version;
 
     // Null content: no node, every sound keeps a gain of 1
     GainTree(JSONObject content) {
@@ -62,7 +64,12 @@ final class GainTree {
             return false;
 
         node.setValue(clamped);
+        ++version;
         return true;
+    }
+
+    int version() {
+        return version;
     }
 
     void print() {

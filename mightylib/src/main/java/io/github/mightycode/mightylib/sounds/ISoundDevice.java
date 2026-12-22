@@ -29,7 +29,7 @@ interface ISoundDevice extends ISoundBuffers {
     /**
      * Plays a buffer from a position in seconds, below its duration; the voice leaves what it played.
      *
-     * @return false if the device refuses: the voice is not usable any more
+     * @return false if the device refuses this buffer (an ERROR line): the voice stays silent
      */
     boolean play(int voice, int buffer, float seconds, boolean loop, float volume, float pitch);
 

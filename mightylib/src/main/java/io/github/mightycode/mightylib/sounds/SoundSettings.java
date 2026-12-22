@@ -20,8 +20,9 @@ public final class SoundSettings {
     private float pitch = 1;
     private boolean loop;
     private ESoundPriority priority = ESoundPriority.NORMAL;
-    // Null: not chosen, a looping sound only
-    private Boolean resumable;
+    private boolean resumable;
+    // Otherwise a looping sound only
+    private boolean resumableChosen;
     private boolean acrossScenes;
     private float delay;
     private boolean relative;
@@ -42,6 +43,7 @@ public final class SoundSettings {
         copy.loop = loop;
         copy.priority = priority;
         copy.resumable = resumable;
+        copy.resumableChosen = resumableChosen;
         copy.acrossScenes = acrossScenes;
         copy.delay = delay;
         copy.relative = relative;
@@ -108,17 +110,14 @@ public final class SoundSettings {
      */
     public SoundSettings resumable(boolean resumable) {
         this.resumable = resumable;
+        resumableChosen = true;
         return this;
     }
 
-    public boolean isResumable() { return IsResumable(resumable, loop); }
+    public boolean isResumable() { return resumableChosen ? resumable : loop; }
 
-    // The choice of the settings, null for none
-    Boolean resumableChoice() { return resumable; }
-
-    static boolean IsResumable(Boolean choice, boolean loop) {
-        return choice != null ? choice : loop;
-    }
+    // False: resumable as long as it loops
+    boolean isResumableChosen() { return resumableChosen; }
 
     /**
      * The sound goes on when the scene that launches it ends (a music, the click that leaves a menu), and keeps its
