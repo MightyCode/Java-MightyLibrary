@@ -65,6 +65,10 @@
 				"qualityType" : "pixelart",
 				"pixelsPerUnit" : 16
 			},
+			"entitiesSky" : {
+				"file": "entitiesSky.png",
+				"qualityType" : "pixelart"
+			},
 			"shadowTiles" : {
 				"file": "shadowTiles.png",
 				"qualityType" : "pixelart"
