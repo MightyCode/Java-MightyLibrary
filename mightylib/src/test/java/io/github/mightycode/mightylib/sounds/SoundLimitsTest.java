@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * How often a described sound is heard: as many at once as its description allows, the most important ones, whatever the
- * voices left.
+ * voices left; and a time between two starts, by the loudest of a tick.
  */
 @ExtendWith(BareEngineExtension.class)
 class SoundLimitsTest {
@@ -225,9 +225,160 @@ class SoundLimitsTest {
         assertEquals(4, Heard(steps));
     }
 
+    // ---- minInterval ----
+
+    // Launched, then one tick of this duration
+    private ISound launched(SoundSettings settings, float seconds) {
+        ISound sound = service.play(settings);
+        bench.tick(seconds);
+        return sound;
+    }
+
+    @Test
+    void aSoundLaunchedTooSoonEndsAtOnce() throws IOException {
+        open("\"minInterval\": 0.5", 8);
+        assertEquals(ESoundState.PLAYING, launched(step(1), 0.25f).state());
+        ISound soon = launched(step(1), 0.25f);
+        assertEquals(ESoundState.ENDED, soon.state());
+        assertEquals(1, service.getLimitedSounds());
+        assertEquals(1, service.getUsedVoices());
+        assertEquals(1, service.getSounds().size());
+
+        assertEquals(ESoundState.PLAYING, launched(step(1), 0.25f).state(), "0.5 s after the first one, to the tick");
+        service.playOnce(bench.data(STEP));
+        bench.tick(0.25f);
+        assertEquals(2, service.getUsedVoices());
+        assertEquals(2, service.getLimitedSounds());
+        assertEquals(0, service.getDroppedSounds());
+
+        // The other sounds are launched as often as wanted
+        List<ISound> others = bench.play(3, settings(LONG));
+        bench.tick(TICK);
+        assertEquals(3, Heard(others));
+    }
+
+    @Test
+    void theLoudestOfATickIsTheOneHeard() throws IOException {
+        open("\"minInterval\": 0.5, \"range\": 50", 32);
+        ISound far = service.play(step(1).position(40, 0));
+        ISound near = service.play(step(1).position(5, 0));
+        ISound farther = service.play(step(1).position(45, 0));
+        for (int i = 0; i < 20; ++i)
+            service.playOnce(bench.data(STEP), 30, 0);
+        bench.tick(TICK);
+        assertEquals(ESoundState.ENDED, far.state());
+        assertEquals(ESoundState.PLAYING, near.state());
+        assertEquals(ESoundState.ENDED, farther.state());
+        assertEquals(1, service.getUsedVoices());
+        assertEquals(22, service.getLimitedSounds());
+
+        bench.tick(0.5f);
+        ISound first = service.play(step(1));
+        ISound second = service.play(step(1));
+        bench.tick(TICK);
+        assertEquals(ESoundState.PLAYING, first.state(), "as loud, launched first");
+        assertEquals(ESoundState.ENDED, second.state());
+    }
+
+    @Test
+    void aSoundThatIsNotHeardNeitherWaitsNorCounts() throws IOException {
+        open("\"minInterval\": 0.5, \"range\": 50", 8);
+        ISound away = launched(step(1).loop().position(60, 0), TICK);
+        assertEquals(ESoundState.PLAYING, away.state());
+        ISound heard = launched(step(1), TICK);
+        assertEquals(ESoundState.PLAYING, heard.state());
+        ISound silent = launched(step(0).loop(), TICK);
+        assertTrue(silent.isVirtual());
+        assertEquals(0, service.getLimitedSounds());
+        // Its start is over: it is heard as soon as it is near
+        away.setPosition(0, 0);
+        bench.tick(TICK);
+        assertFalse(away.isVirtual());
+    }
+
+    @Test
+    void theIntervalCountsFromTheRealStart() throws Exception {
+        describe(folder, STEP, limits("\"minInterval\": 0.5"));
+        bench = SoundBench.unloaded(folder, 8);
+        service = bench.service;
+        ISound waiting = launched(step(1), TICK);
+        ISound second = launched(step(1), 1);
+        assertEquals(ESoundState.WAITING, waiting.state());
+        assertEquals(ESoundState.WAITING, second.state());
+        bench.loadNow(STEP);
+        bench.tick(TICK);
+        assertEquals(ESoundState.PLAYING, waiting.state(), "both start with this tick");
+        assertEquals(ESoundState.ENDED, second.state());
+
+        bench.tick(0.5f);
+        ISound late = launched(step(1).delay(0.25f), TICK);
+        ISound now = launched(step(1), TICK);
+        assertEquals(ESoundState.PLAYING, now.state(), "the late one has not started");
+        bench.tick(0.25f);
+        assertEquals(ESoundState.ENDED, late.state());
+    }
+
+    @Test
+    void whatTheGamePlaysAgainAlwaysStartsAndCounts() throws IOException {
+        open("\"minInterval\": 0.5", 8);
+        ISound held = launched(step(1), TICK);
+        held.restart();
+        ISound refused = service.play(step(1));
+        bench.tick(TICK);
+        assertEquals(ESoundState.PLAYING, held.state());
+        assertEquals(ESoundState.ENDED, refused.state());
+        held.stop();
+        held.play();
+        bench.tick(0.25f);
+        assertEquals(ESoundState.PLAYING, held.state());
+        bench.tick(0.25f);
+        assertEquals(ESoundState.ENDED, launched(step(1), 0.125f).state(), "0.375 s after it was played again");
+        assertEquals(ESoundState.PLAYING, launched(step(1), 0.125f).state());
+
+        // Refused, then played again by the game
+        refused.play();
+        bench.tick(TICK);
+        assertEquals(ESoundState.PLAYING, refused.state());
+    }
+
+    @Test
+    void thePauseOfTheGameDoesNotStopTheInterval() throws IOException {
+        open("\"minInterval\": 0.5, \"node\": \"noise\"", 8);
+        service.setNodeFollowsGameTime("noise", true);
+        ISound sound = launched(new SoundSettings(STEP), TICK);
+        bench.tick(true, 0.5f);
+        assertEquals(ESoundState.PAUSED, sound.state());
+        bench.tick(false, TICK);
+        assertEquals(ESoundState.PLAYING, launched(new SoundSettings(STEP), TICK).state());
+    }
+
+    // The last variant is the last one heard: those held back do not count
+    @Test
+    void theVariantsHeardNeverFollowThemselves() throws IOException {
+        describe(folder, STEP, "{\"variants\": [\"short\", \"second\"], \"minInterval\": 0.1}");
+        bench = new SoundBench(folder, 32);
+        service = bench.service;
+        String last = null;
+        for (int tick = 0; tick < 50; ++tick) {
+            List<ISound> hits = new ArrayList<>();
+            for (int i = 0; i < 5; ++i)
+                hits.add(service.play(step(0.1f + 0.1f * ((tick + i) % 5))));
+            bench.tick(0.125f);
+            assertEquals(1, Heard(hits));
+            for (ISound hit : hits) {
+                if (hit.state() == ESoundState.PLAYING) {
+                    assertNotEquals(last, hit.variant());
+                    last = hit.variant();
+                }
+            }
+        }
+    }
+
+    // ---- Both ----
+
     @Test
     void theLimitsAllocateNothing() throws IOException {
-        open("\"maxVoices\": 2", 4);
+        open("\"maxVoices\": 2, \"minInterval\": 0.05", 4);
         bench.play(100, step(0.5f).loop());
         SoundData data = bench.data(STEP);
         Allocations.assertNoAllocationPerOperation(count -> {

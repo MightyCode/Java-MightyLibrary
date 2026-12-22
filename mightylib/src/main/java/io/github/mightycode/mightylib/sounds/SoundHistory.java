@@ -9,4 +9,9 @@ final class SoundHistory {
     int voices;
     // The tick at which one of them without voice was not worth any of these voices: neither is the next one
     long refusedTick = -1;
+
+    // When the last one heard started, by the clock of the service
+    double lastStart = Double.NEGATIVE_INFINITY;
+    // Within a tick: the loudest of the new launches that start
+    PlayedSound starter;
 }

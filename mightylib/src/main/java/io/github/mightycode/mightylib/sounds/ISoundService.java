@@ -24,7 +24,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /**
      * Launches a sound, to follow, change or play again: nothing to release. It starts at the end of the tick, once its
      * delay is over and its file loaded (it waits in silence meanwhile); an unknown name or a file that failed plays a
-     * beep. It stops with the current scene, unless its settings say {@link SoundSettings#acrossScenes()}.
+     * beep. It stops with the current scene, unless its settings say {@link SoundSettings#acrossScenes()}. It ends when
+     * it should start if its description finds it too soon after another
+     * ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#minInterval}).
      *
      * @param settings copied: a later change of them does not touch this sound
      */
@@ -123,8 +125,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     long getDroppedSounds();
 
     /**
-     * The short sounds not heard to their end since the start because their description limits how many are heard at
-     * once ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#maxVoices}).
+     * The sounds left out since the start by the limits of their description: the short ones beyond the number heard at
+     * once ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#maxVoices}), and those launched too
+     * soon after another ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#minInterval}).
      */
     long getLimitedSounds();
 

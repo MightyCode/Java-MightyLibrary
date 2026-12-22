@@ -77,6 +77,8 @@ final class PlayedSound implements ISound {
     boolean once;
     boolean listed;
     boolean started;
+    // Played again by the game that holds it: the time since the last start does not hold it back
+    boolean relaunched;
     boolean ended = true;
     // By the game, and with the time of the game: each ends on its own
     boolean paused;
@@ -145,6 +147,7 @@ final class PlayedSound implements ISound {
         once = true;
         name = sound.getDataName();
         data = sound;
+        relaunched = false;
         resumableChosen = false;
         delay = 0;
         set(node, null, volume, pitch, false);
@@ -190,7 +193,9 @@ final class PlayedSound implements ISound {
     SoundData variant(SoundDraw draw) {
         if (variant == null) {
             int index = draw.variant(description.variants(), history.lastVariant);
-            history.lastVariant = description.variants().get(index).name();
+            // A launch that may be held back is not heard yet: it counts once it is accepted
+            if (relaunched || started || description.minInterval() == 0)
+                history.lastVariant = description.variants().get(index).name();
             volumePart = draw.part();
             pitchPart = draw.part();
             keepVariant(index);
