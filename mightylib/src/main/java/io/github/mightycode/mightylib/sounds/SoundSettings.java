@@ -1,8 +1,5 @@
 package io.github.mightycode.mightylib.sounds;
 
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
-
 import java.util.Objects;
 
 /**
@@ -25,10 +22,14 @@ public final class SoundSettings {
     private boolean resumableChosen;
     private boolean acrossScenes;
     private float delay;
-    private boolean relative;
-    private final Vector3f position = new Vector3f();
-    private final Vector3f speed = new Vector3f();
-    private float referenceDistance = 1;
+    private boolean placed;
+    private float x;
+    private float y;
+    // 0 for these two: from the width of the view
+    private float range;
+    private float panWidth;
+    private float fullVolumeRadius;
+    private ISoundFalloff falloff = ISoundFalloff.LINEAR;
 
     /** @param name the name of the sound in the resources */
     public SoundSettings(String name) {
@@ -46,10 +47,13 @@ public final class SoundSettings {
         copy.resumableChosen = resumableChosen;
         copy.acrossScenes = acrossScenes;
         copy.delay = delay;
-        copy.relative = relative;
-        copy.position.set(position);
-        copy.speed.set(speed);
-        copy.referenceDistance = referenceDistance;
+        copy.placed = placed;
+        copy.x = x;
+        copy.y = y;
+        copy.range = range;
+        copy.panWidth = panWidth;
+        copy.fullVolumeRadius = fullVolumeRadius;
+        copy.falloff = falloff;
         return copy;
     }
 
@@ -144,48 +148,69 @@ public final class SoundSettings {
 
     public float delay() { return delay; }
 
-    /** The position is relative to the listener: at the default position, the sound is heard at its full volume. */
-    public SoundSettings relative() {
-        return relative(true);
-    }
-
-    public SoundSettings relative(boolean relative) {
-        this.relative = relative;
+    /**
+     * Places the sound in the world, in units: its volume and its side come from the listener of its scene
+     * ({@link ISoundService#getListener}). Without position, it is heard everywhere, at its volume.
+     */
+    public SoundSettings position(float x, float y) {
+        CheckPosition(x, y);
+        placed = true;
+        this.x = x;
+        this.y = y;
         return this;
     }
 
-    public boolean isRelative() { return relative; }
+    public boolean isPlaced() { return placed; }
 
-    /** In the space of the listener ({@link ISoundService#getListener}); the origin by default. */
-    public SoundSettings position(float x, float y, float z) {
-        position.set(x, y, z);
+    /** In units of the world; 0 until the sound is placed. */
+    public float x() { return x; }
+
+    /** In units of the world, downwards; 0 until the sound is placed. */
+    public float y() { return y; }
+
+    /**
+     * The distance to the listener, in units and above 0, from which a placed sound is no longer heard; by default, the
+     * width of the view of its scene (without the zoom of its camera).
+     */
+    public SoundSettings range(float distance) {
+        range = CheckRange(distance);
         return this;
     }
 
-    public SoundSettings position(Vector3fc position) {
-        this.position.set(position);
+    /** 0 for the default one, the width of the view. */
+    public float range() { return range; }
+
+    /** The distance to the listener, in units, up to which a placed sound keeps its whole volume; 0 by default. */
+    public SoundSettings fullVolumeRadius(float distance) {
+        fullVolumeRadius = CheckFullVolumeRadius(distance);
         return this;
     }
 
-    /** A copy. */
-    public Vector3f position() { return new Vector3f(position); }
+    public float fullVolumeRadius() { return fullVolumeRadius; }
 
-    /** In units of the space of the listener per second: it changes the pitch heard, not the position. */
-    public SoundSettings speed(Vector3fc speed) {
-        this.speed.set(speed);
+    /**
+     * The horizontal gap to the listener, in units and above 0, from which a placed sound is the most on its side
+     * ({@link ISoundService#setPanStrength}); by default, half the width of the view of its scene (without the zoom of
+     * its camera).
+     */
+    public SoundSettings panWidth(float distance) {
+        panWidth = CheckPanWidth(distance);
         return this;
     }
 
-    /** A copy. */
-    public Vector3f speed() { return new Vector3f(speed); }
+    /** 0 for the default one, half the width of the view. */
+    public float panWidth() { return panWidth; }
 
-    /** The distance to the listener, above 0, up to which the sound keeps its full volume; 1 by default. */
-    public SoundSettings referenceDistance(float distance) {
-        referenceDistance = CheckReferenceDistance(distance);
+    /**
+     * How the volume of a placed sound falls from its full volume radius to its range; {@link ISoundFalloff#LINEAR} by
+     * default.
+     */
+    public SoundSettings falloff(ISoundFalloff falloff) {
+        this.falloff = Objects.requireNonNull(falloff, "The falloff of the sound " + name);
         return this;
     }
 
-    public float referenceDistance() { return referenceDistance; }
+    public ISoundFalloff falloff() { return falloff; }
 
     static float CheckVolume(float volume) {
         if (!(volume >= 0) || Float.isInfinite(volume))
@@ -201,9 +226,29 @@ public final class SoundSettings {
         return pitch;
     }
 
-    static float CheckReferenceDistance(float distance) {
+    static void CheckPosition(float x, float y) {
+        if (!Float.isFinite(x) || !Float.isFinite(y))
+            throw new IllegalArgumentException("A position is made of two finite numbers, not (" + x + ", " + y + ")");
+    }
+
+    static float CheckRange(float distance) {
+        return CheckAboveZero(distance, "range");
+    }
+
+    static float CheckPanWidth(float distance) {
+        return CheckAboveZero(distance, "pan width");
+    }
+
+    private static float CheckAboveZero(float distance, String what) {
         if (!(distance > 0) || Float.isInfinite(distance))
-            throw new IllegalArgumentException("The reference distance of a sound is a number above 0, not " + distance);
+            throw new IllegalArgumentException("The " + what + " of a sound is a number above 0, not " + distance);
+        return distance;
+    }
+
+    static float CheckFullVolumeRadius(float distance) {
+        if (!(distance >= 0) || Float.isInfinite(distance))
+            throw new IllegalArgumentException("The full volume radius of a sound is a number from 0, not "
+                    + distance);
         return distance;
     }
 }

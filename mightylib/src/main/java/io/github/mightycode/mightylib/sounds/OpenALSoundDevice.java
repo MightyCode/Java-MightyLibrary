@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.sounds;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.ThreadValue;
-import org.joml.Vector3fc;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.ALC;
 import org.lwjgl.openal.ALCCapabilities;
@@ -69,8 +68,6 @@ public final class OpenALSoundDevice implements ISoundDevice {
     private final ALCapabilities capabilities;
     private boolean terminated;
 
-    private final OpenALSoundListener listener;
-
     // The changes of the outputs of the system, null without ALC_SOFT_system_events; raised by the tests too
     final OutputEvents.Flags outputEvents;
     private final OutputFollower output;
@@ -82,7 +79,6 @@ public final class OpenALSoundDevice implements ISoundDevice {
         this.device = device;
         this.context = context;
         this.capabilities = capabilities;
-        listener = new OpenALSoundListener();
         outputEvents = deviceCaps.ALC_SOFT_system_events ? OutputEvents.PROCESS.follow() : null;
         output = new OutputFollower(new Output(device, deviceCaps), outputEvents);
     }
@@ -154,6 +150,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
             else
                 alcMakeContextCurrent(context);
             ALCapabilities capabilities = AL.createCapabilities(deviceCaps);
+            // The service computes the volume of a placed sound
+            alDistanceModel(AL_NONE);
 
             OpenALSoundDevice opened = new OpenALSoundDevice(device, context, threadLocal ? capabilities : null,
                     deviceCaps);
@@ -194,11 +192,6 @@ public final class OpenALSoundDevice implements ISoundDevice {
     }
 
     @Override
-    public OpenALSoundListener getListener() {
-        return listener;
-    }
-
-    @Override
     public boolean isSilent() {
         return false;
     }
@@ -216,6 +209,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
                 sources = Arrays.copyOf(sources, voice);
                 break;
             }
+            // Around the listener of OpenAL, that never moves
+            alSourcei(sources[voice], AL_SOURCE_RELATIVE, AL_TRUE);
         }
         return sources.length;
     }
@@ -234,13 +229,11 @@ public final class OpenALSoundDevice implements ISoundDevice {
         return output.isConnected();
     }
 
+    // On the half circle in front of the listener, whose x is the pan; at the listener for a sound that is not placed
     @Override
-    public void setSpace(int voice, boolean relative, Vector3fc position, Vector3fc speed, float referenceDistance) {
-        int source = sources[voice];
-        alSourcei(source, AL_SOURCE_RELATIVE, relative ? AL_TRUE : AL_FALSE);
-        alSource3f(source, AL_POSITION, position.x(), position.y(), position.z());
-        alSource3f(source, AL_VELOCITY, speed.x(), speed.y(), speed.z());
-        alSourcef(source, AL_REFERENCE_DISTANCE, referenceDistance);
+    public void setPan(int voice, boolean placed, float pan) {
+        float depth = placed ? (float) -Math.sqrt(Math.max(0, 1 - pan * pan)) : 0;
+        alSource3f(sources[voice], AL_POSITION, pan, 0, depth);
     }
 
     @Override

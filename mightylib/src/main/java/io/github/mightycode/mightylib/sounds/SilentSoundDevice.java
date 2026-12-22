@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.utils.Logger;
-import org.joml.Vector3fc;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +20,6 @@ public final class SilentSoundDevice implements ISoundDevice {
         float pitch;
     }
 
-    private final SilentSoundListener listener = new SilentSoundListener();
     // The durations by buffer, filled by the workers too; the buffers are names only, never 0 (no buffer)
     private final Map<Integer, Float> durations = new ConcurrentHashMap<>();
     private final AtomicInteger lastBuffer = new AtomicInteger();
@@ -56,8 +54,8 @@ public final class SilentSoundDevice implements ISoundDevice {
     }
 
     @Override
-    public void setSpace(int voice, boolean relative, Vector3fc position, Vector3fc speed, float referenceDistance) {
-        // Nothing is heard from anywhere
+    public void setPan(int voice, boolean placed, float pan) {
+        // Nothing is heard
     }
 
     @Override
@@ -106,11 +104,6 @@ public final class SilentSoundDevice implements ISoundDevice {
     @Override
     public float playedSeconds(int voice) {
         return (float) voices[voice].seconds;
-    }
-
-    @Override
-    public ISoundListener getListener() {
-        return listener;
     }
 
     @Override

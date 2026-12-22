@@ -9,7 +9,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
-import org.joml.Vector3f;
+import org.joml.Vector2f;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -44,7 +44,7 @@ public final class SoundsGenCom extends BaseCommand {
                 ++acrossScenes;
 
             String state = sound.state().name().toLowerCase(Locale.ROOT);
-            Vector3f position = sound.position();
+            Vector2f position = sound.position(new Vector2f());
 
             JSONObject json = new JSONObject();
             json.put("sound", sound.name());
@@ -55,7 +55,7 @@ public final class SoundsGenCom extends BaseCommand {
             json.put("priority", sound.priority().name());
             json.put("loop", sound.isLooping());
             json.put("pitch", round(sound.pitch()));
-            json.put("relative", sound.isRelative());
+            json.put("placed", sound.isPlaced());
             json.put("fallback", sound.playsFallback());
             json.put("position", vector(position));
             json.put("volume", round(sound.volume()));
@@ -71,13 +71,13 @@ public final class SoundsGenCom extends BaseCommand {
                     .append(sound.isLooping() ? ", loop" : "")
                     .append(sound.pitch() == 1 ? "" : ", pitch " + format(sound.pitch()))
                     .append(sound.playsFallback() ? ", fallback" : "")
-                    .append(", placed at ").append(text(position)).append(sound.isRelative() ? " (relative)" : "")
+                    .append(sound.isPlaced() ? ", placed at " + text(position) : "")
                     .append(", volume ").append(format(sound.volume()))
                     .append(" -> ").append(format(sound.finalVolume()))
                     .append(" (").append(sound.node() == null ? "no node" : sound.node()).append(")");
         }
 
-        Vector3f listener = service.getListener().get3DPosition();
+        Vector2f listener = service.getListener().position(new Vector2f());
 
         JSONObject data = new JSONObject();
         data.put("count", sounds.length());
@@ -124,16 +124,15 @@ public final class SoundsGenCom extends BaseCommand {
         return CommandResult.ok(nodes.length() + " gain node(s)" + message, data);
     }
 
-    private static JSONObject vector(Vector3f vector) {
+    private static JSONObject vector(Vector2f vector) {
         JSONObject json = new JSONObject();
         json.put("x", round(vector.x));
         json.put("y", round(vector.y));
-        json.put("z", round(vector.z));
         return json;
     }
 
-    private static String text(Vector3f vector) {
-        return "(" + format(vector.x) + ", " + format(vector.y) + ", " + format(vector.z) + ")";
+    private static String text(Vector2f vector) {
+        return "(" + format(vector.x) + ", " + format(vector.y) + ")";
     }
 
     private static double round(float value) {

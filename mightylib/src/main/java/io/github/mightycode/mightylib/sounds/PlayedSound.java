@@ -1,8 +1,9 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.resources.sound.SoundData;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import org.joml.Vector2f;
+
+import java.util.Objects;
 
 /**
  * A sound of a SoundService: what it plays, where it is in its life, and the voice it has now, if any. The one of a
@@ -31,10 +32,23 @@ final class PlayedSound implements ISound {
     ESoundPriority priority;
     boolean resumable;
     boolean resumableChosen;
-    boolean relative;
-    final Vector3f position = new Vector3f();
-    final Vector3f speed = new Vector3f();
-    float referenceDistance;
+
+    // Its place in the world, in units; 0 for the range and the pan width: from the width of the view
+    boolean placed;
+    float x;
+    float y;
+    float range;
+    float panWidth;
+    float fullVolumeRadius;
+    ISoundFalloff falloff = ISoundFalloff.LINEAR;
+    // Placed: who hears it, null once its scene ended (it stays as its last tick heard it)
+    SoundListener listener;
+    // At the last tick, from the listener
+    float viewWidth;
+    float gap;
+    float distance;
+    float distanceVolume = 1;
+    float pan;
 
     // Its life: in a list of the service until the end of the tick where it ended
     boolean once;
@@ -68,7 +82,8 @@ final class PlayedSound implements ISound {
     float sentVolume;
     float sentPitch;
     boolean sentLoop;
-    boolean spaceChanged;
+    boolean sentPlaced;
+    float sentPan;
 
     // The gain of its node, read again when the tree changes
     private float nodeGain;
@@ -85,14 +100,17 @@ final class PlayedSound implements ISound {
         resumableChosen = settings.isResumableChosen();
         delay = settings.delay();
         set(settings.node(), settings.volume(), settings.pitch(), settings.isLooping());
-        relative = settings.isRelative();
-        position.set(settings.position());
-        speed.set(settings.speed());
-        referenceDistance = settings.referenceDistance();
+        placed = settings.isPlaced();
+        x = settings.x();
+        y = settings.y();
+        range = settings.range();
+        panWidth = settings.panWidth();
+        fullVolumeRadius = settings.fullVolumeRadius();
+        falloff = settings.falloff();
         acrossScenes = settings.isAcrossScenes();
     }
 
-    // Heard at the listener, at its own pitch
+    // Heard everywhere, at its own pitch
     void setOnce(SoundData sound, String node, float volume) {
         once = true;
         name = sound.getDataName();
@@ -101,10 +119,7 @@ final class PlayedSound implements ISound {
         resumableChosen = false;
         delay = 0;
         set(node, volume, 1, false);
-        relative = true;
-        position.zero();
-        speed.zero();
-        referenceDistance = 1;
+        placed = false;
     }
 
     private void set(String node, float volume, float pitch, boolean loop) {
@@ -134,6 +149,11 @@ final class PlayedSound implements ISound {
             nodeGain = node == null ? 1 : tree.gain(node);
         }
         return nodeGain;
+    }
+
+    // From the listener to the sound, along x, at which it is the most on its side
+    float panWidth() {
+        return panWidth > 0 ? panWidth : viewWidth / 2;
     }
 
     @Override
@@ -222,38 +242,63 @@ final class PlayedSound implements ISound {
     public boolean isLooping() { return loop; }
 
     @Override
-    public PlayedSound setRelative(boolean relative) {
-        this.relative = relative;
-        spaceChanged = true;
+    public PlayedSound setPosition(float x, float y) {
+        SoundSettings.CheckPosition(x, y);
+        this.x = x;
+        this.y = y;
+        placed = true;
+        service.place(this);
         return this;
     }
 
     @Override
-    public boolean isRelative() { return relative; }
+    public boolean isPlaced() { return placed; }
 
     @Override
-    public PlayedSound setPosition(Vector3fc position) {
-        this.position.set(position);
-        spaceChanged = true;
+    public Vector2f position(Vector2f out) {
+        return out.set(x, y);
+    }
+
+    @Override
+    public PlayedSound setRange(float distance) {
+        range = SoundSettings.CheckRange(distance);
         return this;
     }
 
     @Override
-    public Vector3f position() { return new Vector3f(position); }
+    public float range() {
+        return range > 0 ? range : viewWidth;
+    }
 
     @Override
-    public PlayedSound setSpeed(Vector3fc speed) {
-        this.speed.set(speed);
-        spaceChanged = true;
+    public PlayedSound setFullVolumeRadius(float distance) {
+        fullVolumeRadius = SoundSettings.CheckFullVolumeRadius(distance);
         return this;
     }
 
     @Override
-    public PlayedSound setReferenceDistance(float distance) {
-        referenceDistance = SoundSettings.CheckReferenceDistance(distance);
-        spaceChanged = true;
+    public float fullVolumeRadius() { return fullVolumeRadius; }
+
+    @Override
+    public PlayedSound setPanWidth(float distance) {
+        panWidth = SoundSettings.CheckPanWidth(distance);
         return this;
     }
+
+    @Override
+    public PlayedSound setFalloff(ISoundFalloff falloff) {
+        this.falloff = Objects.requireNonNull(falloff, "The falloff of the sound");
+        return this;
+    }
+
+    @Override
+    public float distance() { return distance; }
+
+    @Override
+    public float distanceVolume() { return distanceVolume; }
+
+    @Override
+    public float pan() { return pan; }
 
     @Override
     public ESoundPriority priority() { return priority; }

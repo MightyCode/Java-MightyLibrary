@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.joml.Vector3f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +59,7 @@ class OpenALSoundDeviceTest {
     void aVoiceStartsAtAPosition() {
         assertEquals(2, device.openVoices(2));
         assertFalse(device.isSilent());
-        device.setSpace(1, true, new Vector3f(1, 2, 3), new Vector3f(), 2);
+        device.setPan(1, true, -0.5f);
         assertTrue(device.play(1, buffer(2, 60), 30, false, 0.5f, 1));
         assertTrue(device.isPlaying(1));
         assertFalse(device.isPlaying(0));

@@ -96,7 +96,7 @@ public final class VoicesZone {
 
         if (keyboard.keyPressed(CHIMES)) {
             for (int i = 0; i < CHIMES_ADDED; ++i)
-                chimes.add(sounds.play(new SoundSettings("chime").node(NODE).volume(CHIME_VOLUME).loop().relative()
+                chimes.add(sounds.play(new SoundSettings("chime").node(NODE).volume(CHIME_VOLUME).loop()
                         .pitch(pitch()).delay(i * CHIME_GAP)));
         }
         if (keyboard.keyPressed(BURST)) {

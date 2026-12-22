@@ -19,7 +19,6 @@ import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.sound.VoicesZone;
 import org.joml.Vector2f;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,8 +52,6 @@ public class Sound2D extends Scene {
     private static final float SQUARE = 40f;
     private static final float LISTENER = 16f;
     private static final float TRAVEL_TIME = 3f;
-    // Distance between the listener and the line of the square, in sound units
-    private static final float SOUND_DEPTH = 2f;
     private static final float DEFAULT_VOLUME = 0.6f;
 
     private final List<Text> lines = new ArrayList<>();
@@ -143,11 +140,11 @@ public class Sound2D extends Scene {
                 .initTwoValue(TRAVEL_TIME, LEFT, RIGHT - SQUARE);
 
         // The listener sits at the middle of the track, the looping chime follows the square
-        engine().sound().getListener().setPosition(toSoundSpace(new Vector2f((LEFT + RIGHT) / 2f, TRACK_Y)));
+        engine().sound().getListener().setPosition((LEFT + RIGHT) / 2f, TRACK_Y);
 
         // The volume falls slowly with the distance: still audible at the ends of the track. Stops with the scene
         chime = engine().sound().play(new SoundSettings("chime").node("music").volume(DEFAULT_VOLUME).loop()
-                .referenceDistance(2).position(soundPosition()));
+                .position(chimeX(), TRACK_Y));
     }
 
     private Text text(Vector2f position, float size) {
@@ -169,18 +166,8 @@ public class Sound2D extends Scene {
         return rectangle;
     }
 
-    // Pixels to sound units: the track is about 12 units long
-    private static Vector2f toSoundSpace(Vector2f pixels) {
-        return new Vector2f(pixels).div(100f);
-    }
-
-    /*
-     * OpenAL pans from the direction of the source, not its distance: on the listener's line, the direction is only
-     * full left or full right. The source is put in front of the listener (it faces -z), so the angle changes smoothly
-     * along the track (about -70 to 70 degrees).
-     */
-    private Vector3f soundPosition() {
-        return new Vector3f(toSoundSpace(new Vector2f(travel.value() + SQUARE / 2f, TRACK_Y)), -SOUND_DEPTH);
+    private float chimeX() {
+        return travel.value() + SQUARE / 2f;
     }
 
     private String state(int index) {
@@ -206,9 +193,7 @@ public class Sound2D extends Scene {
     }
 
     private void play(int index) {
-        // At the listener: the listener is moved to the track of the chime, a sound at the origin would be ~8 units
-        // away and nearly silent
-        engine().sound().play(new SoundSettings(SOUNDS[index]).node("noise").volume(0.2f).relative());
+        engine().sound().play(new SoundSettings(SOUNDS[index]).node("noise").volume(0.2f));
 
         lastPlayed = index;
     }
@@ -259,7 +244,7 @@ public class Sound2D extends Scene {
     }
 
     private void updateChime() {
-        chime.setPosition(soundPosition()).setVolume((float) volumeSlider.getCurrentValue());
+        chime.setPosition(chimeX(), TRACK_Y).setVolume((float) volumeSlider.getCurrentValue());
     }
 
     @Override
@@ -295,9 +280,6 @@ public class Sound2D extends Scene {
 
         if (square == null)
             return;
-
-        // The chime stops with the scene; the listener goes back to the origin
-        engine().sound().getListener().setPosition(new Vector2f());
 
         volumeSlider.unload();
         volumeText.unload();

@@ -13,7 +13,6 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.joml.Vector3f;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -123,7 +122,7 @@ class OpenALSoundServiceTest {
 
     @Test
     void aSoundPlaysWithItsSettingsThenStops() {
-        ISound sound = service.play(loop().position(1, 2, 3).pitch(1.5f));
+        ISound sound = service.play(loop().position(1, 2).range(100).fullVolumeRadius(10).pitch(1.5f));
         assertEquals(ESoundState.WAITING, sound.state());
         service.tick(false, TICK);
         assertHeard(sound);
@@ -131,8 +130,7 @@ class OpenALSoundServiceTest {
         // 0.5 * noise 0.7 * global 0.7
         assertEquals(0.5f * 0.7f * 0.7f, sound.finalVolume(), 1e-6);
 
-        sound.setPosition(new Vector3f(4, 5, 6)).setSpeed(new Vector3f(1)).setRelative(true).setPitch(0.5f)
-                .setReferenceDistance(3).setVolume(1);
+        sound.setPosition(-5, 0).setPitch(0.5f).setVolume(1);
         assertTrue(service.changeGain("global", 1));
         service.tick(false, TICK);
         assertHeard(sound);
