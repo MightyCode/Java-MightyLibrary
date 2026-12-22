@@ -294,13 +294,13 @@ public final class EngineEntityScripting {
                 .function("isOnCeiling", ScriptSignature.of("Its top touches something since the last step")
                         .returns("touching", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnCeiling()))
                 .function("isOnWall", ScriptSignature.of("Its side, left or right (either one without it), touches "
-                                + "something that blocks it since the last step").optional("side", EScriptType.SYMBOL)
+                                + "something that blocks it since the last step (not a step it walks up)").optional("side", EScriptType.SYMBOL)
                         .returns("touching", EScriptType.BOOLEAN),
                         (body, call) -> call.result(call.has(0) ? Body(body).isOnWall(Side(call, "isOnWall"))
                                 : Body(body).isOnWall()))
                 .function("hasGroundAhead", ScriptSignature.of("Whether the ground an actor stands on goes on past its "
                                 + "side, left or right: false at an edge, where a walker turns back (one-way cells and "
-                                + "solid bodies are ground, a step down within its stepHeight too)")
+                                + "solid bodies are ground, a step up or down within its stepHeight too)")
                                 .argument("side", EScriptType.SYMBOL).returns("ground", EScriptType.BOOLEAN),
                         (body, call) -> call.result(Body(body).hasGroundAhead(Side(call, "hasGroundAhead"))))
                 .function("isEmbedded", ScriptSignature.of("Caught in the grid since the last step: overlapping a solid "

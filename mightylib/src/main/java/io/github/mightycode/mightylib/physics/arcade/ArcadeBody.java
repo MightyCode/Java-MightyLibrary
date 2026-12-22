@@ -615,7 +615,8 @@ public final class ArcadeBody {
 
     /**
      * Whether this side touched something that blocks it at the end of the last step (a cell, a body), probed one
-     * pixel away; false for a body not in its world. Not updated by {@link #setPosition} until the next step.
+     * pixel away; false for a body not in its world. A step that an actor on the ground walks up
+     * ({@link #setStepHeight}) does not block it. Not updated by {@link #setPosition} until the next step.
      */
     public boolean isTouching(EArcadeSide side) {
         return (contacts & (1 << side.ordinal())) != 0;
@@ -631,7 +632,10 @@ public final class ArcadeBody {
         return isTouching(EArcadeSide.TOP);
     }
 
-    /** Whether the left or right side of the body touches something at the end of the last step. */
+    /**
+     * Whether the left or right side of the body touches something that blocks it at the end of the last step: not a
+     * step it walks up ({@link #isTouching}).
+     */
     public boolean isOnWall() {
         return isTouching(EArcadeSide.LEFT) || isTouching(EArcadeSide.RIGHT);
     }
@@ -679,7 +683,8 @@ public final class ArcadeBody {
     }
 
     /**
-     * Whether this side (left or right) touches something at the end of the last step.
+     * Whether this side (left or right) touches something that blocks the body at the end of the last step: not a
+     * step it walks up ({@link #isTouching}).
      * @throws IllegalArgumentException for the top or the bottom
      */
     public boolean isOnWall(EArcadeSide side) {
@@ -691,8 +696,8 @@ public final class ArcadeBody {
 
     /**
      * Whether the ground goes on past this side (left or right) of an actor that stands on it: something it would
-     * stand on (a solid or one-way cell, a body its mask sees) under the pixel just beside its feet, or lower within
-     * its {@link #stepHeight()}. False at an edge: a walker turns back there. Read now, where the body is, on the
+     * stand on (a solid or one-way cell, a body its mask sees) under the pixel just beside its feet, or higher or
+     * lower within its {@link #stepHeight()}. False at an edge: a walker turns back there. Read now, where the body is, on the
      * thread of the steps; a wall on this side is told by {@link #isOnWall(EArcadeSide)}. In the air, mostly false
      * (ask {@link #isOnGround()} first); always false for a kinematic solid or a body not in its world.
      * @throws IllegalArgumentException for the top or the bottom

@@ -78,6 +78,49 @@ class ArcadeGroundAheadTest {
     }
 
     @Test
+    void aStepUpWithinItsStepHeight() {
+        // Columns 5 to 9 three pixels lower than the columns 10 to 12
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(20, 12, 16).fill(10, 10, 3, 1, EArcadeCell.SOLID);
+        for (int column = 5; column < 10; ++column)
+            grid.setBoxes(column, 10, EArcadeCell.SOLID, 0, 3, 16, 13);
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(grid);
+        ArcadeBody body = world.createActor(152, 151, 8, 12).setStepHeight(3);
+        world.step(TICK);
+        assertAhead(true, true, body);
+        assertFalse(body.isOnWall(), "a step it walks up");
+
+        body.setStepHeight(2);
+        world.step(TICK);
+        assertTrue(body.isOnWall(EArcadeSide.RIGHT), "too high: a wall");
+    }
+
+    @Test
+    void aWalkerCrossesStepsAndTurnsBackAtTheEdges() {
+        // The ground x 32 .. 288; a step of 3 pixels on the columns 8 to 11, a wall of 4 pixels at the column 15
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(20, 12, 16).fill(2, 10, 16, 1, EArcadeCell.SOLID)
+                .setBoxes(15, 9, EArcadeCell.SOLID, 0, 12, 16, 4);
+        for (int column = 8; column < 12; ++column)
+            grid.setBoxes(column, 9, EArcadeCell.SOLID, 0, 13, 16, 3);
+        ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 600).setGrid(grid);
+        ArcadeBody body = world.createActor(60, 148, 8, 12).setStepHeight(3);
+        world.step(TICK);
+        EArcadeSide side = EArcadeSide.RIGHT;
+        int least = body.pixelX();
+        int greatest = least;
+        for (int tick = 0; tick < 600; ++tick) {
+            assertTrue(body.isOnGround(), "tick " + tick);
+            if (body.isOnWall(side) || !body.hasGroundAhead(side))
+                side = side == EArcadeSide.RIGHT ? EArcadeSide.LEFT : EArcadeSide.RIGHT;
+            body.setVelocityX(side == EArcadeSide.RIGHT ? 60 : -60);
+            world.step(TICK);
+            least = Math.min(least, body.pixelX());
+            greatest = Math.max(greatest, body.pixelX());
+        }
+        assertEquals(32, least, "to the edge");
+        assertEquals(232, greatest, "against the wall, past the step");
+    }
+
+    @Test
     void aWallOnTheGroundIsNoEdge() {
         ArcadeWorld2D world = new ArcadeWorld2D().setGrid(ledge(EArcadeCell.SOLID).set(9, 9, EArcadeCell.SOLID));
         ArcadeBody body = standing(world, 136);

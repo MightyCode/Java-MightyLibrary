@@ -409,10 +409,26 @@ final class ArcadeSolver {
         }
     }
 
-    // Whether the actor would find a support under the pixel column just past this side (sign: -1 left, 1 right), at
-    // the height of its feet or down to its step height: the actor made this column for the check only, as stepDown
+    // The contacts of an actor on the ground without the sides where only a step stops it, that it walks up at its
+    // next pixel: no wall
+    private int withoutSteps(ArcadeBody body, int contacts) {
+        int left = 1 << EArcadeSide.LEFT.ordinal();
+        int right = 1 << EArcadeSide.RIGHT.ordinal();
+        if ((contacts & left) != 0 && climbHeight(body, -1) > 0)
+            contacts &= ~left;
+        if ((contacts & right) != 0 && climbHeight(body, 1) > 0)
+            contacts &= ~right;
+        return contacts;
+    }
+
+    // Whether the actor would find a support past this side (sign: -1 left, 1 right): on a step it would walk up, or
+    // under the pixel column just beside it, at the height of its feet or down to its step height (the actor made
+    // this column for the check only, as stepDown)
     boolean hasGroundAhead(ArcadeBody body, int sign) {
         grid = world.grid();
+        if (body.stepHeight > 0 && isBlocked(body, X, sign) && climbHeight(body, sign) > 0)
+            return true;
+
         int startX = body.x;
         int startY = body.y;
         int width = body.width;
@@ -796,6 +812,8 @@ final class ArcadeSolver {
             contacts |= 1 << EArcadeSide.TOP.ordinal();
         if (touches(body, Y, 1))
             contacts |= 1 << EArcadeSide.BOTTOM.ordinal();
+        if (body.stepHeight > 0 && (contacts & 1 << EArcadeSide.BOTTOM.ordinal()) != 0)
+            contacts = withoutSteps(body, contacts);
 
         body.contacts = contacts;
         updateStepsSinceGround(body);
