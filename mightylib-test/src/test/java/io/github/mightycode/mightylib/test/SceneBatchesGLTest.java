@@ -1,12 +1,19 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.TextureDrawable;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -74,6 +81,35 @@ class SceneBatchesGLTest {
         scene.cancelPreload();
         runner.engine().loadUntilDone();
         assertFalse(isPaintingLoaded(runner), "nothing else wants it");
+    }
+
+    // The warnings of a drawing of the painting drawn twice in the scene running
+    private static List<String> warningsOfADrawable(SceneRunner runner) {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING && entry.message().contains(PAINTING))
+                warnings.add(entry.message());
+        };
+        runner.engine().engine().log().addListener(listener);
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            TextureDrawable drawable = new TextureDrawable(PAINTING);
+            for (int i = 0; i < 2; ++i)
+                runner.captureDrawing(() -> drawable.draw(Views.current().camera2D(), 0, 0, 8, 8, EGUIState.NORMAL));
+            drawable.unload();
+        } finally {
+            runner.engine().engine().log().removeListener(listener);
+        }
+        return warnings;
+    }
+
+    @Test
+    void aDrawableOfAFileOutOfTheBatchesOfTheSceneIsWarnedOnce(SceneRunner runner) {
+        started(runner, "painting");
+        assertEquals(List.of(), warningsOfADrawable(runner), "in the batch");
+
+        started(runner);
+        runner.engine().loadUntilDone();
+        assertEquals(1, warningsOfADrawable(runner).size(), "in no batch");
     }
 
     private static ChoosingScene started(SceneRunner runner, String... args) {
