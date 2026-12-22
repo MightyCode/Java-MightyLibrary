@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileSetAtlas;
@@ -8,6 +9,7 @@ import io.github.mightycode.mightylib.resources.map.TileShape;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.apiguardian.api.API;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +24,8 @@ import java.util.function.IntFunction;
  * <p>
  * The layer is found in its category once, again after each load or reload of the map. Until the map is loaded it has
  * no cell: every cell is outside, of the kind {@link #setOutside} gives ({@link EArcadeCell#EMPTY} by default).
+ * <p>
+ * The cells are on the grid of the map: the offset and the parallax of a layer are ignored (a warning).
  * <p>
  * {@link #ofTileRule} reads several tile layers instead, with a rule from the properties of a tile to its kind, and
  * the zones of the tiles as the boxes of their cells.
@@ -51,6 +55,7 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
     // Layer numbered over all the categories, found for the version resolvedVersion of the map (-1: not yet)
     private int layerNumber;
     private int resolvedVersion;
+    private boolean shiftedLayersChecked;
 
     /**
      * @param map      the map read
@@ -75,6 +80,7 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
         this.layerNumber = -1;
         this.tileLayers = null;
         this.rule = null;
+        warnShiftedLayers();
     }
 
     private TileMapArcadeGrid(TileMap map, int cellSize, Function<MapProperties, EArcadeCell> rule, int[] tileLayers) {
@@ -96,6 +102,34 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
         this.cellSize = cellSize;
         this.outside = EArcadeCell.EMPTY;
         this.layerNumber = -1;
+        warnShiftedLayers();
+    }
+
+    // The cells stay on the grid of the map, where a layer with an offset or a parallax is not drawn: reported once,
+    // here for a loaded map, otherwise at its first cell read
+    private void warnShiftedLayers() {
+        if (shiftedLayersChecked || map.tileLayerCount() == 0)
+            return;
+
+        shiftedLayersChecked = true;
+        if (rule != null) {
+            for (int tileLayer : tileLayers)
+                warnShiftedLayer(tileLayer);
+        } else if (Arrays.asList(map.getLayersCategories()).contains(category)) {
+            // An unknown layer is refused at the first cell read
+            int number = map.getLayerCategoryFrom(category) + layer;
+            if (number <= map.getLayerCategoryTo(category))
+                warnShiftedLayer(number);
+        }
+    }
+
+    private void warnShiftedLayer(int number) {
+        if (number >= map.tileLayerCount() || !map.tileLayer(number).isShifted())
+            return;
+        MapLayer shifted = map.tileLayer(number);
+        Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + map.getDataName() + ": the collision grid read from the tile"
+                + " layer " + shifted.id() + " " + shifted.name() + " ignores its offset and its parallax: its cells are"
+                + " not where its tiles are drawn");
     }
 
     /**
@@ -241,6 +275,7 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
     }
 
     private void resolve(int version) {
+        warnShiftedLayers();
         if (rule != null) {
             buildTypes();
             layerNumber = 0;

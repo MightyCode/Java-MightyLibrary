@@ -40,7 +40,7 @@ it keeps:
 
 - a renderer: [[api:Renderer#setCutout|setCutout(ECutoutSide)]];
 - the tiles of a map: [[api:SlicedTileMapRenderer#setCutout(int,ECutoutSide)|SlicedTileMapRenderer.setCutout(slice, side)]],
-  one slice per group of layers (empty object layers between the tile layers of a Tiled map separate them).
+  one slice per group of layers (an empty object layer between two tile layers of a Tiled map separates them).
 
 A layer cut only in the drawing, without collisions nor shadows, is a foreground that fades around the player: draw it
 after the player with `OUTSIDE`. [[api:Cutout2D#setEdge|setEdge]] dithers the inner border of the zones on a few

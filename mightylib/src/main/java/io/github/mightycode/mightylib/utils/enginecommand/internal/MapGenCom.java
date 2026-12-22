@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -63,7 +64,7 @@ public final class MapGenCom extends BaseCommand {
 
     @Override
     protected void syntax(CommandNode root) {
-        root.then(literal("info", "The layers in their order (tiles or objects), the slices, the tile sets, the"
+        root.then(literal("info", "The layers in their order (tiles, objects or image), the slices, the tile sets, the"
                         + " number of objects, the properties of the map")
                 .then(mapArgument().executes(context -> withMap(context.get(NAME), MapGenCom::info))));
         root.then(literal("objects", "Each object: id, name, class, shape, box in pixels of the map")
@@ -251,6 +252,10 @@ public final class MapGenCom extends BaseCommand {
                 .append(" objects, ").append(Ppu(map.pixelsPerUnit())).append(" pixels per unit");
         if (!map.properties().className().isEmpty())
             message.append(", class ").append(map.properties().className());
+        boolean parallaxOrigin = map.parallaxOriginX() != 0 || map.parallaxOriginY() != 0;
+        if (parallaxOrigin)
+            message.append(", parallax origin ").append(map.parallaxOriginX()).append(", ")
+                    .append(map.parallaxOriginY());
 
         JSONArray layers = new JSONArray();
         for (MapLayer layer : map.layers()) {
@@ -259,6 +264,9 @@ public final class MapGenCom extends BaseCommand {
                     .append(')');
             if (layer instanceof ObjectLayer)
                 message.append(": ").append(((ObjectLayer) layer).objects().size()).append(" objects");
+            if (layer instanceof ImageLayer)
+                message.append(": ").append(((ImageLayer) layer).image().getDataName())
+                        .append(repetition((ImageLayer) layer));
             if (!layer.isVisible())
                 message.append(", hidden");
             layers.put(describe(layer));
@@ -267,9 +275,11 @@ public final class MapGenCom extends BaseCommand {
         JSONArray slices = new JSONArray();
         for (TileMapSlice slice : map.slices()) {
             message.append('\n').append(slice);
-            slices.put(new JSONObject().put("index", slice.index())
+            JSONObject json = new JSONObject().put("index", slice.index())
                     .put("tileLayers", new JSONArray().put(slice.firstTileLayer()).put(slice.lastTileLayer()))
-                    .put("layers", new JSONArray().put(slice.firstLayerIndex()).put(slice.lastLayerIndex())));
+                    .put("layers", new JSONArray().put(slice.firstLayerIndex()).put(slice.lastLayerIndex()));
+            drawingAttributes(slice, message, json);
+            slices.put(json);
         }
 
         JSONArray tileSets = new JSONArray();
@@ -294,7 +304,34 @@ public final class MapGenCom extends BaseCommand {
                 .put("objects", map.objectCount())
                 .put("class", map.properties().className())
                 .put("properties", values(map.properties()));
+        if (parallaxOrigin)
+            data.put("parallaxOrigin", new JSONArray().put(map.parallaxOriginX()).put(map.parallaxOriginY()));
         return CommandResult.ok(message.toString(), data);
+    }
+
+    // The drawing attributes of a slice that are not the default ones
+    private static void drawingAttributes(TileMapSlice slice, StringBuilder message, JSONObject json) {
+        if (slice.opacity() != 1) {
+            message.append(", opacity ").append(slice.opacity());
+            json.put("opacity", slice.opacity());
+        }
+        if (slice.tintArgb() != 0xFFFFFFFF) {
+            String tint = String.format("#%08X", slice.tintArgb());
+            message.append(", tint ").append(tint);
+            json.put("tint", tint);
+        }
+        if (slice.offsetX() != 0 || slice.offsetY() != 0) {
+            message.append(", offset ").append(slice.offsetX()).append(", ").append(slice.offsetY());
+            json.put("offset", new JSONArray().put(slice.offsetX()).put(slice.offsetY()));
+        }
+        if (slice.parallaxX() != 1 || slice.parallaxY() != 1) {
+            message.append(", parallax ").append(slice.parallaxX()).append(", ").append(slice.parallaxY());
+            json.put("parallax", new JSONArray().put(slice.parallaxX()).put(slice.parallaxY()));
+        }
+        if (slice.lightReception() != null) {
+            message.append(", light ").append(slice.lightReception());
+            json.put("light", slice.lightReception().name());
+        }
     }
 
     // The values of properties, name -> {type, value}: the class goes in the "class" of the element
@@ -305,6 +342,8 @@ public final class MapGenCom extends BaseCommand {
     private static String kind(MapLayer layer) {
         if (layer instanceof TileLayer)
             return "tiles";
+        if (layer instanceof ImageLayer)
+            return "image";
         return layer instanceof ObjectLayer ? "objects" : layer.getClass().getSimpleName();
     }
 
@@ -323,7 +362,19 @@ public final class MapGenCom extends BaseCommand {
             json.put("tileLayer", ((TileLayer) layer).tileLayerNumber());
         if (layer instanceof ObjectLayer)
             json.put("objects", ((ObjectLayer) layer).objects().size());
+        if (layer instanceof ImageLayer) {
+            ImageLayer image = (ImageLayer) layer;
+            json.put("image", image.image().getDataName())
+                    .put("repeat", new JSONArray().put(image.repeatsX()).put(image.repeatsY()));
+        }
         return json;
+    }
+
+    private static String repetition(ImageLayer layer) {
+        if (!layer.repeatsX() && !layer.repeatsY())
+            return "";
+        return ", repeated in " + (layer.repeatsX() ? "x" : "") + (layer.repeatsX() && layer.repeatsY() ? " and " : "")
+                + (layer.repeatsY() ? "y" : "");
     }
 
     // ---- objects ----

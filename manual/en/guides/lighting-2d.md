@@ -38,7 +38,8 @@ never lit: the lighting belongs to the camera of the world.
 Each draw chooses what it receives, with [[api:Renderer#setLightReception|setLightReception]] and
 [[api:ELightReception2D]]: `FULL` (the lights and the ambient), `AMBIENT` (the ambient alone: a far background),
 `NONE` (nothing: an emissive draw, the flame of a torch, a glowing window). The default, `INHERIT`, lights what is
-drawn with the camera of the lighting and leaves the rest as it is.
+drawn with the camera of the lighting and leaves the rest as it is. A layer of a Tiled map chooses it in the editor, by
+its property `LightReception` ([Tiled maps](tiled-maps.md#the-light-on-a-layer)).
 
 ## Light in the air
 
@@ -168,6 +169,6 @@ without shadows, `light show occlusion` draws the occlusion image in red over th
 
 - [Cutout zones](cutout-zones.md): walls that open around an object, the same pixels drawn, solid and in the shadows.
 - [Arcade physics](arcade-physics.md): the grids of the bodies, read as occluder grids.
-- [Tiled maps](tiled-maps.md): the tiles and the objects of a map.
+- [Tiled maps](tiled-maps.md): the tiles, the objects and the backgrounds of a map.
 - [Entities](entities.md) and [Entity scripts](entity-scripts.md): lights carried by the entities, in Java or in Lua.
 - [Extending](../extending/index.md): the other parts of the engine you can replace.

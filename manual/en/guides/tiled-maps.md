@@ -32,21 +32,77 @@ cause. Save your maps in the JSON format, with the CSV or base64 encoding (zlib 
 
 ## Layers and slices
 
-The layers of the map keep their order: [[api:TileMap#layers()|layers()]] lists the tile layers ([[api:TileLayer]])
-and the object layers ([[api:ObjectLayer]]) from the back to the front; the groups of Tiled are flattened, their
-visibility applied to their layers. The tiles keep their flips and rotations.
+The layers of the map keep their order: [[api:TileMap#layers()|layers()]] lists the tile layers ([[api:TileLayer]]),
+the object layers ([[api:ObjectLayer]]) and the image layers ([[api:ImageLayer]]) from the back to the front; the
+groups of Tiled are flattened, their visibility, opacity, tint, offset and parallax applied to their layers. The tiles
+keep their flips and rotations.
 
 Your sprites go between the layers: the player walks in front of the background and behind the grass. The engine
-cuts the tile layers into *slices*: the consecutive tile layers between two object layers. Draw each slice, and your
-sprites after the slice of their object layer:
+cuts the map into *slices*: the consecutive tile layers between two object layers. Draw each slice, and your sprites
+after the slice of their object layer:
 
 [[example:TiledRoom#display]]
 
 Here the layer `Ground` is slice 0, the object layer `Objects` follows it, and the layer `Front` is slice 1: the player
 is drawn under `Front`. [[api:TileMap#slices()|slices()]] gives each [[api:TileMapSlice]] with its first and last
-layer, so the code finds where an object layer stands without knowing the map. A hidden tile layer is not drawn.
+layer, so the code finds where an object layer stands without knowing the map. A hidden layer is not drawn.
+
+A slice is drawn in one go, so its layers look the same: a layer whose opacity, tint, offset, parallax or light
+reception differs from the one below it starts a new slice, and an image layer is a slice of its own. The numbers of
+the slices then change when you set such an attribute in Tiled: find a slice by the name of its layer rather than by a
+number written in the code.
+
+[[example:ParallaxRoom#slice]]
 
 The animations of the tiles made in Tiled play on the map, flipped or rotated like the tile.
+
+## Backgrounds and foregrounds
+
+[[api:SlicedTileMapRenderer]] draws each layer as the editor shows it: its opacity, its tint, its offset and its
+parallax. A room with a sky, hills and a wall in front needs no more code than a room without:
+
+[[example:ParallaxRoom#display]]
+
+The *Parallax Factor* of a layer says how fast it scrolls when the camera moves: 1 as fast as the room, 0.5 half as
+fast, 0 stays fixed on the screen, more than 1 passes faster than the room, for a foreground. The layer is where Tiled
+shows it when the center of the view is on the *Parallax Origin* of the map (its properties; the top left corner by
+default): set the origin where the camera starts, and the background you see in the editor is the one the player sees
+first. The origin follows the position of the map, so rooms placed side by side keep each their own background. With a
+camera that rounds its view to the pixel ([Pixel-perfect display](pixel-perfect-display.md)), a layer in parallax is
+placed on whole pixels of the screen too, and does not shake while the camera moves.
+
+An image layer draws a texture of the game: declare its image in `textures.json`, like the one of a tile set (an image
+not declared is left out, with a warning). *Repeat X* and *Repeat Y* fill the view with copies, wherever the camera
+goes. Its pixels are those of the map: an image as high as the room covers it.
+
+### Fade a layer in the game
+
+[[api:SlicedTileMapRenderer#setOpacity|setOpacity]] and [[api:SlicedTileMapRenderer#setTint|setTint]] change one slice
+in the game, multiplied by the opacity and the tint of Tiled. Here the wall in front fades while the player is behind
+it:
+
+[[example:ParallaxRoom#fade]]
+
+The opacity applies to each layer of the slice, not to the slice as a whole: where two layers overlap, the one below
+shows through. To open a hole around the player instead, see [Cutout zones](cutout-zones.md).
+
+### The light on a layer
+
+In a scene with a [2D lighting](lighting-2d.md#what-receives-the-light), the property `LightReception` of a layer, a
+string, says what it receives: `FULL`, `AMBIENT`, `NONE` or `INHERIT`, the names of [[api:ELightReception2D]]. Give
+`AMBIENT` to a background in parallax: the light of a torch would slide over it, since it does not move with the room.
+[[api:SlicedTileMapRenderer#setLightReception(int,ELightReception2D)|setLightReception(slice, reception)]] wins over
+the property.
+
+### What these attributes do not change
+
+- **The collisions**: the grid of the physics reads the tiles where they are in the map, and warns when its layer has
+  an offset or a parallax. Keep the solid tiles in a layer without them.
+- **The objects**: the attributes of an object layer are kept ([[api:MapLayer#opacity()|opacity()]],
+  [[api:MapLayer#parallaxX()|parallaxX()]]…) with a warning, but your game draws the objects: apply them there if you
+  need them.
+- **The renderers by category**: [[api:LayersTileMapRenderer]] and [[api:TileMapRenderer]] draw several layers at once,
+  without these attributes, and say so once.
 
 ## Objects and properties
 
@@ -105,15 +161,15 @@ In debug mode, the command `map` shows what the engine read:
 
 | Command | Effect |
 |---|---|
-| `map info room` | size, layers in their order and their kind, slices, tile sets, objects |
+| `map info room` | size, layers in their order and their kind, slices and their attributes, tile sets, objects |
 | `map objects room --layer 2` | each object of a layer: id, name, class, shape, position |
 | `map tile room 4 6` | the tile of each layer at a cell, its properties and zones |
 
 ## Not read yet
 
-Image layers and text objects are skipped with a warning. The opacity, the offset, the tint and the parallax of a
-layer are kept in the model but not drawn. Infinite maps and the isometric or hexagonal orientations are not
-read. The worlds (`.world`) are read: see [Worlds of maps](map-world.md).
+Text objects are skipped with a warning, like the *Transparent Color* of an image (use the alpha of the image). The
+blend mode of a layer is not read. Infinite maps and the isometric or hexagonal orientations are not read either. The
+worlds (`.world`) are read: see [Worlds of maps](map-world.md).
 
 ## See also
 

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
+import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -67,6 +68,49 @@ class TileMapArcadeGridTest {
         assertEquals(32, TileMapArcadeGrid.CellSizeOf(project, world));
     }
 
+    private static List<String> warningsOf(Runnable action) {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            action.run();
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        return warnings;
+    }
+
+    // The cells stay on the grid of the map: a layer read that is drawn elsewhere is reported once, by its name
+    @Test
+    void aLayerWithAnOffsetOrAParallaxReported() {
+        Vector2i size = new Vector2i(1, 1);
+        TileLayer plain = new TileLayer(size, new MapLayer.Attributes().id(1).name("Ground").opacity(0.5f));
+        TileLayer offset = new TileLayer(size, new MapLayer.Attributes().id(2).name("Ledges").offset(4, 0));
+        TileLayer parallax = new TileLayer(size, new MapLayer.Attributes().id(3).name("Hills").parallax(0.5f, 1));
+        TileMap map = new TileMap("room", "room.tmj");
+        String category = TileLayer.DEFAULT_CATEGORY_NAME;
+
+        // A map not loaded yet: at the first cell read
+        TileMapArcadeGrid early = new TileMapArcadeGrid(map, category, 1, 16, TileMapArcadeGridTest::kind);
+        map.setLayers(size, List.of(plain, offset, parallax));
+        List<String> late = warningsOf(() -> {
+            early.cell(0, 0);
+            early.cell(0, 0);
+        });
+        assertEquals(1, late.size(), late.toString());
+        assertTrue(late.get(0).contains("tile layer 2 Ledges ignores its offset"), late.get(0));
+
+        List<String> several = warningsOf(() ->
+                TileMapArcadeGrid.ofTileRule(map, 16, properties -> EArcadeCell.SOLID, 0, 1, 2, 9));
+        assertEquals(2, several.size(), several.toString());
+        assertTrue(several.get(1).contains("3 Hills"), several.get(1));
+        assertEquals(List.of(), warningsOf(() ->
+                new TileMapArcadeGrid(map, category, 0, 16, TileMapArcadeGridTest::kind)));
+    }
+
     // A tile that is not a whole number of physics pixels: rounded, reported
     @Test
     void cellSizeNotAWholeNumberOfPixelsReported() {
@@ -75,17 +119,7 @@ class TileMapArcadeGridTest {
         map.setProperties(MapProperties.builder().integer("pixelsPerUnit", 16).build());
         ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(2.5f);
 
-        List<String> warnings = new CopyOnWriteArrayList<>();
-        ILogListener listener = entry -> {
-            if (entry.level() == ELogLevel.WARNING)
-                warnings.add(entry.message());
-        };
-        Logger.AddListener(listener);
-        try {
-            assertEquals(3, TileMapArcadeGrid.CellSizeOf(map, world));
-        } finally {
-            Logger.RemoveListener(listener);
-        }
+        List<String> warnings = warningsOf(() -> assertEquals(3, TileMapArcadeGrid.CellSizeOf(map, world)));
         assertEquals(1, warnings.size(), warnings.toString());
         assertTrue(warnings.get(0).contains("2.5 physics pixels"), warnings.get(0));
     }

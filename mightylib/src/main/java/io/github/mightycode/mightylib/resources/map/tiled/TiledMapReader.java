@@ -2,8 +2,10 @@ package io.github.mightycode.mightylib.resources.map.tiled;
 
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.IResourceReader;
+import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
+import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
@@ -32,10 +34,11 @@ import java.util.zip.InflaterInputStream;
 /**
  * Reads the maps of Tiled (.tmj, orthogonal and finite): the tile sets (external by path, or written in the map), the
  * tile layers (CSV, base64 without compression, zlib or gzip; flips of the tiles as orientations of the engine), the
- * object layers (templates merged, tile objects placed by their top left corner), the groups of layers flattened
+ * object layers (templates merged, tile objects placed by their top left corner), the image layers (the image is a
+ * texture declared in textures.json, otherwise the layer is left out with a warning), the groups of layers flattened
  * (offsets added, visibility, opacity, tint and parallax combined), the properties completed by the classes of the
- * projects. Every layer keeps its place: TileMap.layers(). The image layers and the text objects are left out (a
- * warning); an infinite map, another orientation, zstd, a collection of images, a margin or a spacing are refused.
+ * projects. Every layer keeps its place: TileMap.layers(). The text objects are left out (a warning); an infinite map,
+ * another orientation, zstd, a collection of images, a margin or a spacing are refused.
  * <p>
  * Each tile of a tile set takes 16 ids of the map (its orientation in the low bits): the tile of gid g with the
  * orientation o has the id (g - 1) * 16 + o. Only the tile sets of the tile layers are in the atlas of the map; the
@@ -96,7 +99,6 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
         // The ranges (by index) the tile layers use
         final BitSet usedRanges = new BitSet();
         final List<MapLayer> layers = new ArrayList<>();
-        int imageLayers;
 
         Reading(TileMap map, String file, Resources resources, TiledClasses classes, int width, int height) {
             this.map = map;
@@ -144,6 +146,8 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
 
         map.setTileSize(TiledFormat.requiredInt(json, "tilewidth", file, "the map"),
                 TiledFormat.requiredInt(json, "tileheight", file, "the map"));
+        map.setParallaxOrigin(TiledFormat.decimal(json, "parallaxoriginx", 0, file, "the map"),
+                TiledFormat.decimal(json, "parallaxoriginy", 0, file, "the map"));
         map.setLayers(new Vector2i(width, height), reading.layers);
         map.setProperties(TiledProperties.read(json, TiledFormat.elementClass(json), file, classes));
         addTileObjectAnimations(reading);
@@ -174,20 +178,20 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
     }
 
     private static void warnings(Reading reading) {
-        if (reading.imageLayers > 0)
-            Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": " + reading.imageLayers
-                    + " image layers left out (not read)");
         if (reading.objects.textObjects > 0)
             Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": " + reading.objects.textObjects
                     + " text objects left out (not read)");
 
+        StringBuilder objectLayers = new StringBuilder();
         for (MapLayer layer : reading.layers) {
-            if (layer instanceof TileLayer && layer.isVisible() && layer.usesDrawingAttributes()) {
-                Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": the tile layer " + layer.id() + " "
-                        + layer.name() + " has an opacity, an offset, a tint or a parallax: kept, not drawn");
-                break;
-            }
+            if (layer instanceof ObjectLayer && (layer.usesDrawingAttributes() || layer.lightReception() != null))
+                objectLayers.append(objectLayers.length() == 0 ? "" : ", ").append(layer.id()).append(' ')
+                        .append(layer.name());
         }
+        if (objectLayers.length() > 0)
+            Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": object layers with an opacity, an offset, a tint,"
+                    + " a parallax or a light reception, kept for the game, not applied to the objects: "
+                    + objectLayers);
     }
 
     private static void readTileSets(JSONObject json, Reading reading) {
@@ -243,9 +247,12 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                         readLayers(children, inherited, reading);
                     break;
                 }
-                case "imagelayer":
-                    ++reading.imageLayers;
+                case "imagelayer": {
+                    ImageLayer image = imageLayer(layer, attributes(layer, inherited, reading), reading, what);
+                    if (image != null)
+                        reading.layers.add(image);
                     break;
+                }
                 default:
                     throw TiledFormat.error(reading.file, what + " of an unknown type \"" + type + "\"");
             }
@@ -285,6 +292,29 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                 .tint(inherited.tint)
                 .parallax(inherited.parallaxX, inherited.parallaxY)
                 .properties(TiledProperties.read(layer, className, reading.file, reading.classes));
+    }
+
+    // An image that is not a declared texture is reported and its layer left out (null): the map loads without it
+    private static ImageLayer imageLayer(JSONObject json, MapLayer.Attributes attributes, Reading reading,
+                                         String what) {
+        TextureData texture;
+        try {
+            texture = reading.resources.resolveResource(TextureData.class, reading.file,
+                    json.optString("image", ""));
+        } catch (ResourceException e) {
+            Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": the image " + what + " left out, its image is a"
+                    + " texture declared in textures.json: " + e.getMessage());
+            return null;
+        }
+        if (json.has("transparentcolor"))
+            Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": the transparent color of the image " + what
+                    + " is not applied: use the alpha of the image");
+
+        ImageLayer layer = new ImageLayer(attributes, texture, json.optBoolean("repeatx", false),
+                json.optBoolean("repeaty", false));
+        if (layer.isVisible())
+            reading.map.addDependency(texture);
+        return layer;
     }
 
     private static TileLayer tileLayer(JSONObject json, MapLayer.Attributes attributes, Reading reading,

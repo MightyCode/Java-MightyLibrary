@@ -4,7 +4,9 @@ import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.test.Allocations;
 import io.github.mightycode.mightylib.test.MightyEngineTest;
 import io.github.mightycode.mightylib.test.TestEngine;
@@ -376,7 +378,42 @@ class EntitiesLevelTest {
 
             level.requestRoom(A, "Start");
             tick(level, 1);
-            assertEquals(level.world().find("lever").layer(), level.player().layer(), "and in a room of one slice");
+            assertEquals(level.world().find("lever").layer(), level.player().layer(), "and in another room");
+        });
+        closeLevels(engine);
+    }
+
+    @Test
+    void theRoomsAAndBHaveABackgroundInParallax(TestEngine engine) {
+        engine.run(() -> {
+            for (String room : new String[]{A, B}) {
+                TileMap map = engine.resources().getResource(TileMap.class, room);
+                List<TileMapSlice> slices = map.slices();
+                assertEquals(4, slices.size(), "Sky, Hills, Ground, then Front after the objects");
+                assertEquals("entitiesSky", slices.get(0).imageLayer().image().getDataName());
+                assertTrue(slices.get(0).imageLayer().repeatsX());
+                assertEquals(0.25f, slices.get(0).parallaxX());
+                assertEquals(0.5f, slices.get(1).parallaxX());
+                assertFalse(slices.get(2).usesDrawingAttributes(), "the ground, on the grid of its collisions");
+                assertEquals(3, FrontCover.sliceOf(map, FrontCover.coverOf(map)));
+            }
+            assertNull(FrontCover.coverOf(engine.resources().getResource(TileMap.class, C)), "its grass stays");
+        });
+    }
+
+    @Test
+    void theWallInFrontCoversThePlayerBehindIt(TestEngine engine) {
+        engine.run(() -> {
+            EntitiesLevel level = level(engine);
+            tick(level, 1);
+            TileMap map = level.map();
+            TileLayer wall = FrontCover.coverOf(map);
+            standAt(level, 10, 15);
+            assertFalse(FrontCover.isBehind(map, wall, level.player()), "before it");
+            standAt(level, 15, 15);
+            assertTrue(FrontCover.isBehind(map, wall, level.player()), "behind it");
+            standAt(level, 15, 12);
+            assertFalse(FrontCover.isBehind(map, wall, level.player()), "on the planks over it");
         });
         closeLevels(engine);
     }

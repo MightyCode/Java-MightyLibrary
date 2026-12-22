@@ -30,6 +30,7 @@ import io.github.mightycode.mightylibdemo.scenes.entities.EntitiesCamera;
 import io.github.mightycode.mightylibdemo.scenes.entities.EntitiesInput;
 import io.github.mightycode.mightylibdemo.scenes.entities.EntitiesLevel;
 import io.github.mightycode.mightylibdemo.scenes.entities.EntityKind;
+import io.github.mightycode.mightylibdemo.scenes.entities.FrontCover;
 import org.joml.Vector2f;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
@@ -47,8 +48,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * The entities of the engine (EntityWorld) in rooms made with Tiled, in a window of 480 x 270 virtual pixels scaled by
  * a whole factor, tiles of 16 pixels (16 pixels per unit): a lever opens a door, a pressure plate (a box on it) opens a
  * gate through the bus of signals, a box is carried above the head (attached to the player), a walker is made again at
- * each entry, a gem taken is not made again, the exits lead to the next room and back; the room C is drawn by slices,
- * its crates (a Tiled template) on half tiles and quarters, the grass of its layer Front over them and the player.
+ * each entry, a gem taken is not made again, the exits lead to the next room and back; the rooms are drawn by slices:
+ * in A and B a sky (an image layer, repeated) and hills (tinted tiles) in parallax, a wall in front of the player that
+ * fades when the player is behind it, in C crates (a Tiled template) on half tiles and quarters, the grass of the
+ * layer Front over them and the player.
  * What the rooms remember is written in the data of the player (entities.json). The sample game in Java, next to
  * LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}. Everything that moves
  * is drawn between two ticks (the bodies, the entities, the camera); a slow motion at 0.25 and the switch of the
@@ -104,7 +107,7 @@ public class JavaPlatformer2D extends Scene {
                         "entities state",
                         "entities signal",
                         "entities draw",
-                        "map info entitiesRoomC",
+                        "map info entitiesRoomA",
                         "map world " + WORLD + " entitiesRoomA",
                         "resources TileMap entitiesRoomC",
                         "reload TileMap entitiesRoomC");
@@ -175,6 +178,7 @@ public class JavaPlatformer2D extends Scene {
         private EntitiesLevel level;
         private EntitiesCamera camera;
         private SlicedTileMapRenderer slices;
+        private final FrontCover cover = new FrontCover();
         private RectangleRenderer rectangle;
         private Text status;
         private String statusShown = "";
@@ -303,6 +307,7 @@ public class JavaPlatformer2D extends Scene {
                 slices.setTileMap(shownMap);
             }
             slices.update();
+            cover.update(shownMap, level.player(), slices, GameTime.DeltaTime());
         }
 
         // In the units of the world; the sizes of the shapes in pixels

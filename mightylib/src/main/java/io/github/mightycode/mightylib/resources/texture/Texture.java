@@ -338,10 +338,14 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
 
     /**
      * Shown with the latest version of its data (false while the new version is sent, or not loaded yet).
-     * What is computed from the texture (texture coordinates, sizes) waits for it, not for the data.
+     * What is computed from the texture (texture coordinates, sizes) waits for it, not for the data. Asks for the new
+     * version to be sent when it is not: what waits for it may draw nothing with it meanwhile (tiles out of the view).
      */
     public final boolean isUpToDate() {
-        return isLoaded() && data.getVersion() == uploadedVersion;
+        if (!isLoaded())
+            return false;
+        checkVersion();
+        return data.getVersion() == uploadedVersion;
     }
 
     @Override

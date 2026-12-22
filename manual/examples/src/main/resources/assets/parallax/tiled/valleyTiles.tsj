@@ -1,0 +1,14 @@
+{
+ "columns": 5,
+ "image": "../textures/valleyTiles.png",
+ "imagewidth": 80,
+ "imageheight": 16,
+ "margin": 0,
+ "spacing": 0,
+ "name": "valleyTiles",
+ "tilecount": 5,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "tileset",
+ "version": "1.10"
+}

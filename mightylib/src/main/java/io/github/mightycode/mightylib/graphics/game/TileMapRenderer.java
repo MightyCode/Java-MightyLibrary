@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.map.*;
 import io.github.mightycode.mightylib.resources.texture.Texture;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.Direction;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Matrix4f;
@@ -155,12 +157,9 @@ public final class TileMapRenderer extends MeshRenderer {
         this(shaderName, willChange, Objects.requireNonNull(layerCategory, "layerCategory"), -1);
     }
 
-    /**
-     * Draws a slice of the map (TileMap.slices()): its visible tile layers. A slice the map does not have (after a
-     * reload that removed it) draws nothing.
-     * @param willChange true if the tiles of the map change often (dynamic buffers)
-     */
-    public static TileMapRenderer ofSlice(String shaderName, boolean willChange, int sliceIndex) {
+    // Draws a slice of the map (TileMap.slices()): its visible tile layers, without their attributes, applied by
+    // SlicedTileMapRenderer. A slice the map does not have (after a reload that removed it) draws nothing.
+    static TileMapRenderer ofSlice(String shaderName, boolean willChange, int sliceIndex) {
         if (sliceIndex < 0)
             throw new IllegalArgumentException("slice " + sliceIndex);
         return new TileMapRenderer(shaderName, willChange, null, sliceIndex);
@@ -234,6 +233,34 @@ public final class TileMapRenderer extends MeshRenderer {
         loadGeneralInformation();
 
         loadTileMapInformation();
+        if (layerCategory != null)
+            warnUnusedAttributes();
+    }
+
+    // The color its tiles are multiplied by (sRGB, copied): the tint and the opacity of its slice
+    void setSliceColor(Color4f color) {
+        setTintColor(color);
+    }
+
+    // The map was reloaded, but the texture of its atlas does not show it yet: the previous tiles are drawn
+    boolean isWaitingForAtlas() {
+        return tilemap != null && tilemap.getVersion() != tileMapVersion && atlasTexture.isLoaded()
+                && !atlasTexture.isUpToDate();
+    }
+
+    // The attributes of the layers are those of the slices: a category draws its layers in place, as they are
+    private void warnUnusedAttributes() {
+        for (int layer = tilemap.getLayerCategoryFrom(layerCategory);
+                layer <= tilemap.getLayerCategoryTo(layerCategory); ++layer) {
+            TileLayer tileLayer = tilemap.tileLayer(layer);
+            if (tileLayer.isVisible() && (tileLayer.usesDrawingAttributes() || tileLayer.lightReception() != null)) {
+                Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + tilemap.getDataName() + ": the tile layer "
+                        + tileLayer.id() + " " + tileLayer.name() + " has an opacity, an offset, a tint, a parallax or"
+                        + " a light reception, not applied by a renderer of categories: draw it with"
+                        + " SlicedTileMapRenderer");
+                return;
+            }
+        }
     }
 
     public TileMap getTileMap(){
@@ -463,7 +490,7 @@ public final class TileMapRenderer extends MeshRenderer {
         // Reloaded: built again from the new version (same atlas objects), once the atlas texture shows it.
         // Meanwhile, the previous tiles stay with the previous texture, the animations wait.
         if (tilemap.getVersion() != tileMapVersion) {
-            if (atlasTexture.isLoaded() && !atlasTexture.isUpToDate())
+            if (isWaitingForAtlas())
                 return;
 
             tileMapVersion = tilemap.getVersion();
