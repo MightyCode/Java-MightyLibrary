@@ -176,6 +176,15 @@ class TiledMapReaderTest {
                 "icons")), "its texture: a dependency of the map");
     }
 
+    @Test
+    void theAlignmentOfATileSetWrittenInTheMapPlacesItsObjects() {
+        MapObject icon = read("embeddedCentered").object(1);
+        assertEquals(24f, icon.x());
+        assertEquals(40f, icon.y());
+        assertEquals(32f, icon.pivotX());
+        assertEquals(48f, icon.pivotY());
+    }
+
     // The set of animations of the tile set of a tile object (icons): loaded along with the map; not those of the tile
     // layers only (blocks)
     @Test

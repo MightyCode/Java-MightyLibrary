@@ -1,0 +1,18 @@
+{ "object":
+    {
+     "gid":3,
+     "height":16,
+     "id":0,
+     "name":"Centered",
+     "rotation":0,
+     "type":"",
+     "visible":true,
+     "width":16
+    },
+ "tileset":
+    {
+     "firstgid":1,
+     "source":"..\/tilesets\/centered.tsj"
+    },
+ "type":"template"
+}

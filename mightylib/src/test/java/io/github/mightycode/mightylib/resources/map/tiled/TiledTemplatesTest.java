@@ -99,6 +99,20 @@ class TiledTemplatesTest {
         assertTrue(dependencies.contains(files.resources.getResource(TileSet.class, "icons")));
     }
 
+    // The tile set of a template: its alignment and its number of tiles read from its file
+    @Test
+    void theTileSetOfATemplatePlacesItsObjectAndRefusesAGidBeyondItsTiles() {
+        MapObject centered = read("{\"id\":8, \"template\":\"../templates/centered.tj\", \"x\":32, \"y\":48}");
+        assertEquals(24f, centered.x());
+        assertEquals(40f, centered.y());
+        assertEquals(32f, centered.pivotX());
+        assertEquals(48f, centered.pivotY());
+
+        ResourceException beyond = assertThrows(ResourceException.class,
+                () -> read("{\"id\":9, \"template\":\"../bad/beyond.tj\", \"x\":0, \"y\":0}"));
+        assertTrue(beyond.getMessage().contains("gid 3"), beyond.getMessage());
+    }
+
     @Test
     void objectChangesItsTemplate() {
         MapObject spawner = read("{\"id\":6, \"template\":\"../templates/spawner.tj\", \"x\":0, \"y\":16,"
