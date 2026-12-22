@@ -113,3 +113,30 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/sound-voices`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les étapes 1 à 7, un commit chacune (l'étape 7 en un commit de documents, avec ce bilan). État présent : `docs/architecture/son.md`.
+
+### Écarts au plan et raison
+- `SoundSettings.resumable(oui)` : nom du « réglage inverse » de la décision 4 (un son court qui revient, une boucle qui ne revient pas).
+- Fichier attendu que rien ne charge : WARNING une fois par nom. Sans lui, un `play` au mauvais nom de lot attendrait sans fin et sans le dire.
+- Voix refusée : le budget se réduit à l'ouverture des voix (WARNING) ; un lancement refusé ensuite par le périphérique finit le son (ERROR), sans réduire le budget.
+- Voix coupée : la marge (0,25 s) compte aussi le temps réel écoulé depuis le tick précédent, pour qu'un tick long (chargement) ne passe pas pour une coupure.
+- `ISoundDevice.isConnected()` ajouté au contrat : sans sortie, le service ne donne aucune voix et n'abandonne rien, le temps des sons avance.
+- Zone `voices` : une quatrième touche (R) arrête les carillons ajoutés, pour entendre les voix rendues.
+- Ligne `sound` de la commande `engines` : un service de son fourni par le jeu s'y affiche `silent` (seul le périphérique OpenAL du moteur est reconnu).
+- Page française `guides/entity-scripts.md` : phrase corrigée, empreinte non remise. La page était déjà en retard sur l'anglaise (trajets, objets de la carte) ; une empreinte neuve la dirait à jour.
+- Historia : note ajoutée à `docs/notes-moteur.md`, non commitée (le fichier avait déjà des changements en attente).
+
+### Vérifié
+Sur le commit `9be294c1` (étape 6), seuls des documents ayant changé ensuite :
+- suite complète avec couverture (`python tools/coverage.py --check`) : bibliothèque 3 898 tests, kit 417, démo 279, exemples du manuel 51 ; 0 échec, 24 ignorés ; lignes 91,17 %. Plancher laissé à 90 : le CI mesure environ 0,2 point de moins, 91 n'y passerait pas ;
+- en jeu (`scenario.py`) : `Sound2D`, 40 carillons demandés = 32 voix sur 32 et 9 virtuels ; rafale de 48 sons = 17 abandonnés ; pause du jeu = les carillons rendent leurs voix, le son placé continue ; `leakcheck Sound2D` et `leakcheck LuaPlatformer2D` sans fuite ; 0 erreur, 0 avertissement ; affichage de la scène vu sur une capture ;
+- sortie `null` d'OpenAL Soft : réouverture réelle acceptée, la voix continue ;
+- `python tools/manual.py build` (avec les documents finaux) et `python -m unittest discover -s tools/tests` (208 tests) : passent.
+
+### À vérifier à la main
+- `Sound2D`, zone `voices` (C ajoute des carillons, B lance une rafale, P met le temps du jeu en pause, R arrête les carillons, curseur de hauteur) : aucun claquement ni saut audible quand des sons prennent et cèdent des voix, ni au changement de hauteur, à la pause et à la reprise.
+- Casque débranché puis rebranché, et sortie par défaut changée dans Windows, pendant que `Sound2D` joue : le son suit et reprend à sa position. Aucun vrai changement de sortie n'a été essayé : le rappel du système et la perte ne sont testés que par des faux, la réouverture que sur la sortie `null`.
+- `LuaPlatformer2D` : les bruitages s'arrêtent avec la pause, la musique continue, et rien ne joue plus après le retour au menu.
