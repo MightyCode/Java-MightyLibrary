@@ -36,8 +36,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Plays a sound once and forgets it: nothing to follow, nothing allocated. Heard everywhere, at its volume;
-     * stops with the current scene. A file that failed plays a beep. Not played: a sound not loaded yet, or no longer (a
-     * DEBUG line), a volume of zero, or every voice taken by more important sounds.
+     * stops with the current scene. A file that failed plays a beep. Not played: a sound not loaded yet, or no longer
+     * (a DEBUG line), a volume of zero, or every voice taken by more important sounds.
      *
      * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for none
      * @param volume   from 0 (1: as recorded)
@@ -45,14 +45,22 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     void playOnce(SoundData sound, String gainNode, float volume);
 
     /**
-     * Where the placed sounds of the current scene are heard from (those of the engine without scene): the center of its
-     * 2D camera by default. Each scene has its own, and a sound is heard from the one of the scene it was launched in.
+     * Plays a sound once at a point of the world, in units, and forgets it: as {@link #playOnce(SoundData, String,
+     * float)}, heard from the listener of the current scene with the default range ({@link SoundSettings#range}). Not
+     * played if it is out of range now; the listener may move meanwhile.
+     */
+    void playOnce(SoundData sound, String gainNode, float volume, float x, float y);
+
+    /**
+     * Where the placed sounds of the current scene are heard from (those of the engine without scene): the center of
+     * its 2D camera by default. Each scene has its own, and a sound is heard from the one of the scene it was launched
+     * in.
      */
     ISoundListener getListener();
 
     /**
-     * How far on their side the placed sounds go, in the whole engine: from 0 (all in the middle, for a player who hears
-     * with one ear) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by default.
+     * How far on their side the placed sounds go, in the whole engine: from 0 (all in the middle, for a player who
+     * hears with one ear) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by default.
      *
      * @throws IllegalArgumentException outside 0 to 1, {@code NaN} included
      */
@@ -67,8 +75,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     List<ISound> getSounds();
 
     /**
-     * Stops the sounds launched while this scene was the current one, paused and waiting ones included, except those that
-     * go on across the scenes. Called by the engine when a scene ends.
+     * Stops the sounds launched while this scene was the current one, paused and waiting ones included, except those
+     * that go on across the scenes; its listener is forgotten. Called by the engine when a scene ends.
      */
     void stopSoundsOf(Object owner);
 
@@ -101,9 +109,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Makes the sounds under this node of the gain tree (its descendants included) follow the pause of the time of the
-     * game ({@code GameTime.game()}): they stop at their position when it pauses and go on when it resumes, the delay of
-     * those waiting for it too; a freeze changes nothing; a sound launched during the pause plays. For the sounds of the
-     * world, not the music nor the menus.
+     * game ({@code GameTime.game()}): they stop at their position when it pauses and go on when it resumes, the delay
+     * of those waiting for it too; a freeze changes nothing; a sound launched during the pause plays. For the sounds of
+     * the world, not the music nor the menus.
      *
      * @return false for an unknown node
      */

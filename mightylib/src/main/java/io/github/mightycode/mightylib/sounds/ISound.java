@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
 /**
@@ -56,21 +57,32 @@ public interface ISound {
     boolean isLooping();
 
     /**
-     * Places the sound in the world, or moves it, in units and from the next tick on: heard from the listener of its scene
-     * ({@link ISoundService#getListener}).
+     * Places the sound in the world, or moves it, in units and from the next tick on: heard from the listener of its
+     * scene ({@link ISoundService#getListener}), or of the current one if its own ended. It follows no target any more.
      */
     ISound setPosition(float x, float y);
+
+    /**
+     * Places the sound on a target, read at each tick, even while the time of the game is paused, until
+     * {@link #setPosition} or the end of its scene.
+     */
+    ISound follow(ITarget2D target);
 
     /** It has a place in the world; otherwise it is heard everywhere, at its volume. */
     boolean isPlaced();
 
-    /** Writes its position in the world, in units, into out and returns it; (0, 0) until the sound is placed. */
+    /**
+     * Writes its position in the world, in units, into out and returns it: the one of its target at the last tick if it
+     * follows one; (0, 0) until the sound is placed.
+     */
     Vector2f position(Vector2f out);
 
     /** The distance to the listener, in units and above 0, from which the placed sound is no longer heard. */
     ISound setRange(float distance);
 
-    /** In units; without one given, the width of the view of its scene at the last tick (0 until the sound is placed). */
+    /**
+     * In units; without one given, the width of the view of its scene at the last tick (0 until the sound is placed).
+     */
     float range();
 
     /** The distance to the listener, in units, up to which the placed sound keeps its whole volume. */
@@ -78,7 +90,9 @@ public interface ISound {
 
     float fullVolumeRadius();
 
-    /** The horizontal gap to the listener, in units and above 0, from which the placed sound is the most on its side. */
+    /**
+     * The horizontal gap to the listener, in units and above 0, from which the placed sound is the most on its side.
+     */
     ISound setPanWidth(float distance);
 
     /** How the volume of the placed sound falls from its full volume radius to its range. */
@@ -87,7 +101,9 @@ public interface ISound {
     /** To the listener at the last tick, in units; 0 for a sound that is not placed. */
     float distance();
 
-    /** The part of its volume left by the distance at the last tick: 1 for a sound that is not placed, 0 out of range. */
+    /**
+     * The part of its volume left by the distance at the last tick: 1 for a sound that is not placed, 0 out of range.
+     */
     float distanceVolume();
 
     /** Its side at the last tick, from -1 (left) to 1 (right); 0 for a sound that is not placed. */

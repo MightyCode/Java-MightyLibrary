@@ -10,19 +10,23 @@ import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.ISoundListener;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The sounds of a scene stop when it ends, those launched by the view of its second window and by its unload too; a sound
- * across the scenes goes on, and is a leak while nothing stops it.
+ * The sounds of a scene stop when it ends, those launched by the view of its second window and by its unload too; a
+ * sound across the scenes goes on, and is a leak while nothing stops it. The placed sounds of a scene are heard from
+ * the center of its camera.
  */
 @MightySceneTest(config = SceneSoundsGLTest.Config.class)
 class SceneSoundsGLTest {
@@ -106,5 +110,46 @@ class SceneSoundsGLTest {
         assertEquals(0, sound.getUsedVoices());
         runner.frames(1);
         assertEquals(0, runner.leakSnapshot().get("sound.acrossScenes"));
+    }
+
+    static final class PlacedScene extends Scene {
+        ISoundListener listener;
+        ISound placed;
+        ISound across;
+
+        @Override
+        public void launch(String[] args) {
+            camera2D().setViewCenter(500, 300);
+            float quarter = camera2D().getViewWidth() / 4;
+            listener = engine().sound().getListener();
+            placed = engine().sound().play(beep().node(null).position(500 + quarter, 300));
+            across = engine().sound().play(beep().node(null).position(500 - quarter, 300).acrossScenes());
+        }
+    }
+
+    @Test
+    void theSoundsOfASceneAreHeardFromTheCenterOfItsCamera(SceneRunner runner) {
+        PlacedScene scene = new PlacedScene();
+        runner.start(() -> scene).untilLoaded().frames(2);
+        ISoundService sound = runner.engine().engine().sound();
+        assertEquals(new Vector2f(500, 300), scene.listener.position(new Vector2f()));
+        assertEquals(0.75f, scene.placed.distanceVolume(), 1e-3f);
+        assertEquals(0.5f * ISoundService.DEFAULT_PAN_STRENGTH, scene.placed.pan(), 1e-3f);
+
+        scene.camera2D().setZoomLevel(2);
+        scene.camera2D().setViewCenter(500, 300);
+        runner.frames(1);
+        assertEquals(0.75f, scene.placed.distanceVolume(), 1e-3f, "whatever the zoom");
+        scene.camera2D().setViewCenter(scene.placed.position(new Vector2f()).x, 300);
+        runner.frames(1);
+        assertEquals(1, scene.placed.distanceVolume(), 1e-3f);
+        assertEquals(0.5f, scene.across.distanceVolume(), 1e-3f);
+
+        runner.toEmptyScene().untilLoaded().frames(2);
+        assertEquals(ESoundState.ENDED, scene.placed.state());
+        assertEquals(0.5f, scene.across.distanceVolume(), 1e-3f, "as heard at the end of its scene");
+        assertNotSame(scene.listener, sound.getListener());
+        scene.across.stop();
+        runner.frames(1);
     }
 }

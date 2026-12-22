@@ -1,11 +1,13 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
+
 import java.util.Objects;
 
 /**
- * How a sound is played ({@link ISoundService#play(SoundSettings)}): its name, its node of the gain tree, its volume, its
- * pitch, its place... Each setter returns the settings. They are copied at each launch: the same object serves for any
- * number of sounds, and changing it changes none of the sounds already launched.
+ * How a sound is played ({@link ISoundService#play(SoundSettings)}): its name, its node of the gain tree, its volume,
+ * its pitch, its place... Each setter returns the settings. They are copied at each launch: the same object serves for
+ * any number of sounds, and changing it changes none of the sounds already launched.
  */
 public final class SoundSettings {
     /** The node of the gain tree of a sound whose settings name none. */
@@ -25,6 +27,8 @@ public final class SoundSettings {
     private boolean placed;
     private float x;
     private float y;
+    // Null: the position
+    private ITarget2D target;
     // 0 for these two: from the width of the view
     private float range;
     private float panWidth;
@@ -50,6 +54,7 @@ public final class SoundSettings {
         copy.placed = placed;
         copy.x = x;
         copy.y = y;
+        copy.target = target;
         copy.range = range;
         copy.panWidth = panWidth;
         copy.fullVolumeRadius = fullVolumeRadius;
@@ -125,7 +130,8 @@ public final class SoundSettings {
 
     /**
      * The sound goes on when the scene that launches it ends (a music, the click that leaves a menu), and keeps its
-     * file loaded until its end; otherwise it stops with its scene. A looping one plays until it is stopped.
+     * file loaded until its end; otherwise it stops with its scene. A looping one plays until it is stopped. A placed
+     * one lets its target go with its scene and keeps the volume and the side it had, until it is placed again.
      */
     public SoundSettings acrossScenes() {
         return acrossScenes(true);
@@ -157,15 +163,31 @@ public final class SoundSettings {
         placed = true;
         this.x = x;
         this.y = y;
+        target = null;
         return this;
     }
 
+    /**
+     * Places the sound on a target instead of a {@link #position}: read at the launch then at each tick, even while the
+     * time of the game is paused, until the sound ends, is placed elsewhere or loses its scene.
+     */
+    public SoundSettings follow(ITarget2D target) {
+        this.target = Objects.requireNonNull(target, "The target of the sound " + name);
+        placed = true;
+        x = 0;
+        y = 0;
+        return this;
+    }
+
+    /** What the sound follows, {@code null} for none. */
+    public ITarget2D target() { return target; }
+
     public boolean isPlaced() { return placed; }
 
-    /** In units of the world; 0 until the sound is placed. */
+    /** In units of the world; 0 until the sound has a {@link #position}. */
     public float x() { return x; }
 
-    /** In units of the world, downwards; 0 until the sound is placed. */
+    /** In units of the world, downwards; 0 until the sound has a {@link #position}. */
     public float y() { return y; }
 
     /**

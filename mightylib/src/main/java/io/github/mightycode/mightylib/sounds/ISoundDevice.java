@@ -2,8 +2,8 @@ package io.github.mightycode.mightylib.sounds;
 
 /**
  * What plays the sounds of a {@link SoundService}: a fixed number of voices, each playing one buffer at a time, the
- * buffers of the sounds. No rule here: which sound has a voice, its volume and its side are computed by the service. Main
- * thread of the engine, except the buffers, made by the workers too.
+ * buffers of the sounds. No rule here: which sound has a voice, its volume and its side are computed by the service.
+ * Main thread of the engine, except the buffers, made by the workers too.
  */
 public interface ISoundDevice extends ISoundBuffers {
     /**

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
 import java.util.Objects;
@@ -37,6 +38,9 @@ final class PlayedSound implements ISound {
     boolean placed;
     float x;
     float y;
+    // Null: it stays at its position
+    ITarget2D target;
+    boolean targetReported;
     float range;
     float panWidth;
     float fullVolumeRadius;
@@ -103,6 +107,7 @@ final class PlayedSound implements ISound {
         placed = settings.isPlaced();
         x = settings.x();
         y = settings.y();
+        target = settings.target();
         range = settings.range();
         panWidth = settings.panWidth();
         fullVolumeRadius = settings.fullVolumeRadius();
@@ -110,7 +115,7 @@ final class PlayedSound implements ISound {
         acrossScenes = settings.isAcrossScenes();
     }
 
-    // Heard everywhere, at its own pitch
+    // Heard everywhere until it is placed, at its own pitch
     void setOnce(SoundData sound, String node, float volume) {
         once = true;
         name = sound.getDataName();
@@ -120,6 +125,9 @@ final class PlayedSound implements ISound {
         delay = 0;
         set(node, volume, 1, false);
         placed = false;
+        range = 0;
+        panWidth = 0;
+        fullVolumeRadius = 0;
     }
 
     private void set(String node, float volume, float pitch, boolean loop) {
@@ -246,6 +254,16 @@ final class PlayedSound implements ISound {
         SoundSettings.CheckPosition(x, y);
         this.x = x;
         this.y = y;
+        target = null;
+        placed = true;
+        service.place(this);
+        return this;
+    }
+
+    @Override
+    public PlayedSound follow(ITarget2D target) {
+        this.target = Objects.requireNonNull(target, "The target of the sound");
+        targetReported = false;
         placed = true;
         service.place(this);
         return this;

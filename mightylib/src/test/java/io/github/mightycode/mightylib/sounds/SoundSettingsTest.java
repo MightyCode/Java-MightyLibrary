@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -55,6 +56,17 @@ class SoundSettingsTest {
     }
 
     @Test
+    void aTargetAndAPositionReplaceEachOther() {
+        ITarget2D target = out -> out.set(1, 2);
+        SoundSettings settings = new SoundSettings("chime").follow(target);
+        assertTrue(settings.isPlaced());
+        assertSame(target, settings.copy().target());
+        settings.position(3, 4);
+        assertNull(settings.target());
+        assertEquals(0, settings.follow(target).x());
+    }
+
+    @Test
     void aLoopingSoundIsResumableUnlessTheGameChooses() {
         assertFalse(new SoundSettings("chime").isResumable());
         assertTrue(new SoundSettings("chime").loop().isResumable());
@@ -77,6 +89,7 @@ class SoundSettingsTest {
         assertThrows(IllegalArgumentException.class, () -> settings.panWidth(0));
         assertThrows(IllegalArgumentException.class, () -> settings.position(Float.NaN, 0));
         assertThrows(IllegalArgumentException.class, () -> settings.position(0, Float.NEGATIVE_INFINITY));
+        assertThrows(NullPointerException.class, () -> settings.follow(null));
         assertFalse(settings.isPlaced());
         settings.volume(0);
         assertEquals(1, settings.pitch(), "a refused value changes nothing");
