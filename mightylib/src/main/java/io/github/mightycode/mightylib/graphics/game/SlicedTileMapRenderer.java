@@ -23,7 +23,8 @@ import java.util.Set;
  * Draws a tile map slice by slice (TileMap.slices()), one renderer per slice: the game draws the objects of an
  * object layer between the slice before it and the slice after it. Each slice is drawn with its attributes, as in
  * the editor: opacity, tint, offset, parallax (from the camera of its renderer, read at each display) and light
- * reception; the slice of an image layer draws its image, repeated over the view. A reload of the map takes its new slices and attributes at an update, with what is set here.
+ * reception; the slice of an image layer draws its image, repeated over the view. A reload of the map takes its new
+ * slices and attributes at an update, with what is set here.
  */
 @API(status = API.Status.EXPERIMENTAL)
 public final class SlicedTileMapRenderer {

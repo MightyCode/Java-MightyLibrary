@@ -21,8 +21,9 @@ import java.util.Objects;
 /**
  * A tile map as a resource: its layers in drawing order ({@link #layers()}, the back ones first), of tiles over tile
  * sets ({@link TileLayer}, changed by the code tile by tile, each change raising its version), of objects
- * ({@link ObjectLayer}, read only) or of an image ({@link ImageLayer}), and its properties. The tile layers are numbered among themselves (the layer number
- * of getTileType and setTileType); the categories of the engine's format are named ranges of them.
+ * ({@link ObjectLayer}, read only) or of an image ({@link ImageLayer}), and its properties. The tile layers are numbered
+ * among themselves (the layer number of getTileType and setTileType); the categories of the engine's format are named
+ * ranges of them.
  */
 public final class TileMap extends SingleSourceDataType {
     // Increased at each tile changed and at each reload (main thread): readers compare it to the version they used
