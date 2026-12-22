@@ -225,6 +225,25 @@ class SoundLimitsTest {
         assertEquals(4, Heard(steps));
     }
 
+    // Its voice was taken by the fallback, before there was a limit to count it for
+    @Test
+    void aDescriptionRepairedByAReloadKeepsItsLimit() throws Exception {
+        open("\"maxVoices\": 0", 8);
+        ISound first = service.play(step(1).loop());
+        bench.tick(TICK);
+        assertTrue(first.playsFallback());
+        assertFalse(first.isVirtual());
+
+        describe(folder, STEP, limits("\"maxVoices\": 1"));
+        bench.reload(STEP);
+        bench.tick(TICK);
+        assertFalse(first.playsFallback());
+        bench.play(3, step(0.5f).loop());
+        bench.tick(TICK);
+        assertEquals(1, service.getUsedVoices());
+        assertFalse(first.isVirtual());
+    }
+
     // ---- minInterval ----
 
     // Launched, then one tick of this duration

@@ -283,6 +283,9 @@ public final class SoundService implements ISoundService {
         // An audio file has none, and stays one: its values are the default ones already
         if (description == null)
             return false;
+        // The voice of its fallback was not counted for this sound: it asks for one again
+        if (sound.history == null)
+            takeVoice(sound);
         sound.describe(description, historyOf(sound.name));
         sound.findVariantAgain();
         // Without gain tree, no node is known
