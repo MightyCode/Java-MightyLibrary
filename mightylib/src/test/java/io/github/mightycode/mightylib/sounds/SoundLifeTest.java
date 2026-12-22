@@ -242,6 +242,20 @@ class SoundLifeTest {
         assertEquals(0, service.getUsedVoices());
     }
 
+    // What pauses then resumes every sound (a menu) does not bring back one that was ending
+    @Test
+    void aSoundPausedWhileItFadesEnds() {
+        ISound sound = fading(1);
+        bench.tick(0.25f);
+        for (ISound playing : service.getSounds())
+            playing.pause();
+        assertState(ESoundState.ENDED, sound);
+        assertEquals(0, service.getUsedVoices());
+        bench.tick(TICK);
+        assertEquals(List.of(), service.getSounds());
+        noProblem();
+    }
+
     @Test
     void aVirtualSoundEndsAtTheTimeOfItsFade() {
         ISound sound = service.play(loop(0));
@@ -564,6 +578,20 @@ class SoundLifeTest {
         assertEquals(1, music.playedSeconds(), "5 s in a loop of 4 s");
         assertState(ESoundState.ENDED, second);
         assertEquals(1, service.getUsedVoices(), "the sound played once ends");
+        noProblem();
+    }
+
+    // A room left whose files are unloaded at once, while its loops still fade out
+    @Test
+    void aSoundUnloadedWhileItFadesEndsWithoutAWarning() throws Exception {
+        use(SoundBench.unloaded(folder, 4));
+        bench.loadNow(LONG);
+        ISound sound = service.play(loop(1));
+        bench.tick(TICK);
+        sound.stop(1);
+        bench.unloadNow(LONG);
+        bench.tick(TICK);
+        assertState(ESoundState.ENDED, sound);
         noProblem();
     }
 

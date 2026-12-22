@@ -44,8 +44,8 @@ public interface ISound {
     /**
      * Fades the sound out, linearly, then ends it. It plays meanwhile ({@link ESoundState#PLAYING}), with the volume of
      * distance and the side it had: neither its place nor the listener changes them any more. {@link #play} and
-     * {@link #restart} cancel the fade. A sound not heard yet, or held by a pause, ends at once; a sound that already
-     * fades keeps the shorter of the two fades.
+     * {@link #restart} cancel the fade. A sound not heard yet, or held by a pause, ends at once, as does a sound paused,
+     * or whose file is unloaded, while it fades; a sound that already fades keeps the shorter of the two fades.
      *
      * @param seconds of real time, from 0 (at once)
      */

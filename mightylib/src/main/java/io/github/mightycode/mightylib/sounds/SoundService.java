@@ -293,6 +293,11 @@ public final class SoundService implements ISoundService {
     void pause(PlayedSound sound) {
         if (sound.ended)
             return;
+        // It was ending: nothing of it is left for its next play
+        if (sound.fading) {
+            end(sound);
+            return;
+        }
         sound.paused = true;
         takeVoice(sound);
     }
@@ -537,8 +542,8 @@ public final class SoundService implements ISoundService {
         }
         if (!source.isLoaded()) {
             leaveBuffer(sound);
-            // Unloaded since its launch: played once, it is not waited for
-            if (sound.once) {
+            // Unloaded since its launch: played once or ending, it is not waited for
+            if (sound.once || sound.fading) {
                 end(sound);
                 return true;
             }
