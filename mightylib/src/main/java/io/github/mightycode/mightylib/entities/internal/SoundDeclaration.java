@@ -29,8 +29,8 @@ public final class SoundDeclaration {
             .field("volume", EScriptFieldType.NUMBER, "0 or more, 1 (as recorded) by default")
             .field("pitch", EScriptFieldType.NUMBER, "Its speed (more than 0): 2 is one octave higher; 1 by default")
             .field("loop", EScriptFieldType.BOOLEAN, "It starts again at its end, false by default")
-            .field("autoPlay", EScriptFieldType.BOOLEAN, "It starts with the entity, before its init; by default, "
-                    + "when it loops")
+            .field("autoPlay", EScriptFieldType.BOOLEAN, "It starts with the entity, after its init (stopped in "
+                    + "it, it is not heard); by default, when it loops")
             .field("range", EScriptFieldType.NUMBER, "The distance from which it is no longer heard, units (more than "
                     + "0); the width of the view by default")
             .field("fullVolumeRadius", EScriptFieldType.NUMBER, "The distance up to which it keeps its whole volume, "

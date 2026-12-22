@@ -284,6 +284,21 @@ class SoundDeclarationTest {
         fixture.world.clear();
         sounds.tick(TICK);
         assertEquals(0, sounds.plays());
+
+        fixture.world.setFactories(EntityFactories.builder().add("Coin", (object, context) -> {
+            Entity entity = context.place(new Entity(object.name()));
+            entity.add(new ScriptComponent("coin", object.properties()));
+            return entity;
+        }).build());
+        EntityGroup room = fixture.world.spawnMap(MapSoundFactoryTest.room(
+                MapObject.builder(1).className("Coin").name("left").point(0, 0).build(),
+                MapObject.builder(2).className("Coin").name("taken").point(0, 0).build()), 0, 0);
+        fixture.world.remove(fixture.world.find("taken"));
+        sounds.tick(TICK);
+        assertEquals(1, sounds.plays(), "taken in its room");
+        fixture.world.removeGroup(room);
+        sounds.tick(TICK);
+        assertEquals(1, sounds.plays(), "left with it");
         assertEquals("[]", fixture.errors());
     }
 
@@ -373,6 +388,35 @@ class SoundDeclarationTest {
         sounds.tick(TICK);
         assertEquals(1, sounds.plays(), "the first version only");
         assertTrue(sounds.service().getSounds().isEmpty());
+    }
+
+    // The file saved with a wrong value, then corrected
+    private void reloadRefusedThen(String fields) throws Exception {
+        write("source", declaring("name = \"long\", volume = -1", ""));
+        fixture.reload("source");
+        fixture.world.update(TICK);
+        assertTrue(fixture.errors().contains("volume"), fixture.errors());
+        write("source", declaring(fields, ""));
+        fixture.reload("source");
+        fixture.world.update(TICK);
+    }
+
+    @Test
+    void aSoundThatDidNotPlayStaysSilentAfterARefusedDeclaration() throws Exception {
+        Entity entity = source("name = \"long\", loop = true", "");
+        sounds.tick(TICK);
+        soundOf(entity).stop();
+        reloadRefusedThen("name = \"long\", loop = true, volume = 0.5");
+        assertFalse(soundOf(entity).isPlaying());
+    }
+
+    @Test
+    void aSoundThatPlayedPlaysAgainAfterARefusedDeclaration() throws Exception {
+        Entity entity = source("name = \"long\", loop = true, autoPlay = false", "");
+        soundOf(entity).play();
+        sounds.tick(TICK);
+        reloadRefusedThen("name = \"long\", loop = true, autoPlay = false, volume = 0.5");
+        assertTrue(soundOf(entity).isPlaying());
     }
 
     @Test

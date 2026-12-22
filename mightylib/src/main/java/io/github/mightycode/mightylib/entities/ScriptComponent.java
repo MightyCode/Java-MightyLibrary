@@ -61,6 +61,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // own what they draw with: a renderer unloaded at the exit is never drawn again)
     private boolean declared;
     private final List<EntityComponent> declaredComponents = new ArrayList<>(2);
+    // A sound declared was removed by a reload, and whether it played: kept until a version makes its components, a
+    // version refused meanwhile makes none
+    private boolean soundReplaced;
+    private boolean replacedSoundPlayed;
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
@@ -372,6 +376,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         failure = null;
         awoken = false;
         initDone = false;
+        soundReplaced = false;
         // Entity "lever" map#3 (the type of the entity first)
         context = entity + ", script " + script;
         failureContext = context + " (disabled)";
@@ -931,26 +936,27 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // not stays silent, whatever the new version says of its start
     private boolean redeclare(Entity entity) {
         ArcadeBody previousBody = null;
-        SoundComponent previousSound = null;
-        boolean played = false;
         for (int i = 0; i < declaredComponents.size(); ++i) {
             EntityComponent component = declaredComponents.get(i);
             if (component instanceof ArcadeBodyComponent)
                 previousBody = ((ArcadeBodyComponent) component).body();
             // Before the entity is awake, no sound started: the new one starts with it
             if (component instanceof SoundComponent && component.isAwoken()) {
-                previousSound = (SoundComponent) component;
-                played = previousSound.isPlaying();
+                SoundComponent previousSound = (SoundComponent) component;
+                soundReplaced = true;
+                replacedSoundPlayed = previousSound.isPlaying();
                 previousSound.stop(0);
             }
             entity.remove(component);
         }
         declaredComponents.clear();
         declared = false;
+        if (type.declares && !declareComponents(entity))
+            return false;
+        boolean soundKnown = soundReplaced;
+        soundReplaced = false;
         if (!type.declares)
             return true;
-        if (!declareComponents(entity))
-            return false;
         if (previousBody != null) {
             for (int i = 0; i < declaredComponents.size(); ++i) {
                 EntityComponent component = declaredComponents.get(i);
@@ -959,12 +965,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                             previousBody.velocityY());
             }
         }
-        if (previousSound != null) {
+        if (soundKnown) {
             for (int i = 0; i < declaredComponents.size(); ++i) {
                 EntityComponent component = declaredComponents.get(i);
                 if (!(component instanceof SoundComponent))
                     continue;
-                if (played)
+                if (replacedSoundPlayed)
                     ((SoundComponent) component).play();
                 else
                     ((SoundComponent) component).stop(0);
