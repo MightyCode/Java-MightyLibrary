@@ -428,6 +428,21 @@ public final class OpenALSoundDevice implements ISoundDevice {
     }
 
     @Override
+    public int keptStreams() {
+        return streamer.keptSources();
+    }
+
+    @Override
+    public int openStreams() {
+        return streamer.openReadings();
+    }
+
+    @Override
+    public long streamUnderruns() {
+        return streamer.underruns();
+    }
+
+    @Override
     public void closeVoices() {
         for (int voice = 0; voice < sources.length; ++voice)
             stop(voice);

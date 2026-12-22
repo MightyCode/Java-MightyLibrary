@@ -118,6 +118,11 @@ final class RecordingSoundDevice implements ISoundDevice {
     }
 
     @Override
+    public int keptStreams() {
+        return silent.keptStreams();
+    }
+
+    @Override
     public void closeVoices() {
         silent.closeVoices();
     }

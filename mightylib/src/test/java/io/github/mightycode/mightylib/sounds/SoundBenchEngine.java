@@ -65,6 +65,12 @@ public final class SoundBenchEngine implements AutoCloseable {
         SoundBench.write(folder, name, seconds);
     }
 
+    // A streamed sound of this folder, before the engine is made: its duration and its loop, in seconds
+    public static void writeTone(Path folder, String name, float seconds, float loopStart, float loopEnd)
+            throws IOException {
+        ToneDecoder.write(folder.resolve("bench"), name, seconds, loopStart, loopEnd);
+    }
+
     public ISoundService service() {
         return bench.service;
     }

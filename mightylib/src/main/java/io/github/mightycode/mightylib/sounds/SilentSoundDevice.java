@@ -165,6 +165,16 @@ public final class SilentSoundDevice implements ISoundDevice {
     }
 
     @Override
+    public int keptStreams() {
+        int kept = 0;
+        for (Content content : contents.values()) {
+            if (content.source != null)
+                ++kept;
+        }
+        return kept;
+    }
+
+    @Override
     public void closeVoices() {
         voices = new Voice[0];
     }

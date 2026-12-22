@@ -57,6 +57,15 @@ public interface ISoundDevice extends ISoundBuffers {
     /** Nothing is heard: no output. */
     boolean isSilent();
 
+    /** The streams made and not deleted. */
+    default int keptStreams() { return 0; }
+
+    /** The streams being decoded, one per voice. */
+    default int openStreams() { return 0; }
+
+    /** How many times, since the start, a voice was silent for want of decoded samples. */
+    default long streamUnderruns() { return 0; }
+
     /** The voices are deleted, before the buffers. */
     void closeVoices();
 

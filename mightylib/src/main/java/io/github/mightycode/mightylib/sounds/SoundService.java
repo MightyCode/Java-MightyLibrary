@@ -62,10 +62,10 @@ public final class SoundService implements ISoundService {
     private static final int CORNER_SEGMENTS = 6;
 
     static {
-        SoundAccess.setDraw(new DrawAccess());
+        SoundAccess.setPlayed(new PlayedAccess());
     }
 
-    private static final class DrawAccess implements SoundAccess.ISoundDrawAccess {
+    private static final class PlayedAccess implements SoundAccess.IPlayedAccess {
         @Override
         public float drawnVolume(ISound sound) {
             return sound instanceof PlayedSound ? ((PlayedSound) sound).drawnVolume() : 1;
@@ -74,6 +74,11 @@ public final class SoundService implements ISoundService {
         @Override
         public float drawnPitch(ISound sound) {
             return sound instanceof PlayedSound ? ((PlayedSound) sound).drawnPitch() : 1;
+        }
+
+        @Override
+        public SoundData source(ISound sound) {
+            return sound instanceof PlayedSound && ((PlayedSound) sound).buffer != 0 ? ((PlayedSound) sound).source : null;
         }
     }
 
@@ -1229,6 +1234,21 @@ public final class SoundService implements ISoundService {
     @Override
     public long getLimitedSounds() {
         return limitedSounds;
+    }
+
+    @Override
+    public int getKeptStreams() {
+        return device.keptStreams();
+    }
+
+    @Override
+    public int getOpenStreams() {
+        return device.openStreams();
+    }
+
+    @Override
+    public long getStreamUnderruns() {
+        return device.streamUnderruns();
     }
 
     // ---- Gain tree ----

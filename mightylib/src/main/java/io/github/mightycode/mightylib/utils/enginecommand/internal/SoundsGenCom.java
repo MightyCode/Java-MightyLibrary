@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundListener;
@@ -67,8 +68,15 @@ public final class SoundsGenCom extends BaseCommand {
             json.put("fallback", sound.playsFallback());
             if (sound.variant() != null) {
                 json.put("variant", sound.variant());
-                json.put("drawnVolume", round(SoundAccess.draw().drawnVolume(sound)));
-                json.put("drawnPitch", round(SoundAccess.draw().drawnPitch(sound)));
+                json.put("drawnVolume", round(SoundAccess.played().drawnVolume(sound)));
+                json.put("drawnPitch", round(SoundAccess.played().drawnPitch(sound)));
+            }
+            SoundData source = SoundAccess.played().source(sound);
+            json.put("streamed", source != null && source.isStreamed());
+            if (source != null) {
+                json.put("duration", round(source.duration()));
+                json.put("loopStart", round(source.loopStart()));
+                json.put("loopEnd", round(source.loopEnd()));
             }
             if (sound.isPlaced()) {
                 json.put("position", vector(position));
@@ -90,7 +98,8 @@ public final class SoundsGenCom extends BaseCommand {
                     .append(" at ").append(format(sound.playedSeconds())).append(" s")
                     .append(sound.isAcrossScenes() ? ", across scenes" : "")
                     .append(sound.priority() == ESoundPriority.NORMAL ? "" : ", priority " + sound.priority())
-                    .append(sound.isLooping() ? ", loop" : "")
+                    .append(source != null && source.isStreamed() ? ", streamed" : "")
+                    .append(sound.isLooping() ? ", loop" + points(source) : "")
                     .append(sound.pitch() == 1 ? "" : ", pitch " + format(sound.pitch()))
                     .append(sound.playsFallback() ? ", fallback" : "")
                     .append(sound.variant() != null ? drawn(sound) : "")
@@ -113,6 +122,9 @@ public final class SoundsGenCom extends BaseCommand {
         data.put("virtual", service.getVirtualSounds());
         data.put("dropped", service.getDroppedSounds());
         data.put("limited", service.getLimitedSounds());
+        data.put("keptStreams", service.getKeptStreams());
+        data.put("openStreams", service.getOpenStreams());
+        data.put("streamUnderruns", service.getStreamUnderruns());
         data.put("acrossScenes", acrossScenes);
         data.put("silent", service.isSilent());
         data.put("listener", listener);
@@ -123,7 +135,9 @@ public final class SoundsGenCom extends BaseCommand {
         return CommandResult.ok(service.getUsedVoices() + "/" + service.getVoices() + " voice(s) used, "
                 + service.getVirtualSounds() + " virtual sound(s), " + service.getDroppedSounds()
                 + " dropped and " + service.getLimitedSounds() + " limited (by their description) since the start; "
-                + sounds.length() + " sound(s) followed, " + acrossScenes + " across scenes; listener at "
+                + sounds.length() + " sound(s) followed, " + acrossScenes + " across scenes; "
+                + service.getOpenStreams() + " stream(s) decoded of " + service.getKeptStreams() + " kept, "
+                + service.getStreamUnderruns() + " silence(s) for want of samples; listener at "
                 + text(point) + " (" + follows + "), pan strength "
                 + format(service.getPanStrength()) + message, data);
     }
@@ -138,9 +152,16 @@ public final class SoundsGenCom extends BaseCommand {
         }
     }
 
+    // Where its loop goes back and from where, when it is not the whole sound
+    private static String points(SoundData source) {
+        if (source == null || (source.loopStart() == 0 && source.loopEnd() == source.duration()))
+            return "";
+        return " from " + format(source.loopStart()) + " to " + format(source.loopEnd()) + " s";
+    }
+
     private static String drawn(ISound sound) {
-        return ", drawn " + sound.variant() + " (volume x" + format(SoundAccess.draw().drawnVolume(sound)) + ", pitch x"
-                + format(SoundAccess.draw().drawnPitch(sound)) + ")";
+        return ", drawn " + sound.variant() + " (volume x" + format(SoundAccess.played().drawnVolume(sound)) + ", pitch x"
+                + format(SoundAccess.played().drawnPitch(sound)) + ")";
     }
 
     private static String place(ISound sound, Vector2f position) {

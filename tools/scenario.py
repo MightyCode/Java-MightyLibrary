@@ -381,6 +381,8 @@ def leak_snapshot(connection, reader, timeout):
     counters = gl_snapshot(connection, reader, timeout)
     data = mighty.send(connection, reader, "sounds").get("data", {})
     counters["sound.acrossScenes"] = data.get("acrossScenes", 0)
+    counters["sound.keptStreams"] = data.get("keptStreams", 0)
+    counters["sound.openStreams"] = data.get("openStreams", 0)
     return counters
 
 
