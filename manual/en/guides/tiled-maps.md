@@ -149,8 +149,9 @@ the map and stops in a short fade when its room is removed. Its properties:
 | `Node` | string | its node of the gain tree: `sfx` when your project has it, its root else |
 | `Priority` | string | `low`, `normal`, `high` or `always`: which sound is heard when there are too many |
 
-An unknown property or a wrong value is a warning, and its default is kept. An ellipse, a polygon or a rotated object is
-heard from the box around it, not turned. The entity has the name of its object: `world.find("waterfall")` gives it, and
+An unknown property or a wrong value is a warning, and its default is kept. An ellipse or a polygon is heard from the box
+around it. A rotation is ignored, with a warning: the box is the one before the object was turned, so draw a river that
+goes down as a tall rectangle, not as a wide one turned. The entity has the name of its object: `world.find("waterfall")` gives it, and
 its [[api:SoundComponent]] changes the sound while the game runs. A sound that reacts (a machine switched by a lever)
 belongs to a script: see [Entity scripts](entity-scripts.md#the-sounds-of-an-entity).
 

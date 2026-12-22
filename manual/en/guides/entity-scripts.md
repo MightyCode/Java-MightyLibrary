@@ -352,7 +352,7 @@ entity wherever it goes, and it fades out when the entity leaves the world: no l
 | `node` | its node of the gain tree: `sfx` when your project has it, its root else |
 | `priority` | which sound is heard when there are too many: `"low"`, `"normal"`, `"high"` or `"always"` |
 | `fadeOut` | the seconds it takes to stop, 0.2 by default, 0 to cut it |
-| `finishesAlone` | heard to its end after the entity is gone, for a sound that does not loop |
+| `finishesAlone` | heard to its end after the entity is gone, a loop to the end of its pass; it still stops when its room is removed or the world cleared |
 
 | Function | Effect |
 |---|---|
