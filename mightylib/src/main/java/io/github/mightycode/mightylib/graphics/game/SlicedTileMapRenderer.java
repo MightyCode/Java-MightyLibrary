@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
+import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.apiguardian.api.API;
 import org.joml.Vector3f;
@@ -49,6 +50,10 @@ public final class SlicedTileMapRenderer {
     // Opacity and tint set for one slice, multiplied with those of the map
     private final Map<Integer, Float> sliceOpacities = new HashMap<>();
     private final Map<Integer, Color4f> sliceTints = new HashMap<>();
+    // The camera given to every slice (null: the one of the view), and the order of one slice in a sorted view
+    private Camera referenceCamera;
+    private final Map<Integer, Integer> sliceLayers = new HashMap<>();
+    private final Map<Integer, Float> sliceSortDepths = new HashMap<>();
     // Reused by applyColor, then by each display
     private final Color4f color = new Color4f();
     private final SlicePlacement placement = new SlicePlacement();
@@ -65,43 +70,60 @@ public final class SlicedTileMapRenderer {
 
     // Draws this map from now on (main thread): one renderer per slice
     public void setTileMap(TileMap tileMap) {
-        this.tileMap = tileMap;
-        build();
+        build(tileMap);
     }
 
     public TileMap getTileMap() {
         return tileMap;
     }
 
-    private void build() {
+    // All or nothing: when a renderer cannot be made (a view without camera), the previous ones stay
+    private void build(TileMap map) {
+        List<TileMapSlice> newSlices = map.slices();
+        List<MeshRenderer> made = new ArrayList<>(newSlices.size());
+        try {
+            for (int slice = 0; slice < newSlices.size(); ++slice)
+                addRenderer(made, map, slice, newSlices.get(slice).imageLayer());
+        } catch (RuntimeException | Error e) {
+            for (MeshRenderer renderer : made)
+                renderer.unload();
+            throw e;
+        }
+
         // Freed once the new ones hold the texture of the atlas: it would be sent again, black meanwhile
         List<MeshRenderer> previous = new ArrayList<>(renderers);
         renderers.clear();
-        slices = tileMap.slices();
-        builtVersion = tileMap.getVersion();
-        placement.follow(tileMap);
-        for (int slice = 0; slice < slices.size(); ++slice) {
-            MeshRenderer renderer = newRenderer(slice);
+        renderers.addAll(made);
+        tileMap = map;
+        slices = newSlices;
+        builtVersion = map.getVersion();
+        placement.follow(map);
+        for (int slice = 0; slice < renderers.size(); ++slice) {
+            MeshRenderer renderer = renderers.get(slice);
             renderer.setPosition(position);
             renderer.setScale(scale);
             renderer.setCutout(cutoutOf(slice));
-            renderers.add(renderer);
+            renderer.setLayer(sliceLayers.getOrDefault(slice, 0));
+            renderer.setSortDepth(sliceSortDepths.getOrDefault(slice, 0f));
             applyAttributes(slice);
         }
         for (MeshRenderer renderer : previous)
             renderer.unload();
     }
 
-    private MeshRenderer newRenderer(int slice) {
-        ImageLayer image = slices.get(slice).imageLayer();
+    // Added before it takes the map: freed with the others if that fails
+    private void addRenderer(List<MeshRenderer> made, TileMap map, int slice, ImageLayer image) {
         if (image != null) {
             ImageLayerRenderer renderer = new ImageLayerRenderer(shader);
-            renderer.setLayer(tileMap, image);
-            return renderer;
+            made.add(renderer);
+            renderer.setReferenceCamera(referenceCamera);
+            renderer.setLayer(map, image);
+        } else {
+            TileMapRenderer renderer = TileMapRenderer.ofSlice(shader, frequentlyUpdate, slice);
+            made.add(renderer);
+            renderer.setReferenceCamera(referenceCamera);
+            renderer.setTilemap(map);
         }
-        TileMapRenderer renderer = TileMapRenderer.ofSlice(shader, frequentlyUpdate, slice);
-        renderer.setTilemap(tileMap);
-        return renderer;
     }
 
     // As many slices, each of the same kind (tiles or image) as its renderer
@@ -143,6 +165,30 @@ public final class SlicedTileMapRenderer {
         if (own == null)
             own = slices.get(slice).lightReception();
         return own != null ? own : reception;
+    }
+
+    /**
+     * The camera every slice is drawn with, instead of the one of the view: its parallax and its repeated images follow
+     * it. Kept when the renderers are made again.
+     */
+    public void setReferenceCamera(Camera camera) {
+        referenceCamera = Objects.requireNonNull(camera, "camera");
+        for (MeshRenderer renderer : renderers)
+            renderer.setReferenceCamera(camera);
+    }
+
+    /** The layer of one slice in a sorted view (Renderer.setLayer), 0 by default; kept like its opacity. */
+    public void setLayer(int slice, int layer) {
+        sliceLayers.put(slice, layer);
+        if (slice >= 0 && slice < renderers.size())
+            renderers.get(slice).setLayer(layer);
+    }
+
+    /** The depth of one slice in a sorted view (Renderer.setSortDepth), 0 by default; kept like its opacity. */
+    public void setSortDepth(int slice, float sortDepth) {
+        sliceSortDepths.put(slice, sortDepth);
+        if (slice >= 0 && slice < renderers.size())
+            renderers.get(slice).setSortDepth(sortDepth);
     }
 
     // The position of the map for every slice, in units of the camera
@@ -220,7 +266,11 @@ public final class SlicedTileMapRenderer {
     public void setOpacity(int slice, float opacity) {
         if (Float.isNaN(opacity))
             throw new IllegalArgumentException("The opacity of the slice " + slice + " is not a number");
-        sliceOpacities.put(slice, Math.max(0f, Math.min(1f, opacity)));
+        float clamped = Math.max(0f, Math.min(1f, opacity));
+        // Often given at each tick: nothing done (nor allocated) for the same one
+        if (sliceOpacities.getOrDefault(slice, 1f) == clamped)
+            return;
+        sliceOpacities.put(slice, clamped);
         if (slice >= 0 && slice < renderers.size())
             applyColor(slice);
     }
@@ -251,7 +301,7 @@ public final class SlicedTileMapRenderer {
             return;
         if (tileMap.getVersion() != builtVersion && tileMap.isLoaded() && !isWaitingForAtlas()) {
             if (!matchesRenderers(tileMap.slices())) {
-                build();
+                build(tileMap);
                 return;
             }
             slices = tileMap.slices();
@@ -326,7 +376,8 @@ public final class SlicedTileMapRenderer {
             display(slice);
     }
 
-    // The renderer of a slice of tiles (its mesh, its reference), null for a slice the map does not have or an image
+    // The renderer of a slice of tiles (its mesh, its reference), null for a slice the map does not have or an image.
+    // What is set on it alone is lost when the renderers are made again: prefer the settings of this class
     public TileMapRenderer getTileMapRenderer(int slice) {
         MeshRenderer renderer = slice >= 0 && slice < renderers.size() ? renderers.get(slice) : null;
         return renderer instanceof TileMapRenderer ? (TileMapRenderer) renderer : null;

@@ -5,11 +5,17 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -26,6 +32,7 @@ import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -180,7 +187,11 @@ class TileMapAttributesGLTest {
 
     // The color at the center of the cell (x, y) of the grid of the map in the world, 0xRRGGBB
     private static int cell(CapturedDrawing picture, float x, float y) {
-        Vector2f screen = Views.current().camera2D().worldToScreen(LEFT + (x + 0.5f) * SCALE,
+        return cell(picture, Views.current().camera2D(), x, y);
+    }
+
+    private static int cell(CapturedDrawing picture, Camera2D camera, float x, float y) {
+        Vector2f screen = camera.worldToScreen(LEFT + (x + 0.5f) * SCALE,
                 TOP + (y + 0.5f) * SCALE, new Vector2f());
         return picture.image().rgb(Math.round(screen.x), Math.round(screen.y));
     }
@@ -394,6 +405,164 @@ class TileMapAttributesGLTest {
                         world.clear();
                     }
                 });
+    }
+
+    // The map reloaded has fewer slices than those still drawn: the entities stay between the previous ones
+    @Test
+    void entitiesDrawnBeforeTheUpdateThatFollowsAReload(SceneRunner runner) {
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes(), false, false),
+                (map, slices, capture) -> {
+                    EntityWorld world = new EntityWorld();
+                    try {
+                        reload(runner, map, null, image -> farAndNear(new MapLayer.Attributes()));
+                        assertEquals(1, map.slices().size());
+                        assertEquals(2, slices.sliceCount(), "not updated yet");
+                        CapturedDrawing picture = capture.draw(() -> world.draw(slices));
+                        assertColor(RED, cell(picture, 0, 0), "the image of the previous version");
+                        assertColor(BLUE, cell(picture, 2, 0), "the image of the previous version, right");
+                        assertColor(CLEAR, cell(picture, 0, 1), "nothing of the new version");
+                    } finally {
+                        world.clear();
+                    }
+                });
+    }
+
+    // Another camera than the one of the view, for the tiles and the images, kept by the renderers made again
+    @Test
+    void theReferenceCameraOfEverySlice(SceneRunner runner) {
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes().parallax(0.5f, 1), true, false),
+                (map, slices, capture) -> {
+                    Camera2D reference = new Camera2D(runner.scene().context().getWindow().getInfo(), new Vector2f());
+                    reference.setViewCenter(LEFT, TOP);
+                    slices.setReferenceCamera(reference);
+                    Views.current().camera2D().setPos(5000, 5000);
+                    inEveryMode(capture, slices::display, (picture, mode) -> {
+                        for (int x = -3; x < 3; ++x)
+                            assertColor(x == 1 ? BLUE : IMAGE[Math.floorMod(x, 3)], cell(picture, reference, x, 0),
+                                    mode + "texel " + x);
+                    });
+
+                    reload(runner, map, slices, image -> farAndNear(new MapLayer.Attributes()));
+                    assertEquals(1, slices.sliceCount());
+                    assertSame(reference, slices.getTileMapRenderer(0).getCamera(), "kept");
+                    assertThrows(NullPointerException.class, () -> slices.setReferenceCamera(null));
+                });
+    }
+
+    // In a sorted view, the image given a layer or a depth over the one of the tiles is drawn over them
+    @Test
+    void theOrderOfASliceInASortedView(SceneRunner runner) {
+        withLayers(runner, image -> imageAndNear(image, new MapLayer.Attributes(), false, false),
+                (map, slices, capture) -> {
+                    runner.scene().setDrawSortKey(DrawSortKeys.layerThenDepth());
+                    try {
+                        assertColor(BLUE, cell(capture.draw(slices::display), 1, 0), "in the order of the map");
+                        slices.setLayer(0, 1);
+                        assertColor(GREEN, cell(capture.draw(slices::display), 1, 0), "the image, a layer over");
+                        slices.setLayer(1, 1);
+                        slices.setSortDepth(1, -1);
+                        assertColor(GREEN, cell(capture.draw(slices::display), 1, 0), "the tiles, a depth under");
+                        slices.setSortDepth(0, -2);
+                        assertColor(BLUE, cell(capture.draw(slices::display), 1, 0), "the image, a depth under");
+                    } finally {
+                        runner.scene().setDrawSortKey(null);
+                    }
+                });
+    }
+
+    // Outside a scene, no camera: the slices drawn before stay, nothing is left of those begun
+    @Test
+    void aMapThatCannotBeDrawnKeepsThePreviousSlices(SceneRunner runner) {
+        runner.toEmptyScene();
+        Map<String, Integer> before = runner.leakSnapshot();
+        withFar(runner, () -> new MapLayer.Attributes().opacity(0.5f), (map, slices, capture) -> {
+            try (Views.Scope ignored = Views.enter(Views.engine())) {
+                assertThrows(IllegalStateException.class, () -> slices.setTileMap(map));
+            }
+            assertEquals(2, slices.sliceCount());
+            assertColor(over(RED, 0.5f), cell(capture.draw(slices::display), 0, 0), "still drawn");
+        });
+        runner.toEmptyScene();
+        runner.assertNoLeak(before);
+    }
+
+    // The image of the map in a lit scene, a cutout zone on its first texel: a white light everywhere, no ambient
+    public static final class ShadedScene extends Scene {
+        SlicedTileMapRenderer slices;
+
+        @Override
+        public void launch(String[] args) {
+            enableLighting2D().setAmbient(new Color4f(0, 0, 0, 1))
+                    .add(new PointLight2D(4000, 4000).setFalloff(0).setIntensity(1).setPosition(640, 360));
+            CutoutSet2D set = new CutoutSet2D(1);
+            set.add(new CutoutZone2D(CutoutShapes.rectangle(SCALE, SCALE))
+                    .setPosition(LEFT + SCALE / 2, TOP + SCALE / 2));
+            enableCutout2D().setSet(set);
+            slices = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, true);
+            slices.setTileMap(resources().getResource(TileMap.class, "attributes"));
+            slices.setScale(new Vector3f(SCALE, SCALE, 1));
+            slices.setPosition(new Vector3f(LEFT, TOP, 0));
+        }
+
+        @Override
+        public void update() {
+            super.update();
+            slices.update();
+        }
+
+        @Override
+        public void display() {
+            setClearColor(new Color4f(1, 1, 1, 1));
+            setVirtualScene();
+            clear();
+            slices.display(0);
+            setAndDisplayRealScene();
+        }
+
+        @Override
+        public void unload() {
+            super.unload();
+            slices.unload();
+        }
+    }
+
+    // The first two texels of the image in the frame displayed, in every mode of the batch
+    private static void assertTexels(SceneRunner runner, int first, int second, String what) {
+        for (EBatch2DMode mode : EBatch2DMode.values()) {
+            runner.engine().engine().setBatch2DMode(mode);
+            runner.frames(2);
+            CapturedImage picture = runner.capture();
+            assertColor(first, picture.rgb(LEFT + SCALE / 2, TOP + SCALE / 2), mode + ": " + what + ", first");
+            assertColor(second, picture.rgb(LEFT + SCALE * 3 / 2, TOP + SCALE / 2), mode + ": " + what + ", second");
+        }
+    }
+
+    @Test
+    void theCutoutAndTheLightOfAnImage(SceneRunner runner) {
+        int white = 0xFFFFFF, black = 0;
+        runner.start(ShadedScene::new).untilLoaded();
+        ShadedScene scene = (ShadedScene) runner.scene();
+        try (Views.Scope ignored = Views.enter(scene)) {
+            TileMap map = scene.slices.getTileMap();
+            reload(runner, map, scene.slices, image -> imageAndNear(image, new MapLayer.Attributes(), false, false));
+            assertTexels(runner, RED, GREEN, "lit");
+
+            scene.slices.setCutout(0, ECutoutSide.OUTSIDE);
+            assertTexels(runner, white, GREEN, "outside the zone");
+            scene.slices.setCutout(0, ECutoutSide.INSIDE);
+            assertTexels(runner, RED, white, "inside the zone");
+            scene.slices.resetCutout(0);
+
+            reload(runner, map, scene.slices, image -> imageAndNear(image, new MapLayer.Attributes()
+                    .properties(MapProperties.builder().string(MapLayer.LIGHT_RECEPTION_PROPERTY, "AMBIENT").build()),
+                    false, false));
+            assertTexels(runner, black, black, "the ambient alone, of the map");
+            scene.slices.setLightReception(0, ELightReception2D.NONE);
+            assertTexels(runner, RED, GREEN, "not lit, of the game");
+        } finally {
+            runner.engine().engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+            runner.toEmptyScene();
+        }
     }
 
     // A reload that makes an image of a slice of tiles, as many slices: another renderer

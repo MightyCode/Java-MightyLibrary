@@ -157,12 +157,9 @@ public final class TileMapRenderer extends MeshRenderer {
         this(shaderName, willChange, Objects.requireNonNull(layerCategory, "layerCategory"), -1);
     }
 
-    /**
-     * Draws a slice of the map (TileMap.slices()): its visible tile layers. A slice the map does not have (after a
-     * reload that removed it) draws nothing.
-     * @param willChange true if the tiles of the map change often (dynamic buffers)
-     */
-    public static TileMapRenderer ofSlice(String shaderName, boolean willChange, int sliceIndex) {
+    // Draws a slice of the map (TileMap.slices()): its visible tile layers, without their attributes, applied by
+    // SlicedTileMapRenderer. A slice the map does not have (after a reload that removed it) draws nothing.
+    static TileMapRenderer ofSlice(String shaderName, boolean willChange, int sliceIndex) {
         if (sliceIndex < 0)
             throw new IllegalArgumentException("slice " + sliceIndex);
         return new TileMapRenderer(shaderName, willChange, null, sliceIndex);
