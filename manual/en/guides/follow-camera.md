@@ -18,13 +18,13 @@ this tick, never the one of the tick before. It counts in the units of its camer
 
 ## What it does at each tick
 
-1. **Target**: [[api:FollowCamera2DComponent#setTarget(ICameraTarget2D)|setTarget]] takes an
-   [[api:ICameraTarget2D]], a function that writes the point followed into the vector it receives, read at each tick
+1. **Target**: [[api:FollowCamera2DComponent#setTarget(ITarget2D)|setTarget]] takes an
+   [[api:ITarget2D]], a function that writes the point followed into the vector it receives, read at each tick
    without allocation. Give the point where the body is drawn: its pixel, not its exact position. A target `null`
    leaves the camera where it is. [[api:FollowCamera2DComponent#setOffset|setOffset]] adds a fixed offset, in units:
    `(0, -1)` looks a tile above the player.
    Between two ticks, a camera stuck to its target (or pushed by the edge of its dead zone) is drawn at the target as
-   drawn plus its gap: give the target its [[api:ICameraTarget2D#drawPosition(Vector2f)|drawPosition]] too (the
+   drawn plus its gap: give the target its [[api:ITarget2D#drawPosition(Vector2f)|drawPosition]] too (the
    drawn point of the body or the entity, [[api:Entity#drawPosition(Vector2f)|Entity.drawPosition]]); a target that
    gives only `position` is shown at the state of the tick while its sprite moves on. A camera that smooths, waits
    in its dead zone or stops at a bound goes from its position of the last tick to the one of this tick.

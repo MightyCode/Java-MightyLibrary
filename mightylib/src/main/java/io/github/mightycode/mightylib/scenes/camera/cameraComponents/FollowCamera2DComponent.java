@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 
@@ -40,7 +41,7 @@ import java.util.Random;
  * <p>
  * Between two ticks, at each frame ({@link Camera2D#setFrameHook}): when the gap between the center shown and the point
  * of the target is the same at the last two ticks (stuck to its target, or pushed by the edge of its dead zone), the
- * drawn center is the point of the target as drawn ({@link ICameraTarget2D#drawPosition}) plus that gap, the camera
+ * drawn center is the point of the target as drawn ({@link ITarget2D#drawPosition}) plus that gap, the camera
  * follows exactly the target drawn; otherwise (smoothing, still in its dead zone, against a bound) it goes from the
  * center shown at the last tick to the one of this tick by the fraction of the tick ({@code GameTime.tickFraction}).
  * Then the bounds and the shake. The position kept by the camera ({@code Camera2D.getCamPosRef}) stays that of the
@@ -64,7 +65,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     private final Camera2D camera;
 
-    private ICameraTarget2D target;
+    private ITarget2D target;
     private final TweakGroup tweaks;
     private final Vector2Tweak offset;
     private final Vector2Tweak deadZone;
@@ -152,7 +153,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
     }
 
     /** The point followed, read at each tick; null: the camera stays where it is (a target lost). */
-    public FollowCamera2DComponent setTarget(ICameraTarget2D target) {
+    public FollowCamera2DComponent setTarget(ITarget2D target) {
         this.target = target;
         gapReset = true;
         return this;
@@ -160,10 +161,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     /** Follows this point, read at each tick (the vector is kept, not copied); null: the camera stays where it is. */
     public FollowCamera2DComponent setTarget(Vector2fc point) {
-        return setTarget(point == null ? null : (ICameraTarget2D) out -> out.set(point));
+        return setTarget(point == null ? null : (ITarget2D) out -> out.set(point));
     }
 
-    public ICameraTarget2D getTarget() {
+    public ITarget2D getTarget() {
         return target;
     }
 
