@@ -11,11 +11,14 @@ public final class KeyTree<K, V>  {
     public final K NoRoot;
     private final ArrayList<K> keys;
     private final ArrayList<KeyTreeNode<K, V>> values;
+    // The nodes as given: read at each sound a script plays
+    private final List<KeyTreeNode<K, V>> view;
 
     public KeyTree(){
         NoRoot = null;
         keys = new ArrayList<>();
         values = new ArrayList<>();
+        view = Collections.unmodifiableList(values);
     }
 
     public KeyTreeNode<K, V> addNewNode(K predecessor, K currentKey, V value){
@@ -56,7 +59,7 @@ public final class KeyTree<K, V>  {
 
     // The nodes in the order they were added (a parent before its children)
     public List<KeyTreeNode<K, V>> nodes(){
-        return Collections.unmodifiableList(values);
+        return view;
     }
 
     // Its size, then one line per node

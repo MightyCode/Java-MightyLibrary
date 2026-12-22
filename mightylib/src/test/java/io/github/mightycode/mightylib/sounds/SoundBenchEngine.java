@@ -49,6 +49,11 @@ public final class SoundBenchEngine implements AutoCloseable {
         assertSame(bench.service, Engine.current().sound());
     }
 
+    // A silent file sounds/<name>.wav of this folder
+    public static void write(Path folder, String name, float seconds) throws IOException {
+        SoundBench.write(folder, name, seconds);
+    }
+
     public ISoundService service() {
         return bench.service;
     }

@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.source.ClasspathSource;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
@@ -16,6 +18,9 @@ import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
+import io.github.mightycode.mightylib.sounds.SilentSoundDevice;
+import io.github.mightycode.mightylib.sounds.SoundBenchEngine;
+import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -110,7 +115,8 @@ class ScriptDataTest {
         write(folder.resolve("batchs/start.batch"), "{\"batchs\":[]}");
         write(folder.resolve("batchs/" + EngineResources.ENGINE_BATCH + ".batch"), "{\"batchs\":[]}");
         resources = new Resources(new Resources.BatchResourcesMethod("start"), 2, sources,
-                List.of(new ScriptDataLoader(() -> service), new BatchLoader()));
+                List.of(new ScriptDataLoader(() -> service), new BatchLoader(), new SoundLoader()));
+        resources.setSoundBuffers(new SoundService(null, null, new SilentSoundDevice(), 1));
         resources.init();
         resources.load();
         service.setRequire(name -> ScriptData.Require(resources, name));
@@ -268,6 +274,26 @@ class ScriptDataTest {
         pumpUntil(() -> true);
         assertFalse(data("common/base").isLoaded());
         assertFalse(data("common/effect").isLoaded());
+    }
+
+    @Test
+    void theSoundsAScriptNamesAreLoadedWithIt() throws Exception {
+        for (String name : List.of("hum", "pull", "drip", "other"))
+            SoundBenchEngine.write(folder, name, 0.1f);
+        script("lever", "local Lever = {}\nLever.components = {sound = {name = \"hum\"}}\n"
+                + "function Lever:pull() self:playSound(\"pull\"); sound.playAt(\"drip\", 0, 0) end\n"
+                + "function Lever:wrong() sound.play(\"absent\") end\nreturn Lever");
+        startAndLoad("lever");
+        pumpUntil(() -> resources.getResource(SoundData.class, "drip").isLoaded());
+
+        assertTrue(data("lever").isLoaded(), "a name no sound has is left to the call");
+        assertTrue(resources.getResource(SoundData.class, "hum").isLoaded());
+        assertTrue(resources.getResource(SoundData.class, "pull").isLoaded());
+        assertFalse(resources.getResource(SoundData.class, "other").isLoaded());
+
+        resources.unloadBatch("game");
+        pumpUntil(() -> true);
+        assertFalse(resources.getResource(SoundData.class, "hum").isLoaded());
     }
 
     @Test
