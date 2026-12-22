@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigInteger;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -29,6 +30,33 @@ class PathTessellatorTest {
     private static final double AREA_EPSILON = 1e-3;
 
     private final PathTessellator tessellator = new PathTessellator();
+
+    // Exactly on a half, a hair above and below it, and anywhere, up to the largest grid: the products pass a long
+    @Test
+    void aCrossingIsRoundedHalfUpExactly() {
+        assertEquals(3, PathTessellator.roundCrossing(2, 1, 1, 2), "2.5");
+        assertEquals(3, PathTessellator.roundCrossing(3, 1, -1, 2), "2.5, from above");
+
+        Random random = new Random(7);
+        for (int test = 0; test < 200_000; test++) {
+            long base = random.nextInt(1 << 25), end = random.nextInt(1 << 25);
+            long denominator = 2 + (long) (random.nextDouble() * (1L << (1 + random.nextInt(50))));
+            long numerator = 1 + (long) (random.nextDouble() * (denominator - 1));
+            long delta = end - base;
+            if (test % 2 == 0 && delta != 0) {
+                // The numerator that puts the crossing nearest to a half
+                double half = Math.floor(random.nextDouble() * Math.abs(delta)) + 0.5;
+                numerator = Math.round(half / Math.abs(delta) * denominator);
+                numerator = Math.max(1, Math.min(denominator - 1, numerator));
+            }
+            BigInteger exact = BigInteger.valueOf(base).multiply(BigInteger.valueOf(denominator))
+                    .add(BigInteger.valueOf(numerator).multiply(BigInteger.valueOf(delta)));
+            BigInteger rounded = exact.shiftLeft(1).add(BigInteger.valueOf(denominator))
+                    .divide(BigInteger.valueOf(denominator).shiftLeft(1));
+            assertEquals(rounded.intValueExact(), PathTessellator.roundCrossing(base, numerator, delta, denominator),
+                    base + " + " + numerator + " * " + delta + " / " + denominator);
+        }
+    }
 
     // Polylines of closed subpaths, each given as x, y pairs
     private static Polylines polylines(float[]... subpaths) {

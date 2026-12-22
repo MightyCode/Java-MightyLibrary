@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.graphics.path;
 
 import io.github.mightycode.mightylib.utils.Logger;
 
-import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
 
@@ -27,8 +26,8 @@ import java.util.List;
  * names the path (the fill methods then return false, {@link #refusalCount()} counts it); a WARNING also names a
  * path whose crossings are not all resolved after a few passes of cuts (its fill may then be wrong).
  * <p>
- * Reusable and allocation-free once its arrays have grown to the size of the paths (but for the cut of the edges at
- * their crossings); not thread-safe: one per thread or per renderer.
+ * Reusable and allocation-free once its arrays have grown to the size of the paths; not thread-safe: one per thread or
+ * per renderer.
  */
 public final class PathTessellator {
     /** Most points of the polylines filled; beyond them the fill is dropped with a WARNING. */
@@ -93,8 +92,8 @@ public final class PathTessellator {
 
     // Planar graph: vertices sorted by x then y, undirected edges with their winding from lo to hi
     private long[] keys = new long[128];
-    // Radix sort of the keys past RADIX_SORT_MIN (sortKeys): its second buffer and the counts of one byte
-    private static final int RADIX_SORT_MIN = 1024;
+    // Radix sort of the keys from RADIX_SORT_MIN (sortKeys): its second buffer and the counts of one byte
+    private static final int RADIX_SORT_MIN = 44;
     private long[] sortBuffer = new long[0];
     private final int[] radixCounts = new int[256];
     private int vertexCount;
@@ -625,16 +624,15 @@ public final class PathTessellator {
 
     // base + numerator * delta / denominator (denominator above 0, result at 0 or above) rounded half up. The double
     // is off by 1e-8 at most: away from a half, it rounds as the exact value does; near a half, exact arithmetic
-    private static int roundCrossing(long base, long numerator, long delta, long denominator) {
+    static int roundCrossing(long base, long numerator, long delta, long denominator) {
         double approximate = base + (double) numerator * delta / denominator;
-        double fraction = approximate - Math.floor(approximate);
-        if (Math.abs(fraction - 0.5) > 1e-6)
+        long below = (long) Math.floor(approximate);
+        if (Math.abs(approximate - below - 0.5) > 1e-6)
             return (int) Math.round(approximate);
-        BigInteger d = BigInteger.valueOf(denominator);
-        BigInteger n = BigInteger.valueOf(base).multiply(d)
-                .add(BigInteger.valueOf(numerator).multiply(BigInteger.valueOf(delta)));
-        // floor((2 n + d) / (2 d)), both positive
-        return n.shiftLeft(1).add(d).divide(d.shiftLeft(1)).intValue();
+        // The exact value minus the half, times 2 denominator: both products may pass a long (2^77), but the value is
+        // within 2e-6 of the half, so their difference is under 2^34 and exact once they wrapped
+        long overHalf = 2 * numerator * delta - (2 * (below - base) + 1) * denominator;
+        return (int) (overHalf >= 0 ? below + 1 : below);
     }
 
     // A point on the line of the segment strictly between its ends
@@ -804,8 +802,9 @@ public final class PathTessellator {
             keys = new long[Math.max(count, keys.length * 2)];
     }
 
-    // Sorts keys[0, count) without allocating once grown: Arrays.sort of a long[] allocates past 4 096 keys when it
-    // finds sorted runs (JDK 14 and later), so a large count goes through a radix sort on a reused buffer
+    // Sorts keys[0, count) without allocating once grown: Arrays.sort of a long[] looks for sorted runs from 44 keys
+    // (JDK 14 and later) and allocates their table (528 bytes, more past 4 096 keys), so these counts go through a
+    // radix sort on a reused buffer (under half a microsecond slower below 200 keys, faster above)
     private void sortKeys(int count) {
         if (count < RADIX_SORT_MIN) {
             Arrays.sort(keys, 0, count);
