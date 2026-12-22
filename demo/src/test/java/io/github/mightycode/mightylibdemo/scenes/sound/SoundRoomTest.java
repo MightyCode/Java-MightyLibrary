@@ -3,7 +3,9 @@ package io.github.mightycode.mightylibdemo.scenes.sound;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.SoundComponent;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -17,7 +19,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The room of the zone entities of Sound2D, without window nor sound card: the sound objects of its map, the machine
- * switched by the lever, the walker killed, the room left and entered again, the visitor that hears.
+ * switched by the lever, the walker killed, the room left and entered again, the visitor that hears; the descriptions of
+ * sounds of the zone variants.
  */
 class SoundRoomTest {
     private static final String BATCH = "soundformats";
@@ -61,6 +64,10 @@ class SoundRoomTest {
         SoundComponent sound = entity.component(SoundComponent.class);
         assertNotNull(sound, name);
         return sound;
+    }
+
+    private SoundData data(String name) {
+        return engine.resources().getResource(SoundData.class, name);
     }
 
     private int sounds() {
@@ -118,6 +125,27 @@ class SoundRoomTest {
         engine.run(room::leaveOrEnter);
         steps(2);
         assertEquals(3, sounds(), "the river, the spring and the walker");
+        assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+    }
+
+    @Test
+    void theDescriptionsOfTheZoneVariantsLimitTheirSounds() {
+        steps(2);
+        engine.run(() -> {
+            assertEquals(4, data("footstep").description().variants().size());
+            for (int index = 0; index < 20; ++index)
+                engine.engine().sound().playOnce(data("hit"));
+        });
+        steps(1);
+        assertEquals(19, engine.supply(() -> engine.engine().sound().getLimitedSounds()));
+
+        engine.run(() -> {
+            for (int index = 0; index < 6; ++index)
+                engine.engine().sound().play(new SoundSettings("beacon").loop());
+        });
+        steps(2);
+        assertEquals(3, engine.supply(() -> engine.engine().sound().getSounds().stream()
+                .filter(sound -> sound.name().equals("beacon") && !sound.isVirtual()).count()));
         assertTrue(engine.problems().isEmpty(), engine.problems().toString());
     }
 

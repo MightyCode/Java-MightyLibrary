@@ -1,0 +1,10 @@
+{
+    "variants": ["footstep1", "footstep2", "footstep3", { "name": "footstep4", "weight": 0.5 }],
+    "volume": [0.8, 1],
+    "pitch": [0.93, 1.07],
+    "node": "sfx",
+    "priority": "low",
+    "range": 260,
+    "fullVolumeRadius": 15,
+    "maxVoices": 4
+}

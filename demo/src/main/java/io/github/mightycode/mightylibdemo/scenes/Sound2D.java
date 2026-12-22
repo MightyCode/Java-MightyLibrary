@@ -12,6 +12,7 @@ import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.sound.EntitiesZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.PlacedZone;
+import io.github.mightycode.mightylibdemo.scenes.sound.VariantsZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.VoicesZone;
 import org.joml.Vector2f;
 
@@ -19,19 +20,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Sounds to listen to, four zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
+ * Sounds to listen to, five zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
  * supported format (ogg, wav, mp3, flac) through the batch "soundformats" (with the chime), each line shows the
  * state of its sound and plays it when the mouse enters it (ENTER plays the next one). voices: more sounds
- * than the voices of the engine (VoicesZone). positional: sounds placed in a small map, heard from a listener that
- * changes place (PlacedZone; use headphones). entities: the sounds of the entities of a room of Tiled, sound objects
- * and scripts in Lua (EntitiesZone).
+ * than the voices of the engine (VoicesZone). variants: steps drawn among several files, the limits of a sound
+ * (VariantsZone). positional: sounds placed in a small map, heard from a listener that changes place (PlacedZone; use
+ * headphones). entities: the sounds of the entities of a room of Tiled, sound objects and scripts in Lua (EntitiesZone).
  * ESCAPE goes back to the menu.
- * Check: python tools/scenario.py "scene Sound2D" wait-loaded "input key C" "input key B" "input key L" "input key E" "?sounds"
+ * Check: python tools/scenario.py "scene Sound2D" wait-loaded "input key C" "input key B" "input key H" "input key G"
+ * "input key L" "input key E" "?sounds"
  */
 public class Sound2D extends Scene {
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
-    private static final float[] FORMATS_ZONE = {20, 60, 400, 140};
-    private static final float[] VOICES = {440, 60, 820, 140};
+    private static final float[] FORMATS_ZONE = {20, 60, 180, 140};
+    private static final float[] VOICES = {220, 60, 540, 140};
+    private static final float[] VARIANTS = {780, 60, 480, 140};
     private static final float[] POSITIONAL = {20, 240, 1240, 276};
     private static final float[] ENTITIES = {20, 556, 1240, 148};
 
@@ -49,6 +52,7 @@ public class Sound2D extends Scene {
     private int hovered = -1;
 
     private VoicesZone voices;
+    private VariantsZone variants;
     private PlacedZone placed;
     private EntitiesZone entities;
 
@@ -68,8 +72,14 @@ public class Sound2D extends Scene {
                         demoHelp.key(VoicesZone.CHIMES) + " adds looping chimes, " + demoHelp.key(VoicesZone.STOP)
                                 + " stops them, their slider sets their pitch",
                         demoHelp.key(VoicesZone.BURST) + " launches a burst of short sounds",
-                        demoHelp.key(VoicesZone.PAUSE) + " pauses the time of the game: the chimes added and the "
-                                + "bursts wait, the room of the entities too, the placed chimes go on",
+                        demoHelp.key(VoicesZone.PAUSE) + " pauses the time of the game: the chimes added, the "
+                                + "bursts, the steps and the beacons wait, the room of the entities too, the placed "
+                                + "chimes go on",
+                        demoHelp.key(VariantsZone.STEPS) + " changes the steps of the walker: drawn among four files, "
+                                + "the same file each time, none",
+                        demoHelp.key(VariantsZone.HITS) + " launches 20 hits at once: one is heard",
+                        demoHelp.key(VariantsZone.BEACONS) + " lights the row of beacons: the three loudest are heard "
+                                + "from the listener, move it to the right",
                         "The move keys (arrows) move the character of the map, or the visitor of the room when it is "
                                 + "the listener: use headphones",
                         demoHelp.key(PlacedZone.LISTENER) + " changes the listener: the character, the moving chime, "
@@ -90,17 +100,20 @@ public class Sound2D extends Scene {
         zones = DemoZones.screen(this)
                 .place("formats", FORMATS_ZONE[0], FORMATS_ZONE[1], FORMATS_ZONE[2], FORMATS_ZONE[3])
                 .place("voices", VOICES[0], VOICES[1], VOICES[2], VOICES[3])
+                .place("variants", VARIANTS[0], VARIANTS[1], VARIANTS[2], VARIANTS[3])
                 .place("positional", POSITIONAL[0], POSITIONAL[1], POSITIONAL[2], POSITIONAL[3])
                 .place("entities", ENTITIES[0], ENTITIES[1], ENTITIES[2], ENTITIES[3]);
 
         for (int i = 0; i < SOUNDS.length; ++i) {
-            lines.add(text(new Vector2f(FORMATS_ZONE[0] + 40, FORMATS_ZONE[1] + 10 + LINE_GAP * i), LINE_SIZE));
+            lines.add(text(new Vector2f(FORMATS_ZONE[0] + 20, FORMATS_ZONE[1] + 10 + LINE_GAP * i), LINE_SIZE));
             shownLines.add(" ");
         }
         showLines();
 
         voices = new VoicesZone(this, VOICES, "selectwav");
         voices.launch();
+        variants = new VariantsZone(this, VARIANTS);
+        variants.launch();
         entities = new EntitiesZone(this, ENTITIES);
         entities.launch();
         placed = new PlacedZone(this, POSITIONAL, "selectwav", entities);
@@ -122,7 +135,7 @@ public class Sound2D extends Scene {
     private String state(int index) {
         SoundData data = resources().getResource(SoundData.class, SOUNDS[index]);
         String state = data.hasFailed() ? " (failed)" : data.isLoaded() ? "" : " (loading)";
-        return (index == lastPlayed ? "> " : "  ") + "Play the sound in " + FORMATS[index] + state;
+        return (index == lastPlayed ? "> " : "  ") + FORMATS[index] + state;
     }
 
     // The box of the text with a margin at its sides, in virtual pixels (the texts are on the screen camera)
@@ -168,6 +181,7 @@ public class Sound2D extends Scene {
         showLines();
 
         voices.update();
+        variants.update();
         placed.update();
         entities.update();
     }
@@ -191,6 +205,7 @@ public class Sound2D extends Scene {
         for (Text line : lines)
             line.display();
         voices.display();
+        variants.display();
         // Before the drawing of the sounds, made by the placed zone
         entities.display();
         placed.display();
@@ -210,6 +225,8 @@ public class Sound2D extends Scene {
         shownLines.clear();
         if (voices != null)
             voices.unload();
+        if (variants != null)
+            variants.unload();
         if (placed != null)
             placed.unload();
         if (entities != null)

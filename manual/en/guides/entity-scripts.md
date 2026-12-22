@@ -368,6 +368,10 @@ it is now. It is heard to its end even when the entity leaves, so an enemy can p
 death of everyone in it. `sound.playAt(name, x, y[, volume[, pitch[, node]]])` plays it at a point of the world, and
 `sound.play(name[, volume[, pitch[, node]]])` everywhere at the same volume, for the interface.
 
+**Steps that do not repeat.** The name can be the one of a description, a file `sounds/footstep.sound` that lists several
+recordings and gives ranges of volume and pitch: `self:playSound("footstep")` draws one of them each time, so the script
+does not change when a sound gets variants.
+
 **Who hears them.** The placed sounds are heard from the center of the camera. `sound.listen(self)`, in the `init` of the
 player, hears them from the middle of the player instead; `sound.listen()` goes back to the camera.
 

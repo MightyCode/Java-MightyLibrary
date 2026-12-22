@@ -48,7 +48,7 @@ public final class VoicesZone {
     private static final float BURST_VOLUME = 0.05f;
     private static final float MIN_PITCH = 0.5f;
     private static final float MAX_PITCH = 2f;
-    private static final float MARGIN = 40f;
+    private static final float MARGIN = 20f;
 
     private final Scene scene;
     private final float[] rect;
