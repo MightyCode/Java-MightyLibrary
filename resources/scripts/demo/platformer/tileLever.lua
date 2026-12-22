@@ -17,7 +17,7 @@ end
 function TileLever:onInteract(who)
     self.on = not self.on
     self.animation:play(self.on and "switchOn" or "switchOff")
-    sound.play("chime")
+    self:playSound("chime")
     self:send("Doors", "power", self.on)
     return true
 end

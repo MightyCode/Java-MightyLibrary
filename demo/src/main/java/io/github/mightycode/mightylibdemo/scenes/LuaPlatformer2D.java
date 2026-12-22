@@ -47,7 +47,8 @@ import static org.lwjgl.glfw.GLFW.*;
  * button in the tweak window), a crate the player pushes, a zone that counts the entities in it into a component of
  * the demo, a platform on a route of the map (a list of points, one with a pause) that carries the player, stopped and
  * started again by its lever and found as it was left, and the command brokenlever of the player script, which makes
- * a lever whose script fails (disabled, shown).
+ * a lever whose script fails (disabled, shown). The levers are heard from where they are (self:playSound), the player
+ * hears (sound.listen).
  */
 public class LuaPlatformer2D extends Scene {
     static final String SAVE_PATH = "luaPlatformer.json";
@@ -90,7 +91,8 @@ public class LuaPlatformer2D extends Scene {
                                 + " in the pause: back to the menu), 1 2 3 set the scale of its time to 0.25, 0.5, 1",
                         "Edit scripts/demo/platformer/lever.lua while it runs: the levers keep their state and run "
                                 + "the new code (its version shown)",
-                        "The lever beside the moving platform stops it and starts it again")
+                        "The lever beside the moving platform stops it and starts it again",
+                        "The levers are heard on their side of the player: use headphones")
                 .commands("time",
                         "time scale 0.5",
                         "time freeze 0.5",
@@ -100,6 +102,7 @@ public class LuaPlatformer2D extends Scene {
                         "lua reload demo/platformer/lever",
                         "tweak window",
                         "entities list",
+                        "sounds",
                         "lua info");
 
         // Not DemoCamera.free: the camera follows the player, who uses the arrows

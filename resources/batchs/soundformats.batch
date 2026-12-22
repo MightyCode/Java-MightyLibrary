@@ -11,6 +11,14 @@
             ],
             "regex" : [
             ]
+        },
+        {
+            "type" : "TileMap",
+            "files" : [
+                "soundRoom"
+            ],
+            "regex" : [
+            ]
         }
     ]
 }

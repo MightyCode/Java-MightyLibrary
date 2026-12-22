@@ -32,7 +32,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
 /**
  * A small map seen from above, with sounds placed in it: four chimes that stay, at different pitches, and one that goes
  * back and forth (a target followed), each heard up to its range only. The listener goes from the character, moved by
- * the player, to the moving chime, then to the center of the camera; a short sound is played once under the mouse. The
+ * the player, to the moving chime, to the center of the camera, then to the visitor of the room of the entities
+ * (EntitiesZone); a short sound is played once under the mouse. The
  * drawing of the sounds (listener, points, ranges) is on. The world camera of the scene does not move: a unit is a
  * pixel of the interface.
  */
@@ -43,10 +44,13 @@ public final class PlacedZone {
     public static final int SHOT = GLFW_KEY_N;
 
     private static final String NODE = "music";
-    private static final String[] LISTENER_NAMES = {"the character", "the moving chime", "the center of the camera"};
+    private static final String[] LISTENER_NAMES = {"the character", "the moving chime", "the center of the camera",
+            "the visitor of the room"};
+    private static final int CHARACTER = 0;
+    private static final int VISITOR = 3;
     // From the left of the zone and from its top; the pitch
     private static final float[][] CHIMES = {{130, 170, 0.7f}, {500, 85, 0.85f}, {760, 170, 1.2f}, {1110, 85, 1.5f}};
-    private static final float RANGE = 190;
+    private static final float RANGE = 150;
     private static final float FULL_VOLUME_RADIUS = 25;
     private static final float PAN_WIDTH = 150;
     private static final float DEFAULT_VOLUME = 0.6f;
@@ -63,6 +67,7 @@ public final class PlacedZone {
     private final Scene scene;
     private final float[] rect;
     private final String shortSound;
+    private final EntitiesZone entities;
 
     private final List<ISound> chimes = new ArrayList<>();
     private final List<RectangleRenderer> squares = new ArrayList<>();
@@ -83,11 +88,13 @@ public final class PlacedZone {
     private Text sliders;
     private String shownSliders;
 
-    // rect = {left, top, width, height} in virtual pixels; shortSound = the name of the sound played under the mouse
-    public PlacedZone(Scene scene, float[] rect, String shortSound) {
+    // rect = {left, top, width, height} in virtual pixels; shortSound = the name of the sound played under the mouse;
+    // entities = the zone whose visitor the sounds can be heard from
+    public PlacedZone(Scene scene, float[] rect, String shortSound, EntitiesZone entities) {
         this.scene = scene;
         this.rect = rect.clone();
         this.shortSound = shortSound;
+        this.entities = entities;
     }
 
     public void launch() {
@@ -124,7 +131,7 @@ public final class PlacedZone {
 
         characterSquare = square(new Color4f(1f));
         character.set(rect[0] + rect[2] / 2, rect[1] + (MAP_TOP + MAP_BOTTOM) / 2);
-        listener = 0;
+        listener = CHARACTER;
         listen(sounds.getListener());
         sounds.setDebugDrawEnabled(true);
     }
@@ -176,8 +183,10 @@ public final class PlacedZone {
     private void listen(ISoundListener place) {
         if (listener < listenerTargets.length)
             place.follow(listenerTargets[listener]);
-        else
+        else if (listener != VISITOR)
             place.followCamera();
+        // Its script takes the listener
+        entities.setVisited(listener == VISITOR);
     }
 
     public void update() {
@@ -192,7 +201,9 @@ public final class PlacedZone {
                     1, mouse.x, mouse.y);
         }
 
-        moveCharacter();
+        // The move keys move one of the two characters
+        if (listener != VISITOR)
+            moveCharacter();
         travel.update();
         moveMover();
 
