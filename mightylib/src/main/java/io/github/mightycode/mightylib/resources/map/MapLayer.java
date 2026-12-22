@@ -8,10 +8,10 @@ import java.util.Objects;
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
- * A layer of a {@link TileMap}, of tiles ({@link TileLayer}) or of objects ({@link ObjectLayer}), at its place in the
- * order of the map ({@link TileMap#layers()}, the back ones first). Its attributes are read only. The opacity, offset,
- * tint, parallax and light reception of a tile layer are applied by SlicedTileMapRenderer; those of an object layer are
- * kept for the game, which draws its objects.
+ * A layer of a {@link TileMap}, of tiles ({@link TileLayer}), of objects ({@link ObjectLayer}) or of an image
+ * ({@link ImageLayer}), at its place in the order of the map ({@link TileMap#layers()}, the back ones first). Its
+ * attributes are read only. The opacity, offset, tint, parallax and light reception of a layer of tiles or of an image
+ * are applied by SlicedTileMapRenderer; those of an object layer are kept for the game, which draws its objects.
  */
 @API(status = EXPERIMENTAL)
 public abstract class MapLayer {

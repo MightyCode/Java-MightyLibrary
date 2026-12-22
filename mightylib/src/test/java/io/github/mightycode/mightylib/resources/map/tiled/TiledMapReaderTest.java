@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
+import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -78,7 +79,7 @@ class TiledMapReaderTest {
         assertEquals(1, room.properties().getObject("Spawn", 0));
 
         assertEquals(3, problems.size(), problems.toString());
-        assertTrue(problems.get(0).message().contains("1 image layers"), problems.toString());
+        assertTrue(problems.get(0).message().contains("the image layer 7 Sky left out"), problems.toString());
         assertTrue(problems.get(1).message().contains("1 text objects"), problems.toString());
         assertTrue(problems.get(2).message().contains("kept for the game, not applied to the objects: 3 Objects"),
                 problems.toString());
@@ -278,6 +279,48 @@ class TiledMapReaderTest {
         assertFalse(ground.usesDrawingAttributes());
         assertEquals(ELightReception2D.INHERIT, ground.lightReception());
         assertEquals(0f, read("room").parallaxOriginX(), "by default");
+    }
+
+    // Each visible image layer is a slice at its place; an undeclared image is reported, the map read without it
+    @Test
+    void imageLayers() {
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> read("images"));
+        TileMap map = files.resources.getResource(TileMap.class, "images");
+        assertEquals(6, map.layers().size(), "without the one left out");
+        ImageLayer sky = (ImageLayer) map.layers().get(0), mist = (ImageLayer) map.layers().get(2);
+        assertEquals("blocks", sky.image().getDataName());
+        assertTrue(sky.repeatsX());
+        assertFalse(sky.repeatsY());
+        assertEquals(0.5f, sky.parallaxX());
+        assertTrue(mist.repeatsY());
+
+        List<TileMapSlice> slices = map.slices();
+        assertEquals(3, slices.size());
+        assertSame(sky, slices.get(0).imageLayer());
+        assertEquals(0, slices.get(0).firstLayerIndex());
+        assertEquals(0, slices.get(0).lastLayerIndex());
+        assertEquals(-8f, slices.get(0).offsetY());
+        assertEquals(0, slices.get(0).firstTileLayer());
+        assertEquals(-1, slices.get(0).lastTileLayer(), "no tile layer");
+        assertNull(slices.get(1).imageLayer());
+        assertEquals(1, slices.get(1).firstLayerIndex());
+        assertEquals(3, slices.get(1).lastLayerIndex(), "not cut by the invisible image");
+        assertSame(map.layers().get(5), slices.get(2).imageLayer());
+        assertEquals(2, map.tileLayerCount());
+
+        assertEquals(2, problems.size(), problems.toString());
+        assertTrue(problems.get(0).message().contains("the transparent color of the image layer 7 Frame"),
+                problems.toString());
+        assertTrue(problems.get(1).message().contains("the image layer 8 Missing left out"), problems.toString());
+        assertTrue(problems.get(1).message().contains("../textures/sky.png"), problems.toString());
+    }
+
+    // The image of a visible layer loaded with the map, the one of an invisible layer not asked for
+    @Test
+    void theImageOfAVisibleLayerIsADependency() {
+        List<DataType> dependencies = DataTypeTestAccess.dependencies(read("images"));
+        assertTrue(dependencies.contains(files.resources.getResource(TextureData.class, "blocks")), "Sky");
+        assertFalse(dependencies.contains(files.resources.getResource(TextureData.class, "icons")), "Mist");
     }
 
     @ParameterizedTest

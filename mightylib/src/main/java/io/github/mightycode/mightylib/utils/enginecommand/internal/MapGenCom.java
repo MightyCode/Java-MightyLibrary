@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -63,7 +64,7 @@ public final class MapGenCom extends BaseCommand {
 
     @Override
     protected void syntax(CommandNode root) {
-        root.then(literal("info", "The layers in their order (tiles or objects), the slices, the tile sets, the"
+        root.then(literal("info", "The layers in their order (tiles, objects or image), the slices, the tile sets, the"
                         + " number of objects, the properties of the map")
                 .then(mapArgument().executes(context -> withMap(context.get(NAME), MapGenCom::info))));
         root.then(literal("objects", "Each object: id, name, class, shape, box in pixels of the map")
@@ -263,6 +264,9 @@ public final class MapGenCom extends BaseCommand {
                     .append(')');
             if (layer instanceof ObjectLayer)
                 message.append(": ").append(((ObjectLayer) layer).objects().size()).append(" objects");
+            if (layer instanceof ImageLayer)
+                message.append(": ").append(((ImageLayer) layer).image().getDataName())
+                        .append(repetition((ImageLayer) layer));
             if (!layer.isVisible())
                 message.append(", hidden");
             layers.put(describe(layer));
@@ -338,6 +342,8 @@ public final class MapGenCom extends BaseCommand {
     private static String kind(MapLayer layer) {
         if (layer instanceof TileLayer)
             return "tiles";
+        if (layer instanceof ImageLayer)
+            return "image";
         return layer instanceof ObjectLayer ? "objects" : layer.getClass().getSimpleName();
     }
 
@@ -356,7 +362,19 @@ public final class MapGenCom extends BaseCommand {
             json.put("tileLayer", ((TileLayer) layer).tileLayerNumber());
         if (layer instanceof ObjectLayer)
             json.put("objects", ((ObjectLayer) layer).objects().size());
+        if (layer instanceof ImageLayer) {
+            ImageLayer image = (ImageLayer) layer;
+            json.put("image", image.image().getDataName())
+                    .put("repeat", new JSONArray().put(image.repeatsX()).put(image.repeatsY()));
+        }
         return json;
+    }
+
+    private static String repetition(ImageLayer layer) {
+        if (!layer.repeatsX() && !layer.repeatsY())
+            return "";
+        return ", repeated in " + (layer.repeatsX() ? "x" : "") + (layer.repeatsX() && layer.repeatsY() ? " and " : "")
+                + (layer.repeatsY() ? "y" : "");
     }
 
     // ---- objects ----

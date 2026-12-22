@@ -4,10 +4,10 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReceptio
 import org.apiguardian.api.API;
 
 /**
- * A slice of a map: tile layers in a row with the same drawing attributes (opacity, tint, offset, parallax, light
- * reception), between two layers of another kind (object layers), drawn in one go; the game draws its own objects
- * between two slices (TileMap.slices()). Its tile layers keep their visibility: an invisible one is not drawn, and its
- * attributes do not count.
+ * A slice of a map, drawn in one go: tile layers in a row with the same drawing attributes (opacity, tint, offset,
+ * parallax, light reception), between two layers of another kind, or one image layer ({@link #imageLayer()}); the game
+ * draws its own objects between two slices (TileMap.slices()). Its tile layers keep their visibility: an invisible one
+ * is not drawn, and its attributes do not count.
  */
 @API(status = API.Status.EXPERIMENTAL)
 public final class TileMapSlice {
@@ -27,17 +27,27 @@ public final class TileMapSlice {
         this.look = look;
     }
 
+    // The slice of an image layer: no tile layer, an empty range
+    TileMapSlice(int index, ImageLayer layer) {
+        this(index, 0, -1, layer.index(), layer.index(), layer);
+    }
+
     // Its place among the slices of the map, the back ones first
     public int index() {
         return index;
     }
 
-    // Its first tile layer, by its number among the tile layers (TileMap.tileLayer)
+    /** The image layer it draws, null for a slice of tile layers. */
+    public ImageLayer imageLayer() {
+        return look instanceof ImageLayer ? (ImageLayer) look : null;
+    }
+
+    // Its first tile layer, by its number among the tile layers (TileMap.tileLayer); 0 for an image
     public int firstTileLayer() {
         return firstTileLayer;
     }
 
-    // Its last tile layer, by its number among the tile layers
+    // Its last tile layer, by its number among the tile layers; -1 for an image (no tile layer from first to last)
     public int lastTileLayer() {
         return lastTileLayer;
     }
@@ -97,6 +107,8 @@ public final class TileMapSlice {
 
     @Override
     public String toString() {
+        if (look instanceof ImageLayer)
+            return "slice " + index + " (image layer " + firstLayerIndex + ")";
         return "slice " + index + " (tile layers " + firstTileLayer + " to " + lastTileLayer + ")";
     }
 }

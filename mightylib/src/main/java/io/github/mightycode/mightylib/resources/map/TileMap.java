@@ -20,8 +20,8 @@ import java.util.Objects;
 
 /**
  * A tile map as a resource: its layers in drawing order ({@link #layers()}, the back ones first), of tiles over tile
- * sets ({@link TileLayer}, changed by the code tile by tile, each change raising its version) or of objects
- * ({@link ObjectLayer}, read only), and its properties. The tile layers are numbered among themselves (the layer number
+ * sets ({@link TileLayer}, changed by the code tile by tile, each change raising its version), of objects
+ * ({@link ObjectLayer}, read only) or of an image ({@link ImageLayer}), and its properties. The tile layers are numbered among themselves (the layer number
  * of getTileType and setTileType); the categories of the engine's format are named ranges of them.
  */
 public final class TileMap extends SingleSourceDataType {
@@ -35,9 +35,9 @@ public final class TileMap extends SingleSourceDataType {
     private final TileSetAtlas tileSetAtlas;
 
     private TileLayer[] layers;
-    // Every layer in drawing order (tile layers and object layers), unmodifiable
+    // Every layer in drawing order (tiles, objects and images), unmodifiable
     private List<MapLayer> allLayers = Collections.emptyList();
-    // The slices of the tile layers between the other layers, unmodifiable
+    // The slices of the tile layers between the other layers, and those of the image layers, unmodifiable
     private List<TileMapSlice> slices = Collections.emptyList();
     // The objects of every object layer by id
     private Map<Integer, MapObject> objects = new HashMap<>();
@@ -192,7 +192,7 @@ public final class TileMap extends SingleSourceDataType {
 
 
     /**
-     * Every layer of the map in drawing order, tiles and objects; the tile layers in one category,
+     * Every layer of the map in drawing order, tiles, objects and images; the tile layers in one category,
      * TileLayer.DEFAULT_CATEGORY_NAME. The object ids must be unique in the map.
      * @throws IllegalArgumentException if two objects have the same id
      */
@@ -219,7 +219,10 @@ public final class TileMap extends SingleSourceDataType {
         for (int index = 0; index <= ordered.size(); ++index) {
             MapLayer layer = index < ordered.size() ? ordered.get(index) : null;
             boolean tiles = layer instanceof TileLayer;
-            boolean cuts = !tiles || (layer.isVisible() && sliceLook != null && !sliceLook.isDrawnLike(layer));
+            // An invisible layer of tiles or of an image is not drawn: it cuts nothing
+            boolean drawn = layer != null && layer.isVisible();
+            boolean cuts = tiles ? drawn && sliceLook != null && !sliceLook.isDrawnLike(layer)
+                    : drawn || !(layer instanceof ImageLayer);
             if (sliceFirstTile >= 0 && cuts) {
                 cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex, index - 1,
                         sliceLook != null ? sliceLook : ordered.get(sliceFirstIndex)));
@@ -235,9 +238,12 @@ public final class TileMap extends SingleSourceDataType {
                     sliceFirstTile = tileLayerNumber;
                     sliceFirstIndex = index;
                 }
-                if (sliceLook == null && layer.isVisible())
+                if (sliceLook == null && drawn)
                     sliceLook = layer;
                 ((TileLayer) layer).setTileLayerNumber(tileLayerNumber++);
+            } else if (layer instanceof ImageLayer) {
+                if (drawn)
+                    cut.add(new TileMapSlice(cut.size(), (ImageLayer) layer));
             } else if (layer instanceof ObjectLayer) {
                 for (MapObject object : ((ObjectLayer) layer).objects()) {
                     if (byId.putIfAbsent(object.id(), object) != null)
@@ -328,17 +334,17 @@ public final class TileMap extends SingleSourceDataType {
         return parallaxOriginY;
     }
 
-    // Every layer in drawing order (the back ones first), tiles and objects; unmodifiable, empty until loaded
+    // Every layer in drawing order (the back ones first), tiles, objects and images; unmodifiable, empty until loaded
     @API(status = API.Status.EXPERIMENTAL)
     public List<MapLayer> layers() {
         return allLayers;
     }
 
     /**
-     * The slices of the tile layers, the back ones first: the tile layers in a row between two layers of another kind
-     * (object layers), cut again where the drawing attributes of the visible ones change (opacity, tint, offset,
-     * parallax, light reception). A map without object layers nor such attributes has one slice. Unmodifiable, empty
-     * until loaded; a reload may change them.
+     * What is drawn of the map, the back slices first: the tile layers in a row between two layers of another kind,
+     * cut again where the drawing attributes of the visible ones change (opacity, tint, offset, parallax, light
+     * reception), and each visible image layer. A map of tile layers without such attributes has one slice.
+     * Unmodifiable, empty until loaded; a reload may change them.
      */
     @API(status = API.Status.EXPERIMENTAL)
     public List<TileMapSlice> slices() {

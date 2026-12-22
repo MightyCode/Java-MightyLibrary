@@ -1,0 +1,130 @@
+{
+ "compressionlevel": -1,
+ "height": 3,
+ "infinite": false,
+ "layers": [
+  {
+   "id": 1,
+   "name": "Sky",
+   "type": "imagelayer",
+   "image": "../textures/tilesets/blocks.png",
+   "opacity": 0.5,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "repeatx": true,
+   "parallaxx": 0.5,
+   "offsety": -8
+  },
+  {
+   "height": 3,
+   "id": 3,
+   "name": "Ground",
+   "opacity": 1,
+   "type": "tilelayer",
+   "visible": true,
+   "width": 4,
+   "x": 0,
+   "y": 0,
+   "data": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Mist",
+   "type": "imagelayer",
+   "image": "../textures/tilesets/icons.png",
+   "opacity": 1,
+   "visible": false,
+   "x": 0,
+   "y": 0,
+   "repeatx": true,
+   "repeaty": true
+  },
+  {
+   "height": 3,
+   "id": 6,
+   "name": "Front",
+   "opacity": 1,
+   "type": "tilelayer",
+   "visible": true,
+   "width": 4,
+   "x": 0,
+   "y": 0,
+   "data": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "draworder": "topdown",
+   "id": 5,
+   "name": "Objects",
+   "objects": [],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 7,
+   "name": "Frame",
+   "type": "imagelayer",
+   "image": "../textures/tilesets/blocks.png",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "transparentcolor": "#ff00ff"
+  },
+  {
+   "id": 8,
+   "name": "Missing",
+   "type": "imagelayer",
+   "image": "../textures/sky.png",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "nextlayerid": 11,
+ "nextobjectid": 1,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tileheight": 16,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "../tilesets/blocks.tsj"
+  }
+ ],
+ "tilewidth": 16,
+ "type": "map",
+ "version": "1.10",
+ "width": 4
+}

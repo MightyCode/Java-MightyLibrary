@@ -116,6 +116,22 @@ class MapGenComTest {
         assertEquals(Set.of("index", "tileLayers", "layers"), plain.keySet());
     }
 
+    @Test
+    void imageLayers() {
+        CommandResult result = execute("map info images");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertTrue(result.getMessage().contains("\nlayer 0: image Sky (id 1): blocks, repeated in x\n"),
+                result.getMessage());
+        assertTrue(result.getMessage().contains("\nlayer 2: image Mist (id 4): icons, repeated in x and y, hidden\n"),
+                result.getMessage());
+        assertTrue(result.getMessage().contains("\nslice 0 (image layer 0), opacity 0.5, offset 0.0, -8.0,"
+                + " parallax 0.5, 1.0\n"), result.getMessage());
+        JSONObject sky = result.getData().getJSONArray("layers").getJSONObject(0);
+        assertEquals("image", sky.getString("kind"));
+        assertEquals("blocks", sky.getString("image"));
+        assertTrue(sky.getJSONArray("repeat").getBoolean(0));
+    }
+
     // A tile set written in the map: read with the map, not again by the loader of tile sets (no file of its own)
     @Test
     void mapWithItsTileSetWrittenInIt() {
