@@ -50,6 +50,8 @@ public final class ArcadeBody {
     float restitution;
     // Height of the steps an actor walks up and down, in physics pixels (0: none)
     int stepHeight;
+    // Farthest shift of an actor around a corner above it, in physics pixels (0: none)
+    int cornerCorrection;
     float bounceThreshold;
 
     private Object userData;
@@ -386,6 +388,32 @@ public final class ArcadeBody {
         if (pixels > Integer.MAX_VALUE)
             throw new IllegalArgumentException("Step height too large: " + height);
         stepHeight = (int) pixels;
+        return this;
+    }
+
+    /** Farthest shift of the actor around a corner that stops its rise, in units (0 by default). */
+    public float cornerCorrection() {
+        return cornerCorrection / world.pixelsPerUnit();
+    }
+
+    /**
+     * Sets how far an actor slides along x around a corner that stops it going up, rounded to the physics pixels: a
+     * jump whose head hits the edge of a tile by this distance at most goes on beside it. It takes the shortest free
+     * way, never against its speed along x (at rest, either side). No hit event, its velocity kept. Not when it is
+     * moved by a solid, nor when something it carries is what stops it.
+     * @param distance in units, 0 (the default) for none
+     * @throws IllegalArgumentException for a distance below 0 or not finite
+     * @throws IllegalStateException for a kinematic solid
+     */
+    public ArcadeBody setCornerCorrection(float distance) {
+        if (!(distance >= 0) || Float.isInfinite(distance))
+            throw new IllegalArgumentException("The corner correction is 0 or more, got " + distance);
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("Only an actor slides around corners: " + this);
+        long pixels = Math.round((double) (distance * world.pixelsPerUnit()));
+        if (pixels > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Corner correction too large: " + distance);
+        cornerCorrection = (int) pixels;
         return this;
     }
 

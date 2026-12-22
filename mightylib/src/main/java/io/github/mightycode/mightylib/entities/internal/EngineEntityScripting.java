@@ -369,7 +369,9 @@ public final class EngineEntityScripting {
                         .field("dropThrough", EScriptFieldType.BOOLEAN, "Always goes through the one-way cells of "
                                 + "the map")
                         .field("stepHeight", EScriptFieldType.NUMBER, "Height of the steps an actor walks up and "
-                                + "down without leaving the ground, units; 0 by default"),
+                                + "down without leaving the ground, units; 0 by default")
+                        .field("cornerCorrection", EScriptFieldType.NUMBER, "How far an actor slides along x around "
+                                + "a corner that stops its jump, units; 0 by default"),
                 EngineEntityScripting::ReadBody);
 
         // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
@@ -666,6 +668,13 @@ public final class EngineEntityScripting {
         if (box != null)
             component.setOffset(x, y);
         return component;
+        if (fields.has("cornerCorrection")) {
+            try {
+                body.setCornerCorrection((float) fields.number("cornerCorrection", 0));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw new ScriptException("cornerCorrection: " + e.getMessage());
+            }
+        }
     }
 
     private static int Mask(CollisionCategories categories, List<String> names, String field) {

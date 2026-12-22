@@ -1134,6 +1134,7 @@ public final class ArcadeWorld2D {
                     .put("incompressible", body.incompressible)
                     .put("gravityScale", body.gravityScale)
                     .put("stepHeightPixels", body.stepHeight)
+                    .put("cornerCorrectionPixels", body.cornerCorrection)
                     .put("restitution", body.restitution)
                     .put("bounceThreshold", body.bounceThreshold);
             if (body.name() != null)

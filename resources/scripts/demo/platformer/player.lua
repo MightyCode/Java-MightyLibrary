@@ -30,7 +30,8 @@ local UP_BOX = { -0.3, -1.1, 1.35, 1.2 }
 local DOWN_BOX = { -0.2, 0.5, 1.15, 1.1 }
 
 Player.components = {
-    body = {},
+    -- A jump that hits the corner of a tile by 4 pixels at most slides beside it
+    body = { cornerCorrection = 0.25 },
     -- Hit by the contact of the enemy (category actor, the default)
     hurtbox = { invincibleTime = 1 },
     -- The sword, active while the player strikes; its box and its direction are set at each strike
