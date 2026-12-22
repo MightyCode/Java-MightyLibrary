@@ -2,25 +2,31 @@ package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.joml.Vector2f;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.lang.reflect.Constructor;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // A sound service on the device without output, whose time is the one the test gives, with silent files of known
@@ -29,12 +35,16 @@ final class SoundBench implements AutoCloseable {
     static final String SHORT = "short";
     static final String SECOND = "second";
     static final String LONG = "long";
+    // Of a listener without camera, in units
+    static final float VIEW_WIDTH = 100;
 
     final RecordingSoundDevice device = new RecordingSoundDevice();
     final Resources resources;
     final SoundService service;
     // What the sounds launched now belong to
     Object owner = "scene";
+    // The 2D camera of each owner, none for the others
+    final Map<Object, Camera2D> cameras = new HashMap<>();
     // The time of the game is paused now: the next tick sees it (tick sets it too)
     boolean gamePaused;
     // The WARNING and ERROR lines of the sound
@@ -65,7 +75,8 @@ final class SoundBench implements AutoCloseable {
         write(folder, LONG, 10);
         resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
                 List.of(new SoundLoader()));
-        service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused);
+        service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused,
+                cameras::get, () -> VIEW_WIDTH);
         resources.setSoundBuffers(service);
         resources.init();
     }
@@ -91,6 +102,23 @@ final class SoundBench implements AutoCloseable {
     void unloadNow(String name) throws InterruptedException {
         resources.release(SoundData.class, name, "test");
         pump();
+    }
+
+    // 480 x 270 virtual pixels at 16 pixels per unit: a view of 30 units
+    Camera2D camera(Object owner, float centerX, float centerY) {
+        try {
+            Constructor<WindowInfo> constructor = WindowInfo.class.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            WindowInfo info = constructor.newInstance();
+            info.getVirtualSizeRef().set(480, 270);
+            Camera2D camera = new Camera2D(info, new Vector2f());
+            camera.setPixelsPerUnit(16);
+            camera.setViewCenter(centerX, centerY);
+            cameras.put(owner, camera);
+            return camera;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     static JSONObject gainTree() throws IOException {

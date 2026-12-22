@@ -136,7 +136,7 @@ public class LuaPlatformer2D extends Scene {
         if (!engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, true))
             Logger.Warn(DemoPlugin.CATEGORY, "LuaPlatformer2D: no gain node '" + SCRIPT_SOUNDS
                     + "' (sounds.gaintree), the sounds of the scripts do not pause with the game");
-        engine().sound().play(new SoundSettings("chime").node("music").volume(0.3f).loop().relative());
+        engine().sound().play(new SoundSettings("chime").node("music").volume(0.3f).loop());
     }
 
     private Text text(Vector2f position, int size, Color4f color) {

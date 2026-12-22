@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.sounds;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
-import org.joml.Vector3f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -274,21 +273,22 @@ class SoundVoicesTest {
 
     @Test
     void theVoicesAreToldOnlyWhatChanges() {
-        ISound sound = service.play(settings(LONG).pitch(2).position(1, 2, 3));
+        ISound sound = service.play(settings(LONG).pitch(2).position(25, 0));
         bench.tick(TICK);
-        assertEquals(new Vector3f(1, 2, 3), bench.device.positions[0]);
+        assertEquals(0.5f * ISoundService.DEFAULT_PAN_STRENGTH, bench.device.pans[0]);
+        assertEquals(0.75f, bench.device.volumes[0]);
         assertEquals(2, bench.device.pitches[0]);
         int changes = bench.device.changes;
         bench.tick(0.5f);
         assertEquals(1, sound.playedSeconds());
         assertEquals(changes, bench.device.changes);
 
-        sound.setPitch(0.5f).setVolume(0.25f).setPosition(new Vector3f(4, 5, 6)).setRelative(true)
-                .setSpeed(new Vector3f(1)).setReferenceDistance(3).setLoop(true);
+        sound.setPitch(0.5f).setVolume(0.25f).setPosition(-50, 0).setRange(500).setFullVolumeRadius(60)
+                .setPanWidth(100).setFalloff(ISoundFalloff.QUADRATIC).setLoop(true);
         bench.tick(0);
-        assertEquals(changes + 4, bench.device.changes, "volume, pitch, loop, space");
+        assertEquals(changes + 4, bench.device.changes, "volume, pitch, loop, pan");
         assertEquals(0.25f, bench.device.volumes[0]);
-        assertEquals(new Vector3f(4, 5, 6), bench.device.positions[0]);
+        assertEquals(-0.5f * ISoundService.DEFAULT_PAN_STRENGTH, bench.device.pans[0]);
         bench.tick(1);
         assertEquals(1.5f, sound.playedSeconds());
         assertThrows(IllegalArgumentException.class, () -> sound.setPitch(0));

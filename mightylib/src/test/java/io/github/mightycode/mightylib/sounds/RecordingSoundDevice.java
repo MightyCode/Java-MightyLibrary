@@ -1,10 +1,5 @@
 package io.github.mightycode.mightylib.sounds;
 
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
-
-import java.util.Arrays;
-
 // The device without output, that keeps what it is told, gives fewer voices than wanted and refuses to play when the
 // test says so
 final class RecordingSoundDevice implements ISoundDevice {
@@ -16,8 +11,9 @@ final class RecordingSoundDevice implements ISoundDevice {
     // By voice
     float[] volumes;
     float[] pitches;
-    Vector3f[] positions;
-    // The calls of play, and the calls that change a voice (volume, pitch, loop, space)
+    boolean[] placed;
+    float[] pans;
+    // The calls of play, and the calls that change a voice (volume, pitch, loop, pan)
     int plays;
     int changes;
 
@@ -26,8 +22,8 @@ final class RecordingSoundDevice implements ISoundDevice {
         int made = silent.openVoices(Math.min(wanted, maxVoices));
         volumes = new float[made];
         pitches = new float[made];
-        positions = new Vector3f[made];
-        Arrays.setAll(positions, voice -> new Vector3f());
+        placed = new boolean[made];
+        pans = new float[made];
         return made;
     }
 
@@ -48,8 +44,9 @@ final class RecordingSoundDevice implements ISoundDevice {
     }
 
     @Override
-    public void setSpace(int voice, boolean relative, Vector3fc position, Vector3fc speed, float referenceDistance) {
-        positions[voice].set(position);
+    public void setPan(int voice, boolean placed, float pan) {
+        this.placed[voice] = placed;
+        pans[voice] = pan;
         ++changes;
     }
 
@@ -95,11 +92,6 @@ final class RecordingSoundDevice implements ISoundDevice {
     @Override
     public float playedSeconds(int voice) {
         return silent.playedSeconds(voice);
-    }
-
-    @Override
-    public ISoundListener getListener() {
-        return silent.getListener();
     }
 
     @Override

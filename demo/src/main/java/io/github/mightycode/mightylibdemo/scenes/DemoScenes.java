@@ -271,14 +271,14 @@ public final class DemoScenes {
                             + "a small image"),
             scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "Sounds to listen to on a fixed interface: the same sound in each supported format, more "
-                            + "sounds than voices, and a positional chime that follows a moving square, from one "
-                            + "side of the headphones to the other.")
+                            + "sounds than voices, and sounds placed in a small map, heard from a listener that "
+                            + "moves.")
                     .zone("formats", "Formats: the same sound in ogg, wav, mp3 and flac, played when the mouse "
                             + "enters its line")
                     .zone("voices", "Voices: chimes beyond the voices of the engine, bursts, pause of the game, "
                             + "pitch")
-                    .zone("positional", "Positional sound: a looping chime follows a square, the listener in the "
-                            + "middle, its volume"),
+                    .zone("positional", "Placed sounds: chimes in a map, one follows a target; three listeners, "
+                            + "strength of the pan"),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,

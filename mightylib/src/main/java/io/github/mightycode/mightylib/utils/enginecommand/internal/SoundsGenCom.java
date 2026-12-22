@@ -1,15 +1,17 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.ISoundListener;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
-import org.joml.Vector3f;
+import org.joml.Vector2f;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -22,7 +24,7 @@ public final class SoundsGenCom extends BaseCommand {
 
     public SoundsGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The voices and the sounds (state, position, volumes) with the listener, or the gain tree");
+                "The voices and the sounds (state, place, volumes) with the listener, or the gain tree");
     }
 
     @Override
@@ -30,7 +32,12 @@ public final class SoundsGenCom extends BaseCommand {
         root.executes("Compare the sounds across scenes before and after a scene change to find the forgotten ones",
                         context -> sounds())
                 .then(literal("gains", "The nodes of the gain tree: own value and value with their ancestors")
-                        .executes(context -> gains()));
+                        .executes(context -> gains()))
+                .then(literal("draw", "Debug drawing of the listener and the placed sounds (the scene calls debugDraw)")
+                        .then(literal("on", "Draw the listener, the sounds, their full volume radius and their range")
+                                .executes(context -> draw(true)))
+                        .then(literal("off", "Draw nothing")
+                                .executes(context -> draw(false))));
     }
 
     private static CommandResult sounds() {
@@ -44,7 +51,7 @@ public final class SoundsGenCom extends BaseCommand {
                 ++acrossScenes;
 
             String state = sound.state().name().toLowerCase(Locale.ROOT);
-            Vector3f position = sound.position();
+            Vector2f position = sound.position(new Vector2f());
 
             JSONObject json = new JSONObject();
             json.put("sound", sound.name());
@@ -55,9 +62,16 @@ public final class SoundsGenCom extends BaseCommand {
             json.put("priority", sound.priority().name());
             json.put("loop", sound.isLooping());
             json.put("pitch", round(sound.pitch()));
-            json.put("relative", sound.isRelative());
+            json.put("placed", sound.isPlaced());
             json.put("fallback", sound.playsFallback());
-            json.put("position", vector(position));
+            if (sound.isPlaced()) {
+                json.put("position", vector(position));
+                json.put("on", sound.target() != null ? "target" : "point");
+                json.put("distance", round(sound.distance()));
+                json.put("range", round(sound.range()));
+                json.put("distanceVolume", round(sound.distanceVolume()));
+                json.put("pan", round(sound.pan()));
+            }
             json.put("volume", round(sound.volume()));
             json.put("finalVolume", round(sound.finalVolume()));
             json.put("node", sound.node() == null ? JSONObject.NULL : sound.node());
@@ -71,13 +85,17 @@ public final class SoundsGenCom extends BaseCommand {
                     .append(sound.isLooping() ? ", loop" : "")
                     .append(sound.pitch() == 1 ? "" : ", pitch " + format(sound.pitch()))
                     .append(sound.playsFallback() ? ", fallback" : "")
-                    .append(", placed at ").append(text(position)).append(sound.isRelative() ? " (relative)" : "")
+                    .append(sound.isPlaced() ? place(sound, position) : "")
                     .append(", volume ").append(format(sound.volume()))
                     .append(" -> ").append(format(sound.finalVolume()))
                     .append(" (").append(sound.node() == null ? "no node" : sound.node()).append(")");
         }
 
-        Vector3f listener = service.getListener().get3DPosition();
+        ISoundListener heardFrom = targetListener(service);
+        Vector2f point = heardFrom.position(new Vector2f());
+        String follows = Follows(heardFrom);
+        JSONObject listener = vector(point);
+        listener.put("on", follows);
 
         JSONObject data = new JSONObject();
         data.put("count", sounds.length());
@@ -87,13 +105,44 @@ public final class SoundsGenCom extends BaseCommand {
         data.put("dropped", service.getDroppedSounds());
         data.put("acrossScenes", acrossScenes);
         data.put("silent", service.isSilent());
-        data.put("listener", vector(listener));
+        data.put("listener", listener);
+        data.put("panStrength", round(service.getPanStrength()));
+        data.put("draw", service.isDebugDrawEnabled());
         data.put("sounds", sounds);
 
         return CommandResult.ok(service.getUsedVoices() + "/" + service.getVoices() + " voice(s) used, "
                 + service.getVirtualSounds() + " virtual sound(s), " + service.getDroppedSounds()
                 + " dropped since the start; " + sounds.length() + " sound(s) followed, " + acrossScenes
-                + " across scenes; listener at " + text(listener) + message, data);
+                + " across scenes; listener at " + text(point) + " (" + follows + "), pan strength "
+                + format(service.getPanStrength()) + message, data);
+    }
+
+    // Of the current scene of the targeted window, of the view that runs in an engine without window
+    private static ISoundListener targetListener(ISoundService service) {
+        WindowContext window = Views.engine().targetWindow();
+        if (window == null)
+            return service.getListener();
+        try (Views.Scope ignored = Views.enter(window.getContext())) {
+            return service.getListener();
+        }
+    }
+
+    private static String place(ISound sound, Vector2f position) {
+        return (sound.target() != null ? ", on a target at " : ", placed at ") + text(position)
+                + " (distance " + format(sound.distance()) + " of " + format(sound.range()) + ", volume x" + format(sound.distanceVolume()) + ", pan "
+                + format(sound.pan()) + ")";
+    }
+
+    // What the listener of the current scene is on
+    private static String Follows(ISoundListener listener) {
+        if (listener.isOnCamera())
+            return "camera";
+        return listener.target() != null ? "target" : "point";
+    }
+
+    private static CommandResult draw(boolean enabled) {
+        Views.engine().sound().setDebugDrawEnabled(enabled);
+        return CommandResult.ok(enabled ? "Drawing on" : "Drawing off", new JSONObject().put("draw", enabled));
     }
 
     private static CommandResult gains() {
@@ -124,16 +173,15 @@ public final class SoundsGenCom extends BaseCommand {
         return CommandResult.ok(nodes.length() + " gain node(s)" + message, data);
     }
 
-    private static JSONObject vector(Vector3f vector) {
+    private static JSONObject vector(Vector2f vector) {
         JSONObject json = new JSONObject();
         json.put("x", round(vector.x));
         json.put("y", round(vector.y));
-        json.put("z", round(vector.z));
         return json;
     }
 
-    private static String text(Vector3f vector) {
-        return "(" + format(vector.x) + ", " + format(vector.y) + ", " + format(vector.z) + ")";
+    private static String text(Vector2f vector) {
+        return "(" + format(vector.x) + ", " + format(vector.y) + ")";
     }
 
     private static double round(float value) {

@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
@@ -71,7 +72,7 @@ class FollowCamera2DComponentTest {
         follow.setTarget(point);
         follow.follow(TICK);
         Vector2f stopped = center(camera);
-        follow.setTarget((ICameraTarget2D) null);
+        follow.setTarget((ITarget2D) null);
         for (int i = 0; i < 30; ++i)
             follow.follow(TICK);
         assertVector(stopped.x, stopped.y, center(camera));

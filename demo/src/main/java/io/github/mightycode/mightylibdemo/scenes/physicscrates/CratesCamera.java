@@ -3,7 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes.physicscrates;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
-import io.github.mightycode.mightylib.scenes.camera.cameraComponents.ICameraTarget2D;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
 /**
@@ -22,7 +22,7 @@ public final class CratesCamera {
 
     private CratesLevel level;
     private final FollowCamera2DComponent follow;
-    private final ICameraTarget2D[] targets;
+    private final ITarget2D[] targets;
     private final Vector2f aim = new Vector2f();
     private int target;
     // The room of the target: BIG_ROOM, SMALL_ROOM or ROUTES_ROOM
@@ -32,7 +32,7 @@ public final class CratesCamera {
         this.level = level;
         follow = new FollowCamera2DComponent(camera).setSmoothing(SMOOTHING)
                 .setDeadZone(DEAD_ZONE_WIDTH, DEAD_ZONE_HEIGHT).setOffset(0, OFFSET_Y);
-        targets = new ICameraTarget2D[]{
+        targets = new ITarget2D[]{
                 out -> center(this.level.carried() != null ? this.level.carried() : this.level.player(), out),
                 out -> center(this.level.lastCarried() != null ? this.level.lastCarried() : this.level.player(), out),
                 out -> center(this.level.horizontalTop(), out),

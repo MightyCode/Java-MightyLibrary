@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +36,7 @@ class FollowCamera2DInterpolationTest {
     // The point of the tick and the one drawn
     private final Vector2f point = new Vector2f(15f, 8.4375f);
     private final Vector2f drawnPoint = new Vector2f(15f, 8.4375f);
-    private final ICameraTarget2D target = new ICameraTarget2D() {
+    private final ITarget2D target = new ITarget2D() {
         @Override
         public void position(Vector2f out) {
             out.set(point);
@@ -122,8 +123,8 @@ class FollowCamera2DInterpolationTest {
     // In its dead zone the camera stays still between two ticks, whether its target is drawn between them or not
     @Test
     void inItsDeadZoneTheCameraStaysStill() {
-        ICameraTarget2D lambda = out -> out.set(point);
-        for (ICameraTarget2D followed : new ICameraTarget2D[] {lambda, target}) {
+        ITarget2D lambda = out -> out.set(point);
+        for (ITarget2D followed : new ITarget2D[] {lambda, target}) {
             point.set(15f, 8.4375f);
             FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(followed)
                     .setDeadZone(0.5f, 0.5f).snapToTarget();

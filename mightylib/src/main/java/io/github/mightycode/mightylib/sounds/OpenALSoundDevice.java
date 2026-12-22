@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.sounds;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.ThreadValue;
-import org.joml.Vector3fc;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.ALC;
 import org.lwjgl.openal.ALCCapabilities;
@@ -12,6 +11,8 @@ import org.lwjgl.openal.ALCapabilities;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.lwjgl.openal.AL10.*;
@@ -19,7 +20,11 @@ import static org.lwjgl.openal.AL11.AL_SEC_OFFSET;
 import static org.lwjgl.openal.ALC10.*;
 import static org.lwjgl.openal.EXTDisconnect.ALC_CONNECTED;
 import static org.lwjgl.openal.EXTThreadLocalContext.alcSetThreadContext;
+import static org.lwjgl.openal.SOFTHRTF.ALC_HRTF_SOFT;
+import static org.lwjgl.openal.SOFTLoopback.*;
 import static org.lwjgl.openal.SOFTReopenDevice.alcReopenDeviceSOFT;
+import static org.lwjgl.openal.SOFTSourceSpatialize.AL_AUTO_SOFT;
+import static org.lwjgl.openal.SOFTSourceSpatialize.AL_SOURCE_SPATIALIZE_SOFT;
 
 /**
  * The device of the sounds with OpenAL: the default output and a context of its own, current on the thread of its engine during each
@@ -30,6 +35,10 @@ import static org.lwjgl.openal.SOFTReopenDevice.alcReopenDeviceSOFT;
  */
 public final class OpenALSoundDevice implements ISoundDevice {
     private static final long NULL = 0L;
+    // On two speakers, OpenAL Soft hears a source further round than it is: this many times its angle, for a mono file
+    // and for a stereo one that it mixes. With HRTF (headphones, if the system tells them), at its angle
+    private static final double MONO_ANGLE_SCALE = 1.5;
+    private static final double STEREO_ANGLE_SCALE = 3;
 
     // The device whose context is the one of the thread (ALC_EXT_thread_local_context), none without
     private static final ThreadValue<OpenALSoundDevice> CURRENT = new ThreadValue<>();
@@ -69,22 +78,39 @@ public final class OpenALSoundDevice implements ISoundDevice {
     private final ALCapabilities capabilities;
     private boolean terminated;
 
-    private final OpenALSoundListener listener;
-
     // The changes of the outputs of the system, null without ALC_SOFT_system_events; raised by the tests too
     final OutputEvents.Flags outputEvents;
     private final OutputFollower output;
 
-    // The OpenAL source of each voice
-    private int[] sources = {};
+    // A stereo file can be mixed and placed (AL_SOFT_source_spatialize); changed by the tests
+    boolean spatializes;
+    private final boolean hasHrtf;
+    // OpenAL Soft uses it now: another output may change it
+    private boolean hrtf;
+    // The stereo buffers placed without this extension, each reported once
+    private final Set<Integer> reportedStereo = new HashSet<>();
 
-    private OpenALSoundDevice(long device, long context, ALCapabilities capabilities, ALCCapabilities deviceCaps) {
+    // The OpenAL source of each voice, what it plays and how it is placed
+    private int[] sources = {};
+    private float[] volumes = {};
+    private float[] pans = {};
+    private boolean[] placed = {};
+    private boolean[] stereo = {};
+
+    private OpenALSoundDevice(long device, long context, ALCapabilities capabilities, ALCCapabilities deviceCaps,
+                              boolean spatializes) {
+        this.spatializes = spatializes;
+        hasHrtf = deviceCaps.ALC_SOFT_HRTF;
         this.device = device;
         this.context = context;
         this.capabilities = capabilities;
-        listener = new OpenALSoundListener();
         outputEvents = deviceCaps.ALC_SOFT_system_events ? OutputEvents.PROCESS.follow() : null;
         output = new OutputFollower(new Output(device, deviceCaps), outputEvents);
+        hrtf = readHrtf();
+    }
+
+    private boolean readHrtf() {
+        return hasHrtf && alcGetInteger(device, ALC_HRTF_SOFT) == ALC_TRUE;
     }
 
     private static final class Output implements OutputFollower.IOutput {
@@ -130,7 +156,20 @@ public final class OpenALSoundDevice implements ISoundDevice {
         long device = alcOpenDevice((ByteBuffer) null);
         if (device == NULL)
             throw new IllegalStateException("No OpenAL device can be opened");
+        return Open(device, null, threadContexts);
+    }
 
+    // Tests: without output, the samples are asked for (alcRenderSamplesSOFT), stereo floats; null without
+    // ALC_SOFT_loopback
+    static OpenALSoundDevice OpenLoopback(int rate, boolean hrtf) {
+        if (!alcIsExtensionPresent(NULL, "ALC_SOFT_loopback"))
+            return null;
+        return Open(alcLoopbackOpenDeviceSOFT((ByteBuffer) null), new int[]{ALC_FORMAT_CHANNELS_SOFT, ALC_STEREO_SOFT,
+                ALC_FORMAT_TYPE_SOFT, ALC_FLOAT_SOFT, ALC_FREQUENCY, rate, ALC_HRTF_SOFT,
+                hrtf ? ALC_TRUE : ALC_FALSE, 0}, true);
+    }
+
+    private static OpenALSoundDevice Open(long device, int[] attributes, boolean threadContexts) {
         OpenALSoundDevice previous = CURRENT.getOrNull();
         long context = NULL;
         boolean threadLocal = false;
@@ -145,7 +184,7 @@ public final class OpenALSoundDevice implements ISoundDevice {
                 processContext = true;
             }
 
-            context = alcCreateContext(device, (IntBuffer) null);
+            context = alcCreateContext(device, attributes);
             if (context == NULL)
                 throw new IllegalStateException("The OpenAL context can't be created");
 
@@ -154,9 +193,11 @@ public final class OpenALSoundDevice implements ISoundDevice {
             else
                 alcMakeContextCurrent(context);
             ALCapabilities capabilities = AL.createCapabilities(deviceCaps);
+            // The service computes the volume of a placed sound
+            alDistanceModel(AL_NONE);
 
             OpenALSoundDevice opened = new OpenALSoundDevice(device, context, threadLocal ? capabilities : null,
-                    deviceCaps);
+                    deviceCaps, capabilities.AL_SOFT_source_spatialize);
             if (threadLocal)
                 CURRENT.set(opened);
             return opened;
@@ -194,11 +235,6 @@ public final class OpenALSoundDevice implements ISoundDevice {
     }
 
     @Override
-    public OpenALSoundListener getListener() {
-        return listener;
-    }
-
-    @Override
     public boolean isSilent() {
         return false;
     }
@@ -216,7 +252,13 @@ public final class OpenALSoundDevice implements ISoundDevice {
                 sources = Arrays.copyOf(sources, voice);
                 break;
             }
+            // Around the listener of OpenAL, that never moves
+            alSourcei(sources[voice], AL_SOURCE_RELATIVE, AL_TRUE);
         }
+        volumes = new float[sources.length];
+        pans = new float[sources.length];
+        placed = new boolean[sources.length];
+        stereo = new boolean[sources.length];
         return sources.length;
     }
 
@@ -224,9 +266,22 @@ public final class OpenALSoundDevice implements ISoundDevice {
     @Override
     public void update(float seconds) {
         output.update(seconds);
+        followHrtf();
         int error = alGetError();
         if (error != AL_NO_ERROR)
             DisplayError("al sources", error);
+    }
+
+    // The angle sent for a pan depends on it: the voices that play are placed again
+    private void followHrtf() {
+        boolean now = readHrtf();
+        if (now == hrtf)
+            return;
+        hrtf = now;
+        for (int voice = 0; voice < sources.length; ++voice) {
+            if (placed[voice])
+                sendPlace(voice);
+        }
     }
 
     @Override
@@ -235,12 +290,44 @@ public final class OpenALSoundDevice implements ISoundDevice {
     }
 
     @Override
-    public void setSpace(int voice, boolean relative, Vector3fc position, Vector3fc speed, float referenceDistance) {
+    public void setPan(int voice, boolean placed, float pan) {
+        this.placed[voice] = placed;
+        pans[voice] = pan;
+        // Otherwise at its play, which tells a mono file from a stereo one
+        int buffer = alGetSourcei(sources[voice], AL_BUFFER);
+        if (buffer != 0) {
+            sendPlace(voice);
+            sendVolume(voice);
+            reportStereo(voice, buffer);
+        }
+    }
+
+    // On an arc in front of the listener; at the listener for a sound that is not placed. The sine of the angle heard
+    // is the pan: the gap between the two sides grows as it, and one side alone is heard at 1
+    private void sendPlace(int voice) {
         int source = sources[voice];
-        alSourcei(source, AL_SOURCE_RELATIVE, relative ? AL_TRUE : AL_FALSE);
-        alSource3f(source, AL_POSITION, position.x(), position.y(), position.z());
-        alSource3f(source, AL_VELOCITY, speed.x(), speed.y(), speed.z());
-        alSourcef(source, AL_REFERENCE_DISTANCE, referenceDistance);
+        if (spatializes)
+            alSourcei(source, AL_SOURCE_SPATIALIZE_SOFT, placed[voice] ? AL_TRUE : AL_AUTO_SOFT);
+        if (!placed[voice]) {
+            alSource3f(source, AL_POSITION, 0, 0, 0);
+            return;
+        }
+        // With HRTF, the sides differ the most at 60 degrees, whatever the file
+        double angle = Math.asin(pans[voice]) / (stereo[voice] && !hrtf ? STEREO_ANGLE_SCALE : MONO_ANGLE_SCALE);
+        alSource3f(source, AL_POSITION, (float) Math.sin(angle), 0, (float) -Math.cos(angle));
+    }
+
+    // Without the extension, OpenAL plays a stereo file as recorded, wherever its source is
+    private void reportStereo(int voice, int buffer) {
+        if (placed[voice] && stereo[voice] && !spatializes && reportedStereo.add(buffer))
+            Logger.Warn(Logger.CATEGORY_SOUND, "The stereo sound of the buffer " + buffer + " is placed: its volume "
+                    + "follows the distance, not its side, without AL_SOFT_source_spatialize (use a mono file)");
+    }
+
+    // OpenAL adds the two sides of a stereo file it places: half of each, as loud as the same sound in mono
+    private void sendVolume(int voice) {
+        boolean mixed = placed[voice] && stereo[voice] && spatializes;
+        alSourcef(sources[voice], AL_GAIN, mixed ? volumes[voice] / 2 : volumes[voice]);
     }
 
     @Override
@@ -249,15 +336,20 @@ public final class OpenALSoundDevice implements ISoundDevice {
         alSourceStop(source);
         alSourcei(source, AL_BUFFER, buffer);
         alSourcei(source, AL_LOOPING, loop ? AL_TRUE : AL_FALSE);
-        alSourcef(source, AL_GAIN, volume);
+        stereo[voice] = alGetBufferi(buffer, AL_CHANNELS) == 2;
+        volumes[voice] = volume;
+        sendPlace(voice);
+        sendVolume(voice);
         alSourcef(source, AL_PITCH, pitch);
         if (seconds > 0)
             alSourcef(source, AL_SEC_OFFSET, Math.min(seconds, LastSample(buffer)));
         alSourcePlay(source);
 
         int error = alGetError();
-        if (error == AL_NO_ERROR)
+        if (error == AL_NO_ERROR) {
+            reportStereo(voice, buffer);
             return true;
+        }
         DisplayError("al source play", error);
         stop(voice);
         return false;
@@ -274,7 +366,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
 
     @Override
     public void setVolume(int voice, float volume) {
-        alSourcef(sources[voice], AL_GAIN, volume);
+        volumes[voice] = volume;
+        sendVolume(voice);
     }
 
     @Override
@@ -342,6 +435,7 @@ public final class OpenALSoundDevice implements ISoundDevice {
         OpenALSoundDevice previous = ACCESS.enter(this);
         try {
             alDeleteBuffers(bufferId);
+            reportedStereo.remove(bufferId);
             int error = alGetError();
             if (error != AL_NO_ERROR)
                 DisplayError("al delete buffers", error);

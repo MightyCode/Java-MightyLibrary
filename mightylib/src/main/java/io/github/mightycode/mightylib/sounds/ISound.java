@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
+import org.joml.Vector2f;
 
 /**
  * A sound launched by {@link ISoundService#play(SoundSettings)}, to follow, change and play again. Nothing to release:
@@ -43,7 +43,7 @@ public interface ISound {
 
     float volume();
 
-    /** Its volume times the gain of its node, without the distance to the listener. */
+    /** What is heard: its volume times the gain of its node and, once placed, times {@link #distanceVolume}. */
     float finalVolume();
 
     /** The speed of the sound, above 0: 2 is twice as fast and one octave higher. */
@@ -56,21 +56,62 @@ public interface ISound {
 
     boolean isLooping();
 
-    /** Whether its position is relative to the listener. */
-    ISound setRelative(boolean relative);
+    /**
+     * Places the sound in the world, or moves it, in units and from the next tick on: heard from the listener of its
+     * scene ({@link ISoundService#getListener}), or of the current one if its own ended. It follows no target any more.
+     */
+    ISound setPosition(float x, float y);
 
-    boolean isRelative();
+    /**
+     * Places the sound on a target, read at each tick, even while the time of the game is paused, until
+     * {@link #setPosition} or the end of its scene. A sound that ended before its scene keeps its target, to follow it
+     * again when it is played again.
+     */
+    ISound follow(ITarget2D target);
 
-    ISound setPosition(Vector3fc position);
+    /** What it follows, {@code null} for none. */
+    ITarget2D target();
 
-    /** A copy. */
-    Vector3f position();
+    /** It has a place in the world; otherwise it is heard everywhere, at its volume. */
+    boolean isPlaced();
 
-    /** In units of the space of the listener per second: it changes the pitch heard, not the position. */
-    ISound setSpeed(Vector3fc speed);
+    /**
+     * Writes its position in the world, in units, into out and returns it: the one of its target at the last tick if it
+     * follows one; (0, 0) until the sound is placed.
+     */
+    Vector2f position(Vector2f out);
 
-    /** The distance to the listener, above 0, up to which the sound keeps its full volume. */
-    ISound setReferenceDistance(float distance);
+    /** The distance to the listener, in units and above 0, from which the placed sound is no longer heard. */
+    ISound setRange(float distance);
+
+    /**
+     * In units; without one given, the width of the view of its scene at the last tick (0 until the sound is placed).
+     */
+    float range();
+
+    /** The distance to the listener, in units, up to which the placed sound keeps its whole volume. */
+    ISound setFullVolumeRadius(float distance);
+
+    float fullVolumeRadius();
+
+    /**
+     * The horizontal gap to the listener, in units and above 0, from which the placed sound is the most on its side.
+     */
+    ISound setPanWidth(float distance);
+
+    /** How the volume of the placed sound falls from its full volume radius to its range. */
+    ISound setFalloff(ISoundFalloff falloff);
+
+    /** To the listener at the last tick, in units; 0 for a sound that is not placed. */
+    float distance();
+
+    /**
+     * The part of its volume left by the distance at the last tick: 1 for a sound that is not placed, 0 out of range.
+     */
+    float distanceVolume();
+
+    /** Its side at the last tick, from -1 (left) to 1 (right); 0 for a sound that is not placed. */
+    float pan();
 
     ESoundPriority priority();
 

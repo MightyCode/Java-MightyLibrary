@@ -16,6 +16,12 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 ## Son (`architecture/son.md`)
 - **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
 - **Jeu démarré sans aucun périphérique de son** : muet jusqu'au redémarrage, même si une sortie arrive ensuite (le service a pris son repli muet). Cible : ouvrir le périphérique à la première sortie branchée.
+- **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
+- **Écran partagé** : un seul écouteur par scène. Cible : plusieurs écouteurs, chaque son entendu du plus proche.
+- **Distance depuis le joueur et panoramique depuis la caméra** : un seul point d'écoute pour les deux ; contournement : une cible entre les deux. Cible : deux points sur l'écouteur.
+- **Effet Doppler** : absent. Cible : calculé par le service dans la hauteur (la détection d'une voix coupée, `CUT_MARGIN`, reste juste).
+- **Rotation de la caméra** ignorée par le panoramique : il suit l'axe x du monde. Cible : l'écart projeté sur l'axe horizontal de la vue.
+- **Fichier stéréo placé sur une sortie à plus de deux enceintes** : OpenAL Soft n'y étire pas l'angle, le son ne va qu'à 30° sur le côté (60° pour un fichier mono) ; non mesuré. Contournement : un fichier mono.
 - **Réverbération et filtres** (écho d'une caverne, son étouffé sous l'eau) : absents ; contournement : l'effet enregistré dans le fichier du son. Cible : extension EFX d'OpenAL Soft, par zone de la carte ou par nœud de l'arbre de gains.
 - **Son étouffé par les murs** : un son placé s'entend à travers un mur comme en terrain libre. Cible : une accroche du jeu qui filtre le son d'après la grille (rayon jusqu'à l'écouteur).
 - **Baisse automatique de la musique** pendant un son important (voix, alarme) : à faire par le jeu, en changeant le gain du nœud. Cible : une règle entre deux nœuds de l'arbre de gains.
@@ -152,7 +158,7 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 - verrou vertical jusqu'à l'atterrissage (la caméra ne suit pas un saut tant que la cible n'a pas touché un sol) ;
 - zones de caméra par salle venues de Tiled (bornes, réglages) ;
 - transitions entre salles par glissement de la caméra et vue des cartes voisines (le fondu existe : `ScreenFade2D`, `architecture/transitions.md`).
-- **Cible écrite en lambda** : `ICameraTarget2D.drawPosition` vaut `position` par défaut : une cible donnée par une lambda (le cas courant des exemples) est montrée à l'état du tick pendant que son sprite est dessiné entre deux ticks (collée, la caméra saute d'un tick à l'autre avec elle ; lissée ou dans sa zone morte, la caméra reste fluide) ; fabrique de cibles (centre d'une entité, d'un corps) si un jeu le demande. Collée, une cible dont le point est à une part de pixel du coin du sprite (largeur impaire) peut encore trembler d'un pixel relatif sous une caméra qui arrondit.
+- **Cible écrite en lambda** : `ITarget2D.drawPosition` vaut `position` par défaut : une cible donnée par une lambda (le cas courant des exemples) est montrée à l'état du tick pendant que son sprite est dessiné entre deux ticks (collée, la caméra saute d'un tick à l'autre avec elle ; lissée ou dans sa zone morte, la caméra reste fluide) ; fabrique de cibles (centre d'une entité, d'un corps) si un jeu le demande. Collée, une cible dont le point est à une part de pixel du coin du sprite (largeur impaire) peut encore trembler d'un pixel relatif sous une caméra qui arrondit.
 - **Caméra des scripts** : le module `camera` agit sur la caméra 2D de la scène de la vue courante (`shake`, `position` en lecture) ; restent `camera.setPosition` (qui possède la position face à un Follow ?) et une caméra choisie par le script (plusieurs vues, un nom de caméra).
 
 ## Combat (`architecture/combat.md`)

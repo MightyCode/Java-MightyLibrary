@@ -1,0 +1,32 @@
+package io.github.mightycode.mightylib.sounds;
+
+/** What the place of a sound does to it: the part of its volume left by the distance, the side it is heard from. */
+final class SoundPlacement {
+    private SoundPlacement() {}
+
+    /**
+     * From 0 to 1: 1 up to the full volume radius, the falloff between it and the range, exactly 0 from the range on (a
+     * radius beyond the range: 1 up to the range).
+     */
+    static float Volume(float distance, float fullVolumeRadius, float range, ISoundFalloff falloff) {
+        if (!(distance < range))
+            return 0;
+        if (distance <= fullVolumeRadius)
+            return 1;
+        float volume = falloff.volume((distance - fullVolumeRadius) / (range - fullVolumeRadius));
+        // NaN too
+        if (!(volume > 0))
+            return 0;
+        return Math.min(volume, 1);
+    }
+
+    /**
+     * From -1 (left) to 1 (right), 0 in front of the listener.
+     *
+     * @param gap      from the listener to the sound along x: the vertical distance changes the volume only
+     * @param panWidth the gap from which the sound is fully on its side
+     */
+    static float Pan(float gap, float panWidth, float strength) {
+        return Math.max(-1, Math.min(1, gap / panWidth)) * strength;
+    }
+}

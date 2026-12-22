@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.main.DisplaySettings;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
@@ -8,9 +10,15 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
+import org.joml.Vector2f;
+import org.joml.Vector2i;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -20,6 +28,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -37,6 +47,13 @@ public final class SoundService implements ISoundService {
     // More sounds followed at once: probably looping ones launched again and again
     static final int MANY_SOUNDS = 1000;
 
+    private static final Color4f LISTENER_COLOR = new Color4f(1f, 1f, 1f, 1f);
+    private static final Color4f HEARD_COLOR = new Color4f(0.3f, 0.95f, 0.4f, 1f);
+    private static final Color4f SILENT_COLOR = new Color4f(0.6f, 0.6f, 0.6f, 1f);
+    // The cross of the listener and the point of a sound, in parts of the width of the view
+    private static final float LISTENER_SIZE = 1f / 40;
+    private static final float SOUND_RADIUS = 1f / 200;
+
     private final Resources resources;
     private final GainTree gainTree;
     private final ISoundDevice device;
@@ -44,6 +61,10 @@ public final class SoundService implements ISoundService {
     private final Supplier<Object> currentOwner;
     // The time of the game is paused now, before the tick that follows the pause
     private final BooleanSupplier gamePausedNow;
+    // The 2D camera of an owner of sounds, null while it has none
+    private final Function<Object, Camera2D> cameraOf;
+    // The width of the view, in units, for a listener that had no camera yet
+    private final DoubleSupplier defaultViewWidth;
 
     // The sound of each voice, null for a free one
     private final PlayedSound[] holders;
@@ -51,8 +72,16 @@ public final class SoundService implements ISoundService {
     // The sounds given to the game, those played once and forgotten, and the ended ones of these, to use again
     private final List<PlayedSound> sounds = new ArrayList<>();
     private final List<PlayedSound> onces = new ArrayList<>();
-    private final List<PlayedSound> spares = new ArrayList<>();
+    // Read by the tests
+    final List<PlayedSound> spares = new ArrayList<>();
     private final List<ISound> soundsView = Collections.unmodifiableList(sounds);
+
+    // One per owner of placed sounds, or asked for by the game; forgotten with its owner
+    private final List<SoundListener> listeners = new ArrayList<>();
+    private float panStrength = DEFAULT_PAN_STRENGTH;
+    // What a target gives
+    private final Vector2f read = new Vector2f();
+    private boolean debugDrawEnabled;
 
     // The nodes whose sounds follow the pause of the time of the game
     private final Set<String> gameNodes = new HashSet<>();
@@ -74,16 +103,20 @@ public final class SoundService implements ISoundService {
      * @param voices   the sounds heard at once at most, 1 at least
      */
     public SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
-        this(resources, gainTree, device, voices, SoundService::CurrentOwner, SoundService::GamePaused);
+        this(resources, gainTree, device, voices, SoundService::CurrentOwner, SoundService::GamePaused,
+                SoundService::CameraOf, SoundService::DefaultViewWidth);
     }
 
-    // Tests: the owner of the sounds and the pause of the game are those they give
+    // Tests: the owner of the sounds, the pause of the game, the cameras and the view are those they give
     SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices,
-                 Supplier<Object> currentOwner, BooleanSupplier gamePausedNow) {
+                 Supplier<Object> currentOwner, BooleanSupplier gamePausedNow, Function<Object, Camera2D> cameraOf,
+                 DoubleSupplier defaultViewWidth) {
         this.resources = resources;
         this.device = device;
         this.currentOwner = currentOwner;
         this.gamePausedNow = gamePausedNow;
+        this.cameraOf = cameraOf;
+        this.defaultViewWidth = defaultViewWidth;
 
         int made;
         try {
@@ -118,6 +151,21 @@ public final class SoundService implements ISoundService {
         return engine != null && engine.time().game().isPaused();
     }
 
+    private static Camera2D CameraOf(Object owner) {
+        return owner instanceof Scene && ((Scene) owner).isLaunched() ? ((Scene) owner).camera2D() : null;
+    }
+
+    // The virtual size of the main window, or the one of the configuration without window
+    private static double DefaultViewWidth() {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null)
+            return DisplaySettings.DEFAULT_WIDTH;
+        WindowContext window = engine.context();
+        Vector2i size = window != null ? window.getWindow().getInfo().getVirtualSizeRef()
+                : engine.config().getVirtualSize();
+        return (size != null ? size.x : DisplaySettings.DEFAULT_WIDTH) / engine.config().getPixelsPerUnit();
+    }
+
     // ---- Launches ----
 
     @Override
@@ -132,19 +180,41 @@ public final class SoundService implements ISoundService {
 
     @Override
     public void playOnce(SoundData sound, String gainNode, float volume) {
+        if (canPlayOnce(sound, gainNode, volume))
+            begin(once(sound, gainNode, volume), onces);
+    }
+
+    @Override
+    public void playOnce(SoundData sound, String gainNode, float volume, float x, float y) {
+        SoundSettings.CheckPosition(x, y);
+        if (!canPlayOnce(sound, gainNode, volume))
+            return;
+        SoundListener listener = listenerOf(currentOwner.get());
+        listen(listener);
+        if (SoundPlacement.Volume(listener.distanceTo(x, y), 0, listener.viewWidth, ISoundFalloff.LINEAR) == 0)
+            return;
+        PlayedSound once = once(sound, gainNode, volume);
+        once.placed = true;
+        once.x = x;
+        once.y = y;
+        begin(once, onces);
+    }
+
+    private boolean canPlayOnce(SoundData sound, String gainNode, float volume) {
         SoundSettings.CheckVolume(volume);
         // A file that failed plays the fallback, as in play
         if (!sound.isLoaded() && !sound.hasFailed()) {
             if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_SOUND))
                 Logger.Debug(Logger.CATEGORY_SOUND, "Sound " + sound.getDataName() + " not loaded: not played");
-            return;
+            return false;
         }
-        if (volume * (gainNode == null ? 1 : gainTree.gain(gainNode)) == 0)
-            return;
+        return volume * (gainNode == null ? 1 : gainTree.gain(gainNode)) != 0;
+    }
 
+    private PlayedSound once(SoundData sound, String gainNode, float volume) {
         PlayedSound once = spares.isEmpty() ? new PlayedSound(this) : spares.remove(spares.size() - 1);
         once.setOnce(sound, gainNode, volume);
-        begin(once, onces);
+        return once;
     }
 
     // From the start, without delay
@@ -179,6 +249,13 @@ public final class SoundService implements ISoundService {
         sound.buffer = 0;
         sound.order = ++launches;
         sound.owner = currentOwner.get();
+        sound.listener = null;
+        sound.gap = 0;
+        sound.distance = 0;
+        sound.distanceVolume = 1;
+        sound.pan = 0;
+        if (sound.placed)
+            place(sound);
         if (!sound.listed) {
             sound.listed = true;
             list.add(sound);
@@ -213,6 +290,7 @@ public final class SoundService implements ISoundService {
         takeVoice(sound);
         sound.ended = true;
         sound.owner = null;
+        sound.listener = null;
         if (sound.holder != null) {
             // Its data may be unloaded at once: no more played, nothing is detached from it
             resources.release(SoundData.class, sound.name, sound.holder);
@@ -225,15 +303,132 @@ public final class SoundService implements ISoundService {
         Objects.requireNonNull(owner, "The owner of the sounds to stop");
         endOf(sounds, owner);
         endOf(onces, owner);
+        forgetListener(owner);
     }
 
     private void endOf(List<PlayedSound> list, Object owner) {
         for (int i = 0; i < list.size(); ++i) {
             PlayedSound sound = list.get(i);
-            if (!sound.ended && !sound.acrossScenes && sound.owner == owner)
+            if (sound.ended || sound.owner != owner)
+                continue;
+            if (sound.acrossScenes) {
+                leaveScene(sound);
+            } else {
                 end(sound);
+                // Played again by another scene, it does not follow an object of this one
+                sound.target = null;
+            }
         }
     }
+
+    // It goes on without its scene, heard as at its last tick until it is placed again
+    private static void leaveScene(PlayedSound sound) {
+        sound.owner = null;
+        sound.target = null;
+        sound.listener = null;
+    }
+
+    // ---- The place of the sounds ----
+
+    @Override
+    public ISoundListener getListener() {
+        return listenerOf(currentOwner.get());
+    }
+
+    private SoundListener knownListener(Object owner) {
+        for (int i = 0; i < listeners.size(); ++i) {
+            if (listeners.get(i).owner == owner)
+                return listeners.get(i);
+        }
+        return null;
+    }
+
+    private SoundListener listenerOf(Object owner) {
+        SoundListener known = knownListener(owner);
+        if (known != null)
+            return known;
+        SoundListener listener = new SoundListener(owner, (float) defaultViewWidth.getAsDouble());
+        listen(listener);
+        listeners.add(listener);
+        return listener;
+    }
+
+    private void listen(SoundListener listener) {
+        listener.update(cameraOf.apply(listener.owner));
+    }
+
+    private void forgetListener(Object owner) {
+        SoundListener listener = knownListener(owner);
+        if (listener != null) {
+            listeners.remove(listener);
+            listener.forget();
+        }
+    }
+
+    // It has a place from now on: heard by the listener of its scene, the current one if its own ended
+    void place(PlayedSound sound) {
+        if (sound.ended || sound.listener != null)
+            return;
+        if (sound.owner == null)
+            sound.owner = currentOwner.get();
+        sound.listener = listenerOf(sound.owner);
+        // The camera may have moved since the last tick
+        listen(sound.listener);
+        hearPlace(sound);
+    }
+
+    // The listeners, then what each one hears of its sounds, paused and waiting ones included
+    private void hearPlaces() {
+        for (int i = 0; i < listeners.size(); ++i)
+            listen(listeners.get(i));
+        hearPlaces(sounds);
+        hearPlaces(onces);
+    }
+
+    private void hearPlaces(List<PlayedSound> list) {
+        for (int i = 0; i < list.size(); ++i) {
+            PlayedSound sound = list.get(i);
+            if (sound.placed && !sound.ended)
+                hearPlace(sound);
+        }
+    }
+
+    private void hearPlace(PlayedSound sound) {
+        SoundListener listener = sound.listener;
+        if (listener != null) {
+            if (sound.target != null)
+                followTarget(sound, sound.target);
+            sound.viewWidth = listener.viewWidth;
+            sound.gap = listener.gapTo(sound.x);
+            sound.distance = listener.distanceTo(sound.x, sound.y);
+            sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius, sound.range(),
+                    sound.falloff);
+        }
+        // The setting of the player also counts for a sound whose scene ended
+        sound.pan = SoundPlacement.Pan(sound.gap, sound.panWidth(), panStrength);
+    }
+
+    private void followTarget(PlayedSound sound, ITarget2D target) {
+        target.position(read.set(sound.x, sound.y));
+        if (read.isFinite()) {
+            sound.x = read.x;
+            sound.y = read.y;
+        } else if (!sound.targetReported) {
+            sound.targetReported = true;
+            Logger.Warn(Logger.CATEGORY_SOUND, "The target of the sound " + sound.name + " gives " + read
+                    + ": the sound stays at its last position");
+        }
+    }
+
+    @Override
+    public void setPanStrength(float strength) {
+        if (!(strength >= 0 && strength <= 1))
+            throw new IllegalArgumentException("The strength of the pan is a number from 0 to 1, not " + strength);
+        panStrength = strength;
+    }
+
+    @Override
+    public float getPanStrength() { return panStrength; }
 
     // ---- Each tick ----
 
@@ -259,6 +454,7 @@ public final class SoundService implements ISoundService {
         followGame(gamePaused);
         advance(sounds, seconds);
         advance(onces, seconds);
+        hearPlaces();
         shareVoices();
         sendChanges();
         forgetEnded();
@@ -407,7 +603,7 @@ public final class SoundService implements ISoundService {
 
     // What the listener hears of the sound: the only place where it is computed
     float volumeOf(PlayedSound sound) {
-        return sound.volume * sound.nodeGain(gainTree);
+        return sound.volume * sound.nodeGain(gainTree) * sound.distanceVolume;
     }
 
     // ---- The voices ----
@@ -525,7 +721,7 @@ public final class SoundService implements ISoundService {
     }
 
     private void giveVoice(PlayedSound sound, int voice) {
-        device.setSpace(voice, sound.relative, sound.position, sound.speed, sound.referenceDistance);
+        device.setPan(voice, sound.placed, sound.pan);
         if (!device.play(voice, sound.buffer, (float) sound.played, sound.loop, sound.heard, sound.pitch)) {
             end(sound);
             return;
@@ -537,7 +733,8 @@ public final class SoundService implements ISoundService {
         sound.sentVolume = sound.heard;
         sound.sentPitch = sound.pitch;
         sound.sentLoop = sound.loop;
-        sound.spaceChanged = false;
+        sound.sentPlaced = sound.placed;
+        sound.sentPan = sound.pan;
     }
 
     // Its voice is free at once; the sound keeps its position
@@ -600,9 +797,10 @@ public final class SoundService implements ISoundService {
                 device.setLoop(sound.voice, sound.loop);
                 sound.sentLoop = sound.loop;
             }
-            if (sound.spaceChanged) {
-                device.setSpace(sound.voice, sound.relative, sound.position, sound.speed, sound.referenceDistance);
-                sound.spaceChanged = false;
+            if (sound.pan != sound.sentPan || sound.placed != sound.sentPlaced) {
+                device.setPan(sound.voice, sound.placed, sound.pan);
+                sound.sentPan = sound.pan;
+                sound.sentPlaced = sound.placed;
             }
         }
     }
@@ -632,15 +830,46 @@ public final class SoundService implements ISoundService {
             list.remove(i);
     }
 
+    // ---- Debug drawing ----
+
+    @Override
+    public boolean isDebugDrawEnabled() { return debugDrawEnabled; }
+
+    @Override
+    public void setDebugDrawEnabled(boolean enabled) {
+        debugDrawEnabled = enabled;
+    }
+
+    @Override
+    public void debugDraw(DebugDraw2D draw) {
+        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+            return;
+        SoundListener listener = knownListener(currentOwner.get());
+        if (listener == null)
+            return;
+        Vector2f point = listener.position(new Vector2f());
+        draw.cross(point.x, point.y, listener.viewWidth * LISTENER_SIZE, LISTENER_COLOR);
+        debugDraw(sounds, listener, draw);
+        debugDraw(onces, listener, draw);
+    }
+
+    private static void debugDraw(List<PlayedSound> list, SoundListener listener, DebugDraw2D draw) {
+        for (PlayedSound sound : list) {
+            if (sound.listener != listener)
+                continue;
+            Color4f color = sound.voice == PlayedSound.NO_VOICE ? SILENT_COLOR : HEARD_COLOR;
+            draw.circle(sound.x, sound.y, listener.viewWidth * SOUND_RADIUS, color);
+            draw.circle(sound.x, sound.y, sound.range(), color);
+            if (sound.fullVolumeRadius > 0)
+                draw.circle(sound.x, sound.y, sound.fullVolumeRadius, color);
+            draw.text(sound.x, sound.y, sound.name, color);
+        }
+    }
+
     // ---- Inspection ----
 
     public ISoundDevice getDevice() {
         return device;
-    }
-
-    @Override
-    public ISoundListener getListener() {
-        return device.getListener();
     }
 
     @Override
@@ -744,6 +973,7 @@ public final class SoundService implements ISoundService {
         for (int i = 0; i < onces.size(); ++i)
             end(onces.get(i));
         forgetEnded();
+        listeners.clear();
         device.closeVoices();
     }
 

@@ -1,29 +1,28 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
-import org.joml.Vector3f;
 
 /**
- * Where the sounds are heard from (ISoundService.getListener): a position and a speed, in 2D or 3D.
+ * Where the placed sounds of a scene are heard from ({@link ISoundService#getListener}): the center of its 2D camera by
+ * default, a target (the player) or a point given by the game. One per scene, forgotten with it. A change is heard from
+ * the next tick on, without glide. Main thread.
  */
 public interface ISoundListener {
-    void setPosition(Vector3f position);
+    /** A point that stays where it is, in units of the world; finite numbers. */
+    ISoundListener setPosition(float x, float y);
 
-    // z = 0
-    void setPosition(Vector2f position);
+    /** On a target, read at each tick, even while the time of the game is paused. */
+    ISoundListener follow(ITarget2D target);
 
-    Vector3f get3DPosition();
+    /** What it follows, {@code null} on the camera or on a point. */
+    ITarget2D target();
 
-    Vector2f get2DPosition();
+    /** Back to the center of the 2D camera of the scene (its zoom and its rotation change nothing): the default. */
+    ISoundListener followCamera();
 
-    void move2D(Vector2f move);
+    boolean isOnCamera();
 
-    void setSpeed(Vector3f speed);
-
-    // z = 0
-    void setSpeed(Vector2f speed);
-
-    Vector3f get3DSpeed();
-
-    Vector2f get2DSpeed();
+    /** Writes the point heard from at the last tick, in units of the world, into out and returns it. */
+    Vector2f position(Vector2f out);
 }

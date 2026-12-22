@@ -1,11 +1,9 @@
 package io.github.mightycode.mightylib.sounds;
 
-import org.joml.Vector3fc;
-
 /**
  * What plays the sounds of a {@link SoundService}: a fixed number of voices, each playing one buffer at a time, the
- * buffers of the sounds and the listener. No rule here: which sound has a voice is the choice of the service. Main thread
- * of the engine, except the buffers, made by the workers too.
+ * buffers of the sounds. No rule here: which sound has a voice, its volume and its side are computed by the service.
+ * Main thread of the engine, except the buffers, made by the workers too.
  */
 public interface ISoundDevice extends ISoundBuffers {
     /**
@@ -25,12 +23,13 @@ public interface ISoundDevice extends ISoundBuffers {
     boolean isConnected();
 
     /**
-     * Where the voice is heard, kept until the next call; before {@link #play} for a new sound.
+     * The side the voice is heard from, kept until the next call; before {@link #play} for a new sound. The distance is
+     * already in the volume.
      *
-     * @param relative          the position is relative to the listener
-     * @param referenceDistance the distance up to which the sound keeps its volume
+     * @param placed false: the sound is heard as recorded, both sides of a stereo file included; true: as one point
+     * @param pan    from -1 (left) to 1 (right), 0 for a sound that is not placed
      */
-    void setSpace(int voice, boolean relative, Vector3fc position, Vector3fc speed, float referenceDistance);
+    void setPan(int voice, boolean placed, float pan);
 
     /**
      * Plays a buffer from a position in seconds, below its duration; the voice leaves what it played.
@@ -53,8 +52,6 @@ public interface ISoundDevice extends ISoundBuffers {
 
     /** The position in the buffer of a voice that plays, in seconds. */
     float playedSeconds(int voice);
-
-    ISoundListener getListener();
 
     /** Nothing is heard: no output. */
     boolean isSilent();
