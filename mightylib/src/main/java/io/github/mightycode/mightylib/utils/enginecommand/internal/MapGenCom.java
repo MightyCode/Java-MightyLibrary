@@ -251,6 +251,10 @@ public final class MapGenCom extends BaseCommand {
                 .append(" objects, ").append(Ppu(map.pixelsPerUnit())).append(" pixels per unit");
         if (!map.properties().className().isEmpty())
             message.append(", class ").append(map.properties().className());
+        boolean parallaxOrigin = map.parallaxOriginX() != 0 || map.parallaxOriginY() != 0;
+        if (parallaxOrigin)
+            message.append(", parallax origin ").append(map.parallaxOriginX()).append(", ")
+                    .append(map.parallaxOriginY());
 
         JSONArray layers = new JSONArray();
         for (MapLayer layer : map.layers()) {
@@ -267,9 +271,11 @@ public final class MapGenCom extends BaseCommand {
         JSONArray slices = new JSONArray();
         for (TileMapSlice slice : map.slices()) {
             message.append('\n').append(slice);
-            slices.put(new JSONObject().put("index", slice.index())
+            JSONObject json = new JSONObject().put("index", slice.index())
                     .put("tileLayers", new JSONArray().put(slice.firstTileLayer()).put(slice.lastTileLayer()))
-                    .put("layers", new JSONArray().put(slice.firstLayerIndex()).put(slice.lastLayerIndex())));
+                    .put("layers", new JSONArray().put(slice.firstLayerIndex()).put(slice.lastLayerIndex()));
+            drawingAttributes(slice, message, json);
+            slices.put(json);
         }
 
         JSONArray tileSets = new JSONArray();
@@ -294,7 +300,34 @@ public final class MapGenCom extends BaseCommand {
                 .put("objects", map.objectCount())
                 .put("class", map.properties().className())
                 .put("properties", values(map.properties()));
+        if (parallaxOrigin)
+            data.put("parallaxOrigin", new JSONArray().put(map.parallaxOriginX()).put(map.parallaxOriginY()));
         return CommandResult.ok(message.toString(), data);
+    }
+
+    // The drawing attributes of a slice that are not the default ones
+    private static void drawingAttributes(TileMapSlice slice, StringBuilder message, JSONObject json) {
+        if (slice.opacity() != 1) {
+            message.append(", opacity ").append(slice.opacity());
+            json.put("opacity", slice.opacity());
+        }
+        if (slice.tintArgb() != 0xFFFFFFFF) {
+            String tint = String.format("#%08X", slice.tintArgb());
+            message.append(", tint ").append(tint);
+            json.put("tint", tint);
+        }
+        if (slice.offsetX() != 0 || slice.offsetY() != 0) {
+            message.append(", offset ").append(slice.offsetX()).append(", ").append(slice.offsetY());
+            json.put("offset", new JSONArray().put(slice.offsetX()).put(slice.offsetY()));
+        }
+        if (slice.parallaxX() != 1 || slice.parallaxY() != 1) {
+            message.append(", parallax ").append(slice.parallaxX()).append(", ").append(slice.parallaxY());
+            json.put("parallax", new JSONArray().put(slice.parallaxX()).put(slice.parallaxY()));
+        }
+        if (slice.lightReception() != null) {
+            message.append(", light ").append(slice.lightReception());
+            json.put("light", slice.lightReception().name());
+        }
     }
 
     // The values of properties, name -> {type, value}: the class goes in the "class" of the element

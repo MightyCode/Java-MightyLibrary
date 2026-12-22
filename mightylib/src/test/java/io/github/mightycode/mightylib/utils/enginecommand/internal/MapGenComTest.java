@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -96,6 +97,23 @@ class MapGenComTest {
         assertTrue(result.isSuccess(), result.getMessage());
         assertTrue(result.getMessage().contains(" objects, 32 pixels per unit"), result.getMessage());
         assertEquals(32.0, result.getData().getDouble("pixelsPerUnit"));
+    }
+
+    // The attributes of the slices, only those that are not the default ones
+    @Test
+    void drawingAttributesOfTheSlices() {
+        CommandResult result = execute("map info parallax");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertTrue(result.getMessage().contains(", parallax origin 8.0, 24.5\n"), result.getMessage());
+        assertTrue(result.getMessage().contains("slice 0 (tile layers 0 to 0), opacity 0.25, tint #FF8080FF,"
+                + " offset 5.0, -1.0, parallax 0.25, 0.25, light AMBIENT\n"), result.getMessage());
+        JSONObject hills = result.getData().getJSONArray("slices").getJSONObject(0);
+        assertEquals(0.25, hills.getDouble("opacity"), 1e-6);
+        assertEquals("AMBIENT", hills.getString("light"));
+        assertEquals(24.5, result.getData().getJSONArray("parallaxOrigin").getDouble(1));
+
+        JSONObject plain = execute("map info room").getData().getJSONArray("slices").getJSONObject(0);
+        assertEquals(Set.of("index", "tileLayers", "layers"), plain.keySet());
     }
 
     // A tile set written in the map: read with the map, not again by the loader of tile sets (no file of its own)

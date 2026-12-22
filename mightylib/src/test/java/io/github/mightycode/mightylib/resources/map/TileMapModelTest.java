@@ -1,10 +1,16 @@
 package io.github.mightycode.mightylib.resources.map;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -97,6 +103,84 @@ class TileMapModelTest {
                 new int[]{0, 1});
         assertEquals(1, engine.slices().size(), "the engine's format: one slice");
         assertEquals(1, engine.slices().get(0).lastTileLayer());
+    }
+
+    private static TileLayer tiles(MapLayer.Attributes attributes) {
+        return new TileLayer(SIZE, attributes);
+    }
+
+    private static MapLayer.Attributes light(String reception) {
+        return new MapLayer.Attributes().properties(MapProperties.builder()
+                .string(MapLayer.LIGHT_RECEPTION_PROPERTY, reception).build());
+    }
+
+    private static List<TileMapSlice> slicesOf(MapLayer... layers) {
+        TileMap map = new TileMap("room", "room.tmj");
+        map.setLayers(SIZE, List.of(layers));
+        return map.slices();
+    }
+
+    // Each drawing attribute cuts a slice, the same ones share it
+    @Test
+    void aDrawingAttributeCutsTheSlices() {
+        List<Supplier<MapLayer.Attributes>> looks = List.of(
+                () -> new MapLayer.Attributes().opacity(0.5f),
+                () -> new MapLayer.Attributes().tint(0xFF00FF00),
+                () -> new MapLayer.Attributes().offset(1, 0),
+                () -> new MapLayer.Attributes().offset(0, 1),
+                () -> new MapLayer.Attributes().parallax(0.5f, 1),
+                () -> new MapLayer.Attributes().parallax(1, 0.5f),
+                () -> light("AMBIENT"));
+        for (int i = 0; i < looks.size(); ++i) {
+            Supplier<MapLayer.Attributes> look = looks.get(i);
+            List<TileMapSlice> slices = slicesOf(tiles("A", 1), tiles(look.get()), tiles(look.get()), tiles("D", 4));
+            assertEquals(3, slices.size(), "attribute " + i);
+            assertEquals(1, slices.get(1).firstTileLayer());
+            assertEquals(2, slices.get(1).lastTileLayer());
+            assertEquals(1, slices.get(1).firstLayerIndex());
+            assertEquals(2, slices.get(1).lastLayerIndex());
+            assertEquals(i != 6, slices.get(1).usesDrawingAttributes());
+            assertEquals(i >= 2 && i != 6, slices.get(1).isShifted());
+            assertFalse(slices.get(0).usesDrawingAttributes());
+            assertEquals(3, slices.get(2).firstTileLayer());
+        }
+        assertEquals(ELightReception2D.AMBIENT, slicesOf(tiles(light("AMBIENT"))).get(0).lightReception());
+    }
+
+    // A name that is no reception: INHERIT, reported with its layer
+    @Test
+    void anUnknownLightReceptionIsReported() {
+        TileMap map = new TileMap("room", "room.tmj");
+        map.setLayers(SIZE, List.of(tiles(light("INHERIT")), tiles(light("Dark").id(3).name("Ground"))));
+        assertEquals(ELightReception2D.INHERIT, map.layers().get(1).lightReception());
+
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING && entry.message().startsWith("Map room:"))
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            map.reportLightReceptions();
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(List.of("Map room: property LightReception of the layer 3 Ground is not one of [INHERIT, FULL,"
+                + " AMBIENT, NONE], INHERIT is used"), warnings);
+    }
+
+    // An invisible layer is not drawn: it cuts nothing and gives no attribute
+    @Test
+    void anInvisibleLayerDoesNotCutTheSlices() {
+        TileLayer hidden = tiles(new MapLayer.Attributes().visible(false).opacity(0.5f));
+        List<TileMapSlice> slices = slicesOf(hidden, tiles("A", 2),
+                tiles(new MapLayer.Attributes().visible(false).tint(0)), tiles("B", 4));
+        assertEquals(1, slices.size());
+        assertEquals(0, slices.get(0).firstTileLayer());
+        assertEquals(3, slices.get(0).lastTileLayer());
+        assertEquals(1f, slices.get(0).opacity(), "the one of the first visible layer");
+
+        assertEquals(1, slicesOf(tiles(new MapLayer.Attributes().visible(false))).size(), "all invisible");
     }
 
     @Test

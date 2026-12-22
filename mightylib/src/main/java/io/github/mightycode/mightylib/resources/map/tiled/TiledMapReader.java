@@ -144,6 +144,8 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
 
         map.setTileSize(TiledFormat.requiredInt(json, "tilewidth", file, "the map"),
                 TiledFormat.requiredInt(json, "tileheight", file, "the map"));
+        map.setParallaxOrigin(TiledFormat.decimal(json, "parallaxoriginx", 0, file, "the map"),
+                TiledFormat.decimal(json, "parallaxoriginy", 0, file, "the map"));
         map.setLayers(new Vector2i(width, height), reading.layers);
         map.setProperties(TiledProperties.read(json, TiledFormat.elementClass(json), file, classes));
         addTileObjectAnimations(reading);

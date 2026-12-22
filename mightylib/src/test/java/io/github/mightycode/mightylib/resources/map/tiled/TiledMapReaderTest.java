@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.map.tiled;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
@@ -16,6 +17,7 @@ import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -251,6 +253,30 @@ class TiledMapReaderTest {
         assertEquals(1, problems.size(), problems.toString());
         assertTrue(problems.get(0).message().contains("kept, not drawn"), problems.toString());
         assertEquals(0xff00ff00, read("tinted").layers().get(0).tintArgb());
+    }
+
+    // The attributes of a group combined with those of its layers, its properties not given to them; the origin of the
+    // parallax
+    @Test
+    void parallaxOriginAndAttributesOfAGroup() {
+        TileMap map = read("parallax");
+        assertEquals(8f, map.parallaxOriginX());
+        assertEquals(24.5f, map.parallaxOriginY());
+
+        assertEquals(3, map.slices().size());
+        TileMapSlice hills = map.slices().get(0), trees = map.slices().get(1), ground = map.slices().get(2);
+        assertEquals(0.25f, hills.opacity(), 1e-6);
+        assertEquals(0xFF8080FF, hills.tintArgb());
+        assertEquals(5f, hills.offsetX());
+        assertEquals(-1f, hills.offsetY());
+        assertEquals(0.25f, hills.parallaxX());
+        assertEquals(0.25f, hills.parallaxY());
+        assertEquals(ELightReception2D.AMBIENT, hills.lightReception());
+        assertEquals(0.5f, trees.parallaxX());
+        assertNull(trees.lightReception(), "the property of the group is not given to its layers");
+        assertFalse(ground.usesDrawingAttributes());
+        assertEquals(ELightReception2D.INHERIT, ground.lightReception());
+        assertEquals(0f, read("room").parallaxOriginX(), "by default");
     }
 
     @ParameterizedTest

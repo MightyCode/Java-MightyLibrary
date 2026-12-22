@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.map;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import org.apiguardian.api.API;
 
 import java.util.Objects;
@@ -8,11 +9,18 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
  * A layer of a {@link TileMap}, of tiles ({@link TileLayer}) or of objects ({@link ObjectLayer}), at its place in the
- * order of the map ({@link TileMap#layers()}, the back ones first). Its attributes are read only; opacity, offset,
- * tint and parallax are kept for the game, not applied by the renderers.
+ * order of the map ({@link TileMap#layers()}, the back ones first). Its attributes are read only. The opacity, offset,
+ * tint, parallax and light reception of a tile layer are applied by SlicedTileMapRenderer; those of an object layer are
+ * kept for the game, which draws its objects.
  */
 @API(status = EXPERIMENTAL)
 public abstract class MapLayer {
+    /**
+     * The property of a layer that gives how it receives the 2D light: the name of an {@link ELightReception2D}
+     * ({@link #lightReception()}). Read on the layer itself, not on its groups.
+     */
+    public static final String LIGHT_RECEPTION_PROPERTY = "LightReception";
+
     /**
      * The attributes of a layer given to its constructor (copied): the defaults are those of a layer of the engine's
      * format (id 0, no name, visible, opaque, in place, white, parallax 1).
@@ -89,6 +97,7 @@ public abstract class MapLayer {
     private final int tint;
     private final float parallaxX, parallaxY;
     private final MapProperties properties;
+    private final ELightReception2D lightReception;
     // The place in TileMap.layers(), set by the map (-1 before)
     private int index = -1;
 
@@ -105,6 +114,23 @@ public abstract class MapLayer {
         parallaxX = attributes.parallaxX;
         parallaxY = attributes.parallaxY;
         properties = attributes.properties;
+        lightReception = properties.has(LIGHT_RECEPTION_PROPERTY)
+                ? Reception(properties.getString(LIGHT_RECEPTION_PROPERTY, "")) : null;
+    }
+
+    // INHERIT for an unknown name (reported by the map, reportLightReceptions)
+    private static ELightReception2D Reception(String name) {
+        for (ELightReception2D reception : ELightReception2D.values()) {
+            if (reception.name().equals(name))
+                return reception;
+        }
+        return ELightReception2D.INHERIT;
+    }
+
+    // True when its property LightReception is not the name of a reception
+    final boolean hasUnknownLightReception() {
+        return lightReception == ELightReception2D.INHERIT
+                && !lightReception.name().equals(properties.getString(LIGHT_RECEPTION_PROPERTY, ""));
     }
 
     // The id the editor gives, 0 for none; the names may repeat, the ids don't
@@ -155,6 +181,14 @@ public abstract class MapLayer {
         return properties;
     }
 
+    /**
+     * How the layer receives the 2D light, by its property {@link #LIGHT_RECEPTION_PROPERTY}: null without the
+     * property, INHERIT for an unknown value (a warning at the load of the map).
+     */
+    public final ELightReception2D lightReception() {
+        return lightReception;
+    }
+
     // The place of the layer in TileMap.layers(), -1 until it is in a map
     public final int index() {
         return index;
@@ -164,9 +198,20 @@ public abstract class MapLayer {
         this.index = index;
     }
 
-    // True when it has an opacity, an offset, a tint or a parallax that the renderers do not apply
+    // True when it has an opacity, an offset, a tint or a parallax
     public final boolean usesDrawingAttributes() {
-        return opacity != 1 || offsetX != 0 || offsetY != 0 || tint != 0xFFFFFFFF || parallaxX != 1
-                || parallaxY != 1;
+        return opacity != 1 || tint != 0xFFFFFFFF || isShifted();
+    }
+
+    // True when it is not drawn on the grid of the map: an offset or a parallax
+    public final boolean isShifted() {
+        return offsetX != 0 || offsetY != 0 || parallaxX != 1 || parallaxY != 1;
+    }
+
+    // True when both are drawn with the same attributes: they may share a slice
+    final boolean isDrawnLike(MapLayer other) {
+        return opacity == other.opacity && tint == other.tint && offsetX == other.offsetX && offsetY == other.offsetY
+                && parallaxX == other.parallaxX && parallaxY == other.parallaxY
+                && lightReception == other.lightReception;
     }
 }

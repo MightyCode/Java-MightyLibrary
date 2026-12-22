@@ -1,24 +1,30 @@
 package io.github.mightycode.mightylib.resources.map;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import org.apiguardian.api.API;
 
 /**
- * A slice of a map: tile layers in a row, between two layers of another kind (object layers), drawn in one go; the
- * game draws its own objects between two slices (TileMap.slices()). Its tile layers keep their visibility: an
- * invisible one is not drawn.
+ * A slice of a map: tile layers in a row with the same drawing attributes (opacity, tint, offset, parallax, light
+ * reception), between two layers of another kind (object layers), drawn in one go; the game draws its own objects
+ * between two slices (TileMap.slices()). Its tile layers keep their visibility: an invisible one is not drawn, and its
+ * attributes do not count.
  */
 @API(status = API.Status.EXPERIMENTAL)
 public final class TileMapSlice {
     private final int index;
     private final int firstTileLayer, lastTileLayer;
     private final int firstLayerIndex, lastLayerIndex;
+    // The layer that gives its attributes: its first visible one (its first one when all are invisible)
+    private final MapLayer look;
 
-    TileMapSlice(int index, int firstTileLayer, int lastTileLayer, int firstLayerIndex, int lastLayerIndex) {
+    TileMapSlice(int index, int firstTileLayer, int lastTileLayer, int firstLayerIndex, int lastLayerIndex,
+                 MapLayer look) {
         this.index = index;
         this.firstTileLayer = firstTileLayer;
         this.lastTileLayer = lastTileLayer;
         this.firstLayerIndex = firstLayerIndex;
         this.lastLayerIndex = lastLayerIndex;
+        this.look = look;
     }
 
     // Its place among the slices of the map, the back ones first
@@ -44,6 +50,49 @@ public final class TileMapSlice {
     // The place of its last layer among every layer of the map
     public int lastLayerIndex() {
         return lastLayerIndex;
+    }
+
+    // From 0 to 1, applied to each of its layers (not to the slice as a whole)
+    public float opacity() {
+        return look.opacity();
+    }
+
+    // 0xAARRGGBB
+    public int tintArgb() {
+        return look.tintArgb();
+    }
+
+    // In pixels of the map
+    public float offsetX() {
+        return look.offsetX();
+    }
+
+    public float offsetY() {
+        return look.offsetY();
+    }
+
+    // 1: moves with the map; 0: fixed on the screen
+    public float parallaxX() {
+        return look.parallaxX();
+    }
+
+    public float parallaxY() {
+        return look.parallaxY();
+    }
+
+    /** How its layers receive the 2D light ({@link MapLayer#lightReception()}), null when they do not say it. */
+    public ELightReception2D lightReception() {
+        return look.lightReception();
+    }
+
+    // True when it has an opacity, an offset, a tint or a parallax
+    public boolean usesDrawingAttributes() {
+        return look.usesDrawingAttributes();
+    }
+
+    // True when it has an offset or a parallax
+    public boolean isShifted() {
+        return look.isShifted();
     }
 
     @Override

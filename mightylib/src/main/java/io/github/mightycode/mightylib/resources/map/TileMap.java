@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.map;
 
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
@@ -43,6 +44,8 @@ public final class TileMap extends SingleSourceDataType {
     private MapProperties properties = MapProperties.EMPTY;
     // Size of a tile of the map in pixels, (0, 0) when the reader does not give it: the one of the first tile set
     private final Vector2i tileSize = new Vector2i();
+    // In pixels of the map, from its left top corner: where the parallax of its layers shows no shift
+    private float parallaxOriginX, parallaxOriginY;
 
     private String[] layersCategories;
     private HashMap<String, Integer> layersCategoriesFrom;
@@ -127,6 +130,10 @@ public final class TileMap extends SingleSourceDataType {
         tileSize.set(other.tileSize);
         other.tileSize.set(tileWidth, tileHeight);
 
+        float originX = parallaxOriginX, originY = parallaxOriginY;
+        setParallaxOrigin(other.parallaxOriginX, other.parallaxOriginY);
+        other.setParallaxOrigin(originX, originY);
+
         HashMap<String, Integer> otherFrom = other.layersCategoriesFrom, otherTo = other.layersCategoriesTo;
         other.layersCategoriesFrom = layersCategoriesFrom;
         other.layersCategoriesTo = layersCategoriesTo;
@@ -206,25 +213,32 @@ public final class TileMap extends SingleSourceDataType {
         Map<Integer, MapObject> byId = new HashMap<>();
         List<TileMapSlice> cut = new ArrayList<>();
         int tileLayerNumber = 0;
-        // The open slice: its first tile layer and its first place, -1 when none
+        // The open slice: its first tile layer and its first place, -1 when none; the visible layer it is drawn like
         int sliceFirstTile = -1, sliceFirstIndex = -1;
-        for (int index = 0; index < ordered.size(); ++index) {
-            MapLayer layer = ordered.get(index);
+        MapLayer sliceLook = null;
+        for (int index = 0; index <= ordered.size(); ++index) {
+            MapLayer layer = index < ordered.size() ? ordered.get(index) : null;
+            boolean tiles = layer instanceof TileLayer;
+            boolean cuts = !tiles || (layer.isVisible() && sliceLook != null && !sliceLook.isDrawnLike(layer));
+            if (sliceFirstTile >= 0 && cuts) {
+                cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex, index - 1,
+                        sliceLook != null ? sliceLook : ordered.get(sliceFirstIndex)));
+                sliceFirstTile = -1;
+                sliceLook = null;
+            }
+            if (layer == null)
+                break;
+
             layer.setIndex(index);
-            if (layer instanceof TileLayer) {
+            if (tiles) {
                 if (sliceFirstTile < 0) {
                     sliceFirstTile = tileLayerNumber;
                     sliceFirstIndex = index;
                 }
+                if (sliceLook == null && layer.isVisible())
+                    sliceLook = layer;
                 ((TileLayer) layer).setTileLayerNumber(tileLayerNumber++);
-                continue;
-            }
-
-            if (sliceFirstTile >= 0) {
-                cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex, index - 1));
-                sliceFirstTile = -1;
-            }
-            if (layer instanceof ObjectLayer) {
+            } else if (layer instanceof ObjectLayer) {
                 for (MapObject object : ((ObjectLayer) layer).objects()) {
                     if (byId.putIfAbsent(object.id(), object) != null)
                         throw new IllegalArgumentException("Two objects of id " + object.id() + " in the map "
@@ -232,10 +246,6 @@ public final class TileMap extends SingleSourceDataType {
                 }
             }
         }
-
-        if (sliceFirstTile >= 0)
-            cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex,
-                    ordered.size() - 1));
 
         allLayers = Collections.unmodifiableList(new ArrayList<>(ordered));
         slices = Collections.unmodifiableList(cut);
@@ -297,6 +307,27 @@ public final class TileMap extends SingleSourceDataType {
         return tileSetAtlas.getTileSize().y;
     }
 
+    /**
+     * The point of the map where a view centered on it shows the layers in parallax without shift, in pixels of the
+     * map from its left top corner; (0, 0) by default.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setParallaxOrigin(float x, float y) {
+        parallaxOriginX = x;
+        parallaxOriginY = y;
+    }
+
+    // In pixels of the map
+    @API(status = API.Status.EXPERIMENTAL)
+    public float parallaxOriginX() {
+        return parallaxOriginX;
+    }
+
+    @API(status = API.Status.EXPERIMENTAL)
+    public float parallaxOriginY() {
+        return parallaxOriginY;
+    }
+
     // Every layer in drawing order (the back ones first), tiles and objects; unmodifiable, empty until loaded
     @API(status = API.Status.EXPERIMENTAL)
     public List<MapLayer> layers() {
@@ -305,8 +336,9 @@ public final class TileMap extends SingleSourceDataType {
 
     /**
      * The slices of the tile layers, the back ones first: the tile layers in a row between two layers of another kind
-     * (object layers). A map without object layers has one slice. Unmodifiable, empty until loaded; a reload may
-     * change them.
+     * (object layers), cut again where the drawing attributes of the visible ones change (opacity, tint, offset,
+     * parallax, light reception). A map without object layers nor such attributes has one slice. Unmodifiable, empty
+     * until loaded; a reload may change them.
      */
     @API(status = API.Status.EXPERIMENTAL)
     public List<TileMapSlice> slices() {
@@ -472,7 +504,18 @@ public final class TileMap extends SingleSourceDataType {
         if (layers == null || mapSize.x == 0 || mapSize.y == 0 || !tileSetAtlas.build(resources()))
             return false;
         reportPixelsPerUnit();
+        reportLightReceptions();
         return true;
+    }
+
+    // A property LightReception that is not the name of a reception: the layer inherits it
+    void reportLightReceptions() {
+        for (MapLayer layer : allLayers) {
+            if (layer.hasUnknownLightReception())
+                Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + getDataName() + ": property "
+                        + MapLayer.LIGHT_RECEPTION_PROPERTY + " of the layer " + layer.id() + " " + layer.name()
+                        + " is not one of " + Arrays.toString(ELightReception2D.values()) + ", INHERIT is used");
+        }
     }
 
     /*
@@ -509,6 +552,7 @@ public final class TileMap extends SingleSourceDataType {
         objects = new HashMap<>();
         properties = MapProperties.EMPTY;
         tileSize.set(0, 0);
+        setParallaxOrigin(0, 0);
         tileChanges = 0;
         tileSetAtlas.clear();
         mapSize.x = 0;
