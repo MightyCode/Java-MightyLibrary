@@ -45,6 +45,8 @@ class OpenALSoundServiceTest {
     private static final float TICK = 1f / 60f;
 
     private static final String SOUND = "select";
+    // One second, streamed for its loop points: 11000 and 31000 of 44100 samples
+    private static final String STREAM = "looped";
 
     @TempDir
     Path folder;
@@ -67,6 +69,7 @@ class OpenALSoundServiceTest {
 
         Files.createDirectories(folder.resolve("sounds"));
         Files.copy(TestFiles.path("sounds/selectogg.ogg"), folder.resolve("sounds/" + SOUND + ".ogg"));
+        Files.copy(TestFiles.path("sounds/looped.ogg"), folder.resolve("sounds/" + STREAM + ".ogg"));
         resources = new Resources(new Resources.AllResourcesMethod(), 2, LoaderTestAccess.sources(folder),
                 List.of(new SoundLoader()));
         device = OpenALSoundDevice.Open();
@@ -278,5 +281,71 @@ class OpenALSoundServiceTest {
         // happen only here): set again
         SoundAccess.openAL().restore(null);
         SoundAccess.openAL().enter(device);
+    }
+
+    // ---- Streams ----
+
+    private void tickFor(ISound sound, float seconds) throws InterruptedException {
+        long end = System.nanoTime() + (long) (seconds * 1e9);
+        while (System.nanoTime() < end) {
+            Thread.sleep(5);
+            service.tick(false, 0.005f);
+            float played = sound.playedSeconds();
+            assertTrue(played < 31000f / 44100, "in its loop: " + played);
+        }
+        assertHeard(sound);
+    }
+
+    // The file, its thread, its loop, its reload and the positions asked, as a game does
+    @Test
+    void anOggWithLoopPointsIsStreamed() throws InterruptedException {
+        SoundData data = resources.getResource(SoundData.class, STREAM);
+        assertTrue(data.isStreamed());
+        assertFalse(resources.getResource(SoundData.class, SOUND).isStreamed());
+
+        ISound sound = service.play(new SoundSettings(STREAM).node("noise").volume(0.5f).loop().startAt(0.6f));
+        service.tick(false, TICK);
+        assertTrue(sound.playedSeconds() >= 0.59f);
+        tickFor(sound, 0.3f);
+        assertTrue(sound.playedSeconds() >= 10999f / 44100, "back to the start of its loop");
+        assertEquals(1, device.streamer.openReadings());
+
+        sound.seek(0.1f);
+        assertEquals(0.1f, sound.playedSeconds());
+        tickFor(sound, 0.1f);
+        assertTrue(sound.playedSeconds() >= 0.1f);
+
+        resources.reload(data);
+        for (int i = 0; i < 2000 && !(resources.finishedCurrentLoading() && data.isLoaded()); ++i) {
+            resources.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        }
+        MainThreadTestAccess.processAll();
+        tickFor(sound, 0.1f);
+        assertEquals(2, device.streamer.keptSources() + (data.isStreamed() ? 1 : 0), "the former version is released");
+
+        sound.setLoop(false);
+        for (int i = 0; i < 1000 && sound.state() != ESoundState.ENDED; ++i) {
+            Thread.sleep(5);
+            service.tick(false, 0.005f);
+        }
+        assertEquals(ESoundState.ENDED, sound.state());
+        assertEquals(1, sound.playedSeconds(), 0.001f);
+        assertEquals(0, device.streamer.underruns());
+    }
+
+    // The same position whatever plays the sound
+    @Test
+    void aPositionIsAskedInABufferToo() {
+        ISound sound = service.play(loop());
+        service.tick(false, TICK);
+        sound.seek(0.02f);
+        float played = sound.playedSeconds();
+        assertTrue(played >= 0 && played < 0.05f, played + " s");
+        assertHeard(sound);
+        sound.setLoop(false).seek(10);
+        assertEquals(ESoundState.ENDED, sound.state());
+        assertFalse(device.isPlaying(0));
     }
 }

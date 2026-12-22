@@ -92,6 +92,8 @@ final class PlayedSound implements ISound {
     boolean resumed;
     float delay;
     double played;
+    // Asked while there was nothing to play: where it starts, or goes on, once there is; -1 for none
+    float sought = -1;
     // Stopped, it goes down to silence before its end: what is left of its volume and of the seconds
     boolean fading;
     float fade = 1;
@@ -304,6 +306,12 @@ final class PlayedSound implements ISound {
 
     @Override
     public float playedSeconds() { return (float) played; }
+
+    @Override
+    public PlayedSound seek(float seconds) {
+        service.seek(this, SoundSettings.CheckPlayedSeconds(seconds));
+        return this;
+    }
 
     @Override
     public boolean playsFallback() {

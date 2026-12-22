@@ -31,8 +31,20 @@ public interface ISound {
      */
     boolean isVirtual();
 
-    /** The position in the sound at the last tick, in seconds of the file; kept by a pause and at the end. */
+    /**
+     * The position in the sound at the last tick, or the one of {@link #seek} since, in seconds of the file; kept by a
+     * pause and at the end.
+     */
     float playedSeconds();
+
+    /**
+     * Goes to a position in the sound: at once if it plays, when it goes on if it is paused, at its start if it still
+     * waits (its delay, its file). Past the end, a loop goes on in its loop, another sound ends. A fade out goes on.
+     * Nothing on an ended sound.
+     *
+     * @param seconds of the file, from 0
+     */
+    ISound seek(float seconds);
 
     /** The beep of the sounds that failed is played instead: unknown name or file that can't be read. */
     boolean playsFallback();
@@ -43,7 +55,10 @@ public interface ISound {
      */
     void play();
 
-    /** From the start and at once, whatever the state of the sound (without its delay). */
+    /**
+     * From the start and at once, whatever the state of the sound: without its delay nor
+     * {@link SoundSettings#startAt}.
+     */
     void restart();
 
     /** The sound keeps its position until {@link #play}, whatever the pause of the time of the game. */
