@@ -31,7 +31,7 @@ Le travail d'un développeur qui prend la prochaine ligne de `docs/current.md`, 
 - Rien en douce : un bug existant hors sujet est noté dans `limites.md` (section de son système) ou `futur-discussion.md` et signalé, pas corrigé ; pas de refactor non demandé (en proposer, avec autorisation, voir la mémoire « refactors sur demande »). Si une vraie question de conception apparaît en cours de route : s'arrêter et demander.
 
 ## 4. Vérifier
-- Tests : se demander si le changement touche du code couvert (liste de `docs/tests.md`, par Grep) ou couvrable (logique sans GL) ; ajouter ou compléter le test, et pour un bug un test qui le reproduit (vérifier qu'il échoue sans le correctif). `mvn -o -q test` doit être vert.
+- Tests : se demander si le changement touche du code couvert (liste de `docs/tests.md`, par Grep) ou couvrable (logique sans GL) ; ajouter ou compléter le test, et pour un bug un test qui le reproduit (vérifier qu'il échoue sans le correctif). La suite complète (`mvn -o -q test`) passe une fois, sur le dernier commit : le noter avec lui (bilan du plan, ou compte rendu), `/pr-ml` ne la relance pas.
 - En jeu, si rendu, entrées, fenêtre, scènes ou ressources sont touchés : **un seul appel** `python tools/scenario.py "scene <Scène>" wait-loaded "?gl summary" …` sur les scènes concernées (prévenir l'utilisateur qu'une fenêtre s'ouvre) ; `leakcheck <Scène>` si des ressources GL de scène ont changé. Journal : 0 ligne de problème. Sans résultat après 20 s, considérer le jeu bloqué.
 - Noter ce qui n'a pas pu être vérifié et comment le vérifier à la main (quelle scène, quoi observer).
 
