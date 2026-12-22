@@ -115,3 +115,27 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/sound-variants`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Étapes 1 à 8 faites, un commit par étape, sur `feature/sound-variants`.
+
+### Écarts et ajouts
+- **Hauteur tirée absente du texte de la zone `variants`** : `ISound` ne la rend pas (seul `variant()` était prévu dans l'API) ; elle se lit par la commande `sounds` (`drawnPitch`).
+- **Pas de phrase en français dans le guide des scripts d'entité** : la page française est en retard et n'a pas la section des sons ; elle se traduit en lot avant une version (`docs/manuel.md`). Phrase anglaise faite.
+- Avec `minInterval`, la dernière variante retenue est celle du son accepté : les variantes entendues ne se suivent jamais.
+- Rechargement d'une description : le tirage est gardé, dans les nouvelles plages.
+- `ISound.variant()` vaut `null` pour un son d'un seul fichier.
+- Nœud inconnu dans une description : WARNING une fois.
+- Les pas de la zone passent par trois états (tirés, même fichier, aucun), les balises s'allument par une touche : la scène reste écoutable.
+- Limite trouvée, notée dans `docs/limites.md` : variante nommée avec son extension et mod qui change le format de l'audio.
+
+### Vérifié
+- Suite complète (`mvn -o -q test`) sur `6d89f5a4` : 4 807 tests, aucun échec, 24 ignorés. Après ce commit, seulement des documents.
+- En jeu (`scenario.py`, `Sound2D`, même code) : 20 coups lancés, 19 limités ; 3 balises entendues sur 6, qui changent avec l'écouteur ; pas de fuite, aucune erreur ni WARNING ; une capture de la zone.
+- `manual.py build` et tests de `tools/tests` : réussis.
+- Non lancé : `tools/coverage.py` (plancher non relevé).
+
+### À vérifier à la main
+- `Sound2D`, zone `variants`, au casque : pas variés et jamais répétés de suite (V compare avec un seul fichier, puis coupe les pas) ; H, 20 coups sans pic de volume ; G puis les flèches vers la droite, les balises les plus proches entendues. Une balise un peu plus proche peut attendre : une voix ne s'échange qu'à partir d'un volume 1,25 fois plus fort (`RETURN_MARGIN`).
+- `Sound2D`, zone `entities` : les pas du marcheur en Lua, l'écouteur sur le visiteur (L).
+- `LuaPlatformer2D` et `Menu2D` : volume des sons inchangé.

@@ -17,7 +17,13 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
 - **Jeu démarré sans aucun périphérique de son** : muet jusqu'au redémarrage, même si une sortie arrive ensuite (le service a pris son repli muet). Cible : ouvrir le périphérique à la première sortie branchée.
 - **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
-- **Portée d'un son court** (`playOnce` placé, `sound.playAt`, `self:playSound`) : toujours celle par défaut (la largeur de la vue). Contournement : un `SoundComponent` ou un `play(SoundSettings)` avec sa portée. Cible : une portée donnée par le son lui-même (objectif « Variantes d'un son »).
+- **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
+- **Description d'un son** (`.sound`) : un fichier seulement, pas de description faite en code ; un mod la remplace en entier, il n'y ajoute pas une variante.
+- **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
+- **Courbe de volume et largeur du panoramique** : absentes de la description, données par l'appel seul.
+- **Description ajoutée pendant le jeu** à côté d'un audio de même nom déjà connu : prise au redémarrage.
+- **Variante choisie selon une surface ou un paramètre** : absente ; contournement : le jeu choisit le nom du son.
+- **Variante nommée avec son extension** (`"jump.wav"`, à côté de `jump.sound`) : un mod qui remplace cet audio par un autre format (`jump.ogg`) en change le nom, la variante est alors inconnue. Contournement : nommer l'audio autrement que la description.
 - **Forme d'une source étendue** : une boîte droite ; une ellipse ou un polygone de Tiled est pris pour la boîte qui l'entoure, la rotation d'un objet est ignorée (la boîte d'avant elle). Contournement : plusieurs rectangles non tournés. Cible : la distance à la forme.
 - **Un seul son déclaré par entité** (`components.sound`), dont le nom ne change pas en cours de jeu. Contournement : une seconde entité portée, ou `self:playSound`. Cible : plusieurs sons nommés.
 - **Son qui finit seul dont le fichier est déchargé** (`setFinishesAlone`, entité morte juste avant le départ de sa salle) : il attend son fichier, avec un WARNING, jusqu'à la fin de la scène, et reprendrait si le fichier revenait ; le service ne le distingue pas d'un son suivi par le jeu. Cible : un son que plus personne ne suit finit avec son fichier, comme un `playOnce`.

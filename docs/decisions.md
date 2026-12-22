@@ -53,6 +53,11 @@ Pourquoi tel choix a été fait, pour ne pas le rediscuter. Une section par syst
 - **Arrêt en fondu court par défaut pour un son porté** (0,2 s) : une boucle coupée net claque ; 0 reste possible.
 - **Source étendue à une seule voix**, entendue de son point le plus proche : une rivière est un rectangle dans Tiled, pas une rangée de sources (budget de voix, sons en double).
 - **Arguments simples dans les appels Lua d'un son court** (nom, volume, hauteur, nœud, dans l'ordre de leur usage) : pas de table à chaque appel ; les réglages complets sont dans le déclarable.
+- **Un son décrit par un fichier `<nom>.sound`** (2026-12-22), trouvé comme un fichier audio : il se recharge seul, un mod le remplace en entier, l'appel ne change pas quand un son gagne des variantes. Écartés : une liste unique `sounds.json` (énorme avec des centaines de sons), la déclaration en code (quand un jeu la demande). Un audio sans description ne varie pas et n'a pas de limite.
+- **La description donne des valeurs par défaut** (portée, plein volume, priorité, nœud) : l'appel l'emporte, puis la description, puis le moteur ; volume et hauteur se multiplient. Nœud non donné : une seule règle pour Java, Tiled et Lua (description, sinon `sfx`, sinon la racine).
+- **Description et audio de même nom** : la description prend le nom, l'audio garde son extension (`jump.wav`) ; limiter un son existant ne renomme rien dans le jeu.
+- **Une variante est un son ordinaire**, dépendance de la description ; un tirage par lancement, jamais deux fois de suite la même, mémoire commune à tous ceux qui jouent ce son. Hasard propre au service, jamais celui du jeu : le son ne change pas une partie rejouée.
+- **`maxVoices` = la règle du budget, pour un seul son** ; pas de règle au choix par son. **`minInterval`** : dans un même tick le plus fort entendu gagne, un son inaudible ne compte pas, un son que le jeu tient et relance passe toujours. Ces refus se comptent à part : `getDroppedSounds` reste le signe d'un budget trop petit.
 - **La sortie par défaut du système est suivie** : casque débranché, le jeu reprend ses sons à leur position, connue du moteur ; pas d'extension expérimentale d'OpenAL Soft (`AL_SOFTX_hold_on_disconnect`).
 
 ## Shaders et matériaux (`rendu-materiaux.md`)
