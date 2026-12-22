@@ -142,7 +142,12 @@ public final class SoundLoader extends ResourceLoader {
         IResourceReader<SoundData> reader = resources().readers().find(SoundData.class, path);
         if (reader != null) {
             reader.read(sound, resources());
-            findVariants(sound);
+            try {
+                findVariants(sound);
+            } catch (ResourceException e) {
+                sound.forgetDescription();
+                throw e;
+            }
             return;
         }
 

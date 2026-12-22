@@ -306,8 +306,10 @@ class SoundDescriptionTest {
         describe("itself", "{\"variants\": [\"itself\"]}");
         describe("right", "{\"variants\": [\"second\"]}");
         bench = new SoundBench(folder, 1);
-        for (String name : List.of("unknown", "nested", "itself"))
+        for (String name : List.of("unknown", "nested", "itself")) {
             assertTrue(bench.data(name).hasFailed(), name);
+            assertNull(bench.data(name).description(), name);
+        }
         assertTrue(bench.data("right").isLoaded());
         String warnings = String.join("\n", warnings());
         assertTrue(warnings.contains("sounds/unknown.sound: variants[1]: no sound absent"), warnings);

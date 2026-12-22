@@ -107,6 +107,11 @@ public class SoundData extends SingleSourceDataType {
         this.description = Objects.requireNonNull(description, "The description of the sound");
     }
 
+    // Its variants cannot be used: the data fails without anything of its file
+    void forgetDescription() {
+        description = null;
+    }
+
     /** What is drawn at each launch, and how; {@code null} for an audio file, and until the file is read. */
     public SoundDescription description() {
         return description;
