@@ -35,6 +35,11 @@ public final class SoundLoadInfo {
         return buffer;
     }
 
+    /** The duration of the samples, in seconds; 0 once released. */
+    public float duration() {
+        return buffer == null ? 0 : (float) ((double) (buffer.remaining() / channels) / sampleRate);
+    }
+
     public boolean isNativeBuffer() {
         return nativeBuffer;
     }

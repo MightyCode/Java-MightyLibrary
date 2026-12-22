@@ -17,6 +17,8 @@ public class SoundData extends SingleSourceDataType {
     private SoundLoadInfo tempInfo;
     // Size of the samples once decoded (kept by OpenAL after the loading), 0 until the file is read
     private long decodedBytes;
+    // In seconds, 0 until the file is read
+    private float duration;
 
     public SoundData(String dataName, String path) {
         super(TYPE_SET_UP.THREAD_CONTEXT, dataName, path);
@@ -40,6 +42,10 @@ public class SoundData extends SingleSourceDataType {
         long otherDecoded = other.decodedBytes;
         other.decodedBytes = decodedBytes;
         decodedBytes = otherDecoded;
+
+        float otherDuration = other.duration;
+        other.duration = duration;
+        duration = otherDuration;
     }
 
     /**
@@ -73,8 +79,15 @@ public class SoundData extends SingleSourceDataType {
             tempInfo.release();
 
         tempInfo = info;
-        if (info != null && info.getBuffer() != null)
+        if (info != null && info.getBuffer() != null) {
             decodedBytes = (long) info.getBuffer().capacity() * Short.BYTES;
+            duration = info.duration();
+        }
+    }
+
+    /** How long the sound lasts at its normal pitch, in seconds; 0 until its file is read. */
+    public float duration() {
+        return duration;
     }
 
     @Override
