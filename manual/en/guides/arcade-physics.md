@@ -136,8 +136,8 @@ An enemy on patrol needs two answers from its body, both on the side it walks to
 [[api:ArcadeBody#isOnWall(EArcadeSide)|isOnWall(side)]], true against a tile or a closed door, and
 [[api:ArcadeBody#hasGroundAhead|hasGroundAhead(side)]], false when the ground stops just past its feet. It turns
 back when it is on the ground ([[api:ArcadeBody#isOnGround|isOnGround]]) and one of them says so. One-way tiles,
-moving platforms and crates are ground too, and so is a step down that its step height lets it walk. A script asks
-the same questions ([Entity scripts](entity-scripts.md#declare-a-body)).
+moving platforms and crates are ground too. A step that its step height lets it walk, up or down, is ground and no
+wall: it goes on. A script asks the same questions ([Entity scripts](entity-scripts.md#declare-a-body)).
 
 ## Categories of collision
 

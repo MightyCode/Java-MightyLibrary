@@ -139,7 +139,7 @@ pendant le jeu.
 Un ennemi déplacé par sa vitesse fait demi-tour contre un mur, une porte fermée ou au bord du vide en interrogeant son
 corps, `side` valant `"left"` ou `"right"` :
 `if body:isOnGround() and (body:isOnWall(side) or not body:hasGroundAhead(side)) then`. Sans côté, `isOnWall()`
-répond pour les deux.
+répond pour les deux. Une marche dans la limite de son `stepHeight` ne lui fait pas faire demi-tour.
 
 Une erreur dans `components` (un champ ou une catégorie inconnus, une valeur du mauvais type, pas de monde de physique,
 un corps que votre code Java a déjà donné à l'entité) désactive le script, avec une erreur à la ligne de `components`.

@@ -206,7 +206,7 @@ and whether something stopped it: the thief turns back at a wall. A kinematic bo
 
 An enemy moved by its velocity turns back at a wall, a closed door or an edge by asking its body, `side` being
 `"left"` or `"right"`: `if body:isOnGround() and (body:isOnWall(side) or not body:hasGroundAhead(side)) then`.
-Without a side, `isOnWall()` answers for both.
+Without a side, `isOnWall()` answers for both. A step within its `stepHeight` does not turn it back.
 
 A mistake in `components` (a field or a category unknown, a value of the wrong type, no physics world, a body that
 your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can
