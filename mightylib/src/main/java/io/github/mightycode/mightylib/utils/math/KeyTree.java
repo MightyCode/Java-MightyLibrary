@@ -49,7 +49,9 @@ public final class KeyTree<K, V>  {
     }
 
     public KeyTreeNode<K, V> getNode(K key){
-        for (KeyTreeNode<K, V> node : values){
+        // Indexed: searched at each sound played once, no iterator allocated
+        for (int i = 0; i < values.size(); ++i){
+            KeyTreeNode<K, V> node = values.get(i);
             if (node.getKey().equals(key))
                 return node;
         }
