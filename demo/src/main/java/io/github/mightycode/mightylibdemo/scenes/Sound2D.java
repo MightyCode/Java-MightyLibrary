@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.sound.EntitiesZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.PlacedZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.VoicesZone;
 import org.joml.Vector2f;
@@ -18,19 +19,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Sounds to listen to, three zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
+ * Sounds to listen to, four zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
  * supported format (ogg, wav, mp3, flac) through the batch "soundformats" (with the chime), each line shows the
  * state of its sound and plays it when the mouse enters it (ENTER plays the next one). voices: more sounds
  * than the voices of the engine (VoicesZone). positional: sounds placed in a small map, heard from a listener that
- * changes place (PlacedZone; use headphones).
+ * changes place (PlacedZone; use headphones). entities: the sounds of the entities of a room of Tiled, sound objects
+ * and scripts in Lua (EntitiesZone).
  * ESCAPE goes back to the menu.
- * Check: python tools/scenario.py "scene Sound2D" wait-loaded "input key C" "input key B" "input key L" "?sounds"
+ * Check: python tools/scenario.py "scene Sound2D" wait-loaded "input key C" "input key B" "input key L" "input key E" "?sounds"
  */
 public class Sound2D extends Scene {
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
-    private static final float[] FORMATS_ZONE = {20, 60, 1240, 140};
-    private static final float[] VOICES = {20, 236, 1240, 140};
-    private static final float[] POSITIONAL = {20, 420, 1240, 280};
+    private static final float[] FORMATS_ZONE = {20, 60, 400, 140};
+    private static final float[] VOICES = {440, 60, 820, 140};
+    private static final float[] POSITIONAL = {20, 240, 1240, 276};
+    private static final float[] ENTITIES = {20, 556, 1240, 148};
 
     private static final String[] SOUNDS = {"selectogg", "selectwav", "selectmp3", "selectflac"};
     private static final String[] FORMATS = {"ogg", "wav", "mp3", "flac"};
@@ -47,6 +50,7 @@ public class Sound2D extends Scene {
 
     private VoicesZone voices;
     private PlacedZone placed;
+    private EntitiesZone entities;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -65,11 +69,15 @@ public class Sound2D extends Scene {
                                 + " stops them, their slider sets their pitch",
                         demoHelp.key(VoicesZone.BURST) + " launches a burst of short sounds",
                         demoHelp.key(VoicesZone.PAUSE) + " pauses the time of the game: the chimes added and the "
-                                + "bursts wait, the placed chimes go on",
-                        "The move keys (arrows) move the character of the map: use headphones",
+                                + "bursts wait, the room of the entities too, the placed chimes go on",
+                        "The move keys (arrows) move the character of the map, or the visitor of the room when it is "
+                                + "the listener: use headphones",
                         demoHelp.key(PlacedZone.LISTENER) + " changes the listener: the character, the moving chime, "
-                                + "the center of the camera",
+                                + "the center of the camera, the visitor of the room of the entities (unless it is left)",
                         demoHelp.key(PlacedZone.SHOT) + " plays a short sound under the mouse",
+                        demoHelp.key(EntitiesZone.LEVER) + " pulls the lever of the machine of the room, "
+                                + demoHelp.key(EntitiesZone.KILL) + " kills its walker, "
+                                + demoHelp.key(EntitiesZone.LEAVE) + " leaves the room and enters it again",
                         "The last two sliders set the volume of the placed chimes and the strength of the pan",
                         "ESCAPE goes back to the menu")
                 .commands("input ENTER",
@@ -82,7 +90,8 @@ public class Sound2D extends Scene {
         zones = DemoZones.screen(this)
                 .place("formats", FORMATS_ZONE[0], FORMATS_ZONE[1], FORMATS_ZONE[2], FORMATS_ZONE[3])
                 .place("voices", VOICES[0], VOICES[1], VOICES[2], VOICES[3])
-                .place("positional", POSITIONAL[0], POSITIONAL[1], POSITIONAL[2], POSITIONAL[3]);
+                .place("positional", POSITIONAL[0], POSITIONAL[1], POSITIONAL[2], POSITIONAL[3])
+                .place("entities", ENTITIES[0], ENTITIES[1], ENTITIES[2], ENTITIES[3]);
 
         for (int i = 0; i < SOUNDS.length; ++i) {
             lines.add(text(new Vector2f(FORMATS_ZONE[0] + 40, FORMATS_ZONE[1] + 10 + LINE_GAP * i), LINE_SIZE));
@@ -92,7 +101,9 @@ public class Sound2D extends Scene {
 
         voices = new VoicesZone(this, VOICES, "selectwav");
         voices.launch();
-        placed = new PlacedZone(this, POSITIONAL, "selectwav");
+        entities = new EntitiesZone(this, ENTITIES);
+        entities.launch();
+        placed = new PlacedZone(this, POSITIONAL, "selectwav", entities);
         placed.launch();
     }
 
@@ -158,6 +169,7 @@ public class Sound2D extends Scene {
 
         voices.update();
         placed.update();
+        entities.update();
     }
 
     // Each line set again only when it changes
@@ -179,6 +191,8 @@ public class Sound2D extends Scene {
         for (Text line : lines)
             line.display();
         voices.display();
+        // Before the drawing of the sounds, made by the placed zone
+        entities.display();
         placed.display();
 
         zones.display();
@@ -198,5 +212,7 @@ public class Sound2D extends Scene {
             voices.unload();
         if (placed != null)
             placed.unload();
+        if (entities != null)
+            entities.unload();
     }
 }

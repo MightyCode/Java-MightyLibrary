@@ -1,0 +1,105 @@
+{
+ "compressionlevel": -1,
+ "width": 30,
+ "height": 10,
+ "infinite": false,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "map",
+ "version": "1.10",
+ "nextlayerid": 2,
+ "nextobjectid": 5,
+ "properties": [
+  {
+   "name": "pixelsPerUnit",
+   "type": "int",
+   "value": 16
+  }
+ ],
+ "tilesets": [],
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Sounds",
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 1,
+     "name": "waterfall",
+     "type": "Sound",
+     "x": 0,
+     "y": 0,
+     "width": 64,
+     "height": 160,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Range",
+       "type": "float",
+       "value": 8
+      },
+      {
+       "name": "Sound",
+       "type": "string",
+       "value": "waterfall"
+      },
+      {
+       "name": "Volume",
+       "type": "float",
+       "value": 0.6
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "miller",
+     "type": "Miller",
+     "x": 240,
+     "y": 128,
+     "width": 12,
+     "height": 16,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "name": "sluice",
+     "type": "Sluice",
+     "x": 256,
+     "y": 128,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Mill",
+       "type": "object",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "mill",
+     "type": "Mill",
+     "x": 320,
+     "y": 80,
+     "width": 64,
+     "height": 64,
+     "rotation": 0,
+     "visible": true
+    }
+   ]
+  }
+ ]
+}

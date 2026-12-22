@@ -129,13 +129,13 @@ public final class VoicesZone {
     // Each text set again only when it changes
     private void show(ISoundService sounds, boolean paused) {
         String line = "Voices: " + sounds.getUsedVoices() + " / " + sounds.getVoices() + "    virtual: "
-                + sounds.getVirtualSounds() + "    dropped: " + sounds.getDroppedSounds() + "    chimes: "
-                + chimes.size() + (paused ? "    time of the game paused" : "");
+                + sounds.getVirtualSounds() + "    dropped: " + sounds.getDroppedSounds();
         if (!line.equals(shownState)) {
             shownState = line;
             state.setText(line);
         }
-        String pitch = "Pitch of the chimes: " + Math.round(pitch() * 100) + " %";
+        String pitch = "Chimes: " + chimes.size() + "    their pitch: " + Math.round(pitch() * 100) + " %"
+                + (paused ? "    time of the game paused" : "");
         if (!pitch.equals(shownPitch)) {
             shownPitch = pitch;
             pitchText.setText(pitch);

@@ -147,6 +147,57 @@ class ScriptRequiresTest {
         assertEquals(List.of(), names(source), "no require");
     }
 
+    private static List<String> sounds(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).sounds.stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void theSoundsNamedByTheCalls() {
+        String source = "sound.play(\"click\")\n"
+                + "sound.playAt('drip', x, y, 0.5)\n"
+                + "self:playSound( [[levers/pull]], 1)\n"
+                + "local text = \"a\" .. sound.play(\"joined\")\n"
+                + "-- sound.play(\"in/comment\")\n"
+                + "local text = \"sound.play('in/text')\"\n"
+                + "sound.play(name)\n"
+                + "sound.play(\"computed/\" .. kind)\n"
+                + "self.animation:play(\"clip\")\n"
+                + "self.light:play(\"flame\")\n"
+                + "self.sound.play(\"field\")\n"
+                + "music.play(\"other/module\")\n"
+                + "play(\"alone\")\n"
+                + "sound.stop(\"other/function\")\n"
+                + "function Gun:playSound(name) end\n"
+                + "local sound = 3 play.play(\"no\")\n";
+        assertEquals(List.of("click:1", "drip:2", "levers/pull:3", "joined:4"), sounds(source));
+        assertEquals(List.of(), sets(source));
+        assertEquals(List.of(), spawns(source));
+    }
+
+    @Test
+    void theSoundNamedByTheComponents() {
+        assertEquals(List.of("hum:4", "chime:11"), sounds("local Machine = {}\n"
+                + "Machine.components = {\n"
+                + "    hurtbox = { name = \"body\" },\n"
+                + "    sound = { loop = true, name = \"hum\", other = { name = \"deeper\" } },\n"
+                + "    marker = { name = \"after\" },\n"
+                + "}\n"
+                + "local other = { sound = { name = \"outside/components\" } }\n"
+                + "function Machine:init()\n"
+                + "    self.name = \"machine\"\n"
+                + "    self.sound:play()\n"
+                + "    self:playSound(\"chime\")\n"
+                + "end\n"));
+        // Components made by a function, a computed name, a sound taken from elsewhere
+        assertEquals(List.of("wind:3"), sounds("Door.components = function(props)\n"
+                + "    return { body = {}, sound = {\n"
+                + "        name = 'wind' } }\n"
+                + "end\n"));
+        assertEquals(List.of(), sounds("Door.components = { sound = { name = \"door_\" .. kind } }\n"));
+        assertEquals(List.of(), sounds("Door.components = { sound = base, marker = { name = \"flag\" } }\n"));
+    }
+
     @Test
     void theSetsNamedByEffectAndByTheComponents() {
         assertEquals(List.of("lever:3", "sparks:8", "smoke:9"), sets("local Lever = {}\n"

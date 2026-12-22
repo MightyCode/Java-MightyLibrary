@@ -27,6 +27,8 @@ public final class SoundSettings {
     private boolean placed;
     private float x;
     private float y;
+    private float width;
+    private float height;
     // Null: the position
     private ITarget2D target;
     // 0 for these two: from the width of the view
@@ -54,6 +56,8 @@ public final class SoundSettings {
         copy.placed = placed;
         copy.x = x;
         copy.y = y;
+        copy.width = width;
+        copy.height = height;
         copy.target = target;
         copy.range = range;
         copy.panWidth = panWidth;
@@ -191,6 +195,24 @@ public final class SoundSettings {
     public float y() { return y; }
 
     /**
+     * Gives a placed sound an extent (a river, a crowd), a box centered on its position, in units from 0; a point by
+     * default. Its distance and its side are those of the point of the box nearest to the listener: inside, the sound
+     * has its whole volume, in the middle.
+     */
+    public SoundSettings size(float width, float height) {
+        CheckSize(width, height);
+        this.width = width;
+        this.height = height;
+        return this;
+    }
+
+    /** Of the box of the source, in units; 0 for a point. */
+    public float width() { return width; }
+
+    /** Of the box of the source, in units; 0 for a point. */
+    public float height() { return height; }
+
+    /**
      * The distance to the listener, in units and above 0, from which a placed sound is no longer heard; by default, the
      * width of the view of its scene (without the zoom of its camera).
      */
@@ -251,6 +273,18 @@ public final class SoundSettings {
     static void CheckPosition(float x, float y) {
         if (!Float.isFinite(x) || !Float.isFinite(y))
             throw new IllegalArgumentException("A position is made of two finite numbers, not (" + x + ", " + y + ")");
+    }
+
+    static void CheckSize(float width, float height) {
+        if (!(width >= 0 && height >= 0) || Float.isInfinite(width) || Float.isInfinite(height))
+            throw new IllegalArgumentException("The size of a sound is made of two numbers from 0, not (" + width + ", "
+                    + height + ")");
+    }
+
+    static float CheckFadeOut(float seconds) {
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("The fade out of a sound is a number of seconds from 0, not " + seconds);
+        return seconds;
     }
 
     static float CheckRange(float distance) {

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.console.Console;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
+import io.github.mightycode.mightylib.entities.MapSoundFactory;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.internal.EngineEntityScripting;
 import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
@@ -21,6 +22,7 @@ import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
@@ -81,6 +83,8 @@ final class EnginePlugin implements IPlugin {
             registry.resources().reader(reader);
         // The script of a map object (ScriptComponent), loaded before its map
         registry.mapResources().resource(ScriptComponent.PROPERTY, ScriptData.class);
+        // The sound of a map object (MapSoundFactory), or of any factory of a game that reads this property
+        registry.mapResources().resource(MapSoundFactory.PROPERTY, SoundData.class);
         // The methods and the callbacks of the scripts of the entities, declared as a game declares its own
         EngineEntityScripting.Register(registry.scripting());
         // The modules of the engine: log, input, entities

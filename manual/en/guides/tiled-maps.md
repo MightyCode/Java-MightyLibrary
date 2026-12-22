@@ -127,6 +127,34 @@ entities of its objects ([Entities](entities.md#signals)).
 The set of animations of the tile set of each tile object is loaded with the map, so that its entity can be drawn by
 its tile ([Animations](animations.md#a-tile-set-of-tiled)).
 
+### Sounds in the map
+
+A waterfall, a fire or a crowd that is only heard needs no code: draw an object where the sound comes from, and register
+[[api:MapSoundFactory]] under the class of your choice:
+
+[[example:MillSounds#plugin]]
+
+A point is heard from this point. A rectangle is heard from its whole box: at its full volume and in the center when you
+are inside, from its nearest side when you are outside, so one object is enough for a long river. The sound is loaded with
+the map and stops in a short fade when its room is removed. Its properties:
+
+| Property | Type | What it sets |
+|---|---|---|
+| `Sound` | string | the name of the sound, required |
+| `Volume`, `Pitch` | float | 1 by default, as recorded |
+| `Loop` | bool | `true` by default: a source of a map lasts |
+| `AutoPlay` | bool | starts with the map; by default, a loop does |
+| `Range` | float | the distance from which it is no longer heard, in units: the width of the view by default |
+| `FullVolumeRadius` | float | the distance up to which it keeps its whole volume, in units, 0 by default |
+| `Node` | string | its node of the gain tree: `sfx` when your project has it, its root else |
+| `Priority` | string | `low`, `normal`, `high` or `always`: which sound is heard when there are too many |
+
+An unknown property or a wrong value is a warning, and its default is kept. An ellipse or a polygon is heard from the box
+around it. A rotation is ignored, with a warning: the box is the one before the object was turned, so draw a river that
+goes down as a tall rectangle, not as a wide one turned. The entity has the name of its object: `world.find("waterfall")` gives it, and
+its [[api:SoundComponent]] changes the sound while the game runs. A sound that reacts (a machine switched by a lever)
+belongs to a script: see [Entity scripts](entity-scripts.md#the-sounds-of-an-entity).
+
 ## Project, classes and templates
 
 Tiled writes in a file only the values that differ from their class: a property left at its default is absent. Give
@@ -176,4 +204,5 @@ worlds (`.world`) are read: see [Worlds of maps](map-world.md).
 - [Arcade physics](arcade-physics.md): the bodies that move on the grid of the tiles.
 - [Pixel-perfect display](pixel-perfect-display.md): the virtual resolution and the pixels per unit of a tile game.
 - [Follow camera](follow-camera.md): a camera bounded to the room.
+- [Entity scripts](entity-scripts.md): the behavior of the objects, in Lua.
 - [Worlds of maps](map-world.md): the rooms placed side by side, the next one loaded in advance.

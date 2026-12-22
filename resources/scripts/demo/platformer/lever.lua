@@ -26,7 +26,7 @@ function Lever:toggle()
     end
     self.on = not self.on
     self.animation:play(self.on and "switch_on" or "switch_off")
-    sound.play("chime")
+    self:playSound("chime")
     self:send("Door", "power", self.on)
     if self.props.Saved then
         self.saved.on = self.on

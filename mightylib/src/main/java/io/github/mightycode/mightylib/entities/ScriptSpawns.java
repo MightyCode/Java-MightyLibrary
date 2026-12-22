@@ -115,6 +115,12 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         return source.resources();
     }
 
+    @Override
+    public boolean takesCreatedBy(Entity caller) {
+        EntityWorld world = caller.world();
+        return world != null && world.takesCreatedBy(caller);
+    }
+
     // In the group of the caller: removed with its room
     private static void JoinGroup(Entity entity, Entity caller) {
         EntityGroup group = caller.group();

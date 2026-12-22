@@ -9,7 +9,9 @@ import java.util.List;
  * running it: a reading of the text that skips the comments and the strings. A name that is computed
  * ({@code require(folder .. name)}) is not found here. The same reading finds what the script names to create
  * entities: the first argument of {@code spawn(} and {@code effect(} (a function or a method), and the
- * {@code set = "..."} inside its {@code components}.
+ * {@code set = "..."} inside its {@code components}; and the sounds it plays: the first argument of
+ * {@code sound.play(}, {@code sound.playAt(} and {@code playSound(}, and the {@code name = "..."} of the {@code sound}
+ * of its {@code components}.
  */
 final class ScriptRequires {
     private static final String REQUIRE = "require";
@@ -17,6 +19,11 @@ final class ScriptRequires {
     private static final String SPAWN = "spawn";
     private static final String EFFECT = "effect";
     private static final String SET = "set";
+    private static final String SOUND = "sound";
+    private static final String PLAY = "play";
+    private static final String PLAY_AT = "playAt";
+    private static final String PLAY_SOUND = "playSound";
+    private static final String NAME = "name";
     private static final String FUNCTION = "function";
 
     private ScriptRequires() {}
@@ -47,12 +54,16 @@ final class ScriptRequires {
         final List<Require> spawns;
         // The sets of animations named by effect("...") and by set = "..." in the components
         final List<Require> sets;
+        // The sounds named by sound.play("..."), sound.playAt("..."), playSound("...") and by the sound of the components
+        final List<Require> sounds;
 
-        Parsed(List<Require> requires, int componentsLine, List<Require> spawns, List<Require> sets) {
+        Parsed(List<Require> requires, int componentsLine, List<Require> spawns, List<Require> sets,
+               List<Require> sounds) {
             this.requires = requires;
             this.componentsLine = componentsLine;
             this.spawns = spawns;
             this.sets = sets;
+            this.sounds = sounds;
         }
     }
 
@@ -64,7 +75,7 @@ final class ScriptRequires {
     static Parsed Read(byte[] source) {
         Reading reading = new Reading(source);
         List<Require> requires = reading.parse();
-        return new Parsed(requires, reading.componentsLine, reading.spawns, reading.sets);
+        return new Parsed(requires, reading.componentsLine, reading.spawns, reading.sets, reading.sounds);
     }
 
     /**
@@ -106,11 +117,16 @@ final class ScriptRequires {
         private int componentsLine;
         private final List<Require> spawns = new ArrayList<>();
         private final List<Require> sets = new ArrayList<>();
+        private final List<Require> sounds = new ArrayList<>();
         // The braces open, and those open when the components were assigned: inside them while deeper (-1: not
         // assigned yet, or closed)
         private int depth;
         private int componentsDepth = -1;
         private boolean componentsOpened;
+        // The braces open when a table was assigned to the sound of the components, -1 outside of this table
+        private int soundDepth = -1;
+        // The last name read is the module sound, not a field of this name (self.sound)
+        private boolean soundModule;
         // The start and the end of the text of the last string read
         private int textStart;
         private int textEnd;
@@ -155,6 +171,8 @@ final class ScriptRequires {
                         ++index;
                     // table.require(...) and object:require(...) are other functions; "a" .. require(...) is not
                     boolean field = previous == ':' || (previous == '.' && beforePrevious != '.');
+                    boolean ofSound = soundModule && previous == '.' && beforePrevious == 'a';
+                    soundModule = !field && is(start, SOUND);
                     if (!field && index - start == REQUIRE.length() && matches(start, REQUIRE)) {
                         String name = argument(false);
                         if (name != null)
@@ -174,6 +192,18 @@ final class ScriptRequires {
                         String name = argument(true);
                         if (name != null)
                             sets.add(new Require(name, line));
+                    } else if (is(start, PLAY_SOUND) || (ofSound && (is(start, PLAY) || is(start, PLAY_AT)))) {
+                        // Not self.animation:play("clip")
+                        String name = argument(true);
+                        if (name != null)
+                            sounds.add(new Require(name, line));
+                    } else if (componentsOpened && depth > componentsDepth && soundDepth < 0 && is(start, SOUND)
+                            && assigned() && assignedTable()) {
+                        soundDepth = depth;
+                    } else if (soundDepth >= 0 && depth == soundDepth + 1 && is(start, NAME) && assigned()) {
+                        String name = assignedText();
+                        if (name != null)
+                            sounds.add(new Require(name, line));
                     } else if (componentsOpened && depth > componentsDepth && index - start == SET.length()
                             && matches(start, SET) && assigned()) {
                         String name = assignedText();
@@ -189,6 +219,8 @@ final class ScriptRequires {
                         ++depth;
                     } else if (character == '}') {
                         --depth;
+                        if (depth == soundDepth)
+                            soundDepth = -1;
                         if (componentsOpened && depth == componentsDepth) {
                             componentsDepth = -1;
                             componentsOpened = false;
@@ -200,6 +232,11 @@ final class ScriptRequires {
                 }
             }
             return requires;
+        }
+
+        // The name read, from start to the index, is this word
+        private boolean is(int start, String word) {
+            return index - start == word.length() && matches(start, word);
         }
 
         private boolean matches(int start, String word) {
@@ -234,6 +271,19 @@ final class ScriptRequires {
                 index = savedIndex;
                 line = savedLine;
             }
+        }
+
+        // A table is assigned to the name just read; the reading goes on right after the name
+        private boolean assignedTable() {
+            int savedIndex = index;
+            int savedLine = line;
+            skipSpaces();
+            ++index;
+            skipSpaces();
+            boolean table = at(index) == '{';
+            index = savedIndex;
+            line = savedLine;
+            return table;
         }
 
         // The plain string assigned to the name just read (set = "lever"), null for anything else; the reading goes on

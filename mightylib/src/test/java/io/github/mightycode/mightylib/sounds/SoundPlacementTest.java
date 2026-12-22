@@ -61,6 +61,39 @@ class SoundPlacementTest {
         assertEquals(1, SoundPlacement.Volume(5, 0, 10, distance -> Float.POSITIVE_INFINITY));
     }
 
+    // From a listener at the origin
+    private static float distance(float x, float y, float width, float height) {
+        return SoundPlacement.Distance(SoundPlacement.Gap(x, width), SoundPlacement.Gap(y, height));
+    }
+
+    @Test
+    void theDistanceOfABoxIsTheOneOfItsNearestPoint() {
+        assertEquals(0, distance(3, -1, 8, 4), "inside");
+        assertEquals(0, distance(4, 2, 8, 4), "at its corner");
+        assertEquals(6, distance(10, 1, 8, 4), EPSILON, "in front of a side");
+        assertEquals(6, distance(-10, 1, 8, 4), EPSILON);
+        assertEquals(5, distance(7, -6, 8, 4), EPSILON, "from a corner");
+        assertEquals(-6, SoundPlacement.Gap(-10, 8), EPSILON, "on its side");
+        assertEquals(0, SoundPlacement.Gap(-3, 8));
+    }
+
+    @Test
+    void aBoxWithoutSizeIsAPoint() {
+        for (float gap : new float[]{0, 0.1f, -7, 1e6f})
+            assertEquals(gap, SoundPlacement.Gap(gap, 0));
+        assertEquals(5, distance(3, -4, 0, 0), EPSILON);
+    }
+
+    @Test
+    void nothingJumpsAtTheEdgeOfABox() {
+        float previous = SoundPlacement.Gap(-6, 8);
+        for (int i = -599; i <= 600; ++i) {
+            float gap = SoundPlacement.Gap(i / 100f, 8);
+            assertTrue(gap >= previous && gap - previous < 0.011f, "at " + i / 100f);
+            previous = gap;
+        }
+    }
+
     @Test
     void thePanGrowsWithTheHorizontalGap() {
         assertEquals(0, SoundPlacement.Pan(0, 10, 1));

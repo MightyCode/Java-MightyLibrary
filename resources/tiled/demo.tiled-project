@@ -374,6 +374,36 @@
      "value": []
     }
    ]
+  },
+  {
+   "id": 24,
+   "name": "Sound",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "Sound",
+     "type": "string",
+     "value": ""
+    },
+    {
+     "name": "Volume",
+     "type": "float",
+     "value": 1
+    },
+    {
+     "name": "Pitch",
+     "type": "float",
+     "value": 1
+    },
+    {
+     "name": "Loop",
+     "type": "bool",
+     "value": true
+    }
+   ]
   }
  ]
 }

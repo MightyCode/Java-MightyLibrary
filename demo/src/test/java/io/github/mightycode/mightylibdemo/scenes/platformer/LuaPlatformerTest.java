@@ -18,8 +18,10 @@ import io.github.mightycode.mightylib.test.TestEngine;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * script changed during the visit keeps its state, a room found again is posed without reactivation, resetMap, the
  * zone counts what is in it, the broken lever of the command is disabled and the room goes on, the platform on its
  * route of the map stops and starts again by its lever and is found again as it was left, no other ERROR nor WARNING,
- * the same run takes the same steps.
+ * the placed sounds are heard from the player, the same run takes the same steps.
  */
 class LuaPlatformerTest {
     // How far from its center the player stands at an entity it walks to, units
@@ -340,6 +342,29 @@ class LuaPlatformerTest {
         assertFalse(ask("enemy", "isPatrolling"), state());
         assertEquals(x, engine.supply(() -> entity("enemy").x()), 0.01f, "the enemy waits: " + state());
         assertNoProblem();
+    }
+
+    // sound.listen(self) in its init: again for the player of the room entered again
+    @Test
+    void thePlacedSoundsAreHeardFromThePlayer() {
+        steps(2);
+        assertHeardFromThePlayer();
+        leaveAndReturn();
+        walkTo("gateLever");
+        assertHeardFromThePlayer();
+        interact();
+        assertNoProblem();
+    }
+
+    private void assertHeardFromThePlayer() {
+        engine.run(() -> {
+            ITarget2D target = engine.engine().sound().getListener().target();
+            assertNotNull(target, state());
+            Vector2f heard = new Vector2f();
+            target.position(heard);
+            assertEquals(player().centerX(), heard.x, 1e-3f, state());
+            assertEquals(player().centerY(), heard.y, 1e-3f, state());
+        });
     }
 
     // The lever drawn by the tile of its object (leverTiles.tsj): its clip of Tiled played once each way, both doors

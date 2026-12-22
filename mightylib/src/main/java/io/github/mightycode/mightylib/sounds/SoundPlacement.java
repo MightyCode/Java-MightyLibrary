@@ -5,6 +5,21 @@ final class SoundPlacement {
     private SoundPlacement() {}
 
     /**
+     * From the listener to the nearest point of a source that has an extent, along one axis, 0 inside it.
+     *
+     * @param gap  from the listener to the center of the source
+     * @param size of the source along this axis, 0 for a point
+     */
+    static float Gap(float gap, float size) {
+        float outside = Math.abs(gap) - size / 2;
+        return outside > 0 ? Math.copySign(outside, gap) : 0;
+    }
+
+    static float Distance(float gapX, float gapY) {
+        return (float) Math.sqrt(gapX * gapX + gapY * gapY);
+    }
+
+    /**
      * From 0 to 1: 1 up to the full volume radius, the falloff between it and the range, exactly 0 from the range on (a
      * radius beyond the range: 1 up to the range).
      */

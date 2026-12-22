@@ -58,6 +58,8 @@ commands.declare {
 }
 
 function Player:init()
+    -- The levers are heard from the player, not from the center of the camera
+    sound.listen(self)
     self.striking = false
     -- 1 facing right, -1 left
     self.facing = 1
