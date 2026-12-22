@@ -26,15 +26,12 @@ public final class SoundLoadInfo {
     }
 
     /**
-     * Decodes a whole sound at once, for a short one. The source stays the caller's.
+     * Decodes a whole sound at once, for a short one. The source stays the caller's; the samples are in native memory,
+     * freed by {@link #release()}.
      *
      * @param checkCancelled called between two chunks, throws to stop
      */
     public static SoundLoadInfo Read(ISoundStreamSource source, Runnable checkCancelled) {
-        return Read(source, checkCancelled, CHUNK_SAMPLES);
-    }
-
-    static SoundLoadInfo Read(ISoundStreamSource source, Runnable checkCancelled, int chunkSamples) {
         checkCancelled.run();
         int channels = source.channels();
         ShortBuffer samples = MemoryUtil.memAllocShort(Math.toIntExact(source.frames() * channels));
@@ -43,7 +40,7 @@ public final class SoundLoadInfo {
             int decoded = 0;
             while (decoded < samples.capacity()) {
                 checkCancelled.run();
-                samples.limit(Math.min(samples.capacity(), decoded + chunkSamples)).position(decoded);
+                samples.limit(Math.min(samples.capacity(), decoded + CHUNK_SAMPLES)).position(decoded);
                 int read = stream.read(samples);
                 if (read == 0)
                     break;
