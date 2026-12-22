@@ -77,9 +77,11 @@ class TiledMapReaderTest {
         assertEquals("Room", room.properties().getString("Name", ""));
         assertEquals(1, room.properties().getObject("Spawn", 0));
 
-        assertEquals(2, problems.size(), problems.toString());
+        assertEquals(3, problems.size(), problems.toString());
         assertTrue(problems.get(0).message().contains("1 image layers"), problems.toString());
         assertTrue(problems.get(1).message().contains("1 text objects"), problems.toString());
+        assertTrue(problems.get(2).message().contains("kept for the game, not applied to the objects: 3 Objects"),
+                problems.toString());
     }
 
     @Test
@@ -248,10 +250,9 @@ class TiledMapReaderTest {
     }
 
     @Test
-    void drawingAttributesOfATileLayerWarned() {
+    void drawingAttributesOfATileLayerNotReported() {
         List<LogEntry> problems = TiledTestResources.problemsOf(() -> read("tinted"));
-        assertEquals(1, problems.size(), problems.toString());
-        assertTrue(problems.get(0).message().contains("kept, not drawn"), problems.toString());
+        assertEquals(List.of(), problems);
         assertEquals(0xff00ff00, read("tinted").layers().get(0).tintArgb());
     }
 

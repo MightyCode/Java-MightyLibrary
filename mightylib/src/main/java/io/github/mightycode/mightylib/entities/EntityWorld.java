@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -1201,13 +1202,11 @@ public final class EntityWorld {
     public void draw(SlicedTileMapRenderer map) {
         Objects.requireNonNull(map, "map");
         int from = Integer.MIN_VALUE;
-        if (map.getTileMap() != null) {
-            for (int slice = 0; slice < map.sliceCount(); ++slice) {
-                int first = map.getTileMap().slices().get(slice).firstLayerIndex();
-                drawLayers(from, first);
-                map.display(slice);
-                from = map.getTileMap().slices().get(slice).lastLayerIndex() + 1;
-            }
+        for (int slice = 0; slice < map.sliceCount(); ++slice) {
+            TileMapSlice drawn = map.getSlice(slice);
+            drawLayers(from, drawn.firstLayerIndex());
+            map.display(slice);
+            from = drawn.lastLayerIndex() + 1;
         }
         drawLayers(from, Integer.MAX_VALUE);
     }

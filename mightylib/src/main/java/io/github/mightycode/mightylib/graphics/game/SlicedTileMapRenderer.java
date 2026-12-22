@@ -4,10 +4,12 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReceptio
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.apiguardian.api.API;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,14 +19,19 @@ import java.util.Set;
 
 /**
  * Draws a tile map slice by slice (TileMap.slices()), one renderer per slice: the game draws the objects of an
- * object layer between the slice before it and the slice after it. A reload of the map that changes its number of
- * slices makes the renderers again at the next update, with the position and scale given here.
+ * object layer between the slice before it and the slice after it. Each slice is drawn with its attributes, as in
+ * the editor: opacity, tint, offset, parallax (from the camera of its renderer, read at each display) and light
+ * reception. A reload of the map takes its new slices and attributes at an update, with what is set here.
  */
 @API(status = API.Status.EXPERIMENTAL)
 public final class SlicedTileMapRenderer {
     private final String shader;
     private final boolean frequentlyUpdate;
     private final List<TileMapRenderer> renderers = new ArrayList<>();
+    // The slices the renderers draw, and the version of the map they come from: those of the map once it is reloaded
+    // and its new atlas shown
+    private List<TileMapSlice> slices = Collections.emptyList();
+    private int builtVersion;
     private final Vector3f position = new Vector3f();
     private final Vector3f scale = new Vector3f(1, 1, 1);
     private TileMap tileMap;
@@ -35,6 +42,13 @@ public final class SlicedTileMapRenderer {
     private ECutoutSide cutout;
     private final Map<Integer, ECutoutSide> sliceCutouts = new HashMap<>();
     private final Set<Integer> uncutSlices = new HashSet<>();
+    // Opacity and tint set for one slice, multiplied with those of the map
+    private final Map<Integer, Float> sliceOpacities = new HashMap<>();
+    private final Map<Integer, Color4f> sliceTints = new HashMap<>();
+    // Reused by applyColor, then by each display
+    private final Color4f color = new Color4f();
+    private final SlicePlacement placement = new SlicePlacement();
+    private final Vector3f placed = new Vector3f();
 
     /**
      * @param shader the shader of the tiles (EngineResources.TEXTURE_2D for instance)
@@ -56,17 +70,48 @@ public final class SlicedTileMapRenderer {
     }
 
     private void build() {
-        unload();
+        // Freed once the new ones hold the texture of the atlas: it would be sent again, black meanwhile
+        List<TileMapRenderer> previous = new ArrayList<>(renderers);
         renderers.clear();
-        for (int slice = 0; slice < tileMap.slices().size(); ++slice) {
+        slices = tileMap.slices();
+        builtVersion = tileMap.getVersion();
+        for (int slice = 0; slice < slices.size(); ++slice) {
             TileMapRenderer renderer = TileMapRenderer.ofSlice(shader, frequentlyUpdate, slice);
             renderer.setTilemap(tileMap);
             renderer.setPosition(position);
             renderer.setScale(scale);
-            renderer.setLightReception(sliceReceptions.getOrDefault(slice, reception));
             renderer.setCutout(cutoutOf(slice));
             renderers.add(renderer);
+            applyAttributes(slice);
         }
+        for (TileMapRenderer renderer : previous)
+            renderer.unload();
+    }
+
+    // The attributes of a slice that its renderer keeps (its place is computed at each display)
+    private void applyAttributes(int slice) {
+        renderers.get(slice).setLightReception(receptionOf(slice));
+        applyColor(slice);
+    }
+
+    // The tint and the opacity of the map multiplied by those of the game
+    private void applyColor(int slice) {
+        TileMapSlice drawn = slices.get(slice);
+        int argb = drawn.tintArgb();
+        color.set(((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f,
+                (argb >>> 24) / 255f * drawn.opacity() * sliceOpacities.getOrDefault(slice, 1f));
+        Color4f tint = sliceTints.get(slice);
+        if (tint != null)
+            color.mul(tint);
+        renderers.get(slice).setSliceColor(color);
+    }
+
+    // What the game set for the slice, else what the map says, else what the game set for every slice
+    private ELightReception2D receptionOf(int slice) {
+        ELightReception2D own = sliceReceptions.get(slice);
+        if (own == null)
+            own = slices.get(slice).lightReception();
+        return own != null ? own : reception;
     }
 
     // The position of the map for every slice, in units of the camera
@@ -78,22 +123,26 @@ public final class SlicedTileMapRenderer {
 
     /**
      * How every slice receives the 2D light of the view (Renderer.setLightReception): AMBIENT for a far background,
-     * NONE for glowing tiles; the slices given their own keep it.
+     * NONE for glowing tiles; the slices given their own, here or by the map (MapLayer.LIGHT_RECEPTION_PROPERTY),
+     * keep it.
      */
     public void setLightReception(ELightReception2D reception) {
         this.reception = Objects.requireNonNull(reception, "reception");
         for (int slice = 0; slice < renderers.size(); ++slice)
-            renderers.get(slice).setLightReception(sliceReceptions.getOrDefault(slice, reception));
+            renderers.get(slice).setLightReception(receptionOf(slice));
     }
 
-    /** How one slice receives the 2D light, kept when the renderers are made again; null: that of every slice. */
+    /**
+     * How one slice receives the 2D light, whatever the map says, kept when the renderers are made again; null: what
+     * the map says for it, else that of every slice.
+     */
     public void setLightReception(int slice, ELightReception2D reception) {
         if (reception == null)
             sliceReceptions.remove(slice);
         else
             sliceReceptions.put(slice, reception);
         if (slice >= 0 && slice < renderers.size())
-            renderers.get(slice).setLightReception(sliceReceptions.getOrDefault(slice, this.reception));
+            renderers.get(slice).setLightReception(receptionOf(slice));
     }
 
     /**
@@ -133,6 +182,31 @@ public final class SlicedTileMapRenderer {
         return sliceCutouts.getOrDefault(slice, cutout);
     }
 
+    /**
+     * The opacity of one slice, from 0 to 1 (clamped), multiplied by the one of the map: a front layer that fades when
+     * the player is behind it. 1 by default; kept when the renderers are made again. Applied to each of its layers.
+     */
+    public void setOpacity(int slice, float opacity) {
+        if (Float.isNaN(opacity))
+            throw new IllegalArgumentException("The opacity of the slice " + slice + " is not a number");
+        sliceOpacities.put(slice, Math.max(0f, Math.min(1f, opacity)));
+        if (slice >= 0 && slice < renderers.size())
+            applyColor(slice);
+    }
+
+    /**
+     * The tint of one slice (sRGB, copied), multiplied by the one of the map; null or white (the default) leaves the
+     * one of the map. Kept when the renderers are made again.
+     */
+    public void setTint(int slice, Color4f tint) {
+        if (tint == null)
+            sliceTints.remove(slice);
+        else
+            sliceTints.put(slice, tint.copy());
+        if (slice >= 0 && slice < renderers.size())
+            applyColor(slice);
+    }
+
     // The scale of the map for every slice
     public void setScale(Vector3f scale) {
         this.scale.set(scale);
@@ -140,16 +214,30 @@ public final class SlicedTileMapRenderer {
             renderer.setScale(scale);
     }
 
-    // Updates each slice (changed tiles, animations); made again if a reload changed the number of slices
+    // Updates each slice (changed tiles, animations); takes the slices and the attributes of a map reloaded
     public void update() {
         if (tileMap == null)
             return;
-        if (tileMap.slices().size() != renderers.size() && tileMap.isLoaded()) {
-            build();
-            return;
+        if (tileMap.getVersion() != builtVersion && tileMap.isLoaded() && !isWaitingForAtlas()) {
+            if (tileMap.slices().size() != renderers.size()) {
+                build();
+                return;
+            }
+            slices = tileMap.slices();
+            builtVersion = tileMap.getVersion();
+            for (int slice = 0; slice < renderers.size(); ++slice) {
+                // A slice that has no offset any more is not placed at each display
+                renderers.get(slice).setPosition(position);
+                applyAttributes(slice);
+            }
         }
         for (TileMapRenderer renderer : renderers)
             renderer.update();
+    }
+
+    // The tiles of the map reloaded are drawn once the texture of its atlas shows them: the previous ones until then
+    private boolean isWaitingForAtlas() {
+        return !renderers.isEmpty() && renderers.get(0).isWaitingForAtlas();
     }
 
     // The number of slices drawn
@@ -157,10 +245,25 @@ public final class SlicedTileMapRenderer {
         return renderers.size();
     }
 
+    /**
+     * The slice drawn at this index, null for a slice not drawn: the one of the map, or of its previous version while
+     * a reloaded map is not drawn yet.
+     */
+    public TileMapSlice getSlice(int slice) {
+        return slice >= 0 && slice < slices.size() ? slices.get(slice) : null;
+    }
+
     // Draws one slice, nothing for a slice the map does not have
     public void display(int slice) {
-        if (slice >= 0 && slice < renderers.size())
-            renderers.get(slice).display();
+        if (slice < 0 || slice >= renderers.size())
+            return;
+
+        TileMapRenderer renderer = renderers.get(slice);
+        TileMapSlice drawn = slices.get(slice);
+        // From the camera of this display: the same map in two views has two shifts
+        if (drawn.isShifted())
+            renderer.setPosition(placement.place(tileMap, drawn, renderer.getCamera(), position, scale, placed));
+        renderer.display();
     }
 
     // Draws one slice of the map
@@ -170,8 +273,8 @@ public final class SlicedTileMapRenderer {
 
     // Draws every slice, the back ones first (nothing between them)
     public void display() {
-        for (TileMapRenderer renderer : renderers)
-            renderer.display();
+        for (int slice = 0; slice < renderers.size(); ++slice)
+            display(slice);
     }
 
     // The renderer of a slice (its mesh, its reference), null for a slice the map does not have
