@@ -1,0 +1,74 @@
+{
+ "propertyTypes": [
+  {
+   "id": 1,
+   "name": "Sound",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "Sound",
+     "type": "string",
+     "value": ""
+    },
+    {
+     "name": "Volume",
+     "type": "float",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Miller",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "miller"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Sluice",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "sluice"
+    },
+    {
+     "name": "Mill",
+     "type": "object",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Mill",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "mill"
+    }
+   ]
+  }
+ ]
+}

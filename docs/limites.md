@@ -17,6 +17,10 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
 - **Jeu démarré sans aucun périphérique de son** : muet jusqu'au redémarrage, même si une sortie arrive ensuite (le service a pris son repli muet). Cible : ouvrir le périphérique à la première sortie branchée.
 - **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
+- **Portée d'un son court** (`playOnce` placé, `sound.playAt`, `self:playSound`) : toujours celle par défaut (la largeur de la vue). Contournement : un `SoundComponent` ou un `play(SoundSettings)` avec sa portée. Cible : une portée donnée par le son lui-même (objectif « Variantes d'un son »).
+- **Forme d'une source étendue** : une boîte droite ; une ellipse, un polygone ou un objet tourné de Tiled est pris pour la boîte qui l'entoure. Contournement : plusieurs rectangles. Cible : la distance à la forme.
+- **Un seul son déclaré par entité** (`components.sound`), dont le nom ne change pas en cours de jeu. Contournement : une seconde entité portée, ou `self:playSound`. Cible : plusieurs sons nommés.
+- **Son déclaré refait au rechargement à chaud** : il repart du début, sa position est perdue. Cible : une position de lecture réglable (objectif « Lecture en flux »).
 - **Écran partagé** : un seul écouteur par scène. Cible : plusieurs écouteurs, chaque son entendu du plus proche.
 - **Distance depuis le joueur et panoramique depuis la caméra** : un seul point d'écoute pour les deux ; contournement : une cible entre les deux. Cible : deux points sur l'écouteur.
 - **Effet Doppler** : absent. Cible : calculé par le service dans la hauteur (la détection d'une voix coupée, `CUT_MARGIN`, reste juste).

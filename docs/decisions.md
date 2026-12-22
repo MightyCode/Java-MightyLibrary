@@ -49,6 +49,10 @@ Pourquoi tel choix a été fait, pour ne pas le rediscuter. Une section par syst
 - **Un écouteur par scène**, au centre de sa caméra par défaut et oublié avec elle : une scène suivante n'hérite de rien, une scène finie n'est pas retenue. Un seul point d'écoute pour la distance et le côté.
 - **Portée et largeur du panoramique tirées de la vue** (sans le zoom) : une unité vaut un pixel ou une tuile selon le jeu, aucune constante ne convient aux deux.
 - **Force du panoramique globale, 0,8 par défaut** : un son dans une seule oreille fatigue au casque ; 0 pour un joueur qui n'entend que d'un côté.
+- **Deux voies pour les sons d'une entité** (2026-12-22) : un son qui dure est un composant réglable, lié à elle ; un son court est joué à sa place et oublié, il survit donc à l'entité (Godot coupe le son avec son nœud, piège fréquent du son de mort ; Defold laisse les boucles orphelines). Rien ne sonne quand une salle est retirée : partir n'est pas tuer.
+- **Arrêt en fondu court par défaut pour un son porté** (0,2 s) : une boucle coupée net claque ; 0 reste possible.
+- **Source étendue à une seule voix**, entendue de son point le plus proche : une rivière est un rectangle dans Tiled, pas une rangée de sources (budget de voix, sons en double).
+- **Arguments simples dans les appels Lua d'un son court** (nom, volume, hauteur, nœud, dans l'ordre de leur usage) : pas de table à chaque appel ; les réglages complets sont dans le déclarable.
 - **La sortie par défaut du système est suivie** : casque débranché, le jeu reprend ses sons à leur position, connue du moteur ; pas d'extension expérimentale d'OpenAL Soft (`AL_SOFTX_hold_on_disconnect`).
 
 ## Shaders et matériaux (`rendu-materiaux.md`)

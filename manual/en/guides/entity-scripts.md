@@ -92,8 +92,8 @@ the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `r
 by its full identifier), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
 height)` in the world of the entity that calls, `physics.bodiesIn(x, y, width, height[, category...])` (the entities
 whose body overlaps the area, the caller left out; up to four names of categories, all without them) and
-`physics.fits(x, y, width, height)` (no solid tile in the area) in its physics world, `sound.play(name)` (a sound loaded with the scene, played once and
-forgotten, stopped with its scene), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
+`physics.fits(x, y, width, height)` (no solid tile in the area) in its physics world, `sound.play(name)` and
+`sound.playAt(name, x, y)` (a sound played once and forgotten, [below](#the-sounds-of-an-entity)), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
 and `camera.position()`, and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.
@@ -314,8 +314,9 @@ top left corner of this one; `entities.spawn(script, x, y[, props])` places it i
 - It has no identifier of a map: nothing of it is saved (`self.saved` is refused).
 
 **What a script names is loaded with it.** The script of the ember, the set `torch` and its sheet are in no batch: a
-name written as it is in `spawn(...)`, in `effect(...)` or in `set = ...` of `components` is read in the text of the
-script and loaded along with it. A script may create itself, or the one that created it. A name that is computed
+name written as it is in `spawn(...)`, in `effect(...)`, in `sound.play(...)`, `sound.playAt(...)` or `playSound(...)`,
+in `set = ...` or in `sound = { name = ... }` of `components` is read in the text of the script and loaded along with
+it. A script may create itself, or the one that created it. A name that is computed
 (`self:spawn("mobs/" .. kind, 0, 0)`) is not read: list those scripts in a batch, or the call fails with a message
 that says so.
 
@@ -323,6 +324,60 @@ that says so.
 of the entity; `self:cancel("method")` stops it. One wait per method: a new `after` replaces the old one, so starting
 a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
 lost when the entity leaves its world.
+
+## The sounds of an entity
+
+An entity makes two kinds of sounds: one that lasts, which it carries and rules (a wheel, a flame), and short ones, played
+and forgotten (a click, a blow). The wheel of this mill declares the first kind:
+
+[[example:mill.lua]]
+
+Its sluice plays the second kind, then sends its state to the mill:
+
+[[example:sluice.lua]]
+
+**A sound that lasts.** `components.sound` makes a [[api:SoundComponent]], seen as `self.sound`. It is heard from the
+entity wherever it goes, and it fades out when the entity leaves the world: no loop is left behind. One per entity.
+
+| Field | What it sets |
+|---|---|
+| `name` | the name of the sound, required |
+| `loop` | it starts again at its end, `false` by default |
+| `autoPlay` | it starts with the entity; by default, a loop does and another sound waits for `play` |
+| `volume`, `pitch` | 1 by default, as recorded; a pitch of 2 is one octave higher and twice as fast |
+| `range` | the distance from which it is no longer heard, in units: the width of the view by default |
+| `fullVolumeRadius` | the distance up to which it keeps its whole volume, 0 by default |
+| `size` | `{width, height}`: the box it is heard from, a point by default |
+| `offset` | `{x, y}`: placed at the top left corner of the entity plus this offset, else at its middle |
+| `node` | its node of the gain tree: `sfx` when your project has it, its root else |
+| `priority` | which sound is heard when there are too many: `"low"`, `"normal"`, `"high"` or `"always"` |
+| `fadeOut` | the seconds it takes to stop, 0.2 by default, 0 to cut it |
+| `finishesAlone` | heard to its end after the entity is gone, for a sound that does not loop |
+
+| Function | Effect |
+|---|---|
+| `self.sound:play()` | plays it, unless it plays already |
+| `self.sound:restart()` | plays it from its start |
+| `self.sound:stop([seconds])` | stops it, faded out in `fadeOut` or in this time |
+| `self.sound:isPlaying()` | `false` once it is over or stopped |
+| `self.sound:setVolume(v)`, `volume()`, `setPitch(p)`, `pitch()` | change it while it plays |
+
+**A short sound.** `self:playSound(name[, volume[, pitch[, node]]])` plays a sound once at the middle of the entity, where
+it is now. It is heard to its end even when the entity leaves, so an enemy can play the sound of its death in
+`onRemoved`. While its room is removed or the world cleared, nothing is played: leaving a room does not sound like the
+death of everyone in it. `sound.playAt(name, x, y[, volume[, pitch[, node]]])` plays it at a point of the world, and
+`sound.play(name[, volume[, pitch[, node]]])` everywhere at the same volume, for the interface.
+
+**Who hears them.** The placed sounds are heard from the center of the camera. `sound.listen(self)`, in the `init` of the
+player, hears them from the middle of the player instead; `sound.listen()` goes back to the camera.
+
+[[example:miller.lua]]
+
+A sound that needs no behavior, a waterfall or a crowd, needs no script either: it is an object of the map
+([Tiled maps](tiled-maps.md#sounds-in-the-map)).
+
+When a script is changed while the game runs, its declared sound goes on if it does not change; a sound whose declaration
+changes is made again and starts from its beginning if the one before was playing.
 
 ## An entity drawn by its tile
 
@@ -551,6 +606,7 @@ A command runs outside of any entity, so it has no `self`: it changes the state 
 - [Tiled maps](tiled-maps.md): the classes of the project that give the scripts to the objects.
 - [The time of the game](game-time.md): the module `time`, a pause that stops the scripts and their waits.
 - [2D lighting and shadows](lighting-2d.md): the lights and occluders the scripts declare.
+- [The time of the game](game-time.md#sounds-that-pause-with-the-game): the sounds that pause with the game.
 - [Test your game](../getting-started/test-your-game.md#test-without-a-window): scripts and their animations driven by
   simulated actions, without window.
 - [Demo scenes](../reference/demo-scenes.md): `LuaPlatformer2D`, a whole room in this form, the player included.
