@@ -119,3 +119,29 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/entity-sounds`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les six étapes, un commit chacune, dans l'ordre, puis une correction (`aa71de5d`).
+
+**Écarts et précisions** (rien de contraire aux décisions du plan) :
+- Un son en fondu que la pause du jeu vient tenir finit tout de suite (le plan ne disait rien) : comme un `stop` demandé pendant une pause.
+- `play()` ou `stop()` demandé avant le réveil de l'entité remplace son départ automatique : l'`init` d'un levier peut agir sur une machine réveillée après lui.
+- `SoundComponent.isPlaying()` : vrai pendant une pause, faux dès le début du fondu.
+- `MapSoundFactory` : toute forme autre qu'un point donne la boîte de l'objet (polygone ou objet tourné : WARNING) ; un côté nul fait une ligne ou un point.
+- `self:playSound` est inscrit dans `EngineScriptModules`, avec le module `sound` dont il partage le code et les sources injectées par les tests, pas dans `EngineEntityScripting`.
+- `KeyTree` : `nodes()` rend une vue gardée et `getNode` ne crée plus d'itérateur. Chaque `playOnce` allouait 64 octets tant que le code n'était pas compilé, avant cette branche déjà ; vu par le test d'allocation de `playSound` dans la suite complète.
+- Démo : zones `formats` et `voices` côte à côte pour faire la place de `entities` ; portée des carillons de `positional` réduite de 190 à 150 pour qu'ils ne s'entendent pas dans la salle. L fait passer l'écouteur par une place de plus, le visiteur de la salle, et les touches de déplacement le mènent alors. Logique sans GL dans `SoundRoom` (testée), dessin dans `EntitiesZone`.
+- Exemple du manuel : `MillSounds`, avec trois petits sons faits par programme (`licence.md`).
+- Étapes 5 et 6 faites avec Opus 5.6, pas avec Sonnet 5.6 comme recommandé.
+- `tools/coverage_floor.json` inchangé : la couverture n'a pas été mesurée (rapport du CI : `python tools/coverage.py --from-ci`).
+
+**Vérifié** :
+- Suite complète sur `4941c872`, bibliothèque et autres modules lancés en parallèle : un seul échec, le test d'allocation ci-dessus. Après la correction (`aa71de5d`), seulement les tests du son et de `KeyTree` : passés, les deux tests d'allocation aussi sans compilation à la volée (`-Xint`). La suite complète n'a pas été relancée sur `aa71de5d`.
+- `manual.py build` sur le contenu de `4941c872` : passé. Pages françaises des deux guides en retard, à traduire en lot.
+- `scenario.py` sur `ea1ad777` : `Sound2D` (écouteur sur le visiteur ; dans la rivière, distance 0, plein volume, au centre ; machine allumée puis en fondu ; marcheur tué ; salle vidée puis retrouvée ; `leakcheck` sans fuite), `LuaPlatformer2D` (écouteur en `target`, sur le joueur) : ni ERROR ni WARNING.
+
+**À vérifier à la main** (à l'oreille, au casque) :
+- `Sound2D`, zone `entities` : L jusqu'à « the visitor of the room », puis les touches de déplacement. Rivière (rectangle bleu) au centre dedans, sur le côté dehors ; E allume et éteint la machine (fondu de 0,6 s, déclic du levier) ; K tue le marcheur (visiteur à côté de lui) : son court entendu jusqu'au bout ; J vide la salle : fondu court, pas de son de mort.
+- `LuaPlatformer2D` : leviers entendus du côté où ils sont. Le joueur les tire de près : le côté est léger, plus net avec un levier frappé au bout de l'épée.
+
+**Hors de ce dépôt** : note ajoutée à `docs/notes-moteur.md` d'Historia (section « Son »), pas commitée ; ce fichier portait déjà des notes non commitées.
