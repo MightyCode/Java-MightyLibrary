@@ -1,0 +1,12 @@
+{
+ "textures": {
+  "evening": {
+   "file": "evening.png",
+   "qualityType": "pixelart"
+  },
+  "valleyTiles": {
+   "file": "valleyTiles.png",
+   "qualityType": "pixelart"
+  }
+ }
+}
