@@ -232,6 +232,67 @@ class ScriptBodyTest {
     }
 
     @Test
+    void aWalkerTurnsBackAtAWallADoorAndAnEdge() {
+        // The ground of the columns 2 to 9, its top at 160, the columns 6 to 9 one-way; a wall on the left
+        physics.setGravity(0, 600);
+        physics.setGrid(new ArrayArcadeGrid(20, 12, 16).fill(2, 10, 4, 1, EArcadeCell.SOLID)
+                .fill(6, 10, 4, 1, EArcadeCell.ONE_WAY).set(2, 9, EArcadeCell.SOLID));
+        Entity crawler = declared("crawler", 80, 148, 12, 12);
+        ArcadeBody body = bodyOf(crawler);
+        assertEquals(3, body.cornerCorrection());
+
+        int[] range = walked(body);
+        assertEquals(48, range[0], "against the wall");
+        assertEquals(148, range[1], "to the end of the one-way cells, one pixel per step");
+        assertTrue(turns(crawler) >= 4, "turned back at both ends, again and again: " + turns(crawler));
+
+        // Closed: a body, that no query of the grid sees
+        body.setPosition(80, 148);
+        physics.createKinematic(120, 128, 8, 32);
+        range = walked(body);
+        assertEquals(48, range[0]);
+        assertEquals(108, range[1], "against the door");
+    }
+
+    // The least and the greatest pixel of a body on the ground during 600 ticks, the scripts updated before each step
+    private int[] walked(ArcadeBody body) {
+        physics.step(TICK);
+        int least = body.pixelX();
+        int greatest = body.pixelX();
+        for (int tick = 0; tick < 600; ++tick) {
+            world.update(TICK);
+            physics.step(TICK);
+            assertTrue(body.isOnGround(), errors() + "fallen at the tick " + tick + ", pixel " + body.pixelX());
+            least = Math.min(least, body.pixelX());
+            greatest = Math.max(greatest, body.pixelX());
+        }
+        return new int[] {least, greatest};
+    }
+
+    private long turns(Entity crawler) {
+        IScriptCall turned = fixture.call(crawler, "turned");
+        assertTrue(turned.invoke(1), errors());
+        return turned.integer(0);
+    }
+
+    @Test
+    void theWallsAndTheCeilingTouched() {
+        physics.setGrid(new ArrayArcadeGrid(10, 10, 16).set(1, 1, EArcadeCell.SOLID).set(2, 0, EArcadeCell.SOLID));
+        Entity crawler = declared("crawler", 32, 16, 12, 12);
+        physics.step(TICK);
+        IScriptCall contacts = fixture.call(crawler, "contacts");
+        assertTrue(contacts.invoke(4), errors());
+        assertTrue(contacts.bool(0), "a wall");
+        assertTrue(contacts.bool(1), "on the left");
+        assertFalse(contacts.bool(2), "not on the right");
+        assertTrue(contacts.bool(3), "a ceiling");
+
+        assertFalse(fixture.call(crawler, "ask").arg("up").invoke(1));
+        assertTrue(fixture.service.lastError().contains("body:hasGroundAhead: left or right, not 'up'"),
+                fixture.service.lastError());
+    }
+
+    @Test
     void anUnknownCategoryInPlayAtItsLine() {
         Entity entity = declared("mask", 0, 0, 8, 8);
         assertFalse(fixture.call(entity, "see").arg("enmy").invoke());

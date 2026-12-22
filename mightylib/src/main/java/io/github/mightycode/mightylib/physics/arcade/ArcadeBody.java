@@ -690,6 +690,22 @@ public final class ArcadeBody {
     }
 
     /**
+     * Whether the ground goes on past this side (left or right) of an actor that stands on it: something it would
+     * stand on (a solid or one-way cell, a body its mask sees) under the pixel just beside its feet, or lower within
+     * its {@link #stepHeight()}. False at an edge: a walker turns back there. Read now, where the body is, on the
+     * thread of the steps; a wall on this side is told by {@link #isOnWall(EArcadeSide)}. In the air, mostly false
+     * (ask {@link #isOnGround()} first); always false for a kinematic solid or a body not in its world.
+     * @throws IllegalArgumentException for the top or the bottom
+     */
+    public boolean hasGroundAhead(EArcadeSide side) {
+        if (side != EArcadeSide.LEFT && side != EArcadeSide.RIGHT)
+            throw new IllegalArgumentException("The ground goes on to the left or the right, not " + side);
+
+        return inWorld && role == EArcadeRole.ACTOR
+                && world.solver().hasGroundAhead(this, side == EArcadeSide.RIGHT ? 1 : -1);
+    }
+
+    /**
      * Lets the body fall through the one-way cells and bodies it stands on now (a drop asked by the player): the cells
      * no longer block it until it left their top line, the bodies until it neither overlaps nor touches them. Does
      * nothing if it stands on nothing one-way (on a solid cell, in the air) or is not in its world.

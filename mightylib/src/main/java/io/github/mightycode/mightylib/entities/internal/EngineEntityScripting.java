@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeSide;
 import io.github.mightycode.mightylib.physics.route.ERouteMode;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
@@ -290,6 +291,18 @@ public final class EngineEntityScripting {
                         (body, call) -> Body(body).impulse((float) call.number(0), (float) call.number(1)))
                 .function("isOnGround", ScriptSignature.of("Standing on something since the last step")
                         .returns("grounded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnGround()))
+                .function("isOnCeiling", ScriptSignature.of("Its top touches something since the last step")
+                        .returns("touching", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnCeiling()))
+                .function("isOnWall", ScriptSignature.of("Its side, left or right (either one without it), touches "
+                                + "something that blocks it since the last step").optional("side", EScriptType.SYMBOL)
+                        .returns("touching", EScriptType.BOOLEAN),
+                        (body, call) -> call.result(call.has(0) ? Body(body).isOnWall(Side(call, "isOnWall"))
+                                : Body(body).isOnWall()))
+                .function("hasGroundAhead", ScriptSignature.of("Whether the ground an actor stands on goes on past its "
+                                + "side, left or right: false at an edge, where a walker turns back (one-way cells and "
+                                + "solid bodies are ground, a step down within its stepHeight too)")
+                                .argument("side", EScriptType.SYMBOL).returns("ground", EScriptType.BOOLEAN),
+                        (body, call) -> call.result(Body(body).hasGroundAhead(Side(call, "hasGroundAhead"))))
                 .function("isEmbedded", ScriptSignature.of("Caught in the grid since the last step: overlapping a solid "
                                 + "cell or a solid box of a cell (the grid changed under it, or it was placed there)")
                         .returns("embedded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isEmbedded()))
@@ -655,6 +668,13 @@ public final class EngineEntityScripting {
                 throw new ScriptException("stepHeight: " + e.getMessage());
             }
         }
+        if (fields.has("cornerCorrection")) {
+            try {
+                body.setCornerCorrection((float) fields.number("cornerCorrection", 0));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw new ScriptException("cornerCorrection: " + e.getMessage());
+            }
+        }
         body.setPushable(fields.bool("pushable", false))
                 .setOneWay(fields.bool("oneWay", false))
                 .setPassesOneWayCells(fields.bool("dropThrough", false));
@@ -668,13 +688,6 @@ public final class EngineEntityScripting {
         if (box != null)
             component.setOffset(x, y);
         return component;
-        if (fields.has("cornerCorrection")) {
-            try {
-                body.setCornerCorrection((float) fields.number("cornerCorrection", 0));
-            } catch (IllegalArgumentException | IllegalStateException e) {
-                throw new ScriptException("cornerCorrection: " + e.getMessage());
-            }
-        }
     }
 
     private static int Mask(CollisionCategories categories, List<String> names, String field) {
@@ -723,6 +736,16 @@ public final class EngineEntityScripting {
         if (body == null)
             throw new ScriptException("body: the entity has no body yet");
         return body;
+    }
+
+    // The side named by the first argument, or an error of the script
+    private static EArcadeSide Side(IHostCall call, String function) {
+        String name = call.service().symbolName(call.symbol(0));
+        if ("left".equals(name))
+            return EArcadeSide.LEFT;
+        if ("right".equals(name))
+            return EArcadeSide.RIGHT;
+        throw new ScriptException("body:" + function + ": left or right, not '" + name + "'");
     }
 
     // The clip named by the first argument, or an error of the script

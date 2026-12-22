@@ -409,6 +409,26 @@ final class ArcadeSolver {
         }
     }
 
+    // Whether the actor would find a support under the pixel column just past this side (sign: -1 left, 1 right), at
+    // the height of its feet or down to its step height: the actor made this column for the check only, as stepDown
+    boolean hasGroundAhead(ArcadeBody body, int sign) {
+        grid = world.grid();
+        int startX = body.x;
+        int startY = body.y;
+        int width = body.width;
+        body.x = sign > 0 ? startX + width : startX - 1;
+        body.width = 1;
+        boolean ground = false;
+        for (int down = 0; down <= body.stepHeight && !ground; ++down) {
+            body.y = startY + down;
+            ground = isBlocked(body, Y, 1);
+        }
+        body.x = startX;
+        body.y = startY;
+        body.width = width;
+        return ground;
+    }
+
     // Whether a box (physics pixels) overlaps no solid cell of the grid and no body that blocks the actor, by its
     // mask: one-way bodies and the bodies it overlaps already left out
     private boolean isFree(ArcadeBody body, int left, int top, int width, int height) {
