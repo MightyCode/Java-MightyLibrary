@@ -73,4 +73,7 @@ interface ISound {
     ISound setReferenceDistance(float distance);
 
     ESoundPriority priority();
+
+    /** It goes on when the scene that launched it ends ({@link SoundSettings#acrossScenes()}). */
+    boolean isAcrossScenes();
 }

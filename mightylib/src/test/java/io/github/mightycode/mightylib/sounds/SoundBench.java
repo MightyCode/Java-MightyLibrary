@@ -33,6 +33,8 @@ final class SoundBench implements AutoCloseable {
     final RecordingSoundDevice device = new RecordingSoundDevice();
     final Resources resources;
     final SoundService service;
+    // What the sounds launched now belong to
+    Object owner = "scene";
     // The WARNING and ERROR lines of the sound
     final List<LogEntry> problems = new CopyOnWriteArrayList<>();
     private final ILogListener listener = entry -> {
@@ -40,7 +42,18 @@ final class SoundBench implements AutoCloseable {
             problems.add(entry);
     };
 
+    // Every sound loaded
     SoundBench(Path folder, int voices) throws IOException {
+        this(folder, voices, new Resources.AllResourcesMethod());
+        resources.load();
+    }
+
+    // The sounds are loaded once referenced (loadNow)
+    static SoundBench unloaded(Path folder, int voices) throws IOException {
+        return new SoundBench(folder, voices, new Resources.BatchResourcesMethod("none"));
+    }
+
+    private SoundBench(Path folder, int voices, Resources.LoadingMethod method) throws IOException {
         MainThreadTestAccess.setCurrentAsMain();
         WorkersTestAccess.ensureThreads(2);
         Logger.AddListener(listener);
@@ -48,12 +61,44 @@ final class SoundBench implements AutoCloseable {
         write(folder, SHORT, 0.5f);
         write(folder, SECOND, 1);
         write(folder, LONG, 10);
-        resources = new Resources(new Resources.AllResourcesMethod(), 2, LoaderTestAccess.sources(folder),
+        resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
                 List.of(new SoundLoader()));
-        service = new SoundService(resources, gainTree(), device, voices);
-        resources.setSoundBuffers(device);
+        service = new SoundService(resources, gainTree(), device, voices, () -> owner);
+        resources.setSoundBuffers(new ISoundBuffers() {
+            @Override
+            public int createBuffer(SoundLoadInfo info) {
+                return service.createBuffer(info);
+            }
+
+            @Override
+            public void deleteBuffer(int bufferId) {
+                service.deleteBuffer(bufferId);
+            }
+        });
         resources.init();
-        resources.load();
+    }
+
+    // The loadings and unloadings asked are done
+    void pump() throws InterruptedException {
+        long end = System.currentTimeMillis() + 10_000;
+        do {
+            if (System.currentTimeMillis() > end)
+                throw new AssertionError("Resources still loading");
+            resources.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        } while (!resources.finishedCurrentLoading());
+        MainThreadTestAccess.processAll();
+    }
+
+    void loadNow(String name) throws InterruptedException {
+        resources.reference(SoundData.class, name, "test");
+        pump();
+    }
+
+    void unloadNow(String name) throws InterruptedException {
+        resources.release(SoundData.class, name, "test");
+        pump();
     }
 
     static JSONObject gainTree() throws IOException {
@@ -94,7 +139,11 @@ final class SoundBench implements AutoCloseable {
     }
 
     void tick(float seconds) {
-        service.tick(seconds);
+        tick(false, seconds);
+    }
+
+    void tick(boolean gamePaused, float seconds) {
+        service.tick(gamePaused, seconds);
     }
 
     @Override

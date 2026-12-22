@@ -15,8 +15,11 @@ final class PlayedSound implements ISound {
 
     // What it plays: set at its launch
     String name;
+    // Null: an unknown name
     SoundData data;
-    // The buffer of the data and its duration, 0 while there is nothing to play
+    // What is played: the data, or the fallback (failed, unknown); null until it is loaded once
+    SoundData source;
+    // The buffer of the source and its duration; 0 while there is nothing to play (loading, unloaded, reloading)
     int buffer;
     float duration;
 
@@ -38,11 +41,20 @@ final class PlayedSound implements ISound {
     boolean listed;
     boolean started;
     boolean ended = true;
+    // By the game, and with the time of the game: each ends on its own
     boolean paused;
+    boolean gamePaused;
+    // A pause ended since the last tick: its time goes on from the next one
+    boolean resumed;
     float delay;
     double played;
     // The order of the launches: the lowest is the oldest
     long order;
+    // The scene it stops with, or the engine
+    Object owner;
+    // Goes on after its scene: it holds its data under this name, from its launch to its end
+    boolean acrossScenes;
+    String holder;
 
     // Its voice
     int voice = NO_VOICE;
@@ -75,6 +87,7 @@ final class PlayedSound implements ISound {
         position.set(settings.position());
         speed.set(settings.speed());
         referenceDistance = settings.referenceDistance();
+        acrossScenes = settings.isAcrossScenes();
     }
 
     // Heard at the listener, at its own pitch
@@ -100,9 +113,13 @@ final class PlayedSound implements ISound {
         this.loop = loop;
     }
 
+    boolean isHeld() {
+        return paused || gamePaused;
+    }
+
     // Its time runs
     boolean runs() {
-        return started && !ended && !paused;
+        return started && !ended && !isHeld() && buffer != 0;
     }
 
     boolean comesBack() {
@@ -129,7 +146,9 @@ final class PlayedSound implements ISound {
             return ESoundState.ENDED;
         if (paused)
             return ESoundState.PAUSED;
-        return started ? ESoundState.PLAYING : ESoundState.WAITING;
+        if (!started || buffer == 0)
+            return ESoundState.WAITING;
+        return gamePaused ? ESoundState.PAUSED : ESoundState.PLAYING;
     }
 
     @Override
@@ -142,8 +161,11 @@ final class PlayedSound implements ISound {
 
     @Override
     public boolean playsFallback() {
-        return false;
+        return source != null && source != data;
     }
+
+    @Override
+    public boolean isAcrossScenes() { return acrossScenes; }
 
     @Override
     public void play() {
