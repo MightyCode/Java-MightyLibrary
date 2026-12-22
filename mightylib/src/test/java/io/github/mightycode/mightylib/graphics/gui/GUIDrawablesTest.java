@@ -1,11 +1,19 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
+import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,6 +23,25 @@ class GUIDrawablesTest {
     private static final Color4f RED = new Color4f(1, 0, 0, 1);
     private static final Color4f GREEN = new Color4f(0, 1, 0, 1);
     private static final Color4f BLUE = new Color4f(0, 0, 1, 0.8f);
+
+    // A file nothing loads is told; one that a batch wants is still loading
+    @Test
+    void aFileDrawnThatNothingLoadsIsWarned() {
+        SVGData file = new SVGData("button", "svg/button.svg");
+        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        ILogListener listener = logs::add;
+        Logger.AddListener(listener);
+        try {
+            assertTrue(DrawableFiles.WarnIfNotLoaded(file, SVGDrawable.class));
+            file.addReference("batch");
+            assertFalse(DrawableFiles.WarnIfNotLoaded(file, SVGDrawable.class));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+
+        assertEquals(1, logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING
+                && entry.message().contains("SVGDrawable: the file button")).count());
+    }
 
     @Test
     void aStateWithoutItsColorTakesTheNormalOne() {

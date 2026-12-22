@@ -41,6 +41,44 @@ class TiledTemplatesTest {
         return TiledObjects.read(new JSONObject(json), context);
     }
 
+    // A tile object of 16 x 32 at (100, 200), its tile set written with this alignment (null: without the key)
+    private MapObject aligned(String alignment) {
+        JSONObject json = new JSONObject();
+        if (alignment != null)
+            json.put("objectalignment", alignment);
+        TiledObjects.GidRange range = new TiledObjects.GidRange(1, new TileSet("set", MAP), 4,
+                TiledObjects.EObjectAlignment.of(json, MAP));
+        return TiledObjects.read(new JSONObject("{\"id\":1, \"gid\":1, \"x\":100, \"y\":200, \"width\":16,"
+                + " \"height\":32, \"rotation\":90}"),
+                new TiledObjects.Context(MAP, files.resources, context.classes, map, List.of(range)));
+    }
+
+    @Test
+    void aTileObjectIsPlacedByTheAlignmentOfItsTileSet() {
+        String[] alignments = {null, "unspecified", "topleft", "top", "topright", "left", "center", "right",
+                "bottomleft", "bottom", "bottomright"};
+        float[][] corners = {{100, 168}, {100, 168}, {100, 200}, {92, 200}, {84, 200}, {100, 184}, {92, 184}, {84, 184},
+                {100, 168}, {92, 168}, {84, 168}};
+        for (int i = 0; i < alignments.length; ++i) {
+            MapObject object = aligned(alignments[i]);
+            assertEquals(corners[i][0], object.x(), alignments[i]);
+            assertEquals(corners[i][1], object.y(), alignments[i]);
+            assertEquals(100f, object.pivotX(), alignments[i] + ": it turns around the point it is placed by");
+            assertEquals(200f, object.pivotY(), alignments[i] + ": it turns around the point it is placed by");
+        }
+        assertThrows(ResourceException.class, () -> aligned("middle"));
+    }
+
+    // The alignment read from the file of an external tile set, not loaded yet
+    @Test
+    void theAlignmentOfAnExternalTileSetIsReadFromItsFile() {
+        TileSet centered = files.resources.getResource(TileSet.class, "centered");
+        TiledObjects.GidRange range = TiledObjects.GidRange.external(1, centered, files.resources);
+        assertFalse(centered.isLoaded());
+        assertEquals(TiledObjects.EObjectAlignment.CENTER, range.alignment);
+        assertEquals(2, range.count);
+    }
+
     @Test
     void tileObjectOfATemplate() {
         MapObject spawner = read("{\"id\":5, \"template\":\"../templates/spawner.tj\", \"x\":32, \"y\":48}");
@@ -59,6 +97,20 @@ class TiledTemplatesTest {
         List<?> dependencies = DataTypeTestAccess.dependencies(map);
         assertTrue(dependencies.contains(files.resources.getResource(TiledTemplate.class, "spawner")));
         assertTrue(dependencies.contains(files.resources.getResource(TileSet.class, "icons")));
+    }
+
+    // The tile set of a template: its alignment and its number of tiles read from its file
+    @Test
+    void theTileSetOfATemplatePlacesItsObjectAndRefusesAGidBeyondItsTiles() {
+        MapObject centered = read("{\"id\":8, \"template\":\"../templates/centered.tj\", \"x\":32, \"y\":48}");
+        assertEquals(24f, centered.x());
+        assertEquals(40f, centered.y());
+        assertEquals(32f, centered.pivotX());
+        assertEquals(48f, centered.pivotY());
+
+        ResourceException beyond = assertThrows(ResourceException.class,
+                () -> read("{\"id\":9, \"template\":\"../bad/beyond.tj\", \"x\":0, \"y\":0}"));
+        assertTrue(beyond.getMessage().contains("gid 3"), beyond.getMessage());
     }
 
     @Test

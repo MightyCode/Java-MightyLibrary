@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 // The objects of a file of Tiled (a map): templates merged, tile objects normalized, properties completed
@@ -39,16 +40,55 @@ final class TiledObjects {
         return ORIENTATIONS[index];
     }
 
-    // A tile set of a file, its first gid and its number of tiles (-1 if unknown)
+    // The point of its box Tiled places a tile object by ("objectalignment" of its tile set), in parts of the box from
+    // its top left corner; "unspecified" (the default) is the bottom left corner in an orthogonal map
+    enum EObjectAlignment {
+        UNSPECIFIED(0, 1),
+        TOPLEFT(0, 0), TOP(0.5f, 0), TOPRIGHT(1, 0),
+        LEFT(0, 0.5f), CENTER(0.5f, 0.5f), RIGHT(1, 0.5f),
+        BOTTOMLEFT(0, 1), BOTTOM(0.5f, 1), BOTTOMRIGHT(1, 1);
+
+        final float x, y;
+
+        EObjectAlignment(float x, float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        // Of the JSON of a tile set written in this file
+        static EObjectAlignment of(JSONObject tileSet, String file) {
+            String written = tileSet.optString("objectalignment", "unspecified");
+            for (EObjectAlignment alignment : values()) {
+                if (alignment.name().equalsIgnoreCase(written))
+                    return alignment;
+            }
+            throw TiledFormat.error(file, "unknown object alignment \"" + written + "\" of a tile set");
+        }
+    }
+
+    // A tile set of a file, its first gid, its number of tiles (-1 if unknown), how its tile objects are placed
     static final class GidRange {
         final int firstGid;
         final TileSet tileSet;
         final int count;
+        final EObjectAlignment alignment;
 
-        GidRange(int firstGid, TileSet tileSet, int count) {
+        GidRange(int firstGid, TileSet tileSet, int count, EObjectAlignment alignment) {
             this.firstGid = firstGid;
             this.tileSet = tileSet;
             this.count = count;
+            this.alignment = alignment;
+        }
+
+        // An external tile set, maybe not read yet (a dependency): what its objects need from its file. Of another
+        // format than .tsj, its number of tiles is unknown
+        static GidRange external(int firstGid, TileSet tileSet, Resources resources) {
+            String path = tileSet.path();
+            if (!path.toLowerCase(Locale.ROOT).endsWith(".tsj"))
+                return new GidRange(firstGid, tileSet, -1, EObjectAlignment.UNSPECIFIED);
+
+            JSONObject json = FileMethods.readJSONObject(resources.sources(), path);
+            return new GidRange(firstGid, tileSet, json.optInt("tilecount", -1), EObjectAlignment.of(json, path));
         }
 
         boolean contains(long gid) {
@@ -128,8 +168,8 @@ final class TiledObjects {
                     throw TiledFormat.error(path, "the tile set of a template is an external tile set (.tsj)");
                 TileSet set = resources.resolveResource(TileSet.class, path, tileSetJson.getString("source"));
                 reader.addDependency(set);
-                tileSet = new GidRange(TiledFormat.requiredInt(tileSetJson, "firstgid", path, "the tile set"), set,
-                        -1);
+                tileSet = GidRange.external(TiledFormat.requiredInt(tileSetJson, "firstgid", path, "the tile set"),
+                        set, resources);
             }
 
             Template template = new Template(object, path, tileSet);
@@ -205,8 +245,9 @@ final class TiledObjects {
             if (range == null || !range.contains(gid & GID_MASK))
                 throw TiledFormat.error(context.file, what + ": gid " + (gid & GID_MASK) + " of no tile set");
             int tileId = (int) ((gid & GID_MASK) - range.firstGid);
-            // Tiled places a tile object by its bottom left corner
-            object.tile(x, y - height, width, height, range.tileSet, tileId, orientation(gid));
+            // Placed by a point of its box, which it turns around
+            object.tile(x - width * range.alignment.x, y - height * range.alignment.y, width, height, range.tileSet,
+                    tileId, orientation(gid)).pivot(x, y);
             return object.build();
         }
 

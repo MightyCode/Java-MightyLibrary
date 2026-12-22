@@ -9,7 +9,7 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
  * An object of an {@link ObjectLayer}, read only: in pixels of the map, y down. Whatever its shape it gives its box,
- * top left corner and size (a tile object too, placed by the editor at its bottom left corner); the points of a
+ * top left corner and size (a tile object too, wherever the editor places it from: its pivot); the points of a
  * polygon or a polyline are relative to the top left of the box. The game decides what each object means (its class,
  * its properties).
  */
@@ -139,6 +139,16 @@ public final class MapObject {
             return this;
         }
 
+        /**
+         * The point the editor placed the object at, which it turns around, in pixels of the map; after the shape,
+         * which sets the usual one (the bottom left corner of a tile, the top left one of a box).
+         */
+        public Builder pivot(float x, float y) {
+            pivotX = x;
+            pivotY = y;
+            return this;
+        }
+
         private Builder box(EMapObjectShape shape, float x, float y, float width, float height) {
             this.shape = shape;
             this.x = x;
@@ -149,7 +159,7 @@ public final class MapObject {
             this.tileSet = null;
             this.tileId = -1;
             this.tileOrientation = 0;
-            // A tile is placed by its bottom left corner, the others by their top left one
+            // A tile is usually placed by its bottom left corner, the others by their top left one
             this.pivotX = x;
             this.pivotY = shape == EMapObjectShape.TILE ? y + height : y;
             return this;
@@ -216,16 +226,17 @@ public final class MapObject {
 
     /**
      * X of the point the editor placed the object at, which it turns around, in pixels of the map: the left of the box
-     * for a tile or a box, the origin of the points of a polygon or a polyline (written in the file, wherever the points
-     * are around it).
+     * for a box, and for a tile unless its tile set aligns its objects otherwise; the origin of the points of a polygon
+     * or a polyline (written in the file, wherever the points are around it).
      */
     public float pivotX() {
         return pivotX;
     }
 
     /**
-     * Y of the point the editor placed the object at, which it turns around, in pixels of the map: the bottom of the box
-     * for a tile, its top for a box, the origin of the points of a polygon or a polyline.
+     * Y of the point the editor placed the object at, which it turns around, in pixels of the map: the top of the box
+     * for a box, its bottom for a tile unless its tile set aligns its objects otherwise, the origin of the points of a
+     * polygon or a polyline.
      */
     public float pivotY() {
         return pivotY;

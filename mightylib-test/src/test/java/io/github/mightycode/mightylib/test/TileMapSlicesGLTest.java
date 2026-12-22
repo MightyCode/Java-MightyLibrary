@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
+import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
@@ -53,7 +54,7 @@ class TileMapSlicesGLTest {
     }
 
     private static final int SCALE = 16, LEFT = 16, TOP = 16;
-    private static final int RED = 0xFF0000, GREEN = 0x00FF00, BLUE = 0x0000FF, CLEAR = 0x334D66;
+    private static final int RED = 0xFF0000, GREEN = 0x00FF00, BLUE = 0x0000FF, WHITE = 0xFFFFFF, CLEAR = 0x334D66;
     private static final int TILE_INDICES = 6;
 
     private interface Test3 {
@@ -141,6 +142,66 @@ class TileMapSlicesGLTest {
                 actor.unload();
             }
         });
+    }
+
+    /*
+     * Tiles of 2 x 1 texels: the first tile of an animated tile set (red green, then blue white after half a second),
+     * the same flipped, and the first tile of a second tile set without animation (red green). The flipped one follows
+     * the animation, flipped; the one of the other tile set, of the same id in it, stays.
+     */
+    @Test
+    void anAnimationIsShownByTheTilesOfItsTileSetWithTheirOrientation(SceneRunner runner) {
+        withSlices(runner, "animatedTwoSets", (map, slices, capture) -> {
+            assertTexels("first frame", capture.draw(slices::display), RED, GREEN, GREEN, RED, RED, GREEN);
+
+            // Past the first frame, by ticks (a single long one moves the game by 4 ticks at most)
+            double end = runner.engine().time() + 0.6;
+            while (runner.engine().time() < end) {
+                runner.engine().step();
+                slices.update();
+            }
+            assertTexels("second frame", capture.draw(slices::display), BLUE, WHITE, WHITE, BLUE, RED, GREEN);
+
+            // Built again during the second frame
+            map.setTileType(0, 0, 0, -1);
+            try {
+                slices.update();
+                assertTexels("built again", capture.draw(slices::display), CLEAR, CLEAR, WHITE, BLUE, RED, GREEN);
+            } finally {
+                map.setTileType(0, 0, 0, 0);
+            }
+        });
+    }
+
+    // A tile set reloaded has other animations while the map, not read again, keeps its tiles: they go on
+    @Test
+    void theAnimatedTilesBuiltAgainWithATileSetReloadedStayAnimated(SceneRunner runner) {
+        withSlices(runner, "animatedTwoSets", (map, slices, capture) -> {
+            TileSet tileSet = map.tileSetAtlas().getTileSet(0);
+            TileSet.TileAnimation first = tileSet.getAnimation(0);
+            TileSet.TileAnimation reloaded = new TileSet.TileAnimation(0, 2);
+            for (int frame = 0; frame < 2; ++frame)
+                reloaded.setFrame(frame, first.getTileId(frame), first.getTime(frame));
+            tileSet.addAnimation(0, reloaded);
+            map.setTileType(0, 0, 0, -1);
+            try {
+                double end = runner.engine().time() + 0.6;
+                while (runner.engine().time() < end) {
+                    runner.engine().step();
+                    slices.update();
+                }
+                assertTexels("second frame", capture.draw(slices::display), CLEAR, CLEAR, WHITE, BLUE, RED, GREEN);
+            } finally {
+                map.setTileType(0, 0, 0, 0);
+                tileSet.addAnimation(0, first);
+            }
+        });
+    }
+
+    // The colors of the first row of texels of the map
+    private static void assertTexels(String what, CapturedDrawing picture, int... expected) {
+        for (int x = 0; x < expected.length; ++x)
+            assertColor(expected[x], tile(picture, x, 0), what + ", texel " + x);
     }
 
     // A map of the engine's format: one slice, drawn like its categories

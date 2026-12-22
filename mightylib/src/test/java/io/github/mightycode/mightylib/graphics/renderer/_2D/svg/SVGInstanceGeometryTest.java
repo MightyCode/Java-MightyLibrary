@@ -19,7 +19,6 @@ import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
@@ -203,8 +202,6 @@ class SVGInstanceGeometryTest {
     }
 
     @Test
-    @Disabled("PathTessellator allocates in Arrays.sort (limites.md, Chemins vectoriels): 528 bytes by fill that"
-            + " crosses itself or is clipped")
     void buildingAgainWithAClipAllocatesNothingOnceGrown() {
         SVGGeometry geometry = geometry("<clipPath id='c'><rect width='60' height='60'/></clipPath>"
                 + "<g clip-path='url(#c)'><circle id='o' cx='30' cy='30' r='12' stroke='blue'/></g>");
@@ -386,10 +383,8 @@ class SVGInstanceGeometryTest {
         }, 200);
     }
 
-    // The stroke of a closed shape turned into a fill has a hole (two contours): the same known limit
+    // The stroke of a closed shape turned into a fill has a hole (two contours) and its joins cross
     @Test
-    @Disabled("PathTessellator allocates in Arrays.sort (limites.md, Chemins vectoriels): about 360 bytes by stroke"
-            + " of a closed shape built again (a fill with a hole)")
     void anAnimatedRingBuiltAgainAllocatesNothingOnceGrown() {
         SVGGeometry geometry = geometry("<circle cx='30' cy='30' r='4' fill='none' stroke='blue' stroke-width='3'>"
                 + "<animate attributeName='r' values='4;12;4' dur='1s' repeatCount='indefinite'/></circle>");

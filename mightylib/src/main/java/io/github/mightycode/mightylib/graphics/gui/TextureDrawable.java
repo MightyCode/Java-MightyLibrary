@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
@@ -32,7 +34,10 @@ public final class TextureDrawable implements IGUIDrawable {
     private Material material;
     private final NineSlice slice = new NineSlice();
 
-    /** The texture of this name (textures.json); an unknown name draws the fallback texture. */
+    /**
+     * The texture of this name (textures.json), loaded by a batch of the scene; an unknown name or a texture not loaded
+     * draws the fallback texture, with a WARNING.
+     */
     public TextureDrawable(String textureName) {
         this.textureName = Objects.requireNonNull(textureName, "textureName");
     }
@@ -115,6 +120,11 @@ public final class TextureDrawable implements IGUIDrawable {
     @Override
     public void draw(Camera2D camera, float x, float y, float width, float height, EGUIState state) {
         if (material == null) {
+            Resources resources = Views.engine().resources();
+            // An unknown name has its own WARNING (its fallback texture)
+            if (resources.isExistingResource(TextureData.class, textureName))
+                DrawableFiles.WarnIfNotLoaded(resources.getResource(TextureData.class, textureName),
+                        TextureDrawable.class);
             material = new Material(EngineResources.TEXTURE_2D).setMainTexture(textureName);
             material.retain();
         }

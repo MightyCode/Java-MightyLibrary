@@ -54,6 +54,8 @@ public final class SVGDrawable implements IGUIDrawable {
     private final List<Entry> entries = new ArrayList<>();
     // Reads the document before the first look is known
     private SVGRenderer probe;
+    // Told once that nothing loads the file
+    private boolean warnedNotLoaded;
 
     private static final class Entry {
         final int look;
@@ -70,7 +72,7 @@ public final class SVGDrawable implements IGUIDrawable {
         }
     }
 
-    /** The SVG file of this name (svg.json). */
+    /** The SVG file of this name (svg.json), loaded by a batch of the scene; else nothing is drawn, with a WARNING. */
     public SVGDrawable(String svgName) {
         this.svgName = Objects.requireNonNull(svgName, "svgName");
     }
@@ -198,7 +200,13 @@ public final class SVGDrawable implements IGUIDrawable {
             reader = probe;
         }
         SVGData data = reader.getSVG();
-        return data == null ? null : data.document();
+        if (data == null)
+            return null;
+
+        SVGDocument document = data.document();
+        if (document == null && !warnedNotLoaded)
+            warnedNotLoaded = DrawableFiles.WarnIfNotLoaded(data, SVGDrawable.class);
+        return document;
     }
 
     // What the file holds: the groups of the states, the rectangle of the slice, the margins
@@ -292,6 +300,7 @@ public final class SVGDrawable implements IGUIDrawable {
     @Override
     public void unload() {
         forget();
+        warnedNotLoaded = false;
         if (probe != null) {
             probe.unload();
             probe = null;

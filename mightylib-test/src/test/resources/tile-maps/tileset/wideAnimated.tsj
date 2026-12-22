@@ -1,0 +1,26 @@
+{ "columns":2,
+ "image":"..\/textures\/tiles\/wideTiles.png",
+ "imageheight":1,
+ "imagewidth":4,
+ "margin":0,
+ "name":"wideAnimated",
+ "spacing":0,
+ "tilecount":2,
+ "tileheight":1,
+ "tiles":[
+        {
+         "animation":[
+                {
+                 "duration":500,
+                 "tileid":0
+                },
+                {
+                 "duration":500,
+                 "tileid":1
+                }],
+         "id":0
+        }],
+ "tilewidth":2,
+ "type":"tileset",
+ "version":"1.10"
+}

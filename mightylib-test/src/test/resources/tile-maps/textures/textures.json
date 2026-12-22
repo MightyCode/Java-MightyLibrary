@@ -4,6 +4,10 @@
 			"layerTiles" : {
 				"file" : "layerTiles.png",
 				"qualityType" : "pixelart"
+			},
+			"wideTiles" : {
+				"file" : "wideTiles.png",
+				"qualityType" : "pixelart"
 			}
 		}
 	}

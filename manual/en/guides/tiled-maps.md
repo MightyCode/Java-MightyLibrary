@@ -46,7 +46,7 @@ Here the layer `Ground` is slice 0, the object layer `Objects` follows it, and t
 is drawn under `Front`. [[api:TileMap#slices()|slices()]] gives each [[api:TileMapSlice]] with its first and last
 layer, so the code finds where an object layer stands without knowing the map. A hidden tile layer is not drawn.
 
-The animations of the tiles made in Tiled play on the map; a flipped or rotated animated tile shows its first frame.
+The animations of the tiles made in Tiled play on the map, flipped or rotated like the tile.
 
 ## Objects and properties
 
@@ -55,7 +55,8 @@ polygon, polyline, tile), a position in pixels and its properties. Find them by 
 
 [[example:TiledRoom#objects]]
 
-A tile object (a crate placed as a tile) has its top-left corner as position, like the other shapes, and keeps its tile
+A tile object (a crate placed as a tile) has its top-left corner as position, like the other shapes, whatever the
+*Object Alignment* of its tile set, and keeps its tile
 ([[api:MapObject#tileSet()|tileSet()]], [[api:MapObject#tileId()|tileId()]]) to draw it.
 
 [[api:MapProperties]] holds the properties of the map, of a layer, of an object or of a tile, read by

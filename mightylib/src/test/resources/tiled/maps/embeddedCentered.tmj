@@ -1,0 +1,56 @@
+{
+ "height": 4,
+ "infinite": false,
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Objects",
+   "objects": [
+    {
+     "gid": 1,
+     "height": 16,
+     "id": 1,
+     "name": "Icon",
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 16,
+     "x": 32,
+     "y": 48
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "nextlayerid": 2,
+ "nextobjectid": 2,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tileheight": 16,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "columns": 2,
+   "image": "../textures/tilesets/icons.png",
+   "imageheight": 16,
+   "imagewidth": 32,
+   "margin": 0,
+   "name": "inline",
+   "objectalignment": "center",
+   "spacing": 0,
+   "tilecount": 2,
+   "tileheight": 16,
+   "tilewidth": 16
+  }
+ ],
+ "tilewidth": 16,
+ "type": "map",
+ "version": "1.10",
+ "width": 4
+}

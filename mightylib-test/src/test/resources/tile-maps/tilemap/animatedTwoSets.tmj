@@ -1,0 +1,36 @@
+{ "compressionlevel":-1,
+ "height":1,
+ "infinite":false,
+ "layers":[
+        {
+         "data":[1, 2147483649, 3],
+         "height":1,
+         "id":1,
+         "name":"Tiles",
+         "opacity":1,
+         "type":"tilelayer",
+         "visible":true,
+         "width":3,
+         "x":0,
+         "y":0
+        }],
+ "nextlayerid":2,
+ "nextobjectid":1,
+ "orientation":"orthogonal",
+ "renderorder":"right-down",
+ "tiledversion":"1.11.2",
+ "tileheight":1,
+ "tilesets":[
+        {
+         "firstgid":1,
+         "source":"..\/tileset\/wideAnimated.tsj"
+        },
+        {
+         "firstgid":3,
+         "source":"..\/tileset\/widePlain.tsj"
+        }],
+ "tilewidth":2,
+ "type":"map",
+ "version":"1.10",
+ "width":3
+}
