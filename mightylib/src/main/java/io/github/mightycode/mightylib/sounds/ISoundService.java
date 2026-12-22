@@ -43,7 +43,10 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** Where the sounds are heard from. */
     ISoundListener getListener();
 
-    /** The sounds launched by {@link #play(SoundSettings)} and not ended, from the oldest; read-only. */
+    /**
+     * The sounds launched by {@link #play(SoundSettings)} and not ended, from the oldest; one that ends stays, ended,
+     * until the next tick. Read-only.
+     */
     List<ISound> getSounds();
 
     /**
