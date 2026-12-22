@@ -244,10 +244,15 @@ final class ArcadeSolver {
         int moveY = Math.round(body.remainderY);
         body.remainderY -= moveY;
         if (!moveActor(body, Y, moveY, false) && body.velocityY != 0) {
+            // Unless it is a corner it slides around at the next pixel up
             int sign = body.velocityY > 0 ? 1 : -1;
-            if (isBlocked(body, Y, sign))
+            if (isBlocked(body, Y, sign) && !(sign < 0 && cornerShift(body, signOf(body.velocityX)) != 0))
                 block(body, Y, sign);
         }
+    }
+
+    private static int signOf(float value) {
+        return value > 0 ? 1 : value < 0 ? -1 : 0;
     }
 
     // A move of an actor asked by the game between the steps (ArcadeBody.move): x then y, pixel by pixel with the
@@ -262,7 +267,8 @@ final class ArcadeSolver {
         // Not when the game moves it up or it jumps
         boolean steps = body.stepHeight > 0 && body.isOnGround() && dy >= 0 && body.velocityY >= 0;
         int startX = body.x;
-        if (moveNow(body, X, moveX, steps)) {
+        int across = signOf(dx);
+        if (moveNow(body, X, moveX, steps, across)) {
             body.remainderX = 0;
             blocked = true;
         }
@@ -271,18 +277,18 @@ final class ArcadeSolver {
         body.remainderY += dy * pixelsPerUnit;
         int moveY = Math.round(body.remainderY);
         body.remainderY -= moveY;
-        if (moveNow(body, Y, moveY, false)) {
+        if (moveNow(body, Y, moveY, false, across)) {
             body.remainderY = 0;
             blocked = true;
         }
         return blocked;
     }
 
-    private boolean moveNow(ArcadeBody body, int axis, int pixels, boolean steps) {
+    private boolean moveNow(ArcadeBody body, int axis, int pixels, boolean steps, int across) {
         int sign = Integer.signum(pixels);
         for (int left = pixels; left != 0; left -= sign) {
             ++moveMark;
-            if (!movePixel(body, axis, sign) && !(steps && axis == X && climb(body, sign)))
+            if (!movePixel(body, axis, sign) && !passes(body, axis, sign, steps, across))
                 return true;
         }
         return false;
@@ -294,12 +300,59 @@ final class ArcadeSolver {
         int sign = Integer.signum(pixels);
         for (int left = pixels; left != 0; left -= sign) {
             ++moveMark;
-            if (!movePixel(body, axis, sign) && !(steps && axis == X && climb(body, sign))) {
+            if (!movePixel(body, axis, sign) && !passes(body, axis, sign, steps, signOf(body.velocityX))) {
                 block(body, axis, sign);
                 return true;
             }
         }
         return false;
+    }
+
+    // A pixel just refused, passed another way: up a step along x, around a corner going up
+    private boolean passes(ArcadeBody body, int axis, int sign, boolean steps, int across) {
+        if (axis == X)
+            return steps && climb(body, sign);
+        return sign < 0 && slideAroundCorner(body, across);
+    }
+
+    // ---- Corners ----
+
+    // The least shift along x (signed, 0 for none), within the corner correction of the actor, that frees its pixel
+    // up, just refused (blockingBody): each place on the way free, and the pixel above the last one. Never against its
+    // move along x (across: the sign of it; 0: both sides tried, the left one first)
+    private int cornerShift(ArcadeBody body, int across) {
+        // Stopped by what stands on it, which would move along with it
+        if (blockingBody != null && blockingBody.carrier == body)
+            return 0;
+
+        boolean left = across <= 0;
+        boolean right = across >= 0;
+        for (int shift = 1; shift <= body.cornerCorrection && (left || right); ++shift) {
+            left = left && isFree(body, body.x - shift, body.y, 1, body.height);
+            if (left && isFree(body, body.x - shift, body.y - 1, body.width, 1))
+                return -shift;
+            right = right && isFree(body, body.x + body.width - 1 + shift, body.y, 1, body.height);
+            if (right && isFree(body, body.x + shift, body.y - 1, body.width, 1))
+                return shift;
+        }
+        return 0;
+    }
+
+    // Slides around a corner: along x by its shift, then one pixel up, by the rules of the solver (riders); false when
+    // there is no way around, or a pixel is refused after all (the actor stays where it went)
+    private boolean slideAroundCorner(ArcadeBody body, int across) {
+        int shift = cornerShift(body, across);
+        if (shift == 0)
+            return false;
+
+        int sign = Integer.signum(shift);
+        for (int left = shift; left != 0; left -= sign) {
+            ++moveMark;
+            if (!movePixel(body, X, sign))
+                return false;
+        }
+        ++moveMark;
+        return movePixel(body, Y, -1);
     }
 
     // ---- Steps ----
@@ -356,8 +409,44 @@ final class ArcadeSolver {
         }
     }
 
+    // The contacts of an actor on the ground without the sides where only a step stops it, that it walks up at its
+    // next pixel: no wall
+    private int withoutSteps(ArcadeBody body, int contacts) {
+        int left = 1 << EArcadeSide.LEFT.ordinal();
+        int right = 1 << EArcadeSide.RIGHT.ordinal();
+        if ((contacts & left) != 0 && climbHeight(body, -1) > 0)
+            contacts &= ~left;
+        if ((contacts & right) != 0 && climbHeight(body, 1) > 0)
+            contacts &= ~right;
+        return contacts;
+    }
+
+    // Whether the actor would find a support past this side (sign: -1 left, 1 right): on a step it would walk up, or
+    // under the pixel column just beside it, at the height of its feet or down to its step height (the actor made
+    // this column for the check only, as stepDown)
+    boolean hasGroundAhead(ArcadeBody body, int sign) {
+        grid = world.grid();
+        if (body.stepHeight > 0 && isBlocked(body, X, sign) && climbHeight(body, sign) > 0)
+            return true;
+
+        int startX = body.x;
+        int startY = body.y;
+        int width = body.width;
+        body.x = sign > 0 ? startX + width : startX - 1;
+        body.width = 1;
+        boolean ground = false;
+        for (int down = 0; down <= body.stepHeight && !ground; ++down) {
+            body.y = startY + down;
+            ground = isBlocked(body, Y, 1);
+        }
+        body.x = startX;
+        body.y = startY;
+        body.width = width;
+        return ground;
+    }
+
     // Whether a box (physics pixels) overlaps no solid cell of the grid and no body that blocks the actor, by its
-    // mask: one-way bodies and the bodies it overlaps already left out
+    // mask: one-way bodies, the bodies it overlaps already and those standing on it, that move along with it, left out
     private boolean isFree(ArcadeBody body, int left, int top, int width, int height) {
         if (!world.fitsPixels(left, top, (long) left + width, (long) top + height))
             return false;
@@ -382,7 +471,8 @@ final class ArcadeSolver {
 
     private static boolean blocksBox(ArcadeBody body, ArcadeBody other, int left, int top, int right, int bottom) {
         return other != body && other.inWorld && !other.oneWay && body.sees(other)
-                && overlaps(other, left, top, right, bottom) && !overlaps(other, body);
+                && overlaps(other, left, top, right, bottom) && !overlaps(other, body)
+                && !(other.carrier == body && other.y + other.height <= body.y);
     }
 
     // One pixel of an actor with its group, then its riders; false (nothing moved) when blocked
@@ -723,6 +813,8 @@ final class ArcadeSolver {
             contacts |= 1 << EArcadeSide.TOP.ordinal();
         if (touches(body, Y, 1))
             contacts |= 1 << EArcadeSide.BOTTOM.ordinal();
+        if (body.stepHeight > 0 && (contacts & 1 << EArcadeSide.BOTTOM.ordinal()) != 0)
+            contacts = withoutSteps(body, contacts);
 
         body.contacts = contacts;
         updateStepsSinceGround(body);

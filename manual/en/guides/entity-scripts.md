@@ -73,8 +73,8 @@ On `self`:
   with one of these names, nor `props`, `saved`, `object` or the name of a component: it is refused when the script is loaded
   (at its line for a function), and an entity cannot set them either, `rawset` included;
 - **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isEmbedded`, `isInWorld`, `fits`,
-  `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
+  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isOnWall`, `isOnCeiling`,
+  `hasGroundAhead`, `isEmbedded`, `isInWorld`, `fits`, `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
   [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
@@ -194,6 +194,7 @@ Its fields, all optional:
 | `oneWay` | it blocks from above only |
 | `dropThrough` | it always goes through the one-way tiles |
 | `stepHeight` | an actor walks up and down steps of this height (units) without leaving the ground; 0 by default |
+| `cornerCorrection` | how far an actor slides (units) around a corner that stops its jump; 0 by default |
 
 The names of the categories are those of your game ([Categories of collision](arcade-physics.md#categories-of-collision)).
 `components` can also be a function of `self.props` that returns the table, to read the properties of the map
@@ -202,6 +203,10 @@ object: `Thief.components = function(props) return { body = { gravity = props.Gr
 `self.body:move(dx, dy)` moves an actor at once, stopped by what it collides with, and returns where the entity is
 and whether something stopped it: the thief turns back at a wall. A kinematic body moves at the next step instead.
 `setMask(name, on)` and `setCategory(name, on)` change what the body sees and is while the game runs.
+
+An enemy moved by its velocity turns back at a wall, a closed door or an edge by asking its body, `side` being
+`"left"` or `"right"`: `if body:isOnGround() and (body:isOnWall(side) or not body:hasGroundAhead(side)) then`.
+Without a side, `isOnWall()` answers for both. A step within its `stepHeight` does not turn it back.
 
 A mistake in `components` (a field or a category unknown, a value of the wrong type, no physics world, a body that
 your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can

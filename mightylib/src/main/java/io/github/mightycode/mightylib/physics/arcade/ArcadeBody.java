@@ -50,6 +50,8 @@ public final class ArcadeBody {
     float restitution;
     // Height of the steps an actor walks up and down, in physics pixels (0: none)
     int stepHeight;
+    // Farthest shift of an actor around a corner above it, in physics pixels (0: none)
+    int cornerCorrection;
     float bounceThreshold;
 
     private Object userData;
@@ -389,6 +391,32 @@ public final class ArcadeBody {
         return this;
     }
 
+    /** Farthest shift of the actor around a corner that stops its rise, in units (0 by default). */
+    public float cornerCorrection() {
+        return cornerCorrection / world.pixelsPerUnit();
+    }
+
+    /**
+     * Sets how far an actor slides along x around a corner that stops it going up, rounded to the physics pixels: a
+     * jump whose head hits the edge of a tile by this distance at most goes on beside it. It takes the shortest free
+     * way, never against its speed along x (at rest, either side). No hit event, its velocity kept. Not when it is
+     * moved by a solid, nor when something it carries is what stops it.
+     * @param distance in units, 0 (the default) for none
+     * @throws IllegalArgumentException for a distance below 0 or not finite
+     * @throws IllegalStateException for a kinematic solid
+     */
+    public ArcadeBody setCornerCorrection(float distance) {
+        if (!(distance >= 0) || Float.isInfinite(distance))
+            throw new IllegalArgumentException("The corner correction is 0 or more, got " + distance);
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("Only an actor slides around corners: " + this);
+        long pixels = Math.round((double) (distance * world.pixelsPerUnit()));
+        if (pixels > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Corner correction too large: " + distance);
+        cornerCorrection = (int) pixels;
+        return this;
+    }
+
     /** Part of the speed kept, reversed, when the body hits something: 0 (the default) stops it. */
     public float restitution() {
         return restitution;
@@ -587,7 +615,8 @@ public final class ArcadeBody {
 
     /**
      * Whether this side touched something that blocks it at the end of the last step (a cell, a body), probed one
-     * pixel away; false for a body not in its world. Not updated by {@link #setPosition} until the next step.
+     * pixel away; false for a body not in its world. A step that an actor on the ground walks up
+     * ({@link #setStepHeight}) does not block it. Not updated by {@link #setPosition} until the next step.
      */
     public boolean isTouching(EArcadeSide side) {
         return (contacts & (1 << side.ordinal())) != 0;
@@ -603,7 +632,10 @@ public final class ArcadeBody {
         return isTouching(EArcadeSide.TOP);
     }
 
-    /** Whether the left or right side of the body touches something at the end of the last step. */
+    /**
+     * Whether the left or right side of the body touches something that blocks it at the end of the last step: not a
+     * step it walks up ({@link #isTouching}).
+     */
     public boolean isOnWall() {
         return isTouching(EArcadeSide.LEFT) || isTouching(EArcadeSide.RIGHT);
     }
@@ -651,7 +683,8 @@ public final class ArcadeBody {
     }
 
     /**
-     * Whether this side (left or right) touches something at the end of the last step.
+     * Whether this side (left or right) touches something that blocks the body at the end of the last step: not a
+     * step it walks up ({@link #isTouching}).
      * @throws IllegalArgumentException for the top or the bottom
      */
     public boolean isOnWall(EArcadeSide side) {
@@ -659,6 +692,22 @@ public final class ArcadeBody {
             throw new IllegalArgumentException("A wall is on the left or the right, not " + side);
 
         return isTouching(side);
+    }
+
+    /**
+     * Whether the ground goes on past this side (left or right) of an actor that stands on it: something it would
+     * stand on (a solid or one-way cell, a body its mask sees) under the pixel just beside its feet, or higher or
+     * lower within its {@link #stepHeight()}. False at an edge: a walker turns back there. Read now, where the body is, on the
+     * thread of the steps; a wall on this side is told by {@link #isOnWall(EArcadeSide)}. In the air, mostly false
+     * (ask {@link #isOnGround()} first); always false for a kinematic solid or a body not in its world.
+     * @throws IllegalArgumentException for the top or the bottom
+     */
+    public boolean hasGroundAhead(EArcadeSide side) {
+        if (side != EArcadeSide.LEFT && side != EArcadeSide.RIGHT)
+            throw new IllegalArgumentException("The ground goes on to the left or the right, not " + side);
+
+        return inWorld && role == EArcadeRole.ACTOR
+                && world.solver().hasGroundAhead(this, side == EArcadeSide.RIGHT ? 1 : -1);
     }
 
     /**

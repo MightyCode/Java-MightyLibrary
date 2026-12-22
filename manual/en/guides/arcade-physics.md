@@ -92,6 +92,11 @@ Other settings of a body:
   [[api:ArcadeBody#attachTo|attachTo(solid)]] makes an actor follow it exactly (the player holding the grating), until
   [[api:ArcadeBody#detach|detach()]].
 - [[api:ArcadeBody#setRestitution|setRestitution]]: a body that bounces above a speed.
+- [[api:ArcadeBody#setStepHeight|setStepHeight]]: an actor walks up and down steps of this height without leaving
+  the ground.
+- [[api:ArcadeBody#setCornerCorrection|setCornerCorrection]]: a jump whose head hits the corner of a tile, by this
+  distance at most, slides beside it and goes on instead of stopping. A quarter of a tile forgives a jump made a
+  little too early or too late; the actor never slides against its speed.
 - [[api:ArcadeWorld2D#remove|remove]] and [[api:ArcadeWorld2D#add|add]]: an object picked up leaves the world, and
   comes back where your code puts it.
 
@@ -124,6 +129,15 @@ is not kept. The points reached are read after the steps by [[api:ArcadeRouteMov
 A step listener of your own ([[api:IArcadeStepListener]]) is the place of any move of the code that must follow the
 time of the physics. An entity follows a route with [[api:RouteComponent]], which uses a mover when it has a kinematic
 body: see [Entities](entities.md#follow-a-route).
+
+## A walker that turns back
+
+An enemy on patrol needs two answers from its body, both on the side it walks to:
+[[api:ArcadeBody#isOnWall(EArcadeSide)|isOnWall(side)]], true against a tile or a closed door, and
+[[api:ArcadeBody#hasGroundAhead|hasGroundAhead(side)]], false when the ground stops just past its feet. It turns
+back when it is on the ground ([[api:ArcadeBody#isOnGround|isOnGround]]) and one of them says so. One-way tiles,
+moving platforms and crates are ground too. A step that its step height lets it walk, up or down, is ground and no
+wall: it goes on. A script asks the same questions ([Entity scripts](entity-scripts.md#declare-a-body)).
 
 ## Categories of collision
 
