@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
+import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
@@ -168,6 +169,31 @@ class TileMapSlicesGLTest {
                 assertTexels("built again", capture.draw(slices::display), CLEAR, CLEAR, WHITE, BLUE, RED, GREEN);
             } finally {
                 map.setTileType(0, 0, 0, 0);
+            }
+        });
+    }
+
+    // A tile set reloaded has other animations while the map, not read again, keeps its tiles: they go on
+    @Test
+    void theAnimatedTilesBuiltAgainWithATileSetReloadedStayAnimated(SceneRunner runner) {
+        withSlices(runner, "animatedTwoSets", (map, slices, capture) -> {
+            TileSet tileSet = map.tileSetAtlas().getTileSet(0);
+            TileSet.TileAnimation first = tileSet.getAnimation(0);
+            TileSet.TileAnimation reloaded = new TileSet.TileAnimation(0, 2);
+            for (int frame = 0; frame < 2; ++frame)
+                reloaded.setFrame(frame, first.getTileId(frame), first.getTime(frame));
+            tileSet.addAnimation(0, reloaded);
+            map.setTileType(0, 0, 0, -1);
+            try {
+                double end = runner.engine().time() + 0.6;
+                while (runner.engine().time() < end) {
+                    runner.engine().step();
+                    slices.update();
+                }
+                assertTexels("second frame", capture.draw(slices::display), CLEAR, CLEAR, WHITE, BLUE, RED, GREEN);
+            } finally {
+                map.setTileType(0, 0, 0, 0);
+                tileSet.addAnimation(0, first);
             }
         });
     }

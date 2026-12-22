@@ -94,7 +94,7 @@ class TileMapRendererTest {
 
     private static float[] oriented(float[] corners, int rotation, int flip) {
         float[] result = corners.clone();
-        TileMapRenderer.orientTexturePosition(result, 1, rotation, flip);
+        TileMapRenderer.orientTexturePosition(result, 1, rotation, flip, new float[8]);
         return result;
     }
 

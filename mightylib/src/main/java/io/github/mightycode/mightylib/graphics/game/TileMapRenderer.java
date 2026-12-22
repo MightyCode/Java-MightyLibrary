@@ -20,7 +20,6 @@ import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -148,6 +147,8 @@ public final class TileMapRenderer extends MeshRenderer {
     private final Matrix4f clip = new Matrix4f();
     private final Vector4f viewBox = new Vector4f();
     private final int[] visibleRange = new int[4];
+    // Reused by orientTexturePosition for each oriented animated tile
+    private final float[] shownCorners = new float[SIZE_COORDINATES];
 
     /** Draws the layers of a category of the map (TileMap.getLayersCategories()). */
     public TileMapRenderer(String shaderName, boolean willChange, String layerCategory) {
@@ -353,7 +354,8 @@ public final class TileMapRenderer extends MeshRenderer {
                             tileTextureRect,
                             tileSet.getTileRotation(rawTileType),
                             tileSet.getTileFlip(rawTileType));
-                    orientTexturePosition(tilesTexturePosition, tileCount * SIZE_COORDINATES, rotation, flip);
+                    orientTexturePosition(tilesTexturePosition, tileCount * SIZE_COORDINATES, rotation, flip,
+                            shownCorners);
 
                     ++tileCount;
                 }
@@ -502,8 +504,10 @@ public final class TileMapRenderer extends MeshRenderer {
         if (animation == null)
             return null;
 
+        // By id: a tile set reloaded has other animations until the map is read again
         for (AnimatedTile animatedTile : animatedTiles) {
-            if (animatedTile.tileSetIndex == tileSetIndex && animatedTile.getAnimationData() == animation)
+            if (animatedTile.tileSetIndex == tileSetIndex
+                    && animatedTile.getAnimationData().getReferenceId() == animation.getReferenceId())
                 return animatedTile;
         }
         return null;
@@ -515,14 +519,7 @@ public final class TileMapRenderer extends MeshRenderer {
         TileSet.TileAnimation exact = tileSet.getAnimation(tileId);
         if (exact != null || tileSet.getTileOrientation(tileId) == 0)
             return exact;
-
-        for (TileSet.TileAnimation animation : tileSet.getAnimations()) {
-            int reference = animation.getReferenceId();
-            if (tileSet.getTileOrientation(reference) == 0
-                    && tileSet.getConvertedId(reference) == tileSet.getConvertedId(tileId))
-                return animation;
-        }
-        return null;
+        return tileSet.getAnimation(tileSet.getOrientedId(tileSet.getConvertedId(tileId), 0));
     }
 
     private void updateAnimatedTileTexture(AnimatedTile animatedTile) {
@@ -539,7 +536,8 @@ public final class TileMapRenderer extends MeshRenderer {
                     tileTextureRect,
                     tileSet.getTileRotation(currentTileId),
                     tileSet.getTileFlip(currentTileId));
-            orientTexturePosition(tilesTexturePosition, tile.bufferIndex * SIZE_COORDINATES, tile.rotation, tile.flip);
+            orientTexturePosition(tilesTexturePosition, tile.bufferIndex * SIZE_COORDINATES, tile.rotation, tile.flip,
+                    shownCorners);
         }
     }
 
@@ -637,13 +635,14 @@ public final class TileMapRenderer extends MeshRenderer {
         }
     }
 
-    // Turns what the 4 corners show (written by setTexturePosition) by one more orientation, over the first one
-    static void orientTexturePosition(float[] texturePosition, int index, int rotation, int flip) {
+    // Turns what the 4 corners show (written by setTexturePosition) by one more orientation, over the first one;
+    // shown: SIZE_COORDINATES values written here, reused by the caller
+    static void orientTexturePosition(float[] texturePosition, int index, int rotation, int flip, float[] shown) {
         if (rotation == 0 && flip == 0)
             return;
 
         boolean horizontal = flip == 1 || flip == 3, vertical = flip == 2 || flip == 3;
-        float[] shown = Arrays.copyOfRange(texturePosition, index, index + SIZE_COORDINATES);
+        System.arraycopy(texturePosition, index, shown, 0, SIZE_COORDINATES);
         for (int corner = 0; corner < 4; ++corner) {
             // Corners (left, top), (left, bottom), (right, bottom), (right, top): 3 - n is across, n ^ 1 above or below
             int source = (rotation + corner) % 4;
