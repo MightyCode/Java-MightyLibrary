@@ -24,7 +24,6 @@ import java.util.Base64;
 import java.util.BitSet;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
@@ -201,18 +200,13 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                 throw TiledFormat.error(reading.file, "the tile sets are not in the order of their first gids");
             previous = firstGid;
 
-            TileSet tileSet;
-            int count;
             if (entry.has("source")) {
-                tileSet = reading.resources.resolveResource(TileSet.class, reading.file, entry.getString("source"));
-                // Not read yet (a dependency): its number of tiles from its file, to refuse a gid beyond its tiles
-                count = tileSet.path().toLowerCase(Locale.ROOT).endsWith(".tsj")
-                        ? FileMethods.readJSONObject(reading.resources.sources(), tileSet.path()).optInt("tilecount", -1)
-                        : -1;
+                TileSet tileSet = reading.resources.resolveResource(TileSet.class, reading.file,
+                        entry.getString("source"));
+                reading.ranges.add(TiledObjects.GidRange.external(firstGid, tileSet, reading.resources));
             } else {
-                count = entry.optInt("tilecount", -1);
                 // Written in the map: a tile set of the map only, its texture a dependency of the map
-                tileSet = new TileSet(reading.map.getDataName() + "#" + entry.optString("name", String.valueOf(i)),
+                TileSet tileSet = new TileSet(reading.map.getDataName() + "#" + entry.optString("name", String.valueOf(i)),
                         reading.file);
                 TextureData texture = TiledTileSets.fill(tileSet, entry, reading.file, reading.resources,
                         reading.classes, TiledTileSets.EUse.MAP);
@@ -222,8 +216,9 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                 tileSet.addDependency(texture);
                 tileSet.setPreloaded();
                 reading.map.addDependency(texture);
+                reading.ranges.add(new TiledObjects.GidRange(firstGid, tileSet, entry.optInt("tilecount", -1),
+                        TiledObjects.EObjectAlignment.of(entry, reading.file)));
             }
-            reading.ranges.add(new TiledObjects.GidRange(firstGid, tileSet, count));
         }
     }
 
