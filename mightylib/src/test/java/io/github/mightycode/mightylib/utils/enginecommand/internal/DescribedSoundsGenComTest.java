@@ -53,6 +53,20 @@ class DescribedSoundsGenComTest {
         }
     }
 
+    @Test
+    void theGainOfANodeChangesAtOnceOrInAFade(@TempDir Path folder) throws IOException {
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 1);
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            assertTrue(Engine.current().commands().execute("changegain full 0.5").isSuccess());
+            assertEquals(0.5f, bench.service().getNodeGain("full"));
+            assertTrue(Engine.current().commands().execute("changegain full 1 2").isSuccess());
+            bench.tick(1);
+            assertEquals(0.75f, bench.service().getNodeGain("full"));
+            assertFalse(Engine.current().commands().execute("changegain absent 1 2").isSuccess());
+            assertFalse(Engine.current().commands().execute("changegain full 0 -1").isSuccess());
+        }
+    }
+
     // A file with loop points, and one of a single pass
     @Test
     void theStreamsAndTheirLoopPointsAreGiven(@TempDir Path folder) throws IOException {

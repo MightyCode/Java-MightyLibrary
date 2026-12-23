@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -49,6 +50,8 @@ public final class SoundService implements ISoundService {
     // A voice silent this long before the end of its sound, in seconds, was cut (the output lost), it did not end
     private static final double CUT_MARGIN = 0.25;
     private static final double NANOSECONDS = 1e9;
+    // The nodes whose fades wait while the game runs
+    private static final Predicate<String> NO_NODE = node -> false;
     // More sounds followed at once: probably looping ones launched again and again
     static final int MANY_SOUNDS = 1000;
 
@@ -114,6 +117,8 @@ public final class SoundService implements ISoundService {
     // The nodes whose sounds follow the pause of the time of the game
     private final Set<String> gameNodes = new HashSet<>();
     private boolean gamePaused;
+    // The nodes whose fades wait during the pause of the game
+    private final Predicate<String> followsGame = this::nodeFollowsGameTime;
 
     // Of each described sound played since the start, by its name
     private final Map<String, SoundHistory> histories = new HashMap<>();
@@ -612,6 +617,7 @@ public final class SoundService implements ISoundService {
         ++ticks;
         clock += seconds;
 
+        gainTree.advance(seconds, gamePaused ? followsGame : NO_NODE);
         device.update(seconds);
         // Without output, every sound goes on in silence
         if (!device.isConnected())
@@ -1269,8 +1275,8 @@ public final class SoundService implements ISoundService {
     }
 
     @Override
-    public boolean changeGain(String name, float value) {
-        return gainTree.change(name, value);
+    public boolean changeGain(String name, float value, float seconds) {
+        return gainTree.change(name, value, seconds);
     }
 
     // ---- Buffers of the sounds ----
