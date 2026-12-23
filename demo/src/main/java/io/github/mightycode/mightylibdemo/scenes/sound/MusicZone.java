@@ -24,9 +24,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
 
 /**
  * The music of the game (engine().music()): a music of three layers played together (sounds/cave.music), whose mixes
- * bring each layer to its volume, then one made by the code, without end (GeneratedTune). A bar per layer, a click on it
- * sets its volume; the circle beats with the music. The world camera of the scene does not move: a unit is a pixel of
- * the interface.
+ * bring each layer to its volume, then one made by the code, without end (GeneratedTune). A bar per layer, a click on
+ * it sets its volume; the circle beats with the music. The world camera of the scene does not move: a unit is a pixel
+ * of the interface.
  */
 public final class MusicZone {
     /** Goes to the next music, in a fade: the cave, the one made by the code, none. */
