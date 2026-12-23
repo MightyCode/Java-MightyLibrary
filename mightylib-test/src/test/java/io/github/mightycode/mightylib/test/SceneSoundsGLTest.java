@@ -186,9 +186,11 @@ class SceneSoundsGLTest {
         assertTrue(engine.music().beat() > beat);
         assertEquals(0, runner.leakSnapshot().get("sound.acrossScenes"), "not a leak");
 
-        engine.music().stop(0);
+        engine.music().stop();
         runner.frames(1);
-        assertEquals(List.of(), engine.sound().getGroups());
+        assertEquals(List.of(group), engine.sound().getGroups(), "in its fade");
+        runner.toEmptyScene();
+        assertEquals(List.of(), engine.sound().getGroups(), "waited for");
         engine.resources().deleteResource(MusicData.class, "wind");
     }
 
