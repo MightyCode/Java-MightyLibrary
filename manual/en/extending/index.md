@@ -12,3 +12,10 @@ Already described in the guides:
   stopped by the occluders like the lights of the engine.
 - [Write your own occluder](../guides/lighting-2d.md#write-your-own-occluder): any shape drawn into the occlusion
   image of the lighting.
+- [Put an object around a service](../guides/sounds.md#listen-to-every-sound): see or change the calls of a service of
+  the engine while it goes on working, shown with the captions of the sounds; the same for every service.
+- [Add a file format of sound](../guides/sounds.md#add-a-file-format): a decoder given to the loader of the sounds.
+- [Write your own sound output](../guides/sounds.md#write-your-own-output): a device under the sound service, that keeps
+  its rules.
+- [Replace the music service](../guides/music.md#replace-the-music-service): a service of your own in the place of one of
+  the engine.

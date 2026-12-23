@@ -615,6 +615,7 @@ A command runs outside of any entity, so it has no `self`: it changes the state 
 - [The time of the game](game-time.md): the module `time`, a pause that stops the scripts and their waits.
 - [2D lighting and shadows](lighting-2d.md): the lights and occluders the scripts declare.
 - [The time of the game](game-time.md#sounds-that-pause-with-the-game): the sounds that pause with the game.
+- [Sounds](sounds.md) and [Music](music.md): the descriptions, the voices, the volumes, the layers.
 - [Test your game](../getting-started/test-your-game.md#test-without-a-window): scripts and their animations driven by
   simulated actions, without window.
 - [Demo scenes](../reference/demo-scenes.md): `LuaPlatformer2D`, a whole room in this form, the player included.

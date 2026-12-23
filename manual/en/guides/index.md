@@ -22,6 +22,9 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   in Java or in Lua.
 - [Animations](animations.md): play the clips of a character exported from Aseprite, hear the events of their frames,
   read the boxes of a sword in the world, choose the clip with a state machine.
+- [Sounds](sounds.md): play sounds everywhere or from a place of the world, set their volumes, make them never sound
+  alike, caption them, add a file format or an output.
+- [Music](music.md): one music from a scene to the next, its layers that follow the game, its beat.
 - [The time of the game](game-time.md): pause the game under its menu, stop it on a hit, slow it down, pause a world
   alone.
 - [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.

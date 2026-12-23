@@ -208,3 +208,4 @@ worlds (`.world`) are read: see [Worlds of maps](map-world.md).
 - [Follow camera](follow-camera.md): a camera bounded to the room.
 - [Entity scripts](entity-scripts.md): the behavior of the objects, in Lua.
 - [Worlds of maps](map-world.md): the rooms placed side by side, the next one loaded in advance.
+- [Sounds](sounds.md#place-a-sound): how a placed sound is heard, and what happens to the ones that are far.
