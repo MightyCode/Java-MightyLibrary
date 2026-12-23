@@ -177,3 +177,33 @@ Voir « Documents à mettre à jour ». Suite complète, vérification en jeu et
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/music-player`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les neuf étapes, un commit chacune ; l'étape 8 en trois (kit de test, démo, exemple du manuel), plus un commit pour un test qui comptait les modules des scripts.
+
+### Écarts au plan
+- **Description faite en code** : accroche `ResourceLoader.initWithoutFile` plutôt qu'un cas dans `SoundLoader.initWithFile` ; la musique s'en sert aussi.
+- **`SoundStreamer`** : un seul verrou pour toutes les files, au lieu d'un par voix, pour que les flux d'un groupe changent ensemble.
+- **API ajoutée** : `SoundData.sampleRate()` (fréquences d'un groupe comparées) ; `IMusicService.play(nom, mélange)` (le module Lua donne un mélange sans fondu), `layerVolume(couche)` et `isPaused()` (zone `music`, commande).
+- **`getNodeGain`** pendant un fondu rend la valeur visée.
+- **Groupes** non comptés dans `sound.acrossScenes` : une musique qui continue n'est pas une fuite.
+- **`play`** de la musique en cours, en pause : elle repart. Une musique en échec part si son fichier est corrigé et relu.
+- **Position** : aussi ramenée vers celle du son de 10 % de l'écart par tick, en plus du saut au-delà de 50 ms.
+- **Noms des couches** dans les ressources : `<musique>/<son>` ou `<musique>/<couche>`.
+- **Kit de test** : `SceneRunner.toEmptyScene()` attend la fin des musiques en fondu de sortie (10 s du moteur au plus) ; sinon le fondu de `LuaPlatformer2D` passait pour une fuite de ressources.
+- **`LuaPlatformer2D`** joue `platformer.music` (une couche, `chime`, volume 0,3) et non `chime` directement, pour garder son volume.
+- **`Sound2D`** : zone `positional` rétrécie (860 au lieu de 1 240) pour la zone `music`.
+- **Documents** : `musique.md` à part, `son.md` ne garde que les flux joués ensemble et le groupe. Dans Historia, `docs/notes-moteur.md` et `CLAUDE.md` sont modifiés mais **pas commités** (son dossier avait déjà d'autres modifications en cours).
+
+### Vérifié (commit `fec46651`)
+- Suite complète et couverture (`python tools/coverage.py --check`) : 4 969 tests, 0 échec, 24 ignorés ; lignes 91,56 % (plancher 90 %, inchangé).
+- `python -m unittest discover -s tools/tests` : 212 tests, 0 échec (sur le commit des documents ; `tools/` inchangé depuis).
+- En jeu (`scenario.py`) : `Sound2D` (cave, mélange `combat` en 0,5 s, musique générée, retour pendant son fondu, aucun silence faute de données), `LuaPlatformer2D` (musique en cours) ; `leakcheck` des deux scènes sans fuite, 0 erreur, 0 avertissement ; mise en page de la zone `music` vue sur une capture.
+- `python tools/manual.py build` : les deux langues, sans erreur.
+
+### À vérifier à la main, au casque
+- `Sound2D`, zone `music` (Y : musique suivante, X : mélange, I : pause, clic sur une barre : volume de la couche) : passer d'`exploration` à `combat` et retour (fondu immédiat, sans claquement ni décalage des couches), laisser boucler deux fois, passer à la musique générée et revenir pendant le fondu ; le cercle bat en rythme.
+- Déplacer la fenêtre pendant quelques secondes : la musique ne se coupe pas.
+- Débrancher puis rebrancher le casque : les couches reprennent ensemble.
+- `LuaPlatformer2D` : la musique continue pendant la pause et s'arrête, en fondu d'une seconde, au retour au menu.
