@@ -40,8 +40,10 @@ public final class PathTessellator {
     private static final int MAX_SPLIT_PASSES = 8;
     // Most edges once cut at the crossings: beyond them the fill is dropped with a WARNING
     private static final int MAX_CUT_EDGES = 1_000_000;
-    // Most pairs of edges tested by one pass (about 5 ns each): many edges in a few cells would otherwise take minutes;
-    // beyond them the fill is dropped with a WARNING
+    // Cuts found between two merges of the repeated ones, once the search has reached MAX_CUT_EDGES
+    private static final int CUTS_PER_MERGE = MAX_CUT_EDGES / 2;
+    // Most pairs of edges tested by one pass (about 5 ns each, 15 when they meet): many edges in a few cells would
+    // otherwise take minutes; beyond them the fill is dropped with a WARNING
     private static final long MAX_PAIRS = 2_000_000_000L;
     private static final int MAX_CELLS_PER_SIDE = 1024;
     // Most entries of the edges in the cells of the grid (an edge in every cell it passes through): long edges across
@@ -75,10 +77,15 @@ public final class PathTessellator {
     // The graph vertices of the point 0 and the point 1 of each edge
     private int[] edgeFrom = new int[64], edgeTo = new int[64];
 
-    // Points where an edge must be cut
+    // Points where an edge must be cut; an edge is cut several times at one point (each edge through it, each cell where
+    // two edges meet) until mergeSplits
     private int splitCount;
     private int[] splitEdge = new int[16], splitX = new int[16], splitY = new int[16];
     private int[] splitStart = new int[65], splitOrder = new int[16];
+    // The last cut added to each edge; may be the one of a pass or a merge before (compared to the edge when read)
+    private int[] lastSplit = new int[64];
+    // Hash table of the cuts kept by mergeSplits: the index of a cut + 1, 0 when free
+    private int[] splitTable = new int[64];
 
     // Cells of the grid of edges
     private int[] cellStart = new int[2], cellEdges = new int[64];
@@ -390,10 +397,10 @@ public final class PathTessellator {
         return Long.signum((bx - ax) * (py - ay) - (by - ay) * (px - ax));
     }
 
-    // True when the cuts to make were found (the splits); stops as soon as they would make more than MAX_CUT_EDGES
-    // edges (tooManyCuts), without keeping the others; also true, with cellsTooFull, when the grid would hold more
-    // than MAX_CELL_ENTRIES entries (no cell built), and with tooManyPairs, when its cells would give more than
-    // MAX_PAIRS pairs to test (none tested)
+    // True when the cuts to make were found (the splits); stops when they would make more than MAX_CUT_EDGES edges
+    // (tooManyCuts), the cuts of an edge at one point counted once, without keeping the others; also true, with
+    // cellsTooFull, when the grid would hold more than MAX_CELL_ENTRIES entries (no cell built), and with tooManyPairs,
+    // when its cells would give more than MAX_PAIRS pairs to test (none tested)
     private boolean findSplits() {
         splitCount = 0;
         tooManyPairs = false;
@@ -404,23 +411,26 @@ public final class PathTessellator {
             tooManyPairs = true;
             return true;
         }
+        if (lastSplit.length < edgeCount)
+            lastSplit = new int[Math.max(edgeCount, lastSplit.length * 2)];
+        int mergeAt = MAX_CUT_EDGES - edgeCount;
         for (int cell = 0; cell < cells; cell++) {
             int from = cellStart[cell];
             int to = cellStart[cell + 1];
             for (int i = from; i < to; i++) {
                 int e = cellEdges[i];
                 for (int j = i + 1; j < to; j++) {
-                    int f = cellEdges[j];
-                    int before = splitCount;
-                    testPair(e, f);
-                    // Two edges meet in several cells (each is in the rows around its own): their cuts kept once
-                    if (splitCount != before && !isFirstSharedCell(e, f, cell))
-                        splitCount = before;
-                    if (tooManyCuts())
-                        return true;
+                    testPair(e, cellEdges[j]);
+                    if (splitCount > mergeAt) {
+                        mergeSplits();
+                        if (tooManyCuts())
+                            return true;
+                        mergeAt = splitCount + CUTS_PER_MERGE;
+                    }
                 }
             }
         }
+        mergeSplits();
         return splitCount > 0;
     }
 
@@ -432,17 +442,6 @@ public final class PathTessellator {
             pairs += edges * (edges - 1) / 2;
         }
         return pairs;
-    }
-
-    // Whether the cell, that holds both edges, is the first row of the first column that holds both
-    private boolean isFirstSharedCell(int e, int f, int cell) {
-        int cellColumn = cell % cellsX;
-        int column = (int) (Math.max(Math.min(ex0[e], ex1[e]), Math.min(ex0[f], ex1[f])) / cellWidth);
-        for (; column < cellColumn; column++) {
-            if (Math.max(firstRow(e, column), firstRow(f, column)) <= Math.min(lastRow(e, column), lastRow(f, column)))
-                return false;
-        }
-        return cell / cellsX == Math.max(firstRow(e, cellColumn), firstRow(f, cellColumn));
     }
 
     private boolean tooManyCuts() {
@@ -644,6 +643,10 @@ public final class PathTessellator {
     }
 
     private void addSplit(int edge, int x, int y) {
+        // Many edges through one point follow each other: the point kept once without waiting for mergeSplits
+        int last = lastSplit[edge];
+        if (last < splitCount && splitEdge[last] == edge && splitX[last] == x && splitY[last] == y)
+            return;
         if (splitCount == splitEdge.length) {
             int capacity = splitCount * 2;
             splitEdge = Arrays.copyOf(splitEdge, capacity);
@@ -653,7 +656,36 @@ public final class PathTessellator {
         splitEdge[splitCount] = edge;
         splitX[splitCount] = x;
         splitY[splitCount] = y;
-        splitCount++;
+        lastSplit[edge] = splitCount++;
+    }
+
+    // The cuts of an edge at the same point kept once, in the order they were found
+    private void mergeSplits() {
+        // A power of two, two to four times the cuts
+        int capacity = Math.max(1, Integer.highestOneBit(splitCount) * 4);
+        if (splitTable.length < capacity)
+            splitTable = new int[capacity];
+        else
+            Arrays.fill(splitTable, 0, capacity, 0);
+        int mask = capacity - 1;
+        int kept = 0;
+        for (int i = 0; i < splitCount; i++) {
+            int edge = splitEdge[i], x = splitX[i], y = splitY[i];
+            int hash = (edge * 0x9E3779B1 + x) * 0x85EBCA6B + y;
+            hash *= 0xC2B2AE35;
+            int slot = (hash ^ hash >>> 16) & mask;
+            int other;
+            while ((other = splitTable[slot] - 1) >= 0
+                    && (splitEdge[other] != edge || splitX[other] != x || splitY[other] != y))
+                slot = (slot + 1) & mask;
+            if (other >= 0)
+                continue;
+            splitEdge[kept] = edge;
+            splitX[kept] = x;
+            splitY[kept] = y;
+            splitTable[slot] = ++kept;
+        }
+        splitCount = kept;
     }
 
     // Each edge replaced by its pieces between its cuts, in order along it
