@@ -531,8 +531,9 @@ again. Before its next `update`, on the main thread, the entity takes the new ve
 the calls of the game, already run the new code):
 
 - a disabled entity runs again, and one whose `init` failed runs `init` again;
-- the `components` it declares are made again only when the declaration changed (a body keeps its velocity; a
-  hurtbox kept keeps its invincibility, one made again starts without);
+- the `components` it declares are made again only when the declaration changed (a body keeps its velocity, even
+  when a wrong declaration was refused in between; a hurtbox kept keeps its invincibility, one made again starts
+  without);
 - then `onReload(self)` is called, if the script defines it. An error there disables the entity, as in any callback.
 
 The new file replaces the old one: a function removed from it is gone, nothing is merged. A wait
