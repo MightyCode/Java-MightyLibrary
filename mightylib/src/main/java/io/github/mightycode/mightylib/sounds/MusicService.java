@@ -403,15 +403,12 @@ public final class MusicService implements IMusicService {
         if (fade == OWN_FADE)
             fade = pieces.isEmpty() ? 0 : piece.music.fade();
         leave(current, fade);
+        hurry(fade);
 
         piece.mix = started.mix != null && knows(piece.name, piece.music, started.mix) ? started.mix
                 : piece.music.startMix();
         enter(piece, fade);
-        try {
-            launch(piece, 0);
-        } catch (IllegalArgumentException e) {
-            // A sound service of the game that plays less than the one of the engine
-            Logger.Error(Logger.CATEGORY_SOUND, "The music " + piece.name + " can't be played", e);
+        if (!launch(piece, 0)) {
             resources.releaseAll(piece.owner);
             return;
         }
@@ -427,8 +424,8 @@ public final class MusicService implements IMusicService {
             piece.rate = 1 / fade;
     }
 
-    // The sounds of its music, at the volumes of its mix
-    private void launch(Piece piece, double position) {
+    // The sounds of its music, at the volumes of its mix; false when they can't be played
+    private boolean launch(Piece piece, double position) {
         Music music = piece.music;
         List<SoundData> layers = piece.data.layers();
         piece.version = piece.data.getVersion();
@@ -442,9 +439,17 @@ public final class MusicService implements IMusicService {
             piece.setTarget(i, music.mixVolume(piece.mix, i), 0);
             settings.sound(layers.get(i), piece.volume(i));
         }
-        piece.group = sounds.playTogether(settings);
+        try {
+            piece.group = sounds.playTogether(settings);
+        } catch (IllegalArgumentException e) {
+            // A sound service of the game that plays less than the one of the engine
+            if (reported.add(piece.name))
+                Logger.Error(Logger.CATEGORY_SOUND, "The music " + piece.name + " can't be played", e);
+            return false;
+        }
         if (paused)
             piece.group.pause();
+        return true;
     }
 
     private String node(Music music) {
@@ -460,8 +465,10 @@ public final class MusicService implements IMusicService {
     // Asked for again while it leaves: from its level and its position
     private void comeBack(Piece piece, float fade) {
         float seconds = fade == OWN_FADE ? piece.music.fade() : fade;
-        leave(current, seconds);
+        // Before the others leave: it is no longer one of them
         enter(piece, seconds);
+        leave(current, seconds);
+        hurry(seconds);
         pieces.remove(piece);
         pieces.add(piece);
         current = piece;
@@ -473,17 +480,27 @@ public final class MusicService implements IMusicService {
         if (piece == null)
             return;
         float seconds = fade == OWN_FADE ? piece.music.fade() : fade;
+        hurry(SHORT_FADE);
         current = null;
-        for (Piece other : pieces) {
-            if (other.leaving)
-                other.rate = Math.max(other.rate, other.level / SHORT_FADE);
-        }
         piece.leaving = true;
-        // Waiting: not heard yet
-        if (seconds == 0 || piece.level == 0 || piece.group.state() == ESoundState.WAITING)
+        // Not heard now: waiting, or silenced by the pause of the game, it would be heard again after it
+        if (seconds == 0 || piece.level == 0 || piece.group.state() != ESoundState.PLAYING)
             end(piece);
         else
             piece.rate = 1 / seconds;
+    }
+
+    // Those that are leaving end within this time; the ones not heard now, at once
+    private void hurry(float seconds) {
+        for (int i = pieces.size() - 1; i >= 0; --i) {
+            Piece piece = pieces.get(i);
+            if (!piece.leaving)
+                continue;
+            if (seconds == 0 || piece.group.state() != ESoundState.PLAYING)
+                end(piece);
+            else
+                piece.rate = Math.max(piece.rate, piece.level / seconds);
+        }
     }
 
     private void end(Piece piece) {
@@ -516,7 +533,8 @@ public final class MusicService implements IMusicService {
             return;
         }
         piece.group.stop();
-        launch(piece, same ? piece.position : 0);
+        if (!launch(piece, same ? piece.position : 0))
+            end(piece);
     }
 
     // ---- The ticks ----
@@ -537,8 +555,12 @@ public final class MusicService implements IMusicService {
                 end(piece);
                 continue;
             }
-            if (piece.data.isLoaded() && piece.data.getVersion() != piece.version)
+            if (piece.data.isLoaded() && piece.data.getVersion() != piece.version) {
                 readAgain(piece);
+                // It can no longer be played
+                if (piece.group.state() == ESoundState.ENDED)
+                    continue;
+            }
             piece.follow(seconds);
             if (starting || piece.group.state() != ESoundState.PLAYING)
                 continue;

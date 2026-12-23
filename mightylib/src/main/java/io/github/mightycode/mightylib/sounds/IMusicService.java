@@ -21,7 +21,8 @@ public interface IMusicService extends IEngineService {
     /**
      * As {@link #play(String)}.
      *
-     * @param fade in seconds, from 0 (at once); also when nothing plays
+     * @param fade in seconds, from 0 (at once); also when nothing plays. The musics that were already leaving end
+     *             within it
      */
     void play(String name, float fade);
 
@@ -76,7 +77,8 @@ public interface IMusicService extends IEngineService {
     void stop();
 
     /**
-     * Stops the music in a fade; at once for a music paused by {@link #pause}.
+     * Stops the music in a fade; at once when it is not heard: paused by {@link #pause}, or by the pause of the game
+     * under a node that follows it.
      *
      * @param fade in seconds, from 0 (at once)
      */

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -359,6 +360,113 @@ class MusicServiceTest {
     }
 
     @Test
+    void anAudioFileThatFailsIsToldOnce() throws Exception {
+        openLoaded(8);
+        music.play(CAVE);
+        run(1);
+        ToneDecoder.write(folder, "base", "20 0");
+        for (int i = 0; i < 5; ++i) {
+            music.play("base");
+            bench.pump();
+            bench.tick(TICK);
+        }
+        problem("The music base failed to load");
+        assertNull(music.current());
+        run(1);
+        assertEquals(List.of(), groups());
+        // Repaired, and asked for again after a stop
+        ToneDecoder.write(folder, "base", 20, 0, 20);
+        music.stop();
+        bench.pump();
+        music.play("base");
+        bench.pump();
+        run(1);
+        assertEquals("base", music.current());
+        assertEquals(1, groups().size());
+        noProblem();
+    }
+
+    // A sound service of the game that refuses the groups when the test says so
+    private MusicService refusing(boolean[] refuses) {
+        ISoundService sounds = (ISoundService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ISoundService.class}, (proxy, method, arguments) -> {
+                    if (refuses[0] && method.getName().equals("playTogether"))
+                        throw new IllegalArgumentException("no group here");
+                    return method.invoke(bench.service, arguments);
+                });
+        return new MusicService(sounds, bench.resources);
+    }
+
+    @Test
+    void theGroupsRefusedByTheSoundsEndTheMusic() throws Exception {
+        openLoaded(8);
+        boolean[] refuses = {true};
+        MusicService other = refusing(refuses);
+        for (int i = 0; i < 3; ++i)
+            other.play(CAVE);
+        problem("The music cave can't be played");
+        assertNull(other.current());
+
+        // Read again while it plays, with another layer
+        refuses[0] = false;
+        other.play(TOWN);
+        other.tick(TICK);
+        bench.tick(TICK);
+        assertEquals(1, groups().size());
+        refuses[0] = true;
+        compose(folder, TOWN, "{\"layers\": [{\"name\": \"all\", \"sound\": \"drums\"}], \"node\": \"full\"}");
+        bench.resources.reload(bench.music(TOWN));
+        bench.pump();
+        other.tick(TICK);
+        bench.tick(TICK);
+        problem("The music town can't be played");
+        assertNull(other.current());
+        assertEquals(List.of(), groups());
+    }
+
+    @Test
+    void theOnesThatLeaveEndWithinTheNewFade() throws Exception {
+        openLoaded(8);
+        music.play(CAVE);
+        run(1);
+        music.stop(10);
+        run(1);
+        assertEquals(1, groups().size());
+        music.play(TOWN, 0);
+        bench.tick(TICK);
+        assertEquals(1, groups().size(), "at once");
+        assertEquals("town/town_all", groups().get(0).sounds().get(0).getDataName());
+
+        music.stop(10);
+        run(1);
+        music.play(BOSS, 0.5f);
+        run(0.25f);
+        assertEquals(2, groups().size());
+        run(0.3f);
+        assertEquals(1, groups().size());
+
+        // Replaced at the same tick by one that comes at once
+        music.play(CAVE);
+        music.play(TOWN, 0);
+        bench.tick(TICK);
+        assertEquals(1, groups().size());
+        assertEquals(1, heard(0));
+
+        // One that comes back hurries the others too
+        music.stop(10);
+        music.play(BOSS, 10);
+        run(0.5f);
+        music.stop(10);
+        bench.tick(TICK);
+        assertEquals(2, groups().size());
+        music.play(TOWN, 0);
+        bench.tick(TICK);
+        assertEquals(1, groups().size());
+        assertEquals(TOWN, music.current());
+        noProblem();
+    }
+
+    @Test
     void theStopFadesInItsOwnTime() throws Exception {
         openLoaded(8);
         music.stop();
@@ -500,6 +608,54 @@ class MusicServiceTest {
         assertEquals(volume, music.layerVolume("drums"), 0.05f);
         run(1);
         assertEquals(1, music.layerVolume("drums"));
+    }
+
+    // Silent already, it would be heard again at the end of the pause
+    @Test
+    void oneSilencedByThePauseOfTheGameLeavesAtOnce() throws Exception {
+        openLoaded(8);
+        bench.service.setNodeFollowsGameTime(PLAIN, true);
+        for (boolean replaced : new boolean[]{false, true}) {
+            music.play(CAVE);
+            run(1);
+            bench.tick(true, TICK);
+            bench.tick(true, TICK);
+            assertEquals(ESoundState.PAUSED, groups().get(0).state());
+            if (replaced)
+                music.play(TOWN);
+            else
+                music.stop();
+            bench.tick(true, TICK);
+            assertEquals(replaced ? 1 : 0, groups().size());
+            run(3);
+            assertEquals(replaced ? TOWN : null, music.current());
+            assertEquals(replaced ? 1 : 0, groups().size());
+        }
+
+        // In the middle of its fade when the game stops
+        music.play(CAVE, 1);
+        run(0.5f);
+        bench.tick(true, TICK);
+        bench.tick(true, TICK);
+        assertEquals(2, groups().size());
+        music.play(BOSS, 1);
+        bench.tick(true, TICK);
+        assertEquals(1, groups().size());
+        assertEquals(BOSS, music.current());
+
+        // One that comes back is kept, with its position
+        run(2);
+        music.play(TOWN, 2);
+        run(1);
+        ISoundGroup boss = groups().get(0);
+        double position = boss.playedSeconds();
+        bench.tick(true, TICK);
+        bench.tick(true, TICK);
+        music.play(BOSS, 1);
+        run(2);
+        assertEquals(List.of(boss), groups());
+        assertEquals(position + 2, music.position(), 0.1);
+        noProblem();
     }
 
     // ---- The position ----
