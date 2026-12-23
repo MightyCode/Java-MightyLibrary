@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.sound;
 
 import io.github.mightycode.mightylib.resources.DataType;
+import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
@@ -47,7 +48,12 @@ public class SoundData extends SingleSourceDataType {
 
     @Override
     protected DataType createReloadCopy() {
-        return getClass() == SoundData.class ? new SoundData(getDataName(), path()) : null;
+        if (getClass() != SoundData.class)
+            return null;
+        SoundData copy = new SoundData(getDataName(), path());
+        if (isDescribedByCode())
+            copy.description = description;
+        return copy;
     }
 
     // The sources holding the previous buffer let it go when it is deleted (ISoundBuffers.deleteBuffer)
@@ -180,9 +186,19 @@ public class SoundData extends SingleSourceDataType {
         return loopStart > 0 || loopEnd < duration;
     }
 
-    /** Called by the reader of a file that describes a sound, instead of {@link #setSoundLoadInfo}. */
+    /**
+     * Makes this data a described sound, instead of {@link #setSoundLoadInfo}: called by the reader of its file, or by
+     * the code on a data without file ({@code null} path), before it is added with
+     * {@code Resources.addResourceAndSetUp}. Not with {@code addPreLoadedResource}, which does not look for the sounds
+     * of the variants: the data would fail.
+     */
     public void setDescription(SoundDescription description) {
         this.description = Objects.requireNonNull(description, "The description of the sound");
+    }
+
+    // No file to read its description again from: it is kept as long as the data
+    boolean isDescribedByCode() {
+        return !validPath() && description != null;
     }
 
     // Its variants cannot be used: the data fails without anything of its file
@@ -190,7 +206,7 @@ public class SoundData extends SingleSourceDataType {
         description = null;
     }
 
-    /** What is drawn at each launch, and how; {@code null} for an audio file, and until the file is read. */
+    /** What is drawn at each launch, and how; {@code null} for an audio file, and until the file, if any, is read. */
     public SoundDescription description() {
         return description;
     }
@@ -243,8 +259,12 @@ public class SoundData extends SingleSourceDataType {
     @Override
     protected boolean internLoad(){
         // Its variants have the samples
-        if (description != null)
+        if (description != null) {
+            if (variants.isEmpty())
+                throw new ResourceException("the sounds of its variants were not looked for (added by "
+                        + "addPreLoadedResource instead of addResourceAndSetUp?)");
             return true;
+        }
 
         if (bufferId != -1) {
             return false;
@@ -287,7 +307,8 @@ public class SoundData extends SingleSourceDataType {
 
     @Override
     public void internUnload() {
-        description = null;
+        if (!isDescribedByCode())
+            description = null;
         variants = Collections.emptyList();
         if (this.bufferId != -1) {
             ISoundBuffers buffers = resources().soundBuffers();

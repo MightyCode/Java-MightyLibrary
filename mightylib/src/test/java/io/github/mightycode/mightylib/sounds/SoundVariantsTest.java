@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -325,6 +326,45 @@ class SoundVariantsTest {
         bench.loadNow("tune");
         bench.tick(true, TICK);
         assertEquals(ESoundState.PLAYING, tune.state());
+    }
+
+    // ---- A description made by the code ----
+
+    // The same draws, volumes and pitches as from the file
+    @Test
+    void aDescriptionMadeByTheCodePlaysAsItsFile() throws Exception {
+        List<Float> fromFile = draws(() -> open("{\"variants\": [\"second\", {\"name\": \"long\", \"weight\": 3,"
+                + "\"pitch\": 1.5}, \"short\"], \"volume\": [0.4, 0.8], \"pitch\": [0.9, 1.1]}", 1));
+        Files.delete(folder.resolve("sounds/step.sound"));
+        List<Float> fromCode = draws(() -> {
+            bench = new SoundBench(folder, 1);
+            service = bench.service;
+            SoundData step = new SoundData("step", null);
+            step.setDescription(SoundDescription.builder().variant(SECOND).variant(LONG).variantWeight(3)
+                    .variantPitch(1.5f).variant(SHORT).volume(0.4f, 0.8f).pitch(0.9f, 1.1f).build());
+            bench.resources.addResourceAndSetUp(SoundData.class, step);
+            bench.pump();
+        });
+        assertEquals(fromFile, fromCode);
+    }
+
+    private interface IOpening {
+        void open() throws Exception;
+    }
+
+    // The duration of the variant, the volume and the pitch of each launch
+    private List<Float> draws(IOpening opening) throws Exception {
+        close();
+        opening.open();
+        List<Float> draws = new ArrayList<>();
+        for (int i = 0; i < 50; ++i) {
+            ISound sound = played(settings("step"));
+            draws.add(bench.data(sound.variant()).duration());
+            draws.add(bench.device.volumes[0]);
+            draws.add(bench.device.pitches[0]);
+            sound.stop();
+        }
+        return draws;
     }
 
     // ---- Reloads ----

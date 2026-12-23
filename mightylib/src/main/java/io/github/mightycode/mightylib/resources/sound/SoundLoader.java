@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
+import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.sound.decoder.*;
 import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
 import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
@@ -179,6 +180,12 @@ public final class SoundLoader extends ResourceLoader {
                     + " s) is decoded whole, its format can't be streamed: an Ogg file takes less memory");
     }
 
+    @Override
+    protected void initWithoutFile(SingleSourceDataType dataType) {
+        if (dataType instanceof SoundData && ((SoundData) dataType).isDescribedByCode())
+            findVariants((SoundData) dataType);
+    }
+
     // Kept compressed for a long one, or one with loop points; decoded now for a short one
     private void readStream(SoundData sound, ISoundStreamSource stream) {
         boolean kept = false;
@@ -208,7 +215,7 @@ public final class SoundLoader extends ResourceLoader {
 
     // Loaded and released with the description. One of them that fails plays the beep alone
     private void findVariants(SoundData sound) {
-        String path = sound.path();
+        String path = sound.validPath() ? sound.path() : sound.getDataName();
         if (sound.description() == null)
             throw new ResourceException(path + ": its reader gave no description");
 
@@ -219,8 +226,9 @@ public final class SoundLoader extends ResourceLoader {
             if (!resources().isExistingResource(SoundData.class, name))
                 throw new ResourceException(place + "no sound " + name);
             SoundData file = resources().getResource(SoundData.class, name);
-            if (descriptionExtension(file.path()) != null)
-                throw new ResourceException(place + name + " is itself a description (" + file.path()
+            if (file.isDescribedByCode() || descriptionExtension(file.path()) != null)
+                throw new ResourceException(place + name + " is itself a description ("
+                        + (file.validPath() ? file.path() : "made by the code")
                         + "), an audio file is expected (with its extension beside a description of the same name)");
             sound.addDependency(file);
             variants.add(file);
