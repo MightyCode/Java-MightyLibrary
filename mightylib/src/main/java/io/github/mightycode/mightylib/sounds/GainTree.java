@@ -78,6 +78,15 @@ final class GainTree {
         return gain;
     }
 
+    // The node or one of its ancestors is at 0 and stays there: one that leaves 0 in a fade is heard at the next tick
+    boolean isSilent(String name) {
+        for (KeyTreeNode<String, Float> node = tree.getNode(name); node != null; node = node.parent()) {
+            if (node.getValue() != null && node.getValue() == 0 && heard(node) == 0)
+                return true;
+        }
+        return false;
+    }
+
     private float heard(KeyTreeNode<String, Float> node) {
         Fade fade = fades.isEmpty() ? null : fadeOf(node);
         return fade == null ? node.getValue() : fade.value();

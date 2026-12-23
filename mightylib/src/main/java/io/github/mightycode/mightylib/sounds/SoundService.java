@@ -268,7 +268,7 @@ public final class SoundService implements ISoundService {
             return false;
         }
         String node = nodeOr(gainNode, DescriptionOf(sound));
-        return volume * (node == null ? 1 : gainTree.gain(node)) != 0;
+        return volume != 0 && (node == null || !gainTree.isSilent(node));
     }
 
     // ---- The values a launch does not give: those of the description of the sound, null for none, else the default ----

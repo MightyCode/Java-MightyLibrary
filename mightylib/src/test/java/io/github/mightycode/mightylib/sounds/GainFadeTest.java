@@ -113,6 +113,23 @@ class GainFadeTest {
     }
 
     @Test
+    void aSoundPlayedOnceAsItsNodeLeavesTheSilenceIsHeard() {
+        service.changeGain(PLAIN, 0);
+        service.changeGain(PARENT, 0);
+        service.playOnce(bench.data(SECOND), PLAIN, 1);
+        bench.tick(0.1f);
+        assertEquals(0, bench.device.plays);
+
+        service.changeGain(PLAIN, 1, 1);
+        service.playOnce(bench.data(SECOND), PLAIN, 1);
+        service.changeGain(CHILD, 1, 1);
+        service.playOnce(bench.data(SECOND), CHILD, 1);
+        bench.tick(0.25f);
+        assertEquals(1, bench.device.plays, "the other one is under a silent node");
+        assertEquals(0.25f, bench.device.volumes[0], 1e-5f);
+    }
+
+    @Test
     void whatMeansNothingIsRefused() {
         assertFalse(service.changeGain("absent", 1, 1));
         for (float seconds : new float[]{-1, Float.NaN, Float.POSITIVE_INFINITY})
