@@ -60,7 +60,6 @@ public final class MusicZone {
     private final Scene scene;
     private final float[] rect;
 
-    private TravellingMusic travelling;
     private Text state;
     private String shownState;
     private Text place;
@@ -79,9 +78,6 @@ public final class MusicZone {
     }
 
     public void launch() {
-        travelling = new TravellingMusic(scene.engine());
-        travelling.arrive();
-
         state = text(MARGIN, 10);
         shownState = null;
         place = text(MARGIN, 36);
@@ -228,16 +224,10 @@ public final class MusicZone {
         place.display();
     }
 
-    /** The next scene is SoundMap2D: the music goes on in it. */
-    public void travel() {
-        travelling.travel();
-    }
-
-    /** Stops the music, unless it goes on in SoundMap2D. */
+    /** What is drawn: the scene stops the music, or lets it go on in SoundMap2D (TravellingMusic). */
     public void unload() {
         if (state == null)
             return;
-        travelling.leave();
         for (int i = 0; i < MOST_LAYERS; ++i) {
             names.get(i).unload();
             backs.get(i).unload();

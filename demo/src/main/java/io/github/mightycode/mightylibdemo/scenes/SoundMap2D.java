@@ -5,10 +5,7 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.map.TileMap;
-import io.github.mightycode.mightylib.resources.sound.Music;
-import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.sounds.IMusicService;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
@@ -22,6 +19,7 @@ import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.main.TextPlate;
 import io.github.mightycode.mightylibdemo.scenes.sound.LayeredMachine;
+import io.github.mightycode.mightylibdemo.scenes.sound.MapMusic;
 import io.github.mightycode.mightylibdemo.scenes.sound.SoundMapPlaces;
 import io.github.mightycode.mightylibdemo.scenes.sound.SoundMapRoom;
 import io.github.mightycode.mightylibdemo.scenes.sound.SoundMapView;
@@ -49,8 +47,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
  * whether it has a voice (SoundMapView). What a game adds to the sound: captions of the sounds heard (CaptionsService,
  * a service of the demo written by what it wraps around the sound), a falloff of its own (FalloffPair), sounds played
  * together to the sample whose volumes follow the character (LayeredMachine), a node of the gains muffled in a fade.
- * The music of the game in layers changes its mood in a fade, and goes on
- * without a cut in Sound2D and back (TravellingMusic).
+ * The music of the game in layers changes its mood in a fade (MapMusic), and goes on without a cut in Sound2D and back
+ * (TravellingMusic).
  * ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene SoundMap2D" wait-loaded sleep:1 "?sounds" "?stats" "zone crowd"
  * "input key N" sleep:1 "?sounds" "tweak set demo:sound.map_sounds 0" sleep:1 "?sounds"
@@ -73,7 +71,6 @@ public class SoundMap2D extends Scene {
             .range(0, SoundMapPlaces.MAX_SOUNDS)
             .describe("Sounds that last in SoundMap2D: the map, its scripts, then the code; 0 leaves the map");
 
-    private static final String MUSIC = "cave";
     private static final String MUFFLED_NODE = "sfx";
     private static final float MUFFLED_GAIN = 0.2f;
     private static final float MUFFLE_SECONDS = 0.8f;
@@ -84,9 +81,8 @@ public class SoundMap2D extends Scene {
     private SoundMapRoom room;
     private SoundMapView view;
     private LayeredMachine machine;
-    private TravellingMusic music;
-    // The music paused by this scene, near the machine: its layers are the same files
-    private boolean musicHeld;
+    private TravellingMusic travelling;
+    private MapMusic music;
     // The own gain of the node before it was muffled
     private float gain;
     private boolean muffled;
@@ -113,6 +109,13 @@ public class SoundMap2D extends Scene {
         return text;
     }
 
+    /** Before the loading: ESCAPE leaves it too, and release() then stops the music that came from Sound2D. */
+    @Override
+    public void init(String[] args) {
+        travelling = new TravellingMusic(engine());
+        travelling.arrive();
+    }
+
     @Override
     public void launch(String[] args) {
         zones = DemoZones.of(this, DemoCamera.free(this)).titlesOnPlates();
@@ -128,6 +131,8 @@ public class SoundMap2D extends Scene {
                         demoHelp.key(MUFFLE) + " muffles the sounds in a fade, not the music",
                         demoHelp.key(DRAWING) + " draws the ranges and the listener",
                         demoHelp.key(OTHER_SCENE) + " goes to Sound2D, the music goes on",
+                        "The zones move the camera alone: " + demoHelp.key(LISTENER) + " first to hear crowd and curve "
+                                + "from it, walk to group",
                         "Yellow: a sound with a voice; red: in range without a voice; blue: out of range")
                 .commands("tweak set demo:sound.map_sounds 900", "sounds", "stats", "music");
         setClearColor(0.05f, 0.06f, 0.08f, 1f);
@@ -141,10 +146,8 @@ public class SoundMap2D extends Scene {
         place("group", SoundMapPlaces.GROUP);
         place("curve", SoundMapPlaces.CURVE);
 
-        music = new TravellingMusic(engine());
-        music.arrive();
-        if (engine().music().current() == null)
-            engine().music().play(MUSIC);
+        music = new MapMusic(engine());
+        music.launch();
 
         for (KeyTreeNode<String, Float> node : sounds.getGainNodes()) {
             if (MUFFLED_NODE.equals(node.getKey()))
@@ -174,7 +177,7 @@ public class SoundMap2D extends Scene {
 
         KeyboardManager keyboard = context().getKeyboardManager();
         if (keyboard.keyPressed(OTHER_SCENE)) {
-            music.travel();
+            travelling.travel();
             sceneManager().setNewScene(new Sound2D(), new String[]{});
             return;
         }
@@ -183,7 +186,7 @@ public class SoundMap2D extends Scene {
         if (keyboard.keyPressed(LEVER))
             room.pullLever();
         if (keyboard.keyPressed(MOOD))
-            nextMood(engine().music());
+            music.nextMood();
         ISoundService sounds = engine().sound();
         if (keyboard.keyPressed(DRAWING))
             sounds.setDebugDrawEnabled(!sounds.isDebugDrawEnabled());
@@ -195,7 +198,7 @@ public class SoundMap2D extends Scene {
         walk(keyboard);
         room.update(SOUNDS.get());
         machine.update(room.characterX(), room.characterY());
-        holdMusic(engine().music());
+        music.holdNear(machine.isHeard());
 
         if (captions.changes() != shownCaptions) {
             shownCaptions = captions.changes();
@@ -218,32 +221,6 @@ public class SoundMap2D extends Scene {
                 * (context().getInputManager().getState(ActionId.SHIFT) ? 2 : 1);
         room.walk(right * step, down * step);
         camera2D().setViewCenter(room.characterX(), room.characterY());
-    }
-
-    // Two times of the same music at once would be noise: the one of the game waits near the machine
-    private void holdMusic(IMusicService service) {
-        if (machine.isHeard() == musicHeld)
-            return;
-        if (musicHeld) {
-            musicHeld = false;
-            service.resume();
-        } else if (!service.isPaused()) {
-            musicHeld = true;
-            service.pause();
-        }
-    }
-
-    // The next mix of the music in layers, played again if another one is
-    private void nextMood(IMusicService service) {
-        if (!MUSIC.equals(service.current())) {
-            service.play(MUSIC);
-            return;
-        }
-        Music described = resources().getResource(MusicData.class, MUSIC).music();
-        if (described == null || described.mixes().isEmpty())
-            return;
-        List<String> mixes = described.mixes();
-        service.mix(mixes.get((mixes.indexOf(service.currentMix()) + 1) % mixes.size()));
     }
 
     private String describe(ISoundService sounds) {
@@ -291,17 +268,21 @@ public class SoundMap2D extends Scene {
             engine().sound().changeGain(MUFFLED_NODE, gain);
         if (captions != null)
             captions.setRecording(false);
-        if (musicHeld)
-            engine().music().resume();
+        if (music != null)
+            music.close();
         if (view != null)
             view.unload();
-        if (music != null)
-            music.leave();
         if (plate != null)
             plate.unload();
         if (status != null)
             status.unload();
         if (captionText != null)
             captionText.unload();
+    }
+
+    @Override
+    public void release() {
+        if (travelling != null)
+            travelling.leave();
     }
 }

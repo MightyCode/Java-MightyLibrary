@@ -5,8 +5,8 @@ import io.github.mightycode.mightylib.resources.sound.MusicData;
 
 /**
  * The music of the game between the two scenes of sounds of the demo, Sound2D and SoundMap2D: it goes on from one to
- * the other without a cut, and stops with any other departure. Each scene makes one: arrive() in its launch, travel()
- * before it goes to the other scene, leave() in its unload.
+ * the other without a cut, and stops with any other departure, during the loading too. Each scene makes one: arrive()
+ * in its init, travel() before it goes to the other scene, leave() in its release.
  */
 public final class TravellingMusic {
     /** The music made by the code (GeneratedTune), there as long as one of the two scenes is. */

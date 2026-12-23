@@ -1,11 +1,13 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
+import io.github.mightycode.mightylibdemo.scenes.sound.TravellingMusic;
 import io.github.mightycode.mightylibdemo.scenes.windows.WindowsZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -150,7 +153,7 @@ final class SmokeCases {
                         assertEquals(2, music.getJSONArray("musics").length(), music::toString);
                     }),
             scene(SoundMap2D.class, "F goes to Sound2D and F comes back: the music goes on at its place without a cut; "
-                    + "then the menu, silent. The mood changes, the character walks in the crowd, each listener")
+                    + "then the menu, silent. The mood changes, the character walks, each listener")
                     .variant("travel")
                     .afterSteps(runner -> {
                         runner.key(SoundMap2D.MOOD, 1).frames(5).key(SoundMap2D.LISTENER, 1).frames(5)
@@ -169,6 +172,29 @@ final class SmokeCases {
                         assertTrue(runner.scene() instanceof Menu2D, () -> runner.scene().toString());
                         JSONObject music = runner.execute("music").getData();
                         assertTrue(music.isNull("current"), music::toString);
+                    }),
+            scene(Sound2D.class, "The music made by the code goes on in SoundMap2D (F), its data with it; ESCAPE while "
+                    + "Sound2D loads on the way back: the menu, silent, that data gone")
+                    .variant("travel")
+                    .afterSteps(runner -> {
+                        runner.key(MusicZone.NEXT, 1).frames(5).key(MusicZone.NEXT, 1).untilLoaded().frames(5);
+                        runner.key(SoundMap2D.OTHER_SCENE, 1).frames(2).untilLoaded().frames(5);
+                        assertTrue(runner.scene() instanceof SoundMap2D, () -> runner.scene().toString());
+                        JSONObject music = runner.execute("music").getData();
+                        assertEquals(TravellingMusic.GENERATED, music.getString("current"));
+
+                        runner.key(SoundMap2D.OTHER_SCENE, 1).frames(1).press(ActionId.ESCAPE, 1).frames(1);
+                        assertTrue(runner.scene() instanceof Sound2D, () -> runner.scene().toString());
+                        // Added by its launch
+                        assertFalse(runner.execute("zone").isSuccess(), "Sound2D is launched already");
+                        assertEquals(TravellingMusic.GENERATED,
+                                runner.execute("music").getData().getString("current"));
+                        runner.untilLoaded().frames(2);
+                        assertTrue(runner.scene() instanceof Menu2D, () -> runner.scene().toString());
+                        music = runner.execute("music").getData();
+                        assertTrue(music.isNull("current"), music::toString);
+                        assertFalse(runner.scene().engine().resources().isExistingResource(MusicData.class,
+                                TravellingMusic.GENERATED));
                     }),
             scene(Scene3D.class, "Draws the backpack model of the demonstration pack (python tools/demo_assets.py); "
                     + "goes to the zone lights, splits the view in linear and gamma (the mode of the view is given "
