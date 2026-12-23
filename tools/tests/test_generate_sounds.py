@@ -1,11 +1,45 @@
 """python -m unittest discover -s tools/tests: the loops of the generated sounds."""
+import math
 import os
+import struct
 import sys
 import unittest
 import unittest.mock
+import wave
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import generate_sounds as sounds
+
+
+class LoopTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.loops = {name: sounds.loop_samples(name) for name in sounds.LOOPS}
+
+    def test_the_end_meets_the_start(self):
+        for name, values in self.loops.items():
+            self.assertEqual(sounds.LOOPS[name] * sounds.RATE, len(values), name)
+            steps = sorted(abs(b - a) for a, b in zip(values, values[1:]))
+            # No click: the step from the last sample to the first one is one as the others
+            self.assertLess(abs(values[0] - values[-1]), steps[int(0.99 * len(steps))], name)
+            # Nor a hole or a jump of the volume: a tenth of a second on each side
+            tenth = sounds.RATE // 10
+            level = [math.sqrt(sum(value * value for value in part) / tenth)
+                     for part in (values[-tenth:], values[:tenth])]
+            self.assertLess(max(level) / min(level), 2, name)
+
+    def test_a_loop_is_always_the_same_and_uses_the_whole_volume(self):
+        for name, values in self.loops.items():
+            self.assertAlmostEqual(sounds.PEAK, max(map(abs, values)), msg=name)
+            self.assertAlmostEqual(0, sum(values) / len(values), 6, name)
+        self.assertEqual(self.loops["fire"], sounds.loop_samples("fire"))
+
+    def test_the_files_of_the_demo_are_those_of_the_tool(self):
+        for name, values in self.loops.items():
+            with wave.open(os.path.join(sounds.OUT, name + ".wav"), "rb") as file:
+                self.assertEqual((1, 2, sounds.RATE), file.getparams()[:3], name)
+                samples = struct.unpack(f"<{file.getnframes()}h", file.readframes(file.getnframes()))
+            self.assertEqual([round(value * 32767) for value in values], list(samples), name)
 
 
 class MusicTest(unittest.TestCase):

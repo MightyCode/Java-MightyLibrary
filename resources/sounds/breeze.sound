@@ -1,0 +1,10 @@
+{
+    "variants": ["wind"],
+    "volume": [0.7, 1],
+    "pitch": [0.85, 1.1],
+    "node": "sfx",
+    "priority": "low",
+    "range": 380,
+    "fullVolumeRadius": 60,
+    "maxVoices": 6
+}

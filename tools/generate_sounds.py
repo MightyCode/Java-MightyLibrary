@@ -1,6 +1,7 @@
 """
 Generates the short sounds of the demo (Sound2D, zone variants; the walker of its room): four footsteps, a filtered
-noise over a low thump, and two hits, a noise that falls faster over a tone that slides down. Mono, 16 bits, 22050 Hz.
+noise over a low thump, and two hits, a noise that falls faster over a tone that slides down; the loops of its map
+(SoundMap2D): the water of a stream, a fire, the wind. Mono, 16 bits, 22050 Hz.
 Written for the project, always the same samples (a seed per sound). Without dependency.
 
 Then the OGG files with loop points (the tags LOOPSTART and LOOPLENGTH, in samples), encoded by ffmpeg with libvorbis:
@@ -58,6 +59,77 @@ def samples(name):
         values.append(value)
     loudest = max(abs(value) for value in values)
     return [value * PEAK / loudest for value in values]
+
+
+# The loops, in seconds: everything in them turns in this time (the filters go round the same noise twice, what moves
+# makes a whole number of turns, what starts near the end goes on at the start), so that the end meets the start
+LOOPS = {"stream": 3, "fire": 4, "wind": 4}
+
+
+def band(noise, center, width):
+    """The noise around a frequency, that may move: center is given the sample. The second lap of the filter, whose
+    state then comes from the end of the loop."""
+    low = 0.0
+    high = 0.0
+    count = len(noise)
+    values = [0.0] * count
+    for lap in range(2):
+        for i in range(count):
+            pulse = 2 * math.sin(math.pi * center(i) / RATE)
+            low += pulse * high
+            high += pulse * (noise[i] - low - width * high)
+            if lap == 1:
+                values[i] = high
+    return values
+
+
+def turning(count, turns, start):
+    """From 0 to 1 and back, this whole number of times in the loop."""
+    return lambda i: 0.5 + 0.5 * math.sin(2 * math.pi * (turns * i / count + start))
+
+
+def add_around(values, first, added):
+    for i, value in enumerate(added):
+        values[(first + i) % len(values)] += value
+
+
+def loop_samples(name):
+    generator = random.Random(name)
+    count = LOOPS[name] * RATE
+    noise = [generator.uniform(-1, 1) for _ in range(count)]
+    if name == "stream":
+        slow, fast = turning(count, 2, 0.1), turning(count, 5, 0.6)
+        body = band(noise, lambda i: 480 + 140 * slow(i), 0.9)
+        shine = band(noise, lambda i: 1700 + 500 * fast(i), 0.7)
+        values = [0.6 * low + (0.25 + 0.15 * fast(i)) * high for i, (low, high) in enumerate(zip(body, shine))]
+        # The bubbles: short tones that rise
+        for _ in range(60):
+            length = round(generator.uniform(0.02, 0.06) * RATE)
+            pitch = generator.uniform(500, 1300)
+            volume = generator.uniform(0.05, 0.22)
+            add_around(values, generator.randrange(count),
+                       [volume * math.sin(math.pi * i / length) ** 2
+                        * math.sin(2 * math.pi * pitch * (1 + 0.4 * i / length) * i / RATE) for i in range(length)])
+    elif name == "fire":
+        slow, fast = turning(count, 3, 0.2), turning(count, 7, 0.7)
+        body = band(noise, lambda i: 170 + 60 * slow(i), 0.8)
+        values = [(0.55 + 0.25 * slow(i) + 0.2 * fast(i)) * value for i, value in enumerate(body)]
+        # The crackles: a burst of noise each
+        for _ in range(45):
+            length = round(generator.uniform(0.004, 0.02) * RATE)
+            volume = generator.uniform(0.15, 1) ** 2 * 0.6
+            add_around(values, generator.randrange(count),
+                       [volume * generator.uniform(-1, 1) * (1 - i / length) ** 3 for i in range(length)])
+    else:
+        slow, fast = turning(count, 1, 0.75), turning(count, 3, 0.3)
+        gust = [0.35 + 0.45 * slow(i) + 0.2 * fast(i) for i in range(count)]
+        whistle = band(noise, lambda i: 280 + 420 * gust[i], 0.12)
+        breath = band(noise, lambda i: 220, 1.1)
+        values = [gust[i] * (0.35 * whistle[i] + 0.6 * breath[i]) for i in range(count)]
+    middle = sum(values) / count
+    values = [value - middle for value in values]
+    loudest_value = max(map(abs, values))
+    return [value * PEAK / loudest_value for value in values]
 
 
 def write_wav(path, values, rate=RATE, channels=1):
@@ -230,6 +302,11 @@ def main():
     for sound in SOUNDS:
         out = os.path.normpath(os.path.join(OUT, sound + ".wav"))
         write_wav(out, samples(sound))
+        print(out)
+
+    for sound in LOOPS:
+        out = os.path.normpath(os.path.join(OUT, sound + ".wav"))
+        write_wav(out, loop_samples(sound))
         print(out)
 
     if not options.ffmpeg:
