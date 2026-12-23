@@ -163,6 +163,23 @@ class SoundGroupTest {
     }
 
     @Test
+    void theyNeverTakeTheVoiceOfAnAlwaysOne() throws IOException {
+        open(3);
+        List<ISound> always = bench.play(2, loop(0.1f).priority(ESoundPriority.ALWAYS));
+        bench.tick(TICK);
+        ISoundGroup group = played(settings().loop());
+        assertTrue(group.isVirtual());
+        assertEquals(2, service.getUsedVoices());
+        for (ISound sound : always)
+            assertFalse(sound.isVirtual());
+        always.get(0).stop();
+        bench.tick(TICK);
+        assertFalse(group.isVirtual());
+        assertFalse(always.get(1).isVirtual());
+        assertEquals(3, service.getUsedVoices());
+    }
+
+    @Test
     void withoutEnoughVoicesTheirTimeRunsInSilence() throws IOException {
         open(3);
         ISoundGroup first = played(settings().loop());
@@ -370,6 +387,25 @@ class SoundGroupTest {
         bench.tick(1);
         assertEquals(ESoundState.PLAYING, group.state());
         assertEquals(2, group.playedSeconds(), 1e-4f);
+    }
+
+    @Test
+    void aFileThatFailsMeanwhileEndsThem() throws Exception {
+        write();
+        use(SoundBench.unloaded(folder, 3));
+        bench.loadNow(BASE);
+        bench.loadNow(DRUMS);
+        ISoundGroup group = played(settings().loop());
+        ToneDecoder.write(folder, DRUMS, "20 0");
+        bench.unloadNow(DRUMS);
+        bench.loadNow(DRUMS);
+        bench.tick(TICK);
+        assertEquals(ESoundState.ENDED, group.state());
+        assertEquals(0, service.getUsedVoices());
+        assertEquals(1, bench.problems.size(), bench.problems.toString());
+        assertTrue(bench.problems.get(0).message().contains("its group ends"), bench.problems.get(0).message());
+        bench.tick(TICK);
+        assertEquals(List.of(), service.getGroups());
     }
 
     @Test

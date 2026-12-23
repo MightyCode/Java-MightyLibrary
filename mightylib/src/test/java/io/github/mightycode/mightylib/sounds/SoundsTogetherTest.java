@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.EXTThreadLocalContext;
 import org.lwjgl.openal.SOFTLoopback;
@@ -170,6 +171,36 @@ class SoundsTogetherTest {
         assertEquals(1, streamer.underruns(), "one silence for all");
         assertEquals(1, problems.size());
         assertEquals(ELogLevel.WARNING, problems.get(0).level());
+    }
+
+    // OpenAL stops the sources with the output
+    @Test
+    void anOutputLostCutsThemAtOnePosition() {
+        ToneSource[] sources = {tone(20 * RATE), tone(20 * RATE).opposite()};
+        assertTrue(play(0, false, sources));
+        streamer.fill();
+        assertEquals(0, render(CHUNK / 2), SILENT);
+        // As the service does at each tick: the last position heard is kept
+        assertEquals(CHUNK / 2, heardAt(2), 1);
+        streamer.connected = () -> false;
+        for (int name = 1; name < 100; ++name) {
+            if (AL10.alIsSource(name))
+                AL10.alSourceStop(name);
+        }
+        for (int i = 0; i < 3; ++i) {
+            for (int voice : new int[]{2, 0}) {
+                assertFalse(device.isPlaying(voice));
+                assertEquals(CHUNK / 2, heardAt(voice), 1);
+            }
+            streamer.fill();
+        }
+        streamer.connected = () -> true;
+        stop();
+        assertTrue(play(CHUNK / 2, false, tone(20 * RATE), tone(20 * RATE).opposite()));
+        assertSilence(RATE, "together again");
+        assertEquals(CHUNK / 2 + RATE, heardAt(0), 1);
+        assertEquals(0, streamer.underruns());
+        assertEquals(List.of(), problems);
     }
 
     // OpenAL mixes while the chunk is in the queue of one source and not yet in the one of the other

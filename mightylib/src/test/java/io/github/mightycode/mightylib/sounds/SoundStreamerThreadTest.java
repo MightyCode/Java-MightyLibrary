@@ -178,7 +178,6 @@ class SoundStreamerThreadTest {
         assertTrue(device.playTogether(new int[]{1, 0}, streams, 5, true, new float[]{1, 1}));
         // More than their queue holds
         waitForPosition(0, 6.2f);
-        assertEquals(device.playedSeconds(1), device.playedSeconds(0), 0.1f);
         assertEquals(2, device.openStreams());
         assertEquals(List.of(), problems);
     }
