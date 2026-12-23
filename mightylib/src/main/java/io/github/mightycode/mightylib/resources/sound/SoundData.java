@@ -110,8 +110,8 @@ public class SoundData extends SingleSourceDataType {
             return keptBytes;
 
         long file = super.estimatedCpuBytes();
-        if (file > 0 && IsOgg(path())
-                && file >= (double) resources().soundStreamSeconds() * MOST_OGG_BYTES_PER_SECOND)
+        if (file > 0 && IsOgg(path()) && (isAlwaysStreamed()
+                || file >= (double) resources().soundStreamSeconds() * MOST_OGG_BYTES_PER_SECOND))
             return file;
         return file * CompressionRatio(path());
     }
@@ -205,6 +205,11 @@ public class SoundData extends SingleSourceDataType {
      */
     public void setDescription(SoundDescription description) {
         this.description = Objects.requireNonNull(description, "The description of the sound");
+    }
+
+    // Whatever its format and its length: a layer of a music
+    boolean isAlwaysStreamed() {
+        return false;
     }
 
     // No file to read its description again from: it is kept as long as the data

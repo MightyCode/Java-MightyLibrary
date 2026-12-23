@@ -221,13 +221,13 @@ public final class SoundDescription {
             return new SoundDescription(this);
         }
 
-        private static float CheckFromZero(float value) {
+        static float CheckFromZero(float value) {
             if (!(value >= 0) || Float.isInfinite(value))
                 throw new IllegalArgumentException("expected a number from 0, got " + value);
             return value;
         }
 
-        private static float CheckAboveZero(float value) {
+        static float CheckAboveZero(float value) {
             if (!(value > 0) || Float.isInfinite(value))
                 throw new IllegalArgumentException("expected a number above 0, got " + value);
             return value;

@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.sound.MusicData;
+import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -83,7 +85,8 @@ final class SoundBench implements AutoCloseable {
         write(folder, LONG, 10);
         SoundLoader loader = new SoundLoader();
         loader.addDecoder(tones);
-        resources = new Resources(method, 2, LoaderTestAccess.sources(folder), List.of(loader));
+        resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
+                List.of(loader, new MusicLoader()));
         service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused,
                 cameras::get, () -> VIEW_WIDTH, new Random(SEED));
         resources.setSoundBuffers(service);
@@ -152,6 +155,16 @@ final class SoundBench implements AutoCloseable {
     static void describe(Path folder, String name, String json) throws IOException {
         Files.createDirectories(folder.resolve("sounds"));
         Files.writeString(folder.resolve("sounds/" + name + ".sound"), json);
+    }
+
+    // A music (.music), before the bench is made or before a reload
+    static void compose(Path folder, String name, String json) throws IOException {
+        Files.createDirectories(folder.resolve("sounds"));
+        Files.writeString(folder.resolve("sounds/" + name + ".music"), json);
+    }
+
+    MusicData music(String name) {
+        return resources.getResource(MusicData.class, name);
     }
 
     // A stream made by the code, that never ends

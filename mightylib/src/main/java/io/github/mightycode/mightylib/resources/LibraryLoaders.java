@@ -20,6 +20,8 @@ import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
+import io.github.mightycode.mightylib.resources.sound.MusicLoader;
+import io.github.mightycode.mightylib.resources.sound.MusicReader;
 import io.github.mightycode.mightylib.resources.sound.SoundDescriptionReader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
@@ -40,14 +42,15 @@ public final class LibraryLoaders {
     private LibraryLoaders() {}
 
     /**
-     * New instances of the optional loaders: tile sets, tile maps, sounds, models, texture atlases, rules of the wave
-     * function collapse, cubemaps, SVG files.
+     * New instances of the optional loaders: tile sets, tile maps, sounds, musics, models, texture atlases, rules of
+     * the wave function collapse, cubemaps, SVG files.
      */
     public static List<ResourceLoader> all() {
         List<ResourceLoader> loaders = new ArrayList<>();
         loaders.add(new TileSetLoader());
         loaders.add(new TileMapLoader());
         loaders.add(new SoundLoader());
+        loaders.add(new MusicLoader());
         loaders.add(new ModelLoader());
         loaders.add(new TextureDataAtlasLoader());
         loaders.add(new WaveCollapseRulesLoader());
@@ -59,7 +62,7 @@ public final class LibraryLoaders {
     /**
      * New instances of the readers of the library, registered by the plugin of the engine: the text formats of the
      * engine for the tile maps (.tilemap), the tile sets (.tileset), the sets of animations (.anim), the sounds drawn
-     * from several files (.sound), and the exports of Aseprite (.aseprite.json).
+     * from several files (.sound), the musics (.music), and the exports of Aseprite (.aseprite.json).
      */
     public static List<IResourceReader<?>> readers() {
         List<IResourceReader<?>> readers = new ArrayList<>();
@@ -68,6 +71,7 @@ public final class LibraryLoaders {
         readers.add(new AnimationSetReader());
         readers.add(new AsepriteAnimationReader());
         readers.add(new SoundDescriptionReader());
+        readers.add(new MusicReader());
         return readers;
     }
 

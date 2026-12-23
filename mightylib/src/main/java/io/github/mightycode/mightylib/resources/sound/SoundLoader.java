@@ -162,7 +162,7 @@ public final class SoundLoader extends ResourceLoader {
 
         ISoundStreamSource stream = decoder.stream(resources().sources(), path, sound::checkCancelled);
         if (stream != null) {
-            readStream(sound, stream);
+            readStream(sound, stream, path);
             return;
         }
 
@@ -173,6 +173,10 @@ public final class SoundLoader extends ResourceLoader {
             info.release();
             throw e;
         }
+        if (sound.isAlwaysStreamed()) {
+            sound.setStreamSource(new SamplesSource(info, path));
+            return;
+        }
         sound.setSoundLoadInfo(info);
         if (sound.duration() >= resources().soundStreamSeconds()
                 && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_RESOURCES))
@@ -182,16 +186,18 @@ public final class SoundLoader extends ResourceLoader {
 
     @Override
     protected void initWithoutFile(SingleSourceDataType dataType) {
-        if (dataType instanceof SoundData && ((SoundData) dataType).isDescribedByCode())
+        if (dataType instanceof MusicLayerData)
+            readStream((SoundData) dataType, ((MusicLayerData) dataType).openSource(), dataType.getDataName());
+        else if (dataType instanceof SoundData && ((SoundData) dataType).isDescribedByCode())
             findVariants((SoundData) dataType);
     }
 
-    // Kept compressed for a long one, or one with loop points; decoded now for a short one
-    private void readStream(SoundData sound, ISoundStreamSource stream) {
+    // Kept compressed for a long one, one with loop points or a layer of a music; decoded now for a short one
+    private void readStream(SoundData sound, ISoundStreamSource stream, String place) {
         boolean kept = false;
         try {
-            checkChannels(stream.channels(), sound.path());
-            if (stream.hasLoopPoints() || stream.frames() == ISoundStreamSource.ENDLESS
+            checkChannels(stream.channels(), place);
+            if (sound.isAlwaysStreamed() || stream.hasLoopPoints() || stream.frames() == ISoundStreamSource.ENDLESS
                     || (double) stream.frames() / stream.sampleRate() >= resources().soundStreamSeconds()) {
                 sound.setStreamSource(stream);
                 kept = true;
@@ -201,7 +207,7 @@ public final class SoundLoader extends ResourceLoader {
         } catch (ResourceException | CancellationException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw new ResourceException("can't read the sound file " + sound.path(), e);
+            throw new ResourceException("can't read the sound " + place, e);
         } finally {
             if (!kept)
                 stream.release();
