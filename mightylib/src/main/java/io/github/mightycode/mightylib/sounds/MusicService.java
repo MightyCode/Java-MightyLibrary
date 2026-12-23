@@ -6,12 +6,16 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.Music;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -32,6 +36,11 @@ public final class MusicService implements IMusicService {
     private static final double CORRECTION = 0.1;
     // The fade of the description
     private static final float OWN_FADE = -1;
+
+    static {
+        SoundAccess.setMusic(music -> music instanceof MusicService ? ((MusicService) music).describe()
+                : new JSONArray());
+    }
 
     // A music asked for, not started: its files are not loaded, or failed (read again, it starts)
     private static final class Request {
@@ -152,6 +161,11 @@ public final class MusicService implements IMusicService {
     @Override
     public void play(String name, float fade) {
         ask(name, null, CheckFade(fade));
+    }
+
+    @Override
+    public void play(String name, String mix) {
+        ask(name, mix, OWN_FADE);
     }
 
     @Override
@@ -535,6 +549,23 @@ public final class MusicService implements IMusicService {
                 send(piece);
         }
         startRequest();
+    }
+
+    // For the command music
+    private JSONArray describe() {
+        JSONArray described = new JSONArray();
+        for (Piece piece : pieces) {
+            JSONArray layers = new JSONArray();
+            for (int i = 0; i < piece.volumes.length; ++i)
+                layers.put(new JSONObject().put("name", piece.music.layers().get(i).name())
+                        .put("volume", piece.volumes[i]).put("target", piece.targets[i])
+                        .put("finalVolume", piece.group.finalVolume(i)));
+            described.put(new JSONObject().put("name", piece.name).put("level", piece.level)
+                    .put("leaving", piece.leaving).put("mix", piece.mix == null ? JSONObject.NULL : piece.mix)
+                    .put("state", piece.group.state().name().toLowerCase(Locale.ROOT))
+                    .put("virtual", piece.group.isVirtual()).put("seconds", piece.position).put("layers", layers));
+        }
+        return described;
     }
 
     // Before the sound service: it was created after it

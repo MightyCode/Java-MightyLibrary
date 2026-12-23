@@ -26,10 +26,16 @@ public interface IMusicService extends IEngineService {
     void play(String name, float fade);
 
     /**
-     * As {@link #play(String, float)}, with one of its mixes: the only change when this music plays already.
+     * As {@link #play(String)}, with one of its mixes: the only change when this music plays already.
      *
-     * @param mix  an unknown one is an ERROR line, the music keeps its mix
-     * @param fade in seconds, from 0 (at once)
+     * @param mix an unknown one is an ERROR line, the music keeps its mix; {@code null}: as {@link #play(String)}
+     */
+    void play(String name, String mix);
+
+    /**
+     * As {@link #play(String, String)}.
+     *
+     * @param fade of the music, or of the mix when this music plays already; in seconds, from 0 (at once)
      */
     void play(String name, String mix, float fade);
 

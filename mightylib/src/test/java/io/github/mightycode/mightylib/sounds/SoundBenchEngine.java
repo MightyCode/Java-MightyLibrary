@@ -43,6 +43,7 @@ public final class SoundBenchEngine implements AutoCloseable {
             @Override
             public void register(EngineRegistry registry) {
                 registry.services().replace(EngineServices.SOUND, engine -> bench.service);
+                registry.services().replace(EngineServices.MUSIC, engine -> bench.music);
             }
         }), Files.createDirectories(folder.resolve("engine")));
         assertNotNull(engine);
@@ -69,6 +70,11 @@ public final class SoundBenchEngine implements AutoCloseable {
     public static void writeTone(Path folder, String name, float seconds, float loopStart, float loopEnd)
             throws IOException {
         ToneDecoder.write(folder.resolve("bench"), name, seconds, loopStart, loopEnd);
+    }
+
+    // A music of this folder (sounds/<name>.music), before the engine is made
+    public static void writeMusic(Path folder, String name, String json) throws IOException {
+        SoundBench.compose(folder.resolve("bench"), name, json);
     }
 
     // A stream made by the code, that never ends

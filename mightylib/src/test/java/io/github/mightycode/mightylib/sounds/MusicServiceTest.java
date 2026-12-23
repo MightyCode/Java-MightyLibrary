@@ -400,6 +400,10 @@ class MusicServiceTest {
         assertEquals(0.5f, group.volume(1));
         music.mix("fight", 0);
         assertEquals(1, group.volume(1));
+        music.play(CAVE, "calm");
+        run(0.25f);
+        assertEquals(0.5f, group.volume(1), CLOSE, "in the time of its mixes");
+        music.play(CAVE, "fight");
         music.play(CAVE, "calm", 0);
         assertEquals("calm", music.currentMix());
         assertEquals(0, group.volume(1));

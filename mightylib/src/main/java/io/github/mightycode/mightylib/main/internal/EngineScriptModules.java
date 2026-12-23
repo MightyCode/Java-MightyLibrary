@@ -22,11 +22,16 @@ import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamer
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.ShakeCamera2DComponent;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.sound.Music;
+import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.sounds.IMusicService;
 import io.github.mightycode.mightylib.sounds.ISoundListener;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.tweaks.internal.ScriptTweaks;
@@ -74,6 +79,42 @@ public final class EngineScriptModules {
         }
     };
 
+    /** What the module music plays. */
+    public interface IMusics {
+        /** {@code null} without one. */
+        IMusicService service();
+
+        /** Whether a music has this name, or a sound, which plays as a music. */
+        boolean exists(String name);
+
+        /** The description of this music, {@code null} until its files are loaded. */
+        Music music(String name);
+    }
+
+    // The music of the engine of the thread
+    private static final IMusics ENGINE_MUSICS = new IMusics() {
+        @Override
+        public IMusicService service() {
+            Engine engine = Engine.currentOrNull();
+            return engine == null || !engine.hasService(EngineServices.MUSIC) ? null : engine.music();
+        }
+
+        @Override
+        public boolean exists(String name) {
+            Engine engine = Engine.currentOrNull();
+            return engine != null && (engine.resources().isExistingResource(MusicData.class, name)
+                    || engine.resources().isExistingResource(SoundData.class, name));
+        }
+
+        @Override
+        public Music music(String name) {
+            Resources resources = Engine.current().resources();
+            MusicData data = resources.isExistingResource(MusicData.class, name)
+                    ? resources.getResource(MusicData.class, name) : null;
+            return data == null || !data.isLoaded() ? null : data.music();
+        }
+    };
+
     // The actions of the scripts by the integer of their identifier (an array: no boxing at each read)
     private InputAction[] actions = new InputAction[64];
     // The entities of the last result of a query (cleared at each query)
@@ -83,30 +124,40 @@ public final class EngineScriptModules {
     // The inputs the module input reads: those of the current view, unless a test gives its own
     private final Supplier<IInputManager> inputs;
     private final ISounds sounds;
+    private final IMusics musics;
     // The view whose 2D camera the module camera moves
     private final Supplier<IView> views;
     // The shakes of the scenes whose camera no follow moves, made at the first one
     private final Map<Scene, ShakeCamera2DComponent> shakes = new WeakHashMap<>();
     private final Vector2f center = new Vector2f();
 
-    private EngineScriptModules(Supplier<IInputManager> inputs, ISounds sounds, Supplier<IView> views) {
+    private EngineScriptModules(Supplier<IInputManager> inputs, ISounds sounds, IMusics musics,
+                                Supplier<IView> views) {
         this.inputs = inputs;
         this.sounds = sounds;
+        this.musics = musics;
         this.views = views;
     }
 
     public static void Register(ScriptingSection scripting) {
-        Register(scripting, EngineScriptModules::ViewInputs, ENGINE_SOUNDS, Views::currentOrNull);
+        Register(scripting, EngineScriptModules::ViewInputs, ENGINE_SOUNDS, ENGINE_MUSICS, Views::currentOrNull);
+    }
+
+    /** As the other one, with the music of the engine. */
+    public static void Register(ScriptingSection scripting, Supplier<IInputManager> inputs, ISounds sounds,
+                                Supplier<IView> views) {
+        Register(scripting, inputs, sounds, ENGINE_MUSICS, views);
     }
 
     /**
      * @param inputs what the module input reads, null when there is none here
      * @param sounds what the module sound plays
+     * @param musics what the module music plays
      * @param views  the view whose 2D camera the module camera moves, null when there is none here
      */
     public static void Register(ScriptingSection scripting, Supplier<IInputManager> inputs, ISounds sounds,
-                                Supplier<IView> views) {
-        new EngineScriptModules(inputs, sounds, views).register(scripting);
+                                IMusics musics, Supplier<IView> views) {
+        new EngineScriptModules(inputs, sounds, musics, views).register(scripting);
     }
 
     private void register(ScriptingSection scripting) {
@@ -180,6 +231,7 @@ public final class EngineScriptModules {
 
         registerPhysics(scripting);
         registerSound(scripting);
+        registerMusic(scripting);
         registerTime(scripting);
 
         scripting.module("camera")
@@ -460,6 +512,89 @@ public final class EngineScriptModules {
         // Asked again at each update by a script: nothing made
         if (!(target instanceof MiddleOf) || ((MiddleOf) target).entity != entity)
             listener.follow(new MiddleOf(entity));
+    }
+
+    private void registerMusic(ScriptingSection scripting) {
+        scripting.module("music")
+                .function("play", ScriptSignature.of("Asks for a music (.music), or for an audio file as a music: it "
+                                + "replaces the current one in a fade, at once when nothing plays, and goes on from a "
+                                + "scene to the next; the one that plays already goes on. Without mix, its first one. "
+                                + "The music is loaded with the script when its name is written in the call")
+                                .argument("name", EScriptType.SYMBOL).optional("fade", EScriptType.NUMBER)
+                                .optional("mix", EScriptType.SYMBOL), this::playMusic)
+                .function("mix", ScriptSignature.of("Brings each layer of the current music to its volume in this mix, "
+                                + "in a number of seconds (by default, the one of the music)")
+                                .argument("name", EScriptType.SYMBOL).optional("fade", EScriptType.NUMBER),
+                        this::mixMusic)
+                .function("stop", ScriptSignature.of("Stops the music in a number of seconds (by default, the one of "
+                                + "the music)").optional("fade", EScriptType.NUMBER), this::stopMusic)
+                .function("position", ScriptSignature.of("Where the current music is, in seconds of its files; 0 before "
+                                + "it starts").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result(music("music.position").position()))
+                .function("beat", ScriptSignature.of("The beat of the current music, 0 on the first one (12.25: a "
+                                + "quarter after the thirteenth); nil without music, or for one that does not give its "
+                                + "beats per minute").returnsOptional("beat", EScriptType.NUMBER), call -> {
+                            double beat = music("music.beat").beat();
+                            if (Double.isNaN(beat))
+                                call.resultNone();
+                            else
+                                call.result(beat);
+                        });
+    }
+
+    private IMusicService music(String function) {
+        IMusicService service = musics.service();
+        if (service == null)
+            throw new ScriptException(function + ": no music here");
+        return service;
+    }
+
+    // Only when it is given
+    private static float fade(IHostCall call, int index, String function) {
+        float seconds = (float) call.number(index);
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new ScriptException(function + ": the fade " + seconds + " is not a number of seconds from 0");
+        return seconds;
+    }
+
+    private void playMusic(IHostCall call) {
+        IMusicService service = music("music.play");
+        String name = call.service().symbolName(call.symbol(0));
+        if (!musics.exists(name))
+            throw new ScriptException("music.play: the music " + name + " is unknown");
+        String mix = call.has(2) ? call.service().symbolName(call.symbol(2)) : null;
+        if (mix != null)
+            checkMix("music.play", name, mix);
+        if (call.has(1))
+            service.play(name, mix, fade(call, 1, "music.play"));
+        else
+            service.play(name, mix);
+    }
+
+    // Once its files are loaded; before, the music says it in the log when it starts
+    private void checkMix(String function, String name, String mix) {
+        Music music = name == null ? null : musics.music(name);
+        if (music != null && !music.hasMix(mix))
+            throw new ScriptException(function + ": the music " + name + " has no mix " + mix + " (known: "
+                    + String.join(", ", music.mixes()) + ")");
+    }
+
+    private void mixMusic(IHostCall call) {
+        IMusicService service = music("music.mix");
+        String mix = call.service().symbolName(call.symbol(0));
+        checkMix("music.mix", service.current(), mix);
+        if (call.has(1))
+            service.mix(mix, fade(call, 1, "music.mix"));
+        else
+            service.mix(mix);
+    }
+
+    private void stopMusic(IHostCall call) {
+        IMusicService service = music("music.stop");
+        if (call.has(0))
+            service.stop(fade(call, 0, "music.stop"));
+        else
+            service.stop();
     }
 
     // The middle of an entity, its last one in a world

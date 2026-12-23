@@ -11,7 +11,7 @@ import java.util.List;
  * entities: the first argument of {@code spawn(} and {@code effect(} (a function or a method), and the
  * {@code set = "..."} inside its {@code components}; and the sounds it plays: the first argument of
  * {@code sound.play(}, {@code sound.playAt(} and {@code playSound(}, and the {@code name = "..."} of the {@code sound}
- * of its {@code components}.
+ * of its {@code components}; and its musics: the first argument of {@code music.play(}.
  */
 final class ScriptRequires {
     private static final String REQUIRE = "require";
@@ -20,6 +20,7 @@ final class ScriptRequires {
     private static final String EFFECT = "effect";
     private static final String SET = "set";
     private static final String SOUND = "sound";
+    private static final String MUSIC = "music";
     private static final String PLAY = "play";
     private static final String PLAY_AT = "playAt";
     private static final String PLAY_SOUND = "playSound";
@@ -56,14 +57,17 @@ final class ScriptRequires {
         final List<Require> sets;
         // The sounds named by sound.play("..."), sound.playAt("..."), playSound("...") and by the sound of the components
         final List<Require> sounds;
+        // The musics named by music.play("...")
+        final List<Require> musics;
 
         Parsed(List<Require> requires, int componentsLine, List<Require> spawns, List<Require> sets,
-               List<Require> sounds) {
+               List<Require> sounds, List<Require> musics) {
             this.requires = requires;
             this.componentsLine = componentsLine;
             this.spawns = spawns;
             this.sets = sets;
             this.sounds = sounds;
+            this.musics = musics;
         }
     }
 
@@ -75,7 +79,8 @@ final class ScriptRequires {
     static Parsed Read(byte[] source) {
         Reading reading = new Reading(source);
         List<Require> requires = reading.parse();
-        return new Parsed(requires, reading.componentsLine, reading.spawns, reading.sets, reading.sounds);
+        return new Parsed(requires, reading.componentsLine, reading.spawns, reading.sets, reading.sounds,
+                reading.musics);
     }
 
     /**
@@ -118,6 +123,7 @@ final class ScriptRequires {
         private final List<Require> spawns = new ArrayList<>();
         private final List<Require> sets = new ArrayList<>();
         private final List<Require> sounds = new ArrayList<>();
+        private final List<Require> musics = new ArrayList<>();
         // The braces open, and those open when the components were assigned: inside them while deeper (-1: not
         // assigned yet, or closed)
         private int depth;
@@ -127,6 +133,8 @@ final class ScriptRequires {
         private int soundDepth = -1;
         // The last name read is the module sound, not a field of this name (self.sound)
         private boolean soundModule;
+        // The same for the module music
+        private boolean musicModule;
         // The start and the end of the text of the last string read
         private int textStart;
         private int textEnd;
@@ -172,7 +180,9 @@ final class ScriptRequires {
                     // table.require(...) and object:require(...) are other functions; "a" .. require(...) is not
                     boolean field = previous == ':' || (previous == '.' && beforePrevious != '.');
                     boolean ofSound = soundModule && previous == '.' && beforePrevious == 'a';
+                    boolean ofMusic = musicModule && previous == '.' && beforePrevious == 'a';
                     soundModule = !field && is(start, SOUND);
+                    musicModule = !field && is(start, MUSIC);
                     if (!field && index - start == REQUIRE.length() && matches(start, REQUIRE)) {
                         String name = argument(false);
                         if (name != null)
@@ -197,6 +207,10 @@ final class ScriptRequires {
                         String name = argument(true);
                         if (name != null)
                             sounds.add(new Require(name, line));
+                    } else if (ofMusic && is(start, PLAY)) {
+                        String name = argument(true);
+                        if (name != null)
+                            musics.add(new Require(name, line));
                     } else if (componentsOpened && depth > componentsDepth && soundDepth < 0 && is(start, SOUND)
                             && assigned() && assignedTable()) {
                         soundDepth = depth;

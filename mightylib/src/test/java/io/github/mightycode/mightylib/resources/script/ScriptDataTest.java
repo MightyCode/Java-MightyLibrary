@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
+import io.github.mightycode.mightylib.resources.sound.MusicData;
+import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.source.ClasspathSource;
@@ -115,7 +117,8 @@ class ScriptDataTest {
         write(folder.resolve("batchs/start.batch"), "{\"batchs\":[]}");
         write(folder.resolve("batchs/" + EngineResources.ENGINE_BATCH + ".batch"), "{\"batchs\":[]}");
         resources = new Resources(new Resources.BatchResourcesMethod("start"), 2, sources,
-                List.of(new ScriptDataLoader(() -> service), new BatchLoader(), new SoundLoader()));
+                List.of(new ScriptDataLoader(() -> service), new BatchLoader(), new SoundLoader(),
+                        new MusicLoader()));
         resources.setSoundBuffers(new SoundService(null, null, new SilentSoundDevice(), 1));
         resources.init();
         resources.load();
@@ -274,6 +277,22 @@ class ScriptDataTest {
         pumpUntil(() -> true);
         assertFalse(data("common/base").isLoaded());
         assertFalse(data("common/effect").isLoaded());
+    }
+
+    @Test
+    void theMusicsAScriptNamesAreLoadedWithIt() throws Exception {
+        for (String name : List.of("base", "other"))
+            SoundBenchEngine.write(folder, name, 0.1f);
+        write(folder.resolve("musics/cave.music"), "{\"layers\": [{\"name\": \"base\", \"sound\": \"base\"}]}");
+        script("room", "local Room = {}\nfunction Room:enter() music.play(\"cave\"); music.play(\"other\") end\n"
+                + "return Room");
+        startAndLoad("room");
+        pumpUntil(() -> resources.getResource(MusicData.class, "cave").isLoaded());
+        assertTrue(data("room").isLoaded(), "a name no music has is left to the call");
+
+        resources.unloadBatch("game");
+        pumpUntil(() -> true);
+        assertFalse(resources.getResource(MusicData.class, "cave").isLoaded());
     }
 
     @Test

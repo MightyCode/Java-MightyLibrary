@@ -30,6 +30,9 @@ class MusicEngineTest {
         public void play(String name, float fade) {}
 
         @Override
+        public void play(String name, String mix) {}
+
+        @Override
         public void play(String name, String mix, float fade) {}
 
         @Override
