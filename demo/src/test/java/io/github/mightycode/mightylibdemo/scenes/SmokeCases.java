@@ -149,6 +149,27 @@ final class SmokeCases {
                         music = runner.execute("music").getData();
                         assertEquals(2, music.getJSONArray("musics").length(), music::toString);
                     }),
+            scene(SoundMap2D.class, "F goes to Sound2D and F comes back: the music goes on at its place without a cut; "
+                    + "then the menu, silent. The mood changes, the character walks in the crowd, each listener")
+                    .variant("travel")
+                    .afterSteps(runner -> {
+                        runner.key(SoundMap2D.MOOD, 1).frames(5).key(SoundMap2D.LISTENER, 1).frames(5)
+                                .key(SoundMap2D.LISTENER, 1).frames(5).key(SoundMap2D.DRAWING, 1).frames(5)
+                                .key(SoundMap2D.WALK_RIGHT, 5).frames(5);
+                        double position = MusicPosition(runner, "combat");
+                        runner.key(SoundMap2D.OTHER_SCENE, 1).frames(2).untilLoaded().frames(5);
+                        assertTrue(runner.scene() instanceof Sound2D, () -> runner.scene().toString());
+                        double other = MusicPosition(runner, "combat");
+                        assertTrue(other > position, position + " then " + other);
+                        runner.key(SoundMap2D.OTHER_SCENE, 1).frames(2).untilLoaded().frames(5);
+                        assertTrue(runner.scene() instanceof SoundMap2D, () -> runner.scene().toString());
+                        double back = MusicPosition(runner, "combat");
+                        assertTrue(back > other, other + " then " + back);
+                        runner.press(ActionId.ESCAPE, 1).frames(2).untilLoaded().frames(2);
+                        assertTrue(runner.scene() instanceof Menu2D, () -> runner.scene().toString());
+                        JSONObject music = runner.execute("music").getData();
+                        assertTrue(music.isNull("current"), music::toString);
+                    }),
             scene(Scene3D.class, "Draws the backpack model of the demonstration pack (python tools/demo_assets.py); "
                     + "goes to the zone lights, splits the view in linear and gamma (the mode of the view is given "
                     + "back after the split drawing), goes to the next zone, joins the view again")
@@ -166,6 +187,14 @@ final class SmokeCases {
 
     private static int LoadedTextures(SceneRunner runner) {
         return ((Resources2D) runner.scene()).loadedTextures();
+    }
+
+    // The place of the music in layers, whose mix is this one
+    private static double MusicPosition(SceneRunner runner, String mix) {
+        JSONObject music = runner.execute("music").getData();
+        assertEquals("cave", music.getString("current"));
+        assertEquals(mix, music.getString("mix"));
+        return music.getDouble("position");
     }
 
     /** The cases of the scene, its default one first (declared, or implicit with an empty reason). */

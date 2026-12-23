@@ -103,6 +103,8 @@ public class Sound2D extends Scene {
                         demoHelp.key(EntitiesZone.LEVER) + " pulls the lever of the machine of the room, "
                                 + demoHelp.key(EntitiesZone.KILL) + " kills its walker, "
                                 + demoHelp.key(EntitiesZone.LEAVE) + " leaves the room and enters it again",
+                        demoHelp.key(SoundMap2D.OTHER_SCENE) + " goes to SoundMap2D, a map of hundreds of sounds: the "
+                                + "music goes on",
                         "The last two sliders set the volume of the placed chimes and the strength of the pan",
                         "ESCAPE goes back to the menu")
                 .commands("input ENTER",
@@ -189,6 +191,12 @@ public class Sound2D extends Scene {
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
             DemoScenes.OpenMenu(sceneManager());
+            return;
+        }
+
+        if (context().getKeyboardManager().keyPressed(SoundMap2D.OTHER_SCENE)) {
+            music.travel();
+            sceneManager().setNewScene(new SoundMap2D(), new String[]{});
             return;
         }
 

@@ -286,6 +286,11 @@ public final class DemoScenes {
                     .zone("music", "Music: layers and their mixes, a music made by the code, a circle that beats "
                             + "with it")
                     .zone("entities", "Entities: sound objects of Tiled, scripts in Lua, a room left"),
+            scene(SoundMap2D.class, SoundMap2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
+                    "Hundreds of placed sounds in a map of six screens, heard from a character, the camera or a "
+                            + "walker in Lua. The music goes on in Sound2D and back.")
+                    .zone("map", "Map: rivers, fires and wind of Tiled, walkers in Lua, sounds launched by the code")
+                    .zone("crowd", "Crowd: more sounds in range than the voices of the engine"),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,

@@ -51,6 +51,8 @@ class DemoScenesTest {
         separate.put("Gamepads2D", "Needs a gamepad, a fixed interface per gamepad: apart from the actions and "
                 + "the keyboard.");
         separate.put("Sound2D", "A scene to listen to, apart from the widgets to look at.");
+        separate.put("SoundMap2D", "A map of several screens with a free camera, next to the fixed interface of "
+                + "Sound2D.");
         separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
                 + "interface: not a zone of the resources read.");
         separate.put("Network2D", "Opens a TCP server and its client: sockets Services2D and Windows2D must "
