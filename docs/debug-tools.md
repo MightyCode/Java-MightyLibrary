@@ -255,3 +255,7 @@ Construction du manuel (`manual/`, fonctionnement : `architecture/manuel.md` ; r
   - le rendu, les appels et les allocations sont vérifiés par `Stress2DGLTest`. L'atlas de la scène se régénère par `python tools/generate_stress_atlas.py` (depuis `tileset.png` et `slime.png`).
 - **GPU** : RenderDoc ou Nsight Graphics (OpenGL 3.3 core).
 - **Erreurs GL** : `EngineConfig.setOpenGLErrorCheck(true)` (`Logger.isGLErrorCheck()`) = `glGetError` après les appels sensibles, plus lent.
+- **Coût du son à l'échelle d'un jeu** (`SoundMap2D`, tweak `demo:sound.map_sounds` ; `sound.tickCpuMs` de `stats`, ou `cpuMs` de `sounds`) : 500 sons, l'endroit dense, 900 sons, 500 hors de portée, aucun ; le tweak revient à son défaut à la fin (sa valeur est gardée dans `data/tweaks.txt`) :
+  ```bash
+  python tools/scenario.py "scene SoundMap2D" wait-loaded "input key N" "tweak set demo:sound.map_sounds 500" sleep:5 "?stats sound" "zone crowd" sleep:3 "?stats sound" "tweak set demo:sound.map_sounds 900" sleep:3 "?stats sound" "tweak set demo:sound.map_sounds 500" "camera main2D move -9000 -9000" sleep:3 "?stats sound" "tweak set demo:sound.map_sounds 0" sleep:3 "?stats sound" "tweak reset demo:sound.map_sounds"
+  ```
