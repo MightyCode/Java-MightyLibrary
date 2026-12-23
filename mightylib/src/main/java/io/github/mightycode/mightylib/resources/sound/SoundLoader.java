@@ -191,7 +191,7 @@ public final class SoundLoader extends ResourceLoader {
         boolean kept = false;
         try {
             checkChannels(stream.channels(), sound.path());
-            if (stream.hasLoopPoints()
+            if (stream.hasLoopPoints() || stream.frames() == ISoundStreamSource.ENDLESS
                     || (double) stream.frames() / stream.sampleRate() >= resources().soundStreamSeconds()) {
                 sound.setStreamSource(stream);
                 kept = true;

@@ -384,6 +384,38 @@ public final class OpenALSoundDevice implements ISoundDevice {
         return false;
     }
 
+    @Override
+    public boolean playTogether(int[] voices, int[] streams, float seconds, boolean loop, float[] volumes) {
+        for (int voice : voices)
+            stop(voice);
+        ISoundStreamSource first = streamer.source(streams[0]);
+        for (int stream : streams) {
+            if (!SoundLoop.AcceptTogether(first, streamer.source(stream)))
+                return false;
+        }
+        for (int i = 0; i < voices.length; ++i) {
+            int voice = voices[i];
+            int source = sources[voice];
+            alSourcei(source, AL_BUFFER, 0);
+            alSourcei(source, AL_LOOPING, AL_FALSE);
+            stereo[voice] = streamer.source(streams[i]).channels() == 2;
+            held[voice] = streams[i];
+            streamed[voice] = true;
+            placed[voice] = false;
+            pans[voice] = 0;
+            this.volumes[voice] = volumes[i];
+            sendPlace(voice);
+            sendVolume(voice);
+            alSourcef(source, AL_PITCH, 1);
+        }
+        boolean accepted = streamer.playTogether(voices, streams, seconds, loop);
+        if (!reportError("al sources play") && accepted)
+            return true;
+        for (int voice : voices)
+            stop(voice);
+        return false;
+    }
+
     // The position of the last sample, in seconds: OpenAL refuses the duration itself, that a rounding may reach
     private static float LastSample(int buffer) {
         int sampleBytes = alGetBufferi(buffer, AL_CHANNELS) * alGetBufferi(buffer, AL_BITS) / Byte.SIZE;

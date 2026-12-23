@@ -67,6 +67,19 @@ class DescribedSoundsGenComTest {
         }
     }
 
+    @Test
+    void aSoundWithoutEndHasNoDuration(@TempDir Path folder) throws Exception {
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 1);
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            bench.addEndless("wind");
+            bench.service().play("wind");
+            bench.tick(0.01f);
+            assertTrue(sound(0).isNull("duration"));
+            assertTrue(sound(0).isNull("loopEnd"));
+            assertTrue(sound(0).getBoolean("streamed"));
+        }
+    }
+
     // A file with loop points, and one of a single pass
     @Test
     void theStreamsAndTheirLoopPointsAreGiven(@TempDir Path folder) throws IOException {

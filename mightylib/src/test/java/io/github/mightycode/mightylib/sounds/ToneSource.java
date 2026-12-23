@@ -24,6 +24,10 @@ final class ToneSource implements ISoundStreamSource {
     volatile int failsAt = Integer.MAX_VALUE;
     volatile int endsAt = Integer.MAX_VALUE;
     volatile int mostFrames = Integer.MAX_VALUE;
+    // Without end, whatever its number of samples
+    volatile boolean endless;
+    // Heard with the same tone, it leaves nothing
+    volatile boolean opposite;
     // Each decoding waits for it, and tells it waits
     volatile CountDownLatch held;
     final CountDownLatch waits = new CountDownLatch(1);
@@ -45,8 +49,19 @@ final class ToneSource implements ISoundStreamSource {
     // Two tones whose periods never meet again in the length of a test
     short sample(int frame, int channel) {
         double time = (double) frame / rate;
-        return (short) (8000 * Math.sin(2 * Math.PI * (channel == 0 ? 440 : 610) * time)
+        short sample = (short) (8000 * Math.sin(2 * Math.PI * (channel == 0 ? 440 : 610) * time)
                 + 6000 * Math.sin(2 * Math.PI * 3.7 * time));
+        return opposite ? (short) -sample : sample;
+    }
+
+    ToneSource opposite() {
+        opposite = true;
+        return this;
+    }
+
+    ToneSource endless() {
+        endless = true;
+        return this;
     }
 
     // The samples heard by the one who loops it or not from there, for a buffer
@@ -70,13 +85,13 @@ final class ToneSource implements ISoundStreamSource {
     public int sampleRate() { return rate; }
 
     @Override
-    public long frames() { return frames; }
+    public long frames() { return endless ? ENDLESS : frames; }
 
     @Override
     public long loopStart() { return loopStart; }
 
     @Override
-    public long loopEnd() { return loopEnd; }
+    public long loopEnd() { return endless && loopEnd == frames ? ENDLESS : loopEnd; }
 
     @Override
     public long bytes() { return 1000; }
@@ -125,7 +140,8 @@ final class ToneSource implements ISoundStreamSource {
             }
             if (at >= failsAt)
                 throw new IllegalStateException("fails at " + at);
-            int count = Math.min(Math.min(mostFrames, samples.remaining() / channels), Math.min(frames, endsAt) - at);
+            int count = Math.min(Math.min(mostFrames, samples.remaining() / channels),
+                    Math.min(endless ? Integer.MAX_VALUE : frames, endsAt) - at);
             for (int i = 0; i < count; ++i, ++at) {
                 for (int channel = 0; channel < channels; ++channel)
                     samples.put(sample(at, channel));
@@ -135,6 +151,8 @@ final class ToneSource implements ISoundStreamSource {
 
         @Override
         public void seek(long frame) {
+            if (frame < 0 || frame > frames())
+                throw new AssertionError("Moved to " + frame + " of " + frames());
             seeks.incrementAndGet();
             at = (int) frame;
         }

@@ -30,6 +30,22 @@ final class SoundLoop {
             return "no sample";
         if (source.loopStart() < 0 || source.loopStart() >= source.loopEnd() || source.loopEnd() > source.frames())
             return "a loop from " + source.loopStart() + " to " + source.loopEnd() + " in " + source.frames() + " samples";
+        if (source.frames() == ISoundStreamSource.ENDLESS && source.hasLoopPoints())
+            return "loop points in a sound without end";
         return null;
+    }
+
+    /** The place in seconds of a sound of this source, infinite for the end of a sound without end. */
+    static double Seconds(long frame, ISoundStreamSource source) {
+        return frame == ISoundStreamSource.ENDLESS ? Double.POSITIVE_INFINITY : (double) frame / source.sampleRate();
+    }
+
+    /** False for streams impossible to play together, reported. */
+    static boolean AcceptTogether(ISoundStreamSource first, ISoundStreamSource other) {
+        if (first.sampleRate() == other.sampleRate())
+            return true;
+        Logger.Error(Logger.CATEGORY_SOUND, "The sound " + other + " can't be played with " + first
+                + ": a sample rate of " + other.sampleRate() + ", not " + first.sampleRate());
+        return false;
     }
 }

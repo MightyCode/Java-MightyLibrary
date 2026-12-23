@@ -154,9 +154,10 @@ public class SoundData extends SingleSourceDataType {
         streamed = true;
         keptBytes = source.bytes();
         double rate = source.sampleRate();
-        duration = (float) (source.frames() / rate);
+        boolean endless = source.frames() == ISoundStreamSource.ENDLESS;
+        duration = endless ? Float.POSITIVE_INFINITY : (float) (source.frames() / rate);
         loopStart = (float) (source.loopStart() / rate);
-        loopEnd = (float) (source.loopEnd() / rate);
+        loopEnd = endless ? duration : (float) (source.loopEnd() / rate);
     }
 
     private void releaseRead() {
@@ -226,7 +227,7 @@ public class SoundData extends SingleSourceDataType {
 
     /**
      * How long the sound lasts at its normal pitch, in seconds, the longest variant for a described one; 0 until its
-     * file is read.
+     * file is read, infinite for a stream without end ({@link ISoundStreamSource#ENDLESS}).
      */
     public float duration() {
         if (description == null)
@@ -242,6 +243,8 @@ public class SoundData extends SingleSourceDataType {
         if (description == null) {
             if (streamed)
                 details.put("streamed", true);
+            if (Float.isInfinite(duration))
+                details.put("endless", true);
             if (hasLoopPoints())
                 details.put("loopStart", loopStart).put("loopEnd", loopEnd);
             return;

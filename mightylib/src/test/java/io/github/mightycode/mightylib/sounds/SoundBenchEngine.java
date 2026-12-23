@@ -71,6 +71,11 @@ public final class SoundBenchEngine implements AutoCloseable {
         ToneDecoder.write(folder.resolve("bench"), name, seconds, loopStart, loopEnd);
     }
 
+    // A stream made by the code, that never ends
+    public void addEndless(String name) throws InterruptedException {
+        bench.addEndless(name);
+    }
+
     public ISoundService service() {
         return bench.service;
     }

@@ -5,12 +5,19 @@ package io.github.mightycode.mightylib.sounds;
  * decoder of its format. All its lengths are in samples per channel. Its toString names it in the log.
  */
 public interface ISoundStreamSource {
+    /**
+     * The {@link #frames} of a sound without end, made while it plays: no loop points, its readings always give samples,
+     * and {@link ISoundStream#seek} accepts any place.
+     */
+    long ENDLESS = Long.MAX_VALUE;
+
     /** 1 (mono) or 2 (stereo). */
     int channels();
 
     /** In samples per second. */
     int sampleRate();
 
+    /** {@link #ENDLESS} for a sound that never ends. */
     long frames();
 
     /** Where a loop starts again once at {@link #loopEnd}: the part before is heard once. */

@@ -103,6 +103,32 @@ class SoundStreamLoadingTest {
     }
 
     @Test
+    void aSoundWithoutEndNeverEnds() throws IOException, InterruptedException {
+        open(1);
+        SoundData wind = bench.addEndless("wind");
+        assertTrue(wind.isStreamed());
+        assertEquals(Float.POSITIVE_INFINITY, wind.duration());
+        assertTrue(details(wind).getBoolean("endless"));
+        for (boolean loop : new boolean[]{false, true}) {
+            ISound sound = service.play(loop ? settings("wind").loop() : settings("wind").resumable(true));
+            for (int i = 0; i < 100; ++i)
+                bench.tick(100);
+            assertEquals(ESoundState.PLAYING, sound.state());
+            assertEquals(9900, sound.playedSeconds(), 1);
+            // Without voice too
+            sound.setVolume(0);
+            bench.tick(100);
+            bench.tick(100);
+            assertTrue(sound.isVirtual());
+            assertEquals(10100, sound.playedSeconds(), 1);
+            sound.stop();
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> SoundLoadInfo.Read(new ToneSource(1, 1000, 1000).endless(), () -> {}));
+        assertEquals(List.of(), bench.problems);
+    }
+
+    @Test
     void theDurationOfTheStreamsIsASetting() throws IOException, InterruptedException {
         ToneDecoder.write(folder, MUSIC, 60, 0, 60);
         ToneDecoder.write(folder, "short-loop", 2, 0.5f, 1.5f);

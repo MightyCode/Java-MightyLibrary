@@ -16,6 +16,8 @@ final class RecordingSoundDevice implements ISoundDevice {
     float[] pans;
     // The calls of play, and the calls that change a voice (volume, pitch, loop, pan)
     int plays;
+    // Among them, those of playTogether
+    int groupPlays;
     int changes;
 
     @Override
@@ -61,6 +63,20 @@ final class RecordingSoundDevice implements ISoundDevice {
         pitches[voice] = pitch;
         ++plays;
         return silent.play(voice, buffer, seconds, loop, volume, pitch);
+    }
+
+    @Override
+    public boolean playTogether(int[] voices, int[] streams, float seconds, boolean loop, float[] volumes) {
+        if (refusesToPlay)
+            return false;
+        for (int i = 0; i < voices.length; ++i) {
+            buffers[voices[i]] = streams[i];
+            this.volumes[voices[i]] = volumes[i];
+            pitches[voices[i]] = 1;
+        }
+        ++plays;
+        ++groupPlays;
+        return silent.playTogether(voices, streams, seconds, loop, volumes);
     }
 
     @Override

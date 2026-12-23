@@ -154,6 +154,16 @@ final class SoundBench implements AutoCloseable {
         Files.writeString(folder.resolve("sounds/" + name + ".sound"), json);
     }
 
+    // A stream made by the code, that never ends
+    SoundData addEndless(String name) throws InterruptedException {
+        SoundData data = new SoundData(name, null);
+        data.setStreamSource(new ToneSource(1, 1000, 1000).endless());
+        data.setPreloaded();
+        resources.addPreLoadedResource(data);
+        pump();
+        return data;
+    }
+
     void reload(String name) throws InterruptedException {
         resources.reload(data(name));
         pump();

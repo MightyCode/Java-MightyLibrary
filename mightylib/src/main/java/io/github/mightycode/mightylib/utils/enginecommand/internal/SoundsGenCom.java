@@ -74,9 +74,11 @@ public final class SoundsGenCom extends BaseCommand {
             SoundData source = SoundAccess.played().source(sound);
             json.put("streamed", source != null && source.isStreamed());
             if (source != null) {
-                json.put("duration", round(source.duration()));
+                // JSON has no infinite number
+                boolean endless = Float.isInfinite(source.duration());
+                json.put("duration", endless ? JSONObject.NULL : round(source.duration()));
                 json.put("loopStart", round(source.loopStart()));
-                json.put("loopEnd", round(source.loopEnd()));
+                json.put("loopEnd", endless ? JSONObject.NULL : round(source.loopEnd()));
             }
             if (sound.isPlaced()) {
                 json.put("position", vector(position));
