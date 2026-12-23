@@ -296,7 +296,29 @@ class MusicTest {
         fails("nothing", "layers[1]: no sound nothing");
         fails("drawn", "layers[1]: drawn is a description");
         fails("long", "the layer b has a sample rate of 8000, not 1000 as the first one, a");
-        fails("broken", "broken");
+        fails("broken", "the sound of the layer b, wrong/broken, failed to load");
+    }
+
+    // Nothing to compare it with
+    @Test
+    void theOnlyLayerThatFailsFailsTheMusic() throws Exception {
+        ToneDecoder.write(folder, "broken", "20 0");
+        compose(folder, "alone", "{\"layers\": [{\"name\": \"a\", \"sound\": \"broken\"}]}");
+        compose(folder, "both", "{\"layers\": [{\"name\": \"a\", \"sound\": \"broken\"},"
+                + " {\"name\": \"b\", \"sound\": \"broken\"}]}");
+        open();
+        for (String name : List.of("alone", "both")) {
+            MusicData music = load(name);
+            assertTrue(music.hasFailed());
+            assertFalse(music.isLoaded());
+            assertEquals(List.of(), music.layers());
+        }
+        // Read again once its sound is repaired
+        ToneDecoder.write(folder, "broken", 20, 0, 20);
+        bench.resources.reload(bench.music("alone"));
+        bench.pump();
+        assertTrue(bench.music("alone").isLoaded());
+        assertEquals(20, bench.music("alone").duration());
     }
 
     // ---- Made by the code ----

@@ -90,6 +90,13 @@ public final class MusicData extends SingleSourceDataType {
             throw new ResourceException("the sounds of its layers were not looked for (added by addPreLoadedResource "
                     + "instead of addResourceAndSetUp?)");
 
+        // One that failed does not stop this load: the beep replaces a sound, not a layer
+        for (int i = 0; i < layers.size(); ++i) {
+            if (!layers.get(i).isLoaded())
+                throw new ResourceException("the sound of the layer " + music.layers().get(i).name() + ", "
+                        + layers.get(i).getDataName() + ", failed to load");
+        }
+
         SoundData first = layers.get(0);
         for (int i = 1; i < layers.size(); ++i) {
             SoundData layer = layers.get(i);
