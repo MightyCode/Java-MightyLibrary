@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.ThreadValue;
@@ -27,11 +29,12 @@ import static org.lwjgl.openal.SOFTSourceSpatialize.AL_AUTO_SOFT;
 import static org.lwjgl.openal.SOFTSourceSpatialize.AL_SOURCE_SPATIALIZE_SOFT;
 
 /**
- * The device of the sounds with OpenAL: the default output and a context of its own, current on the thread of its engine during each
- * step of the engine (ALC_EXT_thread_local_context, OpenAL Soft): several engines of the process play at once. Without
- * this extension, the context is the one of the process: the first engine has the sound, the next ones fall back to the
- * silent device. It follows the default output of the system when it changes or is lost (headphones unplugged), with the
- * extensions of OpenAL Soft that allow it.
+ * The device of the sounds with OpenAL: the default output and a context of its own, current on the thread of its
+ * engine (the one of the thread that opens it) during each step of the engine (ALC_EXT_thread_local_context, OpenAL
+ * Soft): several engines of the process play at once. An engine that opens several devices keeps the context of the
+ * first one still open. Without this extension, the context is the one of the process: the first engine has the sound,
+ * the next ones fall back to the silent device. It follows the default output of the system when it changes or is lost
+ * (headphones unplugged), with the extensions of OpenAL Soft that allow it.
  */
 public final class OpenALSoundDevice implements ISoundDevice {
     private static final long NULL = 0L;
@@ -77,6 +80,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
     // The capabilities of its thread context; null: the context of the process (no ALC_EXT_thread_local_context)
     private final ALCapabilities capabilities;
     private boolean terminated;
+    // The engine of the thread that opened it, told of its opening and of its end; null without (tests)
+    private Engine engine;
 
     // The changes of the outputs of the system, null without ALC_SOFT_system_events; raised by the tests too
     final OutputEvents.Flags outputEvents;
@@ -207,6 +212,7 @@ public final class OpenALSoundDevice implements ISoundDevice {
                     deviceCaps, capabilities.AL_SOFT_source_spatialize);
             if (threadLocal)
                 CURRENT.set(opened);
+            opened.announce();
             return opened;
         } catch (RuntimeException | LinkageError e) {
             // The fallback of the key (silent) takes over: nothing stays open
@@ -226,6 +232,13 @@ public final class OpenALSoundDevice implements ISoundDevice {
             alcCloseDevice(device);
             throw e;
         }
+    }
+
+    // Its engine gives its context to the thread during each of its steps, whatever object of the game wraps it
+    private void announce() {
+        engine = Engine.currentOrNull();
+        if (engine != null)
+            MainAccess.engine().soundDeviceOpened(engine, this);
     }
 
     // Its context becomes the one of the current thread
@@ -566,6 +579,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
         if (terminated)
             return;
         terminated = true;
+        if (engine != null)
+            MainAccess.engine().soundDeviceClosed(engine, this);
         // Its thread uses the context
         streamer.terminate();
         if (outputEvents != null)

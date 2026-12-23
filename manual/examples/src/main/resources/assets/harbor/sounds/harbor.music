@@ -1,0 +1,14 @@
+{
+    "layers": [
+        { "name": "calm", "sound": "calm" },
+        { "name": "storm", "sound": "storm" }
+    ],
+    "mixes": {
+        "day": { "calm": 1 },
+        "tempest": { "calm": 0.5, "storm": 1 }
+    },
+    "mix": "day",
+    "node": "music",
+    "fade": 1.5,
+    "bpm": 120
+}

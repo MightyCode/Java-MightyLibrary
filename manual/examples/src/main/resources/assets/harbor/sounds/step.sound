@@ -1,0 +1,7 @@
+{
+    "variants": ["step1", "step2", { "name": "step3", "weight": 0.5 }],
+    "volume": [0.8, 1],
+    "pitch": [0.94, 1.06],
+    "range": 12,
+    "maxVoices": 3
+}

@@ -1,7 +1,8 @@
 -- The walker of the room of sounds of Sound2D: it goes back and forth over its property Distance (units) and carries
 -- a sound; its steps are drawn from their description (sounds/footstep.sound), the call names one sound. A key of the
 -- scene kills it (die): its loop fades with it, the short sound it plays when it goes is heard to its end, from where it
--- died. In a room that is left, that short sound is not played.
+-- died. In a room that is left, that short sound is not played. SoundMap2D has several, and asks one to be what the
+-- placed sounds are heard from (listen).
 local Walker = {}
 
 -- Units per second
@@ -33,6 +34,10 @@ function Walker:update(dt)
         self.sinceStep = self.sinceStep - STEP
         self:playSound("footstep", 0.5)
     end
+end
+
+function Walker:listen()
+    sound.listen(self)
 end
 
 function Walker:die()

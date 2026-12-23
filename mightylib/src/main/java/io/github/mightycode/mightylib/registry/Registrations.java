@@ -24,6 +24,7 @@ import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.services.ServiceDeclaration;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceOrder;
+import io.github.mightycode.mightylib.services.ServiceWrapping;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 
 import java.util.ArrayList;
@@ -47,6 +48,8 @@ public final class Registrations {
     final Entries<Identifier, InputsSection.Input> inputs = new Entries<>("Input", Identifier::toString);
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
+    // Around the service of their key, in the order of the calls (the plugins one after the other)
+    final List<ServiceWrapping<?>> serviceWrappings = new ArrayList<>();
     final Entries<String, BatchFormat> batchFormats = new Entries<>("Batch format of the shader", name -> name);
     final Replaceable<ISceneManagerFactory> sceneManagerFactory = new Replaceable<>("Scene manager factory");
     final Replaceable<IInputManagerFactory> inputManagerFactory = new Replaceable<>("Input manager factory");
@@ -279,6 +282,11 @@ public final class Registrations {
     // The scenes of every plugin by name, frozen; null before the freeze
     public SceneRegistry scenes() {
         return sceneRegistry;
+    }
+
+    // The wrappers of the services, in the order of the plugins: the last one of a service is the outermost
+    public List<ServiceWrapping<?>> serviceWrappings() {
+        return Collections.unmodifiableList(serviceWrappings);
     }
 
     // The services of every plugin in their order of creation (dependencies first), frozen; empty before the freeze

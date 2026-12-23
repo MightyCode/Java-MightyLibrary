@@ -131,6 +131,9 @@ public final class SoundsGenCom extends BaseCommand {
         data.put("keptStreams", service.getKeptStreams());
         data.put("openStreams", service.getOpenStreams());
         data.put("streamUnderruns", service.getStreamUnderruns());
+        // Of a tick, during the last full second; negative: not measured
+        double cpuMs = Views.engine().stats().getSoundTickCpuMs();
+        data.put("cpuMs", Math.round(cpuMs * 1000) / 1000.0);
         data.put("acrossScenes", acrossScenes);
         data.put("silent", service.isSilent());
         data.put("listener", listener);
@@ -144,7 +147,9 @@ public final class SoundsGenCom extends BaseCommand {
                 + " dropped and " + service.getLimitedSounds() + " limited (by their description) since the start; "
                 + sounds.length() + " sound(s) followed, " + acrossScenes + " across scenes; "
                 + service.getOpenStreams() + " stream(s) decoded of " + service.getKeptStreams() + " kept, "
-                + service.getStreamUnderruns() + " silence(s) for want of samples; listener at "
+                + service.getStreamUnderruns() + " silence(s) for want of samples; "
+                + (cpuMs < 0 ? "tick not measured" : String.format(Locale.ROOT, "%.3f ms of CPU per tick", cpuMs))
+                + "; listener at "
                 + text(point) + " (" + follows + "), pan strength "
                 + format(service.getPanStrength()) + message, data);
     }

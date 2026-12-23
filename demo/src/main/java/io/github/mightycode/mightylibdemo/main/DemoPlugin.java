@@ -112,6 +112,11 @@ public class DemoPlugin implements IPlugin {
         registry.services().register(TickCounterService.KEY, TickCounterService::new)
                 .requires(EngineServices.SOUND)
                 .after(EngineServices.CONSOLE);
+        // Every sound launched is told to the captions, the way a game listens to its sounds: what plays them stays the
+        // service of the engine, silent or not
+        registry.services().wrap(EngineServices.SOUND, CaptionedSounds::new);
+        registry.services().register(CaptionsService.KEY, engine -> new CaptionsService())
+                .requires(EngineServices.SOUND);
         registry.services().register(ColorSpaceToggleService.KEY, ColorSpaceToggleService::new);
 
         // A function of Java for the scripts (LuaScripts2D): demo.bounce(index), counted by a service of the demo

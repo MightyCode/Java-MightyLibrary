@@ -46,6 +46,10 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Reprise d'un morceau quitté à sa position** : absente, il reprend au début (sauf redemandé pendant son fondu de sortie).
 - **Musique en échec à cause d'un audio** (développement) : corriger l'audio seul ne la relance pas, ses couches ont été rendues avec l'échec. Contournement : relire le `.music`, ou la redemander après un arrêt. Cible : une donnée en échec relue quand le fichier d'une de ses dépendances change.
 - **Musique générée en code** : ce que le jeu change dans son flux s'entend jusqu'à 0,8 s plus tard (file déjà calculée). Contournement : le volume des couches, immédiat.
+- **Envelopper la musique** : pas de base prête (`ForwardingMusicService`) ; contournement : `wrap` et une classe du jeu qui transmet chaque méthode d'`IMusicService`.
+- **Suivre un `playOnce`** : il ne rend rien, une enveloppe ne sait pas s'il a été entendu (budget, `maxVoices`, `minInterval`). Contournement : `play` pour les sons à sous-titrer exactement.
+- **Sous-titre d'une boucle dont le joueur s'approche** : l'enveloppe voit le lancement, pas l'arrivée à portée. Contournement : relire `getSounds` à chaque tick. Cible : un signal quand un son devient audible.
+- **Coût d'un service de son écrit en entier par un jeu** : non mesuré (`tickCpuMs` à -1 dans `stats`) tant qu'il n'appelle pas `EngineStats.countSoundTick`.
 
 ## Kit de test (`architecture/kit-de-test.md`)
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.

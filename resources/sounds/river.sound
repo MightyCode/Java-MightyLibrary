@@ -1,0 +1,6 @@
+{
+    "variants": ["stream"],
+    "node": "sfx",
+    "range": 420,
+    "fullVolumeRadius": 30
+}

@@ -41,7 +41,8 @@ tree whose sounds belong to the world:
 
 When the game pauses, every sound under that node (or under one of its children) pauses, those of the scripts and of
 `playOnce` too, and goes on when it resumes; a sound still waiting for its delay starts after the pause. A sound the
-game paused itself stays paused. A sound started during the pause plays: the menu decides.
+game paused itself stays paused. A sound started during the pause plays: the menu decides. The nodes are described in
+[Sounds](sounds.md#volumes).
 
 ## Hit stop
 

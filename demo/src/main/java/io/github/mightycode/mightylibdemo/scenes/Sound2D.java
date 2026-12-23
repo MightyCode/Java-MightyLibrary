@@ -14,6 +14,7 @@ import io.github.mightycode.mightylibdemo.scenes.sound.EntitiesZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.PlacedZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.StreamZone;
+import io.github.mightycode.mightylibdemo.scenes.sound.TravellingMusic;
 import io.github.mightycode.mightylibdemo.scenes.sound.VariantsZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.VoicesZone;
 import org.joml.Vector2f;
@@ -62,6 +63,7 @@ public class Sound2D extends Scene {
     private StreamZone stream;
     private PlacedZone placed;
     private MusicZone music;
+    private TravellingMusic travelling;
     private EntitiesZone entities;
 
     private DemoHelp demoHelp;
@@ -70,6 +72,13 @@ public class Sound2D extends Scene {
     @Override
     protected String[] getInvolvedBatch() {
         return new String[]{ "soundformats" };
+    }
+
+    /** Before the loading: ESCAPE leaves it too, and release() then stops the music that came from SoundMap2D. */
+    @Override
+    public void init(String[] args) {
+        travelling = new TravellingMusic(engine());
+        travelling.arrive();
     }
 
     @Override
@@ -103,6 +112,8 @@ public class Sound2D extends Scene {
                         demoHelp.key(EntitiesZone.LEVER) + " pulls the lever of the machine of the room, "
                                 + demoHelp.key(EntitiesZone.KILL) + " kills its walker, "
                                 + demoHelp.key(EntitiesZone.LEAVE) + " leaves the room and enters it again",
+                        demoHelp.key(SoundMap2D.OTHER_SCENE) + " goes to SoundMap2D, a map of hundreds of sounds: the "
+                                + "music goes on",
                         "The last two sliders set the volume of the placed chimes and the strength of the pan",
                         "ESCAPE goes back to the menu")
                 .commands("input ENTER",
@@ -192,6 +203,12 @@ public class Sound2D extends Scene {
             return;
         }
 
+        if (context().getKeyboardManager().keyPressed(SoundMap2D.OTHER_SCENE)) {
+            travelling.travel();
+            sceneManager().setNewScene(new SoundMap2D(), new String[]{});
+            return;
+        }
+
         if (context().getInputManager().inputPressed(ActionId.ENTER)) {
             play(next);
             next = (next + 1) % SOUNDS.length;
@@ -262,5 +279,11 @@ public class Sound2D extends Scene {
             music.unload();
         if (entities != null)
             entities.unload();
+    }
+
+    @Override
+    public void release() {
+        if (travelling != null)
+            travelling.leave();
     }
 }

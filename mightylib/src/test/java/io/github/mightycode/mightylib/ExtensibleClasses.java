@@ -38,7 +38,9 @@ final class ExtensibleClasses {
             "io.github.mightycode.mightylib.entities.Entity",
             "io.github.mightycode.mightylib.entities.EntityComponent",
             "io.github.mightycode.mightylib.entities.combat.Hitbox",
-            "io.github.mightycode.mightylib.entities.combat.Hurtbox"
+            "io.github.mightycode.mightylib.entities.combat.Hurtbox",
+            // Sound
+            "io.github.mightycode.mightylib.sounds.ForwardingSoundService"
     );
 
     /*

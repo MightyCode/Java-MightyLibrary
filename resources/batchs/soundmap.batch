@@ -1,0 +1,37 @@
+{
+    "batchs" : [
+        {
+            "type" : "SoundData",
+            "files" : [
+                "river",
+                "campfire",
+                "breeze",
+                "chime",
+                "footstep",
+                "selectwav",
+                "selectmp3",
+                "cavebass",
+                "cavepad",
+                "cavearpeggio"
+            ],
+            "regex" : [
+            ]
+        },
+        {
+            "type" : "MusicData",
+            "files" : [
+                "cave"
+            ],
+            "regex" : [
+            ]
+        },
+        {
+            "type" : "TileMap",
+            "files" : [
+                "soundMap"
+            ],
+            "regex" : [
+            ]
+        }
+    ]
+}

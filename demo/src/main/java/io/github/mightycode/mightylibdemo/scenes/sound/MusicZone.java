@@ -36,8 +36,7 @@ public final class MusicZone {
     /** Pauses and resumes the music. */
     public static final int PAUSE = GLFW_KEY_I;
 
-    private static final String GENERATED = "generatedtune";
-    private static final String[] MUSICS = {"cave", GENERATED};
+    private static final String[] MUSICS = {"cave", TravellingMusic.GENERATED};
     // Of the click on a bar, in seconds
     private static final float LAYER_FADE = 0.2f;
 
@@ -79,9 +78,6 @@ public final class MusicZone {
     }
 
     public void launch() {
-        scene.engine().resources().addResourceAndSetUp(MusicData.class,
-                new MusicData(GENERATED, GeneratedTune.music()));
-
         state = text(MARGIN, 10);
         shownState = null;
         place = text(MARGIN, 36);
@@ -228,12 +224,10 @@ public final class MusicZone {
         place.display();
     }
 
-    /** The music would go on in the next scene: this one stops it. */
+    /** What is drawn: the scene stops the music, or lets it go on in SoundMap2D (TravellingMusic). */
     public void unload() {
         if (state == null)
             return;
-        scene.engine().music().stop(0);
-        scene.engine().resources().deleteResource(MusicData.class, GENERATED);
         for (int i = 0; i < MOST_LAYERS; ++i) {
             names.get(i).unload();
             backs.get(i).unload();

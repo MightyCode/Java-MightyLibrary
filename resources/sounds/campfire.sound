@@ -1,0 +1,8 @@
+{
+    "variants": ["fire"],
+    "volume": [0.8, 1],
+    "pitch": [0.92, 1.08],
+    "node": "sfx",
+    "range": 260,
+    "fullVolumeRadius": 20
+}
