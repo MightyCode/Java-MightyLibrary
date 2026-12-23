@@ -468,6 +468,23 @@ class SoundDeclarationTest {
     }
 
     @Test
+    void aVersionAcceptedWithoutSoundForgetsTheOneReplaced() throws Exception {
+        Entity entity = source("name = \"long\", loop = true", "");
+        sounds.tick(TICK);
+        soundOf(entity).stop();
+        write("source", declaring("name = \"long\", volume = -1", ""));
+        fixture.reload("source");
+        fixture.world.update(TICK);
+        write("source", "local Source = {}\nreturn Source\n");
+        fixture.reload("source");
+        fixture.world.update(TICK);
+        write("source", declaring("name = \"long\", loop = true", ""));
+        fixture.reload("source");
+        fixture.world.update(TICK);
+        assertTrue(soundOf(entity).isPlaying(), "a new sound, which starts");
+    }
+
+    @Test
     void aSoundDeclaredByTheNewVersionStarts() throws Exception {
         write("source", "local Source = {}\nreturn Source\n");
         start();

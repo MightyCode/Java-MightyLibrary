@@ -420,6 +420,46 @@ class ScriptReloadTest {
         assertNull(mover.component(ArcadeBodyComponent.class));
     }
 
+    // The file saved with a wrong value, twice, then corrected
+    @Test
+    void aBodyKeepsItsVelocityAcrossRefusedDeclarations() throws Exception {
+        Entity mover = start(First("Mover.components = { body = { gravity = 0 } }"));
+        mover.component(ArcadeBodyComponent.class).body().setVelocity(5, -3);
+
+        for (int i = 0; i < 2; ++i) {
+            reload(Second("Mover.components = { body = { gravity = \"heavy\" } }"));
+            fixture.world.update(TICK);
+            assertTrue(fixture.errors().contains("gravity"), fixture.errors());
+            assertTrue(mover.component(ScriptComponent.class).isDisabled());
+            assertNull(mover.component(ArcadeBodyComponent.class));
+        }
+
+        reload(Second("Mover.components = { body = { gravity = 0 } }"));
+        fixture.world.update(TICK);
+        ArcadeBodyComponent made = mover.component(ArcadeBodyComponent.class);
+        assertFalse(mover.component(ScriptComponent.class).isDisabled());
+        assertEquals(5, made.body().velocityX(), 1e-6);
+        assertEquals(-3, made.body().velocityY(), 1e-6);
+    }
+
+    @Test
+    void aVersionAcceptedWithoutBodyForgetsTheVelocity() throws Exception {
+        Entity mover = start(First("Mover.components = { body = { gravity = 0 } }"));
+        mover.component(ArcadeBodyComponent.class).body().setVelocity(5, -3);
+
+        reload(Second("Mover.components = { body = { gravity = \"heavy\" } }"));
+        fixture.world.update(TICK);
+        reload(SECOND);
+        fixture.world.update(TICK);
+        assertNull(mover.component(ArcadeBodyComponent.class));
+
+        reload(Second("Mover.components = { body = { gravity = 0 } }"));
+        fixture.world.update(TICK);
+        ArcadeBodyComponent made = mover.component(ArcadeBodyComponent.class);
+        assertEquals(0, made.body().velocityX(), 1e-6);
+        assertEquals(0, made.body().velocityY(), 1e-6);
+    }
+
     @Test
     void theBoxesDeclaredKeptKeepTheirStateTheBoxesMadeAgainLoseIt() throws Exception {
         String boxes = "Mover.components = { hurtbox = { invincibleTime = 5 }, hitbox = { box = {8, 0, 8, 8} } }";

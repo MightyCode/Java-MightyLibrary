@@ -61,8 +61,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // own what they draw with: a renderer unloaded at the exit is never drawn again)
     private boolean declared;
     private final List<EntityComponent> declaredComponents = new ArrayList<>(2);
-    // A sound declared was removed by a reload, and whether it played: kept until a version makes its components, a
-    // version refused meanwhile makes none
+    // What a reload keeps of the components declared it removed, until a version makes its own: a version refused
+    // meanwhile makes none. The velocity of a body
+    private boolean bodyReplaced;
+    private float replacedVelocityX;
+    private float replacedVelocityY;
+    // Whether a sound played
     private boolean soundReplaced;
     private boolean replacedSoundPlayed;
     // Null: its position is not kept
@@ -379,6 +383,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         failure = null;
         awoken = false;
         initDone = false;
+        bodyReplaced = false;
         soundReplaced = false;
         // Entity "lever" map#3 (the type of the entity first)
         context = entity + ", script " + script;
@@ -912,8 +917,14 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 return;
             }
         }
-        if ((declared ? scripts.componentsChanged(type, self) : type.declares) && !redeclare(entity))
-            return;
+        if (declared ? scripts.componentsChanged(type, self) : type.declares) {
+            if (!redeclare(entity))
+                return;
+        } else {
+            // Taken without components to make: what versions refused before it had kept is over
+            bodyReplaced = false;
+            soundReplaced = false;
+        }
         // init comes with the awakening of the entity
         if (!awoken)
             return;
@@ -937,13 +948,16 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The components declared by the previous version removed, those of the new one made: false when they could not
     // be made (disabled). A body keeps its velocity; a sound that played plays the new one, from its position if it is
     // still the same sound (a described one draws another variant, from its start); one that did not stays silent,
-    // whatever the new version says of its start
+    // whatever the new version says of its start. Both are kept across the versions refused
     private boolean redeclare(Entity entity) {
-        ArcadeBody previousBody = null;
         for (int i = 0; i < declaredComponents.size(); ++i) {
             EntityComponent component = declaredComponents.get(i);
-            if (component instanceof ArcadeBodyComponent)
-                previousBody = ((ArcadeBodyComponent) component).body();
+            if (component instanceof ArcadeBodyComponent) {
+                ArcadeBody previousBody = ((ArcadeBodyComponent) component).body();
+                bodyReplaced = true;
+                replacedVelocityX = previousBody.velocityX();
+                replacedVelocityY = previousBody.velocityY();
+            }
             // Before the entity is awake, no sound started: the new one starts with it
             if (component instanceof SoundComponent && component.isAwoken()) {
                 SoundComponent previousSound = (SoundComponent) component;
@@ -959,16 +973,17 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         declared = false;
         if (type.declares && !declareComponents(entity))
             return false;
+        boolean bodyKnown = bodyReplaced;
         boolean soundKnown = soundReplaced;
+        bodyReplaced = false;
         soundReplaced = false;
         if (!type.declares)
             return true;
-        if (previousBody != null) {
+        if (bodyKnown) {
             for (int i = 0; i < declaredComponents.size(); ++i) {
                 EntityComponent component = declaredComponents.get(i);
                 if (component instanceof ArcadeBodyComponent)
-                    ((ArcadeBodyComponent) component).body().setVelocity(previousBody.velocityX(),
-                            previousBody.velocityY());
+                    ((ArcadeBodyComponent) component).body().setVelocity(replacedVelocityX, replacedVelocityY);
             }
         }
         if (soundKnown) {
