@@ -22,7 +22,8 @@ import java.util.List;
 /**
  * What sounds in SoundMap2D, without GL: the objects of a map of Tiled (soundMap.tmj: three rivers heard from their
  * whole box, fires, gusts of wind), its entities in Lua (scripts/demo/sound: walkers that carry a sound, a machine and
- * its lever), then sounds launched by the code up to a total, and what they are heard from. Made on the main thread,
+ * its lever), two fires of the code to compare their falloffs (FalloffPair), then sounds launched by the code up to a
+ * total, and what they are heard from. Made on the main thread,
  * the map loaded.
  */
 public final class SoundMapRoom implements AutoCloseable {
@@ -69,6 +70,7 @@ public final class SoundMapRoom implements AutoCloseable {
     private final ITarget2D characterTarget = out -> out.set(character);
     // Null while the total is 0
     private EntityGroup group;
+    private FalloffPair falloffs;
     private int mapSounds;
     private EListener listener = EListener.CHARACTER;
 
@@ -82,8 +84,8 @@ public final class SoundMapRoom implements AutoCloseable {
     }
 
     /**
-     * Updates the entities, and gives the scene its sounds that last: the ones of the map first, all of them, then as
-     * many launched by the code as it takes.
+     * Updates the entities, and gives the scene its sounds that last: the ones of the map and the two of the falloffs
+     * first, all of them, then as many launched by the code as it takes.
      *
      * @param total at most {@link SoundMapPlaces#MAX_SOUNDS}; 0 leaves the map too
      */
@@ -91,9 +93,12 @@ public final class SoundMapRoom implements AutoCloseable {
         boolean entered = total > 0 && group == null;
         if (entered) {
             group = world.spawnMap(map, 0, 0);
+            falloffs = new FalloffPair(sounds);
         } else if (total <= 0 && group != null) {
             world.removeGroup(group);
             group = null;
+            falloffs.stop();
+            falloffs = null;
         }
         // The entities of the map come in here
         world.update();
@@ -110,7 +115,7 @@ public final class SoundMapRoom implements AutoCloseable {
     }
 
     private int countMapSounds() {
-        int count = 0;
+        int count = falloffs == null ? 0 : FalloffPair.SOUNDS;
         for (Entity entity : world.entities()) {
             if (entity.component(SoundComponent.class) != null)
                 ++count;
@@ -124,7 +129,7 @@ public final class SoundMapRoom implements AutoCloseable {
                 .startAt(index * START_STEP % LOOP_SECONDS).loop());
     }
 
-    /** The sounds of the map and of its entities. */
+    /** The sounds of the map, of its entities and of the falloffs. */
     public int mapSounds() {
         return mapSounds;
     }
@@ -132,6 +137,11 @@ public final class SoundMapRoom implements AutoCloseable {
     /** The sounds launched by the code. */
     public int launchedSounds() {
         return launched.size();
+    }
+
+    /** The two sounds of the zone curve, null while the map is left. */
+    public FalloffPair falloffs() {
+        return falloffs;
     }
 
     public EListener listener() {

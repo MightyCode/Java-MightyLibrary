@@ -290,7 +290,9 @@ public final class DemoScenes {
                     "Hundreds of placed sounds in a map of six screens, heard from a character, the camera or a "
                             + "walker in Lua. The music goes on in Sound2D and back.")
                     .zone("map", "Map: rivers, fires and wind of Tiled, walkers in Lua, sounds launched by the code")
-                    .zone("crowd", "Crowd: more sounds in range than the voices of the engine"),
+                    .zone("crowd", "Crowd: more sounds in range than the voices of the engine")
+                    .zone("group", "Group: three sounds played together, their volumes set by the place of the character")
+                    .zone("curve", "Falloff: the same fire with the falloff by default and with one of the demo"),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,

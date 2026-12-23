@@ -9,7 +9,10 @@
                 "chime",
                 "footstep",
                 "selectwav",
-                "selectmp3"
+                "selectmp3",
+                "cavebass",
+                "cavepad",
+                "cavearpeggio"
             ],
             "regex" : [
             ]

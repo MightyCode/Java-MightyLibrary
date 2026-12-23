@@ -17,8 +17,8 @@ public final class SoundMapPlaces {
 
     // The rectangles of the zones: {left, top, width, height}, in units of the world
     public static final float[] CROWD = {2900, 860, 480, 360};
-    static final float[] GROUP = {200, 900, 700, 420};
-    static final float[] CURVE = {1200, 920, 900, 300};
+    public static final float[] GROUP = {200, 900, 700, 420};
+    public static final float[] CURVE = {1200, 920, 900, 300};
 
     private static final int IN_CROWD = 7;
     private static final long SEED = 7;
