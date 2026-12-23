@@ -63,8 +63,8 @@ public final class MainAccess {
         // The same, the array of the process read without lock nor allocation (the Logger), never to modify
         Engine[] runningEngines();
 
-        // Project, thread, state (setup, running, stopping), headless, windows, sound (openal, silent, other), debug port and
-        // folder of the player of the engine, read from any thread
+        // Project, thread, state (setup, running, stopping), headless, windows, sound (openal, silent, other), debug
+        // port and folder of the player of the engine, read from any thread
         JSONObject describe(Engine engine);
 
         // Run by the test kit (silent sound, no standard input nor debug server, no Discord); any thread
@@ -85,10 +85,11 @@ public final class MainAccess {
         boolean stopWebServer(Engine engine);
 
         // The OpenAL device opened while the engine was the one of the thread: its context is the one of the thread
-        // during each step of the engine, whatever wraps the device or the sound service. The latest one opened counts
+        // during each step of the engine, whatever wraps the device or the sound service. Several at once: the
+        // oldest one still open counts, a second device of the game never takes the place of the one of the service
         void soundDeviceOpened(Engine engine, OpenALSoundDevice device);
 
-        // The device ends: no context for the engine if it was its device
+        // The device ends: the engine has the context of the next one still open, or none
         void soundDeviceClosed(Engine engine, OpenALSoundDevice device);
 
         // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored

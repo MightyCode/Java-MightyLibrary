@@ -30,10 +30,11 @@ import static org.lwjgl.openal.SOFTSourceSpatialize.AL_SOURCE_SPATIALIZE_SOFT;
 
 /**
  * The device of the sounds with OpenAL: the default output and a context of its own, current on the thread of its
- * engine (the one of the thread that opens it) during each step of the engine (ALC_EXT_thread_local_context, OpenAL Soft): several engines of the process play at once. Without
- * this extension, the context is the one of the process: the first engine has the sound, the next ones fall back to the
- * silent device. It follows the default output of the system when it changes or is lost (headphones unplugged), with the
- * extensions of OpenAL Soft that allow it.
+ * engine (the one of the thread that opens it) during each step of the engine (ALC_EXT_thread_local_context, OpenAL
+ * Soft): several engines of the process play at once. An engine that opens several devices keeps the context of the
+ * first one still open. Without this extension, the context is the one of the process: the first engine has the sound,
+ * the next ones fall back to the silent device. It follows the default output of the system when it changes or is lost
+ * (headphones unplugged), with the extensions of OpenAL Soft that allow it.
  */
 public final class OpenALSoundDevice implements ISoundDevice {
     private static final long NULL = 0L;

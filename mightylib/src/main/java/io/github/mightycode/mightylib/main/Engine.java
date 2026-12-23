@@ -82,6 +82,7 @@ import org.lwjgl.Version;
 import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -120,8 +121,10 @@ public final class Engine implements IView {
     private Commands commands;
     // The services registered by the plugins, created by setup; null before
     private ServiceSet services;
-    // The OpenAL device that said it was opened for this engine (null for none): its context is current on the thread
-    // while the engine is activated
+    // The OpenAL devices opened for this engine and not ended yet, by opening
+    private final List<OpenALSoundDevice> openALDevices = new ArrayList<>();
+    // The first of them (null for none), the one of the sound service: its context is current on the thread while the
+    // engine is activated
     private OpenALSoundDevice openAL;
     // Where the sounds go (openal, silent, other), null without sound service; read from any thread (describe)
     private volatile String soundOutput;
@@ -495,12 +498,15 @@ public final class Engine implements IView {
         public JSONObject describe(Engine engine) { return engine.describe(); }
 
         @Override
-        public void soundDeviceOpened(Engine engine, OpenALSoundDevice device) { engine.openAL = device; }
+        public void soundDeviceOpened(Engine engine, OpenALSoundDevice device) {
+            engine.openALDevices.add(device);
+            engine.openAL = engine.openALDevices.get(0);
+        }
 
         @Override
         public void soundDeviceClosed(Engine engine, OpenALSoundDevice device) {
-            if (engine.openAL == device)
-                engine.openAL = null;
+            engine.openALDevices.remove(device);
+            engine.openAL = engine.openALDevices.isEmpty() ? null : engine.openALDevices.get(0);
         }
 
         @Override
@@ -1350,6 +1356,7 @@ public final class Engine implements IView {
         // The sound device, once everything is released
         if (services != null)
             services.terminate();
+        openALDevices.clear();
         openAL = null;
         soundOutput = null;
 

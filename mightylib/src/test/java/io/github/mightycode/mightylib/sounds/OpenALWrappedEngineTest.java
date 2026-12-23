@@ -185,6 +185,28 @@ class OpenALWrappedEngineTest {
         assertEquals(1, engine.sound().getUsedVoices());
     }
 
+    // Opened by the game (a test of the output): the sound service keeps its context while it is open and after its end
+    @Test
+    void aSecondDeviceOfTheGameLeavesTheServiceItsContext() throws IOException {
+        Engine engine = start("second", wrappedService(), false);
+        long context = play(engine);
+        AtomicReference<OpenALSoundDevice> second = new AtomicReference<>();
+        HeadlessEngineTestAccess.run(engine, () -> second.set(OpenALSoundDevice.Open()));
+        assertHeardWith(context, engine);
+
+        HeadlessEngineTestAccess.run(engine, () -> second.get().terminate());
+        assertHeardWith(context, engine);
+        assertEquals(List.of(), problems);
+    }
+
+    // A step with this context, the sound launched before still heard
+    private static void assertHeardWith(long context, Engine engine) {
+        HeadlessEngineTestAccess.run(engine, () -> {
+            assertEquals(context, EXTThreadLocalContext.alcGetThreadContext());
+            engineTicks(engine);
+        });
+    }
+
     // The device is open when the service fails (its gain tree), which closes it: the silent fallback has no context
     @Test
     void theFallbackOfAServiceThatFailedHasNoContext() throws IOException {
