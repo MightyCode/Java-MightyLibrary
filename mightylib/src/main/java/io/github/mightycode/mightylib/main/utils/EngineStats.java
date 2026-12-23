@@ -149,6 +149,13 @@ public final class EngineStats {
     private long hostCalls;
     private long scriptNanos;
 
+    // Sound: ticks of the service, their CPU time; what the last one ended with
+    private long soundTicks;
+    private long soundNanos;
+    private int soundsFollowed;
+    private int soundsVirtual;
+    private int soundVoices;
+
     // Values of the last full second
     private int fps;
     private int tps;
@@ -192,6 +199,7 @@ public final class EngineStats {
     private double scriptCallsPerTick;
     private double hostCallsPerTick;
     private double scriptMsPerTick;
+    private double soundTickCpuMs = -1;
 
     // Worst frames since the last resetMax, to check that a loading screen stays fluid
     private long lastFrameStart = -1;
@@ -362,6 +370,19 @@ public final class EngineStats {
      */
     public void countScriptNanos(long nanos) { scriptNanos += nanos; }
 
+    /**
+     * One tick of the sound service: its CPU time in nanoseconds (the decoding of the streams is on another thread), the
+     * sounds it follows, those without voice, and the voices used. Counted by the service of the library; one written
+     * by a game counts its own.
+     */
+    public void countSoundTick(long nanos, int followed, int virtual, int usedVoices) {
+        ++soundTicks;
+        soundNanos += nanos;
+        soundsFollowed = followed;
+        soundsVirtual = virtual;
+        soundVoices = usedVoices;
+    }
+
     // Called once per second by the main loop
     void endSecond(int frames, int ticks, long frameNanos, long tickNanos) {
         fps = frames;
@@ -420,6 +441,8 @@ public final class EngineStats {
         hostCallsPerTick = hostCalls / tickCount;
         scriptMsPerTick = scriptNanos / 1e6 / tickCount;
         scriptCalls = hostCalls = scriptNanos = 0;
+        soundTickCpuMs = soundTicks == 0 ? -1 : soundNanos / 1e6 / soundTicks;
+        soundTicks = soundNanos = 0;
         batchFlushes = batchedDraws = batchBarriers = 0;
         viewCullTested = viewCulled = viewCullNoBounds = batchBytes = tilesCulled = tilesDrawn = 0;
 
@@ -446,6 +469,12 @@ public final class EngineStats {
 
     /** Mean time spent in the scripts per tick of the last full second, in milliseconds. */
     public double getScriptMsPerTick() { return scriptMsPerTick; }
+
+    /**
+     * Mean CPU time of a tick of the sound service during the last full second, in milliseconds; negative when it was
+     * not measured ({@link #countSoundTick}).
+     */
+    public double getSoundTickCpuMs() { return soundTickCpuMs; }
 
     /**
      * The values of the last full second (per second, per frame, per draw call), the worst ones since resetMax, and the
@@ -501,6 +530,8 @@ public final class EngineStats {
         json.put("scriptCallsPerTick", round(scriptCallsPerTick));
         json.put("hostCallsPerTick", round(hostCallsPerTick));
         json.put("scriptMsPerTick", round(scriptMsPerTick));
+        json.put("sound", new JSONObject().put("tickCpuMs", round(soundTickCpuMs)).put("followed", soundsFollowed)
+                .put("virtual", soundsVirtual).put("voices", soundVoices));
         json.put("programBindsPerFrame", round(programBindsPerFrame));
         json.put("uniformUploadsPerFrame", round(uniformUploadsPerFrame));
         json.put("textureBindsPerFrame", round(textureBindsPerFrame));

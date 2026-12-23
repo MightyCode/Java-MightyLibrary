@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.HeadlessEngineTestAccess;
 import io.github.mightycode.mightylib.main.ListError;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -94,6 +95,28 @@ class SoundsGenComTest {
         assertEquals("paused", data.getJSONArray("sounds").getJSONObject(2).getString("state"));
         assertFalse(music.getBoolean("placed"));
         assertFalse(music.has("distance"));
+    }
+
+    @Test
+    void theTimeOfATickIsGivenOnceASecondIsOver() {
+        assertEquals(-1.0, sounds().getDouble("cpuMs"));
+        assertTrue(engine.commands().execute("sounds").getMessage().contains("tick not measured"));
+
+        engine.sound().play(beep());
+        engine.sound().play(beep());
+        engine.sound().play(beep()).stop();
+        HeadlessEngineTestAccess.run(engine, engine.sound()::lateUpdate);
+        MainUtilsAccess.stats().endSecond(engine.stats(), 1, 1, 0, 0);
+        assertTrue(sounds().getDouble("cpuMs") >= 0);
+        assertTrue(engine.commands().execute("sounds").getMessage().contains("ms of CPU per tick"));
+
+        CommandResult stats = engine.commands().execute("stats sound");
+        assertTrue(stats.isSuccess(), stats.getMessage());
+        JSONObject sound = stats.getData().getJSONObject("sound");
+        assertTrue(sound.getDouble("tickCpuMs") >= 0);
+        assertEquals(2, sound.getInt("followed"), "the one that ended is forgotten");
+        assertEquals(1, sound.getInt("virtual"));
+        assertEquals(1, sound.getInt("voices"));
     }
 
     private JSONObject sounds() {

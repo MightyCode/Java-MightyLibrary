@@ -59,6 +59,27 @@ class EngineStatsTest {
         assertEquals(7000, stats.toJson().getLong("svgCacheBytes"));
     }
 
+    // The time of a tick, not of a frame; the state is the one of the last tick
+    @Test
+    void theTicksOfTheSound() {
+        JSONObject sound = stats.toJson().getJSONObject("sound");
+        assertEquals(-1.0, sound.getDouble("tickCpuMs"), "not measured yet");
+
+        stats.countSoundTick(MS, 500, 480, 20);
+        stats.countSoundTick(2 * MS, 501, 470, 31);
+        assertEquals(-1.0, stats.getSoundTickCpuMs());
+        MainUtilsAccess.stats().endSecond(stats, 7, 2, 0, 0);
+        assertEquals(1.5, stats.getSoundTickCpuMs(), 1e-9);
+        sound = stats.toJson().getJSONObject("sound");
+        assertEquals(1.5, sound.getDouble("tickCpuMs"));
+        assertEquals(501, sound.getInt("followed"));
+        assertEquals(470, sound.getInt("virtual"));
+        assertEquals(31, sound.getInt("voices"));
+
+        MainUtilsAccess.stats().endSecond(stats, 7, 2, 0, 0);
+        assertEquals(-1.0, stats.getSoundTickCpuMs(), "a service that does not count itself");
+    }
+
     // The instance geometries of the SVG renderers: what is held now, the builds and their time per frame
     @Test
     void theInstanceGeometriesOfTheSVGRenderers() {

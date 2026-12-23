@@ -144,6 +144,8 @@ public final class SoundService implements ISoundService {
     // By the limits of their descriptions
     private long limitedSounds;
     private long ticks;
+    // At the end of the last tick (statistics)
+    private int virtualSounds;
     private boolean manySoundsReported;
     private boolean alwaysReported;
     private boolean fewVoicesReported;
@@ -611,7 +613,12 @@ public final class SoundService implements ISoundService {
     /** One tick of the engine of the current thread: the pause of its game, the real duration of its last tick. */
     @Override
     public void lateUpdate() {
+        long start = System.nanoTime();
         tick(GamePaused(), GameTime.RealDeltaTime());
+        Engine engine = Engine.currentOrNull();
+        if (engine != null)
+            engine.stats().countSoundTick(System.nanoTime() - start, sounds.size() + onces.size(), virtualSounds,
+                    getUsedVoices());
     }
 
     /**
@@ -1134,16 +1141,17 @@ public final class SoundService implements ISoundService {
 
     // Each list closed up in one pass, in its order
     private void forgetEnded() {
-        closeUp(sounds, false);
-        closeUp(onces, true);
+        virtualSounds = closeUp(sounds, false) + closeUp(onces, true);
         for (int i = groups.size() - 1; i >= 0; --i) {
             if (groups.get(i).ended)
                 groups.remove(i).listed = false;
         }
     }
 
-    private void closeUp(List<PlayedSound> list, boolean usedAgain) {
+    // Returns those kept that have no voice
+    private int closeUp(List<PlayedSound> list, boolean usedAgain) {
         int kept = 0;
+        int virtual = 0;
         for (int i = 0; i < list.size(); ++i) {
             PlayedSound sound = list.get(i);
             if (sound.ended) {
@@ -1154,10 +1162,13 @@ public final class SoundService implements ISoundService {
                 }
             } else {
                 list.set(kept++, sound);
+                if (sound.isVirtual())
+                    ++virtual;
             }
         }
         for (int i = list.size() - 1; i >= kept; --i)
             list.remove(i);
+        return virtual;
     }
 
     // ---- The groups: sounds that play as one ----
