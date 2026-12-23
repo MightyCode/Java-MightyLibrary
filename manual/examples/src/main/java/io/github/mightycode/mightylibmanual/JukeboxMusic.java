@@ -19,7 +19,7 @@ import io.github.mightycode.mightylib.sounds.SoundSettings;
 public final class JukeboxMusic implements IMusicService {
     /** The settings of the game. */
     public static EngineConfig config() {
-        return new EngineConfig().addPlugin(new JukeboxPlugin());
+        return new EngineConfig().addPlugin(new JukeboxPlugin()).setGainTreePath("sounds/harbor.gaintree");
     }
 
     // @start region=plugin
@@ -56,8 +56,8 @@ public final class JukeboxMusic implements IMusicService {
             return;
         }
         stop(fade);
-        // Across the scenes, and never without a voice
-        record = sounds.play(new SoundSettings(name).acrossScenes().priority(ESoundPriority.ALWAYS));
+        // Under the volume of the music, across the scenes, and never without a voice
+        record = sounds.play(new SoundSettings(name).node("music").acrossScenes().priority(ESoundPriority.ALWAYS));
     }
 
     @Override

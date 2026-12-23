@@ -25,6 +25,7 @@ class JukeboxMusicTest {
             engine.run(() -> music.play("calm"));
             engine.step(10);
             assertEquals("calm", engine.supply(music::current));
+            assertEquals("music", engine.supply(() -> engine.engine().sound().getSounds().get(0).node()));
             double position = engine.supply(music::position);
             engine.run(() -> music.play("calm"));
             engine.step();

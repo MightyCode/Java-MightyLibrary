@@ -54,21 +54,27 @@ public final class CaptionedSounds {
             this.engine = engine;
         }
 
+        // Created after the sound: a service that plays a sound as it starts is too early for them
+        private void caption(String name) {
+            if (engine.hasService(Captions.KEY))
+                engine.service(Captions.KEY).add(name);
+        }
+
         @Override
         public ISound play(SoundSettings settings) {
-            engine.service(Captions.KEY).add(settings.name());
+            caption(settings.name());
             return super.play(settings);
         }
 
         @Override
         public void playOnce(SoundData sound, String gainNode, float volume, float pitch) {
-            engine.service(Captions.KEY).add(sound.getDataName());
+            caption(sound.getDataName());
             super.playOnce(sound, gainNode, volume, pitch);
         }
 
         @Override
         public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y) {
-            engine.service(Captions.KEY).add(sound.getDataName());
+            caption(sound.getDataName());
             super.playOnce(sound, gainNode, volume, pitch, x, y);
         }
     }

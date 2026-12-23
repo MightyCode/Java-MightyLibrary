@@ -89,7 +89,8 @@ the mix for what must be heard at once.
 - The music goes on under the pause menu. To stop it with the time of the game, mark its node:
   `setNodeFollowsGameTime("music", true)` ([The time of the game](game-time.md#sounds-that-pause-with-the-game)).
 - A scene that must be silent calls `stop()`: leaving a scene stops its sounds, never the music.
-- From Lua, the module `music` has the same calls: see the [Lua API](../reference/lua-api.md).
+- From Lua, the module `music` has `play`, `mix`, `stop`, `position` and `beat`. There, the fade of `play` comes before
+  the mix: `music.play("harbor", 2, "tempest")`. See the [Lua API](../reference/lua-api.md).
 
 ## Replace the music service
 
