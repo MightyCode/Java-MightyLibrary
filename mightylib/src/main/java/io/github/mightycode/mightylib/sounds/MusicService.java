@@ -39,7 +39,7 @@ public final class MusicService implements IMusicService {
 
     static {
         SoundAccess.setMusic(music -> music instanceof MusicService ? ((MusicService) music).describe()
-                : new JSONArray());
+                : null);
     }
 
     // A music asked for, not started: its files are not loaded, or failed (read again, it starts)

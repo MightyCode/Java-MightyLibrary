@@ -91,7 +91,8 @@ public final class MusicGenCom extends BaseCommand {
 
     private static CommandResult state() {
         IMusicService music = music();
-        JSONArray pieces = SoundAccess.music().pieces(music);
+        JSONArray detail = SoundAccess.music().pieces(music);
+        JSONArray pieces = detail == null ? new JSONArray() : detail;
         String current = music.current();
         double beat = music.beat();
 
@@ -113,6 +114,10 @@ public final class MusicGenCom extends BaseCommand {
             message.append(", at ").append(format(music.position())).append(" s");
         if (!Double.isNaN(beat))
             message.append(", beat ").append(format(beat));
+
+        // The music service of a game tells no more
+        if (detail == null)
+            return CommandResult.ok(message.toString(), data);
 
         // Asked for and not among those heard: its files are awaited
         boolean heard = current == null;

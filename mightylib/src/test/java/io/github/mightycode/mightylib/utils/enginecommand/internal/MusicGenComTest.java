@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.sounds.IMusicService;
 import io.github.mightycode.mightylib.sounds.SoundBenchEngine;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.json.JSONObject;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,6 +78,26 @@ class MusicGenComTest {
             assertTrue(run("music stop 0").getMessage().contains("town"));
             assertTrue(done("music").isNull("current"));
             assertFalse(run("music stop -1").isSuccess());
+        }
+    }
+
+    // Only what the interface tells
+    @Test
+    void theServiceOfAGameIsNotWaitedFor(@TempDir Path folder) throws Exception {
+        SoundBenchEngine.writeTone(folder, "base", 20, 0, 20);
+        SoundBenchEngine.writeMusic(folder, "town", "{\"layers\": [{\"name\": \"base\", \"sound\": \"base\"}]}");
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 8, music -> (IMusicService) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{IMusicService.class},
+                (proxy, method, arguments) -> method.invoke(music, arguments)));
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            done("music play town");
+            bench.tick(0.01f);
+            bench.tick(1);
+            JSONObject data = done("music");
+            assertEquals("town", data.getString("current"));
+            assertTrue(data.getJSONArray("musics").isEmpty());
+            assertFalse(data.has("waiting"));
+            assertEquals("Music town, at 1.00 s", run("music").getMessage());
         }
     }
 }

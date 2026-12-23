@@ -36,7 +36,7 @@ public final class SoundAccess {
 
     public interface IMusicAccess {
         // The musics heard, from the oldest: name, level, leaving, mix, and the volume of each layer now and asked for.
-        // Empty for the music service of a game
+        // Null for the music service of a game
         JSONArray pieces(IMusicService music);
     }
 

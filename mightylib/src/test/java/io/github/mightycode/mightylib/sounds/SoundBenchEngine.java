@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.services.EngineServices;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,6 +33,11 @@ public final class SoundBenchEngine implements AutoCloseable {
     private final Runnable leave;
 
     public SoundBenchEngine(Path folder, int voices) throws IOException {
+        this(folder, voices, music -> music);
+    }
+
+    // The music service of the engine is the one made from the one of the bench
+    public SoundBenchEngine(Path folder, int voices, UnaryOperator<IMusicService> musicOfTheGame) throws IOException {
         bench = new SoundBench(folder.resolve("bench"), voices);
         bench.service.setPanStrength(1);
         engine = HeadlessEngineTestAccess.startWithItsSound(new EngineConfig().addPlugin(new IPlugin() {
@@ -43,7 +49,7 @@ public final class SoundBenchEngine implements AutoCloseable {
             @Override
             public void register(EngineRegistry registry) {
                 registry.services().replace(EngineServices.SOUND, engine -> bench.service);
-                registry.services().replace(EngineServices.MUSIC, engine -> bench.music);
+                registry.services().replace(EngineServices.MUSIC, engine -> musicOfTheGame.apply(bench.music));
             }
         }), Files.createDirectories(folder.resolve("engine")));
         assertNotNull(engine);
