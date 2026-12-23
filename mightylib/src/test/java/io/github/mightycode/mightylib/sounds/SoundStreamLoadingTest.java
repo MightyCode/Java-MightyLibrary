@@ -196,6 +196,17 @@ class SoundStreamLoadingTest {
         assertEquals(0.5f, sound.loopEnd());
     }
 
+    // The loader releases what it could not give
+    @Test
+    void aSourceThatThrowsStaysToItsCaller() {
+        SoundData sound = new SoundData(MUSIC, "sounds/music.tone");
+        ToneSource wrong = new ToneSource(1, 1000, 20000);
+        wrong.sizeFails = true;
+        assertThrows(IllegalStateException.class, () -> sound.setStreamSource(wrong));
+        sound.setStreamSource(new ToneSource(1, 1000, 30000));
+        assertEquals(0, wrong.released.get());
+    }
+
     // ---- Reload ----
 
     @Test

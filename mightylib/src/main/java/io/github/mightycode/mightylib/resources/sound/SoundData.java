@@ -156,7 +156,6 @@ public class SoundData extends SingleSourceDataType {
     public void setStreamSource(ISoundStreamSource source) {
         Objects.requireNonNull(source, "The source of the sound");
         releaseRead();
-        tempSource = source;
         streamed = true;
         keptBytes = source.bytes();
         sampleRate = source.sampleRate();
@@ -165,6 +164,8 @@ public class SoundData extends SingleSourceDataType {
         duration = endless ? Float.POSITIVE_INFINITY : (float) (source.frames() / rate);
         loopStart = (float) (source.loopStart() / rate);
         loopEnd = endless ? duration : (float) (source.loopEnd() / rate);
+        // Last: a source whose code throws above stays to the caller, that releases it
+        tempSource = source;
     }
 
     private void releaseRead() {

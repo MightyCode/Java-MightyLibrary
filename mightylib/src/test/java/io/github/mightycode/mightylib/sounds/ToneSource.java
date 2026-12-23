@@ -24,6 +24,8 @@ final class ToneSource implements ISoundStreamSource {
     volatile int failsAt = Integer.MAX_VALUE;
     volatile int endsAt = Integer.MAX_VALUE;
     volatile int mostFrames = Integer.MAX_VALUE;
+    // Its size can't be told
+    volatile boolean sizeFails;
     // Without end, whatever its number of samples
     volatile boolean endless;
     // Heard with the same tone, it leaves nothing
@@ -94,7 +96,11 @@ final class ToneSource implements ISoundStreamSource {
     public long loopEnd() { return endless && loopEnd == frames ? ENDLESS : loopEnd; }
 
     @Override
-    public long bytes() { return 1000; }
+    public long bytes() {
+        if (sizeFails)
+            throw new IllegalStateException("a source of the game is wrong");
+        return 1000;
+    }
 
     @Override
     public ISoundStream open() {
