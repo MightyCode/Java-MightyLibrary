@@ -18,6 +18,8 @@ public final class SilentSoundDevice implements ISoundDevice {
         double seconds;
         Content content;
         float pitch;
+        // The voice whose time is its own: the first one of those played together, itself alone
+        Voice leader = this;
     }
 
     // What a buffer or a stream plays, in seconds
@@ -57,7 +59,7 @@ public final class SilentSoundDevice implements ISoundDevice {
     @Override
     public void update(float seconds) {
         for (Voice voice : voices) {
-            if (!voice.playing)
+            if (!voice.playing || voice.leader != voice)
                 continue;
             voice.seconds += (double) seconds * voice.pitch;
             Content content = voice.content;
@@ -80,6 +82,7 @@ public final class SilentSoundDevice implements ISoundDevice {
 
     @Override
     public boolean play(int voice, int buffer, float seconds, boolean loop, float volume, float pitch) {
+        stop(voice);
         Voice played = voices[voice];
         Content content = contents.get(buffer);
         if (content == null) {
@@ -92,6 +95,22 @@ public final class SilentSoundDevice implements ISoundDevice {
         played.loop = loop;
         played.pitch = pitch;
         played.playing = true;
+        return true;
+    }
+
+    @Override
+    public boolean playTogether(int[] voices, int[] streams, float seconds, boolean loop, float[] volumes) {
+        for (int voice : voices)
+            stop(voice);
+        Content first = contents.get(streams[0]);
+        for (int stream : streams) {
+            if (!SoundLoop.AcceptTogether(first.source, contents.get(stream).source))
+                return false;
+        }
+        for (int i = 0; i < voices.length; ++i) {
+            play(voices[i], streams[i], seconds, loop, volumes[i], 1);
+            this.voices[voices[i]].leader = this.voices[voices[0]];
+        }
         return true;
     }
 
@@ -112,18 +131,25 @@ public final class SilentSoundDevice implements ISoundDevice {
 
     @Override
     public void stop(int voice) {
-        voices[voice].playing = false;
-        voices[voice].buffer = 0;
+        Voice stopped = voices[voice];
+        Voice leader = stopped.leader;
+        for (Voice other : voices) {
+            if (other.leader == leader) {
+                other.playing = false;
+                other.leader = other;
+            }
+        }
+        stopped.buffer = 0;
     }
 
     @Override
     public boolean isPlaying(int voice) {
-        return voices[voice].playing;
+        return voices[voice].leader.playing;
     }
 
     @Override
     public float playedSeconds(int voice) {
-        return (float) voices[voice].seconds;
+        return (float) voices[voice].leader.seconds;
     }
 
     @Override
@@ -144,9 +170,8 @@ public final class SilentSoundDevice implements ISoundDevice {
         if (!SoundLoop.Accept(source))
             return -1;
         int buffer = lastBuffer.incrementAndGet();
-        double rate = source.sampleRate();
-        contents.put(buffer, new Content((float) (source.frames() / rate), source.loopStart() / rate,
-                source.loopEnd() / rate, source));
+        contents.put(buffer, new Content((float) SoundLoop.Seconds(source.frames(), source),
+                SoundLoop.Seconds(source.loopStart(), source), SoundLoop.Seconds(source.loopEnd(), source), source));
         return buffer;
     }
 

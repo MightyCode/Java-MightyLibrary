@@ -8,6 +8,8 @@ final class RecordingSoundDevice implements ISoundDevice {
     boolean refusesToPlay;
     boolean connected = true;
     boolean terminated;
+    // The position moves by steps of this duration, in seconds, as the one of a mixer; 0 for none
+    float step;
     // By voice
     int[] buffers;
     float[] volumes;
@@ -16,6 +18,8 @@ final class RecordingSoundDevice implements ISoundDevice {
     float[] pans;
     // The calls of play, and the calls that change a voice (volume, pitch, loop, pan)
     int plays;
+    // Among them, those of playTogether
+    int groupPlays;
     int changes;
 
     @Override
@@ -64,6 +68,20 @@ final class RecordingSoundDevice implements ISoundDevice {
     }
 
     @Override
+    public boolean playTogether(int[] voices, int[] streams, float seconds, boolean loop, float[] volumes) {
+        if (refusesToPlay)
+            return false;
+        for (int i = 0; i < voices.length; ++i) {
+            buffers[voices[i]] = streams[i];
+            this.volumes[voices[i]] = volumes[i];
+            pitches[voices[i]] = 1;
+        }
+        ++plays;
+        ++groupPlays;
+        return silent.playTogether(voices, streams, seconds, loop, volumes);
+    }
+
+    @Override
     public void setVolume(int voice, float volume) {
         volumes[voice] = volume;
         ++changes;
@@ -94,7 +112,8 @@ final class RecordingSoundDevice implements ISoundDevice {
 
     @Override
     public float playedSeconds(int voice) {
-        return silent.playedSeconds(voice);
+        float played = silent.playedSeconds(voice);
+        return step == 0 ? played : (float) Math.floor(played / step) * step;
     }
 
     @Override

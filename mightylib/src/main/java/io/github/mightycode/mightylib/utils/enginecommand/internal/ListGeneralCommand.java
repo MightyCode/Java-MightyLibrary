@@ -19,6 +19,7 @@ public final class ListGeneralCommand {
         registry.register(new ExitGenCom());
         registry.register(new ChangeSoundGainCom());
         registry.register(new SoundsGenCom());
+        registry.register(new MusicGenCom());
         registry.register(new ServicesGenCom());
         registry.register(new EnginesGenCom());
         registry.register(new PhysicsGenCom());

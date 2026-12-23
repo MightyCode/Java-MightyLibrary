@@ -18,6 +18,14 @@
             ]
         },
         {
+            "type" : "MusicData",
+            "files" : [
+                "cave"
+            ],
+            "regex" : [
+            ]
+        },
+        {
             "type" : "TileMap",
             "files" : [
                 "soundRoom"

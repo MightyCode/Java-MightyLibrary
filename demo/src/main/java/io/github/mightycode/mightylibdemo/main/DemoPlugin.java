@@ -25,6 +25,7 @@ import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
+import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
@@ -79,6 +80,7 @@ public class DemoPlugin implements IPlugin {
                 .add(new TileSetLoader())
                 .add(new TileMapLoader())
                 .add(new SoundLoader())
+                .add(new MusicLoader())
                 .add(new ModelLoader())
                 .add(new TextureDataAtlasLoader())
                 .add(new WaveCollapseRulesLoader())

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.sounds.SoundBenchEngine;
+import io.github.mightycode.mightylib.sounds.SoundGroupSettings;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.json.JSONObject;
@@ -50,6 +51,58 @@ class DescribedSoundsGenComTest {
             assertEquals(0.4, sound(0).getDouble("finalVolume"));
             assertTrue(result.getMessage().contains("drawn long (volume x0.50, pitch x2.00)"), result.getMessage());
             assertFalse(sound(1).has("variant"), "a single file");
+        }
+    }
+
+    @Test
+    void theGainOfANodeChangesAtOnceOrInAFade(@TempDir Path folder) throws IOException {
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 1);
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            assertTrue(Engine.current().commands().execute("changegain full 0.5").isSuccess());
+            assertEquals(0.5f, bench.service().getNodeGain("full"));
+            assertTrue(Engine.current().commands().execute("changegain full 1 2").isSuccess());
+            bench.tick(1);
+            assertEquals(0.75f, bench.service().getNodeGain("full"));
+            assertFalse(Engine.current().commands().execute("changegain absent 1 2").isSuccess());
+            assertFalse(Engine.current().commands().execute("changegain full 0 -1").isSuccess());
+        }
+    }
+
+    @Test
+    void aSoundWithoutEndHasNoDuration(@TempDir Path folder) throws Exception {
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 1);
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            bench.addEndless("wind");
+            bench.service().play("wind");
+            bench.tick(0.01f);
+            assertTrue(sound(0).isNull("duration"));
+            assertTrue(sound(0).isNull("loopEnd"));
+            assertTrue(sound(0).getBoolean("streamed"));
+        }
+    }
+
+    @Test
+    void theGroupsAndTheirVoicesAreGiven(@TempDir Path folder) throws IOException {
+        SoundBenchEngine.writeTone(folder, "base", 20, 0, 20);
+        SoundBenchEngine.writeTone(folder, "drums", 20, 0, 20);
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 4);
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            bench.service().playTogether(new SoundGroupSettings().sound(bench.data("base"))
+                    .sound(bench.data("drums"), 0.5f).node(SoundBenchEngine.PLAIN).loop());
+            bench.tick(0.01f);
+            bench.tick(1);
+            JSONObject data = sounds().getData();
+            assertEquals(2, data.getInt("usedVoices"));
+            assertEquals(0, data.getInt("count"));
+            JSONObject group = data.getJSONArray("groups").getJSONObject(0);
+            assertEquals("playing", group.getString("state"));
+            assertEquals(1, group.getDouble("seconds"));
+            assertEquals(2, group.getInt("voices"));
+            assertEquals("drums", group.getJSONArray("sounds").getJSONObject(1).getString("sound"));
+            assertEquals(0.5, group.getJSONArray("sounds").getJSONObject(1).getDouble("finalVolume"));
+            String message = sounds().getMessage();
+            assertTrue(message.contains("group playing at 1.00 s, loop, 2 voice(s) (full): base 1.00 -> 1.00, "
+                    + "drums 0.50 -> 0.50"), message);
         }
     }
 

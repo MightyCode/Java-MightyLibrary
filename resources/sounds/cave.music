@@ -1,0 +1,14 @@
+{
+    "layers": [
+        {"name": "pad", "sound": "cavepad"},
+        {"name": "bass", "sound": "cavebass"},
+        {"name": "arpeggio", "sound": "cavearpeggio"}
+    ],
+    "mixes": {
+        "exploration": {"pad": 1, "arpeggio": 0.3},
+        "combat": {"pad": 0.6, "bass": 1, "arpeggio": 1}
+    },
+    "mix": "exploration",
+    "volume": 0.6,
+    "bpm": 120
+}

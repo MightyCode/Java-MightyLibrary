@@ -3,7 +3,8 @@ package io.github.mightycode.mightylib.sounds;
 /**
  * What plays the sounds of a {@link SoundService}: a fixed number of voices, each playing one buffer at a time, the
  * buffers of the sounds. A stream is one of them for every call: the device decodes it while it plays, and a voice that
- * loops it goes back to the start of its loop points. No rule here: which sound has a voice, its volume and its side are computed by the service.
+ * loops it goes back to the start of its loop points. No rule here: which sound has a voice, its volume and its side are
+ * computed by the service.
  * Main thread of the engine, except the buffers, made by the workers too.
  */
 public interface ISoundDevice extends ISoundBuffers {
@@ -38,6 +39,20 @@ public interface ISoundDevice extends ISoundBuffers {
      * @return false if the device refuses this buffer (an ERROR line): the voice stays silent
      */
     boolean play(int voice, int buffer, float seconds, boolean loop, float volume, float pitch);
+
+    /**
+     * Plays several streams of the same sample rate as one, together to the sample until they stop: at their start,
+     * after each loop and after a decoding too slow. The first one gives the length and the loop points; a shorter one
+     * is completed by silence, a longer one is cut. They are heard as recorded, at their own pitch. A stream whose
+     * decoding fails is silent, the others go on.
+     * The voices leave what they played, and are stopped together: once one is, all of them are silent, each still to be
+     * stopped.
+     *
+     * @param voices  one per stream, each once
+     * @param volumes one per stream, then changed by {@link #setVolume}
+     * @return false if the device refuses them (an ERROR line): the voices stay silent
+     */
+    boolean playTogether(int[] voices, int[] streams, float seconds, boolean loop, float[] volumes);
 
     void setVolume(int voice, float volume);
 

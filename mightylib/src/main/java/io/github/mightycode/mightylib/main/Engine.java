@@ -57,6 +57,7 @@ import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
+import io.github.mightycode.mightylib.sounds.IMusicService;
 import io.github.mightycode.mightylib.sounds.ISoundDevice;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundService;
@@ -427,6 +428,9 @@ public final class Engine implements IView {
 
     // The sound (service mightylib:sound)
     public ISoundService sound() { return service(EngineServices.SOUND); }
+
+    // The music (service mightylib:music)
+    public IMusicService music() { return service(EngineServices.MUSIC); }
 
     // The scripts (service mightylib:scripting)
     public IScriptService scripting() { return service(EngineServices.SCRIPTING); }

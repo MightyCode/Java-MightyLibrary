@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
+import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
 import io.github.mightycode.mightylib.scripting.IScriptService;
@@ -114,7 +115,7 @@ public final class ScriptDataLoader extends ResourceLoader {
             names.add(require.name);
             script.addDependency(required);
         }
-        // What the script names to create entities and the sounds it plays, loaded along with it (never waited for by
+        // What the script names to create entities, the sounds and the musics it plays, loaded along with it (never waited for by
         // it: a script may create itself); a name no resource has is left to the call, which says so at its line
         // (a data removed from the registry between the two reads is a name no resource has)
         for (ScriptRequires.Require spawn : parsed.spawns) {
@@ -136,6 +137,13 @@ public final class ScriptDataLoader extends ResourceLoader {
             if (!resources.isExistingResource(SoundData.class, sound.name))
                 continue;
             SoundData heard = resources.getResource(SoundData.class, sound.name);
+            if (heard != null)
+                script.addLooseDependency(heard);
+        }
+        for (ScriptRequires.Require music : parsed.musics) {
+            if (!resources.isExistingResource(MusicData.class, music.name))
+                continue;
+            MusicData heard = resources.getResource(MusicData.class, music.name);
             if (heard != null)
                 script.addLooseDependency(heard);
         }

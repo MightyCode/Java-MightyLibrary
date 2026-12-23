@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandContext;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
@@ -14,6 +15,7 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 
 public final class ChangeSoundGainCom extends BaseCommand {
     public static final String COMMAND_NAME = "changegain";
+    private static final double MOST_SECONDS = 3600;
 
     public ChangeSoundGainCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV, "Change the gain of a gain node");
@@ -28,14 +30,19 @@ public final class ChangeSoundGainCom extends BaseCommand {
                 }))
                 .then(argument("node", word(), "Name of the gain node (see list)")
                         .then(argument("value", decimal(), "New gain")
-                                .executes("Change the gain of a gain node by the written value", context -> {
-                                    String node = context.get("node");
-                                    double value = context.get("value");
+                                .executes("Change the gain of a gain node by the written value",
+                                        context -> change(context, 0))
+                                .then(argument("seconds", decimal(0, MOST_SECONDS), "How long the gain takes to change")
+                                        .executes("Change the gain of a gain node little by little",
+                                                context -> change(context, context.get("seconds"))))));
+    }
 
-                                    if (!Views.engine().sound().changeGain(node, (float) value))
-                                        return CommandResult.error("Unknown node called " + node);
-
-                                    return CommandResult.ok("Update " + node + " node to a new gain of " + value);
-                                })));
+    private static CommandResult change(CommandContext context, double seconds) {
+        String node = context.get("node");
+        double value = context.get("value");
+        if (!Views.engine().sound().changeGain(node, (float) value, (float) seconds))
+            return CommandResult.error("Unknown node called " + node + ", or its gain is already " + value);
+        return CommandResult.ok("Update " + node + " node to a new gain of " + value
+                + (seconds > 0 ? " in " + seconds + " s" : ""));
     }
 }

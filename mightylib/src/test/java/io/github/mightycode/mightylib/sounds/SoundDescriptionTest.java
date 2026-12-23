@@ -317,6 +317,64 @@ class SoundDescriptionTest {
         assertTrue(warnings.contains("sounds/itself.sound: variants[0]: itself is itself a description"), warnings);
     }
 
+    // ---- A description made by the code ----
+
+    private SoundData add(String name, SoundDescription.Builder description) throws InterruptedException {
+        SoundData data = new SoundData(name, null);
+        data.setDescription(description.build());
+        bench.resources.addResourceAndSetUp(SoundData.class, data);
+        bench.pump();
+        return data;
+    }
+
+    @Test
+    void aDescriptionMadeByTheCodeLoadsAndReleasesItsVariants() throws Exception {
+        bench = SoundBench.unloaded(folder, 1);
+        SoundData step = add("step", SoundDescription.builder().variant(SHORT).variant(SECOND));
+        SoundDescription description = step.description();
+        assertTrue(step.isLoaded());
+        assertEquals(List.of(bench.data(SHORT), bench.data(SECOND)), step.variants());
+        assertTrue(bench.data(SHORT).isLoaded());
+        assertEquals(1, step.duration());
+
+        // Nothing would give it its description again
+        bench.resources.releaseOwnedResource(step, "manually");
+        bench.pump();
+        assertFalse(step.isLoaded());
+        assertEquals(List.of(), step.variants());
+        assertFalse(bench.data(SHORT).isLoaded());
+        bench.loadNow("step");
+        assertSame(description, step.description());
+        assertEquals(2, step.variants().size());
+        assertTrue(bench.data(SHORT).isLoaded());
+
+        // Its own version is made again with the one of a variant
+        SoundBench.write(folder, SECOND, 3);
+        bench.reload(SECOND);
+        assertTrue(step.isLoaded());
+        assertSame(description, step.description());
+        assertEquals(3, step.duration());
+        assertEquals(List.of(), warnings());
+    }
+
+    @Test
+    void aWrongDescriptionMadeByTheCodeFailsWithItsName() throws Exception {
+        bench = SoundBench.unloaded(folder, 1);
+        assertTrue(add("unknown", SoundDescription.builder().variant("absent")).hasFailed());
+        add("right", SoundDescription.builder().variant(SHORT));
+        assertTrue(add("nested", SoundDescription.builder().variant(SHORT).variant("right")).hasFailed());
+        SoundData preloaded = new SoundData("preloaded", null);
+        preloaded.setDescription(SoundDescription.builder().variant(SHORT).build());
+        preloaded.setPreloaded();
+        bench.resources.addPreLoadedResource(preloaded);
+        bench.pump();
+        assertTrue(preloaded.hasFailed());
+        String warnings = String.join("\n", warnings());
+        assertTrue(warnings.contains("unknown: variants[0]: no sound absent"), warnings);
+        assertTrue(warnings.contains("nested: variants[1]: right is itself a description (made by the code)"), warnings);
+        assertTrue(warnings.contains("addResourceAndSetUp"), warnings);
+    }
+
     @Test
     void aReloadedDescriptionHasItsNewVariants() throws Exception {
         describe("step", "{\"variants\": [\"short\", \"second\"], \"maxVoices\": 2}");

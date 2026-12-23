@@ -80,6 +80,25 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     }
 
     /**
+     * Launches sounds that play as one, together to the sample: the layers of a music. They start at the end of the
+     * tick, heard everywhere, and take their voices before the other sounds: all of them or none, never given to
+     * another sound. Without enough voices, their time runs in silence until there are. They stop with the current
+     * scene, unless their settings say {@link SoundGroupSettings#acrossScenes()}.
+     *
+     * @param settings copied: a later change of them does not touch these sounds
+     * @throws IllegalArgumentException without sound, for a sound that is not loaded or not decoded while it plays
+     *                                  ({@link SoundData#isStreamed}), of another sample rate, or without end beside one
+     *                                  that has one
+     */
+    ISoundGroup playTogether(SoundGroupSettings settings);
+
+    /**
+     * Those launched by {@link #playTogether}, from the oldest. One that ends stays, ended, until the next tick.
+     * Read-only.
+     */
+    List<ISoundGroup> getGroups();
+
+    /**
      * Where the placed sounds of the current scene are heard from (those of the engine without scene): the center of
      * its 2D camera by default. Each scene has its own, and a sound is heard from the one of the scene it was launched
      * in.
@@ -114,7 +133,7 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** The sounds heard at once at most. */
     int getVoices();
 
-    /** The voices that play a sound now. */
+    /** The voices that play a sound now, those of the groups included. */
     int getUsedVoices();
 
     /** The sounds whose time runs without voice ({@link ISound#isVirtual}). */
@@ -145,17 +164,30 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      */
     long getStreamUnderruns();
 
+    /** The nodes with the gain given to each one: the one it goes to while it fades. */
     List<KeyTreeNode<String, Float>> getGainNodes();
 
-    /** The gain of the node times those of its ancestors; 1 for an unknown node. */
+    /** The gain of the node heard now, times those of its ancestors; 1 for an unknown node. */
     float getNodeGain(String name);
 
     /**
-     * Gives a node its own gain, kept from 0 to 1 (NaN is refused); its sounds and those of its descendants follow.
+     * Gives a node its own gain at once, kept from 0 to 1 (NaN is refused); its sounds and those of its descendants
+     * follow. It ends the fade of this gain, if any.
      *
      * @return false if the node is unknown or keeps its gain
      */
-    boolean changeGain(String name, float value);
+    default boolean changeGain(String name, float value) {
+        return changeGain(name, value, 0);
+    }
+
+    /**
+     * As {@link #changeGain(String, float)}, little by little from the gain heard now, in place of the fade under way.
+     * In real time, except under a node that follows the time of the game ({@link #setNodeFollowsGameTime}): the fade
+     * waits while this one is paused.
+     *
+     * @param seconds from 0 (at once)
+     */
+    boolean changeGain(String name, float value, float seconds);
 
     /**
      * Makes the sounds under this node of the gain tree (its descendants included) follow the pause of the time of the

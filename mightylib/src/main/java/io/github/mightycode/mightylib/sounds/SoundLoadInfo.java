@@ -30,8 +30,11 @@ public final class SoundLoadInfo {
      * freed by {@link #release()}.
      *
      * @param checkCancelled called between two chunks, throws to stop
+     * @throws IllegalArgumentException for a sound without end ({@link ISoundStreamSource#ENDLESS})
      */
     public static SoundLoadInfo Read(ISoundStreamSource source, Runnable checkCancelled) {
+        if (source.frames() == ISoundStreamSource.ENDLESS)
+            throw new IllegalArgumentException("The sound " + source + " has no end: it can't be decoded whole");
         checkCancelled.run();
         int channels = source.channels();
         ShortBuffer samples = MemoryUtil.memAllocShort(Math.toIntExact(source.frames() * channels));

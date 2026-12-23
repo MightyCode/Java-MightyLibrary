@@ -1,10 +1,13 @@
 package io.github.mightycode.mightylib.sounds.internal;
 
 import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.sounds.IMusicService;
 import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.MusicService;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+import org.json.JSONArray;
 
 /** The access of the engine to the package-private members of the package sounds (AccessSlot). */
 public final class SoundAccess {
@@ -31,8 +34,15 @@ public final class SoundAccess {
         SoundData source(ISound sound);
     }
 
+    public interface IMusicAccess {
+        // The musics heard, from the oldest: name, level, leaving, mix, and the volume of each layer now and asked for.
+        // Null for the music service of a game
+        JSONArray pieces(IMusicService music);
+    }
+
     private static final AccessSlot<IOpenALAccess> OPENAL = new AccessSlot<>(OpenALSoundDevice.class);
     private static final AccessSlot<IPlayedAccess> PLAYED = new AccessSlot<>(SoundService.class);
+    private static final AccessSlot<IMusicAccess> MUSIC = new AccessSlot<>(MusicService.class);
 
     public static IOpenALAccess openAL() { return OPENAL.get(); }
 
@@ -41,4 +51,8 @@ public final class SoundAccess {
     public static IPlayedAccess played() { return PLAYED.get(); }
 
     public static void setPlayed(IPlayedAccess access) { PLAYED.set(access); }
+
+    public static IMusicAccess music() { return MUSIC.get(); }
+
+    public static void setMusic(IMusicAccess access) { MUSIC.set(access); }
 }

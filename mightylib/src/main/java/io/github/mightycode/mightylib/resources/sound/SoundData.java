@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.sound;
 
 import io.github.mightycode.mightylib.resources.DataType;
+import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
@@ -34,6 +35,7 @@ public class SoundData extends SingleSourceDataType {
     // What the sound keeps in memory: its samples (in OpenAL after the loading), or its file for a stream; 0 until the
     // file is read
     private long keptBytes;
+    private int sampleRate;
     // In seconds, 0 until the file is read
     private float duration;
     private float loopStart;
@@ -47,7 +49,12 @@ public class SoundData extends SingleSourceDataType {
 
     @Override
     protected DataType createReloadCopy() {
-        return getClass() == SoundData.class ? new SoundData(getDataName(), path()) : null;
+        if (getClass() != SoundData.class)
+            return null;
+        SoundData copy = new SoundData(getDataName(), path());
+        if (isDescribedByCode())
+            copy.description = description;
+        return copy;
     }
 
     // The sources holding the previous buffer let it go when it is deleted (ISoundBuffers.deleteBuffer)
@@ -74,6 +81,10 @@ public class SoundData extends SingleSourceDataType {
         other.keptBytes = keptBytes;
         keptBytes = otherKept;
 
+        int otherRate = other.sampleRate;
+        other.sampleRate = sampleRate;
+        sampleRate = otherRate;
+
         float otherDuration = other.duration;
         other.duration = duration;
         duration = otherDuration;
@@ -99,8 +110,8 @@ public class SoundData extends SingleSourceDataType {
             return keptBytes;
 
         long file = super.estimatedCpuBytes();
-        if (file > 0 && IsOgg(path())
-                && file >= (double) resources().soundStreamSeconds() * MOST_OGG_BYTES_PER_SECOND)
+        if (file > 0 && IsOgg(path()) && (isAlwaysStreamed()
+                || file >= (double) resources().soundStreamSeconds() * MOST_OGG_BYTES_PER_SECOND))
             return file;
         return file * CompressionRatio(path());
     }
@@ -131,6 +142,7 @@ public class SoundData extends SingleSourceDataType {
         if (info != null && info.getBuffer() != null) {
             streamed = false;
             keptBytes = (long) info.getBuffer().capacity() * Short.BYTES;
+            sampleRate = info.getSampleRate();
             duration = info.duration();
             loopStart = 0;
             loopEnd = duration;
@@ -144,13 +156,16 @@ public class SoundData extends SingleSourceDataType {
     public void setStreamSource(ISoundStreamSource source) {
         Objects.requireNonNull(source, "The source of the sound");
         releaseRead();
-        tempSource = source;
         streamed = true;
         keptBytes = source.bytes();
-        double rate = source.sampleRate();
-        duration = (float) (source.frames() / rate);
+        sampleRate = source.sampleRate();
+        double rate = sampleRate;
+        boolean endless = source.frames() == ISoundStreamSource.ENDLESS;
+        duration = endless ? Float.POSITIVE_INFINITY : (float) (source.frames() / rate);
         loopStart = (float) (source.loopStart() / rate);
-        loopEnd = (float) (source.loopEnd() / rate);
+        loopEnd = endless ? duration : (float) (source.loopEnd() / rate);
+        // Last: a source whose code throws above stays to the caller, that releases it
+        tempSource = source;
     }
 
     private void releaseRead() {
@@ -168,6 +183,9 @@ public class SoundData extends SingleSourceDataType {
      */
     public boolean isStreamed() { return streamed; }
 
+    /** Of this audio file, in samples per second; 0 until it is read, and for a described sound. */
+    public int sampleRate() { return sampleRate; }
+
     /**
      * Where a loop of this audio file starts again, in seconds: 0 without loop points in the file.
      */
@@ -180,9 +198,24 @@ public class SoundData extends SingleSourceDataType {
         return loopStart > 0 || loopEnd < duration;
     }
 
-    /** Called by the reader of a file that describes a sound, instead of {@link #setSoundLoadInfo}. */
+    /**
+     * Makes this data a described sound, instead of {@link #setSoundLoadInfo}: called by the reader of its file, or by
+     * the code on a data without file ({@code null} path), before it is added with
+     * {@code Resources.addResourceAndSetUp}. Not with {@code addPreLoadedResource}, which does not look for the sounds
+     * of the variants: the data would fail.
+     */
     public void setDescription(SoundDescription description) {
         this.description = Objects.requireNonNull(description, "The description of the sound");
+    }
+
+    // Whatever its format and its length: a layer of a music
+    boolean isAlwaysStreamed() {
+        return false;
+    }
+
+    // No file to read its description again from: it is kept as long as the data
+    boolean isDescribedByCode() {
+        return !validPath() && description != null;
     }
 
     // Its variants cannot be used: the data fails without anything of its file
@@ -190,7 +223,7 @@ public class SoundData extends SingleSourceDataType {
         description = null;
     }
 
-    /** What is drawn at each launch, and how; {@code null} for an audio file, and until the file is read. */
+    /** What is drawn at each launch, and how; {@code null} for an audio file, and until the file, if any, is read. */
     public SoundDescription description() {
         return description;
     }
@@ -210,7 +243,7 @@ public class SoundData extends SingleSourceDataType {
 
     /**
      * How long the sound lasts at its normal pitch, in seconds, the longest variant for a described one; 0 until its
-     * file is read.
+     * file is read, infinite for a stream without end ({@link ISoundStreamSource#ENDLESS}).
      */
     public float duration() {
         if (description == null)
@@ -226,6 +259,8 @@ public class SoundData extends SingleSourceDataType {
         if (description == null) {
             if (streamed)
                 details.put("streamed", true);
+            if (Float.isInfinite(duration))
+                details.put("endless", true);
             if (hasLoopPoints())
                 details.put("loopStart", loopStart).put("loopEnd", loopEnd);
             return;
@@ -243,8 +278,12 @@ public class SoundData extends SingleSourceDataType {
     @Override
     protected boolean internLoad(){
         // Its variants have the samples
-        if (description != null)
+        if (description != null) {
+            if (variants.isEmpty())
+                throw new ResourceException("the sounds of its variants were not looked for (added by "
+                        + "addPreLoadedResource instead of addResourceAndSetUp?)");
             return true;
+        }
 
         if (bufferId != -1) {
             return false;
@@ -287,7 +326,8 @@ public class SoundData extends SingleSourceDataType {
 
     @Override
     public void internUnload() {
-        description = null;
+        if (!isDescribedByCode())
+            description = null;
         variants = Collections.emptyList();
         if (this.bufferId != -1) {
             ISoundBuffers buffers = resources().soundBuffers();

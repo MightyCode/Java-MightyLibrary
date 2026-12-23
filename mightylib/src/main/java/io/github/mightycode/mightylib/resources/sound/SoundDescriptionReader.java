@@ -1,18 +1,16 @@
 package io.github.mightycode.mightylib.resources.sound;
 
-import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.IResourceReader;
-import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.internal.SoundPriorities;
-import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.List;
 import java.util.Set;
+
+import static io.github.mightycode.mightylib.resources.sound.DescriptionFields.*;
 
 /**
  * Reads the JSON format of the engine for a sound drawn from several files (.sound):
@@ -46,12 +44,7 @@ public final class SoundDescriptionReader implements IResourceReader<SoundData> 
     @Override
     public void read(SoundData data, Resources resources) {
         String file = data.path();
-        JSONObject json;
-        try {
-            json = new JSONObject(FileMethods.readString(resources.sources(), file));
-        } catch (JSONException e) {
-            throw new ResourceException(file + ": not a JSON object", e);
-        }
+        JSONObject json = DescriptionFields.read(resources, file);
         warnUnknown(json, FIELDS, file, "");
 
         SoundDescription.Builder builder = SoundDescription.builder();
@@ -99,19 +92,8 @@ public final class SoundDescriptionReader implements IResourceReader<SoundData> 
         }
     }
 
-    private interface INumber {
-        void set(float value);
-    }
-
     private interface IRange {
         void set(float min, float max);
-    }
-
-    private static void number(JSONObject json, String field, String file, String parent, INumber setter) {
-        if (!json.has(field))
-            return;
-        float value = number(json.get(field), file, parent + field);
-        set(() -> setter.set(value), file, parent + field);
     }
 
     // A number, or the array of the lowest and the highest one
@@ -130,37 +112,5 @@ public final class SoundDescriptionReader implements IResourceReader<SoundData> 
         float min = number(array.get(0), file, field + "[0]");
         float max = number(array.get(1), file, field + "[1]");
         set(() -> setter.set(min, max), file, field);
-    }
-
-    private static float number(Object value, String file, String place) {
-        if (!(value instanceof Number))
-            throw error(file, place, "expected a number, got " + value);
-        return ((Number) value).floatValue();
-    }
-
-    private static String text(Object value, String file, String place, String expected) {
-        if (!(value instanceof String) || ((String) value).isEmpty())
-            throw error(file, place, "expected " + expected + ", got " + value);
-        return (String) value;
-    }
-
-    // The refusal of the builder, with its place
-    private static void set(Runnable setter, String file, String place) {
-        try {
-            setter.run();
-        } catch (IllegalArgumentException e) {
-            throw error(file, place, e.getMessage());
-        }
-    }
-
-    private static void warnUnknown(JSONObject json, Set<String> known, String file, String parent) {
-        for (String field : json.keySet()) {
-            if (!known.contains(field))
-                Logger.Warn(Logger.CATEGORY_RESOURCES, file + ": " + parent + field + ": unknown field, ignored");
-        }
-    }
-
-    private static ResourceException error(String file, String place, String message) {
-        return new ResourceException(file + ": " + place + ": " + message);
     }
 }

@@ -6,8 +6,10 @@ import io.github.mightycode.mightylib.utils.math.KeyTree;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 // The gains of the sound services: each node multiplies the gain of its sources and of its children
 final class GainTree {
@@ -19,6 +21,28 @@ final class GainTree {
     private final String defaultNode;
     // Another one at each change: the gain of a node kept by its reader is still right
     private int version;
+
+    // The nodes on their way to their value; one per node, few at once
+    private final List<Fade> fades = new ArrayList<>();
+
+    // The value of its node is where it goes: this one is heard meanwhile
+    private static final class Fade {
+        final KeyTreeNode<String, Float> node;
+        final float from;
+        final float seconds;
+        float left;
+
+        Fade(KeyTreeNode<String, Float> node, float from, float seconds) {
+            this.node = node;
+            this.from = from;
+            this.seconds = seconds;
+            left = seconds;
+        }
+
+        float value() {
+            return node.getValue() + (from - node.getValue()) * (left / seconds);
+        }
+    }
 
     // Null content: no node, every sound keeps a gain of 1
     GainTree(JSONObject content) {
@@ -46,12 +70,34 @@ final class GainTree {
 
         while (node != null) {
             if (node.getValue() != null)
-                gain *= node.getValue();
+                gain *= heard(node);
 
             node = node.parent();
         }
 
         return gain;
+    }
+
+    // The node or one of its ancestors is at 0 and stays there: one that leaves 0 in a fade is heard at the next tick
+    boolean isSilent(String name) {
+        for (KeyTreeNode<String, Float> node = tree.getNode(name); node != null; node = node.parent()) {
+            if (node.getValue() != null && node.getValue() == 0 && heard(node) == 0)
+                return true;
+        }
+        return false;
+    }
+
+    private float heard(KeyTreeNode<String, Float> node) {
+        Fade fade = fades.isEmpty() ? null : fadeOf(node);
+        return fade == null ? node.getValue() : fade.value();
+    }
+
+    private Fade fadeOf(KeyTreeNode<String, Float> node) {
+        for (int i = 0; i < fades.size(); ++i) {
+            if (fades.get(i).node == node)
+                return fades.get(i);
+        }
+        return null;
     }
 
     boolean has(String name) {
@@ -69,20 +115,44 @@ final class GainTree {
         return false;
     }
 
-    // Clamped to [0, 1]; false if the node is unknown or keeps its value
-    boolean change(String name, float value) {
+    // Clamped to [0, 1], reached in this time from the value heard now, in place of the fade under way; false if the
+    // node is unknown or nothing changes
+    boolean change(String name, float value, float seconds) {
         // Kept, it would be sent to the voices at each tick
         if (Float.isNaN(value))
             throw new IllegalArgumentException("The gain of the node " + name + " is not a number");
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("A gain changes in a time from 0 seconds, not " + seconds);
         KeyTreeNode<String, Float> node = tree.getNode(name);
-
-        float clamped = value > 1 ? 1 : value < 0 ? 0 : value;
-        if (node == null || (node.getValue() != null && clamped == node.getValue()))
+        if (node == null)
             return false;
 
+        float clamped = value > 1 ? 1 : value < 0 ? 0 : value;
+        Fade former = fadeOf(node);
+        // A node without value is heard as 1
+        float from = node.getValue() == null ? 1 : heard(node);
+        if (former == null && node.getValue() != null && clamped == from)
+            return false;
+
+        fades.remove(former);
         node.setValue(clamped);
+        if (seconds > 0 && clamped != from)
+            fades.add(new Fade(node, from, seconds));
         ++version;
         return true;
+    }
+
+    // One tick of the fades, except those of the nodes held; nothing allocated
+    void advance(float seconds, Predicate<String> held) {
+        for (int i = fades.size() - 1; i >= 0; --i) {
+            Fade fade = fades.get(i);
+            if (held.test(fade.node.getKey()))
+                continue;
+            fade.left -= seconds;
+            if (fade.left <= 0)
+                fades.remove(i);
+            ++version;
+        }
     }
 
     int version() {

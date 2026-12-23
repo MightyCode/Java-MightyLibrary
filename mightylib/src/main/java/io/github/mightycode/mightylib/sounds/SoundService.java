@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -49,6 +50,8 @@ public final class SoundService implements ISoundService {
     // A voice silent this long before the end of its sound, in seconds, was cut (the output lost), it did not end
     private static final double CUT_MARGIN = 0.25;
     private static final double NANOSECONDS = 1e9;
+    // The nodes whose fades wait while the game runs
+    private static final Predicate<String> NO_NODE = node -> false;
     // More sounds followed at once: probably looping ones launched again and again
     static final int MANY_SOUNDS = 1000;
 
@@ -104,6 +107,11 @@ public final class SoundService implements ISoundService {
     final List<PlayedSound> spares = new ArrayList<>();
     private final List<ISound> soundsView = Collections.unmodifiableList(sounds);
 
+    // The sounds that play as one, and the voices they have: those are not in the holders
+    private final List<PlayedGroup> groups = new ArrayList<>();
+    private final List<ISoundGroup> groupsView = Collections.unmodifiableList(groups);
+    private final boolean[] reserved;
+
     // One per owner of placed sounds, or asked for by the game; forgotten with its owner
     private final List<SoundListener> listeners = new ArrayList<>();
     private float panStrength = DEFAULT_PAN_STRENGTH;
@@ -114,6 +122,8 @@ public final class SoundService implements ISoundService {
     // The nodes whose sounds follow the pause of the time of the game
     private final Set<String> gameNodes = new HashSet<>();
     private boolean gamePaused;
+    // The nodes whose fades wait during the pause of the game
+    private final Predicate<String> followsGame = this::nodeFollowsGameTime;
 
     // Of each described sound played since the start, by its name
     private final Map<String, SoundHistory> histories = new HashMap<>();
@@ -136,6 +146,7 @@ public final class SoundService implements ISoundService {
     private long ticks;
     private boolean manySoundsReported;
     private boolean alwaysReported;
+    private boolean fewVoicesReported;
 
     /**
      * @param gainTree the content of the gain tree file, {@code null} for none (every sound keeps a gain of 1)
@@ -173,6 +184,7 @@ public final class SoundService implements ISoundService {
         if (made < voices)
             Logger.Warn(Logger.CATEGORY_SOUND, "The sound device gives " + made + " voices instead of " + voices);
         holders = new PlayedSound[made];
+        reserved = new boolean[made];
     }
 
     // The current scene of the context of the view that runs (whichever of its windows it is), else the engine
@@ -256,7 +268,7 @@ public final class SoundService implements ISoundService {
             return false;
         }
         String node = nodeOr(gainNode, DescriptionOf(sound));
-        return volume * (node == null ? 1 : gainTree.gain(node)) != 0;
+        return volume != 0 && (node == null || !gainTree.isSilent(node));
     }
 
     // ---- The values a launch does not give: those of the description of the sound, null for none, else the default ----
@@ -464,6 +476,7 @@ public final class SoundService implements ISoundService {
         Objects.requireNonNull(owner, "The owner of the sounds to stop");
         endOf(sounds, owner);
         endOf(onces, owner);
+        endOfGroups(owner);
         forgetListener(owner);
     }
 
@@ -612,6 +625,7 @@ public final class SoundService implements ISoundService {
         ++ticks;
         clock += seconds;
 
+        gainTree.advance(seconds, gamePaused ? followsGame : NO_NODE);
         device.update(seconds);
         // Without output, every sound goes on in silence
         if (!device.isConnected())
@@ -619,6 +633,7 @@ public final class SoundService implements ISoundService {
         followGame(gamePaused);
         advance(sounds, seconds);
         advance(onces, seconds);
+        advanceGroups(seconds);
         hearPlaces();
         hear(sounds);
         hear(onces);
@@ -772,6 +787,8 @@ public final class SoundService implements ISoundService {
         gamePaused = paused;
         followGame(sounds);
         followGame(onces);
+        for (int i = 0; i < groups.size(); ++i)
+            followGame(groups.get(i));
     }
 
     private void followGame(List<PlayedSound> list) {
@@ -796,9 +813,13 @@ public final class SoundService implements ISoundService {
         }
     }
 
-    // What the listener hears of the sound: the only place where it is computed
+    // What the listener hears of the sound: computed here only, and just below for a sound of a group
     float volumeOf(PlayedSound sound) {
         return sound.playedVolume() * sound.nodeGain(gainTree) * sound.distanceVolume * sound.fade;
+    }
+
+    float volumeOf(PlayedGroup group, int index) {
+        return group.volume(index) * group.nodeGain(gainTree);
     }
 
     // ---- The time between two starts of a sound ----
@@ -866,6 +887,12 @@ public final class SoundService implements ISoundService {
     private void shareVoices() {
         if (!device.isConnected())
             return;
+
+        // Before the sounds: they take the voices left
+        for (int i = 0; i < groups.size(); ++i) {
+            if (groups.get(i).isVirtual())
+                giveVoices(groups.get(i));
+        }
 
         boolean refused = keepLimits();
         PlayedSound best = bestWaiting();
@@ -998,7 +1025,7 @@ public final class SoundService implements ISoundService {
 
     private int freeVoice() {
         for (int voice = 0; voice < holders.length; ++voice) {
-            if (holders[voice] == null)
+            if (holders[voice] == null && !reserved[voice])
                 return voice;
         }
         return PlayedSound.NO_VOICE;
@@ -1046,6 +1073,8 @@ public final class SoundService implements ISoundService {
             takeVoice(sound);
             sound.fresh = true;
         }
+        for (int i = 0; i < groups.size(); ++i)
+            takeVoices(groups.get(i));
     }
 
     // Every voice, or every one its description allows, has a more important sound
@@ -1058,7 +1087,7 @@ public final class SoundService implements ISoundService {
             sound.fresh = false;
             if (sound.priority == ESoundPriority.ALWAYS && !limited && !alwaysReported) {
                 alwaysReported = true;
-                Logger.Warn(Logger.CATEGORY_SOUND, "The " + holders.length + " voices play sounds of priority ALWAYS: "
+                Logger.Warn(Logger.CATEGORY_SOUND, "The " + holders.length + " voices play sounds of priority ALWAYS or groups: "
                         + sound.name + ", of this priority too, is not heard");
             }
             if (sound.comesBack())
@@ -1075,6 +1104,10 @@ public final class SoundService implements ISoundService {
 
     // The values changed since the voices have them
     private void sendChanges() {
+        for (int i = 0; i < groups.size(); ++i) {
+            if (groups.get(i).hasVoices)
+                sendChanges(groups.get(i));
+        }
         for (PlayedSound sound : holders) {
             if (sound == null)
                 continue;
@@ -1103,6 +1136,10 @@ public final class SoundService implements ISoundService {
     private void forgetEnded() {
         closeUp(sounds, false);
         closeUp(onces, true);
+        for (int i = groups.size() - 1; i >= 0; --i) {
+            if (groups.get(i).ended)
+                groups.remove(i).listed = false;
+        }
     }
 
     private void closeUp(List<PlayedSound> list, boolean usedAgain) {
@@ -1121,6 +1158,283 @@ public final class SoundService implements ISoundService {
         }
         for (int i = list.size() - 1; i >= kept; --i)
             list.remove(i);
+    }
+
+    // ---- The groups: sounds that play as one ----
+
+    @Override
+    public ISoundGroup playTogether(SoundGroupSettings settings) {
+        String problem = Problem(settings.sounds());
+        if (problem != null)
+            throw new IllegalArgumentException(problem);
+        PlayedGroup group = new PlayedGroup(this, settings, nodeOr(settings.node(), null));
+        launch(group);
+        group.played = settings.startAt();
+        return group;
+    }
+
+    // Why these sounds can't play as one, null if they can
+    private static String Problem(List<SoundData> sounds) {
+        if (sounds.isEmpty())
+            return "A group plays one sound at least";
+        SoundData first = sounds.get(0);
+        for (SoundData sound : sounds) {
+            String name = "The sound " + sound.getDataName();
+            if (!sound.isLoaded())
+                return name + " of a group is not loaded";
+            if (!sound.isStreamed())
+                return name + " of a group is not decoded while it plays (SoundData.isStreamed)";
+            if (sound.sampleRate() != first.sampleRate())
+                return name + " has a sample rate of " + sound.sampleRate() + ", " + first.getDataName()
+                        + ", the first one of its group, " + first.sampleRate();
+            if (Float.isInfinite(sound.duration()) != Float.isInfinite(first.duration()))
+                return "Only one of the sounds " + sound.getDataName() + " and " + first.getDataName()
+                        + " has an end: they can't be in the same group";
+        }
+        return null;
+    }
+
+    @Override
+    public List<ISoundGroup> getGroups() { return groupsView; }
+
+    // From the start
+    private void launch(PlayedGroup group) {
+        group.ended = false;
+        group.started = false;
+        group.paused = false;
+        group.gamePaused = false;
+        group.launchedInPause = gamePausedNow.getAsBoolean();
+        group.resumed = false;
+        group.played = 0;
+        group.forgetBuffers();
+        group.owner = currentOwner.get();
+        if (!group.listed) {
+            group.listed = true;
+            groups.add(group);
+        }
+        if (group.acrossScenes) {
+            group.holder = "group " + ++launches;
+            for (SoundData sound : group.sounds)
+                resources.reference(SoundData.class, sound.getDataName(), group.holder);
+        }
+    }
+
+    void play(PlayedGroup group) {
+        if (group.ended) {
+            launch(group);
+        } else if (group.paused) {
+            group.paused = false;
+            group.resumed = true;
+        }
+    }
+
+    void pause(PlayedGroup group) {
+        if (group.ended)
+            return;
+        group.paused = true;
+        takeVoices(group);
+    }
+
+    void seek(PlayedGroup group, float seconds) {
+        if (group.ended)
+            return;
+        group.played = seconds;
+        // Otherwise once its files are there
+        if (group.isReady())
+            stayInside(group);
+        if (group.hasVoices && !startVoices(group))
+            end(group);
+    }
+
+    // Out of its list at the next tick
+    void end(PlayedGroup group) {
+        if (group.ended)
+            return;
+        takeVoices(group);
+        group.ended = true;
+        group.owner = null;
+        if (group.holder != null) {
+            for (SoundData sound : group.sounds)
+                resources.release(SoundData.class, sound.getDataName(), group.holder);
+            group.holder = null;
+        }
+    }
+
+    private void endOfGroups(Object owner) {
+        for (int i = 0; i < groups.size(); ++i) {
+            PlayedGroup group = groups.get(i);
+            if (group.ended || group.owner != owner)
+                continue;
+            if (group.acrossScenes)
+                group.owner = null;
+            else
+                end(group);
+        }
+    }
+
+    private void followGame(PlayedGroup group) {
+        if (group.ended)
+            return;
+        if (gamePaused && !group.launchedInPause && nodeFollowsGameTime(group.node)) {
+            group.gamePaused = true;
+            takeVoices(group);
+        } else if (group.gamePaused) {
+            group.gamePaused = false;
+            group.resumed = true;
+        }
+    }
+
+    private void advanceGroups(float seconds) {
+        for (int i = 0; i < groups.size(); ++i) {
+            PlayedGroup group = groups.get(i);
+            // The next pause holds it as the others
+            if (!gamePaused)
+                group.launchedInPause = false;
+            if (group.ended || group.isHeld())
+                continue;
+            boolean resumed = group.resumed;
+            group.resumed = false;
+            if (!findBuffers(group) && group.isReady() && !resumed)
+                move(group, seconds);
+            for (int index = 0; index < group.heard.length; ++index)
+                group.heard[index] = volumeOf(group, index);
+        }
+    }
+
+    // True if its buffers are not those it played: its time starts, or starts again, with this tick
+    private boolean findBuffers(PlayedGroup group) {
+        boolean same = true;
+        for (int i = 0; i < group.buffers.length; ++i) {
+            SoundData sound = group.sounds.get(i);
+            if (!sound.isLoaded()) {
+                leaveBuffers(group);
+                waitFor(group, sound);
+                return false;
+            }
+            same &= sound.getBufferId() == group.buffers[i];
+        }
+        if (same)
+            return false;
+
+        leaveBuffers(group);
+        // A file read again may no longer go with the others
+        String problem = Problem(group.sounds);
+        if (problem != null) {
+            Logger.Error(Logger.CATEGORY_SOUND, problem + ": the group ends");
+            end(group);
+            return true;
+        }
+        for (int i = 0; i < group.buffers.length; ++i)
+            group.buffers[i] = group.sounds.get(i).getBufferId();
+        SoundData first = group.sounds.get(0);
+        group.duration = first.duration();
+        group.loopStart = first.loopStart();
+        group.loopEnd = first.loopEnd();
+        group.started = true;
+        stayInside(group);
+        return true;
+    }
+
+    private void waitFor(PlayedGroup group, SoundData sound) {
+        if (sound.hasFailed()) {
+            Logger.Error(Logger.CATEGORY_SOUND, "The sound " + sound.getDataName() + " failed: its group ends");
+            end(group);
+        } else if (!sound.isReferenced() && reportedUnwanted.add(sound.getDataName())) {
+            Logger.Warn(Logger.CATEGORY_SOUND, "A group waits for the file of the sound " + sound.getDataName()
+                    + ", that nothing loads");
+        }
+    }
+
+    private void leaveBuffers(PlayedGroup group) {
+        takeVoices(group);
+        group.forgetBuffers();
+    }
+
+    // As for a sound: past the end of its loop, goes back to its start; past its end, ends
+    private void stayInside(PlayedGroup group) {
+        if (group.loop) {
+            group.played = SoundLoop.Inside(group.played, group.loopStart, group.loopEnd);
+        } else if (group.played >= group.duration) {
+            end(group);
+            group.played = group.duration;
+        }
+    }
+
+    // As for a sound: the position of its voices, else moved by the time
+    private void move(PlayedGroup group, float seconds) {
+        if (group.hasVoices) {
+            if (device.isPlaying(group.voices[0])) {
+                group.played = device.playedSeconds(group.voices[0]);
+                return;
+            }
+            boolean cut = group.loop || group.played + elapsed + CUT_MARGIN < group.duration;
+            takeVoices(group);
+            if (!cut)
+                group.played = group.duration;
+        }
+        group.played += seconds;
+        stayInside(group);
+    }
+
+    // A voice for each of its sounds: the free ones, then those of the least important sounds; or none
+    private void giveVoices(PlayedGroup group) {
+        int count = group.voices.length;
+        int possible = 0;
+        for (int voice = 0; voice < holders.length; ++voice) {
+            if (!reserved[voice] && (holders[voice] == null || holders[voice].priority != ESoundPriority.ALWAYS))
+                ++possible;
+        }
+        if (possible < count) {
+            if (!fewVoicesReported) {
+                fewVoicesReported = true;
+                Logger.Warn(Logger.CATEGORY_SOUND, "The " + count + " sounds of a group ("
+                        + group.sounds.get(0).getDataName() + "...) are not heard: " + possible + " of the "
+                        + holders.length + " voices can be taken");
+            }
+            return;
+        }
+        for (int i = 0; i < count; ++i) {
+            int voice = freeVoice();
+            if (voice == PlayedSound.NO_VOICE) {
+                // The lowest priority first: never one ALWAYS while enough others were counted
+                PlayedSound weakest = weakestHolder(null);
+                voice = weakest.voice;
+                takeVoice(weakest);
+                weakest.fresh = false;
+            }
+            reserved[voice] = true;
+            group.voices[i] = voice;
+        }
+        group.hasVoices = true;
+        if (!startVoices(group))
+            end(group);
+    }
+
+    private boolean startVoices(PlayedGroup group) {
+        System.arraycopy(group.heard, 0, group.sent, 0, group.heard.length);
+        return device.playTogether(group.voices, group.buffers, (float) group.played, group.loop, group.sent);
+    }
+
+    // Free at once; the group keeps its position
+    private void takeVoices(PlayedGroup group) {
+        if (!group.hasVoices)
+            return;
+        if (device.isPlaying(group.voices[0]))
+            group.played = device.playedSeconds(group.voices[0]);
+        for (int voice : group.voices) {
+            device.stop(voice);
+            reserved[voice] = false;
+        }
+        group.hasVoices = false;
+    }
+
+    private void sendChanges(PlayedGroup group) {
+        for (int i = 0; i < group.voices.length; ++i) {
+            if (group.heard[i] != group.sent[i]) {
+                device.setVolume(group.voices[i], group.heard[i]);
+                group.sent[i] = group.heard[i];
+            }
+        }
     }
 
     // ---- Debug drawing ----
@@ -1205,8 +1519,8 @@ public final class SoundService implements ISoundService {
     @Override
     public int getUsedVoices() {
         int used = 0;
-        for (PlayedSound holder : holders) {
-            if (holder != null)
+        for (int voice = 0; voice < holders.length; ++voice) {
+            if (holders[voice] != null || reserved[voice])
                 ++used;
         }
         return used;
@@ -1269,8 +1583,8 @@ public final class SoundService implements ISoundService {
     }
 
     @Override
-    public boolean changeGain(String name, float value) {
-        return gainTree.change(name, value);
+    public boolean changeGain(String name, float value, float seconds) {
+        return gainTree.change(name, value, seconds);
     }
 
     // ---- Buffers of the sounds ----
@@ -1300,6 +1614,14 @@ public final class SoundService implements ISoundService {
                 end(once);
             }
         }
+        for (int i = 0; i < groups.size(); ++i) {
+            for (int buffer : groups.get(i).buffers) {
+                if (buffer == bufferId) {
+                    leaveBuffers(groups.get(i));
+                    break;
+                }
+            }
+        }
         device.deleteBuffer(bufferId);
     }
 
@@ -1312,6 +1634,8 @@ public final class SoundService implements ISoundService {
             end(sounds.get(i));
         for (int i = 0; i < onces.size(); ++i)
             end(onces.get(i));
+        for (int i = 0; i < groups.size(); ++i)
+            end(groups.get(i));
         forgetEnded();
         listeners.clear();
         device.closeVoices();

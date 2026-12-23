@@ -151,6 +151,37 @@ class SoundStreamerThreadTest {
         assertEquals(List.of(), problems);
     }
 
+    @Test
+    void soundsPlayedTogetherAreStoppedDuringADecoding() throws InterruptedException {
+        ToneSource first = minute();
+        ToneSource second = held();
+        int[] streams = {device.createStream(first), device.createStream(second)};
+        assertTrue(device.playTogether(new int[]{0, 1}, streams, 5, true, new float[]{1, 1}));
+        waitsForItsDecoding(second);
+        device.stop(0);
+        device.stop(1);
+        // Not waited for
+        assertEquals(1, second.open.get());
+        play(1, minute(), 10);
+        device.deleteBuffer(streams[0]);
+        device.deleteBuffer(streams[1]);
+        second.held.countDown();
+        waitFor(() -> first.released.get() == 1 && second.released.get() == 1, "not released");
+        waitForPosition(1, 10.5f);
+        assertFalse(device.isPlaying(0));
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    void soundsPlayedTogetherPlayOnTheThread() throws InterruptedException {
+        int[] streams = {device.createStream(minute()), device.createStream(minute())};
+        assertTrue(device.playTogether(new int[]{1, 0}, streams, 5, true, new float[]{1, 1}));
+        // More than their queue holds
+        waitForPosition(0, 6.2f);
+        assertEquals(2, device.openStreams());
+        assertEquals(List.of(), problems);
+    }
+
     // The end of the engine while a sound plays: its voices, its sounds, its device
     @Test
     void theDeviceIsClosedWhileItPlays() throws InterruptedException {

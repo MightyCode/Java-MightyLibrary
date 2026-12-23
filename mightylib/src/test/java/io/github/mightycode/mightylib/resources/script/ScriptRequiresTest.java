@@ -176,6 +176,21 @@ class ScriptRequiresTest {
     }
 
     @Test
+    void theMusicsNamedByTheCalls() {
+        String source = "music.play(\"cave\")\n"
+                + "music.play('town', 2, 'calm')\n"
+                + "music.mix(\"fight\")\n"
+                + "music.play(name)\n"
+                + "self.music.play(\"field\")\n"
+                + "sound.play(\"click\")\n"
+                + "-- music.play(\"in/comment\")\n"
+                + "play(\"alone\")\n";
+        assertEquals(List.of("cave:1", "town:2"), ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).musics
+                .stream().map(Object::toString).collect(Collectors.toList()));
+        assertEquals(List.of("click:6"), sounds(source));
+    }
+
+    @Test
     void theSoundNamedByTheComponents() {
         assertEquals(List.of("hum:4", "chime:11"), sounds("local Machine = {}\n"
                 + "Machine.components = {\n"

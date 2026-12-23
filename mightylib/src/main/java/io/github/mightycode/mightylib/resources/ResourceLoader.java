@@ -192,12 +192,20 @@ public abstract class ResourceLoader {
      */
     protected abstract void initWithFile(DataType dataType);
 
+    /**
+     * Hook called instead of {@link #initWithFile} for a data of one file that has none, made by the code: complete it
+     * from what the code gave (its dependencies), or throw a ResourceException. Does nothing by default.
+     */
+    protected void initWithoutFile(SingleSourceDataType dataType) {}
+
     // Preload step run by Resources (maybe on a worker): the state is set afterward, on the main thread
     final void read(DataType dataType) {
         if (dataType instanceof SingleSourceDataType) {
             SingleSourceDataType singleSourceDataType = (SingleSourceDataType) dataType;
             if (singleSourceDataType.validPath())
                 initWithFile(singleSourceDataType);
+            else
+                initWithoutFile(singleSourceDataType);
 
         } else if (dataType instanceof MultiSourceDataType) {
             MultiSourceDataType multiSourceDataType = (MultiSourceDataType) dataType;

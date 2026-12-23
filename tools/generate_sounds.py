@@ -4,8 +4,8 @@ noise over a low thump, and two hits, a noise that falls faster over a tone that
 Written for the project, always the same samples (a seed per sound). Without dependency.
 
 Then the OGG files with loop points (the tags LOOPSTART and LOOPLENGTH, in samples), encoded by ffmpeg with libvorbis:
-the music of the zone stream, an introduction of 6 s then a loop of 24 s and an end, and the short one of the tests of
-the library. They are in the repository: ffmpeg only makes them again.
+the music of the zone stream, an introduction of 6 s then a loop of 24 s and an end, three layers of this music in a
+file each (the zone music: sounds/cave.music), and the short one of the tests of the library. They are in the repository: ffmpeg only makes them again.
 
     python tools/generate_sounds.py [--ffmpeg path/to/ffmpeg]
 """
@@ -139,6 +139,9 @@ def music_notes():
     return notes
 
 
+# The layers of cave.music, played together: the notes of one instrument each, without the melody
+CAVE_LAYERS = {"cavepad": "pad", "cavebass": "bass", "cavearpeggio": "pluck"}
+
 # After the length of the note, in seconds: less than a bar
 RELEASE = {"pad": 0.4, "bass": 0.08, "pluck": 0.35, "lead": 0.25}
 # The volume of each harmonic
@@ -163,12 +166,13 @@ def note_samples(length, instrument, midi):
     return values
 
 
-def music():
+def rendered(notes):
+    """The samples of these notes in the length of the music, left then right, without any limit."""
     frames = (INTRO_BARS + LOOP_BARS + END_BARS) * BAR * BEAT
     left = [0.0] * frames
     right = [0.0] * frames
     made = {}
-    for start, length, instrument, midi, volume, side in music_notes():
+    for start, length, instrument, midi, volume, side in notes:
         key = (length, instrument, midi)
         if key not in made:
             made[key] = note_samples(*key)
@@ -179,8 +183,29 @@ def music():
         for i, value in enumerate(made[key][:frames - first], first):
             left[i] += to_left * value
             right[i] += to_right * value
-    loudest = max(max(map(abs, left)), max(map(abs, right)))
-    return [value * PEAK / loudest for pair in zip(left, right) for value in pair]
+    return left, right
+
+
+def loudest(sides):
+    return max(max(map(abs, side)) for side in sides)
+
+
+def interleaved(sides, factor):
+    return [value * factor for pair in zip(*sides) for value in pair]
+
+
+def music():
+    sides = rendered(music_notes())
+    return interleaved(sides, PEAK / loudest(sides))
+
+
+def cave_layers():
+    """The samples of each layer by name: one factor for all, so that the layers together are not louder than PEAK."""
+    layers = {name: rendered([note for note in music_notes() if note[2] == instrument])
+              for name, instrument in CAVE_LAYERS.items()}
+    together = [[sum(values) for values in zip(*(sides[side] for sides in layers.values()))] for side in (0, 1)]
+    factor = PEAK / loudest(together)
+    return {name: interleaved(sides, factor) for name, sides in layers.items()}
 
 
 def ogg_command(ffmpeg, wav, ogg, loop_start, loop_length):
@@ -211,9 +236,12 @@ def main():
         print("ffmpeg not found: the OGG files are not made again (install it, or give it with --ffmpeg)",
               file=sys.stderr)
         return 1
-    out = os.path.normpath(os.path.join(OUT, "loopmusic.ogg"))
-    write_ogg(options.ffmpeg, out, music(), MUSIC_RATE, 2, (INTRO_BARS * BAR * BEAT, LOOP_BARS * BAR * BEAT))
-    print(out)
+    # The same points for the layers: they are read as one
+    loop = (INTRO_BARS * BAR * BEAT, LOOP_BARS * BAR * BEAT)
+    for name, values in {"loopmusic": music(), **cave_layers()}.items():
+        out = os.path.normpath(os.path.join(OUT, name + ".ogg"))
+        write_ogg(options.ffmpeg, out, values, MUSIC_RATE, 2, loop)
+        print(out)
     out = os.path.normpath(os.path.join(TEST_OUT, "looped.ogg"))
     write_ogg(options.ffmpeg, out, loop_test(), TEST_RATE, 2, TEST_LOOP)
     print(out)

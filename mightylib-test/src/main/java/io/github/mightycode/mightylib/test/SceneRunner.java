@@ -34,6 +34,9 @@ import java.util.stream.Collectors;
  */
 public final class SceneRunner {
     private final TestEngine engine;
+    // The longest fade of a music waited for by toEmptyScene, in seconds of the engine
+    private static final double MUSIC_FADE_WAIT = 10;
+
     // The driver reads the image of a hidden window back (checked at the first capture)
     private boolean readBackChecked;
 
@@ -108,12 +111,30 @@ public final class SceneRunner {
 
     /**
      * Back to the empty scene, loaded: what the previous scene held is released, the GPU objects whose deletion waits
-     * for frames the GPU may still draw (places of SVG images) deleted too.
+     * for frames the GPU may still draw (places of SVG images) deleted too, the musics that stop in a fade ended (10
+     * seconds of the engine at most). A music the scene did not stop goes on: its resources are still referenced.
      */
     public SceneRunner toEmptyScene() {
         start(EmptyTestScene::new).untilLoaded();
         engine.stepUntilReleased();
+        engine.enter();
+        try {
+            double end = engine.time() + MUSIC_FADE_WAIT;
+            while (isMusicLeaving() && engine.time() < end)
+                engine.step();
+        } finally {
+            engine.exit();
+        }
         return this;
+    }
+
+    private boolean isMusicLeaving() {
+        JSONArray musics = data("music").optJSONArray("musics");
+        for (int i = 0; musics != null && i < musics.length(); ++i) {
+            if (musics.getJSONObject(i).getBoolean("leaving"))
+                return true;
+        }
+        return false;
     }
 
     public Scene scene() {

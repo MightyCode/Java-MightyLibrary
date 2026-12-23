@@ -48,8 +48,8 @@ public final class PlacedZone {
     static final int CHARACTER = 0;
     static final int VISITOR = 3;
     // From the left of the zone and from its top; the pitch
-    private static final float[][] CHIMES = {{130, 170, 0.7f}, {500, 85, 0.85f}, {760, 170, 1.2f}, {1110, 85, 1.5f}};
-    private static final float RANGE = 150;
+    private static final float[][] CHIMES = {{110, 170, 0.7f}, {330, 85, 0.85f}, {540, 170, 1.2f}, {750, 85, 1.5f}};
+    private static final float RANGE = 130;
     private static final float FULL_VOLUME_RADIUS = 25;
     private static final float PAN_WIDTH = 150;
     private static final float DEFAULT_VOLUME = 0.6f;

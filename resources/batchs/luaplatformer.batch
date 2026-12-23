@@ -15,9 +15,9 @@
             "regex": []
         },
         {
-            "type": "SoundData",
+            "type": "MusicData",
             "files": [
-                "chime"
+                "platformer"
             ],
             "regex": []
         }
