@@ -140,3 +140,32 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/sound-acceptance`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les dix étapes, un commit chacune (la dernière : docs, puis ce bilan). L'objectif était le dernier du gros point : `docs/current.md` est vide.
+
+### Écarts au plan
+- État `sound` de la commande `engines` : une troisième valeur, `other`, pour un service ou une sortie du jeu, ni `openal` ni `silent`.
+- `stats` → `sound.tickCpuMs` : par tick, pas par frame (le son avance au tick). `EngineStats.countSoundTick` est public, comme `countLightImage` : un service écrit par un jeu peut donner son coût.
+- Étape 3 : le test de bout en bout passe par un moteur du kit plutôt que `SoundBenchEngine`, qui pose son propre service.
+- Tweak `demo:sound.map_sounds` : 960 au plus, pour rester sous 1 000 avec les sons de la carte.
+- Sous-titres : seulement les sons lancés (une boucle dont on s'approche plus tard n'en a pas) ; un `playOnce` refusé par les limites de sa description en a un quand même. Les deux sont dans `docs/limites.md`.
+- La musique du jeu se tait près de la machine en groupe, qui joue les mêmes couches.
+- Un exemple du manuel en plus, `HarborMusic` : le fichier `.music` minimal du guide « Music ».
+
+### Vérifié
+Sur le commit `e4b8f168` (après lui, seulement ce bilan et le plancher de couverture) :
+- `mvn -o -q package` : 209 s, aucun échec, jars faits (5 016 tests : bibliothèque 4 234, kit 420, démo 301, exemples du manuel 61 ; 24 ignorés).
+- `scenario.py` : `SoundMap2D` avec 499 sons, 23 voix sur 32, 480 virtuels ; aller-retour avec `Sound2D` : même musique, même mélange, position qui avance (6,1 s puis 9,2 s) ; `leakcheck` des deux scènes sans fuite ; 0 erreur, 0 avertissement.
+- `python tools/manual.py build` (français et anglais) et les 215 tests des outils : passés sur le contenu de `a4e146fb` (depuis, seulement `docs/`).
+- Couverture : 91,58 % des lignes ; plancher passé de 90 à 91 (91,44 % déjà au CI de `dev`).
+- Coût : 0,03 à 0,04 ms par tick pour 500 à 900 sons (seuil du plan : 0,2 ms), chiffres dans `docs/architecture/son.md`.
+
+Pas vérifié : ce qui s'entend (liste suivante), et le jar installé dans Historia.
+
+### À vérifier à la main, au casque
+- `SoundMap2D` : place des sons en marchant (I J K L, Maj pour courir), changement d'écouteur (N), endroit dense sans hachure (zone `crowd`, Page Down), sous-titres du bon côté, courbe du jeu contre `LINEAR` (zone `curve`), groupe calé (zone `group`), fondu d'ambiance (M), étouffement (G).
+- Aller-retour avec `Sound2D` (F) sans coupure de la musique.
+- Boucles d'eau, de feu et de vent : aucun raccord audible.
+- Après la fusion : `python tools/install.py`, puis compiler et lancer Historia.
