@@ -5,8 +5,10 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
+import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
 import io.github.mightycode.mightylibdemo.scenes.windows.WindowsZone;
 import org.json.JSONArray;
+import org.json.JSONObject;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -134,6 +136,18 @@ final class SmokeCases {
                         JSONArray contexts = runner.execute("windows").getData().getJSONArray("contexts");
                         assertEquals(2, contexts.length(), contexts::toString);
                         assertEquals(3, contexts.getJSONObject(0).getJSONArray("windows").length(), contexts::toString);
+                    }),
+            scene(Sound2D.class, "The music in layers (Y), its other mix (X), then the one made by the code in a fade "
+                    + "over the first one: both play when the scene leaves, and go with it")
+                    .variant("music")
+                    .afterSteps(runner -> {
+                        runner.key(MusicZone.NEXT, 1).frames(5).key(MusicZone.MIX, 1).frames(5);
+                        JSONObject music = runner.execute("music").getData();
+                        assertEquals("cave", music.getString("current"));
+                        assertEquals("combat", music.getString("mix"));
+                        runner.key(MusicZone.NEXT, 1).untilLoaded().frames(5);
+                        music = runner.execute("music").getData();
+                        assertEquals(2, music.getJSONArray("musics").length(), music::toString);
                     }),
             scene(Scene3D.class, "Draws the backpack model of the demonstration pack (python tools/demo_assets.py); "
                     + "goes to the zone lights, splits the view in linear and gamma (the mode of the view is given "

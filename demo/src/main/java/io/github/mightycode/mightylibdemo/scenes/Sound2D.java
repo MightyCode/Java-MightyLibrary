@@ -11,6 +11,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.sound.EntitiesZone;
+import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.PlacedZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.StreamZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.VariantsZone;
@@ -21,13 +22,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Sounds to listen to, six zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
+ * Sounds to listen to, seven zones of a fixed interface (DemoZones.screen). formats: the same sound loaded in each
  * supported format (ogg, wav, mp3, flac) through the batch "soundformats" (with the chime), each line shows the
  * state of its sound and plays it when the mouse enters it (ENTER plays the next one). voices: more sounds
  * than the voices of the engine (VoicesZone). variants: steps drawn among several files, the limits of a sound
  * (VariantsZone). stream: a long music decoded while it plays, its loop points and its position (StreamZone).
  * positional: sounds placed in a small map, heard from a listener that changes place (PlacedZone; use
- * headphones). entities: the sounds of the entities of a room of Tiled, sound objects and scripts in Lua (EntitiesZone).
+ * headphones). music: the music of the game in layers, its mixes, its beat, and one made by the code (MusicZone).
+ * entities: the sounds of the entities of a room of Tiled, sound objects and scripts in Lua (EntitiesZone).
  * ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Sound2D" wait-loaded "input key C" "input key B" "input key H" "input key G"
  * "input key L" "input key E" "input key M" sleep:1 "input key T" sleep:3 "?sounds"
@@ -38,7 +40,8 @@ public class Sound2D extends Scene {
     private static final float[] VOICES = {220, 60, 330, 140};
     private static final float[] VARIANTS = {570, 60, 330, 140};
     private static final float[] STREAM = {920, 60, 340, 140};
-    private static final float[] POSITIONAL = {20, 240, 1240, 276};
+    private static final float[] POSITIONAL = {20, 240, 860, 276};
+    private static final float[] MUSIC = {900, 240, 360, 276};
     private static final float[] ENTITIES = {20, 556, 1240, 148};
 
     private static final String[] SOUNDS = {"selectogg", "selectwav", "selectmp3", "selectflac"};
@@ -58,6 +61,7 @@ public class Sound2D extends Scene {
     private VariantsZone variants;
     private StreamZone stream;
     private PlacedZone placed;
+    private MusicZone music;
     private EntitiesZone entities;
 
     private DemoHelp demoHelp;
@@ -88,6 +92,9 @@ public class Sound2D extends Scene {
                                 + " pauses it, " + demoHelp.key(StreamZone.SEAM) + " goes just before the end of its "
                                 + "loop, " + demoHelp.key(StreamZone.LOOP) + " cuts the loop, a click on its bar goes "
                                 + "there",
+                        demoHelp.key(MusicZone.NEXT) + " goes to the next music (layers, made by the code, none), "
+                                + demoHelp.key(MusicZone.MIX) + " to its next mix, " + demoHelp.key(MusicZone.PAUSE)
+                                + " pauses it, a click on the bar of a layer sets its volume",
                         "The move keys (arrows) move the character of the map, or the visitor of the room when it is "
                                 + "the listener: use headphones",
                         demoHelp.key(PlacedZone.LISTENER) + " changes the listener: the character, the moving chime, "
@@ -100,6 +107,8 @@ public class Sound2D extends Scene {
                         "ESCAPE goes back to the menu")
                 .commands("input ENTER",
                         "sounds",
+                        "music",
+                        "music mix combat 2",
                         "sounds draw off");
 
         setClearColor(0.2f, 0.2f, 0.2f);
@@ -111,6 +120,7 @@ public class Sound2D extends Scene {
                 .place("variants", VARIANTS[0], VARIANTS[1], VARIANTS[2], VARIANTS[3])
                 .place("stream", STREAM[0], STREAM[1], STREAM[2], STREAM[3])
                 .place("positional", POSITIONAL[0], POSITIONAL[1], POSITIONAL[2], POSITIONAL[3])
+                .place("music", MUSIC[0], MUSIC[1], MUSIC[2], MUSIC[3])
                 .place("entities", ENTITIES[0], ENTITIES[1], ENTITIES[2], ENTITIES[3]);
 
         for (int i = 0; i < SOUNDS.length; ++i) {
@@ -129,6 +139,8 @@ public class Sound2D extends Scene {
         entities.launch();
         placed = new PlacedZone(this, POSITIONAL, "selectwav", entities);
         placed.launch();
+        music = new MusicZone(this, MUSIC);
+        music.launch();
     }
 
     private Text text(Vector2f position, float size) {
@@ -195,6 +207,7 @@ public class Sound2D extends Scene {
         variants.update();
         stream.update();
         placed.update();
+        music.update();
         entities.update();
     }
 
@@ -219,6 +232,7 @@ public class Sound2D extends Scene {
         voices.display();
         variants.display();
         stream.display();
+        music.display();
         // Before the drawing of the sounds, made by the placed zone
         entities.display();
         placed.display();
@@ -244,6 +258,8 @@ public class Sound2D extends Scene {
             stream.unload();
         if (placed != null)
             placed.unload();
+        if (music != null)
+            music.unload();
         if (entities != null)
             entities.unload();
     }

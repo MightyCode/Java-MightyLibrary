@@ -15,7 +15,6 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
-import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -139,7 +138,7 @@ public class LuaPlatformer2D extends Scene {
         if (!engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, true))
             Logger.Warn(DemoPlugin.CATEGORY, "LuaPlatformer2D: no gain node '" + SCRIPT_SOUNDS
                     + "' (sounds.gaintree), the sounds of the scripts do not pause with the game");
-        engine().sound().play(new SoundSettings("chime").node("music").volume(0.3f).loop());
+        engine().music().play("platformer");
     }
 
     private Text text(Vector2f position, int size, Color4f color) {
@@ -274,6 +273,8 @@ public class LuaPlatformer2D extends Scene {
         game.setScale(1);
         game.unfreeze();
         engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, false);
+        // The music would go on in the next scene
+        engine().music().stop();
         if (level != null) {
             // Closed first: what a script writes in self.saved at its onRemoved is saved too
             level.close();
