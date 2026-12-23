@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.services.RunningService;
 import io.github.mightycode.mightylib.services.ServiceDeclaration;
 import io.github.mightycode.mightylib.services.ServiceKey;
+import io.github.mightycode.mightylib.services.ServiceWrapping;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -21,12 +22,12 @@ public final class ServicesGenCom extends BaseCommand {
 
     public ServicesGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The services of the engine (order, contract, implementation, plugin, dependencies) and the managers");
+                "The services of the engine (order, contract, implementation, plugin, wrappers, dependencies) and the managers");
     }
 
     @Override
     protected void syntax(CommandNode root) {
-        root.executes("Which plugin provides each service, and which one was replaced or fell back",
+        root.executes("Which plugin provides each service, and which one was replaced, wrapped or fell back",
                 context -> list(Views.engine()));
     }
 
@@ -45,6 +46,8 @@ public final class ServicesGenCom extends BaseCommand {
             json.put("implementation", implementation);
             json.put("plugin", declaration.plugin());
             json.put("replaces", declaration.replaces() == null ? JSONObject.NULL : declaration.replaces());
+            json.put("created", running.created().getClass().getName());
+            json.put("wrappedBy", plugins(running.wrappings()));
             json.put("requires", keys(declaration.requiredKeys()));
             json.put("after", keys(declaration.afterKeys()));
             json.put("hasFallback", declaration.fallbackFactory() != null);
@@ -58,6 +61,8 @@ public final class ServicesGenCom extends BaseCommand {
                     .append(declaration.plugin())
                     .append(declaration.replaces() == null ? "" : " replacing " + declaration.replaces())
                     .append(running.isFallback() ? ", FALLBACK" : "")
+                    .append(running.wrappings().isEmpty() ? "" : ", " + running.created().getClass().getSimpleName()
+                            + " wrapped by " + plugins(running.wrappings()).join(", ").replace("\"", ""))
                     .append(declaration.requiredKeys().isEmpty() ? "" : ", requires " + declaration.requiredKeys())
                     .append(declaration.afterKeys().isEmpty() ? "" : ", after " + declaration.afterKeys());
         }
@@ -87,6 +92,14 @@ public final class ServicesGenCom extends BaseCommand {
 
         data.put("managers", managers);
         return CommandResult.ok(services.length() + " service(s)" + message, data);
+    }
+
+    // From the innermost wrapper to the outermost
+    private static JSONArray plugins(Collection<ServiceWrapping<?>> wrappings) {
+        JSONArray array = new JSONArray();
+        for (ServiceWrapping<?> wrapping : wrappings)
+            array.put(wrapping.plugin());
+        return array;
     }
 
     private static JSONArray keys(Collection<ServiceKey<?>> keys) {

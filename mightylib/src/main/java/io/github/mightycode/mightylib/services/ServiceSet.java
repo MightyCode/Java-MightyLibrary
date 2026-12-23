@@ -22,6 +22,8 @@ public final class ServiceSet {
     private final List<IEngineService> overlays = new ArrayList<>();
     // Factories used instead of the declared ones (launch options)
     private final Map<ServiceKey<?>, IServiceFactory<?>> overrides = new HashMap<>();
+    // In the order of the plugins
+    private final List<ServiceWrapping<?>> wrappings = new ArrayList<>();
     private boolean failed;
 
     /**
@@ -33,8 +35,16 @@ public final class ServiceSet {
     }
 
     /**
+     * Before create: this wrapper is put around the service of its key once it is created, whatever made it (its
+     * factory, its fallback, an override), and around the wrappers given before.
+     */
+    public void wrap(ServiceWrapping<?> wrapping) {
+        wrappings.add(wrapping);
+    }
+
+    /**
      * Creates the services in the given order (sorted). A factory that throws (an exception or a LinkageError) or
-     * returns null is replaced by the fallback of its key; without fallback (or if the fallback fails too) the
+     * returns null is replaced by the fallback of its key; a wrapper that fails is left out; without fallback (or if the fallback fails too) the
      * services that require it are not created, the others are.
      * @return false if a service could not be created (the engine stops: ListError.SERVICE_FAIL)
      */
@@ -72,7 +82,7 @@ public final class ServiceSet {
                 continue;
             }
 
-            RunningService entry = new RunningService(declaration, service, fallback);
+            RunningService entry = wrapped(engine, declaration, service, fallback);
             running.add(entry);
             byKey.put(declaration.key(), entry);
         }
@@ -83,6 +93,33 @@ public final class ServiceSet {
         overlays.sort(Comparator.comparingInt(IEngineService::overlayLayer));
 
         return !failed;
+    }
+
+    // A wrapper that fails leaves the service as it was: the game goes on without what it added
+    private RunningService wrapped(Engine engine, ServiceDeclaration<?> declaration, IEngineService created,
+                                   boolean fallback) {
+        IEngineService service = created;
+        List<ServiceWrapping<?>> applied = new ArrayList<>();
+        for (ServiceWrapping<?> wrapping : wrappings) {
+            if (!wrapping.key().equals(declaration.key()))
+                continue;
+
+            try {
+                IEngineService outer = wrapping.apply(engine, service);
+                if (outer == null) {
+                    Logger.Error(Logger.CATEGORY_ENGINE, "The " + wrapping + " returned null: left out");
+                } else if (outer != service) {
+                    service = outer;
+                    applied.add(wrapping);
+                    Logger.Info(Logger.CATEGORY_ENGINE, "Service " + declaration.key() + " wrapped by the plugin "
+                            + wrapping.plugin() + " (" + outer.getClass().getSimpleName() + ")");
+                }
+            } catch (RuntimeException | LinkageError e) {
+                Logger.Log(ELogLevel.ERROR, Logger.CATEGORY_ENGINE, "The " + wrapping + " failed: left out", e);
+            }
+        }
+
+        return new RunningService(declaration, created, service, applied, fallback);
     }
 
     private ServiceKey<?> firstMissingRequirement(ServiceDeclaration<?> declaration) {

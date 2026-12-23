@@ -55,6 +55,7 @@ import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.RunningService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
+import io.github.mightycode.mightylib.services.ServiceWrapping;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.sounds.IMusicService;
@@ -885,6 +886,8 @@ public final class Engine implements IView {
             Logger.Info(Logger.CATEGORY_SCRIPTS, EngineConfig.SCRIPTING_PROPERTY + "=off: no script runs");
             services.override(EngineServices.SCRIPTING, EnginePlugin.NoScripts(EngineConfig.SCRIPTING_PROPERTY + "=off"));
         }
+        for (ServiceWrapping<?> wrapping : registrations.serviceWrappings())
+            services.wrap(wrapping);
         if (!services.create(this, registrations.services()))
             return ListError.SERVICE_FAIL;
         // Before the resources are loaded: the sounds keep their samples in the sound service
