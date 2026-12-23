@@ -8,6 +8,8 @@ final class RecordingSoundDevice implements ISoundDevice {
     boolean refusesToPlay;
     boolean connected = true;
     boolean terminated;
+    // The position moves by steps of this duration, in seconds, as the one of a mixer; 0 for none
+    float step;
     // By voice
     int[] buffers;
     float[] volumes;
@@ -110,7 +112,8 @@ final class RecordingSoundDevice implements ISoundDevice {
 
     @Override
     public float playedSeconds(int voice) {
-        return silent.playedSeconds(voice);
+        float played = silent.playedSeconds(voice);
+        return step == 0 ? played : (float) Math.floor(played / step) * step;
     }
 
     @Override

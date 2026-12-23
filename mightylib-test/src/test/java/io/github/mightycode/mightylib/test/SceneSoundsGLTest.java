@@ -8,18 +8,26 @@ import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.sound.Music;
+import io.github.mightycode.mightylib.resources.sound.MusicData;
+import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundListener;
+import io.github.mightycode.mightylib.sounds.ISoundGroup;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.sounds.ISoundStream;
+import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ShortBuffer;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
@@ -47,7 +55,7 @@ class SceneSoundsGLTest {
 
                         @Override
                         public void register(EngineRegistry registry) {
-                            registry.resources().add(new SoundLoader());
+                            registry.resources().add(new SoundLoader()).add(new MusicLoader());
                         }
                     });
         }
@@ -115,6 +123,73 @@ class SceneSoundsGLTest {
         assertEquals(0, sound.getUsedVoices());
         runner.frames(1);
         assertEquals(0, runner.leakSnapshot().get("sound.acrossScenes"));
+    }
+
+    // Generated, without end
+    private static final class Silence implements ISoundStreamSource {
+        @Override
+        public int channels() { return 1; }
+
+        @Override
+        public int sampleRate() { return 8000; }
+
+        @Override
+        public long frames() { return ENDLESS; }
+
+        @Override
+        public long bytes() { return 0; }
+
+        @Override
+        public ISoundStream open() {
+            return new ISoundStream() {
+                @Override
+                public int read(ShortBuffer samples) {
+                    int count = samples.remaining();
+                    while (samples.hasRemaining())
+                        samples.put((short) 0);
+                    return count;
+                }
+
+                @Override
+                public void seek(long frame) {}
+
+                @Override
+                public void close() {}
+            };
+        }
+
+        @Override
+        public void release() {}
+    }
+
+    static final class MusicScene extends Scene {
+        @Override
+        public void launch(String[] args) {
+            engine().resources().addResourceAndSetUp(MusicData.class,
+                    new MusicData("wind", Music.builder().layer("wind", Silence::new).bpm(60).build()));
+            engine().music().play("wind");
+        }
+    }
+
+    @Test
+    void theMusicGoesOnFromASceneToTheNext(SceneRunner runner) {
+        runner.start(MusicScene::new).untilLoaded().frames(3);
+        Engine engine = runner.engine().engine();
+        assertEquals("wind", engine.music().current());
+        ISoundGroup group = engine.sound().getGroups().get(0);
+        assertEquals(ESoundState.PLAYING, group.state());
+        double beat = engine.music().beat();
+
+        runner.toEmptyScene().untilLoaded().frames(2);
+        assertEquals(List.of(group), engine.sound().getGroups());
+        assertEquals(ESoundState.PLAYING, group.state());
+        assertTrue(engine.music().beat() > beat);
+        assertEquals(0, runner.leakSnapshot().get("sound.acrossScenes"), "not a leak");
+
+        engine.music().stop(0);
+        runner.frames(1);
+        assertEquals(List.of(), engine.sound().getGroups());
+        engine.resources().deleteResource(MusicData.class, "wind");
     }
 
     static final class PlacedScene extends Scene {

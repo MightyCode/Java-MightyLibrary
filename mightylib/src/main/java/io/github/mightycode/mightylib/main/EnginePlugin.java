@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.services.IServiceFactory;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.sounds.MusicService;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.SilentSoundDevice;
 import io.github.mightycode.mightylib.sounds.SoundService;
@@ -121,6 +122,11 @@ final class EnginePlugin implements IPlugin {
                         engine -> new SoundService(engine.resources(), GainTree(engine), OpenALSoundDevice.Open(),
                                 engine.config().getSoundVoices()))
                 .fallback(SilentSound());
+
+        // No fallback: it only plays the groups of the sound service
+        registry.services().register(EngineServices.MUSIC,
+                        engine -> new MusicService(engine.service(EngineServices.SOUND), engine.resources()))
+                .requires(EngineServices.SOUND);
 
         // The fallback: the native library of Lua is missing
         registry.services().register(EngineServices.SCRIPTING, LuaScriptService::Open)

@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scripting.IScriptService;
+import io.github.mightycode.mightylib.sounds.IMusicService;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 
 /**
@@ -25,6 +26,10 @@ public final class EngineServices {
     // Always registered: OpenAL, silent as fallback
     public static final ServiceKey<ISoundService> SOUND =
             ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "sound"), ISoundService.class);
+
+    // Always registered, above the sound: the current music, its fades and its mixes
+    public static final ServiceKey<IMusicService> MUSIC =
+            ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "music"), IMusicService.class);
 
     // Always registered: Lua, a service that runs no script as fallback
     public static final ServiceKey<IScriptService> SCRIPTING =

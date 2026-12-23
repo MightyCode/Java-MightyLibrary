@@ -51,6 +51,8 @@ final class SoundBench implements AutoCloseable {
     final ToneDecoder tones = new ToneDecoder();
     final Resources resources;
     final SoundService service;
+    // Played by the service, ticked before it as in the engine
+    final MusicService music;
     // What the sounds launched now belong to
     Object owner = "scene";
     // The 2D camera of each owner, none for the others
@@ -89,6 +91,7 @@ final class SoundBench implements AutoCloseable {
                 List.of(loader, new MusicLoader()));
         service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused,
                 cameras::get, () -> VIEW_WIDTH, new Random(SEED));
+        music = new MusicService(service, resources);
         resources.setSoundBuffers(service);
         resources.init();
     }
@@ -208,6 +211,7 @@ final class SoundBench implements AutoCloseable {
 
     void tick(boolean gamePaused, float seconds) {
         this.gamePaused = gamePaused;
+        music.tick(seconds);
         service.tick(gamePaused, seconds);
     }
 
