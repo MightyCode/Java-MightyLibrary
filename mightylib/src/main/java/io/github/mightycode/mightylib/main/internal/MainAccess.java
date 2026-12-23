@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGText
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
@@ -62,7 +63,7 @@ public final class MainAccess {
         // The same, the array of the process read without lock nor allocation (the Logger), never to modify
         Engine[] runningEngines();
 
-        // Project, thread, state (setup, running, stopping), headless, windows, sound (openal, silent), debug port and
+        // Project, thread, state (setup, running, stopping), headless, windows, sound (openal, silent, other), debug port and
         // folder of the player of the engine, read from any thread
         JSONObject describe(Engine engine);
 
@@ -82,6 +83,13 @@ public final class MainAccess {
 
         // Stops it; false when not started (main thread)
         boolean stopWebServer(Engine engine);
+
+        // The OpenAL device opened while the engine was the one of the thread: its context is the one of the thread
+        // during each step of the engine, whatever wraps the device or the sound service. The latest one opened counts
+        void soundDeviceOpened(Engine engine, OpenALSoundDevice device);
+
+        // The device ends: no context for the engine if it was its device
+        void soundDeviceClosed(Engine engine, OpenALSoundDevice device);
 
         // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored
         void runBound(Engine engine, Runnable task);

@@ -58,9 +58,7 @@ import io.github.mightycode.mightylib.services.ServiceSet;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.sounds.IMusicService;
-import io.github.mightycode.mightylib.sounds.ISoundDevice;
 import io.github.mightycode.mightylib.sounds.ISoundService;
-import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.EngineLog;
@@ -121,8 +119,11 @@ public final class Engine implements IView {
     private Commands commands;
     // The services registered by the plugins, created by setup; null before
     private ServiceSet services;
-    // The device of the sound service when it is the OpenAL one: its context is current on the thread while the engine is activated
+    // The OpenAL device that said it was opened for this engine (null for none): its context is current on the thread
+    // while the engine is activated
     private OpenALSoundDevice openAL;
+    // Where the sounds go (openal, silent, other), null without sound service; read from any thread (describe)
+    private volatile String soundOutput;
     private DebugServer debugServer;
     // The HTTP debug server, started by the command web (main thread), null until then
     private volatile DebugHttpServer webServer;
@@ -491,6 +492,15 @@ public final class Engine implements IView {
 
         @Override
         public JSONObject describe(Engine engine) { return engine.describe(); }
+
+        @Override
+        public void soundDeviceOpened(Engine engine, OpenALSoundDevice device) { engine.openAL = device; }
+
+        @Override
+        public void soundDeviceClosed(Engine engine, OpenALSoundDevice device) {
+            if (engine.openAL == device)
+                engine.openAL = null;
+        }
 
         @Override
         public boolean isUnderTest(Engine engine) { return engine.underTest; }
@@ -880,12 +890,9 @@ public final class Engine implements IView {
         // Before the resources are loaded: the sounds keep their samples in the sound service
         resources.setSoundBuffers(sound());
         resources.setSoundStreamSeconds(config.getSoundStreamSeconds());
-        // A sound service of the game manages its own context
-        if (sound() instanceof SoundService) {
-            ISoundDevice device = ((SoundService) sound()).getDevice();
-            if (device instanceof OpenALSoundDevice)
-                openAL = (OpenALSoundDevice) device;
-        }
+        // Neither: the output of a sound service of the game
+        String output = openAL != null ? "openal" : "other";
+        soundOutput = sound().isSilent() ? "silent" : output;
 
         return ListError.NO_ERROR;
     }
@@ -1176,11 +1183,8 @@ public final class Engine implements IView {
         for (Context context : contexts.getContexts())
             windows += context.getWindows().size();
         json.put("windows", windows);
-        ServiceSet running = services;
-        Object sound = JSONObject.NULL;
-        if (running != null && running.has(EngineServices.SOUND))
-            sound = openAL != null ? "openal" : "silent";
-        json.put("sound", sound);
+        String output = soundOutput;
+        json.put("sound", output == null ? JSONObject.NULL : output);
         DebugServer server = debugServer;
         json.put("debugPort", server == null ? JSONObject.NULL : server.getPort());
         DebugHttpServer web = webServer;
@@ -1344,6 +1348,7 @@ public final class Engine implements IView {
         if (services != null)
             services.terminate();
         openAL = null;
+        soundOutput = null;
 
         // Strict mode: a hook that failed while stopping did not stop the release, it fails the exit
         if (status == ListError.NO_ERROR && lifecycle().hasTeardownFailed())
