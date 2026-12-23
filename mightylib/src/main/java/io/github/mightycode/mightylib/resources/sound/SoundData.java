@@ -35,6 +35,7 @@ public class SoundData extends SingleSourceDataType {
     // What the sound keeps in memory: its samples (in OpenAL after the loading), or its file for a stream; 0 until the
     // file is read
     private long keptBytes;
+    private int sampleRate;
     // In seconds, 0 until the file is read
     private float duration;
     private float loopStart;
@@ -79,6 +80,10 @@ public class SoundData extends SingleSourceDataType {
         long otherKept = other.keptBytes;
         other.keptBytes = keptBytes;
         keptBytes = otherKept;
+
+        int otherRate = other.sampleRate;
+        other.sampleRate = sampleRate;
+        sampleRate = otherRate;
 
         float otherDuration = other.duration;
         other.duration = duration;
@@ -137,6 +142,7 @@ public class SoundData extends SingleSourceDataType {
         if (info != null && info.getBuffer() != null) {
             streamed = false;
             keptBytes = (long) info.getBuffer().capacity() * Short.BYTES;
+            sampleRate = info.getSampleRate();
             duration = info.duration();
             loopStart = 0;
             loopEnd = duration;
@@ -153,7 +159,8 @@ public class SoundData extends SingleSourceDataType {
         tempSource = source;
         streamed = true;
         keptBytes = source.bytes();
-        double rate = source.sampleRate();
+        sampleRate = source.sampleRate();
+        double rate = sampleRate;
         boolean endless = source.frames() == ISoundStreamSource.ENDLESS;
         duration = endless ? Float.POSITIVE_INFINITY : (float) (source.frames() / rate);
         loopStart = (float) (source.loopStart() / rate);
@@ -174,6 +181,9 @@ public class SoundData extends SingleSourceDataType {
      * until the file is read, and for a described sound, even when one of its variants is.
      */
     public boolean isStreamed() { return streamed; }
+
+    /** Of this audio file, in samples per second; 0 until it is read, and for a described sound. */
+    public int sampleRate() { return sampleRate; }
 
     /**
      * Where a loop of this audio file starts again, in seconds: 0 without loop points in the file.

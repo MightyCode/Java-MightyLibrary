@@ -80,6 +80,22 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     }
 
     /**
+     * Launches sounds that play as one, together to the sample: the layers of a music. They start at the end of the
+     * tick, heard everywhere, and take their voices before the other sounds: all of them or none, never given to
+     * another sound. Without enough voices, their time runs in silence until there are. They stop with the current
+     * scene, unless their settings say {@link SoundGroupSettings#acrossScenes()}.
+     *
+     * @param settings copied: a later change of them does not touch these sounds
+     * @throws IllegalArgumentException without sound, for a sound that is not loaded or not decoded while it plays
+     *                                  ({@link SoundData#isStreamed}), of another sample rate, or without end beside one
+     *                                  that has one
+     */
+    ISoundGroup playTogether(SoundGroupSettings settings);
+
+    /** Those launched by {@link #playTogether} and not ended, from the oldest. Read-only. */
+    List<ISoundGroup> getGroups();
+
+    /**
      * Where the placed sounds of the current scene are heard from (those of the engine without scene): the center of
      * its 2D camera by default. Each scene has its own, and a sound is heard from the one of the scene it was launched
      * in.
@@ -114,7 +130,7 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** The sounds heard at once at most. */
     int getVoices();
 
-    /** The voices that play a sound now. */
+    /** The voices that play a sound now, those of the groups included. */
     int getUsedVoices();
 
     /** The sounds whose time runs without voice ({@link ISound#isVirtual}). */

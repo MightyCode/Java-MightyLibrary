@@ -4,7 +4,9 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
+import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.ISoundGroup;
 import io.github.mightycode.mightylib.sounds.ISoundListener;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
@@ -111,6 +113,8 @@ public final class SoundsGenCom extends BaseCommand {
                     .append(" (").append(sound.node() == null ? "no node" : sound.node()).append(")");
         }
 
+        JSONArray groups = groups(service, message);
+
         ISoundListener heardFrom = targetListener(service);
         Vector2f point = heardFrom.position(new Vector2f());
         String follows = Follows(heardFrom);
@@ -133,6 +137,7 @@ public final class SoundsGenCom extends BaseCommand {
         data.put("panStrength", round(service.getPanStrength()));
         data.put("draw", service.isDebugDrawEnabled());
         data.put("sounds", sounds);
+        data.put("groups", groups);
 
         return CommandResult.ok(service.getUsedVoices() + "/" + service.getVoices() + " voice(s) used, "
                 + service.getVirtualSounds() + " virtual sound(s), " + service.getDroppedSounds()
@@ -142,6 +147,39 @@ public final class SoundsGenCom extends BaseCommand {
                 + service.getStreamUnderruns() + " silence(s) for want of samples; listener at "
                 + text(point) + " (" + follows + "), pan strength "
                 + format(service.getPanStrength()) + message, data);
+    }
+
+    // The sounds that play as one: a voice each, all or none
+    private static JSONArray groups(ISoundService service, StringBuilder message) {
+        JSONArray groups = new JSONArray();
+        for (ISoundGroup group : service.getGroups()) {
+            boolean heard = group.state() == ESoundState.PLAYING && !group.isVirtual();
+            JSONObject json = new JSONObject();
+            json.put("state", group.state().name().toLowerCase(Locale.ROOT));
+            json.put("virtual", group.isVirtual());
+            json.put("seconds", round(group.playedSeconds()));
+            json.put("loop", group.isLooping());
+            json.put("acrossScenes", group.isAcrossScenes());
+            json.put("node", group.node() == null ? JSONObject.NULL : group.node());
+            json.put("voices", heard ? group.sounds().size() : 0);
+            JSONArray sounds = new JSONArray();
+            message.append("\ngroup ").append(json.getString("state")).append(group.isVirtual() ? " (virtual)" : "")
+                    .append(" at ").append(format(group.playedSeconds())).append(" s")
+                    .append(group.isAcrossScenes() ? ", across scenes" : "")
+                    .append(group.isLooping() ? ", loop" : "")
+                    .append(", ").append(heard ? group.sounds().size() : 0).append(" voice(s) (")
+                    .append(group.node() == null ? "no node" : group.node()).append("):");
+            for (int i = 0; i < group.sounds().size(); ++i) {
+                String name = group.sounds().get(i).getDataName();
+                sounds.put(new JSONObject().put("sound", name).put("volume", round(group.volume(i)))
+                        .put("finalVolume", round(group.finalVolume(i))));
+                message.append(i == 0 ? " " : ", ").append(name).append(" ").append(format(group.volume(i)))
+                        .append(" -> ").append(format(group.finalVolume(i)));
+            }
+            json.put("sounds", sounds);
+            groups.put(json);
+        }
+        return groups;
     }
 
     // Of the current scene of the targeted window, of the view that runs in an engine without window

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.sounds.SoundBenchEngine;
+import io.github.mightycode.mightylib.sounds.SoundGroupSettings;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.json.JSONObject;
@@ -77,6 +78,31 @@ class DescribedSoundsGenComTest {
             assertTrue(sound(0).isNull("duration"));
             assertTrue(sound(0).isNull("loopEnd"));
             assertTrue(sound(0).getBoolean("streamed"));
+        }
+    }
+
+    @Test
+    void theGroupsAndTheirVoicesAreGiven(@TempDir Path folder) throws IOException {
+        SoundBenchEngine.writeTone(folder, "base", 20, 0, 20);
+        SoundBenchEngine.writeTone(folder, "drums", 20, 0, 20);
+        try (SoundBenchEngine bench = new SoundBenchEngine(folder, 4);
+             Views.Scope ignored = Views.enter(Engine.current())) {
+            bench.service().playTogether(new SoundGroupSettings().sound(bench.data("base"))
+                    .sound(bench.data("drums"), 0.5f).node(SoundBenchEngine.PLAIN).loop());
+            bench.tick(0.01f);
+            bench.tick(1);
+            JSONObject data = sounds().getData();
+            assertEquals(2, data.getInt("usedVoices"));
+            assertEquals(0, data.getInt("count"));
+            JSONObject group = data.getJSONArray("groups").getJSONObject(0);
+            assertEquals("playing", group.getString("state"));
+            assertEquals(1, group.getDouble("seconds"));
+            assertEquals(2, group.getInt("voices"));
+            assertEquals("drums", group.getJSONArray("sounds").getJSONObject(1).getString("sound"));
+            assertEquals(0.5, group.getJSONArray("sounds").getJSONObject(1).getDouble("finalVolume"));
+            String message = sounds().getMessage();
+            assertTrue(message.contains("group playing at 1.00 s, loop, 2 voice(s) (full): base 1.00 -> 1.00, "
+                    + "drums 0.50 -> 0.50"), message);
         }
     }
 
