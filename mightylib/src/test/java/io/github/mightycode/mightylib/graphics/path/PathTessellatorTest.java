@@ -388,6 +388,38 @@ class PathTessellatorTest {
         assertFalse(geometry.isEmpty());
     }
 
+    // 1501 diameters of a circle: each pair cuts both at the center, 2.2 million cuts found but one for each edge
+    @Test
+    void aPointSharedByManyEdgesCutsEachOnce() {
+        assertDiametersAreFilled(1501);
+    }
+
+    // Diameters of a circle joined along its rim, every second sector on each side: disjoint triangles from the center
+    private void assertDiametersAreFilled(int diameters) {
+        // Whole coordinates, opposite in pairs: every diameter goes exactly through the center
+        int[] x = new int[diameters + 1], y = new int[diameters + 1];
+        for (int i = 0; i <= diameters; i++) {
+            double angle = Math.PI * i / diameters;
+            x[i] = (int) Math.round(100_000 * Math.cos(angle));
+            y[i] = (int) Math.round(100_000 * Math.sin(angle));
+        }
+        Polylines star = new Polylines();
+        star.beginSubpath();
+        double area = 0;
+        for (int i = 0; i < diameters; i++) {
+            int side = i % 2 == 0 ? 1 : -1;
+            star.addPoint(side * x[i], side * y[i], false);
+            star.addPoint(-side * x[i], -side * y[i], false);
+            area += ((double) x[i] * y[i + 1] - (double) y[i] * x[i + 1]) / 2;
+        }
+        star.endSubpath(true);
+
+        int refusals = tessellator.refusalCount();
+        FillGeometry geometry = tessellator.fill(star, EFillRule.NON_ZERO, 0, "the diameters test path");
+        assertEquals(refusals, tessellator.refusalCount(), tessellator.lastRefusal());
+        assertEquals(area, geometry.area(), area * 1e-6);
+    }
+
     // 60 000 edges in one cell of the grid, that a far point makes wide: billions of pairs, refused before any test
     @Test
     void tooManyEdgesInOnePlaceAreNotFilledWithAWarning() {
