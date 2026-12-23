@@ -33,7 +33,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL, OpenGL 3.3 core), destiné à devenir une
 
 ## Règles pour Claude
 - **Toujours répondre en français** (messages, questions, récapitulatifs, réflexions visibles), quelle que soit la langue des outils, des journaux ou des consignes du système ; le code, ses commentaires et le manuel anglais gardent leur langue.
-- **Philosophie du moteur** (`docs/decisions.md`) : classes de base simples + implémentations concrètes + injection ; usage courant facile (niveau Processing), réimplémentation (presque) complète possible ; bases sans hypothèse sur un jeu précis, rien de propre à la démo dans la bibliothèque ; signaler tout système qui impose une implémentation en dur.
+- **Philosophie du moteur** (`docs/decisions.md`) : classes de base simples + implémentations concrètes + injection ; usage courant facile (niveau Processing), réimplémentation (presque) complète possible ; bases sans hypothèse sur un jeu précis, rien de propre à la démo dans la bibliothèque ; signaler tout système qui impose une implémentation en dur ; un fichier de ressource remplit un objet que le code du jeu peut construire par la même API publique.
 - **Penser à l'échelle d'un vrai jeu** (milliers de ressources, chargement continu, mods, projets tiers) : une solution qui ne suffit qu'à la démo est signalée avec sa cible durable, inscrite dans `current.md`, `later.md` (gros point) ou `limites.md` (limite connue). Corriger le modèle qui produit les bugs plutôt qu'empiler des pansements.
 - **Économiser les tokens** (tout résultat lu est relu à chaque appel suivant) :
   - lire des extraits plutôt que des fichiers entiers, filtrer les journaux et les gros diffs ;

@@ -18,7 +18,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Jeu démarré sans aucun périphérique de son** : muet jusqu'au redémarrage, même si une sortie arrive ensuite (le service a pris son repli muet). Cible : ouvrir le périphérique à la première sortie branchée.
 - **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
 - **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
-- **Description d'un son** (`.sound`) : un fichier seulement, pas de description faite en code ; un mod la remplace en entier, il n'y ajoute pas une variante.
+- **Description d'un son** (`.sound`) : un mod la remplace en entier, il n'y ajoute pas une variante.
 - **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
 - **`minInterval` sur des boucles** : lancées dans le même tick (torches d'une salle), seule la plus forte reste, les autres finissent pour de bon. Contournement : `maxVoices` pour les boucles.
 - **Courbe de volume et largeur du panoramique** : absentes de la description, données par l'appel seul.
@@ -40,7 +40,11 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Réverbération et filtres** (écho d'une caverne, son étouffé sous l'eau) : absents ; contournement : l'effet enregistré dans le fichier du son. Cible : extension EFX d'OpenAL Soft, par zone de la carte ou par nœud de l'arbre de gains.
 - **Son étouffé par les murs** : un son placé s'entend à travers un mur comme en terrain libre. Cible : une accroche du jeu qui filtre le son d'après la grille (rayon jusqu'à l'écouteur).
 - **Baisse automatique de la musique** pendant un son important (voix, alarme) : à faire par le jeu, en changeant le gain du nœud. Cible : une règle entre deux nœuds de l'arbre de gains.
-- **Transitions de musique à la mesure** : ni tempo ni mesures ; un changement de couche ou de morceau part tout de suite, sans attendre le temps suivant. Cible : tempo et mesures décrits avec la musique, transition au prochain temps, à la mesure ou à un repère.
+- **Transitions de musique à la mesure** : le tempo est décrit (`bpm`), pas les mesures ; un changement de mélange ou de morceau part tout de suite, sans attendre le temps suivant. Contournement : le jeu attend le temps voulu par `beat()`. Cible : mesures décrites avec la musique, transition au prochain temps, à la mesure ou à un repère.
+- **Groupe de sons** (`playTogether`, musique) : ni hauteur ni changement de boucle pendant la lecture (ils ne tomberaient pas au même échantillon sur toutes les sources).
+- **Couches d'une musique** : à longueur commune, et points de boucle de la première seulement ; pas de couche plus courte qui boucle pour elle-même. Contournement : l'exporter à la longueur des autres.
+- **Reprise d'un morceau quitté à sa position** : absente, il reprend au début (sauf redemandé pendant son fondu de sortie).
+- **Musique générée en code** : ce que le jeu change dans son flux s'entend jusqu'à 0,8 s plus tard (file déjà calculée). Contournement : le volume des couches, immédiat.
 
 ## Kit de test (`architecture/kit-de-test.md`)
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.

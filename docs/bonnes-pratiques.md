@@ -42,6 +42,8 @@ Points que le projet doit continuer à respecter. **Revue hebdomadaire** (skill 
 
 18. **Règles d'Historia alignées sur le moteur** : le `CLAUDE.md` du jeu (`C:\Autres\Projet\historia-vision-stone\CLAUDE.md`) est une copie courte des règles communes du moteur (langue, git, conventions Java, journal, threads et GL, libération des ressources, tests avec le kit, `.idea/`, économie de tokens, fin d'objectif) avec des renvois par chemin absolu ; une règle du moteur qui concerne un jeu s'y retrouve, et ses renvois existent. Sa boîte d'arrivée `docs/manques-moteur.md` est lue à chaque `/planification-ml` et vidée.
     *Vérification* : règles communes des deux `CLAUDE.md` relues côte à côte (règles du moteur changées dans la semaine) ; chemins du moteur cités par le jeu existants ; `manques-moteur.md` sans ligne de plus d'un mois que le moteur n'a pas rangée.
+19. **Un fichier remplit un objet que le code peut construire** : tout ce qu'une ressource décrit (son, musique, animation, matériau…) existe comme objet public, et le lecteur de son format le construit par la même API publique que le jeu (`decisions.md`, « Général »).
+    *Vérification* : pour chaque format ajouté ou changé dans la semaine, le même contenu fait en code a son test ; les formats plus anciens sont passés en revue un par un, et ceux que le code ne peut pas construire sont notés dans `limites.md`.
 
 ## Rythme
 13. **Prendre du recul régulièrement et limiter les chantiers ouverts** : finir avant d'ouvrir. La cadence est élevée ; la revue sert aussi à vérifier que l'infrastructure ne passe pas avant les besoins réels (point 5).
