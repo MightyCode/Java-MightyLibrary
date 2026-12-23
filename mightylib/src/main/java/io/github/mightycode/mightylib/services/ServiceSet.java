@@ -44,8 +44,8 @@ public final class ServiceSet {
 
     /**
      * Creates the services in the given order (sorted). A factory that throws (an exception or a LinkageError) or
-     * returns null is replaced by the fallback of its key; a wrapper that fails is left out; without fallback (or if the fallback fails too) the
-     * services that require it are not created, the others are.
+     * returns null is replaced by the fallback of its key; without fallback (or if the fallback fails too) the
+     * services that require it are not created, the others are. A wrapper that fails is left out.
      * @return false if a service could not be created (the engine stops: ListError.SERVICE_FAIL)
      */
     public boolean create(Engine engine, List<ServiceDeclaration<?>> declarations) {
