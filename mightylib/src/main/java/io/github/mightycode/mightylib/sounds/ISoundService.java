@@ -92,7 +92,10 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      */
     ISoundGroup playTogether(SoundGroupSettings settings);
 
-    /** Those launched by {@link #playTogether} and not ended, from the oldest. Read-only. */
+    /**
+     * Those launched by {@link #playTogether}, from the oldest. One that ends stays, ended, until the next tick.
+     * Read-only.
+     */
     List<ISoundGroup> getGroups();
 
     /**

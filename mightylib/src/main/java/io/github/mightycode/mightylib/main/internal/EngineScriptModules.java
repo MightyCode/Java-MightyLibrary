@@ -519,7 +519,8 @@ public final class EngineScriptModules {
                 .function("play", ScriptSignature.of("Asks for a music (.music), or for an audio file as a music: it "
                                 + "replaces the current one in a fade, at once when nothing plays, and goes on from a "
                                 + "scene to the next; the one that plays already goes on. Without mix, its first one. "
-                                + "The music is loaded with the script when its name is written in the call")
+                                + "A music (.music) whose name is written in the call is loaded with the script, an "
+                                + "audio file at the call")
                                 .argument("name", EScriptType.SYMBOL).optional("fade", EScriptType.NUMBER)
                                 .optional("mix", EScriptType.SYMBOL), this::playMusic)
                 .function("mix", ScriptSignature.of("Brings each layer of the current music to its volume in this mix, "

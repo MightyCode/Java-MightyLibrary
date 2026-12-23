@@ -44,6 +44,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Groupe de sons** (`playTogether`, musique) : ni hauteur ni changement de boucle pendant la lecture (ils ne tomberaient pas au même échantillon sur toutes les sources).
 - **Couches d'une musique** : à longueur commune, et points de boucle de la première seulement ; pas de couche plus courte qui boucle pour elle-même. Contournement : l'exporter à la longueur des autres.
 - **Reprise d'un morceau quitté à sa position** : absente, il reprend au début (sauf redemandé pendant son fondu de sortie).
+- **Musique en échec à cause d'un audio** (développement) : corriger l'audio seul ne la relance pas, ses couches ont été rendues avec l'échec. Contournement : relire le `.music`, ou la redemander après un arrêt. Cible : une donnée en échec relue quand le fichier d'une de ses dépendances change.
 - **Musique générée en code** : ce que le jeu change dans son flux s'entend jusqu'à 0,8 s plus tard (file déjà calculée). Contournement : le volume des couches, immédiat.
 
 ## Kit de test (`architecture/kit-de-test.md`)
