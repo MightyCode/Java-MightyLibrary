@@ -52,6 +52,7 @@ class SchedulerTest {
             assertThrows(IllegalArgumentException.class, () -> scheduler.update((float) seconds));
         }
         assertThrows(IllegalArgumentException.class, () -> scheduler.every(0, call("a")));
+        assertThrows(IllegalArgumentException.class, () -> scheduler.every(1e-17, call("a")), "would never end");
         assertThrows(NullPointerException.class, () -> scheduler.after(1, null));
         assertEquals(0, scheduler.size());
     }

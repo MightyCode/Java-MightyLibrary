@@ -218,6 +218,25 @@ class SequenceTest {
     }
 
     @Test
+    void theTimeOfAnUpdateThatThrowsIsNotLost() {
+        scheduler.after(1, () -> {
+            throw new IllegalArgumentException("broken");
+        });
+        scheduler.sequence().delay(1).run(() -> {
+            throw new IllegalStateException("broken too");
+        }).start();
+        scheduler.sequence().delay(1.5).run(call("b")).start();
+        scheduler.play(to(2), values::add);
+
+        assertThrows(IllegalArgumentException.class, () -> scheduler.update(1));
+        assertThrows(IllegalStateException.class, () -> scheduler.update(0.25f));
+        assertEquals(List.of(), values);
+        scheduler.update(0.25f);
+        assertEquals(List.of("b"), calls);
+        assertEquals(List.of(1.5f), values);
+    }
+
+    @Test
     void anUpdateWithoutTimeKeepsTheTweeningWhereItIs() {
         ScheduledAction action = scheduler.play(to(1), values::add).named("fade");
         assertEquals("fade", action.name());

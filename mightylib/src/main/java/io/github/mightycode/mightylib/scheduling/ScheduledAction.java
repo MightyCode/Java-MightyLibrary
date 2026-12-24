@@ -23,6 +23,8 @@ public final class ScheduledAction {
     // TWEEN and SEQUENCE: what is played, and the step going on
     private final List<SequenceStep> steps;
     private int step;
+    // Seconds of the updates its steps did not move by yet
+    private double owed;
 
     // Seconds between two calls (EVERY)
     private final double period;
@@ -132,9 +134,14 @@ public final class ScheduledAction {
         action.run();
     }
 
-    // Plays its steps by this time, several ones when they end; done before the call that ends it
-    void play(double seconds) {
-        double left = seconds;
+    void owe(double seconds) {
+        owed += seconds;
+    }
+
+    // Plays its steps by the time it is owed, several ones when they end; done before the call that ends it
+    void play() {
+        double left = owed;
+        owed = 0;
         while (pending) {
             if (step == steps.size()) {
                 pending = false;

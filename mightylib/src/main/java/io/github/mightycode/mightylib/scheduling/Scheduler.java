@@ -27,6 +27,9 @@ public final class Scheduler {
             Comparator.comparingDouble(ScheduledAction::deadline).thenComparingLong(ScheduledAction::order);
     private static final int FIRST_CAPACITY = 4;
 
+    // Below, a period added to the time of a long game would be rounded to nothing: its calls would never end
+    private static final double MIN_PERIOD = 1e-6;
+
     static {
         SchedulingAccess.setScheduled(new SchedulingAccess.IScheduled() {
             @Override
@@ -98,13 +101,15 @@ public final class Scheduler {
      * than the period calls it once per period passed (several calls in a row after a long stop, with a clock in real
      * time).
      *
-     * @param seconds the period in the time of this scheduler, more than 0; the first call comes after one period
-     * @throws IllegalArgumentException for a period that is not more than 0 or not finite
+     * @param seconds the period in the time of this scheduler, a microsecond or more; the first call comes after one
+     *                period
+     * @throws IllegalArgumentException for a period under a microsecond or not finite
      */
     public ScheduledAction every(double seconds, Runnable action) {
         Objects.requireNonNull(action, "action");
-        if (!(seconds > 0) || Double.isInfinite(seconds))
-            throw new IllegalArgumentException("The period of an action is more than 0 seconds, got " + seconds);
+        if (!(seconds >= MIN_PERIOD) || Double.isInfinite(seconds))
+            throw new IllegalArgumentException("The period of an action is a microsecond or more, got " + seconds
+                    + " seconds");
         return ask(ScheduledAction.EKind.EVERY, action, seconds, seconds);
     }
 
@@ -211,10 +216,13 @@ public final class Scheduler {
             throw new IllegalArgumentException("A scheduler moves by 0 seconds or more, got " + seconds);
         time += seconds;
         ++updates;
+        // Given before any call: when one throws, what was not moved yet catches up at the next update
+        for (int i = 0; i < played.size(); ++i)
+            played.get(i).owe(seconds);
         updating = true;
         try {
             callDue();
-            playAll(seconds);
+            playAll();
         } finally {
             updating = false;
         }
@@ -262,12 +270,12 @@ public final class Scheduler {
             afterCall.run();
     }
 
-    private void playAll(float seconds) {
+    private void playAll() {
         playing = true;
         try {
             // Those started during this update wait for the next one: they are the last ones
             for (int i = 0; i < played.size() && played.get(i).askedAt() < updates; ++i)
-                playOne(played.get(i), seconds);
+                playOne(played.get(i));
         } finally {
             playing = false;
             dropPlayed();
@@ -275,10 +283,10 @@ public final class Scheduler {
     }
 
     // Forgotten when it throws
-    private static void playOne(ScheduledAction action, float seconds) {
+    private static void playOne(ScheduledAction action) {
         boolean done = false;
         try {
-            action.play(seconds);
+            action.play();
             done = true;
         } finally {
             if (!done)
