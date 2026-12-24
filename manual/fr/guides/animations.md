@@ -1,5 +1,5 @@
 ---
-translation_of: 504b3daa8880
+translation_of: 61f89cfb2562
 ---
 
 # Animations
@@ -153,6 +153,22 @@ exception retire l'entité), et un signal à l'entité elle-même quand
 [[api:AnimationComponent#setSignalEvents|setSignalEvents]] est activé. Ses `point` et `box` placent d'abord le renderer
 sur l'entité. [[api:AnimationComponent#setRemoveEntityWhenFinished|setRemoveEntityWhenFinished]] retire l'entité à la
 fin de son clip : une fumée ou une étincelle jouée une fois.
+
+Pour ce cas, le monde fabrique l'entité à votre place : [[api:EntityWorld#effect(AnimationSetData,String,float,float)|effect]]
+joue un clip qui finit à un point du monde, l'origine de ses frames à ce point, puis retire l'entité et libère son
+dessin. Il rend l'entité, et un [[api:EffectOptions]] change l'aspect de l'effet et où il va :
+
+```java
+world.effect(sparks, "burst", x, y);
+
+EffectOptions big = new EffectOptions().scale(2f).flip(true, false).layer(3).speed(1.5f);
+world.effect(sparks, "burst", x, y, big);                                   // the same options serve every call
+world.effect(smoke, "puff", x, y, new EffectOptions().velocity(0f, -2f));  // units per second
+world.effect(smoke, "puff", x, y, new EffectOptions().attachTo(tank));     // follows the tank from this point
+```
+
+`createdBy(entity)` met l'effet dans le groupe d'une entité, à sa couche et à sa profondeur : il part avec la salle. Un
+clip qui boucle, un clip absent du set ou un set non chargé est refusé par une `IllegalArgumentException`.
 
 [[example:KnightAnimations#entity]]
 
