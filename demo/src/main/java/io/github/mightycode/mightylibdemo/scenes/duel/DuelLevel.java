@@ -31,7 +31,7 @@ public final class DuelLevel implements AutoCloseable {
     static final int COUNTDOWN_SECONDS = 3;
     static final float RESULT_SECONDS = 3;
     // The bursts of a destroyed tank, one after the other
-    static final int EXPLOSIONS = 5;
+    private static final int EXPLOSIONS = 5;
     private static final float EXPLOSIONS_SECONDS = 0.15f;
 
     private static final String CLIP = "burst";
