@@ -173,6 +173,23 @@ class ScriptCommandsTest {
         assertFalse(run("spawn 2 stone").isSuccess(), "a choice");
     }
 
+    // Above 59 characters Lua shortens the name of a file: the commands are the ones of the whole path
+    @Test
+    void theCommandsOfADeepScriptFollowItsVersions() throws Exception {
+        String name = "demo/sanctuary/mechanisms/doors/great_door_of_the_vision_stone";
+        write(name, SPAWNER);
+        start();
+
+        assertEquals("demo:spawn", commands.findCommand("spawn").getId().toString());
+        String failed = run("spawn 13").getMessage();
+        assertTrue(failed.startsWith("scripts/" + name + ".lua:8: unlucky"), failed);
+        reload(name, SPAWNER.replace("\"spawned \"", "\"made \""));
+        assertEquals("made crate", answer("spawn"));
+        reload(name, "return {}");
+        assertNull(commands.findCommand("spawn"), "a version that declares nothing");
+        assertEquals("", warnings());
+    }
+
     @Test
     void theLevelOfTheCommandIsRespected() throws Exception {
         write("demo/spawner", SPAWNER);
