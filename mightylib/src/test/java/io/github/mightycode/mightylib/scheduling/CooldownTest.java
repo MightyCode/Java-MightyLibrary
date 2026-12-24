@@ -1,7 +1,12 @@
 package io.github.mightycode.mightylib.scheduling;
 
+import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.ManualClock;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -62,6 +67,29 @@ class CooldownTest {
         assertEquals(2, cooldown.remaining());
         clock.setPaused(false).tick(2);
         assertTrue(cooldown.isReady());
+    }
+
+    @Test
+    void aSlowedClockMakesTheWaitLonger() {
+        AtomicLong nanos = new AtomicLong();
+        GameTime time = MainUtilsAccess.time().create(nanos::get, 1);
+        Clock slow = time.game().child();
+        slow.setScale(0.5f);
+        MainUtilsAccess.time().tick(time);
+
+        Cooldown ofTheGame = new Cooldown(2, time.game());
+        Cooldown slowed = new Cooldown(2, slow);
+        ofTheGame.start();
+        slowed.start();
+        nanos.addAndGet(2_000_000_000L);
+        MainUtilsAccess.time().tick(time);
+        assertTrue(ofTheGame.isReady());
+        assertEquals(1, slowed.remaining(), 1e-6);
+        assertEquals(0.5f, slowed.progress(), 1e-6);
+
+        nanos.addAndGet(2_000_000_000L);
+        MainUtilsAccess.time().tick(time);
+        assertTrue(slowed.isReady());
     }
 
     @Test
