@@ -104,6 +104,10 @@ public final class DemoScenes {
                     "The sample game of the entities in Java: rooms of a Tiled world reached through a fade, their "
                             + "sky and hills in parallax, a wall that fades in front of the player, a lever, a door, "
                             + "a box on a plate, a gem. What each room remembers is saved."),
+            scene(Duel2D.class, Duel2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+                    "A duel of two tanks on one screen: two players with the same actions, each on a half of the "
+                            + "keyboard or on a gamepad, who join by firing. A countdown, rounds of three lives and "
+                            + "bursts; a gamepad unplugged pauses the duel."),
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Lua: a room of Tiled made of scripts (a lever drawn by its "
                             + "tile opens doors, a platform on a route), a sword striking four ways, a dummy, a script "

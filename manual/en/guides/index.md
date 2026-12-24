@@ -39,5 +39,7 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [SVG buttons](svg-buttons.md): draw buttons from the states of one SVG file, in nine-slice at any size.
 - [Gamepads](gamepads.md): read the pads of your players, show the right button, make them rumble, aim with the
   gyroscope.
+- [Several players on one screen](local-multiplayer.md): share a keyboard or take a pad each with one set of actions,
+  join by a button, pause when a pad is lost.
 - [Show the game on Discord](discord-presence.md): what the player is doing, on their Discord profile, and their
   choice to turn it off.

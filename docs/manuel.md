@@ -39,7 +39,7 @@ Le manuel (`manual/`) est le site de l'utilisateur du jar : comment se servir du
 
 ## Fichiers
 - Noms en kebab-case anglais, identiques en français (`concepts/scene-life-cycle.md`) ; une section = un dossier avec son `index.md`.
-- Toute page est dans la navigation (`nav` de `manual/mkdocs.yml`, chemins relatifs à `manual/<langue>/`), sinon la construction échoue.
+- Toute page est dans la navigation (`NAV` de `tools/manual.py`, chemins relatifs à `manual/<langue>/`), sinon la construction échoue.
 - Liens entre pages par chemin relatif du fichier Markdown (`../guides/index.md#section`) : vérifiés par la construction stricte.
 
 ## Commandes
