@@ -31,6 +31,7 @@ import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -465,11 +466,13 @@ public final class EntityWorld {
                 if (entity.scripts() != null)
                     entity.scripts().release(entity);
                 leaveGroup(entity);
+                entity.cancelScheduled();
                 entity.setWorld(null);
                 entity.setPlace(Entity.FREE);
                 return true;
             case Entity.ADDED:
                 entity.setPlace(Entity.PENDING_REMOVE);
+                entity.cancelScheduled();
                 pendingRemovals = true;
                 if (!passing)
                     applyChanges();
@@ -561,6 +564,8 @@ public final class EntityWorld {
         } finally {
             entity.endComponentPass();
         }
+        // What its hooks asked while it left
+        entity.cancelScheduled();
         entity.dropCarrying();
         signals.left(entity);
         entity.setAwake(false);
@@ -1178,8 +1183,8 @@ public final class EntityWorld {
     }
 
     /**
-     * Updates the active entities in the order they were added (each one: its components then
-     * {@link Entity#update}), applies the additions and removals asked meanwhile, then resolves the hits of its combat
+     * Updates the active entities in the order they were added (each one: the actions of its
+     * {@link Entity#scheduler()}, its components then {@link Entity#update}), applies the additions and removals asked meanwhile, then resolves the hits of its combat
      * ({@link #combat()}), delivers the signals queued ({@link #signals()}) and applies the changes they asked. Always runs, whatever the clock: for a world moved by
      * hand (tests, a fixed step of the game), {@link #update()} otherwise.
      *
@@ -1231,6 +1236,16 @@ public final class EntityWorld {
     }
 
     private void updateEntity(Entity entity, float seconds) {
+        Scheduler scheduler = entity.existingScheduler();
+        if (scheduler != null) {
+            try {
+                scheduler.update(seconds);
+            } catch (RuntimeException e) {
+                fail(entity, "scheduler", e);
+            }
+            if (entity.place() != Entity.ADDED)
+                return;
+        }
         List<EntityComponent> components = entity.componentList();
         entity.beginComponentPass();
         try {

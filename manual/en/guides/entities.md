@@ -154,6 +154,8 @@ listed by the commands until it is [[api:EntityWorld#unregister|unregistered]]: 
 
 ## See also
 
+- [Later: actions, sequences and phases](scheduling.md#an-entity-that-acts-later): `scheduler()`, what an entity does
+  later, cancelled when it is removed.
 - [Tiled maps](tiled-maps.md): the rooms the entities come from.
 - [Entity scripts](entity-scripts.md): an entity written in Lua, with the same hooks and signals.
 - [Arcade physics](arcade-physics.md): the bodies they move with.

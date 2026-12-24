@@ -74,6 +74,9 @@ same speed on a slow screen and on a fast one:
   `setAndDisplayRealScene()` scales it to the window. `super.display()` draws the objects added with
   `addDisplayable`.
 
+Before each `update`, the engine moves what the scene asked to happen later, its scheduler and its phases
+([Later: actions, sequences and phases](../guides/scheduling.md)); it cancels them before `unload`.
+
 A key pressed is seen as pressed by the whole tick, in `update` and in `postUpdate`. A scene change you ask in
 `update`, with `sceneManager().setNewScene(...)`, happens at the start of the next tick.
 

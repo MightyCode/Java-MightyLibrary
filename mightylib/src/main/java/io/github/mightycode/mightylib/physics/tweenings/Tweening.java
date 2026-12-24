@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.physics.tweenings;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
-import io.github.mightycode.mightylib.utils.Timer;
 import io.github.mightycode.mightylib.physics.tweenings.internal.*;
 import org.apiguardian.api.API;
 
@@ -78,7 +77,17 @@ public abstract class Tweening<T> {
     private ETweeningBehaviour behaviour;
     private ETweeningOption option;
 
-    private final Timer timer;
+    // Seconds; the time elapsed is that of the current turn (there, or back)
+    private float duration;
+    private double elapsed;
+
+    // Initialized, so that the time counts
+    private boolean started;
+
+    // The current turn reached its end, and no other one follows it for a direct option
+    private boolean turnOver;
+
+    private float overshoot;
 
     private boolean reversed = false;
     private boolean mirrored = false;
@@ -99,8 +108,6 @@ public abstract class Tweening<T> {
         behaviour = ETweeningBehaviour.In;
         option = ETweeningOption.Direct;
 
-        timer = new Timer();
-
         additionalValue1 = null;
         additionalValue2 = null;
     }
@@ -109,47 +116,69 @@ public abstract class Tweening<T> {
     // Advances the time by these seconds; a subclass calls it at the start of update(seconds), then reads value() (or
     // isInverseThisFrame())
     protected final void updateBase(float seconds){
-        this.timer.update(seconds);
+        overshoot = 0;
 
-        if (this.timer.isFinished()){
-            if (this.option == ETweeningOption.DirectMirrored) {
-                if (!this.mirrored){
-                    this.mirrored = true;
-                    this.timer.resetStart();
-                }
-            } else if (this.option == ETweeningOption.DirectReversed) {
-                if (!this.reversed){
-                    this.reversed = true;
-                    this.timer.resetStart();
-                }
-            } else if (this.option == ETweeningOption.Loop){
-                float plus = this.timer.getElapsedTime() - this.timer.getAimedTime();
-                this.timer.resetStart();
-                this.timer.forceTime(plus);
-            } else if (this.option == ETweeningOption.LoopReversed){
-                float plus = this.timer.getElapsedTime() - this.timer.getAimedTime();
-                this.reversed = !this.reversed;
-                this.timer.resetStart();
-                this.timer.forceTime(plus);
-            } else if(this.option == ETweeningOption.LoopMirrored) {
-                float plus = this.timer.getElapsedTime() - this.timer.getAimedTime();
-                this.mirrored = !this.mirrored;
-                this.timer.resetStart();
-                this.timer.forceTime(plus);
-            }
+        if (finished()) {
+            overshoot = seconds;
+        } else if (started) {
+            elapsed += seconds;
+            if (elapsed >= duration)
+                endTurn();
         }
 
-        timeValueForFrame = this.timer.getElapsedTime();
+        timeValueForFrame = (float) elapsed;
 
         if (this.reversed){
-            timeValueForFrame = this.timer.getAimedTime() - timeValueForFrame;
+            timeValueForFrame = duration - timeValueForFrame;
         }
 
         inverseThisFrame = this.mirrored;
     }
 
+    // The time of the current turn reached the duration: what goes past it moves the next turn, or is the overshoot
+    private void endTurn() {
+        double length = Math.max(duration, 0);
+        // Over before, it moves again when its option was changed meanwhile
+        turnOver = false;
+
+        if (isEndless()) {
+            // The turns passed at once: only their parity counts. Without duration, one turn per update
+            double rest = length > 0 ? elapsed % length : 0;
+            long turns = length > 0 ? Math.round((elapsed - rest) / length) : 1;
+            elapsed = rest;
+            if (turns % 2 != 0)
+                turnAround();
+            return;
+        }
+
+        double past = elapsed - length;
+        if (hasWayBackLeft()) {
+            turnAround();
+            elapsed = past;
+            if (past < length)
+                return;
+            past -= length;
+        }
+
+        turnOver = true;
+        elapsed = duration;
+        overshoot = (float) past;
+    }
+
+    private boolean hasWayBackLeft() {
+        return (option == ETweeningOption.DirectMirrored && !mirrored)
+                || (option == ETweeningOption.DirectReversed && !reversed);
+    }
+
+    private void turnAround() {
+        if (option == ETweeningOption.DirectMirrored || option == ETweeningOption.LoopMirrored)
+            mirrored = !mirrored;
+        else if (option == ETweeningOption.DirectReversed || option == ETweeningOption.LoopReversed)
+            reversed = !reversed;
+    }
+
     protected final float aimedTime(){
-        return timer.getAimedTime();
+        return duration;
     }
 
     /** Moves by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
@@ -170,20 +199,24 @@ public abstract class Tweening<T> {
     public abstract T goalValue();
 
     protected final void startTimerAfterInit(float time){
-        this.timer.start(time);
+        duration = time;
+        elapsed = 0;
+        started = true;
+        turnOver = false;
+        overshoot = 0;
+        // Played before, it may have stopped on its way back
+        mirrored = false;
+        reversed = false;
     }
 
     protected final float evaluate(float beginningValue, float valuesRange){
-        return Tweening.Evaluate(this.type, this.behaviour, timeValueForFrame, beginningValue, valuesRange, this.timer.getAimedTime(),
+        return Tweening.Evaluate(this.type, this.behaviour, timeValueForFrame, beginningValue, valuesRange, duration,
                 additionalValue1, additionalValue2);
     }
 
 
     public final Tweening<T> setTweeningOption(ETweeningOption tweeningOption){
         this.option = tweeningOption;
-
-        // The time never goes past the duration, so the last frame stays on the end value
-        this.timer.setElapsedTimeCapped(true);
 
         return this;
     }
@@ -205,7 +238,7 @@ public abstract class Tweening<T> {
 
 
     public final Tweening<T> initRandomTweening(){
-        this.timer.forceRandomTime();
+        elapsed = Math.random() * duration;
 
         if (this.option == ETweeningOption.DirectMirrored
                 || this.option == ETweeningOption.LoopMirrored){
@@ -222,17 +255,23 @@ public abstract class Tweening<T> {
         return this;
     }
 
-    // Always false if infinite loop
+    /** Whether it reached its end, the way back included; always false for a loop ({@link #isEndless()}). */
     public final boolean finished(){
-        if (this.option == ETweeningOption.Direct){
-            return this.timer.isFinished();
-        } else if (this.option == ETweeningOption.DirectReversed){
-            return this.timer.isFinished() && this.reversed;
-        }  else if (this.option == ETweeningOption.DirectMirrored){
-            return this.timer.isFinished() && this.mirrored;
-        }
+        return turnOver && !isEndless() && !hasWayBackLeft();
+    }
 
-        return false;
+    /** Whether its option is a loop: it never finishes. */
+    public final boolean isEndless() {
+        return option == ETweeningOption.Loop || option == ETweeningOption.LoopMirrored
+                || option == ETweeningOption.LoopReversed;
+    }
+
+    /**
+     * Seconds of the last update that passed after the end, 0 while it is not finished: the time to give to what
+     * follows it.
+     */
+    public final float overshoot() {
+        return overshoot;
     }
 
     public final float addArg1(){

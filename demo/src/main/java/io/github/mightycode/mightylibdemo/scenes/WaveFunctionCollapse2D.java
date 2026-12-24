@@ -12,7 +12,6 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera2D;
 import io.github.mightycode.mightylib.algorithms.wavefunctioncollapse.WaveCollapseRules;
 import io.github.mightycode.mightylib.utils.Logger;
-import io.github.mightycode.mightylib.utils.Timer;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
@@ -21,11 +20,12 @@ import org.joml.Vector2i;
 import org.joml.Vector3f;
 
 public class WaveFunctionCollapse2D extends Scene {
+    private static final double SECONDS_PER_STEP = 0.33;
+
     private TileMap map;
     private LayersTileMapRenderer mapRenderer;
     private WaveFunctionCollapseGrid waveFunctionCollapseGrid;
     private boolean immediateConstruction;
-    private Timer timer;
 
 
     @Override
@@ -71,9 +71,13 @@ public class WaveFunctionCollapse2D extends Scene {
                         .addInfo("position").addInfo("rotation").addInfo("zoom")
         );
 
-        timer = new Timer();
-        timer.start(0.33f);
         immediateConstruction = false;
+        scheduler().every(SECONDS_PER_STEP, this::step).named("wave-step");
+    }
+
+    private void step() {
+        if (!immediateConstruction && !waveFunctionCollapseGrid.isFinished())
+            waveFunctionCollapseGrid.waveFunctionAlgorithmStep(1);
     }
 
 
@@ -93,17 +97,8 @@ public class WaveFunctionCollapse2D extends Scene {
         if (inputManager.inputPressed(ActionId.ENTER))
             immediateConstruction = !immediateConstruction;
 
-        if (!waveFunctionCollapseGrid.isFinished()) {
-            if (immediateConstruction) {
-                waveFunctionCollapseGrid.waveFunctionAlgorithm();
-            } else {
-                timer.update();
-                if (timer.isFinished()) {
-                    waveFunctionCollapseGrid.waveFunctionAlgorithmStep(1);
-                    timer.resetStart();
-                }
-            }
-        }
+        if (immediateConstruction && !waveFunctionCollapseGrid.isFinished())
+            waveFunctionCollapseGrid.waveFunctionAlgorithm();
 
         mapRenderer.update();
 
