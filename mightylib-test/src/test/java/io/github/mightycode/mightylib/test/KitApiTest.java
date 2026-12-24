@@ -53,7 +53,7 @@ class KitApiTest {
         assertEquals(List.of("Allocations", "CapturedDrawing", "CapturedImage", "EmptyTestScene", "GLUnavailableException", "ImageComparison",
                 "ImageTolerance", "MightyEngineExtension", "MightyEngineTest", "MightySceneExtension",
                 "MightySceneTest", "MightyTest", "ReferenceImages", "RendererKey", "SceneRunner", "TestCameras",
-                "TestEngine"),
+                "TestEngine", "TestPlayer"),
                 names);
     }
 

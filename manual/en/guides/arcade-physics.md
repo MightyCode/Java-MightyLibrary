@@ -40,8 +40,8 @@ A platformer often forgives a late or an early jump. A late one, just after walk
 [[api:ArcadeBody#stepsSinceGround|stepsSinceGround()]] counts the steps since the body last stood on the ground, and
 [[api:ArcadeBody#leftGroundRising|leftGroundRising()]] tells a jump from a fall, so that the grace time only follows a
 fall. An early one, pressed just before landing (*jump buffer*):
-[[api:IInputManager#pressedWithin|pressedWithin(action, ticks)]] tells whether the action was pressed in the last
-ticks, and [[api:IInputManager#consumePressed|consumePressed]] forgets the press it answers for, so that it jumps once.
+[[api:IInputs#pressedWithin|pressedWithin(action, ticks)]] tells whether the action was pressed in the last
+ticks, and [[api:IInputs#consumePressed|consumePressed]] forgets the press it answers for, so that it jumps once.
 The ticks are those of the game: a pause or a freeze keeps the press, a slow motion lengthens the memory, and a key
 pressed in the pause menu is not kept for the return, but one at a tick the command `time step` moves is
 ([[api:IInputManager#setPressClock|setPressClock]] for the clock of a world).
