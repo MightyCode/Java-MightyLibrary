@@ -283,7 +283,7 @@ public class Inputs2D extends Scene {
 
         List<String> lines = new ArrayList<>();
         for (Followed followed : actions)
-            lines.add(followed.line(input.getValue(followed.action), input.isSimulated(followed.action)));
+            lines.add(followed.line(input.getValue(followed.action), isSimulated(input, followed.action)));
         int split = Math.min(lines.size(), linesPerColumn);
 
         StringBuilder axesText = new StringBuilder();
@@ -301,6 +301,15 @@ public class Inputs2D extends Scene {
         set(4, describeKeyboard(input.getKeyboardManager()));
         for (int player = 0; player < DUEL_PLAYERS; ++player)
             set(5 + player, describePlayer(input, player));
+    }
+
+    // For any player, as the value read without player
+    static boolean isSimulated(IInputManager input, InputAction action) {
+        for (IPlayerInputs player : input.playerViews()) {
+            if (player.isSimulated(action))
+                return true;
+        }
+        return false;
     }
 
     // The devices of the player, then a line per action of the duel

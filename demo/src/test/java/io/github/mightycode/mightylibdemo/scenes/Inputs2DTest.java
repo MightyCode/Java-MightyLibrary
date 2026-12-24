@@ -10,6 +10,8 @@ import io.github.mightycode.mightylibdemo.main.SchemeId;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The compact line of an action in the zone actions of Inputs2D (held, released, simulated) and the players of its zone
 // players (bindings of the duel, devices, halves of the keyboard swapped), without GL
@@ -87,6 +89,16 @@ class Inputs2DTest {
 
             assertEquals("  demo:duel_fire  up  ↓0 ↑0  0.00", first.line(0f, false));
             assertEquals("> demo:duel_fire  held 1  ↓1@1 ↑0  1.00", second.line(1f, false));
+        }
+    }
+
+    @Test
+    void anActionSimulatedForAnyPlayerIsMarkedWithoutPlayer() {
+        try (TestEngine engine = MightyTest.headless(new DemoTestConfig().get()).start()) {
+            assertFalse(Inputs2D.isSimulated(engine.inputs(), ActionId.DUEL_FIRE));
+            engine.player(1).hold("duel_fire");
+            engine.step();
+            assertTrue(Inputs2D.isSimulated(engine.inputs(), ActionId.DUEL_FIRE));
         }
     }
 }
