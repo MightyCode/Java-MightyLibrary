@@ -124,6 +124,38 @@ class TweakGroupReplaceTest {
     }
 
     @Test
+    void aGroupReplacedTakesItsPlaceBack() throws IOException {
+        file = TweakFile.Open(Engine.current(), PlayerDataTestAccess.withExecutor(folder, Runnable::run));
+        TweakGroup first = Tweaks.group("script.back");
+        FloatTweak speed = first.floatValue("speed", 9f);
+        speed.set(12f);
+        first.floatValue("jump", 2f).set(30f);
+        Path text = folder.resolve(TweakFile.PATH);
+
+        // The next version takes one value as its default (its line goes) and refuses the other
+        TweakGroup next = first.replace();
+        next.floatValue("speed", 12f);
+        next.floatValue("jump", 2f).range(0f, 10f);
+        assertFalse(Files.readString(text, StandardCharsets.UTF_8).contains("script.back.speed"));
+
+        first.takeBack(next);
+        assertTrue(first.isListed());
+        assertFalse(next.isListed());
+        assertSame(speed, Tweaks.find("script.back.speed"));
+        assertEquals(12f, speed.get());
+        String after = Files.readString(text, StandardCharsets.UTF_8);
+        assertTrue(after.contains("script.back.speed = 12   # default 9"), after);
+        assertTrue(after.contains("script.back.jump = 30   # default 2"), after);
+
+        // The file follows the group again
+        speed.set(14f);
+        first.floatValue("other", 1f).set(3f);
+        after = Files.readString(text, StandardCharsets.UTF_8);
+        assertTrue(after.contains("script.back.speed = 14") && after.contains("script.back.other = 3"), after);
+        first.close();
+    }
+
+    @Test
     void thePlaceGivenIsTheSiteOfTheDeclarations() {
         TweakGroup group = Tweaks.group("script.placed").declaringAt("scripts/mover.lua:3");
         FloatTweak speed = group.floatValue("speed", 9f);

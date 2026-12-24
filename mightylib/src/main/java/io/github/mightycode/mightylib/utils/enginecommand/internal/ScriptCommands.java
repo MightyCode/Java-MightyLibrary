@@ -43,8 +43,9 @@ import java.util.function.Supplier;
  * =, description =, args =, sub =, run = function(args, out) end }}), with the same help, completion and errors as
  * the commands of Java. Their identifier takes the namespace of the script (its first folder: {@code demo:spawn} for
  * {@code scripts/demo/spawner.lua}); their owner is the script ({@link CommandOwner#Script}), so that they are
- * removed and declared again at each version of the file, and removed when it is unloaded. An error of the script in
- * run fails the command at its line, without disabling anything. Written in Lua by its glue ({@link #GLUE_PATH}).
+ * removed and declared again at each version of the file (those of the version that runs given back when the new one
+ * fails), and removed when it is unloaded. An error of the script in run fails the command at its line, without
+ * disabling anything. Written in Lua by its glue ({@link #GLUE_PATH}).
  */
 public final class ScriptCommands {
     public static final String MODULE = "commands";
@@ -204,13 +205,15 @@ public final class ScriptCommands {
             Engine engine = Engine.currentOrNull();
             return engine == null ? null : engine.commands();
         };
-        // The commands being declared or registered, by their integer
+        // The commands being declared, registered or replaced, by their integer
         private final Map<Integer, Declared> declared = new HashMap<>();
         // The integers of the commands of each file
         private final Map<String, List<Integer>> byFile = new HashMap<>();
-        // The files running that did not declare yet, the files whose run made their first commands
-        private final Set<String> running = new HashSet<>();
-        private final Set<String> fresh = new HashSet<>();
+        // The files running that declared a command
+        private final Set<String> declaring = new HashSet<>();
+        // By file running, the integers of the commands its new version replaced, out of the registry: forgotten when
+        // the run succeeds, registered again when it fails
+        private final Map<String, List<Integer>> replaced = new HashMap<>();
         private int next;
 
         private static final class Declared {
@@ -219,6 +222,8 @@ public final class ScriptCommands {
             final ECommandLevel level;
             final String description;
             final List<Node> nodes = new ArrayList<>();
+            // Null until registered (a declaration refused)
+            ScriptCommand command;
 
             Declared(String file, Identifier id, ECommandLevel level, String description) {
                 this.file = file;
@@ -257,9 +262,11 @@ public final class ScriptCommands {
         void command(IHostCall call) {
             String file = call.string(0);
             String name = call.string(2);
-            // The first command of a new version: those of the previous one go
-            if (running.remove(file))
-                removeAll(file);
+            // The first command of a new version: those of the previous one are put aside until it ran
+            if (declaring.add(file) && byFile.containsKey(file)) {
+                replaced.put(file, byFile.remove(file));
+                unregister(file);
+            }
             Identifier id;
             try {
                 id = Identifier.of(NamespaceOf(file), name);
@@ -271,8 +278,6 @@ public final class ScriptCommands {
             made.nodes.add(new Node(name, call.string(4), null, false, null));
             int index = ++next;
             declared.put(index, made);
-            if (!byFile.containsKey(file))
-                fresh.add(file);
             byFile.computeIfAbsent(file, key -> new ArrayList<>()).add(index);
             call.result((long) index);
             call.result(0L);
@@ -345,6 +350,7 @@ public final class ScriptCommands {
                 // Taken by another owner, or a syntax refused
                 throw new ScriptException("commands.declare: " + made.id + ": " + e.getMessage());
             }
+            made.command = command;
         }
 
         // Runs
@@ -394,33 +400,59 @@ public final class ScriptCommands {
             List<Integer> indices = byFile.remove(file);
             if (indices == null)
                 return;
+            unregister(file);
+            forget(indices);
+        }
+
+        private void unregister(String file) {
             Commands target = commands.get();
             if (target != null)
                 target.removeOwnedBy(CommandOwner.Script(file));
+        }
+
+        private void forget(List<Integer> indices) {
             for (int index : indices) {
                 declared.remove(index);
                 forgetFunction.call().arg((long) index).invoke();
             }
         }
 
+        // The commands put aside by a version that failed, registered again
+        private void giveBack(String file, List<Integer> indices) {
+            byFile.put(file, indices);
+            Commands target = commands.get();
+            if (target == null)
+                return;
+            for (int index : indices) {
+                ScriptCommand command = declared.get(index).command;
+                if (command != null)
+                    target.register(command, CommandOwner.Script(file));
+            }
+        }
+
         @Override
         public void running(String file) {
-            if (byFile.containsKey(file))
-                running.add(file);
+            // Its first declaration says what it replaces
         }
 
         @Override
         public void ran(String file, boolean ok) {
-            boolean declaredNothing = running.remove(file);
-            boolean first = fresh.remove(file);
-            if ((declaredNothing && ok) || (first && !ok))
+            boolean declaredSome = declaring.remove(file);
+            List<Integer> previous = replaced.remove(file);
+            // A new version that declares nothing, or a version that fails after a declaration: what the file has
+            // now goes
+            if (ok != declaredSome)
                 removeAll(file);
+            if (previous == null)
+                return;
+            if (ok)
+                forget(previous);
+            else
+                giveBack(file, previous);
         }
 
         @Override
         public void unloaded(String file) {
-            running.remove(file);
-            fresh.remove(file);
             removeAll(file);
         }
     }

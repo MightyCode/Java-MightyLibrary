@@ -199,6 +199,11 @@ public final class Tweaks {
                 tree.search(search);
             return tree;
         }
+
+        @Override
+        public void takeBack(TweakGroup replaced, TweakGroup next) {
+            replaced.takeBack(next);
+        }
     }
 
     private static String checkId(String id) {

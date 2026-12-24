@@ -97,6 +97,12 @@ final class EngineTweaks {
         return unique;
     }
 
+    // Lists again a group unregistered, its name still free
+    synchronized void relist(TweakGroup group) {
+        groups.add(new WeakReference<>(group, collected));
+        treeMoved();
+    }
+
     private static boolean isTaken(List<TweakGroup> alive, String name) {
         for (TweakGroup group : alive) {
             if (group.name().equals(name))

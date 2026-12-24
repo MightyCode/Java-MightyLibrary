@@ -266,6 +266,49 @@ class ScriptTweaksTest {
     }
 
     @Test
+    void aVersionThatFailsAfterItsDeclarationGivesTheGroupBack() throws Exception {
+        write("mover", "local T = tweaks.declare { speed = 9, lives = 3 }\n"
+                + "tweaks.watch(\"double\", function() return T.speed * 2 end)" + GET);
+        start();
+        tweak("script.mover", "speed").setText("12");
+
+        reload("mover", "local T = tweaks.declare { speed = 12, lives = 5, added = 1 }\nerror(\"broken\")");
+        assertTrue(String.join("\n", warnings()).contains("scripts/mover.lua:2: broken"), warnings().toString());
+        assertEquals("12.0", get("mover", "speed"), "the version that runs keeps its value");
+        assertEquals("3.0", get("mover", "lives"));
+        assertNull(group("script.mover").find("added"), "a value of the version refused");
+        assertEquals("9", tweak("script.mover", "speed").defaultText());
+        assertEquals(1, ScriptTweaks.GroupCount(service));
+        assertNull(group("script.mover#2"), "one group for the script");
+
+        // The debug tools still reach the version that runs
+        tweak("script.mover", "speed").setText("14");
+        assertEquals("14.0", get("mover", "speed"));
+        assertEquals("28.0", ((TweakMonitor) group("script.mover").findEntry("double")).text());
+
+        // A declaration refused half way
+        reload("mover", "local T = tweaks.declare { lives = 5, speed = { 9, min = 10 } }" + GET);
+        tweak("script.mover", "speed").setText("15");
+        assertEquals("15.0", get("mover", "speed"));
+        assertEquals("3.0", get("mover", "lives"));
+
+        // The version fixed takes the values from there
+        reload("mover", "local T = tweaks.declare { speed = 10, lives = 4 }" + GET);
+        assertEquals("15.0", get("mover", "speed"));
+        assertEquals("4.0", get("mover", "lives"));
+        assertEquals(1, ScriptTweaks.GroupCount(service));
+    }
+
+    @Test
+    void aFirstVersionThatFailsLeavesNoGroup() throws Exception {
+        write("mover", "local T = tweaks.declare { speed = 9 }\nerror(\"broken\")");
+        start();
+
+        assertNull(group("script.mover"));
+        assertEquals(0, ScriptTweaks.GroupCount(service));
+    }
+
+    @Test
     void monitorsAndButtons() throws Exception {
         write("mover", "local T = tweaks.declare { speed = 9 }\nlocal height, jumps = 3, 0\n"
                 + "tweaks.watch(\"height\", function() return height * 2 end)\n"
