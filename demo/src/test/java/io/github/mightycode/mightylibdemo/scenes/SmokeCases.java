@@ -1,10 +1,12 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.scenes.duel.DuelTank;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.TravellingMusic;
@@ -104,6 +106,9 @@ final class SmokeCases {
     // Time given to the zone loading of Resources2D: pictures made on the workers, then sent by strips
     private static final long LOADING_TIMEOUT_NANOS = 30_000_000_000L;
 
+    // More than the countdown of Duel2D and the way of a shell
+    private static final int DUEL_STEPS = 1000;
+
     static final List<Case> ALL = Collections.unmodifiableList(List.of(
             scene(Resources2D.class, "L loads big textures while the scene runs, P preloads Sprites2D, then Enter "
                     + "switches to it with the textures still loaded: the change of a preloaded scene")
@@ -139,6 +144,20 @@ final class SmokeCases {
                         JSONArray contexts = runner.execute("windows").getData().getJSONArray("contexts");
                         assertEquals(2, contexts.length(), contexts::toString);
                         assertEquals(3, contexts.getJSONObject(0).getJSONArray("windows").length(), contexts::toString);
+                    }),
+            scene(Duel2D.class, "Two halves of the keyboard join and both fire: the scene is left while the burst of a "
+                    + "hit plays, its drawing freed with the world")
+                    .variant("players")
+                    .afterSteps(runner -> {
+                        runner.key(GLFW.GLFW_KEY_SPACE, 1).frames(2).key(GLFW.GLFW_KEY_ENTER, 1).frames(2);
+                        Duel2D duel = (Duel2D) runner.scene();
+                        runner.keyHold(GLFW.GLFW_KEY_SPACE).keyHold(GLFW.GLFW_KEY_ENTER);
+                        for (int i = 0; i < DUEL_STEPS && duel.level().tank(0).lives() == DuelTank.LIVES; ++i)
+                            runner.frames(1);
+                        // Both tanks, the shells shot since, the bursts of the two hits
+                        assertEquals(2, duel.level().world().entities().stream()
+                                .filter(entity -> entity.component(AnimationComponent.class) != null).count());
+                        runner.releaseInputs();
                     }),
             scene(Sound2D.class, "The music in layers (Y), its other mix (X), then the one made by the code in a fade "
                     + "over the first one: both play when the scene leaves, and go with it")

@@ -13,7 +13,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
  */
 public final class DuelTank extends Entity {
     static final float SIZE = 2;
-    static final int LIVES = 3;
+    public static final int LIVES = 3;
     static final float RELOAD_SECONDS = 0.6f;
     // Units per second
     private static final float SPEED = 9;

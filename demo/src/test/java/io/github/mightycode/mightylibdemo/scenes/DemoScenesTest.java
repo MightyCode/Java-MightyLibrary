@@ -42,6 +42,8 @@ class DemoScenesTest {
         Map<String, String> separate = new TreeMap<>();
         separate.put("JavaPlatformer2D", "The sample game written in Java, next to LuaPlatformer2D written in Lua: "
                 + "the same entities from each language.");
+        separate.put("Duel2D", "Two players on one screen and no map, where the other sample games have one player "
+                + "in rooms of Tiled.");
         separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
                 + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
