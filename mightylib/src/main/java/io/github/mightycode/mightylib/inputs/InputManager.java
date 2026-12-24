@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.inputs;
 
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
@@ -9,7 +8,6 @@ import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -48,24 +46,20 @@ public final class InputManager implements IInputManager {
     public InputRegistry registry() { return registry; }
 
     private final Map<InputAction, ActionInput> actionConfigurations;
+    // Signed values, not bounded, their meaning is given by their bindings (AxisBinding)
+    private final Map<InputAxis, AxisInput> axisConfigurations;
 
-    // What the bindings read
-    private final IInputSource source;
+    // The players asked so far, a few: each with its simulation (combined with the real inputs) and its memory of the
+    // presses, kept from the first time it is asked
+    private final List<PlayerInputs> playerInputs;
+    // The readings without player
+    private final EveryoneReader everyone;
 
-    // Simulated actions (commands, scripts), combined with the real inputs, by InputRegistry.index
-    private final InputSimulation simulation;
-
-    // Memory of the presses: the ticks counted by updateInputs, and the tick of the last press of each bound action
-    // (by InputRegistry.index), NO_PRESS for none or consumed; the ticks of the game counted along (each tick weighs
-    // the ticks of the game its press clock moved, GameTime.ticksMoved: 0 in a pause or a freeze, the speed in a slow
-    // motion, 1 after a long tick capped) and their count at that press
-    private static final long NO_PRESS = Long.MIN_VALUE;
-    // The rounding of a speed that is not a power of 2 (0.8) summed over the ticks
-    private static final double PRESS_COUNT_EPSILON = 1e-4;
+    // The ticks counted by updateInputs, for the memory of the presses of every reader; the ticks of the game counted
+    // along (each tick weighs the ticks of the game its press clock moved, GameTime.ticksMoved: 0 in a pause or a
+    // freeze, the speed in a slow motion, 1 after a long tick capped)
     private long tick;
-    private long[] lastPress = new long[0];
     private double gameTicks;
-    private double[] pressCount = new double[0];
     // Null: those of the engine of the thread (none: every tick weighs 1)
     private IClock pressClock;
     private GameTime pressTime;
@@ -85,14 +79,11 @@ public final class InputManager implements IInputManager {
         this.registry = Objects.requireNonNull(registry, "registry");
         if (players.registry() != registry)
             throw new IllegalArgumentException("The players are those of another registry of inputs");
-        source = new InputSource(this);
 
         actionConfigurations = new HashMap<>();
-        simulation = new InputSimulation();
         axisConfigurations = new HashMap<>();
-        axisSimulation = new InputSimulation();
-        pendingAxisValues = new HashMap<>();
-        simulatedAxisValues = new HashMap<>();
+        playerInputs = new ArrayList<>();
+        everyone = new EveryoneReader(this, playerInputs);
     }
 
 
@@ -134,13 +125,7 @@ public final class InputManager implements IInputManager {
         }
     }
 
-    /// Axes : signed values, not bounded, their meaning is given by their bindings (AxisBinding)
-
-    private final Map<InputAxis, AxisInput> axisConfigurations;
-    // Simulated axes (commands, scripts) : the value replaces the real one while it is held, by InputRegistry.index
-    private final InputSimulation axisSimulation;
-    private final Map<Integer, Float> pendingAxisValues;
-    private final Map<Integer, Float> simulatedAxisValues;
+    // ---- What hides the inputs ----
 
     // A blocked manager (its window waits for a modal window) answers nothing pressed, no value, no axis
     private boolean blocked;
@@ -187,37 +172,48 @@ public final class InputManager implements IInputManager {
             if (!mousePressPasses)
                 mouseManager.dropEdges();
         }
-        forgetHiddenPresses();
-    }
 
-    // The presses remembered at the start of this tick that the focus change hid from the scene are not remembered
-    // either (a press under the console would act when it closes)
-    private void forgetHiddenPresses() {
         for (InputAction action : actionConfigurations.keySet()) {
-            int index = registry.index(action);
-            if (index < lastPress.length && lastPress[index] == tick && !inputPressed(action))
-                lastPress[index] = NO_PRESS;
+            everyone.forgetHiddenPress(action);
+            for (PlayerInputs player : playerInputs)
+                player.forgetHiddenPress(action);
         }
     }
+
+    boolean areEdgesDropped() { return edgesDropped; }
 
     private static boolean isEngineAction(InputAction action) {
         return Identifier.ENGINE_NAMESPACE.equals(action.identifier().namespace());
     }
 
     // The action is not seen at all
-    private boolean hides(InputAction action) {
+    boolean hides(InputAction action) {
         return blocked || (focus.isHeld() && !isEngineAction(action));
     }
 
+    // The binding to read, null if the action is hidden or not bound
+    ActionInput shownBinding(InputAction action) {
+        return hides(action) ? null : actionConfigurations.get(action);
+    }
+
+    // No axis is seen under the focus
+    AxisInput shownBinding(InputAxis axis) {
+        return blocked || focus.isHeld() ? null : axisConfigurations.get(axis);
+    }
+
+    boolean isBound(InputAction action) { return actionConfigurations.containsKey(action); }
+
+    boolean isBound(InputAxis axis) { return axisConfigurations.containsKey(axis); }
+
     // An engine action read while the focus is held: the keyboard and the mouse answer for it
-    private boolean beginRead(InputAction action) {
+    boolean beginRead(InputAction action) {
         boolean raw = focus.isHeld() && isEngineAction(action);
         if (raw)
             setRawRead(true);
         return raw;
     }
 
-    private void endRead(boolean raw) {
+    void endRead(boolean raw) {
         if (raw)
             setRawRead(false);
     }
@@ -229,38 +225,47 @@ public final class InputManager implements IInputManager {
             mouseManager.setCaptured(!rawRead);
     }
 
-    // Value of the axis for this tick, 0 if not bound
+    // ---- Readings ----
+
     @Override
-    public float getAxis(InputAxis axis){
-        int index = registry.index(axis);
-        if (blocked || focus.isHeld())
-            return 0;
+    public IPlayerInputs player(int player) {
+        if (player < 0)
+            throw new IllegalArgumentException("A player is numbered from 0, not " + player);
 
-        AxisInput axisInput = axisConfigurations.get(axis);
-        if (axisInput == null)
-            return 0;
+        // By index: no iterator per call
+        for (int i = 0; i < playerInputs.size(); ++i) {
+            if (playerInputs.get(i).player() == player)
+                return playerInputs.get(i);
+        }
 
-        if (axisSimulation.getState(index))
-            return simulatedAxisValues.getOrDefault(index, 0f);
-
-        return axisInput.axisBinding().getAxis(source);
-    }
-
-    // Set the axis to a value during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
-    @Override
-    public void simulateAxis(InputAxis axis, float value, int ticks){
-        int index = registry.index(axis);
-        if (!axisConfigurations.containsKey(axis))
-            throw new IllegalArgumentException("Axis " + axis + " is not bound");
-
-        axisSimulation.press(index, ticks);
-        pendingAxisValues.put(index, value);
+        PlayerInputs created = new PlayerInputs(this, player);
+        playerInputs.add(created);
+        return created;
     }
 
     @Override
-    public void simulateAxisRelease(InputAxis axis){
-        axisSimulation.release(registry.index(axis));
-    }
+    public boolean getState(InputAction action) { return everyone.getState(action); }
+
+    @Override
+    public float getValue(InputAction action) { return everyone.getValue(action); }
+
+    @Override
+    public boolean inputPressed(InputAction action) { return everyone.inputPressed(action); }
+
+    @Override
+    public boolean inputReleased(InputAction action) { return everyone.inputReleased(action); }
+
+    @Override
+    public boolean isInput(InputAction action, EInputState state) { return everyone.isInput(action, state); }
+
+    @Override
+    public float getAxis(InputAxis axis) { return everyone.getAxis(axis); }
+
+    @Override
+    public boolean pressedWithin(InputAction action, int ticks) { return everyone.pressedWithin(action, ticks); }
+
+    @Override
+    public boolean consumePressed(InputAction action, int ticks) { return everyone.consumePressed(action, ticks); }
 
     // Bound axes matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
     @Override
@@ -284,179 +289,6 @@ public final class InputManager implements IInputManager {
     @Override
     public Collection<AxisInput> getAxes() {
         return axisConfigurations.values();
-    }
-
-    @Override
-    public boolean getState(InputAction action){
-        int index = registry.index(action);
-        if (hides(action))
-            return false;
-
-        ActionInput actionInput = actionConfigurations.get(action);
-        if (actionInput == null)
-            return false;
-
-        boolean raw = beginRead(action);
-        try {
-            return actionInput.getState(source) || simulation.getState(index);
-        } finally {
-            endRead(raw);
-        }
-    }
-
-
-    /**
-     * Strength of the action, from 0 to 1 : 1 when a key or a button is held (or the action is simulated),
-     * progressive for a gamepad axis. For a speed, a movement : value * maxSpeed.
-     */
-    @Override
-    public float getValue(InputAction action){
-        int index = registry.index(action);
-        if (hides(action))
-            return 0;
-
-        ActionInput actionInput = actionConfigurations.get(action);
-        if (actionInput == null)
-            return 0;
-
-        boolean raw = beginRead(action);
-        try {
-            return simulation.getState(index) ? 1 : actionInput.getValue(source);
-        } finally {
-            endRead(raw);
-        }
-    }
-
-
-    @Override
-    public boolean inputPressed(InputAction action){
-        int index = registry.index(action);
-        if (hides(action) || edgesDropped)
-            return false;
-
-        ActionInput actionInput = actionConfigurations.get(action);
-        if (actionInput == null)
-            return false;
-
-        boolean raw = beginRead(action);
-        try {
-            return actionInput.actionPressed(source) || simulation.pressed(index);
-        } finally {
-            endRead(raw);
-        }
-    }
-
-
-    @Override
-    public boolean inputReleased(InputAction action){
-        int index = registry.index(action);
-        if (hides(action) || edgesDropped)
-            return false;
-
-        ActionInput actionInput = actionConfigurations.get(action);
-        if (actionInput == null)
-            return false;
-
-        boolean raw = beginRead(action);
-        try {
-            return actionInput.actionReleased(source) || simulation.released(index);
-        } finally {
-            endRead(raw);
-        }
-    }
-
-    @Override
-    public boolean pressedWithin(InputAction action, int ticks) {
-        if (ticks < 0)
-            throw new IllegalArgumentException("A number of ticks is positive or zero, not " + ticks);
-
-        int index = registry.index(action);
-        if (hides(action) || index >= lastPress.length || lastPress[index] == NO_PRESS)
-            return false;
-
-        if (ticks == 0)
-            return lastPress[index] == tick;
-        return gameTicks - pressCount[index] <= ticks + PRESS_COUNT_EPSILON;
-    }
-
-    @Override
-    public void setPressClock(IClock clock) {
-        setPressClock(Objects.requireNonNull(clock, "clock"), Engine.current().time());
-    }
-
-    // Package-private for the tests: the time whose ticks weigh those of the press clock (GameTime.ticksMoved)
-    void setPressClock(IClock clock, GameTime time) {
-        pressClock = clock;
-        pressTime = time;
-    }
-
-    @Override
-    public boolean consumePressed(InputAction action, int ticks) {
-        if (!pressedWithin(action, ticks))
-            return false;
-
-        lastPress[registry.index(action)] = NO_PRESS;
-        return true;
-    }
-
-    // The presses of the tick that starts, remembered for pressedWithin
-    private void rememberPresses() {
-        ++tick;
-        IClock clock = pressClock;
-        GameTime time = pressTime;
-        if (clock == null) {
-            Engine engine = Engine.currentOrNull();
-            if (engine != null) {
-                time = engine.time();
-                clock = time.game();
-            }
-        }
-        // Without engine every tick weighs 1
-        double moved = clock != null ? time.ticksMoved(clock) : 1.0;
-        gameTicks += moved;
-        // A press made while the game is paused (a key of the pause menu) is not kept for its return, but one at a
-        // tick a step of the pause moves (Clock.step) is: the game sees that tick
-        if (clock != null && clock.isPaused() && !(moved > 0.0))
-            return;
-
-        for (InputAction action : actionConfigurations.keySet()) {
-            if (!inputPressed(action))
-                continue;
-
-            int index = registry.index(action);
-            if (index >= lastPress.length) {
-                int length = lastPress.length;
-                lastPress = Arrays.copyOf(lastPress, Math.max(index + 1, length * 2));
-                Arrays.fill(lastPress, length, lastPress.length, NO_PRESS);
-                pressCount = Arrays.copyOf(pressCount, lastPress.length);
-            }
-            lastPress[index] = tick;
-            pressCount[index] = gameTicks;
-        }
-    }
-
-    /** Same as getState (Press, Release) or inputPressed/inputReleased (Pressed, Released), chosen by the enum. */
-    @Override
-    public boolean isInput(InputAction action, EInputState state) {
-        // An action not bound is never in any state
-        if (action == null)
-            return false;
-        registry.index(action);
-        if (!actionConfigurations.containsKey(action))
-            return false;
-
-        switch (state) {
-            case Press:
-                return getState(action);
-            case Release:
-                return !getState(action);
-            case Pressed:
-                return inputPressed(action);
-            case Released:
-                return inputReleased(action);
-            default:
-                return false;
-        }
     }
 
     // Bound actions matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
@@ -483,29 +315,74 @@ public final class InputManager implements IInputManager {
         return actionConfigurations.values();
     }
 
-    // Press the action during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
-    @Override
-    public void simulatePress(InputAction action, int ticks) {
-        simulation.press(registry.index(action), ticks);
-    }
+    // ---- Memory of the presses ----
 
-    // Release the simulated action from the next tick
-    @Override
-    public void simulateRelease(InputAction action) {
-        simulation.release(registry.index(action));
-    }
+    long tick() { return tick; }
+
+    double gameTicks() { return gameTicks; }
 
     @Override
-    public boolean isSimulated(InputAction action) {
-        return simulation.isHeld(registry.index(action));
+    public void setPressClock(IClock clock) {
+        setPressClock(Objects.requireNonNull(clock, "clock"), Engine.current().time());
     }
+
+    // Package-private for the tests: the time whose ticks weigh those of the press clock (GameTime.ticksMoved)
+    void setPressClock(IClock clock, GameTime time) {
+        pressClock = clock;
+        pressTime = time;
+    }
+
+    // The presses of the tick that starts, remembered by each reader for pressedWithin
+    private void rememberPresses() {
+        ++tick;
+        IClock clock = pressClock;
+        GameTime time = pressTime;
+        if (clock == null) {
+            Engine engine = Engine.currentOrNull();
+            if (engine != null) {
+                time = engine.time();
+                clock = time.game();
+            }
+        }
+        // Without engine every tick weighs 1
+        double moved = clock != null ? time.ticksMoved(clock) : 1.0;
+        gameTicks += moved;
+        // A press made while the game is paused (a key of the pause menu) is not kept for its return, but one at a
+        // tick a step of the pause moves (Clock.step) is: the game sees that tick
+        if (clock != null && clock.isPaused() && !(moved > 0.0))
+            return;
+
+        for (InputAction action : actionConfigurations.keySet()) {
+            everyone.rememberPress(action);
+            for (int i = 0; i < playerInputs.size(); ++i)
+                playerInputs.get(i).rememberPress(action);
+        }
+    }
+
+    // ---- Simulation: that of the player 0 ----
+
+    @Override
+    public void simulateAxis(InputAxis axis, float value, int ticks) { player(0).simulateAxis(axis, value, ticks); }
+
+    @Override
+    public void simulateAxisRelease(InputAxis axis) { player(0).simulateAxisRelease(axis); }
+
+    @Override
+    public void simulatePress(InputAction action, int ticks) { player(0).simulatePress(action, ticks); }
+
+    @Override
+    public void simulateRelease(InputAction action) { player(0).simulateRelease(action); }
+
+    @Override
+    public boolean isSimulated(InputAction action) { return player(0).isSimulated(action); }
 
     @Override
     public void simulateReleaseAll() {
-        simulation.releaseAll();
-        Arrays.fill(lastPress, NO_PRESS);
-        axisSimulation.releaseAll();
-        pendingAxisValues.clear();
+        everyone.forgetPresses();
+        for (PlayerInputs player : playerInputs) {
+            player.simulation().releaseAll();
+            player.forgetPresses();
+        }
         if (keyManager != null)
             keyManager.simulateReleaseAll();
         if (mouseManager != null)
@@ -523,7 +400,7 @@ public final class InputManager implements IInputManager {
             keyManager.updateInputs();
         if (mouseManager != null)
             mouseManager.updateInputs();
-        simulation.update();
+        updateActionSimulation();
         updateAxisSimulation();
         rememberPresses();
     }
@@ -535,13 +412,13 @@ public final class InputManager implements IInputManager {
 
     // Package-private for the tests (no keyboard nor mouse there)
     void updateAxisSimulation(){
-        axisSimulation.update();
-        simulatedAxisValues.putAll(pendingAxisValues);
-        pendingAxisValues.clear();
+        for (int i = 0; i < playerInputs.size(); ++i)
+            playerInputs.get(i).simulation().updateAxes();
     }
 
     // Package-private for the tests (no keyboard nor mouse there)
     void updateActionSimulation(){
-        simulation.update();
+        for (int i = 0; i < playerInputs.size(); ++i)
+            playerInputs.get(i).simulation().actions.update();
     }
 }

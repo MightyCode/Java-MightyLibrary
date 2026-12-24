@@ -12,6 +12,10 @@ import java.util.List;
  * per window, created by the factory of the registry (registry.services().inputManager); the engine gives
  * InputManager::new. The engine without window has one too (Engine.inputs), without device: only the simulated actions
  * and axes reach it.
+ *
+ * <p>Its own readings are without player: every device, whoever has it, as a game for one player wants them. Several
+ * players on the same actions read them through {@link #player}. Its own simulations are those of player 0, which its
+ * readings see too.
  */
 public interface IInputManager extends IInputs {
     /** The keyboard of the window, null without window. */
@@ -54,9 +58,26 @@ public interface IInputManager extends IInputs {
      */
     InputFocus focus();
 
-    // Set the axis to a value during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
+    /**
+     * The same actions and axes read for one player, numbered from 0: the schemes and the gamepad {@link #players} give
+     * them, and what is simulated for them. The same object at each call; the devices can change meanwhile, or be none.
+     *
+     * <p>The presses are remembered apart for each player and for the readings without player
+     * ({@link #consumePressed} in one leaves the others): read an action either with a player or without, not both. A
+     * press before the first call for a player is not known by its {@link #pressedWithin}: ask for the players when the
+     * scene starts.
+     * @throws IllegalArgumentException for a negative player
+     */
+    IPlayerInputs player(int player);
+
+    /**
+     * Sets the axis of player 0 to a value, which replaces the real one, during a number of ticks (or
+     * Simulation.UNTIL_RELEASE) from the next tick. Without player, the simulated value farthest from 0 is read.
+     * @throws IllegalArgumentException if the axis is not bound in this window
+     */
     void simulateAxis(InputAxis axis, float value, int ticks);
 
+    // Of player 0
     void simulateAxisRelease(InputAxis axis);
 
     // Bound axes matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
@@ -83,19 +104,20 @@ public interface IInputManager extends IInputs {
 
     Collection<ActionInput> getActions();
 
-    // Press the action during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
+    // Press the action for player 0 during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     void simulatePress(InputAction action, int ticks);
 
-    // Release the simulated action from the next tick
+    // Release the simulated action of player 0 from the next tick
     void simulateRelease(InputAction action);
 
+    // Of player 0
     boolean isSimulated(InputAction action);
 
     /**
-     * Releases every simulated input from the next tick: the actions and axes of this window, its keys and mouse buttons
-     * (the simulated text and scroll not seen yet are dropped), the buttons and axes of the gamepads (shared by the
-     * windows), and forgets the presses remembered for {@link #pressedWithin}. The simulated cursor stays. The test
-     * kit calls it before each test.
+     * Releases every simulated input from the next tick: the actions and axes of every player in this window, its keys
+     * and mouse buttons (the simulated text and scroll not seen yet are dropped), the buttons and axes of the gamepads
+     * (shared by the windows), and forgets the presses remembered for {@link #pressedWithin}. The simulated cursor
+     * stays, and the players keep their devices. The test kit calls it before each test.
      */
     void simulateReleaseAll();
 

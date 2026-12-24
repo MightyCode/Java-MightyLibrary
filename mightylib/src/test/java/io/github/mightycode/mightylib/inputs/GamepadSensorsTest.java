@@ -174,7 +174,7 @@ class GamepadSensorsTest {
     @Test
     void theGyroscopeAsAnAxis() {
         Gamepad first = manager.connectVirtual();
-        manager.connectVirtual();
+        Gamepad second = manager.connectVirtual();
         manager.updateInputs(0.1f, true);
         InputManager inputs = TestInputs.Manager(null, manager, REGISTRY);
         inputs.init(new ActionInput[0], new AxisInput[]{
@@ -182,9 +182,14 @@ class GamepadSensorsTest {
         });
 
         first.simulateGyro(0, -1, 0, 1);
+        second.simulateGyro(3, 0.5f, 0, 1);
         manager.updateInputs(0.1f, true);
         // Any pad: the angle farthest from 0 (-0.1 rad), times the scale
         assertEquals(-10, inputs.getAxis(AIM_ANY), EPSILON);
+        // The same axis for each player: its gamepad only
+        assertEquals(-10, inputs.player(0).getAxis(AIM_ANY), EPSILON);
+        assertEquals(5, inputs.player(1).getAxis(AIM_ANY), EPSILON);
+        assertEquals(0, inputs.player(2).getAxis(AIM_ANY));
 
         assertThrows(IllegalArgumentException.class, () -> new AxisGamepadGyro(null, 1));
         assertThrows(IllegalArgumentException.class, () -> new AxisGamepadGyro(EGyroAxis.ROLL, Float.NaN));
