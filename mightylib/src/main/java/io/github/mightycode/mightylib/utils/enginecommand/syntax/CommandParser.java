@@ -46,10 +46,17 @@ public final class CommandParser {
     public static final class Parsed {
         private final CommandNode node;
         private final CommandContext context;
+        private final boolean readsLine;
 
-        private Parsed(CommandNode node, CommandContext context) {
+        private Parsed(CommandNode node, CommandContext context, boolean readsLine) {
             this.node = node;
             this.context = context;
+            this.readsLine = readsLine;
+        }
+
+        // The last argument took the rest of the line as typed (ArgumentType.isRaw)
+        public boolean readsLine() {
+            return readsLine;
         }
 
         // --help was typed
@@ -80,14 +87,14 @@ public final class CommandParser {
                 walk.read(words);
 
             if (walk.help)
-                return new Parsed(null, context);
+                return new Parsed(null, context, false);
 
             walk.finish();
-            return new Parsed(walk.node, context);
+            return new Parsed(walk.node, context, walk.readsLine);
         } catch (CommandException e) {
             // "spawn 500 --help": the help is asked, not the error (unless "--" was read: --help is a word then)
             if (!walk.positionalOnly && HelpAfter(words, walk.index))
-                return new Parsed(null, context);
+                return new Parsed(null, context, false);
             if (!(e instanceof CommandSyntaxException) || ((CommandSyntaxException) e).hasUsage())
                 throw e;
 
@@ -190,6 +197,8 @@ public final class CommandParser {
         private int index;
         private boolean positionalOnly;
         private boolean help;
+        // An argument took the rest of the line as typed
+        private boolean readsLine;
         // Completion only: the option waiting for its value of index pendingValue
         private Option pending;
         private int pendingValue;
@@ -375,6 +384,7 @@ public final class CommandParser {
         // known (the words of the parser are those of the line after the name of the command), joined otherwise
         private String rest(ArgumentType<?> type, String[] words) {
             String raw = type.isRaw() ? RawRest(context.line(), index + 1) : null;
+            readsLine = raw != null;
             return raw != null ? raw : JoinRest(type, words, index, words.length);
         }
 

@@ -134,6 +134,22 @@ class CommandsTest {
         assertFalse(commands.execute("help \"not closed").isSuccess());
     }
 
+    // Only an argument that reads the line as typed (code) takes a quote alone
+    @Test
+    void aQuoteNotClosedIsRefusedByTheCommandsThatReadWords() {
+        Commands commands = newCommands();
+        TestCommands.add(commands, new GreetCommand());
+
+        String refusal = "Quote not closed in ->";
+        for (String line : List.of("greet \"Alice", "greet Alice \"--times 2", "greet Alice --times \"9", "greet \"",
+                "unknown \"a", "\"greet Alice", "greet Alice \"--help")) {
+            CommandResult result = commands.execute(line);
+            assertFalse(result.isSuccess(), line);
+            assertEquals(refusal + line + "<-", result.getMessage());
+        }
+        assertEquals("Hello Alice", commands.execute("greet \"Alice\"").getMessage());
+    }
+
     // Declares its syntax: greet <name> [--times n], greet fail
     private static class GreetCommand extends BaseCommand {
         GreetCommand() {
