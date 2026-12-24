@@ -160,6 +160,52 @@ class GamepadManagerTest {
         assertNull(manager.getPlayerGamepad(2));
     }
 
+    // The way out of a "press a button to join" screen: the gamepads plugged meanwhile are served in their order
+    @Test
+    void autoAssignSetBackGivesAPlayerToThePluggedGamepads() {
+        manager.setAutoAssign(false);
+        manager.init();
+        source.plug(4, true);
+        source.plug(2, true);
+        source.plug(0, false);
+        manager.updateInputs();
+
+        manager.setAutoAssign(true);
+        assertEquals(0, manager.getGamepad(4).getPlayer());
+        assertEquals(1, manager.getGamepad(2).getPlayer());
+        assertSame(manager.getGamepad(2), manager.getPlayerGamepad(1));
+        assertEquals(Gamepad.NO_PLAYER, manager.getGamepad(0).getPlayer(), "No mapping");
+        assertEquals(2, manager.getPlayerSlots());
+    }
+
+    @Test
+    void autoAssignSetBackLeavesThePlayersAlreadyGiven() {
+        manager.setAutoAssign(false);
+        manager.init();
+        source.plug(0, true);
+        source.plug(1, true);
+        source.plug(2, true);
+        manager.updateInputs();
+        manager.assignPlayer(manager.getGamepad(2), 0);
+
+        manager.setAutoAssign(true);
+        assertEquals(0, manager.getGamepad(2).getPlayer());
+        assertEquals(1, manager.getGamepad(0).getPlayer());
+        assertEquals(2, manager.getGamepad(1).getPlayer());
+    }
+
+    @Test
+    void autoAssignTurnedOffKeepsThePlayers() {
+        manager.init();
+        source.plug(0, true);
+        manager.updateInputs();
+
+        manager.setAutoAssign(false);
+        assertSame(manager.getGamepad(0), manager.getPlayerGamepad(0));
+        manager.updateInputs();
+        assertEquals(0, manager.getGamepad(0).getPlayer());
+    }
+
     @Test
     void unmappedJoystickIsConnectedWithoutPlayer() {
         manager.init();

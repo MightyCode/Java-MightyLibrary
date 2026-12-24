@@ -587,9 +587,21 @@ public final class GamepadManager {
 
     public boolean isAutoAssign() { return autoAssign; }
 
-    // When disabled, new gamepads get no player : the game assigns them (join screen)
+    /**
+     * Whether a gamepad gets a player by itself (true at the start). With false, for a "press a button to join" screen,
+     * the ones that connect get none until {@link #assignPlayer}; those that have a player keep it. With true, each
+     * connected gamepad with a mapping and without player takes the lowest free one at once, in their connection order:
+     * call it when leaving that screen, with {@link InputPlayers#reset()} for the schemes of the keyboard.
+     */
     public void setAutoAssign(boolean autoAssign) {
         this.autoAssign = autoAssign;
+        if (!autoAssign)
+            return;
+
+        for (Gamepad gamepad : connected) {
+            if (gamepad.isMapped() && gamepad.getPlayer() == Gamepad.NO_PLAYER)
+                assignPlayer(gamepad, firstFreePlayer());
+        }
     }
 
     // Slot by id, connected or not, null if the id is out of range
