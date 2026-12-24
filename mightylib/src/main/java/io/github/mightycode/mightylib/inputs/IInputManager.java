@@ -71,6 +71,17 @@ public interface IInputManager extends IInputs {
     IPlayerInputs player(int player);
 
     /**
+     * The device without player that starts the action at this tick, for a "press a button to join" screen: the schemes
+     * first in the order of their declaration, then the connected gamepads in the order of their connection, each read
+     * alone (the other devices can hold the action). Null if there is none, or if the action is hidden (focus, blocked
+     * manager) or not bound. Give it to a player ({@code players().assign(device, 1)}): the next call answers the next
+     * one of the same tick. A connected gamepad has a player by itself unless
+     * {@link GamepadManager#setAutoAssign} is false. The simulated actions belong to a player: they do not join.
+     * @throws IllegalStateException if the action is not declared
+     */
+    IInputDevice joining(InputAction action);
+
+    /**
      * Sets the axis of player 0 to a value, which replaces the real one, during a number of ticks (or
      * Simulation.UNTIL_RELEASE) from the next tick. Without player, the simulated value farthest from 0 is read.
      * @throws IllegalArgumentException if the axis is not bound in this window

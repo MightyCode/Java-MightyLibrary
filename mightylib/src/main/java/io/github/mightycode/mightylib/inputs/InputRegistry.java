@@ -7,7 +7,9 @@ import io.github.mightycode.mightylib.inputs.inputType.IAxis;
 import io.github.mightycode.mightylib.registry.Identifier;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,7 +52,9 @@ public final class InputRegistry {
     private final Map<InputAction, Element<InputAction, IAction>> actions = new LinkedHashMap<>();
     private final Map<InputAxis, Element<InputAxis, IAxis>> axes = new LinkedHashMap<>();
     // Indexed apart from the actions and axes: 0, 1, 2... in declaration order
-    private final Map<InputScheme, Scheme> schemes = new LinkedHashMap<>();
+    private final Map<InputScheme, Scheme> schemes = new HashMap<>();
+    private final List<InputScheme> schemeKeys = new ArrayList<>();
+    private final List<InputScheme> schemeKeysView = Collections.unmodifiableList(schemeKeys);
     private int nextIndex;
     private boolean frozen;
 
@@ -86,7 +90,8 @@ public final class InputRegistry {
         if (schemes.containsKey(scheme))
             throw new IllegalArgumentException("The scheme " + scheme + " is already declared");
 
-        schemes.put(scheme, new Scheme(schemes.size(), player));
+        schemes.put(scheme, new Scheme(schemeKeys.size(), player));
+        schemeKeys.add(scheme);
         return this;
     }
 
@@ -202,7 +207,7 @@ public final class InputRegistry {
     }
 
     public List<InputScheme> matchSchemes(String name) {
-        return match(schemes.keySet(), name, InputScheme::identifier);
+        return match(schemeKeys, name, InputScheme::identifier);
     }
 
     // The only action matching the name, null if unknown or ambiguous
@@ -231,7 +236,7 @@ public final class InputRegistry {
 
     /** The schemes in the order of their declaration, that of the engine first. */
     public List<InputScheme> getSchemes() {
-        return new ArrayList<>(schemes.keySet());
+        return schemeKeysView;
     }
 
     private static <T> List<T> match(Iterable<T> elements, String name, Function<T, Identifier> identifierOf) {

@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.registry.Identifier;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -116,6 +117,15 @@ class PlayerInputsTest {
         tick();
         assertTrue(first.inputPressed(FIRE));
         assertTrue(second.inputPressed(FIRE));
+    }
+
+    // Known bug (docs/limites.md, inputs)
+    @Disabled("InputOr looks at the state of the other input in this tick, not in the previous one")
+    @Test
+    void twoInputsOfAnActionPressedInTheSameTickPressIt() {
+        hold(GLFW_KEY_SPACE, GLFW_KEY_ENTER);
+        tick();
+        assertTrue(inputs.inputPressed(FIRE));
     }
 
     // The keys without scheme are those of the player who has the scheme of the engine

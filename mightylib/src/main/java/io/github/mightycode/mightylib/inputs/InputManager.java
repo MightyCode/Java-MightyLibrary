@@ -54,6 +54,8 @@ public final class InputManager implements IInputManager {
     private final List<PlayerInputs> playerInputs;
     // The readings without player
     private final EveryoneReader everyone;
+    // One device without player after the other (joining)
+    private final DeviceReader alone;
 
     // The ticks counted by updateInputs, for the memory of the presses of every reader; the ticks of the game counted
     // along (each tick weighs the ticks of the game its press clock moved, GameTime.ticksMoved: 0 in a pause or a
@@ -84,6 +86,7 @@ public final class InputManager implements IInputManager {
         axisConfigurations = new HashMap<>();
         playerInputs = new ArrayList<>();
         everyone = new EveryoneReader(this, playerInputs);
+        alone = new DeviceReader(this);
     }
 
 
@@ -241,6 +244,26 @@ public final class InputManager implements IInputManager {
         PlayerInputs created = new PlayerInputs(this, player);
         playerInputs.add(created);
         return created;
+    }
+
+    @Override
+    public IInputDevice joining(InputAction action) {
+        registry.index(action);
+        List<InputScheme> schemes = registry.getSchemes();
+        for (int scheme = 0; scheme < schemes.size(); ++scheme) {
+            if (players.playerOfScheme(scheme) == InputPlayers.NO_PLAYER && alone.ofScheme(scheme).inputPressed(action))
+                return schemes.get(scheme);
+        }
+
+        if (players.gamepads() == null)
+            return null;
+        for (Gamepad gamepad : players.gamepads().getConnectedGamepads()) {
+            // A joystick without mapping reads nothing and can have no player
+            if (gamepad.isMapped() && gamepad.getPlayer() == Gamepad.NO_PLAYER
+                    && alone.ofGamepad(gamepad).inputPressed(action))
+                return gamepad;
+        }
+        return null;
     }
 
     @Override
