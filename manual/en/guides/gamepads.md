@@ -33,9 +33,10 @@ A binding has no player: the action read by the game reads any pad, the same act
 ## Players
 
 [[api:GamepadManager]] gives each connected pad the lowest free player. A pad that comes back takes its slot and its
-player again. For a "press a button to join" screen, turn the automatic assignment off with
-[[api:GamepadManager#setAutoAssign]], then give the players with [[api:GamepadManager#assignPlayer]]. The player LED of
-the pads that have one (Switch, PlayStation 3) shows the player.
+player again. The player LED of the pads that have one (Switch, PlayStation 3) shows the player.
+
+Two players on one screen, a "press a button to join" screen, a pad unplugged during a match:
+[Several players on one screen](local-multiplayer.md).
 
 ## The label of a button
 
@@ -120,5 +121,6 @@ strongly it rumbles. See the [commands](../reference/commands.md).
 
 ## See also
 
+- [Several players on one screen](local-multiplayer.md): join, play with a pad each or on a shared keyboard.
 - [Tweak values in game](tweak-values.md): try rumble scales and aiming speeds while the game runs.
 - [Demo scenes](../reference/demo-scenes.md): `Gamepads2D` shows all of this with your own pads.

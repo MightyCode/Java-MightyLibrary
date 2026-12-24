@@ -174,7 +174,9 @@ goes:
 [[example:OneShotEffects#effect]]
 
 `createdBy(entity)` puts the effect in the group of an entity, at its layer and depth: it leaves with the room. An
-effect plays to its end out of the [active area](entities.md) too. A clip that loops, a clip the set does not have or a
+effect plays to its end out of the [active area](entities.md) too. For the point where a shell lands, take the contact
+of the hit in `onHitLanded` ([[api:Hit#contactX]], [[api:Hit#contactY]]); for several bursts one after the other, ask
+them to a [scheduler](scheduling.md#call-something-later). A clip that loops, a clip the set does not have or a
 set that is not loaded is refused with an `IllegalArgumentException`.
 
 ## Debug

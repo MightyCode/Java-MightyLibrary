@@ -64,7 +64,13 @@ A scene can have several, one per enum: the phases of the round, those of a boss
 
 [[example:DuelPhases#fight]]
 
-`onExit` is not called when the scene is left in the middle of a phase: release in `unload()` what the scene made, as
+Two shells can land at the same tick. When a hit ends the phase at once with `go`, the second one is judged in the next
+phase: count the hits where they land, and decide in `onUpdate`, which sees them all at the next tick. A draw is then
+a draw.
+
+`onExit` is the place to remove what the phase put in the world: the shells still flying at the end of the fight.
+
+It is not called when the scene is left in the middle of a phase: release in `unload()` what the scene made, as
 always. From then on `go` does nothing, even when `unload()` removes an entity that asks it. Phases also work without a scene: make them with `new Phases<>(EDuel.class)` and move them with
 [[api:Phases#update(float)|update(seconds)]].
 
@@ -114,6 +120,7 @@ world with an ERROR, the scene stops its engine, as for an exception in `update(
 ## See also
 
 - [The time of the game](game-time.md): pause, slow motion, hit stop, clocks.
+- [Several players on one screen](local-multiplayer.md): who plays the duel, and the pause of a pad unplugged.
 - [Entities](entities.md): their updates and their removal.
 - [Scene life cycle](../concepts/scene-life-cycle.md): when a scene starts and ends.
 - [Entity scripts](entity-scripts.md): `self:after`, the same idea in Lua.
