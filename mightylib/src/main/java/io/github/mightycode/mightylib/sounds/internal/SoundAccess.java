@@ -32,6 +32,10 @@ public final class SoundAccess {
 
         // The file it plays: its own, the variant drawn, or the fallback; null while it waits for it
         SoundData source(ISound sound);
+
+        // Nobody follows the sound any more, it finishes alone: it ends if its file is unloaded, instead of waiting for
+        // it, until it is launched again. Nothing for the sound of a game
+        void leaveAlone(ISound sound);
     }
 
     public interface IMusicAccess {

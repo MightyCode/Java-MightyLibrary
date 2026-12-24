@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
@@ -97,7 +98,7 @@ public final class SoundComponent extends EntityComponent {
     /**
      * Whether the sound is heard to its end (a looping one to the end of its pass), at its last place, when the entity
      * leaves its world, instead of being stopped; false by default. It is stopped all the same when its whole room
-     * leaves ({@link EntityWorld#removeGroup}, {@link EntityWorld#clear}).
+     * leaves ({@link EntityWorld#removeGroup}, {@link EntityWorld#clear}), and ends if its file is unloaded meanwhile.
      */
     public SoundComponent setFinishesAlone(boolean finishesAlone) {
         this.finishesAlone = finishesAlone;
@@ -248,6 +249,7 @@ public final class SoundComponent extends EntityComponent {
             Vector2f last = leaving.position(new Vector2f());
             place(last);
             leaving.setLoop(false).setPosition(last.x, last.y);
+            SoundAccess.played().leaveAlone(leaving);
         } else {
             leaving.stop(fadeOut);
         }

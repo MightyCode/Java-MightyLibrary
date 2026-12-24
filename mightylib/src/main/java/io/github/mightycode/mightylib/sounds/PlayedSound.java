@@ -98,6 +98,8 @@ final class PlayedSound implements ISound {
     boolean fading;
     float fade = 1;
     float fadeLeft;
+    // Left by who followed it (its entity gone): it ends with its file instead of waiting for it
+    boolean leftAlone;
     // The order of the launches: the lowest is the oldest
     long order;
     // The scene it stops with, or the engine

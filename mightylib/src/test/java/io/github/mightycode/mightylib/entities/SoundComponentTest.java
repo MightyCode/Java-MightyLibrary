@@ -244,6 +244,56 @@ class SoundComponentTest {
         assertEquals(ESoundState.ENDED, sound.state(), "one pass");
     }
 
+    // Its entity gone, then its room with its files: nothing waits for them, nothing starts again with them
+    @Test
+    void aSoundThatFinishesAloneEndsWithItsFile() throws Exception {
+        sounds.close();
+        sounds = SoundBenchEngine.unloaded(folder.resolve("unloaded"), 4);
+        sounds.loadNow(LONG);
+        Entity entity = at(0, 0);
+        SoundComponent loop = entity.add(loop().setFinishesAlone(true));
+        world.add(entity);
+        sounds.tick(TICK);
+        ISound sound = loop.sound();
+        world.remove(entity);
+        sounds.tick(1);
+        assertEquals(ESoundState.PLAYING, sound.state());
+
+        sounds.unloadNow(LONG);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.ENDED, sound.state());
+        sounds.loadNow(LONG);
+        sounds.tick(TICK);
+        assertEquals(0, sounds.service().getUsedVoices());
+        assertEquals(0, sounds.problems(), "no WARNING");
+
+        // Played again by a game that kept it, it is followed: it waits for its file
+        sound.setLoop(true).play();
+        sounds.tick(TICK);
+        sounds.unloadNow(LONG);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.WAITING, sound.state());
+    }
+
+    // Launched just before the end of its entity, while its file is read: it is heard once it is there
+    @Test
+    void aSoundThatFinishesAloneWaitsForAFileBeingLoaded() throws Exception {
+        sounds.close();
+        sounds = SoundBenchEngine.unloaded(folder.resolve("unloaded"), 4);
+        sounds.askFor(LONG);
+        Entity entity = at(0, 0);
+        SoundComponent loop = entity.add(loop().setFinishesAlone(true));
+        world.add(entity);
+        ISound sound = loop.sound();
+        world.remove(entity);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.WAITING, sound.state());
+        sounds.loadNow(LONG);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PLAYING, sound.state());
+        assertEquals(0, sounds.problems());
+    }
+
     @Test
     void theDepartureOfTheWorldStopsEvenASoundThatFinishesAlone() {
         Entity entity = at(0, 0);
