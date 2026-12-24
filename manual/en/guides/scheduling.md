@@ -46,13 +46,13 @@ A sequence plays its steps in order: wait, call, play a tweening.
 - Nothing starts before [[api:Sequence#start()|start()]], which returns the [[api:ScheduledAction]] to cancel.
 - The time a step does not use goes to the next one: ten steps of 0.1 second last one second, whatever the ticks.
 - A tweening in a loop never ends, so a sequence refuses it. Play it alone:
-  [[api:Scheduler#play(Tweening,Consumer)|scheduler.play(tweening, value)]] goes on until it is cancelled, and
-  [[api:Scheduler#play(Tweening,Consumer,Runnable)|play(tweening, value, end)]] calls you when a tweening reached its
+  [[api:Scheduler#play|scheduler.play(tweening, value)]] goes on until it is cancelled, and
+  [[api:Scheduler#play|play(tweening, value, end)]] calls you when a tweening reached its
   end.
 
 ## Phases
 
-[[api:Scene#phases(Class)|Scene.phases(EDuel.class)]] gives the [[api:Phases]] of a scene, always the same for an enum.
+[[api:Scene#phases|Scene.phases(EDuel.class)]] gives the [[api:Phases]] of a scene, always the same for an enum.
 A scene can have several, one per enum: the phases of the round, those of a boss.
 
 - [[api:Phases#go|go(phase)]] leaves the current phase and enters the new one: `onExit`, then `onEnter`. Asked by a
