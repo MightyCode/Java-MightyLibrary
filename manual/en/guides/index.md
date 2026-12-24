@@ -27,6 +27,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [Music](music.md): one music from a scene to the next, its layers that follow the game, its beat.
 - [The time of the game](game-time.md): pause the game under its menu, stop it on a hit, slow it down, pause a world
   alone.
+- [Later: actions, sequences and phases](scheduling.md): call something in two seconds, chain the steps of a title, cut
+  a scene into phases, wait between two shots.
 - [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.
 - [Tweak values in game](tweak-values.md): change the fixed values of your game while it runs, and keep the ones you
   found.

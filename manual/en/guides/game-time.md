@@ -23,7 +23,8 @@ ends as it began. While it is paused:
   no wait of `self:after` (its time stops too). The signals sent meanwhile wait for the next update. An entity is never
   called with a `dt` of 0.
 - [[api:ArcadeWorld2D#step()|ArcadeWorld2D.step()]] runs no step.
-- [[api:GameTime#DeltaTime()|GameTime.DeltaTime()]] is 0, so the timers, tweenings and animations that read it stop.
+- [[api:GameTime#DeltaTime()|GameTime.DeltaTime()]] is 0, so the tweenings and animations that read it stop.
+- The [scheduler and the phases](scheduling.md) of a scene call nothing, a `Cooldown` waits.
 - The rumble of the gamepads stops and resumes where it was.
 - The [[api:FollowCamera2DComponent]] and its shake hold: they move by a fixed step at the pace of the game clock
   ([[api:FollowCamera2DComponent#setClock|setClock]] gives them the clock of a world, or the real one).
@@ -122,6 +123,7 @@ The `dt` given to `update(dt)` is the delta of the clock of the world of the ent
 
 ## See also
 
+- [Later: actions, sequences and phases](scheduling.md): what happens in two seconds of the time of the game.
 - [Entities](entities.md) and [Entity scripts](entity-scripts.md): the worlds that follow the time of the game.
 - [Arcade physics](arcade-physics.md): the fixed steps of the physics.
 - [Gamepads](gamepads.md): the rumble.

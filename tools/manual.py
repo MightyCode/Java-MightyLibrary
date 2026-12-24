@@ -156,6 +156,7 @@ NAV = (
                                       "guides/lighting-2d.md", "guides/cutout-zones.md",
                                       "guides/combat.md", "guides/animations.md",
                                       "guides/sounds.md", "guides/music.md", "guides/game-time.md",
+                                      "guides/scheduling.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
                                       "guides/svg-drawings.md", "guides/svg-buttons.md",
                                       "guides/discord-presence.md", "guides/gamepads.md")),

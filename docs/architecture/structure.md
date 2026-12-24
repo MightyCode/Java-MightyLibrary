@@ -30,6 +30,7 @@ mightylib/src/main/java/io/github/mightycode/
     registry/      # Identifier (namespace:path), IPlugin, EngineRegistry et ses sections, Registrations (registre gelé), LifecycleHooks
     sounds/        # ISoundService (service mightylib:sound) : SoundService sur un ISoundDevice (OpenALSoundDevice, SilentSoundDevice) ; sons, voix, réglages, écouteur, arbre de gains
     services/      # IEngineService, ServiceKey, IServiceFactory, ServiceDeclaration, ServiceOrder (tri), ServiceSet (création, phases), EngineServices (clés du moteur)
+    scheduling/    # Scheduler, ScheduledAction, Sequence, Phases, Cooldown (actions différées)
     physics/       # physique arcade, collisions maison, tweenings
     scripting/     # scripts : IScriptService (service mightylib:scripting), poignées, signatures des fonctions Java ; internal/ : LuaScriptService (Lua 5.4 par LuaJava), LuaBindings
     tweaks/        # valeurs réglables en jeu : Tweaks (déclaration, recherche), Tweak et ses types, TweakGroup (valeurs d'un objet), fichier tweaks.txt, fenêtre de debug ; internal/ : TweaksAccess
