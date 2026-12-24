@@ -44,7 +44,7 @@ Historia : menu Options (affichage, son, touches, accessibilité), menu pause pa
 - Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; scène prefab de changement des touches.
 - **Liaisons des actions du jeu par lettre de la disposition** : la console reconnaît ses raccourcis par `KeyEvent.letter()` ; les liaisons du jeu (`ActionInput`, `ActionId`) restent par position physique : à faire évoluer avec le remappage (lettre de la disposition ou position, au choix de l'action), l'étiquette montrée au joueur venant de `KeyboardManager.keyLabel`.
 - Remappage manette sauvegardé avec le clavier (`Gamepad.parseButton`/`buttonName`).
-- Limites liées (`limites.md`) : « Entrées et manettes » (images des boutons, le reste des manettes). Les liaisons se sauvegardent par joueur : actions par joueur (`current.md`).
+- Limites liées (`limites.md`) : « Entrées et manettes » (images des boutons, le reste des manettes). Les liaisons se sauvegardent **par schéma** (`InputScheme` : chaque moitié d'un clavier partagé, le clavier et la souris, la manette), pas par joueur : échanger les côtés ne les touche pas.
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.

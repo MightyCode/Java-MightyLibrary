@@ -124,7 +124,7 @@ Aucune.
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
 
 ## Bilan
-En cours : étapes 1 à 4 faites, un commit chacune ; restent 5 à 7. À compléter à la fin de l'étape 7.
+Étapes 1 à 7 faites, un commit par étape. Reste la discussion B (relecture, PR, fusion).
 
 **Écarts et précisions**
 - `KEYBOARD_MOUSE` est déclaré par `InputRegistry` lui-même, pas par `EnginePlugin` : une touche sans schéma se lit dans tout registre, tests compris.
@@ -135,8 +135,21 @@ En cours : étapes 1 à 4 faites, un commit chacune ; restent 5 à 7. À complé
 - Une manette débranchée pendant un appui ne donne pas de relâchement à son joueur (déjà le cas des lectures par joueur de `GamepadManager`) ; écrit dans la Javadoc d'`IPlayerInputs`.
 - `joining` ignore les actions simulées (elles sont d'un joueur) et les joysticks sans mapping.
 - Bug relevé hors sujet, noté dans `limites.md` : `InputOr` rate deux appuis du même tick.
+- `IInputManager.playerViews()` (les joueurs déjà demandés à `player(n)`) ajouté : `input state` montre aussi un joueur simulé qui n'a aucun périphérique.
+- Kit : les schémas reviennent à leur premier joueur par une méthode à part, `resetPlayers()`, appelée avant chaque test à côté de `releaseInputs()` et `resetGameTime()` : `releaseInputs()` appelé au milieu d'un test ne défait pas un échange de côtés voulu. `player(n)` rend un `TestPlayer` (classe nouvelle du kit).
+- Module `input` : la recopie de signature d'`EngineScriptModules.Described` perdait le caractère facultatif d'un argument ; corrigée (aucune autre fonction n'en avait).
+- `Bindings.on` existe aussi pour un axe.
+- Test de la commande dans `HeadlessInputsTest` (kit) plutôt qu'un `InputGenComTest` : elle lit les entrées d'un moteur démarré. Les manettes de `input players` ne sont vues que par le scénario.
+- Zone `players` : touche d'échange R ; la scène rend les schémas à leur premier joueur quand elle se décharge.
+- `manual/en/guides/gamepads.md` corrigé (une phrase disait le joueur dans la liaison) ; pas de page française.
+- Notes des deux jeux écrites, non commitées dans leurs dépôts (ils avaient déjà des modifications en cours).
 
-**Pour les étapes 5 à 7**
-- Commande : `InputRegistry.matchSchemes(nom)`, `InputPlayers.schemes`, `playerOf`, `assign`, `unassign`, `IInputManager.player(n).simulatePress`…
-- Kit : remettre les schémas au départ par `inputs().players().reset()` dans `TestEngine.releaseInputs`.
-- `TestInputs` (`Manager`, `KeyboardManager`, `Registry` avec schémas) sert aux tests de la commande et de `ScriptInputModuleTest`.
+**Vérifié**
+- Suite complète (`mvn -o -q test`, tests GL compris, 5 115 tests) et `manual.py build` : passent sur `fc2955c8`, dernier commit de code ; après lui, seulement des documents.
+- `scenario.py` sur `84f82f78` (seuls un test du kit et des liens du manuel ont changé ensuite) : zone `players` (Espace tenu au joueur 0, puis au joueur 1 après R), `input players` avec deux manettes virtuelles, `input state` par joueur, `leakcheck Inputs2D` sans fuite, aucun problème au journal ; mise en page vue sur une capture ; `.luals/` régénéré.
+- Pas lancé : `tools/coverage.py` (plancher non relevé), Historia sur ce moteur (pas de `tools/install.py`).
+
+**À vérifier à la main**
+- `Inputs2D`, zone `players` : deux personnes sur un clavier, appuis simultanés (un clavier peut bloquer certaines combinaisons), échange des côtés par R touche tenue.
+- Deux vraies manettes : chacune dans la colonne de son joueur ; une manette débranchée puis rebranchée garde son joueur.
+- Historia après la fusion et `python tools/install.py` : il compile et ses commandes sont inchangées.

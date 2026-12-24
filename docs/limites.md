@@ -320,6 +320,9 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - Exposition des vibrations, capteurs et étiquettes aux scripts Lua (avec le point Lua).
 - Mobiles et web : hors SDL de LWJGL pour ordinateur.
 - **Deux entrées d'une même action dans le même tick** *(bug relevé)* : `InputOr` ne voit pas l'appui quand ses deux entrées sont appuyées au même tick (touche et bouton, ou les deux joueurs dans la lecture sans joueur), et voit un nouvel appui quand l'une est appuyée au tick où l'autre est relâchée ; `InputAnd` ne voit pas le relâchement quand les deux sont relâchées au même tick. Les deux regardent l'état de l'autre entrée à ce tick, pas au précédent, qu'`IAction` ne donne pas. Test désactivé : `PlayerInputsTest.twoInputsOfAnActionPressedInTheSameTickPressIt`. Deux joueurs lus par `player(n)` ne se gênent pas.
+- **Menus par joueur** : les composants de GUI lisent le gestionnaire entier (à cause de la souris), pas un `IPlayerInputs` : deux joueurs ne peuvent pas naviguer chacun dans son menu.
+- **Rejoindre sans fenêtre** : `joining` y rend toujours `null` (aucun périphérique, et une action simulée appartient déjà à un joueur) ; l'écran « appuyez pour rejoindre » se teste avec une fenêtre (touches simulées, manettes virtuelles).
+- **Deux claviers physiques non distingués** : GLFW mélange leurs touches ; deux joueurs se partagent les touches par des schémas.
 - **Clavier, souris et texte simulés sans fenêtre** : les entrées du moteur sans fenêtre ne prennent que les actions et axes simulés (`input key`, `mouse`, `click`, `scroll`, `text` répondent « No window ») ; un jeu qui teste sans fenêtre un code lisant des touches ou la souris (champ de texte, GUI) passe par un test à fenêtre, ou on donne au moteur sans fenêtre un clavier et une souris simulés (`KeyboardManager`/`MouseManager` sans `WindowInfo`) si un jeu le demande.
 
 ## Console, commandes et journal (`architecture/console.md`, `commandes.md`, `journal.md`)
