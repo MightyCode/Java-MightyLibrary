@@ -24,6 +24,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGrad
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGImageAim;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGImageTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
@@ -234,9 +235,8 @@ public final class SVGRenderer extends Renderer {
     private Mesh sliceMesh;
     private int slicePositions, sliceTexCoords, sliceRegions;
     private static final int[] SLICE_INDICES = SliceIndices();
-    // The aim of an image: its level and box (user units of the root, margins included)
-    private int aimLevel;
-    private final float[] aimBox = new float[4];
+    // The aim of the image asked or made
+    private final SVGImageAim aim = new SVGImageAim();
     // Told by the handles when one changes: the image of its own asked for the next rendering
     private final Runnable handleChanged = this::onHandleChanged;
 
@@ -1346,7 +1346,7 @@ public final class SVGRenderer extends Renderer {
         float b = model.m01() * inner.m00() + model.m11() * inner.m01();
         float c = model.m00() * inner.m10() + model.m10() * inner.m11();
         float d = model.m01() * inner.m10() + model.m11() * inner.m11();
-        float margin = Margin(geometry.pixelMargin());
+        float margin = SVGImageAim.Margin(geometry.pixelMargin());
         steps.update((maxX - minX) * (float) Math.hypot(a, b) / worldPerPixel + 2f * margin,
                 (maxY - minY) * (float) Math.hypot(c, d) / worldPerPixel + 2f * margin);
         int width = steps.width(), height = steps.height();
@@ -1368,8 +1368,9 @@ public final class SVGRenderer extends Renderer {
             SVGTextureImage image = textures.shared(sharedKey);
             holdShared(image);
             if (!image.isReady()) {
-                aim(width, height, minX, minY, maxX, maxY, geometry.pixelMargin(), 1f);
-                image.aim(aimLevel, aimBox[0], aimBox[1], aimBox[2], aimBox[3], 0);
+                // A first guess: aimed again from the geometry the image is made from
+                aim.set(width, height, minX, minY, maxX, maxY, geometry.pixelMargin(), 1f);
+                aim.to(image, 0);
                 textures.request(image, null);
                 return false;
             }
@@ -1411,33 +1412,6 @@ public final class SVGRenderer extends Renderer {
         }
         drawnImage = ownImage;
         return true;
-    }
-
-    /*
-     * The aim of an image of width x height pixels of the box (user units of the root): the level of its pixels per
-     * unit (times the largest scale of the handles), the box widened by the margin in pixels (fringes, strokes in
-     * pixels) at that scale
-     */
-    private void aim(int width, int height, float minX, float minY, float maxX, float maxY, float pixelMargin,
-                     float handlesScale) {
-        float margin = Margin(pixelMargin);
-        float boxWidth = maxX - minX, boxHeight = maxY - minY;
-        boolean roomX = width - 2f * margin >= 1f, roomY = height - 2f * margin >= 1f;
-        float scaleX = (roomX ? width - 2f * margin : width) / boxWidth;
-        float scaleY = (roomY ? height - 2f * margin : height) / boxHeight;
-        float marginX = roomX ? margin / scaleX : 0f, marginY = roomY ? margin / scaleY : 0f;
-        // At most the finest level a float holds at the box (the image then made larger than its level)
-        float extent = Math.max(Math.max(Math.abs(minX), Math.abs(maxX)), Math.max(Math.abs(minY), Math.abs(maxY)));
-        aimLevel = Math.min(PathDetail.level(Math.max(scaleX, scaleY) * handlesScale), PathDetail.maxLevel(extent));
-        aimBox[0] = minX - marginX;
-        aimBox[1] = minY - marginY;
-        aimBox[2] = maxX + marginX;
-        aimBox[3] = maxY + marginY;
-    }
-
-    // The margin of an image around the box, in pixels: its fringes and strokes in pixels, and one more
-    private static float Margin(float pixelMargin) {
-        return (float) Math.ceil(pixelMargin) + 1f;
     }
 
     private OwnSource ownSource() {
@@ -1655,11 +1629,12 @@ public final class SVGRenderer extends Renderer {
      * The source of the image of its own: its file at the level of the image size, its elements as its handles make
      * them (composed at the start of the rendering, so that a handle changed during the update is drawn from its frame)
      */
-    private final class OwnSource implements ISVGImageSource, SVGImageTable.IOverrides {
+    private final class OwnSource implements ISVGImageSource, SVGImageTable.IOverrides, SVGImageAim.ILevels {
         private final SVGImageTable imageTable = new SVGImageTable();
         private SVGGeometry rasterGeometry;
         private int[] rasterRows;
         private SVGTextureImage.Key key;
+        private SVGGeometryCache.Entry entry;
 
         @Override
         public boolean prepare(SVGTextureImage image) {
@@ -1674,27 +1649,40 @@ public final class SVGRenderer extends Renderer {
             if (!image.isOwn() && (!states.shareableByValue() || !states.values().equals(key.handlesValues())))
                 return false;
             SVGGeometry base = lastGeometry;
-            states.update(base, current);
-            boolean moved = states.boxMoved();
-            if (!base.hasBox())
-                return false;
-            aim(key.width(), key.height(), moved ? states.boxMinX() : base.minX(),
-                    moved ? states.boxMinY() : base.minY(), moved ? states.boxMaxX() : base.maxX(),
-                    moved ? states.boxMaxY() : base.maxY(), base.pixelMargin(), states.largestScale());
-            SVGGeometry exact = current.built(aimLevel);
-            if (exact == null || exact.range() == null) {
-                current.prepare(aimLevel);
+            entry = current;
+            // The first guess, from the geometry drawn; then from the one the image is made from: its box is not the same
+            if (!aimFrom(base, aim) || !(image.isOwn() ? aim.aimAt(aim.level(), this)
+                    : aim.settle(aim.level(), this))) {
+                finished();
                 return false;
             }
-            current.draw(aimLevel);
-            if (exact != base)
-                states.update(exact, current);
-            rasterGeometry = exact;
-            rasterRows = current.gradientRows(exact);
+            current.draw(aim.level());
+            rasterRows = current.gradientRows(rasterGeometry);
             // A shared image is of the values of its key (version 0), an image of its own of the handles now
-            image.aim(aimLevel, aimBox[0], aimBox[1], aimBox[2], aimBox[3],
-                    image.isOwn() ? states.handlesVersion() : 0);
+            aim.to(image, image.isOwn() ? states.handlesVersion() : 0);
             return true;
+        }
+
+        // The elements as the handles make them on the geometry, and their box; false when nothing is drawn
+        private boolean aimFrom(SVGGeometry geometry, SVGImageAim aim) {
+            states.update(geometry, entry);
+            if (!geometry.hasBox())
+                return false;
+            boolean moved = states.boxMoved();
+            aim.set(key.width(), key.height(), moved ? states.boxMinX() : geometry.minX(),
+                    moved ? states.boxMinY() : geometry.minY(), moved ? states.boxMaxX() : geometry.maxX(),
+                    moved ? states.boxMaxY() : geometry.maxY(), geometry.pixelMargin(), states.largestScale());
+            return true;
+        }
+
+        @Override
+        public boolean aim(int level, SVGImageAim aim) {
+            rasterGeometry = entry.built(level);
+            if (rasterGeometry == null || rasterGeometry.range() == null) {
+                entry.prepare(level);
+                return false;
+            }
+            return aimFrom(rasterGeometry, aim);
         }
 
         @Override
@@ -1743,6 +1731,7 @@ public final class SVGRenderer extends Renderer {
             rasterGeometry = null;
             rasterRows = null;
             key = null;
+            entry = null;
         }
 
         @Override

@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGAtlasPacker;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -900,6 +902,45 @@ class SVGTextureGLTest {
             untilMade(runner, scene, List.of(svg));
             assertEquals(20, svg.getTextureWidth());
         });
+    }
+
+    // The image of a key is the same whatever the size on screen of the renderer that asked it first: the box of a
+    // geometry depends on its level (the outline of a stroke), the image is aimed with the one it is made from
+    @Test
+    void anImageDoesNotDependOnTheSizeOfItsFirstDraw(SceneRunner runner) {
+        for (boolean handle : new boolean[]{false, true}) {
+            String what = handle ? "the values of the handles" : "the file";
+            SVGTextureImage small = sharedImageAskedAt(runner, 0.25f, handle);
+            SVGTextureImage large = sharedImageAskedAt(runner, 4f, handle);
+            assertEquals(small.madeLevel(), large.madeLevel(), what);
+            assertArrayEquals(small.madeBox(), large.madeBox(), what);
+        }
+    }
+
+    // The shared image of kitRobot at a fixed size, made for a renderer drawn at this zoom only (then dropped)
+    private static SVGTextureImage sharedImageAskedAt(SceneRunner runner, float times, boolean handle) {
+        AtomicReference<SVGTextureImage> made = new AtomicReference<>();
+        zoomed(runner, ROBOT, svg -> {
+            svg.setTextureSize(48, 48).setDrawMode(ESVGDrawMode.VECTOR);
+            if (handle)
+                svg.element("leftEye").setVisible(false);
+        }, (scene, svg, zoom) -> {
+            zoom.accept(times);
+            // The level of the zoom built and drawn: the geometry the image is asked from
+            draw(runner, scene, svg);
+            runner.engine().loadUntilDone();
+            draw(runner, scene, svg);
+            assertEquals(svg.getDetailLevel(), svg.getDrawnDetailLevel());
+            mode(List.of(svg), ESVGDrawMode.TEXTURE);
+            untilMade(runner, scene, List.of(svg));
+            try (Views.Scope ignored = Views.enter(scene)) {
+                List<SVGTextureImage> images = textures().images();
+                assertEquals(1, images.size());
+                assertFalse(images.get(0).isOwn());
+                made.set(images.get(0));
+            }
+        });
+        return made.get();
     }
 
     // Far wider than the view: still its nine parts, from the image of the document; prepare asks its whole level
