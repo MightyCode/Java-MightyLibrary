@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -157,6 +159,94 @@ class FloatTweeningTest {
         FloatTweening tweening = twoSeconds(ETweeningOption.Direct);
 
         assertArrayEquals(new float[]{3.75f, 7.5f, 10f}, run(tweening, 3, 0.75f), EPS);
+    }
+
+    // The value of a linear tweening of two seconds from 0 to 10 at this time, for an option in a loop
+    private static float loopValueAt(ETweeningOption option, double time) {
+        double inTurn = time % 2;
+        boolean back = option != ETweeningOption.Loop && (long) (time / 2) % 2 == 1;
+        return (float) (5 * (back ? 2 - inTurn : inTurn));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ETweeningOption.class, names = {"Loop", "LoopMirrored", "LoopReversed"})
+    void aLoopLosesNoTimeAtItsTurns(ETweeningOption option) {
+        FloatTweening tweening = twoSeconds(option);
+        float step = 0.3f;
+
+        double time = 0;
+        while (time < 200) {
+            tweening.update(step);
+            time += step;
+            assertEquals(loopValueAt(option, time), tweening.value(), 1e-3f, "at " + time);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ETweeningOption.class, names = {"Loop", "LoopMirrored", "LoopReversed"})
+    void oneUpdateOfALoopGoesThroughSeveralTurns(ETweeningOption option) {
+        for (float seconds : new float[]{3f, 4.5f, 6.5f, 9f}) {
+            FloatTweening tweening = twoSeconds(option);
+            tweening.update(seconds);
+            assertEquals(loopValueAt(option, seconds), tweening.value(), EPS, "after " + seconds);
+            assertFalse(tweening.finished());
+            assertEquals(0f, tweening.overshoot());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ETweeningOption.class, names = {"DirectMirrored", "DirectReversed"})
+    void theWayBackStartsWithTheTimePastTheHalf(ETweeningOption option) {
+        FloatTweening tweening = twoSeconds(option);
+
+        assertArrayEquals(new float[]{3.75f, 7.5f, 8.75f, 5f, 1.25f, 0f}, run(tweening, 6, 0.75f), EPS);
+        assertTrue(tweening.finished());
+        assertEquals(0.5f, tweening.overshoot(), EPS);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ETweeningOption.class, names = {"DirectMirrored", "DirectReversed"})
+    void oneUpdateGoesThereAndBack(ETweeningOption option) {
+        FloatTweening tweening = twoSeconds(option);
+
+        tweening.update(5f);
+
+        assertEquals(0f, tweening.value(), EPS);
+        assertTrue(tweening.finished());
+        assertEquals(1f, tweening.overshoot(), EPS);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ETweeningOption.class)
+    void withoutDurationTheValueIsTheEndForEveryOption(ETweeningOption option) {
+        FloatTweening tweening = new FloatTweening();
+        tweening.setTweeningOption(option);
+        tweening.initTwoValue(0f, 3f, 8f);
+
+        assertArrayEquals(new float[]{8f, 8f, 8f}, run(tweening, 3), EPS);
+        assertEquals(!tweening.isEndless(), tweening.finished());
+    }
+
+    @Test
+    void theOvershootIsTheTimePastTheEnd() {
+        FloatTweening tweening = twoSeconds(ETweeningOption.Direct);
+
+        tweening.update(1.5f);
+        assertEquals(0f, tweening.overshoot());
+        tweening.update(0.75f);
+        assertEquals(0.25f, tweening.overshoot(), EPS);
+        tweening.update(0.75f);
+        assertEquals(0.75f, tweening.overshoot(), EPS, "all of an update after the end");
+
+        tweening.initTwoValue(2f, 0f, 10f);
+        assertEquals(0f, tweening.overshoot());
+        assertFalse(tweening.finished());
+    }
+
+    @Test
+    void onlyTheLoopsAreEndless() {
+        for (ETweeningOption option : ETweeningOption.values())
+            assertEquals(option.name().startsWith("Loop"), twoSeconds(option).isEndless(), option.name());
     }
 
     @Test
