@@ -27,22 +27,32 @@ final class EveryoneReader extends InputReader {
         return false;
     }
 
+    // Held for a player now, for none at the previous tick
     @Override
     boolean isSimulatedPressed(int action) {
+        boolean pressed = false;
         for (int i = 0; i < players.size(); ++i) {
-            if (players.get(i).isSimulatedPressed(action))
-                return true;
+            PlayerInputs player = players.get(i);
+            if (player.isSimulatedPressed(action))
+                pressed = true;
+            else if (player.isSimulatedHeld(action) || player.isSimulatedReleased(action))
+                return false;
         }
-        return false;
+        return pressed;
     }
 
+    // Held for a player at the previous tick, for none now
     @Override
     boolean isSimulatedReleased(int action) {
+        boolean released = false;
         for (int i = 0; i < players.size(); ++i) {
-            if (players.get(i).isSimulatedReleased(action))
-                return true;
+            PlayerInputs player = players.get(i);
+            if (player.isSimulatedHeld(action))
+                return false;
+            if (player.isSimulatedReleased(action))
+                released = true;
         }
-        return false;
+        return released;
     }
 
     @Override

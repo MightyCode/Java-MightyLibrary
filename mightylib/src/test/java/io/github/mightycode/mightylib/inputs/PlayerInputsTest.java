@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.inputs.inputType.AxisMouse;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
@@ -261,7 +262,7 @@ class PlayerInputsTest {
         inputs.simulatePress(FIRE, 1);
         tick();
         assertTrue(first.inputPressed(FIRE), "without player: player 0");
-        assertTrue(inputs.inputPressed(FIRE));
+        assertFalse(inputs.inputPressed(FIRE), "without player, already held");
         assertFalse(second.inputPressed(FIRE));
 
         second.simulateRelease(FIRE);
@@ -270,6 +271,83 @@ class PlayerInputsTest {
         assertFalse(inputs.getState(FIRE));
         assertThrows(IllegalStateException.class,
                 () -> second.simulatePress(InputAction.of("test_player_inputs:unknown"), 1));
+    }
+
+    // As for the real devices: without player, the action goes down with the first who holds it, up with the last
+    @Test
+    void withoutPlayerASimulatedActionIsReleasedByTheLastWhoHoldsIt() {
+        first.simulatePress(FIRE, Simulation.UNTIL_RELEASE);
+        second.simulatePress(FIRE, 1);
+        tick();
+        assertTrue(inputs.inputPressed(FIRE), "both at the same tick");
+
+        tick();
+        assertTrue(second.inputReleased(FIRE));
+        assertTrue(inputs.getState(FIRE));
+        assertFalse(inputs.inputReleased(FIRE), "still held for the first");
+
+        first.simulateRelease(FIRE);
+        second.simulatePress(FIRE, 1);
+        tick();
+        assertTrue(first.inputReleased(FIRE));
+        assertTrue(second.inputPressed(FIRE));
+        assertFalse(inputs.inputPressed(FIRE), "held without interruption");
+        assertFalse(inputs.inputReleased(FIRE));
+
+        tick();
+        assertTrue(inputs.inputReleased(FIRE));
+        assertFalse(inputs.getState(FIRE));
+    }
+
+    @Test
+    void theMouseIsReadByThePlayerWhoHasItsScheme() {
+        FakeMouse mouse = new FakeMouse();
+        InputManager withMouse = TestInputs.Manager(mouse, null, registry);
+        withMouse.init(new ActionInput[]{
+                new ActionInput(FIRE, new InputSimple(GLFW_MOUSE_BUTTON_LEFT, EInputType.Mouse))
+        }, new AxisInput[]{new AxisInput(MOVE, new AxisMouse(AxisMouse.X))});
+        withMouse.updateInputs();
+        mouse.left = true;
+        mouse.x += 8;
+        withMouse.updateInputs();
+        assertTrue(withMouse.player(0).inputPressed(FIRE));
+        assertEquals(8, withMouse.player(0).getAxis(MOVE));
+        assertFalse(withMouse.player(1).getState(FIRE));
+        assertEquals(0, withMouse.player(1).getAxis(MOVE));
+
+        withMouse.players().assign(InputScheme.KEYBOARD_MOUSE, 1);
+        assertFalse(withMouse.player(0).getState(FIRE));
+        assertEquals(0, withMouse.player(0).getAxis(MOVE));
+        assertTrue(withMouse.player(1).getState(FIRE));
+        assertEquals(8, withMouse.player(1).getAxis(MOVE));
+    }
+
+    // Two windows of an engine: the same players, each its keyboard, its simulation and its memory of the presses
+    @Test
+    void theWindowsShareThePlayersOnly() {
+        InputManager other = new InputManager(new KeyboardManager(), null, inputs.players(), registry);
+        other.init(new ActionInput[]{new ActionInput(FIRE, sides(GLFW_KEY_SPACE, GLFW_KEY_ENTER))});
+        IPlayerInputs otherFirst = other.player(0), otherSecond = other.player(1);
+
+        hold(GLFW_KEY_SPACE);
+        otherSecond.simulatePress(FIRE, Simulation.UNTIL_RELEASE);
+        tick();
+        other.updateInputs();
+        assertTrue(first.getState(FIRE));
+        assertFalse(otherFirst.getState(FIRE), "the key of the other window");
+        assertFalse(second.getState(FIRE), "simulated in the other window");
+        assertTrue(first.consumePressed(FIRE, 0));
+        assertTrue(otherSecond.pressedWithin(FIRE, 0));
+
+        other.simulateReleaseAll();
+        other.getKeyboardManager().simulateKey(GLFW_KEY_SPACE, Simulation.UNTIL_RELEASE);
+        inputs.players().assign(LEFT, 1);
+        tick();
+        other.updateInputs();
+        assertTrue(second.getState(FIRE), "the release of the other window left this one");
+        assertTrue(otherSecond.getState(FIRE), "the assignment is seen by both");
+        assertFalse(first.getState(FIRE));
+        assertFalse(otherFirst.getState(FIRE));
     }
 
     @Test
