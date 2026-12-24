@@ -145,5 +145,19 @@ Aucune.
 
 Vérifié : les tests de chaque système touché après son étape ; `tools/analyse.py` après l'étape 6, ses deux remarques sur le code nouveau corrigées ensuite (analyse à relancer une fois à la fin).
 
-### Reste : étape 7
-Manuel, documents, suite complète, vérification en jeu, `manual.py build`, `coverage.py`, `install.py`, puis fin de ce bilan (avec la liste à vérifier à la main) et `push` de la branche.
+### Étape 7 : faite
+Manuel (guide `guides/scheduling.md` ajouté à la navigation de `tools/manual.py`, exemple `DuelPhases` et son test), documents, notes de Dualz et d'Historia (écrites dans leurs dépôts, non commitées).
+
+Écart au plan : l'étape 7 a été faite avec le modèle des étapes 1 à 6, l'utilisateur ayant demandé de continuer.
+
+Vérifié, une fois, sur le commit `b4e4e257` (les commits suivants ne touchent que le guide et ce bilan) :
+- suite complète du réacteur, tests GL compris, par `python tools/coverage.py` (`mvn -P coverage test`) : 5 211 tests, 0 échec, 24 ignorés (20 de bancs, 3 qui écrivent les données du manuel, 1 de `PlayerInputsTest`) ; 91 % des lignes, plancher inchangé (il se relève d'après le CI) ;
+- `python tools/analyse.py` : rien sur le code nouveau ;
+- `python -m unittest discover -s tools/tests` : 216 tests passés ;
+- `python tools/manual.py build` : trois liens vers l'API du guide corrigés, puis construction réussie des deux langues ;
+- en jeu, `WaveFunctionCollapse2D` : `scheduler` montre `wave-step`, son temps restant est figé en pause (0,299 s avant et après une seconde) et repart à la reprise ; `leakcheck` sans fuite, 0 ERROR, 0 WARNING ;
+- `python tools/install.py`.
+
+### À vérifier à la main
+- `WaveFunctionCollapse2D` : une tuile toutes les 0,33 s environ, arrêt avec `time pause`, Entrée pour la génération immédiate, Tab pour recommencer.
+- `GUIWidgets2D` et `Menu2D` : tweens en boucle sans saut visible.
