@@ -1,6 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
-import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 
 /**
@@ -25,9 +25,9 @@ public final class AxisMouse extends AxisBinding {
     public int source() { return source; }
 
     @Override
-    protected float raw(IInputManager inputManager) {
-        MouseManager mouse = inputManager.getMouseManager();
-        // No mouse without window
+    protected float raw(IInputSource inputs) {
+        MouseManager mouse = inputs.mouse();
+        // Not read: no window, or the mouse of someone else
         if (mouse == null)
             return 0;
         switch (source) {

@@ -8,7 +8,6 @@ import io.github.mightycode.mightylib.inputs.EGyroAxis;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylib.inputs.inputType.AxisGamepadGyro;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -131,10 +130,6 @@ public class Gamepads2D extends Scene {
             aim.y = Math.max(top, Math.min(bottom, aim.y));
         }
     }
-
-    // The crosshair follows the turns of the pad: left and up move it left and up
-    private final AxisGamepadGyro aimX = new AxisGamepadGyro(EGyroAxis.YAW, -AIM_PIXELS_PER_RADIAN);
-    private final AxisGamepadGyro aimY = new AxisGamepadGyro(EGyroAxis.PITCH, -AIM_PIXELS_PER_RADIAN);
 
     private Controls controls;
     private float previousScale;
@@ -268,7 +263,7 @@ public class Gamepads2D extends Scene {
             return;
         }
 
-        controls.update(gamepads(), aimX.getAxis(inputs), aimY.getAxis(inputs));
+        controls.update(gamepads(), aim(EGyroAxis.YAW), aim(EGyroAxis.PITCH));
         controls.clamp(aimArea[0] + CROSSHAIR / 2, aimArea[1] + CROSSHAIR / 2, aimArea[2] - CROSSHAIR / 2,
                 aimArea[3] - CROSSHAIR / 2);
         crosshair.setPosition(new Vector2f(controls.aim).sub(CROSSHAIR / 2, CROSSHAIR / 2));
@@ -280,6 +275,11 @@ public class Gamepads2D extends Scene {
             info.setText(text);
             shownInfo = text;
         }
+    }
+
+    // What the gyroscope of any gamepad moved the crosshair during the tick, in pixels: left and up move it left and up
+    private float aim(EGyroAxis axis) {
+        return -AIM_PIXELS_PER_RADIAN * gamepads().getGyroDelta(axis, GamepadManager.ANY_PLAYER);
     }
 
     // The squares moved by the sticks of the gamepad of their player, kept whole in the zone players

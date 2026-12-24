@@ -122,13 +122,13 @@ class InputRegistryTest {
         manager.init(new ActionInput[]{
                 new ActionInput(JUMP, new IAction() {
                     @Override
-                    public boolean getState(IInputManager inputManager) { return false; }
+                    public boolean getState(IInputSource inputs) { return false; }
 
                     @Override
-                    public boolean actionPressed(IInputManager inputManager) { return false; }
+                    public boolean actionPressed(IInputSource inputs) { return false; }
 
                     @Override
-                    public boolean actionReleased(IInputManager inputManager) { return false; }
+                    public boolean actionReleased(IInputSource inputs) { return false; }
                 })});
         manager.simulatePress(JUMP, 2);
         manager.updateActionSimulation();

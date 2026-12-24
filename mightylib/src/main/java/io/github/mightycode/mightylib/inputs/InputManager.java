@@ -47,6 +47,9 @@ public final class InputManager implements IInputManager {
 
     private final Map<InputAction, ActionInput> actionConfigurations;
 
+    // What the bindings read
+    private final IInputSource source;
+
     // Simulated actions (commands, scripts), combined with the real inputs, by InputRegistry.index
     private final InputSimulation simulation;
 
@@ -77,6 +80,7 @@ public final class InputManager implements IInputManager {
         this.mouseManager = mouseManager;
         this.gamepadManager = gamepadManager;
         this.registry = Objects.requireNonNull(registry, "registry");
+        source = new InputSource(this);
 
         actionConfigurations = new HashMap<>();
         simulation = new InputSimulation();
@@ -234,7 +238,7 @@ public final class InputManager implements IInputManager {
         if (axisSimulation.getState(index))
             return simulatedAxisValues.getOrDefault(index, 0f);
 
-        return axisInput.axisBinding().getAxis(this);
+        return axisInput.axisBinding().getAxis(source);
     }
 
     // Set the axis to a value during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
@@ -289,7 +293,7 @@ public final class InputManager implements IInputManager {
 
         boolean raw = beginRead(action);
         try {
-            return actionInput.getState(this) || simulation.getState(index);
+            return actionInput.getState(source) || simulation.getState(index);
         } finally {
             endRead(raw);
         }
@@ -312,7 +316,7 @@ public final class InputManager implements IInputManager {
 
         boolean raw = beginRead(action);
         try {
-            return simulation.getState(index) ? 1 : actionInput.getValue(this);
+            return simulation.getState(index) ? 1 : actionInput.getValue(source);
         } finally {
             endRead(raw);
         }
@@ -331,7 +335,7 @@ public final class InputManager implements IInputManager {
 
         boolean raw = beginRead(action);
         try {
-            return actionInput.actionPressed(this) || simulation.pressed(index);
+            return actionInput.actionPressed(source) || simulation.pressed(index);
         } finally {
             endRead(raw);
         }
@@ -350,7 +354,7 @@ public final class InputManager implements IInputManager {
 
         boolean raw = beginRead(action);
         try {
-            return actionInput.actionReleased(this) || simulation.released(index);
+            return actionInput.actionReleased(source) || simulation.released(index);
         } finally {
             endRead(raw);
         }

@@ -89,7 +89,7 @@ class Gamepads2DTest {
         press(Gamepad.BUTTON_START);
         assertTrue(gamepads.isSensorsEnabled());
 
-        // The pad turns left: the crosshair goes left, as the scene reads it through AxisGamepadGyro
+        // The pad turns left: the crosshair goes left, as the scene reads it
         gamepad.simulateGyro(0, 2, 0, 1);
         // A tick of the engine: 2 rad/s times its duration
         engine.advance(0.1f).step();

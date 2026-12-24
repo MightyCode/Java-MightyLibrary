@@ -5,9 +5,11 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputAxis;
 import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepad;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepadGyro;
+import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisMouse;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
@@ -77,16 +79,19 @@ class HeadlessInputsTest {
                     new InputGamepadAxis(GLFW.GLFW_GAMEPAD_AXIS_LEFT_X, 1));
             for (IAction action : actions) {
                 String name = action.getClass().getSimpleName();
-                assertFalse(action.getState(inputs), name);
-                assertFalse(action.actionPressed(inputs), name);
-                assertFalse(action.actionReleased(inputs), name);
-                assertEquals(0f, action.getValue(inputs), name);
+                inputs.init(new ActionInput[]{new ActionInput(JUMP, action)});
+                assertFalse(inputs.getState(JUMP), name);
+                assertFalse(inputs.inputPressed(JUMP), name);
+                assertFalse(inputs.inputReleased(JUMP), name);
+                assertEquals(0f, inputs.getValue(JUMP), name);
             }
 
             List<IAxis> axes = Arrays.asList(new AxisMouse(AxisMouse.X), new AxisMouse(AxisMouse.SCROLL_Y),
                     new AxisGamepad(GLFW.GLFW_GAMEPAD_AXIS_LEFT_X), new AxisGamepadGyro(EGyroAxis.YAW, 1f));
-            for (IAxis axis : axes)
-                assertEquals(0f, axis.getAxis(inputs), axis.getClass().getSimpleName());
+            for (IAxis axis : axes) {
+                inputs.init(new ActionInput[0], new AxisInput[]{new AxisInput(MOVE, axis)});
+                assertEquals(0f, inputs.getAxis(MOVE), axis.getClass().getSimpleName());
+            }
         }
     }
 

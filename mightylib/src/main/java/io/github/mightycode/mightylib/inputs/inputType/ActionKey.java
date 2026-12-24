@@ -1,11 +1,11 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.IInputManager;
 
 import java.util.Objects;
 
-// An action read by its key in the IInputManager that reads the binding: its binding in that window
+// An action read by its key, for the reader of the binding: its binding in that window
 final class ActionKey implements IAction {
     private final InputAction action;
 
@@ -14,23 +14,23 @@ final class ActionKey implements IAction {
     }
 
     @Override
-    public boolean getState(IInputManager inputManager) {
-        return inputManager.getState(action);
+    public boolean getState(IInputSource inputs) {
+        return inputs.actions().getState(action);
     }
 
     @Override
-    public float getValue(IInputManager inputManager) {
-        return inputManager.getValue(action);
+    public float getValue(IInputSource inputs) {
+        return inputs.actions().getValue(action);
     }
 
     @Override
-    public boolean actionPressed(IInputManager inputManager) {
-        return inputManager.inputPressed(action);
+    public boolean actionPressed(IInputSource inputs) {
+        return inputs.actions().inputPressed(action);
     }
 
     @Override
-    public boolean actionReleased(IInputManager inputManager) {
-        return inputManager.inputReleased(action);
+    public boolean actionReleased(IInputSource inputs) {
+        return inputs.actions().inputReleased(action);
     }
 
     @Override

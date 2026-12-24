@@ -13,7 +13,7 @@ import java.util.List;
  * InputManager::new. The engine without window has one too (Engine.inputs), without device: only the simulated actions
  * and axes reach it.
  */
-public interface IInputManager {
+public interface IInputManager extends IInputs {
     /** The keyboard of the window, null without window. */
     KeyboardManager getKeyboardManager();
 
@@ -51,9 +51,6 @@ public interface IInputManager {
      */
     InputFocus focus();
 
-    // Value of the axis for this tick, 0 if not bound
-    float getAxis(InputAxis axis);
-
     // Set the axis to a value during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     void simulateAxis(InputAxis axis, float value, int ticks);
 
@@ -67,37 +64,6 @@ public interface IInputManager {
 
     Collection<AxisInput> getAxes();
 
-    boolean getState(InputAction action);
-
-    /**
-     * Strength of the action, from 0 to 1 : 1 when a key or a button is held (or the action is simulated), progressive
-     * for a gamepad axis. For a speed, a movement : value * maxSpeed.
-     */
-    float getValue(InputAction action);
-
-    boolean inputPressed(InputAction action);
-
-    boolean inputReleased(InputAction action);
-
-    /**
-     * Whether the action was pressed at this tick or in the given number of ticks of the game before it (a jump
-     * pressed just before landing): 0 is {@link #inputPressed} of this tick. The manager remembers the last press of
-     * each bound action at the start of each tick, simulated or not, unless the action was hidden then (blocked
-     * manager, focus), a focus change later in that tick hid that press, or the clock of the presses was paused then
-     * (a key of the pause menu), except at a tick a step of the pause moves ({@code Clock.step}). The ticks are those
-     * of that clock ({@link #setPressClock}): a pause or a freeze keeps the press, a slow motion at 0.5 makes a tick
-     * of the game last two.
-     * @throws IllegalArgumentException for a negative number of ticks
-     */
-    boolean pressedWithin(InputAction action, int ticks);
-
-    /**
-     * Same as {@link #pressedWithin}, and when true forgets that press, so that it serves once: the next calls answer
-     * false until the action is pressed again. {@link #inputPressed} of this tick is not changed.
-     * @throws IllegalArgumentException for a negative number of ticks
-     */
-    boolean consumePressed(InputAction action, int ticks);
-
     /**
      * The clock whose ticks {@link #pressedWithin} counts: that of the world the actions drive (a child clock paused
      * alone), the real clock for a memory that runs in a pause. The game clock of the engine of the thread by default
@@ -105,9 +71,6 @@ public interface IInputManager {
      * ({@code GameTime.ticksMoved}): a long tick capped counts one. Main thread of the engine.
      */
     void setPressClock(IClock clock);
-
-    /** Same as getState (Press, Release) or inputPressed/inputReleased (Pressed, Released), chosen by the enum. */
-    boolean isInput(InputAction action, EInputState state);
 
     // Bound actions matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
     List<ActionInput> matchActions(String name);
