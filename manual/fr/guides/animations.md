@@ -1,5 +1,5 @@
 ---
-translation_of: 504b3daa8880
+translation_of: 6c9c6b51e1cb
 ---
 
 # Animations
@@ -155,6 +155,17 @@ sur l'entité. [[api:AnimationComponent#setRemoveEntityWhenFinished|setRemoveEnt
 fin de son clip : une fumée ou une étincelle jouée une fois.
 
 [[example:KnightAnimations#entity]]
+
+Pour un clip joué une fois, le monde fabrique l'entité à votre place :
+[[api:EntityWorld#effect(AnimationSetData,String,float,float)|effect]]
+joue un clip qui finit à un point du monde, l'origine de ses frames à ce point, puis retire l'entité et libère son
+dessin. Il rend l'entité, et un [[api:EffectOptions]] change l'aspect de l'effet et où il va :
+
+[[example:OneShotEffects#effect]]
+
+`createdBy(entity)` met l'effet dans le groupe d'une entité, à sa couche et à sa profondeur : il part avec la salle. Un
+effet va au bout de son clip même hors de la [zone active](entities.md). Un clip qui boucle, un clip absent du set ou un
+set non chargé est refusé par une `IllegalArgumentException`.
 
 ## Débogage
 

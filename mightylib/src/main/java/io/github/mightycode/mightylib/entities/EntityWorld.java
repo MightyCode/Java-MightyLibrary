@@ -3,11 +3,13 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.entities.combat.EntityCombat;
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.combat.internal.CombatAccess;
+import io.github.mightycode.mightylib.entities.internal.AnimationComponents;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
@@ -16,6 +18,10 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.animation.AnimationClip;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
+import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
@@ -25,6 +31,7 @@ import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -343,6 +350,100 @@ public final class EntityWorld {
     boolean takesCreatedBy(Entity caller) {
         EntityGroup group = caller.group();
         return !clearing && (group == null || !group.isRemoved());
+    }
+
+    /**
+     * Plays a clip of a set of animations once, the origin of its frames at (x, y), units: an entity without script,
+     * added as {@link #add} does, that leaves the world and frees its drawing at the end of the clip, out of the active
+     * area too ({@link Entity#setAlwaysActive always active}). Main thread.
+     *
+     * @return the entity of the effect; null and nothing made while the world is cleared
+     * @throws IllegalArgumentException for a set not loaded, a clip unknown or one that loops, a position not finite
+     * @throws IllegalStateException    in an engine with windows, out of a view that has a 2D camera
+     */
+    public Entity effect(AnimationSetData set, String clip, float x, float y) {
+        return effect(set, clip, x, y, EffectOptions.NONE);
+    }
+
+    /**
+     * Plays a clip of a set of animations once with these options (size, mirrors, layer, speed, movement, creator),
+     * the origin of its frames at (x, y), units: an entity without script, added as {@link #add} does, that leaves the
+     * world and frees its drawing at the end of the clip, out of the active area too
+     * ({@link Entity#setAlwaysActive always active}). Main thread.
+     *
+     * @return the entity of the effect; null and nothing made while the world is cleared or the group of its creator
+     *         removed
+     * @throws IllegalArgumentException for a set not loaded, a clip unknown or one that loops, a position not finite,
+     *                                  a creator or a followed entity out of this world, or an effect that both
+     *                                  moves and follows an entity
+     * @throws IllegalStateException    in an engine with windows, out of a view that has a 2D camera
+     */
+    public Entity effect(AnimationSetData set, String clip, float x, float y, EffectOptions options) {
+        return effect(scriptSource != null ? scriptSource.resources() : null, set, clip, x, y, options);
+    }
+
+    // The same, its animator reading these resources (null: those of the engine of the current view)
+    Entity effect(Resources resources, AnimationSetData set, String clip, float x, float y, EffectOptions options) {
+        Objects.requireNonNull(set, "set");
+        Objects.requireNonNull(clip, "clip");
+        Objects.requireNonNull(options, "options");
+        Entity creator = options.creator();
+        Entity carrier = options.carrier();
+        boolean moves = options.velocityX() != 0 || options.velocityY() != 0;
+        if (creator != null && creator.world() != this)
+            throw new IllegalArgumentException("the creator " + creator + " is not in the world " + name);
+        if (carrier != null && carrier.world() != this)
+            throw new IllegalArgumentException("the followed entity " + carrier + " is not in the world " + name);
+        if (carrier != null && moves)
+            throw new IllegalArgumentException("an effect moves or follows an entity, not both");
+        if (set.hasFailed())
+            throw new IllegalArgumentException("the set of animations '" + set.getDataName() + "' failed to load");
+        if (!set.isLoaded())
+            throw new IllegalArgumentException("the set of animations '" + set.getDataName() + "' is not loaded");
+        if (!Float.isFinite(x) || !Float.isFinite(y))
+            throw new IllegalArgumentException("a finite position expected, got " + x + ", " + y);
+        AnimationClip played = set.clip(clip);
+        if (played == null)
+            throw new IllegalArgumentException("no clip '" + clip + "' in the set " + set.getDataName());
+        if (played.isLooping())
+            throw new IllegalArgumentException("the clip '" + clip + "' of " + set.getDataName() + " loops: an effect "
+                    + "plays a clip that ends");
+        if (clearing || (creator != null && !takesCreatedBy(creator)))
+            return null;
+
+        // Everything is checked before the component is made: its renderer would be left to nobody
+        Animator animator = new Animator(resources, set);
+        AnimationComponent component;
+        try {
+            component = AnimationComponents.Make(animator);
+        } catch (ScriptException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+        animator.play(clip);
+        animator.setCurrentAnimationSpeed(options.speed());
+        component.setRemoveEntityWhenFinished(true).setFlipX(options.flipX());
+        Animation2DRenderer renderer = component.renderer();
+        if (renderer != null) {
+            renderer.setVerticalFlip(options.flipY());
+            if (options.scaleX() != 1f || options.scaleY() != 1f)
+                renderer.setScale(new Vector2f(options.scaleX(), options.scaleY()));
+        }
+
+        Entity entity = new Entity();
+        // A point out of the active area would never reach the end of its clip, its renderer kept
+        entity.setAlwaysActive(true);
+        entity.setPosition(x, y);
+        entity.setLayer(options.layerOr(creator != null ? creator.layer() : 0));
+        entity.setDepth(options.depthOr(creator != null ? creator.depth() : 0f));
+        entity.add(component);
+        if (moves)
+            entity.add(new EffectDrift(options.velocityX(), options.velocityY()));
+        if (creator != null)
+            ScriptSpawns.JoinGroup(entity, creator);
+        if (carrier != null)
+            entity.attachTo(carrier, x - carrier.x(), y - carrier.y());
+        add(entity);
+        return entity;
     }
 
     /**

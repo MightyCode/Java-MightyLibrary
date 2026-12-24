@@ -23,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The sub-object animation of a script (a renderer needs GL) and the callbacks of the animation: play, show without
- * events, the clip and its end, the points and boxes, the refusals at the line of the script (scripts/animated.lua).
+ * events, the clip and its end, the points and boxes, the refusals at the line of the script (scripts/animated.lua);
+ * the one-shot effect of a script and its scales, and the one of Java drawn at its scale and with its mirrors.
  */
 @MightySceneTest(config = AnimationScriptGLTest.Config.class)
 class AnimationScriptGLTest {
@@ -258,6 +259,71 @@ class AnimationScriptGLTest {
                 world.clear();
                 Views.engine().resources().deleteResource(data);
             }
+        }
+    }
+
+    @Test
+    void theScaleOfAnAxisWinsOverTheScaleOfAnEffectOfAScript(SceneRunner runner) {
+        runner.frames(1);
+        AnimationSetData data = set();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Views.engine().resources().addPreLoadedResource(data);
+        }
+        runner.engine().loadUntilDone();
+
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            EntityWorld world = new EntityWorld();
+            Entity effecter = new Entity("effecter");
+            ScriptComponent script = effecter.add(new ScriptComponent("effecter"));
+            world.add(effecter);
+            try {
+                assertTrue(script.function("scales").call().arg(script.self()).invoke(), script.failure());
+                assertEquals(5, world.size());
+                float[][] expected = {{2f, 2f}, {3f, 2f}, {2f, 4f}, {3f, 4f}};
+                for (int i = 0; i < expected.length; ++i) {
+                    Animation2DRenderer renderer = world.entities().get(i + 1).component(AnimationComponent.class)
+                            .renderer();
+                    assertEquals(expected[i][0], renderer.getScale().x, "effect " + i);
+                    assertEquals(expected[i][1], renderer.getScale().y, "effect " + i);
+                }
+            } finally {
+                world.clear();
+                Views.engine().resources().deleteResource(data);
+            }
+        }
+    }
+
+    @Test
+    void anEffectOfJavaIsDrawnAtItsScaleAndMirrors(SceneRunner runner) {
+        runner.frames(1);
+        AnimationSetData data = set();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Views.engine().resources().addPreLoadedResource(data);
+        }
+        runner.engine().loadUntilDone();
+
+        Map<String, Integer> before = runner.leakSnapshot();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            EntityWorld world = new EntityWorld();
+            try {
+                Entity effect = world.effect(data, "once", 1, 2, new EffectOptions().scale(2f, 3f).flip(true, true));
+                Animation2DRenderer renderer = effect.component(AnimationComponent.class).renderer();
+                assertNotNull(renderer, "drawn in an engine with windows");
+                assertEquals(2f, renderer.getScale().x);
+                assertEquals(3f, renderer.getScale().y);
+                assertTrue(renderer.isHorizontalFlip());
+                assertTrue(renderer.isVerticalFlip());
+
+                world.update(0.3f);
+                world.update(0.3f);
+                assertFalse(effect.isInWorld(), "removed at the end of its clip");
+            } finally {
+                world.clear();
+            }
+        }
+        runner.assertNoLeak(before);
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Views.engine().resources().deleteResource(data);
         }
     }
 }

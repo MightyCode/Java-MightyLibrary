@@ -29,12 +29,15 @@ public final class EntitiesAccess {
 
         /**
          * A one-shot effect: an entity without script that plays this clip of a set once, the origin of its frames at
-         * this point (units), removed at the end of the clip.
+         * this point (units), removed at the end of the clip; made by the world of the caller (EntityWorld.effect).
          *
+         * @param options null for none: scale, scaleX, scaleY, flipX, flipY, layer, depth, speed, velocityX,
+         *                velocityY, and the entity attachTo
          * @throws io.github.mightycode.mightylib.scripting.ScriptException for a set not loaded, a clip unknown or
-         *                                                                  one that loops
+         *                                                                  one that loops, an option unknown or
+         *                                                                  refused
          */
-        void effect(Entity caller, String set, String clip, float x, float y);
+        void effect(IHostCall call, Entity caller, String set, String clip, float x, float y, ScriptTable options);
 
         /**
          * The resources the scripts of the world of the entity are read in (its script source, else the engine of
