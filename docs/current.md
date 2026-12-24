@@ -1,11 +1,5 @@
-# Gros point actuel — Briques de jeu en Java : scène à deux joueurs
+# Gros point actuel
 
 **Ce fichier ne contient que ce qui reste à faire, jamais l'historique.** Quand un objectif est atteint (même en partie) : supprimer sa ligne, ou la réécrire pour ne garder que le reste. Aucun « fait », « déjà », « aujourd'hui fait X » : l'état actuel est décrit dans `architecture/`, l'historique est dans git. Fichier vide → **discuter** avec l'utilisateur du point en tête de `later.md`, puis l'écrire ici (format et cycle de vie : skill `/planification-ml`, « Écrire `docs/current.md` »). Propositions **à valider avec l'utilisateur avant d'appliquer** ; changements cassants maintenant, avant toute version publiée. Chaque objectif passe par `/planification-ml` avant son implémentation, sauf un objectif simple (peu de fichiers, aucun choix de conception ni d'API ouvert), qui peut aller directement à `/implement-next-objective`. (U) = le plus urgent.
 
 Philosophie de `decisions.md` : usage courant facile (niveau Processing), réimplémentation (presque) complète possible par héritage + injection. Prérequis de la bibliothèque réutilisable, du modding, du thème et des langues, de Lua et de la physique injectable : chaque commit écrit sans elle ajoute du code à reprendre.
-
-Ce point passe avant « Effets 2D : particules et post-traitement » (`later.md`) parce qu'il essaie ensemble les briques sur lesquelles Dualz se construit (actions par joueur, phases, actions différées, effets ponctuels), alors que les particules ne bloquent le début d'aucun des deux jeux. **Critère de fin** : une scène de la démo fait jouer deux joueurs avec les mêmes actions, sur un clavier partagé et sur deux manettes, enchaîne ses phases par des actions différées et joue des effets ponctuels, sans action déclarée en double, sans minuterie mise à jour à la main et sans entité montée à la main.
-
-- **Scène de démo à deux joueurs** (test d'acceptation du point) ; `demo/CLAUDE.md`.
-  - Une scène de la démo : deux joueurs lus par les mêmes actions (`IInputManager.player`, schémas et actions `demo:duel_*` de la zone `players` d'`Inputs2D`), clavier partagé et deux manettes, joueur qui rejoint (`joining`) ; phases (attente, jeu, fin) enchaînées par des actions différées ; effets ponctuels en Java ; son test au kit ; un exemple du manuel et les pages des trois briques.
-  - Ce qui se révèle impossible ou pénible par l'API publique est corrigé ou inscrit dans `limites.md`.
