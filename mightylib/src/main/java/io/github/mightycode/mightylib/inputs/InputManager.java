@@ -263,7 +263,10 @@ public final class InputManager implements IInputManager {
 
         if (players.gamepads() == null)
             return null;
-        for (Gamepad gamepad : players.gamepads().getConnectedGamepads()) {
+        List<Gamepad> connected = players.gamepads().getConnectedGamepads();
+        // By index: no iterator per tick of a join screen
+        for (int i = 0; i < connected.size(); ++i) {
+            Gamepad gamepad = connected.get(i);
             // A joystick without mapping reads nothing and can have no player
             if (gamepad.isMapped() && gamepad.getPlayer() == Gamepad.NO_PLAYER
                     && alone.ofGamepad(gamepad).inputPressed(action))
