@@ -106,8 +106,9 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         if (table == null)
             return options;
         MapProperties values = table.values();
-        float scaleX = 1f;
-        float scaleY = 1f;
+        // Read first: the fields of a table come in no order, and scaleX and scaleY win over it
+        float scaleX = values.has("scale") ? Number(values, "scale", EFFECT_OPTIONS) : 1f;
+        float scaleY = scaleX;
         boolean flipX = false;
         boolean flipY = false;
         float velocityX = 0f;
@@ -116,8 +117,6 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
             try {
                 switch (name) {
                     case "scale":
-                        scaleX = Number(values, name, EFFECT_OPTIONS);
-                        scaleY = scaleX;
                         break;
                     case "scaleX":
                         scaleX = Number(values, name, EFFECT_OPTIONS);

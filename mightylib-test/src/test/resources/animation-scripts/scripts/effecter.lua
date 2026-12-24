@@ -35,4 +35,12 @@ function Effecter:movingAndFollowing()
     self:effect("animationScriptTest", "once", 0, 0, { velocityX = 1, attachTo = self })
 end
 
+-- scaleX and scaleY win over scale, whatever the order of the fields (AnimationScriptGLTest)
+function Effecter:scales()
+    self:effect("animationScriptTest", "once", 0, 0, { scale = 2 })
+    self:effect("animationScriptTest", "once", 0, 0, { scale = 2, scaleX = 3 })
+    self:effect("animationScriptTest", "once", 0, 0, { scaleY = 4, scale = 2 })
+    self:effect("animationScriptTest", "once", 0, 0, { scaleX = 3, scale = 2, scaleY = 4 })
+end
+
 return Effecter
