@@ -133,7 +133,8 @@ public final class GamepadGenCom extends BaseCommand {
                             return CommandResult.ok(gamepad.toString(), playerData(gamepad));
                         }))))
                 .then(literal("autoassign", "Gamepads without player take the lowest free one or not")
-                        .then(argument("state", choice("on", "off"), "Assign the gamepads plugged now without player and the next ones, or no new one")
+                        .then(argument("state", choice("on", "off"),
+                                "on: the gamepads plugged without player and the next ones, off: no new one")
                                 .executes(context -> {
                                     manager().setAutoAssign(context.get("state").equals("on"));
                                     return CommandResult.ok("Auto assignment " + (manager().isAutoAssign() ? "on" : "off"),
