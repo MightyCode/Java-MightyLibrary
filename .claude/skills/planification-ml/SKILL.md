@@ -51,7 +51,7 @@ Le plan **se lit seul** : une discussion neuve, sans cet historique, doit pouvoi
 - Pousser la branche. **Pas de PR** : c'est la discussion B. Donner le nom de la branche.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml <branche>`)
-- Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+- Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
 ```
 
 Pas d'historique de la discussion dans le plan, seulement l'état des décisions. Réponses courtes dans la discussion : le détail va dans le fichier.
