@@ -32,6 +32,7 @@ import io.github.mightycode.mightylib.scenes.camera.internal.CameraRegistry;
 import io.github.mightycode.mightylib.scenes.internal.ScenesAccess;
 import io.github.mightycode.mightylib.scheduling.Phases;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
+import io.github.mightycode.mightylib.scheduling.internal.SchedulingAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
@@ -60,7 +61,17 @@ import static org.lwjgl.opengl.GL11.*;
  */
 public abstract class Scene extends UUID implements IUpdatableDisplayable, IView {
     static {
-        ScenesAccess.setState(scene -> List.copyOf(scene.phases));
+        ScenesAccess.setState(new ScenesAccess.ISceneState() {
+            @Override
+            public List<Phases<?>> phasesOf(Scene scene) {
+                return List.copyOf(scene.phases);
+            }
+
+            @Override
+            public Scheduler existingScheduler(Scene scene) {
+                return scene.scheduler;
+            }
+        });
     }
 
     private final Engine engine;
@@ -97,6 +108,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private Scheduler scheduler;
     private final Map<Class<?>, Phases<?>> phasesByType = new HashMap<>();
     private final List<Phases<?>> phases = new ArrayList<>();
+    // The scene is left: nothing asked from then on is called
+    private boolean scheduledClosed;
 
     private static final long GL_LOADING_WARNING_NANOS = 10_000_000_000L;
     private long glLoadingStart = 0;
@@ -472,8 +485,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     /**
      * The phases of the scene named by this enum, always the same for an enum. Moved by the engine as
      * {@link #scheduler()}, after it and before {@link #update()}: nothing of them is called in a pause, so read the key
-     * that ends the pause in {@code update()}. Left in the middle of a phase, the scene cancels it without calling its
-     * exit: {@link #unload()} releases what the scene made.
+     * that ends the pause in {@code update()}. A phase entered during a tick by an action of the scene moves from the
+     * next one. Left in the middle of a phase, the scene cancels it without calling its exit, and enters no other one:
+     * {@link #unload()} releases what the scene made.
      */
     @SuppressWarnings("unchecked")
     public final <E extends Enum<E>> Phases<E> phases(Class<E> type) {
@@ -482,34 +496,49 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             made = new Phases<>(type);
             phasesByType.put(type, made);
             phases.add(made);
+            if (scheduledClosed)
+                SchedulingAccess.phases().close(made);
         }
         // Made just above from the class that is its key
         return (Phases<E>) made;
     }
 
     private void updateScheduled() {
-        if (scheduler != null)
-            scheduler.update();
         IClock game = engine.time().game();
         if (!game.advanced())
             return;
-        // Phases made meanwhile start at the next tick
+        SchedulingAccess.IPhasesOfScene access = SchedulingAccess.phases();
+        // Phases made or entered meanwhile move from the next tick
         int count = phases.size();
         for (int i = 0; i < count; ++i)
-            phases.get(i).update(game.delta());
+            access.tickStarted(phases.get(i));
+        if (scheduler != null)
+            scheduler.update();
+        for (int i = 0; i < count; ++i)
+            access.move(phases.get(i), game.delta());
     }
 
-    // Not private: also called on the loading scene, by its own type
-    final void cancelScheduled() {
+    // The scene is left. Not private: also called on the loading scene, by its own type
+    final void closeScheduled() {
+        scheduledClosed = true;
         if (scheduler != null)
             scheduler.cancelAll();
         for (Phases<?> made : phases)
-            made.cancel();
+            SchedulingAccess.phases().close(made);
+    }
+
+    // The same scene is set again after it was left: what its unload asked is forgotten
+    private void openScheduled() {
+        scheduledClosed = false;
+        if (scheduler != null)
+            scheduler.cancelAll();
+        for (Phases<?> made : phases)
+            SchedulingAccess.phases().open(made);
     }
 
     // The loading scene is left: its framebuffer, texts and textures would leak at each scene change otherwise
     private void leaveLoadingScene() {
-        loadingScene.cancelScheduled();
+        loadingScene.closeScheduled();
         loadingScene.unload();
         loadingScene = null;
     }
@@ -518,6 +547,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     final void adopt(SceneManagerInterface sceneManagerInterface, WindowContext window) {
         this.sceneManagerInterface = sceneManagerInterface;
         mainContext = window;
+        if (scheduledClosed)
+            openScheduled();
     }
 
     // Before getInvolvedBatch, which may read them
@@ -781,6 +812,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     final void unloadByManager() {
         try (Views.Scope ignored = Views.enter(this)) {
+            // Before any code of the game, that of its windows included: nothing asked by the scene runs any more
+            closeScheduled();
+
             // The code of the scene draws in its window: its OpenGL context is the current one
             mainContext.getWindow().bindWindow();
             // The windows and the commands of this scene go with it
@@ -791,8 +825,6 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             if (loadingScene != null)
                 leaveLoadingScene();
 
-            // Before its hooks: nothing asked by the scene runs once it is left
-            cancelScheduled();
             if (launched)
                 unload();
 

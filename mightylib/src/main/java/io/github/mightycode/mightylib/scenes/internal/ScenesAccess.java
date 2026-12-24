@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scenes.internal;
 
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scheduling.Phases;
+import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 import java.util.List;
@@ -14,6 +15,9 @@ public final class ScenesAccess {
     public interface ISceneState {
         /** The phases the scene made, in the order it made them: a copy. */
         List<Phases<?>> phasesOf(Scene scene);
+
+        /** The scheduler of the scene, null when it asked for none. */
+        Scheduler existingScheduler(Scene scene);
     }
 
     private static final AccessSlot<ISceneState> STATE = new AccessSlot<>(Scene.class);

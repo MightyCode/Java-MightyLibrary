@@ -42,6 +42,14 @@ class SchedulerGenComTest {
     }
 
     @Test
+    void aSceneThatAskedForNoScheduler() {
+        CommandResult result = SchedulerGenCom.Describe("Arena", null, List.of());
+
+        assertEquals("Arena: no action", result.getMessage());
+        assertEquals(0, result.getData().getJSONArray("actions").length());
+    }
+
+    @Test
     void thePhasesWithTheirTimeAndTheirActions() {
         Phases<EStep> phases = new Phases<>(EStep.class);
         phases.go(EStep.COUNTDOWN);

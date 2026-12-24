@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.scheduling;
 
+import io.github.mightycode.mightylib.scheduling.internal.SchedulingAccess;
+
 import java.util.Objects;
 
 /**
@@ -24,6 +26,32 @@ import java.util.Objects;
  * @param <E> the enum that names the phases
  */
 public final class Phases<E extends Enum<E>> {
+    static {
+        SchedulingAccess.setPhases(new SchedulingAccess.IPhasesOfScene() {
+            @Override
+            public void tickStarted(Phases<?> phases) {
+                phases.changesBeforeTick = phases.changes;
+            }
+
+            @Override
+            public void move(Phases<?> phases, float seconds) {
+                if (phases.changes == phases.changesBeforeTick)
+                    phases.update(seconds);
+            }
+
+            @Override
+            public void close(Phases<?> phases) {
+                phases.cancel();
+                phases.closed = true;
+            }
+
+            @Override
+            public void open(Phases<?> phases) {
+                phases.closed = false;
+            }
+        });
+    }
+
     // Changes that follow one another without any update in between: beyond, two phases send each other back
     private static final int MAX_CHANGES = 100;
 
@@ -44,6 +72,12 @@ public final class Phases<E extends Enum<E>> {
 
     // Counts the entries and the cancellations: whether the phase changed, itself again included
     private long changes;
+
+    // Those of a scene: the changes when its tick began, a phase entered since then moves at the next one
+    private long changesBeforeTick;
+
+    // Those of a scene that is left: no phase is entered any more
+    private boolean closed;
 
     /** Phases named by the values of this enum, none of them current before the first {@link #go}. */
     public Phases(Class<E> type) {
@@ -67,11 +101,15 @@ public final class Phases<E extends Enum<E>> {
      * Leaves the current phase and enters this one: the exit of the first, its actions cancelled, then the entry of the
      * second. Asked by a callback or an action of the phases, it is done as soon as that callback returns, in the same
      * update, and the last one asked wins; done at once otherwise. The current phase itself is left and entered again.
+     * Does nothing for the phases of a scene that is left.
      *
      * @throws IllegalStateException when more than 100 changes follow one another without any update in between
      */
     public void go(E phase) {
-        asked = Objects.requireNonNull(phase, "phase");
+        Objects.requireNonNull(phase, "phase");
+        if (closed)
+            return;
+        asked = phase;
         if (busy)
             return;
         busy = true;
@@ -132,11 +170,15 @@ public final class Phases<E extends Enum<E>> {
     }
 
     /**
-     * The scheduler of the current phase: what is asked to it is cancelled when the phase is left.
+     * The scheduler of the current phase: what is asked to it is cancelled when the phase is left. Once the scene of
+     * these phases is left, what is asked is never called.
      *
      * @throws IllegalStateException without current phase
      */
     public Scheduler scheduler() {
+        // Never moved: the code that enters a phase then asks an action does not fail while its scene is unloaded
+        if (closed)
+            return new Scheduler();
         if (currentPhase == null)
             throw new IllegalStateException("No current phase of " + type.getSimpleName() + ": go first");
         return currentPhase.scheduler();

@@ -41,11 +41,12 @@ final class SchedulerGenCom extends BaseCommand {
         String name = scene.getClass().getSimpleName();
         if (scenes.isCurrentSceneLoading())
             return CommandResult.error(name + " is still loading: its actions and its phases move once it is loaded");
-        return Describe(name, scene.scheduler(), ScenesAccess.state().phasesOf(scene));
+        return Describe(name, ScenesAccess.state().existingScheduler(scene), ScenesAccess.state().phasesOf(scene));
     }
 
+    // scheduler: null for a scene that asked for none
     static CommandResult Describe(String scene, Scheduler scheduler, List<Phases<?>> phases) {
-        JSONArray actions = ScheduledText.Actions(scheduler);
+        JSONArray actions = scheduler == null ? new JSONArray() : ScheduledText.Actions(scheduler);
         JSONArray phasesJson = ScheduledText.PhasesJson(phases);
 
         StringBuilder message = new StringBuilder(scene).append(": ").append(ScheduledText.Count(actions.length()));

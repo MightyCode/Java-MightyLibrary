@@ -58,6 +58,12 @@ class SceneSchedulerGLTest {
         public void unload() {
             events.add("unload");
             scheduler().after(0, () -> events.add("asked by unload"));
+            // As an entity removed by unload would do
+            phases(EStep.class).phase(EStep.FIRST).onEnter(() -> events.add("entered by unload"));
+            phases(EStep.class).go(EStep.FIRST);
+            phases(EStep.class).scheduler().after(0, () -> events.add("asked to a phase by unload"));
+            phases(EOther.class).phase(EOther.ONLY).onEnter(() -> events.add("entered by unload"));
+            phases(EOther.class).go(EOther.ONLY);
             super.unload();
         }
     }
@@ -179,6 +185,39 @@ class SceneSchedulerGLTest {
 
         assertEquals(List.of("update", "unload"), events, "neither the exit nor what unload asked");
         assertNull(scene.phases(EStep.class).current());
+        assertNull(scene.phases(EOther.class).current(), "made by unload");
         assertEquals(1, scene.scheduler().size(), "what unload asked, never moved");
+    }
+
+    @Test
+    void aPhaseEnteredByAnActionOfTheSceneMovesFromTheNextTick(SceneRunner runner) {
+        List<String> events = new ArrayList<>();
+        ScheduledScene scene = new ScheduledScene(events, null);
+        runner.start(() -> scene).untilLoaded().frames(1);
+
+        scene.phases(EStep.class).phase(EStep.SECOND).onUpdate(seconds -> events.add("second"));
+        scene.scheduler().after(0, () -> scene.phases(EStep.class).go(EStep.SECOND));
+        events.clear();
+        runner.frames(1);
+        assertEquals(List.of("exit", "update"), events);
+        assertEquals(0, scene.phases(EStep.class).elapsed());
+        runner.frames(1);
+        assertEquals(List.of("exit", "update", "second", "update"), events);
+    }
+
+    @Test
+    void aSceneSetAgainHasItsPhasesAgain(SceneRunner runner) {
+        List<String> events = new ArrayList<>();
+        ScheduledScene scene = new ScheduledScene(events, null);
+        runner.start(() -> scene).untilLoaded().frames(1);
+        scene.leave();
+        runner.frames(2).untilLoaded();
+
+        events.clear();
+        runner.start(() -> scene).untilLoaded().frames(2);
+        assertTrue(events.contains("phase"), events.toString());
+        assertTrue(scene.phases(EStep.class).is(EStep.FIRST));
+        assertFalse(events.contains("asked by unload"), events.toString());
+        assertFalse(events.contains("asked to a phase by unload"), events.toString());
     }
 }
