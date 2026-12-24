@@ -10,7 +10,11 @@ import io.github.mightycode.mightylib.resources.map.TileSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
@@ -118,6 +122,42 @@ class TiledProjectTest {
         TileSet classy = files.resources.getResource(TileSet.class, "classy");
         ResourceException failure = assertThrows(ResourceException.class, () -> files.tileSets.initWithFile(classy));
         assertTrue(failure.getMessage().contains("project/missing.tiled-project"), failure.getMessage());
+    }
+
+    // One parsing of the projects for all the files read, until the text of one changes
+    @Test
+    void classesSharedUntilAProjectChanges(@TempDir Path root) throws IOException {
+        // The list the loader of the textures asks for
+        Files.createDirectories(root.resolve("textures"));
+        Files.writeString(root.resolve("textures/textures.json"), "{}");
+        Path file = root.resolve("game.tiled-project");
+        Files.writeString(file, project("Coin"));
+        Files.writeString(root.resolve("mod.tiled-project"), project("Spike"));
+        TiledTestResources files = new TiledTestResources(root, List.of(new TiledProjectLoader()));
+        TiledProjects projects = new TiledProjects(List.of("game.tiled-project", "mod.tiled-project"));
+
+        TileSet first = new TileSet("first", "first.tsj");
+        TileSet second = new TileSet("second", "second.tsj");
+        TiledClasses classes = projects.classes(first, files.resources);
+        assertEquals(List.of("Coin", "Spike"), List.copyOf(classes.classNames()));
+        assertSame(classes, projects.classes(second, files.resources));
+        assertEquals(2, DataTypeTestAccess.dependencies(second).size(), "the projects stay dependencies of each file");
+
+        // The same length, saved at once: the text tells, not the date nor the size
+        Files.writeString(file, project("Door"));
+        assertEquals(List.of("Door", "Spike"), List.copyOf(projects.classes(first, files.resources).classNames()));
+
+        Files.writeString(file, "{ not JSON");
+        ResourceException failure = assertThrows(ResourceException.class,
+                () -> projects.classes(first, files.resources));
+        assertTrue(failure.getMessage().contains("invalid JSON in game.tiled-project"), failure.getMessage());
+
+        Files.writeString(file, project("Key"));
+        assertEquals(List.of("Key", "Spike"), List.copyOf(projects.classes(first, files.resources).classNames()));
+    }
+
+    private static String project(String className) {
+        return "{\"propertyTypes\": [{\"type\": \"class\", \"name\": \"" + className + "\", \"members\": []}]}";
     }
 
     // Like the extensions of the readers: without case
