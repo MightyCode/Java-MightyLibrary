@@ -354,7 +354,8 @@ public final class EntityWorld {
 
     /**
      * Plays a clip of a set of animations once, the origin of its frames at (x, y), units: an entity without script,
-     * added as {@link #add} does, that leaves the world and frees its drawing at the end of the clip. Main thread.
+     * added as {@link #add} does, that leaves the world and frees its drawing at the end of the clip, out of the active
+     * area too ({@link Entity#setAlwaysActive always active}). Main thread.
      *
      * @return the entity of the effect; null and nothing made while the world is cleared
      * @throws IllegalArgumentException for a set not loaded, a clip unknown or one that loops, a position not finite
@@ -367,7 +368,8 @@ public final class EntityWorld {
     /**
      * Plays a clip of a set of animations once with these options (size, mirrors, layer, speed, movement, creator),
      * the origin of its frames at (x, y), units: an entity without script, added as {@link #add} does, that leaves the
-     * world and frees its drawing at the end of the clip. Main thread.
+     * world and frees its drawing at the end of the clip, out of the active area too
+     * ({@link Entity#setAlwaysActive always active}). Main thread.
      *
      * @return the entity of the effect; null and nothing made while the world is cleared or the group of its creator
      *         removed
@@ -428,6 +430,8 @@ public final class EntityWorld {
         }
 
         Entity entity = new Entity();
+        // A point out of the active area would never reach the end of its clip, its renderer kept
+        entity.setAlwaysActive(true);
         entity.setPosition(x, y);
         entity.setLayer(options.layerOr(creator != null ? creator.layer() : 0));
         entity.setDepth(options.depthOr(creator != null ? creator.depth() : 0f));

@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The one-shot effect of a world in an engine without window (no renderer, no GL): made from Java, gone at the end of
- * its clip; its options (layer, depth, mirror, speed, velocity, followed entity, creator and its group); what it
+ * its clip, out of the active area too; its options (layer, depth, mirror, speed, velocity, followed entity, creator and its group); what it
  * refuses before anything is made; the options a script gives in a table.
  */
 class EntityWorldEffectTest {
@@ -100,6 +100,25 @@ class EntityWorldEffectTest {
                 assertTrue(effect.isInWorld(), "its second frame");
                 world.update(0.3f);
                 assertFalse(effect.isInWorld(), "removed at the end of its clip");
+                assertEquals(0, world.size());
+            } finally {
+                world.clear();
+            }
+        });
+    }
+
+    @Test
+    void anEffectOutOfTheActiveAreaEndsToo() {
+        withSet((engine, data) -> {
+            EntityWorld world = new EntityWorld().setActiveArea(0, 0, 10, 10);
+            try {
+                Entity outside = world.effect(data, "once", 100, 100);
+                Entity leaving = world.effect(data, "once", 9, 5, new EffectOptions().velocity(20, 0));
+                world.update(0.3f);
+                assertEquals(15, leaving.x(), EPSILON, "drifted out of the area");
+                world.update(0.3f);
+                assertFalse(outside.isInWorld());
+                assertFalse(leaving.isInWorld());
                 assertEquals(0, world.size());
             } finally {
                 world.clear();
