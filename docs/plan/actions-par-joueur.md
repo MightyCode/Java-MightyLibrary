@@ -122,3 +122,21 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/player-actions`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+En cours : étapes 1 à 4 faites, un commit chacune ; restent 5 à 7. À compléter à la fin de l'étape 7.
+
+**Écarts et précisions**
+- `KEYBOARD_MOUSE` est déclaré par `InputRegistry` lui-même, pas par `EnginePlugin` : une touche sans schéma se lit dans tout registre, tests compris.
+- Un identifiant peut être à la fois un schéma et une action (deux espaces séparés).
+- `InputPlayers` a un constructeur public (`InputPlayers(registre, manettes)`), exigé par la fabrique ; il refuse un registre non gelé, et `InputManager` refuse les joueurs d'un autre registre.
+- `KeyboardManager` a un constructeur sans fenêtre, visible du package seulement : touches simulées, pour les tests à deux moitiés de clavier (`TestInputs.KeyboardManager`).
+- `Gamepads2D` évaluait `AxisGamepadGyro` à la main avec l'`IInputManager` : elle lit `GamepadManager.getGyroDelta`.
+- Une manette débranchée pendant un appui ne donne pas de relâchement à son joueur (déjà le cas des lectures par joueur de `GamepadManager`) ; écrit dans la Javadoc d'`IPlayerInputs`.
+- `joining` ignore les actions simulées (elles sont d'un joueur) et les joysticks sans mapping.
+- Bug relevé hors sujet, noté dans `limites.md` : `InputOr` rate deux appuis du même tick.
+
+**Pour les étapes 5 à 7**
+- Commande : `InputRegistry.matchSchemes(nom)`, `InputPlayers.schemes`, `playerOf`, `assign`, `unassign`, `IInputManager.player(n).simulatePress`…
+- Kit : remettre les schémas au départ par `inputs().players().reset()` dans `TestEngine.releaseInputs`.
+- `TestInputs` (`Manager`, `KeyboardManager`, `Registry` avec schémas) sert aux tests de la commande et de `ScriptInputModuleTest`.
