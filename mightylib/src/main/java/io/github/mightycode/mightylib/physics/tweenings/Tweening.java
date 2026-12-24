@@ -202,6 +202,9 @@ public abstract class Tweening<T> {
         started = true;
         turnOver = false;
         overshoot = 0;
+        // Played before, it may have stopped on its way back
+        mirrored = false;
+        reversed = false;
     }
 
     protected final float evaluate(float beginningValue, float valuesRange){

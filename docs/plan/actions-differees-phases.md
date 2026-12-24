@@ -141,7 +141,7 @@ Aucune.
 - `Phase` (la phase rendue par `Phases.phase`) et `IPhaseUpdate` sont des types publics du package ; `Cooldown.duration()` lit la durée réglée.
 - La commande lit la sorte d'une action, l'enum des phases et les phases d'une scène par deux classes d'accès internes (`scheduling.internal.SchedulingAccess`, `scenes.internal.ScenesAccess`), le planificateur d'une entité par `EntitiesAccess.entityState()`.
 - Les tests de scène demandent une fenêtre cachée : `SceneSchedulerGLTest` du kit (commande `scheduler` sur une scène et pendant un chargement comprise) ; `SchedulerGenComTest` couvre la réponse de la commande, sans scène.
-- Bug relevé, non corrigé (le plan garde le reste du comportement de `Tweening`) : un tween aller-retour réinitialisé ne rejoue que son retour (`docs/limites.md`, « Temps » ; test désactivé dans `FloatTweeningTest`).
+- Bug trouvé en route et corrigé à la demande de l'utilisateur : un tween aller-retour réinitialisé (`initTwoValue`, `initRangeValue`) ne rejouait que son retour ; l'initialisation remet le sens à zéro (`FloatTweeningTest`).
 
 Vérifié : les tests de chaque système touché après son étape ; `tools/analyse.py` après l'étape 6, ses deux remarques sur le code nouveau corrigées ensuite (analyse à relancer une fois à la fin).
 

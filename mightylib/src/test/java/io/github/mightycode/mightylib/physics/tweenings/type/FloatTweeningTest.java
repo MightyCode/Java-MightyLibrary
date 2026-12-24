@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -250,16 +249,16 @@ class FloatTweeningTest {
             assertEquals(option.name().startsWith("Loop"), twoSeconds(option).isEndless(), option.name());
     }
 
-    @Test
-    @Disabled("The initialization starts the time again but keeps the direction of the last play: only the way back")
-    void aTweeningThereAndBackInitializedAgainIsPlayedInFull() {
-        FloatTweening tweening = twoSeconds(ETweeningOption.DirectMirrored);
-        run(tweening, 8);
+    @ParameterizedTest
+    @EnumSource(value = ETweeningOption.class, names = {"Direct", "Loop"}, mode = EnumSource.Mode.EXCLUDE)
+    void aTweeningThereAndBackInitializedAgainIsPlayedInFull(ETweeningOption option) {
+        FloatTweening tweening = twoSeconds(option);
+        run(tweening, 5);
 
         tweening.initTwoValue(2f, 0f, 10f);
 
-        assertArrayEquals(new float[]{2.5f, 5f, 7.5f, 10f}, run(tweening, 4), EPS);
-        assertFalse(tweening.finished());
+        assertArrayEquals(new float[]{2.5f, 5f, 7.5f, 10f, 7.5f, 5f, 2.5f, 0f}, run(tweening, 8), EPS);
+        assertEquals(!tweening.isEndless(), tweening.finished());
     }
 
     @Test
