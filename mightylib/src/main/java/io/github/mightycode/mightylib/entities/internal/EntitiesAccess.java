@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.combat.EntityCombat;
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
@@ -77,9 +78,21 @@ public final class EntitiesAccess {
         EntityCombat existingCombat(EntityWorld world);
     }
 
+    /** What the commands read of an entity. */
+    public interface IEntityState {
+        /** The scheduler of the entity, null while none was asked for (Entity.scheduler makes it). */
+        Scheduler existingScheduler(Entity entity);
+    }
+
     private static final AccessSlot<IScriptSpawns> SCRIPT_SPAWNS = new AccessSlot<>(ScriptComponent.class);
     private static final AccessSlot<IScriptReloads> SCRIPT_RELOADS = new AccessSlot<>(ScriptComponent.class);
     private static final AccessSlot<IWorldHits> WORLD_HITS = new AccessSlot<>(EntityWorld.class);
+
+    private static final AccessSlot<IEntityState> ENTITY_STATE = new AccessSlot<>(Entity.class);
+
+    public static IEntityState entityState() { return ENTITY_STATE.get(); }
+
+    public static void setEntityState(IEntityState access) { ENTITY_STATE.set(access); }
 
     public static IWorldHits worldHits() { return WORLD_HITS.get(); }
 

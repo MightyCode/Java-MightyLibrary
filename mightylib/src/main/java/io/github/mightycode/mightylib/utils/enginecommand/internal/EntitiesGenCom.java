@@ -7,8 +7,10 @@ import io.github.mightycode.mightylib.entities.EntityState;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandException;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -70,7 +72,7 @@ public final class EntitiesGenCom extends BaseCommand {
                                 .value("width", decimal(0, Double.MAX_VALUE))
                                 .value("height", decimal(0, Double.MAX_VALUE)))
                         .executes("Find entities by type, name, map or area", this::entities))
-                .then(literal("info", "An entity: box, layer, components, carrier, links, state")
+                .then(literal("info", "An entity: box, layer, components, carrier, links, state, pending actions")
                         .then(entity().option(worldOption())
                                 .executes("Everything about one entity", this::info)))
                 .then(literal("signal", "Queue a signal to an entity, delivered at the next update of its world")
@@ -274,6 +276,9 @@ public final class EntitiesGenCom extends BaseCommand {
         data.put("links", links);
         if (entity.id() != null && entity.world().states().has(entity.id()))
             data.put("state", StateJson(entity.world().states().of(entity.id())));
+        Scheduler scheduler = EntitiesAccess.entityState().existingScheduler(entity);
+        if (scheduler != null)
+            data.put("scheduler", ScheduledText.Actions(scheduler));
 
         StringBuilder message = new StringBuilder(Line(entity));
         message.append("\ncomponents: ").append(components.length() == 0 ? "none" : Join(components));
@@ -285,6 +290,11 @@ public final class EntitiesGenCom extends BaseCommand {
             message.append("\nlink ").append(property).append(" -> ").append(links.get(property));
         if (data.has("state"))
             message.append("\nstate: ").append(data.get("state"));
+        if (scheduler != null) {
+            JSONArray actions = data.getJSONArray("scheduler");
+            message.append("\nscheduler: ").append(ScheduledText.Count(actions.length()));
+            ScheduledText.AppendActions(message, actions, "  ");
+        }
         return CommandResult.ok(message.toString(), data);
     }
 

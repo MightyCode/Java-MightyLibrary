@@ -132,6 +132,20 @@ class EntitiesGenComTest {
     }
 
     @Test
+    void thePendingActionsOfAnEntity() {
+        assertFalse(run("entities info lever").getData().has("scheduler"), "none was asked for");
+
+        lever.scheduler().after(2, () -> { }).named("close");
+        world.update(0.5f);
+        CommandResult result = run("entities info lever");
+        JSONObject action = result.getData().getJSONArray("scheduler").getJSONObject(0);
+        assertEquals("close", action.getString("name"));
+        assertEquals("after", action.getString("kind"));
+        assertEquals(1.5, action.getDouble("remaining"));
+        assertTrue(result.getMessage().contains("scheduler: 1 action\n  close: after, 1.500 s"), result.getMessage());
+    }
+
+    @Test
     void aSignalSentByHand() {
         run("entities signal lever toggle");
         run("entities signal room#1 power 3");

@@ -50,6 +50,10 @@ public final class Phases<E extends Enum<E>> {
         phases = new Phase[type.getEnumConstants().length];
     }
 
+    Class<E> type() {
+        return type;
+    }
+
     /** This phase, to say what it does. */
     public Phase phase(E phase) {
         int index = phase.ordinal();

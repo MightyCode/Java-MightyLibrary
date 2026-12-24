@@ -29,6 +29,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo;
 import io.github.mightycode.mightylib.scenes.camera.internal.CameraRegistry;
+import io.github.mightycode.mightylib.scenes.internal.ScenesAccess;
 import io.github.mightycode.mightylib.scheduling.Phases;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -58,6 +59,10 @@ import static org.lwjgl.opengl.GL11.*;
  * resources(), glResources(), camera2D(), camera3D(), sceneManager(), args().
  */
 public abstract class Scene extends UUID implements IUpdatableDisplayable, IView {
+    static {
+        ScenesAccess.setState(scene -> List.copyOf(scene.phases));
+    }
+
     private final Engine engine;
     private final Resources resources;
     private final GLResources glResources;

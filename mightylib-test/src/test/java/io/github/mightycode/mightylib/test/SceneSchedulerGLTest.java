@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -114,6 +116,19 @@ class SceneSchedulerGLTest {
     }
 
     @Test
+    void theCommandReadsTheCurrentScene(SceneRunner runner) {
+        ScheduledScene scene = new ScheduledScene(new ArrayList<>(), null);
+        runner.start(() -> scene).untilLoaded().frames(1);
+        scene.scheduler().after(1000, () -> { }).named("far");
+
+        CommandResult command = runner.execute("scheduler");
+        assertTrue(command.isSuccess(), command.getMessage());
+        JSONObject action = command.getData().getJSONArray("actions").getJSONObject(0);
+        assertEquals("far", action.getString("name"));
+        assertEquals("FIRST", command.getData().getJSONArray("phases").getJSONObject(0).getString("current"));
+    }
+
+    @Test
     void nothingIsCalledInAPause(SceneRunner runner) {
         List<String> events = new ArrayList<>();
         ScheduledScene scene = new ScheduledScene(events, null);
@@ -138,6 +153,10 @@ class SceneSchedulerGLTest {
         ScheduledLoading loading = new ScheduledLoading(events);
         runner.start(() -> new ScheduledScene(events, loading)).frames(5);
         assertEquals(List.of("loading"), events);
+
+        CommandResult command = runner.execute("scheduler");
+        assertFalse(command.isSuccess());
+        assertTrue(command.getMessage().contains("still loading"), command.getMessage());
 
         loading.open = true;
         runner.untilLoaded().frames(1);

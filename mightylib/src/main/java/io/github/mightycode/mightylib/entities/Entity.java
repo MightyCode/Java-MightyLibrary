@@ -1,8 +1,10 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.combat.Hit;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.scheduling.Scheduler;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -23,7 +25,8 @@ import java.util.Objects;
  * <ul>
  * <li>{@link #onAdded}: the entity enters a world (its components first);</li>
  * <li>{@link #onAwake}: every entity added with it is in the world (its components first);</li>
- * <li>{@link #update}: once per {@link EntityWorld#update} while active (its components first);</li>
+ * <li>{@link #update}: once per {@link EntityWorld#update} while active (the actions of its {@link #scheduler()}, then
+ * its components first);</li>
  * <li>{@link #draw}: by {@link EntityWorld#draw} (its components first);</li>
  * <li>{@link #onSignal}: a signal delivered after the update of the world (its components first);</li>
  * <li>{@link #onAnimationEvent}, {@link #onAnimationEnd}: an event or the end of an animation of its
@@ -39,6 +42,10 @@ public class Entity {
     static final int PENDING_ADD = 1;
     static final int ADDED = 2;
     static final int PENDING_REMOVE = 3;
+
+    static {
+        EntitiesAccess.setEntityState(Entity::existingScheduler);
+    }
 
     private EntityId id;
     // The object of its map it was made from (spawnMap), null for an entity made by the code
@@ -61,6 +68,9 @@ public class Entity {
     // Passes running over the components: a component taken out meanwhile is dropped at the end
     private int componentPasses;
     private boolean componentsDetached;
+
+    // Made when it is first asked for
+    private Scheduler scheduler;
 
     // Carrying: the carrier of this entity and its offset, the entities this one carries
     private Entity carrier;
@@ -579,6 +589,30 @@ public class Entity {
     /** Asks its world to remove the entity ({@link EntityWorld#remove}); false when it is in none. */
     public final boolean removeFromWorld() {
         return world != null && world.remove(this);
+    }
+
+    // Actions
+
+    /**
+     * The scheduler of the entity: what it holds is moved by the updates of the entity, before its components, so it
+     * waits while its world is paused or the entity out of the active area. Asked before the entity enters a world, an
+     * action waits for its first update. Everything is cancelled when the entity is removed from its world; an action
+     * that throws removes the entity, as its hooks do.
+     */
+    public final Scheduler scheduler() {
+        if (scheduler == null)
+            scheduler = new Scheduler();
+        return scheduler;
+    }
+
+    // Null while none was asked for
+    final Scheduler existingScheduler() {
+        return scheduler;
+    }
+
+    final void cancelScheduled() {
+        if (scheduler != null)
+            scheduler.cancelAll();
     }
 
     // Carrying

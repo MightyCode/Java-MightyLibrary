@@ -2,10 +2,12 @@ package io.github.mightycode.mightylib.scheduling;
 
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
+import io.github.mightycode.mightylib.scheduling.internal.SchedulingAccess;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.function.Consumer;
@@ -24,6 +26,20 @@ public final class Scheduler {
     private static final Comparator<ScheduledAction> BY_DEADLINE =
             Comparator.comparingDouble(ScheduledAction::deadline).thenComparingLong(ScheduledAction::order);
     private static final int FIRST_CAPACITY = 4;
+
+    static {
+        SchedulingAccess.setScheduled(new SchedulingAccess.IScheduled() {
+            @Override
+            public String kindOf(ScheduledAction action) {
+                return action.kind().name().toLowerCase(Locale.ROOT);
+            }
+
+            @Override
+            public Class<?> typeOf(Phases<?> phases) {
+                return phases.type();
+            }
+        });
+    }
 
     // Null: moved by update(seconds) only
     private final IClock clock;
