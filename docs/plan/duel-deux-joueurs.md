@@ -119,3 +119,30 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/two-player-duel`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les cinq étapes, un commit chacune (plus une constante de `DuelLevel` passée en `private`). Étapes 4 et 5 faites dans la même discussion, avec le modèle et l'effort des étapes 1 à 3.
+
+### Écarts au plan
+- **`DuelSeats` ne retient aucun périphérique** : `device(player)` le lit dans `players()` à chaque appel. Une manette débranchée ou un périphérique donné à un autre par la console libère sa place sans état à recaler. Le piège du joueur 0, qui a toujours le schéma `keyboard_mouse`, est évité : seules les deux moitiés du clavier et la manette sont lues.
+- **Deux catégories de collision ajoutées** dans `DemoPlugin` (`tank_left`, `tank_right`) : chaque obus ne touche que le char d'en face.
+- **Pas d'invincibilité** après un coup : le rechargement du canon suffit.
+- **Fin de manche décidée dans l'`onUpdate` de `FIGHT`**, au tick suivant les coups : deux chars détruits au même tick donnent un match nul.
+- **Vibration par un écouteur** (`DuelLevel.setHitListener`) : les règles ne connaissent ni joueur ni manette.
+- **Navigation du manuel** dans `NAV` de `tools/manual.py`, pas dans `mkdocs.yml` (`docs/manuel.md` corrigé).
+- **Limite trouvée en route**, inscrite dans `limites.md` (Temps) : une seule pause par horloge, sans propriétaire.
+
+### Vérifié (sur `6a4b7780`)
+- `mvn -o -q test` : 5 245 tests, aucun échec, 24 ignorés.
+- `scenario.py`, la commande de l'étape 3 : deux chars et deux obus, temps en pause après `gamepad disconnect 16`, manette 17 toujours au joueur 1, 0 erreur, 0 avertissement ; `leakcheck Duel2D` : aucune fuite. Lisibilité vue sur une capture à l'étape 3.
+- `manual.py build` sans avertissement ; `python -m unittest discover -s tools/tests` : 216 tests, aucun échec.
+
+### À vérifier à la main (`Duel2D`)
+- À deux sur un clavier : chacun rejoint avec son tir, bouge et tire en même temps que l'autre (certains claviers bloquent des touches tenues ensemble).
+- Avec deux vraies manettes : chacune prend sa place et dirige son char.
+- Une vraie manette débranchée en plein duel : le jeu se met en pause et nomme le joueur ; rebranchée, son tir rend la place et le jeu reprend.
+- La manette du joueur touché vibre, pas l'autre.
+
+### Hors du dépôt
+`C:\Autres\Projet\Dualz\docs\notes-moteur.md`, « Deux joueurs » : note mise à jour vers `Duel2D`, **non commitée** (dépôt du jeu, branche `portage`).
