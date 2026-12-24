@@ -51,12 +51,8 @@ class ReferenceImagesGLTest {
     private static final View SMIL = new View("smil");
     // The files that animate their geometry and their gradients, stopped the same way (ReferenceSVG2D smil-geometry)
     private static final View SMIL_GEOMETRY = new View("smil-geometry");
-    // The drawings of the GUI in each state and the nine-slices at three sizes (ReferenceSVG2D gui). The images of the
-    // SVG files are kept by the engine between the scenes: one made before by another scene (the smoke test of the
-    // demo) differs at the edges of the shapes (docs/limites.md, Rendu SVG, bug relevé)
-    private static final View GUI = new View("gui", ImageTolerance.STRICT.withChannelDifference(24)
-            .withDifferentFraction(1 / 40.0).withReason("an SVG image made by another scene before: edges up to 18 levels"
-                    + " apart"));
+    // The drawings of the GUI in each state and the nine-slices at three sizes (ReferenceSVG2D gui)
+    private static final View GUI = new View("gui");
 
     // The real exports of Inkscape and Figma, in vector then in texture (ReferenceSVG2D exports)
     private static final View EXPORTS = new View("exports");

@@ -497,7 +497,7 @@ public final class SVGGeometryCache {
         // Built at its first use, shared by the renderers of the document
         private SVGTimeline timeline;
         // The largest absolute coordinate of the document in user units of the root: its viewBox, then the box of
-        // every level built (the same box at every level)
+        // every level built (nearly the same at every level: SVGImageAim)
         private float extent;
 
         Entry(SVGData data, SVGDocument document) {
@@ -662,8 +662,8 @@ public final class SVGGeometryCache {
         }
 
         /*
-         * The box of the document in user units of the root at out[0..3]: the box of a level built (the same at every
-         * level), its viewBox before any
+         * The box of the document in user units of the root at out[0..3]: the box of a level built (nearly the same
+         * at every level: SVGImageAim), its viewBox before any
          */
         public void box(float[] out) {
             for (int slot = 0; slot < count; ++slot) {

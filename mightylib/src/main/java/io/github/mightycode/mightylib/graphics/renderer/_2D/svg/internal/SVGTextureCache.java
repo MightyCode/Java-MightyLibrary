@@ -36,6 +36,7 @@ public final class SVGTextureCache {
 
     private final SVGGeometryCache geometries;
     private final SVGImageTable fileTable = new SVGImageTable();
+    private final SVGImageAim fileAim = new SVGImageAim();
     private final Map<SVGTextureImage.Key, SVGTextureImage> shared = new HashMap<>();
     private final Set<SVGTextureImage> own = Collections.newSetFromMap(new IdentityHashMap<>());
     private final ArrayDeque<SVGTextureImage> requests = new ArrayDeque<>();
@@ -425,7 +426,8 @@ public final class SVGTextureCache {
      * The source of a shared image: its file at its level, the elements as the file has them. One per shared image;
      * the table of the cache, made one image at a time.
      */
-    private final class FileSource implements ISVGImageSource {
+    private final class FileSource implements ISVGImageSource, SVGImageAim.ILevels {
+        private SVGGeometryCache.Entry entry;
         private SVGGeometry geometry;
         private int[] gradientRows;
         private SVGTextureImage image;
@@ -437,17 +439,30 @@ public final class SVGTextureCache {
             SVGDocument document = key.data().document();
             if (document == null || document != key.document())
                 return false;
-            SVGGeometryCache.Entry entry = geometries.entry(key.data());
-            if (entry == null)
-                return false;
-            geometry = entry.built(image.level());
-            if (geometry == null || geometry.range() == null) {
-                entry.prepare(image.level());
+            entry = geometries.entry(key.data());
+            // The level of the image: a first guess from the geometry drawn by the renderer that asked it
+            if (entry == null || !fileAim.settle(image.level(), this)) {
+                finished();
                 return false;
             }
+            fileAim.to(image, 0);
             // Marked as drawn: kept by the budget of the geometries during this frame
             entry.draw(image.level());
             gradientRows = entry.gradientRows(geometry);
+            return true;
+        }
+
+        @Override
+        public boolean aim(int level, SVGImageAim aim) {
+            geometry = entry.built(level);
+            if (geometry == null || geometry.range() == null) {
+                entry.prepare(level);
+                return false;
+            }
+            if (!geometry.hasBox())
+                return false;
+            aim.set(image.width(), image.height(), geometry.minX(), geometry.minY(), geometry.maxX(), geometry.maxY(),
+                    geometry.pixelMargin(), 1f);
             return true;
         }
 
@@ -495,6 +510,7 @@ public final class SVGTextureCache {
 
         @Override
         public void finished() {
+            entry = null;
             geometry = null;
             gradientRows = null;
             image = null;
