@@ -51,6 +51,13 @@ final class InputSource implements IInputSource {
         return gamepads == null ? 0 : gamepads.getGyroDelta(axis, GamepadManager.ANY_PLAYER);
     }
 
+    // Without player the keyboard and the mouse are read whoever has them
+    @Override
+    public IInputSource in(InputScheme scheme) {
+        inputs.registry().index(scheme);
+        return this;
+    }
+
     @Override
     public IInputs actions() { return inputs; }
 }

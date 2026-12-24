@@ -35,10 +35,12 @@ public final class InputManager implements IInputManager {
 
     private final MouseManager mouseManager;
 
-    // Shared by all the contexts, updated by the ContextManager
-    private final GamepadManager gamepadManager;
+    // The players and their gamepads, shared by all the contexts (updated by the ContextManager)
+    private final InputPlayers players;
     @Override
-    public GamepadManager getGamepadManager() { return gamepadManager; }
+    public InputPlayers players() { return players; }
+    @Override
+    public GamepadManager getGamepadManager() { return players.gamepads(); }
 
     // The declared actions and axes, shared by all the windows of the engine
     private final InputRegistry registry;
@@ -70,16 +72,19 @@ public final class InputManager implements IInputManager {
 
 
     /**
-     * Without binding: bindDefaults or init binds the actions and axes. The keyboard, the mouse and the gamepads are
-     * null in an engine without window: a binding never sees an absent device pressed, only the simulated actions and
-     * axes answer.
+     * Without binding: bindDefaults or init binds the actions and axes. The keyboard, the mouse and the gamepads of the
+     * players are null in an engine without window: a binding never sees an absent device pressed, only the simulated
+     * actions and axes answer.
+     * @throws IllegalArgumentException if the players are not those of the schemes of the registry
      */
-    public InputManager(KeyboardManager keyManager, MouseManager mouseManager, GamepadManager gamepadManager,
+    public InputManager(KeyboardManager keyManager, MouseManager mouseManager, InputPlayers players,
                         InputRegistry registry){
         this.keyManager = keyManager;
         this.mouseManager = mouseManager;
-        this.gamepadManager = gamepadManager;
+        this.players = Objects.requireNonNull(players, "players");
         this.registry = Objects.requireNonNull(registry, "registry");
+        if (players.registry() != registry)
+            throw new IllegalArgumentException("The players are those of another registry of inputs");
         source = new InputSource(this);
 
         actionConfigurations = new HashMap<>();
@@ -505,8 +510,8 @@ public final class InputManager implements IInputManager {
             keyManager.simulateReleaseAll();
         if (mouseManager != null)
             mouseManager.simulateReleaseAll();
-        if (gamepadManager != null)
-            gamepadManager.simulateReleaseAll();
+        if (players.gamepads() != null)
+            players.gamepads().simulateReleaseAll();
     }
 
 

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.registry;
 
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.IServiceFactory;
@@ -190,7 +191,7 @@ class ServicesSectionTest {
     @Test
     void theLastPluginGivesTheInputManagerFactory() {
         IInputManagerFactory engineFactory = InputManager::new;
-        IInputManagerFactory modFactory = (keyboard, mouse, gamepads, registry) -> null;
+        IInputManagerFactory modFactory = (keyboard, mouse, players, registry) -> null;
 
         Registrations registrations = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE,
                         registry -> registry.services().inputManager(engineFactory)),
@@ -200,7 +201,8 @@ class ServicesSectionTest {
         assertEquals("mod", registrations.inputManagerFactoryPlugin());
 
         // The engine's creates the managers the input tests use
-        assertNotNull(engineFactory.create(null, null, null, registrations.inputs()));
+        assertNotNull(engineFactory.create(null, null, new InputPlayers(registrations.inputs(), null),
+                registrations.inputs()));
     }
 
     @Test

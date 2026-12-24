@@ -204,11 +204,11 @@ class HeadlessInputsTest {
 
             @Override
             public void register(EngineRegistry registry) {
-                registry.services().inputManager((keyboard, mouse, gamepads, inputs) -> {
+                registry.services().inputManager((keyboard, mouse, players, inputs) -> {
                     received.add(keyboard);
                     received.add(mouse);
-                    received.add(gamepads);
-                    return new InputManager(keyboard, mouse, gamepads, inputs);
+                    received.add(players.gamepads());
+                    return new InputManager(keyboard, mouse, players, inputs);
                 });
             }
         };

@@ -30,7 +30,7 @@ class PressMemoryTest {
 
     @BeforeEach
     void setUp() {
-        inputs = new InputManager(null, null, null, REGISTRY);
+        inputs = TestInputs.Manager(REGISTRY);
         inputs.init(new ActionInput[]{
                 new ActionInput(JUMP, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
                 new ActionInput(ATTACK, new InputGamepadButton(Gamepad.BUTTON_WEST)),

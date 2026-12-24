@@ -176,7 +176,7 @@ class GamepadSensorsTest {
         Gamepad first = manager.connectVirtual();
         manager.connectVirtual();
         manager.updateInputs(0.1f, true);
-        InputManager inputs = new InputManager(null, null, manager, REGISTRY);
+        InputManager inputs = TestInputs.Manager(null, manager, REGISTRY);
         inputs.init(new ActionInput[0], new AxisInput[]{
                 new AxisInput(AIM_ANY, new AxisGamepadGyro(EGyroAxis.YAW, 100)),
         });

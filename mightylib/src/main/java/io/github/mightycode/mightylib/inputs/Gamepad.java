@@ -20,7 +20,7 @@ import java.util.Map;
  * Triggers : 0 (released) to 1 (fully pressed), dead zone applied.
  * Main thread only.
  */
-public final class Gamepad {
+public final class Gamepad implements IInputDevice {
     // The order of the buttons and axes of SDL3 (SDL_GAMEPAD_BUTTON_*, SDL_GAMEPAD_AXIS_*), so that the SDL source
     // copies them; another source translates its own order
 

@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.IResourceReader;
@@ -46,6 +47,8 @@ public final class Registrations {
     final Entries<ReaderKey, IResourceReader<?>> readers = new Entries<>("Reader of", ReaderKey::toString);
     final Entries<Identifier, BaseCommand> commands = new Entries<>("Command", Identifier::toString);
     final Entries<Identifier, InputsSection.Input> inputs = new Entries<>("Input", Identifier::toString);
+    // Each scheme of the keyboard with its first player
+    final Entries<InputScheme, Integer> inputSchemes = new Entries<>("Input scheme", InputScheme::toString);
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
     // Around the service of their key, in the order of the calls (the plugins one after the other)
@@ -103,6 +106,7 @@ public final class Registrations {
             else
                 inputRegistry.declareAxis(input.axis, input.axisBinding);
         }
+        inputSchemes.toMap().forEach(inputRegistry::declareScheme);
         inputRegistry.freeze();
 
         sceneRegistry = new SceneRegistry();

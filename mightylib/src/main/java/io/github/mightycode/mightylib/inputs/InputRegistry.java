@@ -18,7 +18,8 @@ import java.util.function.Function;
 /**
  * The actions and axes of an engine (Engine.inputs), declared by the plugins (EngineRegistry.inputs) with their default
  * bindings, read by every IInputManager. An identifier is an action or an axis, not both. Each element gets a dense
- * index at its declaration, valid during this launch only (simulation of the inputs, never saved).
+ * index at its declaration, valid during this launch only (simulation of the inputs, never saved). The schemes of the
+ * keyboard are declared here too, with their first player, apart from the actions and axes.
  * Frozen once built: a key that is not declared is an error wherever it is used.
  */
 public final class InputRegistry {
@@ -35,10 +36,28 @@ public final class InputRegistry {
         }
     }
 
+    private static final class Scheme {
+        private final int index;
+        // InputPlayers.NO_PLAYER: nobody at the start
+        private final int player;
+
+        private Scheme(int index, int player) {
+            this.index = index;
+            this.player = player;
+        }
+    }
+
     private final Map<InputAction, Element<InputAction, IAction>> actions = new LinkedHashMap<>();
     private final Map<InputAxis, Element<InputAxis, IAxis>> axes = new LinkedHashMap<>();
+    // Indexed apart from the actions and axes: 0, 1, 2... in declaration order
+    private final Map<InputScheme, Scheme> schemes = new LinkedHashMap<>();
     private int nextIndex;
     private boolean frozen;
+
+    /** Without action nor axis; the scheme of the engine is there ({@link InputScheme#KEYBOARD_MOUSE}). */
+    public InputRegistry() {
+        declareScheme(InputScheme.KEYBOARD_MOUSE, 0);
+    }
 
     /**
      * @param defaultBinding null: not bound by default (the game binds it later)
@@ -56,16 +75,37 @@ public final class InputRegistry {
         return this;
     }
 
+    /**
+     * @param player who has the scheme at the start, {@link InputPlayers#NO_PLAYER} for nobody
+     * @throws IllegalArgumentException if the scheme is already declared
+     */
+    public InputRegistry declareScheme(InputScheme scheme, int player) {
+        checkNotFrozen(Objects.requireNonNull(scheme, "scheme").identifier());
+        if (player < 0 && player != InputPlayers.NO_PLAYER)
+            throw new IllegalArgumentException("A player is numbered from 0, not " + player);
+        if (schemes.containsKey(scheme))
+            throw new IllegalArgumentException("The scheme " + scheme + " is already declared");
+
+        schemes.put(scheme, new Scheme(schemes.size(), player));
+        return this;
+    }
+
     // Nothing can be declared afterward
     public InputRegistry freeze() {
         frozen = true;
         return this;
     }
 
-    private void checkFree(Identifier identifier) {
+    boolean isFrozen() { return frozen; }
+
+    private void checkNotFrozen(Identifier identifier) {
         if (frozen)
             throw new IllegalStateException("The inputs are frozen: declare " + identifier
                     + " in IPlugin.register (registry.inputs())");
+    }
+
+    private void checkFree(Identifier identifier) {
+        checkNotFrozen(identifier);
         if (actions.containsKey(InputAction.of(identifier)))
             throw new IllegalArgumentException("Identifier " + identifier + " is already an action");
         if (axes.containsKey(InputAxis.of(identifier)))
@@ -78,6 +118,10 @@ public final class InputRegistry {
 
     public boolean isDeclared(InputAxis axis) {
         return axes.containsKey(axis);
+    }
+
+    public boolean isDeclared(InputScheme scheme) {
+        return schemes.containsKey(scheme);
     }
 
     /**
@@ -99,6 +143,24 @@ public final class InputRegistry {
                     + " (registry.inputs().axis)");
 
         return element.index;
+    }
+
+    int index(InputScheme scheme) {
+        return element(scheme).index;
+    }
+
+    // The player who has the scheme at the start, InputPlayers.NO_PLAYER for nobody
+    int firstPlayer(InputScheme scheme) {
+        return element(scheme).player;
+    }
+
+    private Scheme element(InputScheme scheme) {
+        Scheme element = schemes.get(scheme);
+        if (element == null)
+            throw new IllegalStateException("The scheme " + scheme + " is not declared: declare it in IPlugin.register"
+                    + " (registry.inputs().scheme)");
+
+        return element;
     }
 
     // The engine's (namespace mightylib) are bound in every window, the others in the windows of the game
@@ -139,6 +201,10 @@ public final class InputRegistry {
         return match(axes.keySet(), name, InputAxis::identifier);
     }
 
+    public List<InputScheme> matchSchemes(String name) {
+        return match(schemes.keySet(), name, InputScheme::identifier);
+    }
+
     // The only action matching the name, null if unknown or ambiguous
     public InputAction findAction(String name) {
         List<InputAction> found = matchActions(name);
@@ -161,6 +227,11 @@ public final class InputRegistry {
         List<InputAxis> sorted = new ArrayList<>(axes.keySet());
         sorted.sort(Comparator.comparing(InputAxis::identifier));
         return sorted;
+    }
+
+    /** The schemes in the order of their declaration, that of the engine first. */
+    public List<InputScheme> getSchemes() {
+        return new ArrayList<>(schemes.keySet());
     }
 
     private static <T> List<T> match(Iterable<T> elements, String name, Function<T, Identifier> identifierOf) {

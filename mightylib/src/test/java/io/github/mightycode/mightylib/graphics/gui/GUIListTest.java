@@ -112,7 +112,7 @@ class GUIListTest {
         up = new FakeAction();
         down = new FakeAction();
         validate = new FakeAction();
-        inputManager = new InputManager(null, null, null, REGISTRY);
+        inputManager = TestInputs.Manager(REGISTRY);
         inputManager.init(new ActionInput[]{
                 new ActionInput(UP, up),
                 new ActionInput(DOWN, down),

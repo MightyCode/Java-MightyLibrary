@@ -35,7 +35,7 @@ class AxisTest {
         source.plug(0, true);
         gamepads.updateInputs();
 
-        inputManager = new InputManager(null, null, gamepads, REGISTRY);
+        inputManager = TestInputs.Manager(null, gamepads, REGISTRY);
         inputManager.init(new ActionInput[0], new AxisInput[]{
                 new AxisInput(STICK, new AxisGamepad(Gamepad.AXIS_RIGHT_X)),
                 new AxisInput(CURVED, new AxisGamepad(Gamepad.AXIS_RIGHT_X).curve(2).scale(10)),

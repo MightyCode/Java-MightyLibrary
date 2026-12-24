@@ -74,7 +74,7 @@ class InputRegistryTest {
     // A key used without being declared: a clear error, not a silent "never pressed"
     @Test
     void undeclaredKeyIsAnError() {
-        InputManager manager = new InputManager(null, null, null, registry());
+        InputManager manager = TestInputs.Manager(registry());
         InputAction unknown = InputAction.of("game:unknown");
 
         IllegalStateException error = assertThrows(IllegalStateException.class, () -> manager.getState(unknown));
@@ -106,10 +106,10 @@ class InputRegistryTest {
                 registry.defaultAxes(true).stream().map(AxisInput::axis).collect(Collectors.toList()));
         assertTrue(registry.defaultAxes(false).isEmpty());
 
-        InputManager gameWindow = new InputManager(null, null, null, registry);
+        InputManager gameWindow = TestInputs.Manager(registry);
         gameWindow.bindDefaults(true);
         assertNotNull(gameWindow.findAction("jump"));
-        InputManager consoleWindow = new InputManager(null, null, null, registry);
+        InputManager consoleWindow = TestInputs.Manager(registry);
         consoleWindow.bindDefaults(false);
         assertNull(consoleWindow.findAction("jump"));
         assertNotNull(consoleWindow.findAction("mightylib:console"));
@@ -118,7 +118,7 @@ class InputRegistryTest {
     // The simulation is indexed by the registry: two managers of the same registry agree
     @Test
     void simulationUsesTheIndexOfTheRegistry() {
-        InputManager manager = new InputManager(null, null, null, registry());
+        InputManager manager = TestInputs.Manager(registry());
         manager.init(new ActionInput[]{
                 new ActionInput(JUMP, new IAction() {
                     @Override

@@ -28,7 +28,7 @@ class InputFocusTest {
         source.plug(0, true);
         gamepads.updateInputs();
 
-        inputManager = new InputManager(null, null, gamepads, REGISTRY);
+        inputManager = TestInputs.Manager(null, gamepads, REGISTRY);
         inputManager.init(new ActionInput[]{
                 new ActionInput(GAME, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
                 new ActionInput(ENGINE, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
@@ -200,7 +200,7 @@ class InputFocusTest {
     @Test
     void clickElsewhereGivesTheFocusBackWithoutLosingThePress() {
         FakeMouse mouse = new FakeMouse();
-        InputManager manager = new InputManager(null, mouse, gamepads, REGISTRY);
+        InputManager manager = TestInputs.Manager(mouse, gamepads, REGISTRY);
         mouseWithFocusHeld(manager);
         assertFalse(mouse.buttonPressed(GLFW_MOUSE_BUTTON_LEFT));
         assertTrue(mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
@@ -213,7 +213,7 @@ class InputFocusTest {
     @Test
     void otherReleasesLoseThePress() {
         FakeMouse mouse = new FakeMouse();
-        InputManager manager = new InputManager(null, mouse, gamepads, REGISTRY);
+        InputManager manager = TestInputs.Manager(mouse, gamepads, REGISTRY);
         mouseWithFocusHeld(manager);
 
         manager.focus().release("owner");

@@ -36,7 +36,7 @@ class TextFieldModelTest {
 
     @BeforeEach
     void setUp() {
-        focus = new InputManager(null, null, null, REGISTRY).focus();
+        focus = TestInputs.Manager(REGISTRY).focus();
         model = new TextFieldModel("field", text -> text.length() * CHARACTER);
         model.setAvailableWidth(1000);
     }

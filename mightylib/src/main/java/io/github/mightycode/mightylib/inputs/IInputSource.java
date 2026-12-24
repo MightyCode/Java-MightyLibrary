@@ -5,10 +5,10 @@ package io.github.mightycode.mightylib.inputs;
  * absent one, never pressed: a binding written by a game has nothing to know about who reads it.
  */
 public interface IInputSource {
-    /** The keyboard, null when it is not read (always without window). */
+    /** The keyboard, null when it is not read: the current scheme is of someone else, or there is no window. */
     KeyboardManager keyboard();
 
-    /** The mouse, null when it is not read (always without window). */
+    /** The mouse, null when it is not read: the current scheme is of someone else, or there is no window. */
     MouseManager mouse();
 
     /** Whether a gamepad that is read holds the button ({@code Gamepad.BUTTON_...}). */
@@ -34,6 +34,13 @@ public interface IInputSource {
      * farthest from 0.
      */
     float gamepadGyroDelta(EGyroAxis axis);
+
+    /**
+     * The same devices with another current scheme, which says whether the keyboard and the mouse are read (the
+     * gamepads do not change); {@link InputScheme#KEYBOARD_MOUSE} is the first one. The same object at each call.
+     * @throws IllegalStateException if the scheme is not declared
+     */
+    IInputSource in(InputScheme scheme);
 
     /** The actions and axes of the same reader: a binding made of other actions. */
     IInputs actions();

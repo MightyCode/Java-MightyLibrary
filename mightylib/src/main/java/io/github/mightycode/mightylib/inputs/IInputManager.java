@@ -23,6 +23,9 @@ public interface IInputManager extends IInputs {
     /** The gamepads, shared by all the windows; null without window. */
     GamepadManager getGamepadManager();
 
+    /** Who plays with which part of the keyboard and which gamepad, shared by all the windows. */
+    InputPlayers players();
+
     // The declared actions and axes, shared by all the windows of the engine
     InputRegistry registry();
 

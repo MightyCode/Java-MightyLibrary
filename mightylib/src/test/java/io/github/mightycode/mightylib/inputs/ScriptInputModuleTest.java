@@ -42,7 +42,7 @@ class ScriptInputModuleTest {
     @BeforeEach
     void setUp() {
         Logger.AddListener(listener);
-        manager = new InputManager(null, null, null, TestInputs.Registry(JUMP));
+        manager = TestInputs.Manager(TestInputs.Registry(JUMP));
         manager.init(new ActionInput[]{new ActionInput(JUMP, new IAction() {
             @Override
             public boolean getState(IInputSource inputs) {
