@@ -261,6 +261,32 @@ class FloatTweeningTest {
         assertEquals(!tweening.isEndless(), tweening.finished());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ETweeningOption.class, names = {"DirectMirrored", "DirectReversed"})
+    void aFinishedTweeningGivenAWayBackPlaysItToItsEnd(ETweeningOption option) {
+        FloatTweening tweening = twoSeconds(ETweeningOption.Direct);
+        run(tweening, 4);
+        tweening.setTweeningOption(option);
+
+        assertArrayEquals(new float[]{7.5f, 5f, 2.5f}, run(tweening, 3), EPS);
+        assertFalse(tweening.finished());
+        assertArrayEquals(new float[]{0f, 0f}, run(tweening, 2), EPS);
+        assertTrue(tweening.finished());
+    }
+
+    @Test
+    void aFinishedTweeningMadeALoopThenDirectAgainEndsItsTurn() {
+        FloatTweening tweening = twoSeconds(ETweeningOption.Direct);
+        run(tweening, 4);
+        tweening.setTweeningOption(ETweeningOption.Loop);
+        run(tweening, 1);
+        tweening.setTweeningOption(ETweeningOption.Direct);
+
+        assertFalse(tweening.finished());
+        assertArrayEquals(new float[]{5f, 7.5f, 10f}, run(tweening, 3), EPS);
+        assertTrue(tweening.finished());
+    }
+
     @Test
     void additionalArgumentsAreKept() {
         FloatTweening tweening = new FloatTweening();

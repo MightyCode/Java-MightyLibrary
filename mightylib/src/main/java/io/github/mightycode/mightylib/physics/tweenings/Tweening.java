@@ -138,6 +138,8 @@ public abstract class Tweening<T> {
     // The time of the current turn reached the duration: what goes past it moves the next turn, or is the overshoot
     private void endTurn() {
         double length = Math.max(duration, 0);
+        // Over before, it moves again when its option was changed meanwhile
+        turnOver = false;
 
         if (isEndless()) {
             // The turns passed at once: only their parity counts. Without duration, one turn per update
