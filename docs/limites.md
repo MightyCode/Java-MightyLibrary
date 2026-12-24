@@ -22,6 +22,8 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
 - **`minInterval` sur des boucles** : lancées dans le même tick (torches d'une salle), seule la plus forte reste, les autres finissent pour de bon. Contournement : `maxVoices` pour les boucles.
 - **Courbe de volume et largeur du panoramique** : absentes de la description, données par l'appel seul.
+- **Panoramique direct** : un jeu à écran fixe ne peut pas donner gauche ou droite de -1 à 1 ; il passe par une position et un `fullVolumeRadius`. Cible : un panoramique donné par l'appel, sans position.
+- **Hasard à graine** : le tirage des variantes d'un son a un générateur interne qu'un test ne peut pas fixer ; plus largement, le moteur ne fournit pas de générateur à graine, réglable par les tests et rejouable. Cible : un générateur du moteur, lu par le son et par le jeu.
 - **Description ajoutée pendant le jeu** à côté d'un audio de même nom déjà connu : prise au redémarrage.
 - **Variante choisie selon une surface ou un paramètre** : absente ; contournement : le jeu choisit le nom du son.
 - **Variante nommée avec son extension** (`"jump.wav"`, à côté de `jump.sound`) : un mod qui remplace cet audio par un autre format (`jump.ogg`) en change le nom, la variante est alors inconnue. Contournement : nommer l'audio autrement que la description.
@@ -69,6 +71,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Arrêt par signal** : Ctrl+C ou SIGTERM lancent les crochets d'arrêt de la JVM sans interrompre la boucle, et la JVM s'arrête à leur fin : les moteurs ne s'arrêtent pas proprement (écritures du joueur, journal, ressources). Cible : un crochet d'arrêt du moteur qui interrompt le thread de chaque boucle (arrêt de toute la boucle, `ListError.INTERRUPTED`) et attend sa fin, borné ; à décider : crochet installé par le moteur ou par l'application, délai, Windows (fermeture de la console, `CTRL_CLOSE_EVENT` limité à ~5 s), comportement du kit.
 - **Caches du thread courant uniques par processus** : l'entrée en cache (thread, valeur) de `ThreadValue` (vue courante, moteur du thread, contexte GL courant) est unique par valeur et par processus : correct, mais deux moteurs qui alternent sur leurs threads repassent par le `ThreadLocal` à chaque lecture (comptage des compteurs, contexte courant à chaque dessin) ; les appels du kit de test, qui activent leur moteur à chaque appel, alternent aussi ; à revoir avec le rendu de chaque moteur sur son thread (« Fenêtre redimensionnée ») : cache par thread, ou moteur et contexte portés par les objets du chemin chaud, mesuré sur deux moteurs qui rendent en même temps.
 - Sous Wayland, une sous-fenêtre n'est liée à son parent ni par la position ni par l'empilement (GLFW n'expose pas `xdg_toplevel.set_parent`) : un dialogue peut passer derrière la fenêtre principale ; `BORDERLESS` ne choisit pas son écran.
+- **Agrandissement net non entier** : une surface virtuelle de 640 × 480 sur un écran de 1280 × 800 donne ×1 en `INTEGER` et une image floue en `FIT`. Cible : un mode net (agrandissement entier puis réduction filtrée, ou filtre net).
 
 ## Ressources et chargement (`architecture/ressources-cpu.md`, `ressources-gpu.md`)
 ### Chargement : optimisations seulement si les mesures ou un vrai jeu l'exigent
@@ -286,6 +289,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Événements de visibilité pour le jeu** (entrée et sortie de l'écran, comme `VisibleOnScreenNotifier2D` de Godot) : logique de jeu plutôt que rendu, à noter si un jeu le demande.
 - **Régions de texture : ce qui reste** (les régions sont limitées dans le shader, `architecture/rendu-lot-2d.md`) : extrusion des régions (pixels du bord dupliqués, au chargement ou par un futur empaqueteur d'atlas, comme TexturePacker ou libGDX `duplicatePadding`) pour les textures à mipmaps (`realistic`), dont les niveaux bas mélangent les régions voisines ; régions pour le texte (`Text` et `FontFile.textureBounds` gardent leur retrait d'un demi-texel, atlas `linear` avec marge entre les glyphes) si un atlas de police sans marge apparaît.
 - **Crochet `Renderer.draw()` appelable de l'extérieur** : il est public (abstrait, redéfini par chaque renderer) et rien n'empêche de l'appeler à la place de `display()` ; appelé seul, il saute le lot, le programme, les valeurs et l'état de rendu, et rien de visible ne se dessine, sans erreur. Seule la Javadoc le dit aujourd'hui. Cible durable : séparer le crochet de l'entrée publique (crochet `protected`, ou un nom qui dit qu'il ne s'appelle pas, comme `drawGeometry`), à décider avec l'API des renderers.
+- **Fond défilant** : pas de composant « texture répétée qui défile » (vitesse, arrondi au pixel) ; la répétition d'une texture dépend de `qualityType` (seul `pixelart` répète) au lieu d'un réglage à part ; contournement : `setTexturePosition` hors de 0 à 1.
 
 ## Rendu 3D et matériaux (`architecture/rendu-materiaux.md`)
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
@@ -296,11 +300,12 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 - **État « focus »** distinct du survol, navigation Tab entre éléments : avec « Options et menus du jeu » (`later.md`).
 - **Texte d'un `Button`** : une ligne centrée dans le contenu, ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
+- **Jauge** : pas de barre ni de remplissage (vertical, radial) sur une icône, pour une recharge ou une vie.
 
 ## Entrées et manettes (`architecture/entrees.md`)
 **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
 - mettre à jour `gamecontrollerdb.txt` du moteur de temps en temps (SDL_GameControllerDB ; le commit est noté dans `licence.md`), à la main ou par un script de `tools/`.
-- **Actions par joueur** (multijoueur local) : aujourd'hui joueur fixe ou `ANY_PLAYER` ; cible `inputManager.getState(action, joueur)`, clavier/souris attribués à un joueur comme une manette.
+- **Durée d'appui et inactivité** : pas de durée depuis laquelle une action est tenue (« tenir pour valider »), ni de temps écoulé depuis la dernière entrée, tous périphériques confondus (retour au menu d'une borne, mode démonstration).
 - **Ensembles d'actions activables** (« jeu », « menu » : un même stick déplace et navigue, `MOVE_*_2D` et `SELECT_UP/DOWN`) au lieu de verrous par composant (`FreeCamera3DComponent.setLookLocked`).
 - Sensibilité du regard réglable (aujourd'hui `LOOK_SENSITIVITY` de `DemoPlugin`), séparable souris/manette, avec inversion verticale (`scale` négatif).
 - Images des boutons selon le modèle (le type `getType()` et l'étiquette `buttonLabel` existent ; reste un jeu d'images et leur choix).
