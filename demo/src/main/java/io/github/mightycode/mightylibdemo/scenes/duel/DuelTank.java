@@ -97,8 +97,8 @@ public final class DuelTank extends Entity {
         return lives <= 0;
     }
 
-    /** The part of the reload already passed, 1 when the gun is loaded. */
-    public float reload() {
+    // The part of the reload already passed, 1 when the gun is loaded
+    float reload() {
         return reload.progress();
     }
 }
