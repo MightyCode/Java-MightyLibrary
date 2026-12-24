@@ -98,13 +98,24 @@ public abstract class BaseCommand {
 
     // Main thread, under the owner. Parses the words (args[0] = name typed) and runs the branch, or gives the help
     CommandResult run(String[] args) {
-        return run(args, null);
+        return run(args, null, null);
     }
 
-    // The same, with the line the words come from (CommandLine.Split), for the arguments that read it as typed
-    CommandResult run(String[] args, String line) {
-        CommandParser.Parsed parsed = parser.parse(Arrays.copyOfRange(args, 1, args.length),
-                newContext(args[0]).typedAs(line));
+    // The same, with the line the words come from (CommandLine), for the arguments that read it as typed; openQuote:
+    // the answer when the line has a quote not closed and no argument reads it so, null for a line without
+    CommandResult run(String[] args, String line, String openQuote) {
+        CommandParser.Parsed parsed;
+        try {
+            parsed = parser.parse(Arrays.copyOfRange(args, 1, args.length), newContext(args[0]).typedAs(line));
+        } catch (CommandException e) {
+            // The words of such a line may be wrong: the quote is the error to tell
+            if (openQuote != null)
+                return CommandResult.error(openQuote);
+            throw e;
+        }
+        if (openQuote != null && !parsed.readsLine())
+            return CommandResult.error(openQuote);
+
         ICommandHandler handler = parsed.getHandler();
         if (handler == null)
             return helpNow();

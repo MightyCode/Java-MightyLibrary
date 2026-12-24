@@ -83,6 +83,12 @@ public final class SoundService implements ISoundService {
         public SoundData source(ISound sound) {
             return sound instanceof PlayedSound && ((PlayedSound) sound).buffer != 0 ? ((PlayedSound) sound).source : null;
         }
+
+        @Override
+        public void leaveAlone(ISound sound) {
+            if (sound instanceof PlayedSound)
+                ((PlayedSound) sound).leftAlone = true;
+        }
     }
 
     private final Resources resources;
@@ -360,6 +366,7 @@ public final class SoundService implements ISoundService {
         sound.launchedInPause = gamePausedNow.getAsBoolean();
         sound.resumed = false;
         sound.dropped = false;
+        sound.leftAlone = false;
         sound.delay = 0;
         sound.played = 0;
         sound.sought = -1;
@@ -697,8 +704,9 @@ public final class SoundService implements ISoundService {
         }
         if (!source.isLoaded()) {
             leaveBuffer(sound);
-            // Unloaded since its launch: played once or ending, it is not waited for
-            if (sound.once || sound.fading) {
+            // Unloaded since its launch: played once, ending, or left alone with a file nothing loads, it is not waited
+            // for
+            if (sound.once || sound.fading || (sound.leftAlone && !source.isReferenced())) {
                 end(sound);
                 return true;
             }

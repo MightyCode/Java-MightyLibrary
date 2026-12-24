@@ -226,6 +226,9 @@ class LuaGenComTest {
         assertEquals("\"ab\"", answer("lua   eval   'a' .. \"b\""));
         assertEquals("3.0", answer("lua eval test.add(1, 2)"));
         assertEquals("true", answer("lua eval -- --[[ a comment first ]] true"));
+        // A quote alone is a character of the code, not one of the line
+        assertEquals("1", answer("lua eval #'\"'"));
+        assertEquals("\"a  b\", 1", answer("lua eval 'a  b', #'\"'"));
     }
 
     @Test
@@ -249,6 +252,7 @@ class LuaGenComTest {
         String runtime = refusal("lua eval error(\"boom\")");
         assertTrue(runtime.contains(":1: boom"), runtime);
         String syntax = refusal("lua eval 1 +");
+        assertTrue(refusal("lua eval \"open").contains("unfinished string"), "said by Lua");
         assertTrue(syntax.contains(":1:"), syntax);
         String typed = refusal("lua eval test.add(1, \"two\")");
         assertTrue(typed.contains("test.add: argument 2 (b): number expected, got string"), typed);

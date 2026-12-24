@@ -381,17 +381,23 @@ public final class Commands {
     }
 
     private CommandResult executeNow(String line) {
-        String[] args;
+        // A quote not closed is refused, unless an argument of the command reads the line as typed (Arguments.code)
+        String openQuote = null;
+        String[] split;
         try {
-            args = CommandLine.Split(line);
+            split = CommandLine.Split(line);
         } catch (IllegalArgumentException e) {
-            return CommandResult.error(e.getMessage());
+            openQuote = e.getMessage();
+            split = CommandLine.SplitPartial(line).getWords();
         }
 
+        String[] args = split;
         if (args.length == 0)
             return CommandResult.error("Empty command");
 
         List<BaseCommand> matching = matchCommands(args[0]);
+        if (openQuote != null && matching.size() != 1)
+            return CommandResult.error(openQuote);
         if (matching.isEmpty())
             return CommandResult.error("No command with its name ->" + args[0] + "<-");
         if (matching.size() > 1 && SameIdentifier(matching))
@@ -401,9 +407,10 @@ public final class Commands {
             return CommandResult.error("Ambiguous command ->" + args[0] + "<-, write one of : " + identifiers(matching));
 
         BaseCommand command = matching.get(0);
+        String refusal = openQuote;
         try {
             // A CommandException of a handler (CommandSyntaxException included) is the answer
-            return command.getOwner().run(() -> command.run(args, line));
+            return command.getOwner().run(() -> command.run(args, line, refusal));
         } catch (CommandException e) {
             return CommandResult.error(e.getMessage());
         } catch (RuntimeException e) {

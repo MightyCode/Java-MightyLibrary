@@ -38,7 +38,17 @@ public final class SoundBenchEngine implements AutoCloseable {
 
     // The music service of the engine is the one made from the one of the bench
     public SoundBenchEngine(Path folder, int voices, UnaryOperator<IMusicService> musicOfTheGame) throws IOException {
-        bench = new SoundBench(folder.resolve("bench"), voices);
+        this(folder, new SoundBench(folder.resolve("bench"), voices), musicOfTheGame);
+    }
+
+    // Its files are loaded one by one (loadNow)
+    public static SoundBenchEngine unloaded(Path folder, int voices) throws IOException {
+        return new SoundBenchEngine(folder, SoundBench.unloaded(folder.resolve("bench"), voices), music -> music);
+    }
+
+    private SoundBenchEngine(Path folder, SoundBench bench, UnaryOperator<IMusicService> musicOfTheGame)
+            throws IOException {
+        this.bench = bench;
         bench.service.setPanStrength(1);
         engine = HeadlessEngineTestAccess.startWithItsSound(new EngineConfig().addPlugin(new IPlugin() {
             @Override
@@ -94,6 +104,19 @@ public final class SoundBenchEngine implements AutoCloseable {
 
     public SoundData data(String name) {
         return bench.data(name);
+    }
+
+    // Loaded by the next loadNow
+    public void askFor(String name) {
+        bench.askFor(name);
+    }
+
+    public void loadNow(String name) throws InterruptedException {
+        bench.loadNow(name);
+    }
+
+    public void unloadNow(String name) throws InterruptedException {
+        bench.unloadNow(name);
     }
 
     public void tick(float seconds) {

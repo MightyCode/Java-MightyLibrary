@@ -188,8 +188,8 @@ public final class Arguments {
 
     /**
      * A piece of code: the rest of the line exactly as typed, quotes and spaces included (lua eval print("a b")
-     * gives print("a b")); the last argument of its branch. The quotes of the line still go by pairs. For a command
-     * run from its words, the words joined by a space.
+     * gives print("a b")); the last argument of its branch. A quote alone is a character of the code (lua eval #'"').
+     * For a command run from its words, the words joined by a space.
      */
     public static ArgumentType<String> code() {
         return new ArgumentType<>() {

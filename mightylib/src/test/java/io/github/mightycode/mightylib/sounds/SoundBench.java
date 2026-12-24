@@ -109,8 +109,13 @@ final class SoundBench implements AutoCloseable {
         MainThreadTestAccess.processAll();
     }
 
-    void loadNow(String name) throws InterruptedException {
+    // Loaded by the next pump
+    void askFor(String name) {
         resources.reference(SoundData.class, name, "test");
+    }
+
+    void loadNow(String name) throws InterruptedException {
+        askFor(name);
         pump();
     }
 
