@@ -36,8 +36,8 @@ import java.util.Set;
  * fields of a table the engine keeps up to date ({@code local T = tweaks.declare { speed = 9 }}), its monitors and
  * its buttons. One group of tweaks per script file ({@code script.<name>}), whose place is the line of the
  * declaration; made again at each version of the script, its values changed by hand kept ({@link TweakGroup#replace});
- * closed when the script is unloaded, or when a new version declares nothing. Written in Lua by its glue
- * ({@link #GLUE_PATH}).
+ * given back to the version that runs when the new one fails; closed when the script is unloaded, or when a new version
+ * declares nothing. Written in Lua by its glue ({@link #GLUE_PATH}).
  */
 public final class ScriptTweaks {
     public static final String MODULE = "tweaks";
@@ -140,10 +140,11 @@ public final class ScriptTweaks {
         // The groups by their integer, and the integer of the group of each file
         private final Map<Integer, TweakGroup> groups = new HashMap<>();
         private final Map<String, Integer> byFile = new HashMap<>();
-        // The files running that did not declare yet: a run that ends so closes the group of its previous version
-        private final Set<String> running = new HashSet<>();
-        // The files whose run made their first group: closed when the run fails
-        private final Set<String> fresh = new HashSet<>();
+        // The files running that declared their group
+        private final Set<String> declaring = new HashSet<>();
+        // By file running, the integer of the group its new version replaced: dropped when the run succeeds, given
+        // back when it fails
+        private final Map<String, Integer> replaced = new HashMap<>();
         private int next;
 
         private State(LuaScriptService service, IScriptRef glue) {
@@ -175,15 +176,17 @@ public final class ScriptTweaks {
         void group(IHostCall call) {
             String file = call.string(0);
             String site = file + ":" + call.integer(1);
-            running.remove(file);
+            boolean first = declaring.add(file);
             Integer previous = byFile.get(file);
             TweakGroup made;
             if (previous != null) {
-                made = groups.remove(previous).replace();
-                forget(previous);
+                made = groups.get(previous).replace();
+                if (first)
+                    replaced.put(file, previous);
+                else
+                    drop(previous);
             } else {
                 made = Tweaks.group(GroupName(file));
-                fresh.add(file);
             }
             made.declaringAt(site);
             int index = ++next;
@@ -325,35 +328,47 @@ public final class ScriptTweaks {
         // The group of a file closed: the file is unloaded, or its new version declares nothing
         private void close(String file) {
             Integer index = byFile.remove(file);
-            if (index == null)
-                return;
+            if (index != null)
+                drop(index);
+        }
+
+        private void drop(int index) {
             TweakGroup group = groups.remove(index);
             if (group != null)
                 group.close();
             forget(index);
         }
 
+        // The group a version that failed declared goes, the one it replaced is the group of the file again
+        private void giveBack(String file, int previous) {
+            Integer failed = byFile.put(file, previous);
+            TweaksAccess.tweaks().takeBack(groups.get(previous), groups.get(failed));
+            drop(failed);
+        }
+
         // Files
 
         @Override
         public void running(String file) {
-            if (byFile.containsKey(file))
-                running.add(file);
+            // Its first declaration says what it replaces
         }
 
         @Override
         public void ran(String file, boolean ok) {
-            boolean declaredNothing = running.remove(file);
-            boolean first = fresh.remove(file);
+            boolean declared = declaring.remove(file);
+            Integer previous = replaced.remove(file);
+            if (ok && previous != null)
+                drop(previous);
+            else if (!ok && previous != null)
+                giveBack(file, previous);
             // A new version that declares nothing; a first version that fails after its declaration (no script
             // runs it)
-            if ((declaredNothing && ok) || (first && !ok))
+            else if (ok != declared)
                 close(file);
         }
 
         @Override
         public void unloaded(String file) {
-            running.remove(file);
             close(file);
         }
 

@@ -117,6 +117,23 @@ public final class TweakGroup {
         return next;
     }
 
+    // Undoes replace, on the main thread right after it: the group made in place of this one is closed (what it
+    // declared is gone), this one is listed again under its name, its values as they were
+    void takeBack(TweakGroup next) {
+        Engine listing = next.engine;
+        next.close();
+        if (listing == null)
+            return;
+        EngineTweaks state = EngineTweaks.of(listing);
+        state.relist(this);
+        engine = listing;
+        // The declarations of the other group may have moved or refused the lines of the file of the changes
+        for (Tweak<?> tweak : tweaks()) {
+            if (tweak.isChanged())
+                state.changed(tweak);
+        }
+    }
+
     /**
      * Gives the place shown for the values, monitors and buttons declared on this group from now on, in place of the
      * line of the Java code that declares them: the file and line of a script ({@code scripts/player.lua:3}), for

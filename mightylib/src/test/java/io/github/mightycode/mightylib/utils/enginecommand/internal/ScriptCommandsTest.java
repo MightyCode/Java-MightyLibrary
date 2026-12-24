@@ -228,6 +228,43 @@ class ScriptCommandsTest {
     }
 
     @Test
+    void aVersionThatFailsGivesTheCommandsBack() throws Exception {
+        String other = "commands.declare { name = \"other\", description = \"Another\", run = function() end }\n";
+        write("demo/spawner", other + SPAWNER);
+        start();
+        assertEquals(1, run("spawn").getData().getInt("count"));
+
+        // After its declarations, one of the same name and a new one
+        String added = "commands.declare { name = \"added\", description = \"Added\", run = function() end }\n";
+        reload("demo/spawner", added + SPAWNER.replace("\"spawned \"", "\"made \"")
+                .replace("return {}\n", "error(\"broken\")\n"));
+        assertTrue(warnings().contains("broken"), warnings());
+        assertNotNull(commands.findCommand("spawn"), "given back");
+        CommandResult result = run("spawn");
+        assertEquals("spawned crate", result.getMessage(), "the version that runs");
+        assertEquals(2, result.getData().getInt("count"), "its state");
+        assertNotNull(commands.findCommand("other"), "not declared again by the version refused");
+        assertNull(commands.findCommand("added"), "a command of the version refused");
+
+        // In a declaration, and before any
+        reload("demo/spawner", other + "commands.declare { name = \"bad\", description = \"Bad\", args = { "
+                + "{ \"n\", \"float\" } }, run = function() end }\nreturn {}");
+        assertEquals(3, run("spawn").getData().getInt("count"));
+        assertNotNull(commands.findCommand("other"));
+        assertNull(commands.findCommand("bad"));
+        reload("demo/spawner", "error(\"early\")");
+        assertEquals(4, run("spawn").getData().getInt("count"));
+        reload("demo/spawner", "return {");
+        assertEquals(5, run("spawn").getData().getInt("count"));
+
+        // The version fixed declares them again, once
+        reload("demo/spawner", added + SPAWNER);
+        assertEquals(1, run("spawn").getData().getInt("count"));
+        assertNotNull(commands.findCommand("added"));
+        assertNull(commands.findCommand("other"));
+    }
+
+    @Test
     void anIdentifierTakenIsRefusedAtTheLine() throws Exception {
         write("demo/first", "commands.declare { name = \"take\", description = \"Taken\", run = function() end }\n"
                 + "return {}");

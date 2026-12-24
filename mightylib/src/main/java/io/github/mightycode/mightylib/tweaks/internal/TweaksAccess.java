@@ -34,6 +34,10 @@ public final class TweaksAccess {
         // The tree of the entries of the engine, built again when its set changed, the values changed counted and the
         // search applied ("" for none): the tree of the commands of the engine, on its main thread
         ITweakTree tree(Engine engine, String search);
+
+        // Undoes TweakGroup.replace, right after it (main thread): next, the group it made, is closed, replaced is
+        // listed again with its values
+        void takeBack(TweakGroup replaced, TweakGroup next);
     }
 
     // The tree of the tweaks of an engine (sections Settings and Objects, nodes deduced from the identifiers)
