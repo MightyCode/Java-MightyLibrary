@@ -23,13 +23,18 @@ public final class EffectOptions {
     private Entity carrier;
     private Entity creator;
 
-    /** Multiplies the size of the drawn frames on both axes, 1 by default. */
+    /**
+     * {@link #scale(float, float)}, the same on both axes.
+     *
+     * @throws IllegalArgumentException when the scale is not above 0 or not finite
+     */
     public EffectOptions scale(float scale) {
         return scale(scale, scale);
     }
 
     /**
-     * Multiplies the size of the drawn frames, 1 by default; nothing changes in an engine without window.
+     * Multiplies the size of the frames, their points and boxes with them, 1 by default; nothing changes in an engine
+     * without window.
      *
      * @throws IllegalArgumentException when a scale is not above 0 or not finite
      */
@@ -41,7 +46,10 @@ public final class EffectOptions {
         return this;
     }
 
-    /** Mirrors the frames left to right (x) and top to bottom (y); the vertical mirror is of the drawing only. */
+    /**
+     * Mirrors the frames left to right (x) and top to bottom (y), their points and boxes with them; an engine without
+     * window ignores the vertical mirror.
+     */
     public EffectOptions flip(boolean x, boolean y) {
         flipX = x;
         flipY = y;
