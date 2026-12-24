@@ -113,6 +113,7 @@ public final class LuaScriptService implements IScriptService {
     private final int applyBudget;
     private final int glue;
     private final int wrap;
+    private final int whole;
 
     private final List<HostModule> modules;
     private final ScriptSymbols symbols = new ScriptSymbols();
@@ -260,6 +261,7 @@ public final class LuaScriptService implements IScriptService {
             applyBudget = kernelFunction("budget");
             glue = kernelFunction("glue");
             wrap = kernelFunction("wrap");
+            whole = kernelFunction("whole");
             for (HostModule module : this.modules)
                 install(created, module);
             created.setTop(0);
@@ -1291,7 +1293,10 @@ public final class LuaScriptService implements IScriptService {
         @Override
         public String where() {
             Binding called = active();
+            // The path of the file, whole: Lua shortens a long one
+            natives.luaJ_rawgeti(state, registry, whole);
             natives.luaL_where(state, called.callerLevel);
+            natives.lua_pcall(state, 1, 1, 0);
             String where = text(-1);
             natives.lua_settop(state, -2);
             return where == null ? "" : where;

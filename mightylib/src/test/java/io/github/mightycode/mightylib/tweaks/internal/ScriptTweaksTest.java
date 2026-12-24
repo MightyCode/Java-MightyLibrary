@@ -165,6 +165,24 @@ class ScriptTweaksTest {
             + "max = 5, description = \"Lives at the start\" }, fly = false, title = \"hi\", mode = { \"once\", "
             + "choices = { \"once\", \"toggle\" } }, jump = { 2.5, step = 0.5 } }" + GET;
 
+    // Above 59 characters Lua shortens the name of a file: the group is the one of the whole path
+    @Test
+    void theGroupOfADeepScriptFollowsItsVersions() throws Exception {
+        String name = "world/sanctuary/mechanisms/doors/great_door_of_the_vision_stone";
+        String group = "script." + name.replace('/', '.');
+        write(name, MOVER);
+        start();
+
+        Tweak<?> speed = tweak(group, "speed");
+        assertEquals("scripts/" + name + ".lua:1", speed.site());
+        speed.setText("12.5");
+        reload(name, MOVER.replace("speed = 9", "speed = 7"));
+        assertEquals("12.5", get(name, "speed"), "the value changed by hand is kept");
+        reload(name, "return {}");
+        assertNull(group(group), "a version that declares nothing");
+        assertEquals(List.of(), warnings());
+    }
+
     @Test
     void theScriptReadsItsValuesAndTheirChanges() throws Exception {
         write("mover", MOVER);

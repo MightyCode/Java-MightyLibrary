@@ -3,12 +3,13 @@ package io.github.mightycode.mightylib.scripting.internal;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -47,15 +48,65 @@ class ScriptErrorsTest {
         assertEquals(0, service.liveReferences());
     }
 
-    // Known, not fixed: Lua shortens the name of a file above 59 characters in its messages (LUA_IDSIZE, compiled in
-    // the native library), "...uary/mechanisms/doors/great_door_of_the_vision_stone.lua:2:"
-    @Disabled("Lua shortens a path above 59 characters at its start (LUA_IDSIZE of the native library)")
+    // Lua alone shortens the name of a file above 59 characters (LUA_IDSIZE, compiled in the native library):
+    // "...uary/mechanisms/doors/great_door_of_the_vision_stone.lua:2:"
+    private static final String DEEP_FILE =
+            "scripts/world/sanctuary/mechanisms/doors/great_door_of_the_vision_stone.lua";
+
     @Test
     void anErrorNamesTheWholePathOfADeepFile() {
-        String file = "scripts/world/sanctuary/mechanisms/doors/great_door_of_the_vision_stone.lua";
         ScriptException error = assertThrows(ScriptException.class,
-                () -> service.load(file, Bytes("local door = {}\ndoor.open = = true\n")));
-        assertTrue(error.getMessage().startsWith(file + ":2:"), error.getMessage());
+                () -> service.load(DEEP_FILE, Bytes("local door = {}\ndoor.open = = true\n")));
+        assertTrue(error.getMessage().startsWith(DEEP_FILE + ":2:"), error.getMessage());
+    }
+
+    @Test
+    void theStackNamesTheWholePathOfEachDeepFile() {
+        // Two files whose ends are the same: Lua alone gives them one name
+        String other = DEEP_FILE.replace("/world/", "/other/");
+        for (String file : List.of(DEEP_FILE, other, DEEP_FILE)) {
+            IScriptFunction run = service.load(file, Bytes("local function open()\n  error('stuck')\nend\n"
+                    + "return { run = function()\n  open()\nend }\n")).function("run");
+            String message = ErrorsOf(() -> assertFalse(run.invoke())).get(0).message();
+            assertTrue(message.startsWith(file + ":2: stuck\nstack traceback:"), message);
+            assertTrue(message.contains(file + ":5:"), message);
+            assertFalse(message.contains("..."), message);
+        }
+    }
+
+    @Test
+    void theNameOfAFileIsWholeOnBothSidesOfTheLimitOfLua() {
+        for (int length = 57; length <= 63; ++length) {
+            String file = "scripts/" + "d".repeat(length - "scripts/.lua".length()) + ".lua";
+            assertEquals(length, file.length());
+            ScriptException error = assertThrows(ScriptException.class, () -> service.load(file, Bytes("error('x')")));
+            assertTrue(error.getMessage().startsWith(file + ":1: x\n"), error.getMessage());
+        }
+    }
+
+    @Test
+    void aMessageCaughtByADeepFileNamesItsWholePath() {
+        IScriptRef script = service.load(DEEP_FILE, Bytes("local function fail()\n  error('stuck')\nend\n"
+                + "local caught = select(2, pcall(fail))\n"
+                + "local handled = select(2, xpcall(fail, function(message) return #message .. message end))\n"
+                + "local value = select(2, pcall(error, 3))\n"
+                + "return { run = function()\n  error(caught .. '|' .. handled .. '|' .. value, 0)\nend }\n"));
+        String message = DEEP_FILE + ":2: stuck";
+        String logged = ErrorsOf(() -> script.function("run").invoke()).get(0).message();
+        assertTrue(logged.startsWith(message + "|" + message.length() + message + "|3\n"), logged);
+    }
+
+    @Test
+    void aFunctionOfJavaKnowsTheWholePathOfADeepCaller() {
+        List<String> places = new ArrayList<>();
+        LuaScriptService other = ScriptTesting.OpenWith(ScriptTesting.Function("mark",
+                ScriptSignature.of("Keeps the place of the caller"), call -> places.add(call.where())));
+        try {
+            other.load(DEEP_FILE, Bytes("test.mark()\ntest.mark()\n")).release();
+        } finally {
+            other.terminate();
+        }
+        assertEquals(List.of(DEEP_FILE + ":1: ", DEEP_FILE + ":2: "), places);
     }
 
     @Test

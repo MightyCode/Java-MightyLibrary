@@ -25,6 +25,39 @@ string.dump = nil
 -- ("x"):rep(3) reads the string library through this metatable: a script cannot read or replace it
 getmetatable("").__metatable = false
 
+-- Lua cuts the start of the path of a file above this many bytes in its messages (LUA_IDSIZE of the native library):
+-- such a file is compiled under a short tag, and the tag is replaced by the whole path wherever a message leaves Lua
+-- (the handler of the engine, pcall and xpcall, the compiler, getinfo of the glues, where of Java)
+local LONGEST_PATH = 59
+local TAG = "<script:%d>"
+-- By path its tag, by tag its path: one entry per path compiled, kept until the state closes
+local tags, paths = {}, {}
+local tag_count = 0
+
+-- The name given to the compiler for a file ("@" and its path)
+local function chunk_name(name)
+    if #name - 1 <= LONGEST_PATH then
+        return name
+    end
+    local path = name:sub(2)
+    local tag = tags[path]
+    if tag == nil then
+        tag_count = tag_count + 1
+        tag = format(TAG, tag_count)
+        tags[path] = tag
+        paths[tag] = path
+    end
+    return "=" .. tag
+end
+
+-- A message with the whole path of each file it names; any other value as it is
+local function whole(message)
+    if tag_count == 0 or type(message) ~= "string" then
+        return message
+    end
+    return (string.gsub(message, "<script:%d+>", paths))
+end
+
 -- The tables no script may write, rawset included: the environment and the modules
 local protected = setmetatable({}, { __mode = "k" })
 -- The tables whose some keys no script may write, rawset included (the tables of the entities): table -> keys
@@ -67,6 +100,9 @@ local function checked(ok, ...)
     if not ok and host_exhausted() then
         error((...), 0)
     end
+    if not ok then
+        return false, whole((...))
+    end
     return ok, ...
 end
 
@@ -79,7 +115,7 @@ function globals.xpcall(called, handler, ...)
         if host_exhausted() then
             return message
         end
-        return handler(message)
+        return handler(whole(message))
     end, ...))
 end
 
@@ -346,7 +382,20 @@ function kernel.handler(message)
             message = "(error object is a " .. type(message) .. " value)"
         end
     end
-    return traceback(message, 2)
+    return whole(traceback(message, 2))
+end
+
+-- The place of a script read by Java (luaL_where) with the whole path of its file
+kernel.whole = whole
+
+-- debug.getinfo for the glues: short_src is the whole path of the file
+local function script_info(target, what)
+    -- This function is one more level of the stack
+    local info = getinfo(type(target) == "number" and target + 1 or target, what)
+    if info ~= nil and info.short_src ~= nil then
+        info.short_src = whole(info.short_src)
+    end
+    return info
 end
 
 -- A glue of the engine (a Lua file of the source of the engine that builds what the scripts see of a system, such
@@ -359,7 +408,7 @@ function kernel.glue(source, name, host, module)
         assert = assert, error = error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs,
         rawequal = rawequal, rawget = rawget, rawlen = rawlen, rawset = rawset, select = select,
         setmetatable = setmetatable, tonumber = tonumber, tostring = tostring, type = type, format = format,
-        math_type = math.type, tointeger = math.tointeger, getinfo = getinfo, readonly = readonly,
+        math_type = math.type, tointeger = math.tointeger, getinfo = script_info, readonly = readonly,
         -- The integer of a name, as the functions of the engine that take a name receive it
         intern = function(value)
             local integer = symbols[value]
@@ -408,7 +457,7 @@ function kernel.glue(source, name, host, module)
             modules[module][fname] = fn
         end
     end
-    local chunk, message = compile(source, name, "t", glue_env)
+    local chunk, message = compile(source, chunk_name(name), "t", glue_env)
     if not chunk then
         error(message, 0)
     end
@@ -417,7 +466,8 @@ end
 
 -- A script file compiled as text in the environment of the scripts: the function, or nil and the message
 function kernel.compile(source, name)
-    return compile(source, name, "t", env)
+    local chunk, message = compile(source, chunk_name(name), "t", env)
+    return chunk, whole(message)
 end
 
 -- The function at a field of a table, or nil: never another value
