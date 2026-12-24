@@ -59,6 +59,9 @@ public class DemoPlugin implements IPlugin {
     public static final String ENEMY = "enemy";
     /** The category of collision of what the sword of LuaPlatformer2D strikes and its enemy does not (levers, dummy). */
     public static final String PROP = "prop";
+    /** The categories of collision of the two tanks of Duel2D: a shell hits only the one it is shot at. */
+    public static final String TANK_LEFT = "tank_left";
+    public static final String TANK_RIGHT = "tank_right";
     // Category of the messages of the demo in the Logger channel
     public static final String CATEGORY = NAMESPACE;
 
@@ -133,6 +136,9 @@ public class DemoPlugin implements IPlugin {
         // The enemies of the scripts of LuaPlatformer2D, and what its sword strikes that the enemy does not
         registry.physics().category(ENEMY);
         registry.physics().category(PROP);
+        // The tanks of Duel2D
+        registry.physics().category(TANK_LEFT);
+        registry.physics().category(TANK_RIGHT);
         registerLifecycle(registry);
     }
 

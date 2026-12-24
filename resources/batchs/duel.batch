@@ -1,0 +1,18 @@
+{
+    "batchs": [
+        {
+            "type": "AnimationSetData",
+            "files": [
+                "demoSpark"
+            ],
+            "regex": []
+        },
+        {
+            "type": "TextureData",
+            "files": [
+                "luaanim"
+            ],
+            "regex": []
+        }
+    ]
+}
