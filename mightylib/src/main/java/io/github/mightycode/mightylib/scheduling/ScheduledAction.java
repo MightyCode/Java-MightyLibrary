@@ -1,23 +1,33 @@
 package io.github.mightycode.mightylib.scheduling;
 
+import java.util.List;
+
 /**
- * An action asked to a {@link Scheduler}: to cancel it, to know whether it is still to come and in how long.
+ * An action, a tweening or a sequence asked to a {@link Scheduler}: to cancel it, to know whether it is still to come
+ * and in how long.
  */
 public final class ScheduledAction {
     // How the action was asked
     enum EKind {
         AFTER,
-        EVERY
+        EVERY,
+        TWEEN,
+        SEQUENCE
     }
 
     private final Scheduler scheduler;
     private final EKind kind;
+
+    // AFTER and EVERY
     private final Runnable action;
+    // TWEEN and SEQUENCE: what is played, and the step going on
+    private final List<SequenceStep> steps;
+    private int step;
 
     // Seconds between two calls (EVERY)
     private final double period;
 
-    // The time of the scheduler it is due at
+    // The time of the scheduler it is due at (AFTER, EVERY)
     private double deadline;
 
     // The rank of its request, and the update of the scheduler it was asked in: it waits for the next one
@@ -32,8 +42,20 @@ public final class ScheduledAction {
         this.scheduler = scheduler;
         this.kind = kind;
         this.action = action;
+        this.steps = List.of();
         this.deadline = deadline;
         this.period = period;
+        this.order = order;
+        this.askedAt = askedAt;
+    }
+
+    ScheduledAction(Scheduler scheduler, EKind kind, List<SequenceStep> steps, long order, long askedAt) {
+        this.scheduler = scheduler;
+        this.kind = kind;
+        this.action = null;
+        this.steps = steps;
+        this.deadline = Double.NaN;
+        this.period = 0;
         this.order = order;
         this.askedAt = askedAt;
     }
@@ -56,7 +78,10 @@ public final class ScheduledAction {
         return pending;
     }
 
-    /** Seconds before its next call, in the time of its scheduler: 0 when it is due, done or cancelled. */
+    /**
+     * Seconds before its next call, in the time of its scheduler: 0 when it is due, done or cancelled, {@code NaN} for a
+     * tweening or a sequence going on.
+     */
     public double remaining() {
         return pending ? Math.max(0, deadline - scheduler.time()) : 0;
     }
@@ -74,6 +99,11 @@ public final class ScheduledAction {
 
     EKind kind() {
         return kind;
+    }
+
+    // A tweening or a sequence, moved at each update
+    boolean isPlayed() {
+        return kind == EKind.TWEEN || kind == EKind.SEQUENCE;
     }
 
     double deadline() {
@@ -100,5 +130,23 @@ public final class ScheduledAction {
 
     void call() {
         action.run();
+    }
+
+    // Plays its steps by this time, several ones when they end; done before the call that ends it
+    void play(double seconds) {
+        double left = seconds;
+        while (pending) {
+            if (step == steps.size()) {
+                pending = false;
+                return;
+            }
+            SequenceStep current = steps.get(step);
+            if (step == steps.size() - 1 && current instanceof SequenceStep.Call)
+                pending = false;
+            left = current.advance(left);
+            if (left < 0)
+                return;
+            ++step;
+        }
     }
 }

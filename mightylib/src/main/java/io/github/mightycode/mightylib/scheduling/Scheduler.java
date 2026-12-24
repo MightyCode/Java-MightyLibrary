@@ -1,17 +1,20 @@
 package io.github.mightycode.mightylib.scheduling;
 
 import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.physics.tweenings.Tweening;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.PriorityQueue;
+import java.util.function.Consumer;
 
 /**
- * Calls actions later: after a time ({@link #after}) or at a steady rhythm ({@link #every}). It moves with its owner,
- * by its clock ({@link #update()}) or by hand ({@link #update(float)}): what it holds waits while its owner is paused,
- * and {@link #cancelAll()} drops it when its owner goes.
+ * Calls actions later, after a time ({@link #after}) or at a steady rhythm ({@link #every}), and plays tweenings
+ * ({@link #play}) and sequences ({@link #sequence()}). It moves with its owner, by its clock ({@link #update()}) or by
+ * hand ({@link #update(float)}): what it holds waits while its owner is paused, and {@link #cancelAll()} drops it when
+ * its owner goes.
  *
  * <p>An action may ask others, cancel some or cancel all: what is asked during an update waits for the next one at the
  * soonest, what is cancelled before its turn is not called. An action that throws is forgotten, its exception goes up to
@@ -36,6 +39,10 @@ public final class Scheduler {
     private boolean updating;
 
     private final PriorityQueue<ScheduledAction> timed = new PriorityQueue<>(FIRST_CAPACITY, BY_DEADLINE);
+
+    // The tweenings and the sequences, in the order of their start; those done or cancelled leave after the pass
+    private final List<ScheduledAction> played = new ArrayList<>(0);
+    private boolean playing;
 
     /** A scheduler moved by hand only ({@link #update(float)}). */
     public Scheduler() {
@@ -80,22 +87,67 @@ public final class Scheduler {
         return asking;
     }
 
-    /** Cancels every action, those due in the update going on included. */
+    /**
+     * Plays this tweening, initialized before, and gives its value at each update, from the next one: the last value is
+     * the final one. A tweening in a loop is played until it is cancelled.
+     */
+    public <T> ScheduledAction play(Tweening<T> tweening, Consumer<? super T> value) {
+        return start(ScheduledAction.EKind.TWEEN, List.of(step(tweening, value)));
+    }
+
+    /** As {@link #play(Tweening, Consumer)}, then calls this action once the tweening reached its end. */
+    public <T> ScheduledAction play(Tweening<T> tweening, Consumer<? super T> value, Runnable end) {
+        Objects.requireNonNull(end, "end");
+        return start(ScheduledAction.EKind.TWEEN, List.of(step(tweening, value), new SequenceStep.Call(end)));
+    }
+
+    private static <T> SequenceStep step(Tweening<T> tweening, Consumer<? super T> value) {
+        return new SequenceStep.Play<>(Objects.requireNonNull(tweening, "tweening"),
+                Objects.requireNonNull(value, "value"));
+    }
+
+    /** A new sequence of steps: nothing is played before its {@link Sequence#start()}. */
+    public Sequence sequence() {
+        return new Sequence(this);
+    }
+
+    ScheduledAction start(ScheduledAction.EKind kind, List<SequenceStep> steps) {
+        ScheduledAction action = new ScheduledAction(this, kind, steps, asked++, updates);
+        played.add(action);
+        return action;
+    }
+
+    /** Cancels everything: the actions due in the update going on, the tweenings and the sequences included. */
     public void cancelAll() {
         for (ScheduledAction action : timed)
             action.drop();
         timed.clear();
+        for (int i = 0; i < played.size(); ++i)
+            played.get(i).drop();
+        dropPlayed();
     }
 
-    /** Number of actions still to come. */
+    /** Number of actions, tweenings and sequences still to come or going on. */
     public int size() {
-        return timed.size();
+        int size = timed.size();
+        for (int i = 0; i < played.size(); ++i) {
+            if (played.get(i).isPending())
+                ++size;
+        }
+        return size;
     }
 
-    /** The actions still to come, in the order they will be called: a copy, for the debug tools and the tests. */
+    /**
+     * What is still to come or going on: the actions in the order they will be called, then the tweenings and the
+     * sequences in the order of their start. A copy, for the debug tools and the tests.
+     */
     public List<ScheduledAction> actions() {
         List<ScheduledAction> actions = new ArrayList<>(timed);
         actions.sort(BY_DEADLINE);
+        for (ScheduledAction action : played) {
+            if (action.isPending())
+                actions.add(action);
+        }
         return List.copyOf(actions);
     }
 
@@ -119,8 +171,8 @@ public final class Scheduler {
     }
 
     /**
-     * Moves by this time, whatever its clock, and calls the actions due: by their time, then in the order they were
-     * asked.
+     * Moves by this time, whatever its clock: calls the actions due, by their time then in the order they were asked,
+     * then moves the tweenings and the sequences in the order of their start.
      *
      * @param seconds 0 or more
      * @throws IllegalArgumentException for seconds that are negative or not finite
@@ -135,6 +187,7 @@ public final class Scheduler {
         updating = true;
         try {
             callDue();
+            playAll(seconds);
         } finally {
             updating = false;
         }
@@ -175,9 +228,50 @@ public final class Scheduler {
         }
     }
 
+    private void playAll(float seconds) {
+        playing = true;
+        try {
+            // Those started during this update wait for the next one: they are the last ones
+            for (int i = 0; i < played.size() && played.get(i).askedAt() < updates; ++i)
+                playOne(played.get(i), seconds);
+        } finally {
+            playing = false;
+            dropPlayed();
+        }
+    }
+
+    // Forgotten when it throws
+    private static void playOne(ScheduledAction action, float seconds) {
+        boolean done = false;
+        try {
+            action.play(seconds);
+            done = true;
+        } finally {
+            if (!done)
+                action.drop();
+        }
+    }
+
+    // Takes those done or cancelled out of the list, once nothing goes through it
+    private void dropPlayed() {
+        if (playing)
+            return;
+        int kept = 0;
+        for (int i = 0; i < played.size(); ++i) {
+            ScheduledAction action = played.get(i);
+            if (action.isPending())
+                played.set(kept++, action);
+        }
+        for (int i = played.size() - 1; i >= kept; --i)
+            played.remove(i);
+    }
+
     // The action was cancelled by its owner
     void forget(ScheduledAction action) {
-        timed.remove(action);
+        if (action.isPlayed())
+            dropPlayed();
+        else
+            timed.remove(action);
     }
 
     double time() {
