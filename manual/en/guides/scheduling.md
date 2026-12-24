@@ -65,7 +65,7 @@ A scene can have several, one per enum: the phases of the round, those of a boss
 [[example:DuelPhases#fight]]
 
 `onExit` is not called when the scene is left in the middle of a phase: release in `unload()` what the scene made, as
-always. Phases also work without a scene: make them with `new Phases<>(EDuel.class)` and move them with
+always. From then on `go` does nothing, even when `unload()` removes an entity that asks it. Phases also work without a scene: make them with `new Phases<>(EDuel.class)` and move them with
 [[api:Phases#update(float)|update(seconds)]].
 
 ## The wait between two shots
