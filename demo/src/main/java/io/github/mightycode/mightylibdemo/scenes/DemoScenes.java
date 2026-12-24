@@ -178,12 +178,14 @@ public final class DemoScenes {
             scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
                             + "held with their label in the layout of the system and the text typed. Real keys, "
-                            + "gamepads and simulated inputs all show on this fixed interface.")
+                            + "gamepads and simulated inputs all show, and two players on the same actions.")
                     .zone("actions", "Actions: each action tick by tick, held, presses and releases with their "
                             + "tick, value, simulated")
                     .zone("axes", "Axes: the value of each axis, from the keys, the sticks or the simulated inputs")
                     .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
-                            + "the system, the text typed"),
+                            + "the system, the text typed")
+                    .zone("players", "Players: the same actions read for each, their half of the keyboard and "
+                            + "their gamepad"),
             scene(Network2D.class, Network2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "A TCP server and its client in the same game, on localhost and a free port: each side sends a "
                             + "message, and the log shows what the other one received."),

@@ -1,6 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
-import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IInputSource;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -20,10 +20,10 @@ public final class AxisSum extends AxisBinding {
     public List<IAxis> axes() { return axes; }
 
     @Override
-    protected float raw(IInputManager inputManager) {
+    protected float raw(IInputSource inputs) {
         float sum = 0;
         for (IAxis axis : axes)
-            sum += axis.getAxis(inputManager);
+            sum += axis.getAxis(inputs);
 
         return sum;
     }

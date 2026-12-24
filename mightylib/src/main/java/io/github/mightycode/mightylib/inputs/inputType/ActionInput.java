@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.IInputManager;
 
 /**
  * The binding of a registered action to an input, in an IInputManager.
@@ -19,22 +19,22 @@ public final class ActionInput implements IAction {
     public IAction actionInput() { return input; }
 
     @Override
-    public boolean getState(IInputManager inputManager) {
-        return actionInput().getState(inputManager);
+    public boolean getState(IInputSource inputs) {
+        return actionInput().getState(inputs);
     }
 
     @Override
-    public float getValue(IInputManager inputManager) {
-        return actionInput().getValue(inputManager);
+    public float getValue(IInputSource inputs) {
+        return actionInput().getValue(inputs);
     }
 
     @Override
-    public boolean actionPressed(IInputManager inputManager) {
-        return actionInput().actionPressed(inputManager);
+    public boolean actionPressed(IInputSource inputs) {
+        return actionInput().actionPressed(inputs);
     }
 
     @Override
-    public boolean actionReleased(IInputManager inputManager) {
-        return actionInput().actionReleased(inputManager);
+    public boolean actionReleased(IInputSource inputs) {
+        return actionInput().actionReleased(inputs);
     }
 }

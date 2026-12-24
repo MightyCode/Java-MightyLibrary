@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
-import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 
@@ -21,65 +20,53 @@ public final class InputSimple implements IAction {
     public EInputType type() { return inputType; }
 
     @Override
-    public boolean getState(IInputManager inputManager) {
-       switch (inputType){
-           case Keyboard:
-               return keyboard(inputManager) != null && keyboard(inputManager).getKeyState(inputId);
-           case Mouse:
-               return mouse(inputManager) != null && mouse(inputManager).getState(inputId);
-           case Controller:
-               return gamepads(inputManager) != null && gamepads(inputManager).getButton(inputId, GamepadManager.ANY_PLAYER);
-           default:
-               // Nothing to do for the other values
-               break;
-       }
-
-       return false;
+    public boolean getState(IInputSource inputs) {
+        switch (inputType){
+            case Keyboard:
+                KeyboardManager keyboard = inputs.keyboard();
+                return keyboard != null && keyboard.getKeyState(inputId);
+            case Mouse:
+                MouseManager mouse = inputs.mouse();
+                return mouse != null && mouse.getState(inputId);
+            case Controller:
+                return inputs.gamepadButton(inputId);
+            default:
+                // Nothing to do for the other values
+                return false;
+        }
     }
 
     @Override
-    public boolean actionPressed(IInputManager inputManager) {
+    public boolean actionPressed(IInputSource inputs) {
         switch (inputType){
             case Keyboard:
-                return keyboard(inputManager) != null && keyboard(inputManager).keyPressed(inputId);
+                KeyboardManager keyboard = inputs.keyboard();
+                return keyboard != null && keyboard.keyPressed(inputId);
             case Mouse:
-                return mouse(inputManager) != null && mouse(inputManager).buttonPressed(inputId);
+                MouseManager mouse = inputs.mouse();
+                return mouse != null && mouse.buttonPressed(inputId);
             case Controller:
-                return gamepads(inputManager) != null && gamepads(inputManager).buttonPressed(inputId, GamepadManager.ANY_PLAYER);
+                return inputs.gamepadButtonPressed(inputId);
             default:
                 // Nothing to do for the other values
-                break;
+                return false;
         }
-
-        return false;
     }
 
     @Override
-    public boolean actionReleased(IInputManager inputManager) {
+    public boolean actionReleased(IInputSource inputs) {
         switch (inputType){
             case Keyboard:
-                return keyboard(inputManager) != null && keyboard(inputManager).keyReleased(inputId);
+                KeyboardManager keyboard = inputs.keyboard();
+                return keyboard != null && keyboard.keyReleased(inputId);
             case Mouse:
-                return mouse(inputManager) != null && mouse(inputManager).buttonReleased(inputId);
+                MouseManager mouse = inputs.mouse();
+                return mouse != null && mouse.buttonReleased(inputId);
             case Controller:
-                return gamepads(inputManager) != null && gamepads(inputManager).buttonReleased(inputId, GamepadManager.ANY_PLAYER);
+                return inputs.gamepadButtonReleased(inputId);
             default:
                 // Nothing to do for the other values
-                break;
+                return false;
         }
-
-        return false;
-    }
-
-    private static KeyboardManager keyboard(IInputManager inputManager) {
-        return inputManager.getKeyboardManager();
-    }
-
-    private static MouseManager mouse(IInputManager inputManager) {
-        return inputManager.getMouseManager();
-    }
-
-    private static GamepadManager gamepads(IInputManager inputManager) {
-        return inputManager.getGamepadManager();
     }
 }

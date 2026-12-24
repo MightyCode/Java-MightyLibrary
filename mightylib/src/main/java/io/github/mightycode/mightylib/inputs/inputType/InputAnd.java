@@ -1,6 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
-import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IInputSource;
 
 /**
  * Two inputs held together: on when both are, as strong as the weakest of the two.
@@ -15,25 +15,25 @@ public final class InputAnd implements IAction {
     }
 
     @Override
-    public boolean getState(IInputManager inputManager) {
-        return input1.getState(inputManager) && input2.getState(inputManager);
+    public boolean getState(IInputSource inputs) {
+        return input1.getState(inputs) && input2.getState(inputs);
     }
 
     // The weakest of the two : 0 if one of them is not used
     @Override
-    public float getValue(IInputManager inputManager) {
-        return Math.min(input1.getValue(inputManager), input2.getValue(inputManager));
+    public float getValue(IInputSource inputs) {
+        return Math.min(input1.getValue(inputs), input2.getValue(inputs));
     }
 
     @Override
-    public boolean actionPressed(IInputManager inputManager) {
-        return (input1.getState(inputManager) && input2.actionPressed(inputManager))
-                || (input2.getState(inputManager) && input1.actionPressed(inputManager));
+    public boolean actionPressed(IInputSource inputs) {
+        return (input1.getState(inputs) && input2.actionPressed(inputs))
+                || (input2.getState(inputs) && input1.actionPressed(inputs));
     }
 
     @Override
-    public boolean actionReleased(IInputManager inputManager) {
-        return (input1.getState(inputManager) && input2.actionReleased(inputManager))
-                || (input2.getState(inputManager) && input1.actionReleased(inputManager));
+    public boolean actionReleased(IInputSource inputs) {
+        return (input1.getState(inputs) && input2.actionReleased(inputs))
+                || (input2.getState(inputs) && input1.actionReleased(inputs));
     }
 }

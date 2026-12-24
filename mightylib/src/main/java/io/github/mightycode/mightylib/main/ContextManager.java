@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
@@ -32,6 +33,8 @@ public final class ContextManager {
     private final List<Context> contexts = new CopyOnWriteArrayList<>();
     private Context mainContext;
     private GamepadManager gamepadManager;
+    // Who plays with what, created with the first inputs
+    private InputPlayers inputPlayers;
     // Where the gamepad mappings are read (null in the tests without engine)
     private ResourceSources resourceSources;
     private int lastWindowId;
@@ -121,7 +124,9 @@ public final class ContextManager {
 
         KeyboardManager keyboardManager = new KeyboardManager(window.getInfo());
         MouseManager mouseManager = new MouseManager(window.getInfo());
-        IInputManager inputManager = inputManagerFactory.create(keyboardManager, mouseManager, getGamepadManager(),
+        if (inputPlayers == null)
+            inputPlayers = new InputPlayers(inputRegistry, getGamepadManager());
+        IInputManager inputManager = inputManagerFactory.create(keyboardManager, mouseManager, inputPlayers,
                 inputRegistry);
         inputManager.bindDefaults(config.hasProjectInputs());
 
@@ -137,7 +142,8 @@ public final class ContextManager {
         if (headlessInputs != null)
             throw new IllegalStateException("The inputs without window already exist");
 
-        headlessInputs = inputManagerFactory.create(null, null, null, inputRegistry);
+        inputPlayers = new InputPlayers(inputRegistry, null);
+        headlessInputs = inputManagerFactory.create(null, null, inputPlayers, inputRegistry);
         headlessInputs.bindDefaults(true);
     }
 
@@ -330,6 +336,7 @@ public final class ContextManager {
             rootGLContext = null;
         }
 
+        inputPlayers = null;
         if (gamepadManager != null) {
             gamepadManager.unload();
             gamepadManager = null;

@@ -34,7 +34,7 @@ class ActionValueTest {
         source.plug(0, true);
         gamepads.updateInputs();
 
-        inputManager = new InputManager(null, null, gamepads, REGISTRY);
+        inputManager = TestInputs.Manager(null, gamepads, REGISTRY);
         IAction right = new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE);
         IAction a = new InputGamepadButton(Gamepad.BUTTON_SOUTH);
         inputManager.init(new ActionInput[]{

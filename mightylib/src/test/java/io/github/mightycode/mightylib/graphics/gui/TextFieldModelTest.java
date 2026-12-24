@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.graphics.gui;
 import io.github.mightycode.mightylib.inputs.TestInputs;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.inputs.InputFocus;
-import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.KeyEvent;
 import io.github.mightycode.mightylib.inputs.text.IClipboard;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,7 +35,7 @@ class TextFieldModelTest {
 
     @BeforeEach
     void setUp() {
-        focus = new InputManager(null, null, null, REGISTRY).focus();
+        focus = TestInputs.Manager(REGISTRY).focus();
         model = new TextFieldModel("field", text -> text.length() * CHARACTER);
         model.setAvailableWidth(1000);
     }

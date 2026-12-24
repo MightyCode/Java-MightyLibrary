@@ -16,8 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class GamepadSensorsTest {
     // The registry is shared by the whole JVM : identifiers unique to this class
     private static final InputAxis AIM_ANY = InputAxis.of("test_gamepad_sensors:aim_any");
-    private static final InputAxis AIM_SECOND = InputAxis.of("test_gamepad_sensors:aim_second");
-    private static final InputRegistry REGISTRY = TestInputs.Registry(AIM_ANY, AIM_SECOND);
+    private static final InputRegistry REGISTRY = TestInputs.Registry(AIM_ANY);
     private static final float EPSILON = 1e-5f;
     private static final long MS = 1_000_000L;
 
@@ -177,10 +176,9 @@ class GamepadSensorsTest {
         Gamepad first = manager.connectVirtual();
         Gamepad second = manager.connectVirtual();
         manager.updateInputs(0.1f, true);
-        InputManager inputs = new InputManager(null, null, manager, REGISTRY);
+        InputManager inputs = TestInputs.Manager(null, manager, REGISTRY);
         inputs.init(new ActionInput[0], new AxisInput[]{
                 new AxisInput(AIM_ANY, new AxisGamepadGyro(EGyroAxis.YAW, 100)),
-                new AxisInput(AIM_SECOND, new AxisGamepadGyro(EGyroAxis.PITCH, -10, 1)),
         });
 
         first.simulateGyro(0, -1, 0, 1);
@@ -188,8 +186,10 @@ class GamepadSensorsTest {
         manager.updateInputs(0.1f, true);
         // Any pad: the angle farthest from 0 (-0.1 rad), times the scale
         assertEquals(-10, inputs.getAxis(AIM_ANY), EPSILON);
-        // The second player only, its sign changed by the scale
-        assertEquals(-3, inputs.getAxis(AIM_SECOND), EPSILON);
+        // The same axis for each player: its gamepad only
+        assertEquals(-10, inputs.player(0).getAxis(AIM_ANY), EPSILON);
+        assertEquals(5, inputs.player(1).getAxis(AIM_ANY), EPSILON);
+        assertEquals(0, inputs.player(2).getAxis(AIM_ANY));
 
         assertThrows(IllegalArgumentException.class, () -> new AxisGamepadGyro(null, 1));
         assertThrows(IllegalArgumentException.class, () -> new AxisGamepadGyro(EGyroAxis.ROLL, Float.NaN));

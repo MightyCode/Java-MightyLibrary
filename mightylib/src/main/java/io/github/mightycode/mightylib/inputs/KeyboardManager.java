@@ -9,7 +9,6 @@ import org.lwjgl.glfw.GLFWCharCallback;
 import org.lwjgl.glfw.GLFWKeyCallback;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -36,17 +35,22 @@ public final class KeyboardManager {
     private final boolean[] oldState = new boolean[KEYS];
 
     // Text typed during the tick, given by the system (keyboard layout, dead keys and IME already applied)
-    private final StringBuilder incomingText;
-    private String typedText;
+    private final StringBuilder incomingText = new StringBuilder();
+    private String typedText = "";
 
     // Keys pressed or repeated during the tick, in order (text editing)
-    private final ArrayList<KeyEvent> incomingKeyEvents;
-    private List<KeyEvent> keyEvents;
+    private final ArrayList<KeyEvent> incomingKeyEvents = new ArrayList<>();
+    private List<KeyEvent> keyEvents = Collections.emptyList();
 
     // Simulated keys and text (commands, scripts, later replays), applied at the next updateInputs like real inputs
-    private final InputSimulation keySimulation;
-    private final StringBuilder pendingSimulatedText;
+    private final InputSimulation keySimulation = new InputSimulation();
+    private final StringBuilder pendingSimulatedText = new StringBuilder();
     private final boolean[] oldSimulated = new boolean[KEYS];
+
+    // Without window: the simulated keys only (tests)
+    KeyboardManager() {
+        windowInfo = null;
+    }
 
     /**
      * Keyboard manager class.
@@ -54,15 +58,6 @@ public final class KeyboardManager {
      */
     public KeyboardManager(WindowInfo info){
         this.windowInfo = info;
-        Arrays.fill(state, false);
-        Arrays.fill(oldState, false);
-
-        incomingText = new StringBuilder();
-        typedText = "";
-        incomingKeyEvents = new ArrayList<>();
-        keyEvents = Collections.emptyList();
-        keySimulation = new InputSimulation();
-        pendingSimulatedText = new StringBuilder();
 
         // Freed with the window (Window.destroyWindow)
         glfwSetCharCallback(info.getWindowId(), new GLFWCharCallback() {
@@ -189,7 +184,7 @@ public final class KeyboardManager {
 
     // The real key now (GLFW); never pressed when the real devices are ignored
     private boolean testState(int keyID){
-        if (RealDevices.isIgnored())
+        if (windowInfo == null || RealDevices.isIgnored())
             return false;
         return glfwGetKey(windowInfo.getWindowId(), keyID) == 1;
     }

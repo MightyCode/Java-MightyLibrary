@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.SoundNodes;
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.Engine;
@@ -175,14 +176,18 @@ public final class EngineScriptModules {
                 .function("error", Described(message, "A line of the log at ERROR (scripts): a bug; the script "
                         + "goes on"), call -> log(call, ELogLevel.ERROR));
 
-        ScriptSignature action = ScriptSignature.of("").argument("action", EScriptType.SYMBOL);
+        ScriptSignature action = ScriptSignature.of("").argument("action", EScriptType.SYMBOL)
+                .optional("player", EScriptType.INTEGER);
         scripting.module("input")
-                .function("held", Described(action, "The action is held (its full identifier: \"game:jump\")")
-                        .returns("held", EScriptType.BOOLEAN), call -> call.result(inputs().getState(action(call))))
-                .function("pressed", Described(action, "The action began this tick").returns("pressed",
-                        EScriptType.BOOLEAN), call -> call.result(inputs().inputPressed(action(call))))
-                .function("released", Described(action, "The action ended this tick").returns("released",
-                        EScriptType.BOOLEAN), call -> call.result(inputs().inputReleased(action(call))));
+                .function("held", Described(action, "The action is held (its full identifier: \"game:jump\"), by a "
+                        + "player numbered from 0, by any device without player given").returns("held",
+                        EScriptType.BOOLEAN), call -> call.result(readings(call).getState(action(call))))
+                .function("pressed", Described(action, "The action began this tick, for a player or for any device")
+                        .returns("pressed", EScriptType.BOOLEAN),
+                        call -> call.result(readings(call).inputPressed(action(call))))
+                .function("released", Described(action, "The action ended this tick, for a player or for any device")
+                        .returns("released", EScriptType.BOOLEAN),
+                        call -> call.result(readings(call).inputReleased(action(call))));
 
         scripting.module("entities")
                 .function("find", ScriptSignature.of("The entity of this name in the world of the calling entity, "
@@ -622,7 +627,8 @@ public final class EngineScriptModules {
     private static ScriptSignature Described(ScriptSignature arguments, String description) {
         ScriptSignature described = ScriptSignature.of(description);
         for (ScriptSignature.Parameter parameter : arguments.arguments())
-            described = described.argument(parameter.name(), parameter.type());
+            described = parameter.optional() ? described.optional(parameter.name(), parameter.type())
+                    : described.argument(parameter.name(), parameter.type());
         return described;
     }
 
@@ -656,6 +662,17 @@ public final class EngineScriptModules {
         if (manager == null)
             throw new ScriptException("input: no view here (the scripts of a scene read its inputs)");
         return manager;
+    }
+
+    // Those of the player given as second argument, those without player else
+    private IInputs readings(IHostCall call) {
+        IInputManager manager = inputs();
+        if (!call.has(1))
+            return manager;
+        int player = call.intValue(1);
+        if (player < 0)
+            throw new ScriptException("input: a player is numbered from 0, not " + player);
+        return manager.player(player);
     }
 
     private static IInputManager ViewInputs() {

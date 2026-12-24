@@ -3,7 +3,7 @@ package io.github.mightycode.mightylib.graphics.gui;
 import io.github.mightycode.mightylib.inputs.TestInputs;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.inputs.MouseManager;
@@ -31,17 +31,17 @@ class GUIListTest {
         boolean pressed, released, held;
 
         @Override
-        public boolean getState(IInputManager inputManager) {
+        public boolean getState(IInputSource inputs) {
             return held;
         }
 
         @Override
-        public boolean actionPressed(IInputManager inputManager) {
+        public boolean actionPressed(IInputSource inputs) {
             return pressed;
         }
 
         @Override
-        public boolean actionReleased(IInputManager inputManager) {
+        public boolean actionReleased(IInputSource inputs) {
             return released;
         }
 
@@ -112,7 +112,7 @@ class GUIListTest {
         up = new FakeAction();
         down = new FakeAction();
         validate = new FakeAction();
-        inputManager = new InputManager(null, null, null, REGISTRY);
+        inputManager = TestInputs.Manager(REGISTRY);
         inputManager.init(new ActionInput[]{
                 new ActionInput(UP, up),
                 new ActionInput(DOWN, down),

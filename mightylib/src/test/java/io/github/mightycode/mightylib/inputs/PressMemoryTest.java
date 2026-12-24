@@ -30,7 +30,7 @@ class PressMemoryTest {
 
     @BeforeEach
     void setUp() {
-        inputs = new InputManager(null, null, null, REGISTRY);
+        inputs = TestInputs.Manager(REGISTRY);
         inputs.init(new ActionInput[]{
                 new ActionInput(JUMP, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
                 new ActionInput(ATTACK, new InputGamepadButton(Gamepad.BUTTON_WEST)),
@@ -229,5 +229,63 @@ class PressMemoryTest {
         assertTrue(inputs.pressedWithin(JUMP, 5), "five hiccups of 2 s, the game capped: five ticks of the game");
         tick(2f);
         assertFalse(inputs.pressedWithin(JUMP, 5));
+    }
+
+    // Each player and the readings without player remember apart: a press consumed by one serves the others
+    @Test
+    void aPlayerConsumesItsPressOnly() {
+        IPlayerInputs first = inputs.player(0);
+        IPlayerInputs second = inputs.player(1);
+        first.simulatePress(JUMP, 1);
+        second.simulatePress(JUMP, 1);
+        ticks(3);
+
+        assertTrue(first.consumePressed(JUMP, 5));
+        assertFalse(first.pressedWithin(JUMP, 5));
+        assertTrue(second.pressedWithin(JUMP, 5));
+        assertTrue(inputs.pressedWithin(JUMP, 5));
+
+        assertTrue(inputs.consumePressed(JUMP, 5));
+        assertTrue(second.consumePressed(JUMP, 5));
+        assertFalse(second.consumePressed(JUMP, 5));
+        assertThrows(IllegalArgumentException.class, () -> second.pressedWithin(JUMP, -1));
+    }
+
+    @Test
+    void aPlayerIsRememberedFromItsFirstCall() {
+        press(JUMP);
+        assertTrue(inputs.pressedWithin(JUMP, 5));
+        // Player 0 is asked by the simulation above, player 2 now
+        assertTrue(inputs.player(0).pressedWithin(JUMP, 5));
+        IPlayerInputs third = inputs.player(2);
+        third.simulatePress(ATTACK, 1);
+        ticks(1);
+        assertFalse(third.pressedWithin(JUMP, 5));
+        assertTrue(third.pressedWithin(ATTACK, 5));
+    }
+
+    // The clock of the presses is that of every player: a pause and a slow motion weigh the same
+    @Test
+    void thePlayersFollowTheClockOfThePresses() {
+        Clock game = time.game();
+        inputs.setPressClock(game, time);
+        IPlayerInputs second = inputs.player(1);
+        second.simulatePress(JUMP, 1);
+        ticks(1);
+        game.pause();
+        ticks(20);
+        second.simulatePress(ATTACK, 1);
+        ticks(1);
+        assertTrue(second.inputPressed(ATTACK));
+        game.resume();
+        ticks(1);
+        assertTrue(second.pressedWithin(JUMP, 1), "the pause does not count");
+        assertFalse(second.pressedWithin(ATTACK, 5), "pressed in the pause: not kept");
+
+        game.setScale(0.25f);
+        ticks(4);
+        assertTrue(second.pressedWithin(JUMP, 2), "four ticks at a quarter of the speed: one tick of the game");
+        ticks(1);
+        assertFalse(second.pressedWithin(JUMP, 2));
     }
 }

@@ -12,8 +12,12 @@ import java.util.List;
  * per window, created by the factory of the registry (registry.services().inputManager); the engine gives
  * InputManager::new. The engine without window has one too (Engine.inputs), without device: only the simulated actions
  * and axes reach it.
+ *
+ * <p>Its own readings are without player: every device, whoever has it, as a game for one player wants them. Several
+ * players on the same actions read them through {@link #player}. Its own simulations are those of player 0, which its
+ * readings see too.
  */
-public interface IInputManager {
+public interface IInputManager extends IInputs {
     /** The keyboard of the window, null without window. */
     KeyboardManager getKeyboardManager();
 
@@ -22,6 +26,9 @@ public interface IInputManager {
 
     /** The gamepads, shared by all the windows; null without window. */
     GamepadManager getGamepadManager();
+
+    /** Who plays with which part of the keyboard and which gamepad, shared by all the windows. */
+    InputPlayers players();
 
     // The declared actions and axes, shared by all the windows of the engine
     InputRegistry registry();
@@ -51,12 +58,43 @@ public interface IInputManager {
      */
     InputFocus focus();
 
-    // Value of the axis for this tick, 0 if not bound
-    float getAxis(InputAxis axis);
+    /**
+     * The same actions and axes read for one player, numbered from 0: the schemes and the gamepad {@link #players} give
+     * them, and what is simulated for them. The same object at each call; the devices can change meanwhile, or be none.
+     *
+     * <p>The presses are remembered apart for each player and for the readings without player
+     * ({@link #consumePressed} in one leaves the others): read an action either with a player or without, not both. A
+     * press before the first call for a player is not known by its {@link #pressedWithin}: ask for the players when the
+     * scene starts.
+     * @throws IllegalArgumentException for a negative player
+     */
+    IPlayerInputs player(int player);
 
-    // Set the axis to a value during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
+    /**
+     * The players asked so far to {@link #player}, in the order of their first call, for a tool that shows them (a view
+     * of the live list).
+     */
+    List<IPlayerInputs> playerViews();
+
+    /**
+     * The device without player that starts the action at this tick, for a "press a button to join" screen: the schemes
+     * first in the order of their declaration, then the connected gamepads in the order of their connection, each read
+     * alone (the other devices can hold the action). Null if there is none, or if the action is hidden (focus, blocked
+     * manager) or not bound. Give it to a player ({@code players().assign(device, 1)}): the next call answers the next
+     * one of the same tick. A connected gamepad has a player by itself unless
+     * {@link GamepadManager#setAutoAssign} is false. The simulated actions belong to a player: they do not join.
+     * @throws IllegalStateException if the action is not declared
+     */
+    IInputDevice joining(InputAction action);
+
+    /**
+     * Sets the axis of player 0 to a value, which replaces the real one, during a number of ticks (or
+     * Simulation.UNTIL_RELEASE) from the next tick. Without player, the simulated value farthest from 0 is read.
+     * @throws IllegalArgumentException if the axis is not bound in this window
+     */
     void simulateAxis(InputAxis axis, float value, int ticks);
 
+    /** Gives the axis of player 0 back to the devices from the next tick. */
     void simulateAxisRelease(InputAxis axis);
 
     // Bound axes matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
@@ -67,37 +105,6 @@ public interface IInputManager {
 
     Collection<AxisInput> getAxes();
 
-    boolean getState(InputAction action);
-
-    /**
-     * Strength of the action, from 0 to 1 : 1 when a key or a button is held (or the action is simulated), progressive
-     * for a gamepad axis. For a speed, a movement : value * maxSpeed.
-     */
-    float getValue(InputAction action);
-
-    boolean inputPressed(InputAction action);
-
-    boolean inputReleased(InputAction action);
-
-    /**
-     * Whether the action was pressed at this tick or in the given number of ticks of the game before it (a jump
-     * pressed just before landing): 0 is {@link #inputPressed} of this tick. The manager remembers the last press of
-     * each bound action at the start of each tick, simulated or not, unless the action was hidden then (blocked
-     * manager, focus), a focus change later in that tick hid that press, or the clock of the presses was paused then
-     * (a key of the pause menu), except at a tick a step of the pause moves ({@code Clock.step}). The ticks are those
-     * of that clock ({@link #setPressClock}): a pause or a freeze keeps the press, a slow motion at 0.5 makes a tick
-     * of the game last two.
-     * @throws IllegalArgumentException for a negative number of ticks
-     */
-    boolean pressedWithin(InputAction action, int ticks);
-
-    /**
-     * Same as {@link #pressedWithin}, and when true forgets that press, so that it serves once: the next calls answer
-     * false until the action is pressed again. {@link #inputPressed} of this tick is not changed.
-     * @throws IllegalArgumentException for a negative number of ticks
-     */
-    boolean consumePressed(InputAction action, int ticks);
-
     /**
      * The clock whose ticks {@link #pressedWithin} counts: that of the world the actions drive (a child clock paused
      * alone), the real clock for a memory that runs in a pause. The game clock of the engine of the thread by default
@@ -105,9 +112,6 @@ public interface IInputManager {
      * ({@code GameTime.ticksMoved}): a long tick capped counts one. Main thread of the engine.
      */
     void setPressClock(IClock clock);
-
-    /** Same as getState (Press, Release) or inputPressed/inputReleased (Pressed, Released), chosen by the enum. */
-    boolean isInput(InputAction action, EInputState state);
 
     // Bound actions matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
     List<ActionInput> matchActions(String name);
@@ -117,19 +121,20 @@ public interface IInputManager {
 
     Collection<ActionInput> getActions();
 
-    // Press the action during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
+    /** Presses the action for player 0 during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick. */
     void simulatePress(InputAction action, int ticks);
 
-    // Release the simulated action from the next tick
+    /** Releases the simulated action of player 0 from the next tick. */
     void simulateRelease(InputAction action);
 
+    /** Whether a simulation holds the action for player 0; {@link #player} tells it for another one. */
     boolean isSimulated(InputAction action);
 
     /**
-     * Releases every simulated input from the next tick: the actions and axes of this window, its keys and mouse buttons
-     * (the simulated text and scroll not seen yet are dropped), the buttons and axes of the gamepads (shared by the
-     * windows), and forgets the presses remembered for {@link #pressedWithin}. The simulated cursor stays. The test
-     * kit calls it before each test.
+     * Releases every simulated input from the next tick: the actions and axes of every player in this window, its keys
+     * and mouse buttons (the simulated text and scroll not seen yet are dropped), the buttons and axes of the gamepads
+     * (shared by the windows), and forgets the presses remembered for {@link #pressedWithin}. The simulated cursor
+     * stays, and the players keep their devices. The test kit calls it before each test.
      */
     void simulateReleaseAll();
 

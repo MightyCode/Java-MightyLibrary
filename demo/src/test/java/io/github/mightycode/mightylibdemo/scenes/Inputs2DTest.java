@@ -1,11 +1,20 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.InputPlayers;
+import io.github.mightycode.mightylib.test.MightyTest;
+import io.github.mightycode.mightylib.test.TestEngine;
+import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import io.github.mightycode.mightylibdemo.main.SchemeId;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The compact line of an action in the zone actions of Inputs2D, without GL: held, released, simulated
+// The compact line of an action in the zone actions of Inputs2D (held, released, simulated) and the players of its zone
+// players (bindings of the duel, devices, halves of the keyboard swapped), without GL
 class Inputs2DTest {
     private static Inputs2D.Followed jump() {
         return new Inputs2D.Followed(InputAction.of("demo:jump"));
@@ -47,5 +56,49 @@ class Inputs2DTest {
         jump.tick(5, true, false, true);
 
         assertEquals("> demo:jump  held 1  ↓1@5 ↑0  0.50  sim", jump.line(0.5f, true));
+    }
+
+    @Test
+    void thePlayersSwapTheirHalvesOfTheKeyboard() {
+        try (TestEngine engine = MightyTest.headless(new DemoTestConfig().get()).start()) {
+            InputPlayers players = engine.inputs().players();
+            assertEquals("Player 0: keyboard_mouse, duel_left_side", Inputs2D.devices(players, 0));
+            assertEquals("Player 1: duel_right_side", Inputs2D.devices(players, 1));
+
+            Inputs2D.swapSides(players);
+            assertEquals("Player 0: keyboard_mouse, duel_right_side", Inputs2D.devices(players, 0));
+            assertEquals("Player 1: duel_left_side", Inputs2D.devices(players, 1));
+
+            // A half that nobody has goes to the other player, who gives theirs to nobody
+            players.unassign(SchemeId.DUEL_LEFT);
+            Inputs2D.swapSides(players);
+            assertEquals("Player 0: keyboard_mouse, duel_left_side", Inputs2D.devices(players, 0));
+            assertEquals("Player 1: no device", Inputs2D.devices(players, 1));
+        }
+    }
+
+    @Test
+    void anActionOfTheDuelIsFollowedForEachPlayer() {
+        try (TestEngine engine = MightyTest.headless(new DemoTestConfig().get()).start()) {
+            Inputs2D.Followed first = new Inputs2D.Followed(ActionId.DUEL_FIRE);
+            Inputs2D.Followed second = new Inputs2D.Followed(ActionId.DUEL_FIRE);
+            engine.player(1).hold("duel_fire");
+            engine.step();
+            first.tick(1, engine.player(0).inputs());
+            second.tick(1, engine.player(1).inputs());
+
+            assertEquals("  demo:duel_fire  up  ↓0 ↑0  0.00", first.line(0f, false));
+            assertEquals("> demo:duel_fire  held 1  ↓1@1 ↑0  1.00", second.line(1f, false));
+        }
+    }
+
+    @Test
+    void anActionSimulatedForAnyPlayerIsMarkedWithoutPlayer() {
+        try (TestEngine engine = MightyTest.headless(new DemoTestConfig().get()).start()) {
+            assertFalse(Inputs2D.isSimulated(engine.inputs(), ActionId.DUEL_FIRE));
+            engine.player(1).hold("duel_fire");
+            engine.step();
+            assertTrue(Inputs2D.isSimulated(engine.inputs(), ActionId.DUEL_FIRE));
+        }
     }
 }
