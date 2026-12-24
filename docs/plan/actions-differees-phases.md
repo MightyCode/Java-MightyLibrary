@@ -134,3 +134,16 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/scheduler-phases`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Étapes 1 à 6 : faites, un commit chacune
+Écarts au plan :
+- `Phase` (la phase rendue par `Phases.phase`) et `IPhaseUpdate` sont des types publics du package ; `Cooldown.duration()` lit la durée réglée.
+- La commande lit la sorte d'une action, l'enum des phases et les phases d'une scène par deux classes d'accès internes (`scheduling.internal.SchedulingAccess`, `scenes.internal.ScenesAccess`), le planificateur d'une entité par `EntitiesAccess.entityState()`.
+- Les tests de scène demandent une fenêtre cachée : `SceneSchedulerGLTest` du kit (commande `scheduler` sur une scène et pendant un chargement comprise) ; `SchedulerGenComTest` couvre la réponse de la commande, sans scène.
+- Bug relevé, non corrigé (le plan garde le reste du comportement de `Tweening`) : un tween aller-retour réinitialisé ne rejoue que son retour (`docs/limites.md`, « Temps » ; test désactivé dans `FloatTweeningTest`).
+
+Vérifié : les tests de chaque système touché après son étape ; `tools/analyse.py` après l'étape 6, ses deux remarques sur le code nouveau corrigées ensuite (analyse à relancer une fois à la fin).
+
+### Reste : étape 7
+Manuel, documents, suite complète, vérification en jeu, `manual.py build`, `coverage.py`, `install.py`, puis fin de ce bilan (avec la liste à vérifier à la main) et `push` de la branche.

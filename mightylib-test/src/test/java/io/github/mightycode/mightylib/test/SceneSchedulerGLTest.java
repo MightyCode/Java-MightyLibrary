@@ -12,8 +12,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The scheduler and the phases of a scene: moved by the engine before the update of the scene, whatever its update calls,
- * once it is loaded and out of a pause, and cancelled when it is left, the exit of its phase not called.
+ * The scheduler and the phases of a scene: moved by the engine before the update of the scene, whatever its update
+ * calls, once it is loaded and out of a pause, and cancelled when it is left, the exit of its phase not called.
  */
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class SceneSchedulerGLTest {

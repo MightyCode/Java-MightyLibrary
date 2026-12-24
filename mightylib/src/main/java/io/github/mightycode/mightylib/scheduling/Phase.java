@@ -7,13 +7,12 @@ import java.util.Objects;
  * it is left. Each one is optional, and set again replaces the one before.
  */
 public final class Phase {
-    private static final Runnable NOTHING = () -> { };
-    private static final IPhaseUpdate NO_UPDATE = seconds -> { };
-
     private final Scheduler scheduler;
-    private Runnable enter = NOTHING;
-    private IPhaseUpdate update = NO_UPDATE;
-    private Runnable exit = NOTHING;
+
+    // Null for none
+    private Runnable enter;
+    private IPhaseUpdate update;
+    private Runnable exit;
 
     Phase(Scheduler scheduler) {
         this.scheduler = scheduler;
@@ -32,8 +31,8 @@ public final class Phase {
     }
 
     /**
-     * Called when another phase takes its place, or itself again; not when the phases are cancelled (a scene left in the
-     * middle of a phase: release in {@code unload()} what the scene made).
+     * Called when another phase takes its place, or itself again; not when the phases are cancelled (a scene left in
+     * the middle of a phase: release in {@code unload()} what the scene made).
      */
     public Phase onExit(Runnable exit) {
         this.exit = Objects.requireNonNull(exit, "exit");
@@ -45,14 +44,17 @@ public final class Phase {
     }
 
     void enter() {
-        enter.run();
+        if (enter != null)
+            enter.run();
     }
 
     void update(float seconds) {
-        update.update(seconds);
+        if (update != null)
+            update.update(seconds);
     }
 
     void exit() {
-        exit.run();
+        if (exit != null)
+            exit.run();
     }
 }

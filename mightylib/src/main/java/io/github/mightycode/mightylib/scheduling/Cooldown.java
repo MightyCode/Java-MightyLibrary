@@ -6,8 +6,8 @@ import io.github.mightycode.mightylib.main.utils.IClock;
 import java.util.Objects;
 
 /**
- * A time to wait between two uses (a shot, a dash): ready at first, then each use starts the wait. It reads its clock and
- * needs no update: the wait stops while the clock is paused.
+ * A time to wait between two uses (a shot, a dash): ready at first, then each use starts the wait. It reads its clock
+ * and needs no update: the wait stops while the clock is paused.
  *
  * <pre>{@code
  * private final Cooldown shot = new Cooldown(0.4f);

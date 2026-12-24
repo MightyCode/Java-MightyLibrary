@@ -4,8 +4,8 @@ import java.util.Objects;
 
 /**
  * The phases of a game or of a thing in it (countdown, fight, result), one at a time, named by the values of an enum.
- * Each one has its own scheduler ({@link #scheduler()}), emptied when the phase is left: an action asked by a phase never
- * runs in another one.
+ * Each one has its own scheduler ({@link #scheduler()}), emptied when the phase is left: an action asked by a phase
+ * never runs in another one.
  *
  * <pre>{@code
  * Phases<EDuel> phases = new Phases<>(EDuel.class);
@@ -14,11 +14,12 @@ import java.util.Objects;
  * phases.go(EDuel.COUNTDOWN);
  * }</pre>
  *
- * <p>Moved by {@link #update(float)}; those of a scene ({@code Scene.phases}) are moved by the engine, in the time of the
- * game: nothing of them is called in a pause, so that the key which ends the pause is read in {@code Scene.update()}.
+ * <p>Moved by {@link #update(float)}; those of a scene ({@code Scene.phases}) are moved by the engine, in the time of
+ * the game: nothing of them is called in a pause, so that the key which ends the pause is read in
+ * {@code Scene.update()}.
  *
- * <p>An exception of a callback goes up to the caller of {@link #update} or {@link #go}, and the change asked meanwhile is
- * forgotten.
+ * <p>An exception of a callback goes up to the caller of {@link #update} or {@link #go}, and the change asked meanwhile
+ * is forgotten.
  *
  * @param <E> the enum that names the phases
  */
@@ -89,16 +90,19 @@ public final class Phases<E extends Enum<E>> {
             if (++inARow > MAX_CHANGES)
                 throw new IllegalStateException("The phases never settle: more than " + MAX_CHANGES
                         + " changes in a row, the last ones " + current + " and " + asked);
-            if (currentPhase != null) {
-                Phase left = currentPhase;
-                left.exit();
-                left.scheduler().cancelAll();
-                // The exit cancelled the phases
-                if (asked == null)
-                    return;
-            }
-            enter(asked);
+            leaveCurrent();
+            // Unless the exit cancelled the phases
+            if (asked != null)
+                enter(asked);
         }
+    }
+
+    private void leaveCurrent() {
+        if (currentPhase == null)
+            return;
+        Phase left = currentPhase;
+        left.exit();
+        left.scheduler().cancelAll();
     }
 
     private void enter(E phase) {
@@ -139,8 +143,8 @@ public final class Phases<E extends Enum<E>> {
     }
 
     /**
-     * Moves the current phase by this time: its actions, then its update. When an action changes the phase, the update of
-     * the new one waits for the next call. Nothing without phase. Those of a scene are moved by the engine.
+     * Moves the current phase by this time: its actions, then its update. When an action changes the phase, the update
+     * of the new one waits for the next call. Nothing without phase. Those of a scene are moved by the engine.
      *
      * @param seconds 0 or more
      * @throws IllegalArgumentException for seconds that are negative or not finite

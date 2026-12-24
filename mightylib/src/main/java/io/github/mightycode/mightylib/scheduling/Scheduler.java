@@ -19,8 +19,8 @@ import java.util.function.Consumer;
  * its owner goes.
  *
  * <p>An action may ask others, cancel some or cancel all: what is asked during an update waits for the next one at the
- * soonest, what is cancelled before its turn is not called. An action that throws is forgotten, its exception goes up to
- * the caller of the update, and the others are called at the next update.
+ * soonest, what is cancelled before its turn is not called. An action that throws is forgotten, its exception goes up
+ * to the caller of the update, and the others are called at the next update.
  */
 public final class Scheduler {
     private static final Comparator<ScheduledAction> BY_DEADLINE =
@@ -74,7 +74,7 @@ public final class Scheduler {
         this.afterCall = afterCall;
     }
 
-    /** A scheduler that follows this clock ({@link #update()}): the real time for a menu, a child of the game time... */
+    /** A scheduler that follows this clock ({@link #update()}): the real time for a menu, a child of the game time. */
     public Scheduler(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
         afterCall = null;
@@ -95,7 +95,8 @@ public final class Scheduler {
 
     /**
      * Calls this action each time this period has passed, until it is cancelled. The rhythm is exact: an update longer
-     * than the period calls it once per period passed (several calls in a row after a long stop of a clock in real time).
+     * than the period calls it once per period passed (several calls in a row after a long stop, with a clock in real
+     * time).
      *
      * @param seconds the period in the time of this scheduler, more than 0; the first call comes after one period
      * @throws IllegalArgumentException for a period that is not more than 0 or not finite
@@ -226,8 +227,8 @@ public final class Scheduler {
 
     private void callDue() {
         ScheduledAction next = timed.peek();
-        // An action asked during this update comes after all those due (its time is not before the current one, its rank
-        // is higher): the first one met ends the calls
+        // An action asked during this update comes after all those due (its time is not before the current one and its
+        // rank is higher): the first one met ends the calls
         while (next != null && next.deadline() <= time && next.askedAt() < updates) {
             timed.poll();
             if (next.kind() == ScheduledAction.EKind.EVERY)

@@ -79,8 +79,8 @@ public final class ScheduledAction {
     }
 
     /**
-     * Seconds before its next call, in the time of its scheduler: 0 when it is due, done or cancelled, {@code NaN} for a
-     * tweening or a sequence going on.
+     * Seconds before its next call, in the time of its scheduler: 0 when it is due, done or cancelled, {@code NaN} for
+     * a tweening or a sequence going on.
      */
     public double remaining() {
         return pending ? Math.max(0, deadline - scheduler.time()) : 0;
