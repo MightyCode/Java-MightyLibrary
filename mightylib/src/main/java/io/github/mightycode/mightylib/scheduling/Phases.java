@@ -1,0 +1,182 @@
+package io.github.mightycode.mightylib.scheduling;
+
+import java.util.Objects;
+
+/**
+ * The phases of a game or of a thing in it (countdown, fight, result), one at a time, named by the values of an enum.
+ * Each one has its own scheduler ({@link #scheduler()}), emptied when the phase is left: an action asked by a phase never
+ * runs in another one.
+ *
+ * <pre>{@code
+ * Phases<EDuel> phases = new Phases<>(EDuel.class);
+ * phases.phase(EDuel.COUNTDOWN).onEnter(() -> phases.scheduler().after(3, () -> phases.go(EDuel.FIGHT)));
+ * phases.phase(EDuel.FIGHT).onUpdate(this::fight);
+ * phases.go(EDuel.COUNTDOWN);
+ * }</pre>
+ *
+ * <p>Moved by {@link #update(float)}; those of a scene ({@code Scene.phases}) are moved by the engine, in the time of the
+ * game: nothing of them is called in a pause, so that the key which ends the pause is read in {@code Scene.update()}.
+ *
+ * <p>An exception of a callback goes up to the caller of {@link #update} or {@link #go}, and the change asked meanwhile is
+ * forgotten.
+ *
+ * @param <E> the enum that names the phases
+ */
+public final class Phases<E extends Enum<E>> {
+    // Changes that follow one another without any update in between: beyond, two phases send each other back
+    private static final int MAX_CHANGES = 100;
+
+    private final Class<E> type;
+
+    // By ordinal, made when they are first named
+    private final Phase[] phases;
+
+    private E current;
+    private Phase currentPhase;
+    private double elapsed;
+
+    // The phase to go to once the callback going on returns
+    private E asked;
+
+    // A callback of the phases is going on
+    private boolean busy;
+
+    // Counts the entries and the cancellations: whether the phase changed, itself again included
+    private long changes;
+
+    /** Phases named by the values of this enum, none of them current before the first {@link #go}. */
+    public Phases(Class<E> type) {
+        this.type = Objects.requireNonNull(type, "type");
+        phases = new Phase[type.getEnumConstants().length];
+    }
+
+    /** This phase, to say what it does. */
+    public Phase phase(E phase) {
+        int index = phase.ordinal();
+        if (phases[index] == null)
+            phases[index] = new Phase(new Scheduler(this::applyAsked));
+        return phases[index];
+    }
+
+    /**
+     * Leaves the current phase and enters this one: the exit of the first, its actions cancelled, then the entry of the
+     * second. Asked by a callback or an action of the phases, it is done as soon as that callback returns, in the same
+     * update, and the last one asked wins; done at once otherwise. The current phase itself is left and entered again.
+     *
+     * @throws IllegalStateException when more than 100 changes follow one another without any update in between
+     */
+    public void go(E phase) {
+        asked = Objects.requireNonNull(phase, "phase");
+        if (busy)
+            return;
+        busy = true;
+        try {
+            applyAsked();
+        } finally {
+            busy = false;
+            asked = null;
+        }
+    }
+
+    // Also called by the schedulers of the phases after each of their callbacks
+    private void applyAsked() {
+        int inARow = 0;
+        while (asked != null) {
+            if (++inARow > MAX_CHANGES)
+                throw new IllegalStateException("The phases never settle: more than " + MAX_CHANGES
+                        + " changes in a row, the last ones " + current + " and " + asked);
+            if (currentPhase != null) {
+                Phase left = currentPhase;
+                left.exit();
+                left.scheduler().cancelAll();
+                // The exit cancelled the phases
+                if (asked == null)
+                    return;
+            }
+            enter(asked);
+        }
+    }
+
+    private void enter(E phase) {
+        asked = null;
+        current = phase;
+        currentPhase = phase(phase);
+        elapsed = 0;
+        ++changes;
+        // What was asked to its scheduler while it was not the current one
+        currentPhase.scheduler().cancelAll();
+        currentPhase.enter();
+    }
+
+    /** The current phase, {@code null} before the first {@link #go} and once cancelled. */
+    public E current() {
+        return current;
+    }
+
+    /** Whether this phase is the current one. */
+    public boolean is(E phase) {
+        return current == phase;
+    }
+
+    /** Seconds since the current phase was entered, 0 without phase. */
+    public double elapsed() {
+        return elapsed;
+    }
+
+    /**
+     * The scheduler of the current phase: what is asked to it is cancelled when the phase is left.
+     *
+     * @throws IllegalStateException without current phase
+     */
+    public Scheduler scheduler() {
+        if (currentPhase == null)
+            throw new IllegalStateException("No current phase of " + type.getSimpleName() + ": go first");
+        return currentPhase.scheduler();
+    }
+
+    /**
+     * Moves the current phase by this time: its actions, then its update. When an action changes the phase, the update of
+     * the new one waits for the next call. Nothing without phase. Those of a scene are moved by the engine.
+     *
+     * @param seconds 0 or more
+     * @throws IllegalArgumentException for seconds that are negative or not finite
+     * @throws IllegalStateException when called by a callback of these phases
+     */
+    public void update(float seconds) {
+        if (busy)
+            throw new IllegalStateException("The phases cannot be updated by one of their callbacks");
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("The phases move by 0 seconds or more, got " + seconds);
+        if (currentPhase == null)
+            return;
+        busy = true;
+        try {
+            Phase updated = currentPhase;
+            long before = changes;
+            elapsed += seconds;
+            updated.scheduler().update(seconds);
+            if (changes == before) {
+                updated.update(seconds);
+                applyAsked();
+            }
+        } finally {
+            busy = false;
+            asked = null;
+        }
+    }
+
+    /**
+     * Drops the current phase and its actions without calling its exit: no phase is current any more, until the next
+     * {@link #go}. What the engine does when a scene is left.
+     */
+    public void cancel() {
+        asked = null;
+        if (currentPhase == null)
+            return;
+        currentPhase.scheduler().cancelAll();
+        current = null;
+        currentPhase = null;
+        elapsed = 0;
+        ++changes;
+    }
+}

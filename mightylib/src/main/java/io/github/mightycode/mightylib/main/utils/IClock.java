@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.main.utils;
 
 /**
- * A clock read by what moves with time (worlds of entities, physics, timers): the real time of an engine, the time of
+ * A clock read by what moves with time (worlds of entities, physics, schedulers, cooldowns): the real time of an engine, the time of
  * its game ({@link GameTime#game()}), a child of it, or one of the game (replay, network). Read on the thread of its
  * engine. Its delta and time are those of the last tick: a setting changed during a tick ({@link Clock#pause()},
  * {@link Clock#setScale(float)}...) changes them from the next tick on, while the state ({@link #isPaused()},

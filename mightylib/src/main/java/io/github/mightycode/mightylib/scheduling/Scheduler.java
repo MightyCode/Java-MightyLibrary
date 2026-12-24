@@ -28,6 +28,9 @@ public final class Scheduler {
     // Null: moved by update(seconds) only
     private final IClock clock;
 
+    // Called after each action and each step of a sequence, null for none: the phases change there
+    private final Runnable afterCall;
+
     // The time of the clock at the last update(): a second call in the same tick does nothing
     private double updatedAt = Double.NaN;
 
@@ -47,11 +50,18 @@ public final class Scheduler {
     /** A scheduler moved by hand only ({@link #update(float)}). */
     public Scheduler() {
         clock = null;
+        afterCall = null;
+    }
+
+    Scheduler(Runnable afterCall) {
+        clock = null;
+        this.afterCall = afterCall;
     }
 
     /** A scheduler that follows this clock ({@link #update()}): the real time for a menu, a child of the game time... */
     public Scheduler(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
+        afterCall = null;
     }
 
     /**
@@ -210,6 +220,7 @@ public final class Scheduler {
                 next.drop();
                 next.call();
             }
+            called();
             next = timed.peek();
         }
     }
@@ -226,6 +237,12 @@ public final class Scheduler {
             if (!done)
                 action.cancel();
         }
+    }
+
+    // A callback of an action or of a step returned
+    void called() {
+        if (afterCall != null)
+            afterCall.run();
     }
 
     private void playAll(float seconds) {

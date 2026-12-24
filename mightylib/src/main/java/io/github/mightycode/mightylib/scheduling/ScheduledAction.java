@@ -144,6 +144,7 @@ public final class ScheduledAction {
             if (step == steps.size() - 1 && current instanceof SequenceStep.Call)
                 pending = false;
             left = current.advance(left);
+            scheduler.called();
             if (left < 0)
                 return;
             ++step;
