@@ -297,9 +297,9 @@ a clip that does not loop is over.
 **An effect.** `entities.effect(set, clip, x, y)` plays a clip once at a point of the world, the origin of its frames
 at that point, then removes itself: no script, nothing to clean. `self:effect(set, clip, dx, dy)` places it from the
 top left corner of the entity. The clip must end: one that loops is refused. Both take a last table of options:
-`scale` (or `scaleX`, `scaleY`), `flipX`, `flipY`, `layer`, `depth`, `speed` (of the clip), `velocityX` and `velocityY`
-(units per second), or `attachTo` (an entity the effect follows from that point). An option the engine does not know
-is refused at the line.
+`scale` (`scaleX` and `scaleY` replace it on their axis), `flipX`, `flipY`, `layer`, `depth`, `speed` (of the clip),
+`velocityX` and `velocityY` (units per second), or `attachTo` (an entity the effect follows from that point). An option
+the engine does not know is refused at the line.
 
 ```lua
 self:effect("sparks", "burst", 0.5, 0, { scale = 2, flipX = true, speed = 1.5 })

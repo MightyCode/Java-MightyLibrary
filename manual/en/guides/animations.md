@@ -163,24 +163,19 @@ throws removes the entity), and a signal to the entity itself when
 entity first. [[api:AnimationComponent#setRemoveEntityWhenFinished|setRemoveEntityWhenFinished]] removes the entity
 at the end of its clip: a puff of smoke or a spark that plays once.
 
-For that case the world makes the entity for you: [[api:EntityWorld#effect(AnimationSetData,String,float,float)|effect]]
+[[example:KnightAnimations#entity]]
+
+For a clip that plays once, the world makes the entity for you:
+[[api:EntityWorld#effect(AnimationSetData,String,float,float)|effect]]
 plays a clip that ends at a point of the world, the origin of its frames at that point, then removes the entity and
 frees its drawing. It returns the entity, and an [[api:EffectOptions]] changes what the effect looks like and where it
 goes:
 
-```java
-world.effect(sparks, "burst", x, y);
+[[example:OneShotEffects#effect]]
 
-EffectOptions big = new EffectOptions().scale(2f).flip(true, false).layer(3).speed(1.5f);
-world.effect(sparks, "burst", x, y, big);                                   // the same options serve every call
-world.effect(smoke, "puff", x, y, new EffectOptions().velocity(0f, -2f));  // units per second
-world.effect(smoke, "puff", x, y, new EffectOptions().attachTo(tank));     // follows the tank from this point
-```
-
-`createdBy(entity)` puts the effect in the group of an entity, at its layer and depth: it leaves with the room. A clip
-that loops, a clip the set does not have or a set that is not loaded is refused with an `IllegalArgumentException`.
-
-[[example:KnightAnimations#entity]]
+`createdBy(entity)` puts the effect in the group of an entity, at its layer and depth: it leaves with the room. An
+effect plays to its end out of the [active area](entities.md) too. A clip that loops, a clip the set does not have or a
+set that is not loaded is refused with an `IllegalArgumentException`.
 
 ## Debug
 

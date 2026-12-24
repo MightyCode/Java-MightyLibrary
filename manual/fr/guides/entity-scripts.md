@@ -1,5 +1,5 @@
 ---
-translation_of: 9e358c8c1742
+translation_of: 82bdd1848e5a
 ---
 
 # Scripts d'entité
@@ -185,9 +185,9 @@ Java ne fait que la placer, avec ce qu'elle doit savoir en propriétés :
 **Un effet.** `entities.effect(set, clip, x, y)` joue un clip une fois à un point du monde, l'origine de ses frames à
 ce point, puis se retire : pas de script, rien à nettoyer. `self:effect(set, clip, dx, dy)` le place à partir du coin
 haut gauche de l'entité. Le clip doit finir : un clip qui boucle est refusé. Les deux prennent une dernière table
-d'options : `scale` (ou `scaleX`, `scaleY`), `flipX`, `flipY`, `layer`, `depth`, `speed` (du clip), `velocityX` et
-`velocityY` (unités par seconde), ou `attachTo` (une entité que l'effet suit à partir de ce point). Une option que le
-moteur ne connaît pas est refusée à la ligne.
+d'options : `scale` (`scaleX` et `scaleY` la remplacent sur leur axe), `flipX`, `flipY`, `layer`, `depth`, `speed`
+(du clip), `velocityX` et `velocityY` (unités par seconde), ou `attachTo` (une entité que l'effet suit à partir de ce
+point). Une option que le moteur ne connaît pas est refusée à la ligne.
 
 ```lua
 self:effect("sparks", "burst", 0.5, 0, { scale = 2, flipX = true, speed = 1.5 })
