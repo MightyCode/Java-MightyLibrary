@@ -5,8 +5,13 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.IInputs;
+import io.github.mightycode.mightylib.inputs.IPlayerInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputAxis;
+import io.github.mightycode.mightylib.inputs.InputPlayers;
+import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
@@ -32,6 +37,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
@@ -142,21 +149,29 @@ public final class InputGenCom extends BaseCommand {
         ArgumentType<String> axes = suggest(() -> axisNames(inputManager()));
         ArgumentType<Integer> key = keyType();
         ArgumentType<Integer> button = mouseButtonType();
+        ArgumentType<String> schemes = suggest(() -> schemeNames(inputManager()));
 
         // Without window: the actions and axes only (no keyboard, mouse nor text to simulate)
         root.requires(hasInputs())
                 .then(literal("list", "List the actions with their id, then the axes")
                         .executes(context -> list(inputManager())))
-                .then(literal("state", "Inputs seen by the current tick (mouse, keys, text, actions)")
+                .then(literal("state", "Inputs seen by the current tick (mouse, keys, text, actions, those of each player)")
                         .executes(context -> state(inputManager())))
                 .then(literal("press", "Press an action during ticks (1 by default)")
                         .then(pressAction(actions)))
                 .then(literal("hold", "Press an action until it is released")
-                        .then(argument("action", actions, "Name or id of an action").executes(guarded(context ->
-                                press(inputManager(), context.get("action"), Simulation.UNTIL_RELEASE)))))
+                        .then(withPlayer(argument("action", actions, "Name or id of an action"), context ->
+                                press(context, Simulation.UNTIL_RELEASE))))
                 .then(literal("release", "Release a held action")
-                        .then(argument("action", actions, "Name or id of an action").executes(guarded(context ->
-                                release(inputManager(), context.get("action"))))))
+                        .then(withPlayer(argument("action", actions, "Name or id of an action"), InputGenCom::release)))
+                .then(literal("players", "List the schemes of the keyboard and the mouse and the gamepads with their player")
+                        .executes(context -> players(inputManager())))
+                .then(literal("assign", "Give a scheme to a player (gamepad assign: a gamepad)")
+                        .then(argument("scheme", schemes, "Name or id of a scheme")
+                                .then(literal("none", "Nobody has the scheme").executes(guarded(context ->
+                                        assign(context, InputPlayers.NO_PLAYER))))
+                                .then(argument("player", integer(0, Integer.MAX_VALUE), "Number of the player")
+                                        .executes(guarded(context -> assign(context, context.get("player")))))))
                 // Mouse : positions in window pixels, origin at the top left (like screenshots)
                 .then(literal("mouse", "Move the cursor (kept until the real cursor moves), or hold and release a button")
                         .requires(CommandCondition.window())
@@ -231,29 +246,44 @@ public final class InputGenCom extends BaseCommand {
                 .then(literal("axis", "Set an axis during ticks (1 by default), replacing its bindings, hold it or release it")
                         .then(argument("axis", axes, "Name or id of an axis")
                                 .then(literal("hold", "Hold the axis at a value until it is released")
-                                        .then(argument("value", decimal(), "Value of the axis")
-                                                .executes(guarded(context -> moveAxis(context, Simulation.UNTIL_RELEASE)))))
-                                .then(literal("release", "Release the axis").executes(guarded(context -> {
+                                        .then(withPlayer(argument("value", decimal(), "Value of the axis"), context ->
+                                                moveAxis(context, Simulation.UNTIL_RELEASE))))
+                                .then(withPlayer(literal("release", "Release the axis"), context -> {
                                     InputAxis axis = findAxis(inputManager(), context.get("axis"));
-                                    inputManager().simulateAxisRelease(axis);
-                                    return CommandResult.ok(axis + " released from the next tick");
-                                })))
+                                    player(context).simulateAxisRelease(axis);
+                                    return CommandResult.ok(axis + " released from the next tick" + forPlayer(context));
+                                }))
                                 .then(argument("value", decimal(), "Value of the axis")
                                         .executes(guarded(context -> moveAxis(context, 1)))
-                                        .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
-                                                .executes(guarded(context -> moveAxis(context, context.get("ticks"))))))))
-                // Shortcut : input ACTION [ticks]
+                                        .then(withPlayer(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks"),
+                                                context -> moveAxis(context, context.get("ticks")))))))
+                // Shortcut : input ACTION [ticks] [player]
                 .then(pressAction(actions));
     }
 
-    // <action> [ticks]: press an action (after "press", or directly)
+    // <action> [ticks] [player]: press an action (after "press", or directly)
     private static CommandNode pressAction(ArgumentType<String> actions) {
         return argument("action", actions, "Name (case insensitive) or id of an action")
-                .executes("Press the action during one tick", guarded(context ->
-                        press(inputManager(), context.get("action"), 1)))
-                .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
-                        .executes("Press the action during ticks", guarded(context ->
-                                press(inputManager(), context.get("action"), context.get("ticks")))));
+                .executes("Press the action during one tick", guarded(context -> press(context, 1)))
+                .then(withPlayer(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks"),
+                        context -> press(context, context.get("ticks"))));
+    }
+
+    // The node run as it is (player 0), or followed by the number of a player
+    private static CommandNode withPlayer(CommandNode node, ICommandHandler handler) {
+        return node.executes(guarded(handler))
+                .then(argument("player", integer(0, Integer.MAX_VALUE), "Number of the player, 0 by default")
+                        .executes(guarded(handler)));
+    }
+
+    // The player the simulation is for
+    private static IPlayerInputs player(CommandContext context) {
+        return inputManager().player(context.getOr("player", 0));
+    }
+
+    // Said only when the player was typed
+    private static String forPlayer(CommandContext context) {
+        return context.has("player") ? " for the player " + context.get("player") : "";
     }
 
     private static CommandResult holdButton(int button, boolean hold) {
@@ -301,34 +331,102 @@ public final class InputGenCom extends BaseCommand {
     private static CommandResult moveAxis(CommandContext context, int ticks) {
         InputAxis axis = findAxis(inputManager(), context.get("axis"));
         float value = context.<Double>get("value").floatValue();
-        inputManager().simulateAxis(axis, value, ticks);
+        player(context).simulateAxis(axis, value, ticks);
 
         if (ticks == Simulation.UNTIL_RELEASE)
-            return CommandResult.ok(axis + " held at " + value + " from the next tick");
-        return CommandResult.ok(axis + " at " + value + " from the next tick during " + ticks + " tick(s)");
+            return CommandResult.ok(axis + " held at " + value + " from the next tick" + forPlayer(context));
+        return CommandResult.ok(axis + " at " + value + " from the next tick during " + ticks + " tick(s)" + forPlayer(context));
     }
 
-    private static CommandResult press(IInputManager inputManager, String actionName, int ticks) {
-        List<ActionInput> matches = inputManager.matchActions(actionName);
+    private static InputAction findAction(String name) {
+        List<ActionInput> matches = inputManager().matchActions(name);
         if (matches.size() != 1)
-            return notFound("action", actionName, matches.stream().map(action -> action.action().toString()).collect(Collectors.toList()));
-        InputAction action = matches.get(0).action();
+            throw new IllegalArgumentException(notFound("action", name,
+                    matches.stream().map(action -> action.action().toString()).collect(Collectors.toList())).getMessage());
 
-        inputManager.simulatePress(action, ticks);
-
-        return CommandResult.ok(action + " pressed from the next tick"
-                + (ticks == Simulation.UNTIL_RELEASE ? " until -> input release " + action + " <-" : " during " + ticks + " tick(s)"));
+        return matches.get(0).action();
     }
 
-    private static CommandResult release(IInputManager inputManager, String actionName) {
-        List<ActionInput> matches = inputManager.matchActions(actionName);
-        if (matches.size() != 1)
-            return notFound("action", actionName, matches.stream().map(action -> action.action().toString()).collect(Collectors.toList()));
-        InputAction action = matches.get(0).action();
+    private static CommandResult press(CommandContext context, int ticks) {
+        InputAction action = findAction(context.get("action"));
+        player(context).simulatePress(action, ticks);
 
-        inputManager.simulateRelease(action);
+        // The command that releases it names the same player
+        String released = action + (context.has("player") ? " " + context.get("player") : "");
+        return CommandResult.ok(action + " pressed from the next tick" + (ticks == Simulation.UNTIL_RELEASE
+                ? " until -> input release " + released + " <-"
+                : " during " + ticks + " tick(s)" + forPlayer(context)));
+    }
 
-        return CommandResult.ok(action + " released from the next tick");
+    private static CommandResult release(CommandContext context) {
+        InputAction action = findAction(context.get("action"));
+        player(context).simulateRelease(action);
+
+        return CommandResult.ok(action + " released from the next tick" + forPlayer(context));
+    }
+
+    // Applied at once, as gamepad assign
+    private static CommandResult assign(CommandContext context, int player) {
+        IInputManager inputManager = inputManager();
+        String name = context.get("scheme");
+        List<InputScheme> matches = inputManager.registry().matchSchemes(name);
+        if (matches.isEmpty())
+            return CommandResult.error("Unknown scheme ->" + name + "<-, write -> input players <- to list them");
+        if (matches.size() > 1)
+            return CommandResult.error("Ambiguous scheme ->" + name + "<-, write the full identifier : "
+                    + matches.stream().map(InputScheme::toString).collect(Collectors.joining(", ")));
+
+        InputScheme scheme = matches.get(0);
+        if (player == InputPlayers.NO_PLAYER)
+            inputManager.players().unassign(scheme);
+        else
+            inputManager.players().assign(scheme, player);
+
+        return CommandResult.ok(scheme + (player == InputPlayers.NO_PLAYER ? " without player" : " to the player " + player),
+                schemeData(inputManager.players(), scheme));
+    }
+
+    // player: null when nobody has the device
+    private static JSONObject schemeData(InputPlayers players, InputScheme scheme) {
+        return new JSONObject().put("scheme", scheme.toString()).put("player", playerData(players.playerOf(scheme)));
+    }
+
+    private static Object playerData(int player) {
+        return player == InputPlayers.NO_PLAYER ? JSONObject.NULL : player;
+    }
+
+    private static CommandResult players(IInputManager inputManager) {
+        InputPlayers players = inputManager.players();
+        JSONArray schemes = new JSONArray();
+        for (InputScheme scheme : inputManager.registry().getSchemes())
+            schemes.put(schemeData(players, scheme));
+
+        // Without window: no gamepad
+        JSONArray gamepads = new JSONArray();
+        if (players.gamepads() != null) {
+            for (Gamepad gamepad : players.gamepads().getConnectedGamepads())
+                gamepads.put(new JSONObject().put("id", gamepad.getId()).put("name", gamepad.getName())
+                        .put("player", playerData(players.playerOf(gamepad))));
+        }
+
+        return CommandResult.ok(schemes.length() + " scheme(s) and " + gamepads.length() + " gamepad(s) with their player",
+                new JSONObject().put("schemes", schemes).put("gamepads", gamepads));
+    }
+
+    // The players with a device, and those already read or simulated (a player without device can be simulated)
+    private static SortedSet<Integer> knownPlayers(IInputManager inputManager) {
+        SortedSet<Integer> known = new TreeSet<>();
+        InputPlayers players = inputManager.players();
+        for (InputScheme scheme : inputManager.registry().getSchemes())
+            known.add(players.playerOf(scheme));
+        if (players.gamepads() != null) {
+            for (Gamepad gamepad : players.gamepads().getConnectedGamepads())
+                known.add(players.playerOf(gamepad));
+        }
+        for (IPlayerInputs player : inputManager.playerViews())
+            known.add(player.player());
+        known.remove(InputPlayers.NO_PLAYER);
+        return known;
     }
 
     // Unknown name, or a path shared by several namespaces
@@ -372,12 +470,12 @@ public final class InputGenCom extends BaseCommand {
             data.put("text", keyboard.getTypedText());
         }
 
-        JSONArray actions = new JSONArray();
-        for (ActionInput action : inputManager.getActions()) {
-            if (inputManager.getState(action.action()))
-                actions.put(action.action().toString());
-        }
-        data.put("actions", actions);
+        data.put("actions", heldActions(inputManager, inputManager));
+
+        JSONObject players = new JSONObject();
+        for (int player : knownPlayers(inputManager))
+            players.put(String.valueOf(player), heldActions(inputManager, inputManager.player(player)));
+        data.put("players", players);
 
         JSONObject axes = new JSONObject();
         for (AxisInput axis : inputManager.getAxes()) {
@@ -388,6 +486,16 @@ public final class InputGenCom extends BaseCommand {
         data.put("axes", axes);
 
         return CommandResult.ok("Inputs of the current tick (mouse position in virtual coordinates)", data);
+    }
+
+    // Read by the readings: those without player, or those of a player
+    private static JSONArray heldActions(IInputManager inputManager, IInputs readings) {
+        JSONArray actions = new JSONArray();
+        for (ActionInput action : inputManager.getActions()) {
+            if (readings.getState(action.action()))
+                actions.put(action.action().toString());
+        }
+        return actions;
     }
 
     private static JSONObject mouseState(MouseManager mouse) {
@@ -459,6 +567,16 @@ public final class InputGenCom extends BaseCommand {
         for (AxisInput axis : inputManager.getAxes()) {
             names.add(axis.axis().toString());
             names.add(axis.axis().identifier().path());
+        }
+        return names;
+    }
+
+    // Full identifiers of the schemes and their paths alone (accepted when unique)
+    private static List<String> schemeNames(IInputManager inputManager) {
+        List<String> names = new ArrayList<>();
+        for (InputScheme scheme : inputManager.registry().getSchemes()) {
+            names.add(scheme.toString());
+            names.add(scheme.identifier().path());
         }
         return names;
     }

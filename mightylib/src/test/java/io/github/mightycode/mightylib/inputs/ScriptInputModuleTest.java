@@ -80,9 +80,16 @@ class ScriptInputModuleTest {
                 "  held = function() return input.held('game:jump') end,",
                 "  pressed = function() return input.pressed('game:jump') end,",
                 "  unknown = function() local held = input.held('game:fly') return held end,",
+                "  second = function() return input.held('game:jump', 1) end,",
+                "  secondPressed = function() return input.pressed('game:jump', 1) end,",
+                "  secondReleased = function() return input.released('game:jump', 1) end,",
+                "  noPlayer = function() return input.held('game:jump', nil) end,",
                 "  bad = function() local held = input.held('jump') return held end,",
                 "  loop = function(count) local held = 0 for _ = 1, count do if input.held('game:jump') then "
                         + "held = held + 1 end end return held end,",
+                "  loopSecond = function(count) local held = 0 for _ = 1, count do if input.held('game:jump', 1) then "
+                        + "held = held + 1 end end return held end,",
+                "  negative = function() local held = input.held('game:jump', -1) return held end,",
                 "}").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -121,15 +128,44 @@ class ScriptInputModuleTest {
         String unknown = failure("unknown");
         assertTrue(unknown.contains("scripts/input.lua:4: input: unknown action game:fly"), unknown);
         String bad = failure("bad");
-        assertTrue(bad.contains("scripts/input.lua:5: input:"), bad);
+        assertTrue(bad.contains("scripts/input.lua:9: input:"), bad);
+    }
+
+    @Test
+    void anActionIsReadForAPlayer() {
+        manager.player(1).simulatePress(JUMP, 1);
+        manager.updateActionSimulation();
+        assertTrue(bool("second"));
+        assertTrue(bool("secondPressed"));
+        assertTrue(bool("noPlayer"), "nil: any device");
+        manager.updateActionSimulation();
+        assertFalse(bool("second"));
+        assertTrue(bool("secondReleased"));
+
+        manager.player(0).simulatePress(JUMP, 1);
+        manager.updateActionSimulation();
+        assertTrue(bool("held"));
+        assertFalse(bool("second"));
+    }
+
+    @Test
+    void aNegativePlayerIsRefusedAtTheLineOfTheScript() {
+        String negative = failure("negative");
+        assertTrue(negative.contains("scripts/input.lua:12: input: a player is numbered from 0, not -1"), negative);
     }
 
     @Test
     void aReadOfAnActionAllocatesNothing() {
         manager.simulatePress(JUMP, 2);
+        manager.player(1).simulatePress(JUMP, 2);
         manager.updateActionSimulation();
         assertTrue(service.symbol("game:jump") > 127);
-        IScriptFunction loop = helpers.function("loop");
+        assertReadsAllocateNothing("loop");
+        assertReadsAllocateNothing("loopSecond");
+    }
+
+    private void assertReadsAllocateNothing(String helper) {
+        IScriptFunction loop = helpers.function(helper);
         long[] held = new long[2];
         Allocations.assertNoAllocationPerOperation(count -> {
             IScriptCall call = loop.call().arg((long) count);

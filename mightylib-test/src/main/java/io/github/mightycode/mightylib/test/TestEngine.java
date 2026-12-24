@@ -468,6 +468,16 @@ public final class TestEngine implements AutoCloseable {
         return matches.get(0).action();
     }
 
+    /**
+     * The simulated inputs of one player, numbered from 0 (press, hold and release here are those of player 0).
+     * @throws IllegalArgumentException for a negative player
+     */
+    public TestPlayer player(int player) {
+        if (player < 0)
+            throw new IllegalArgumentException("A player is numbered from 0, not " + player);
+        return new TestPlayer(this, player);
+    }
+
     /** Presses the action during ticks, from the next tick: inputPressed at its first tick, held until the last one. */
     public TestEngine press(InputAction action, int ticks) {
         enter();
@@ -523,6 +533,17 @@ public final class TestEngine implements AutoCloseable {
                 for (WindowContext window : context.getWindows())
                     window.getInputManager().simulateReleaseAll();
             }
+            return this;
+        } finally {
+            exit();
+        }
+    }
+
+    /** Gives every scheme back to the player it was declared with (InputPlayers.reset), at once; the gamepads keep theirs. */
+    public TestEngine resetPlayers() {
+        enter();
+        try {
+            inputs().players().reset();
             return this;
         } finally {
             exit();

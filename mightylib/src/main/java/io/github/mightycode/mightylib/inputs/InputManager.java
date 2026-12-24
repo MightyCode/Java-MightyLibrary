@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,7 @@ public final class InputManager implements IInputManager {
     // The players asked so far, a few: each with its simulation (combined with the real inputs) and its memory of the
     // presses, kept from the first time it is asked
     private final List<PlayerInputs> playerInputs;
+    private final List<IPlayerInputs> playerViews;
     // The readings without player
     private final EveryoneReader everyone;
     // One device without player after the other (joining)
@@ -85,6 +87,7 @@ public final class InputManager implements IInputManager {
         actionConfigurations = new HashMap<>();
         axisConfigurations = new HashMap<>();
         playerInputs = new ArrayList<>();
+        playerViews = Collections.unmodifiableList(playerInputs);
         everyone = new EveryoneReader(this, playerInputs);
         alone = new DeviceReader(this);
     }
@@ -245,6 +248,9 @@ public final class InputManager implements IInputManager {
         playerInputs.add(created);
         return created;
     }
+
+    @Override
+    public List<IPlayerInputs> playerViews() { return playerViews; }
 
     @Override
     public IInputDevice joining(InputAction action) {

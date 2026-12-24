@@ -2,9 +2,12 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.inputs.EGyroAxis;
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IPlayerInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputAxis;
 import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.InputPlayers;
+import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepad;
@@ -30,12 +33,14 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The inputs of an engine without window: no device, the default bindings of the game, only the simulation reaches
@@ -43,8 +48,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class HeadlessInputsTest {
     private static final InputAction JUMP = InputAction.of("kitinput:jump");
     private static final InputAxis MOVE = InputAxis.of("kitinput:move");
+    private static final InputScheme LEFT = InputScheme.of("kitinput:left");
+    private static final InputScheme RIGHT = InputScheme.of("kitinput:right");
 
-    // A game with one action and one axis bound to keys: no key is read without window
+    // A game with one action and one axis bound to keys (no key is read without window) and the schemes of two players
     private static final class Game implements IPlugin {
         @Override
         public String namespace() {
@@ -54,6 +61,8 @@ class HeadlessInputsTest {
         @Override
         public void register(EngineRegistry registry) {
             registry.inputs()
+                    .scheme(LEFT, 0)
+                    .scheme(RIGHT, 1)
                     .action(JUMP, new InputSimple(GLFW.GLFW_KEY_SPACE, EInputType.Keyboard))
                     .axis(MOVE, new AxisButtons(new InputSimple(GLFW.GLFW_KEY_LEFT, EInputType.Keyboard),
                             new InputSimple(GLFW.GLFW_KEY_RIGHT, EInputType.Keyboard)));
@@ -176,6 +185,120 @@ class HeadlessInputsTest {
                 assertTrue(refused.getMessage().contains(CommandCondition.NO_WINDOW), line + ": " + refused.getMessage());
             }
         }
+    }
+
+    // Two players on the same action, each with its own simulation; that without player is that of player 0
+    @Test
+    void eachPlayerHasItsOwnSimulatedActions() {
+        try (TestEngine engine = MightyTest.headless(config()).start()) {
+            TestPlayer second = engine.player(1);
+            engine.hold(JUMP);
+            second.press("jump", 1);
+            engine.step();
+            assertTrue(engine.player(0).inputs().inputPressed(JUMP));
+            assertTrue(second.inputs().inputPressed(JUMP));
+
+            engine.step();
+            assertTrue(engine.player(0).inputs().getState(JUMP));
+            assertTrue(second.inputs().inputReleased(JUMP));
+            assertTrue(engine.inputs().getState(JUMP));
+
+            engine.player(0).release(JUMP);
+            second.hold(JUMP);
+            engine.step();
+            assertFalse(engine.player(0).inputs().getState(JUMP));
+            assertTrue(second.inputs().getState(JUMP));
+
+            engine.releaseInputs().step();
+            assertFalse(second.inputs().getState(JUMP));
+            assertThrows(IllegalArgumentException.class, () -> engine.player(-1));
+        }
+    }
+
+    @Test
+    void resetPlayersGivesTheSchemesBack() {
+        try (TestEngine engine = MightyTest.headless(config()).start()) {
+            InputPlayers players = engine.inputs().players();
+            players.assign(LEFT, 1);
+            players.unassign(RIGHT);
+            engine.resetPlayers();
+            assertEquals(0, players.playerOf(LEFT));
+            assertEquals(1, players.playerOf(RIGHT));
+        }
+    }
+
+    // The player is the last word of the command, 0 without it
+    @Test
+    void theCommandSimulatesAPlayer() {
+        try (TestEngine engine = MightyTest.headless(config()).start()) {
+            IPlayerInputs first = engine.inputs().player(0);
+            IPlayerInputs second = engine.inputs().player(1);
+
+            assertEquals("kitinput:jump pressed from the next tick until -> input release kitinput:jump 1 <-",
+                    execute(engine, "input hold jump 1").getMessage());
+            execute(engine, "input axis move hold 0.5 1");
+            engine.step();
+            assertTrue(second.inputPressed(JUMP));
+            assertFalse(first.getState(JUMP));
+            assertEquals(0.5f, second.getAxis(MOVE));
+            assertEquals(0f, first.getAxis(MOVE));
+
+            JSONObject held = execute(engine, "input state").getData().getJSONObject("players");
+            assertEquals(List.of(JUMP.toString()), held.getJSONArray("1").toList());
+            assertEquals(List.of(), held.getJSONArray("0").toList());
+
+            execute(engine, "input release jump 1");
+            execute(engine, "input axis move release 1");
+            engine.step();
+            assertFalse(second.getState(JUMP));
+            assertEquals(0f, second.getAxis(MOVE));
+
+            for (String line : Arrays.asList("input press jump 1 1", "input jump 1 1")) {
+                execute(engine, line);
+                execute(engine, "input axis move -1 1 1");
+                engine.step();
+                assertTrue(second.inputPressed(JUMP), line);
+                assertFalse(first.getState(JUMP), line);
+                assertEquals(-1f, second.getAxis(MOVE), line);
+                engine.step();
+                assertFalse(second.getState(JUMP), line);
+            }
+
+            assertFalse(engine.execute("input hold jump -1").isSuccess());
+            CommandResult unknown = engine.execute("input hold fly 1");
+            assertFalse(unknown.isSuccess());
+            assertTrue(unknown.getMessage().contains("Unknown action ->fly<-"), unknown.getMessage());
+        }
+    }
+
+    @Test
+    void theCommandGivesTheSchemesToThePlayers() {
+        try (TestEngine engine = MightyTest.headless(config()).start()) {
+            JSONObject data = execute(engine, "input players").getData();
+            assertEquals(List.of(Map.of("scheme", InputScheme.KEYBOARD_MOUSE.toString(), "player", 0),
+                    Map.of("scheme", LEFT.toString(), "player", 0),
+                    Map.of("scheme", RIGHT.toString(), "player", 1)), data.getJSONArray("schemes").toList());
+            assertTrue(data.getJSONArray("gamepads").isEmpty());
+
+            InputPlayers players = engine.inputs().players();
+            assertEquals(3, execute(engine, "input assign left 3").getData().getInt("player"));
+            assertEquals(3, players.playerOf(LEFT));
+            assertTrue(execute(engine, "input state").getData().getJSONObject("players").has("3"));
+
+            assertTrue(execute(engine, "input assign kitinput:left none").getData().isNull("player"));
+            assertEquals(InputPlayers.NO_PLAYER, players.playerOf(LEFT));
+
+            CommandResult unknown = engine.execute("input assign middle 0");
+            assertFalse(unknown.isSuccess());
+            assertTrue(unknown.getMessage().contains("Unknown scheme ->middle<-"), unknown.getMessage());
+            assertFalse(engine.execute("input assign left -1").isSuccess());
+        }
+    }
+
+    private static CommandResult execute(TestEngine engine, String line) {
+        CommandResult result = engine.execute(line);
+        assertTrue(result.isSuccess(), line + ": " + result.getMessage());
+        return result;
     }
 
     // A script of an engine without window reads the simulated actions

@@ -288,6 +288,11 @@ public final class SceneRunner {
         return engine.engine().contexts().requireMainWindow().getInputManager();
     }
 
+    /** The simulated inputs of one player, numbered from 0: TestEngine.player. */
+    public TestPlayer player(int player) {
+        return engine.player(player);
+    }
+
     /** Presses the action during ticks (from the next tick): TestEngine.press. */
     public SceneRunner press(InputAction action, int ticks) {
         engine.press(action, ticks);
@@ -360,6 +365,15 @@ public final class SceneRunner {
      */
     public SceneRunner releaseInputs() {
         engine.releaseInputs();
+        return this;
+    }
+
+    /**
+     * Gives every scheme back to the player it was declared with: sides a test swapped never reach the next one. Called
+     * by the scene extension before each test.
+     */
+    public SceneRunner resetPlayers() {
+        engine.resetPlayers();
         return this;
     }
 

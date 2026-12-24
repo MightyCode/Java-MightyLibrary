@@ -71,6 +71,12 @@ public interface IInputManager extends IInputs {
     IPlayerInputs player(int player);
 
     /**
+     * The players asked so far to {@link #player}, in the order of their first call, for a tool that shows them (a view
+     * of the live list).
+     */
+    List<IPlayerInputs> playerViews();
+
+    /**
      * The device without player that starts the action at this tick, for a "press a button to join" screen: the schemes
      * first in the order of their declaration, then the connected gamepads in the order of their connection, each read
      * alone (the other devices can hold the action). Null if there is none, or if the action is hidden (focus, blocked
