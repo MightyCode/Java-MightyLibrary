@@ -1,5 +1,13 @@
 package io.github.mightycode.mightylibdemo.main;
 
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.button;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.key;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.mouse;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.on;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.stick;
+import static io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis.NEGATIVE;
+import static io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis.POSITIVE;
 import static org.lwjgl.glfw.GLFW.*;
 
 import io.github.mightycode.mightylib.algorithms.wavefunctioncollapse.WaveCollapseRulesLoader;
@@ -9,12 +17,7 @@ import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepad;
 import io.github.mightycode.mightylib.inputs.inputType.AxisMouse;
 import io.github.mightycode.mightylib.inputs.inputType.AxisSum;
-import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
-import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
-import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
-import io.github.mightycode.mightylib.inputs.inputType.InputOr;
-import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
@@ -166,73 +169,63 @@ public class DemoPlugin implements IPlugin {
 
     private static void registerInputs(EngineRegistry registry) {
         registry.inputs()
-                .action(ActionId.ESCAPE, new InputOr(
-                        new InputSimple(GLFW_KEY_ESCAPE, EInputType.Keyboard),
-                        new InputGamepadButton(Gamepad.BUTTON_BACK)))
+                // Those of the duel, in every window as the actions
+                .scheme(SchemeId.DUEL_LEFT, 0)
+                .scheme(SchemeId.DUEL_RIGHT, 1)
+
+                .action(ActionId.ESCAPE, any(key(GLFW_KEY_ESCAPE), button(Gamepad.BUTTON_BACK)))
 
                 // 3D moves : left stick, triggers to go up and down, left stick click to go faster
-                .action(ActionId.MOVE_LEFT, new InputOr(
-                        new InputSimple(GLFW_KEY_A, EInputType.Keyboard),
-                        new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
-                .action(ActionId.MOVE_RIGHT, new InputOr(
-                        new InputSimple(GLFW_KEY_D, EInputType.Keyboard),
-                        new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
-                .action(ActionId.MOVE_FORWARD, new InputOr(
-                        new InputSimple(GLFW_KEY_W, EInputType.Keyboard),
-                        new InputGamepadAxis(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
-                .action(ActionId.MOVE_BACKWARD, new InputOr(
-                        new InputSimple(GLFW_KEY_S, EInputType.Keyboard),
-                        new InputGamepadAxis(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
-                .action(ActionId.MOVE_UP, new InputOr(
-                        new InputSimple(GLFW_KEY_SPACE, EInputType.Keyboard),
-                        new InputGamepadAxis(Gamepad.AXIS_RIGHT_TRIGGER, InputGamepadAxis.POSITIVE)))
-                .action(ActionId.MOVE_DOWN, new InputOr(
-                        new InputSimple(GLFW_KEY_LEFT_CONTROL, EInputType.Keyboard),
-                        new InputGamepadAxis(Gamepad.AXIS_LEFT_TRIGGER, InputGamepadAxis.POSITIVE)))
-                .action(ActionId.SHIFT, new InputOr(
-                        new InputSimple(GLFW_KEY_LEFT_SHIFT, EInputType.Keyboard),
-                        new InputGamepadButton(Gamepad.BUTTON_LEFT_STICK)))
+                .action(ActionId.MOVE_LEFT, any(key(GLFW_KEY_A), stick(Gamepad.AXIS_LEFT_X, NEGATIVE)))
+                .action(ActionId.MOVE_RIGHT, any(key(GLFW_KEY_D), stick(Gamepad.AXIS_LEFT_X, POSITIVE)))
+                .action(ActionId.MOVE_FORWARD, any(key(GLFW_KEY_W), stick(Gamepad.AXIS_LEFT_Y, NEGATIVE)))
+                .action(ActionId.MOVE_BACKWARD, any(key(GLFW_KEY_S), stick(Gamepad.AXIS_LEFT_Y, POSITIVE)))
+                .action(ActionId.MOVE_UP, any(key(GLFW_KEY_SPACE), stick(Gamepad.AXIS_RIGHT_TRIGGER, POSITIVE)))
+                .action(ActionId.MOVE_DOWN, any(key(GLFW_KEY_LEFT_CONTROL), stick(Gamepad.AXIS_LEFT_TRIGGER, POSITIVE)))
+                .action(ActionId.SHIFT, any(key(GLFW_KEY_LEFT_SHIFT), button(Gamepad.BUTTON_LEFT_STICK)))
 
-                .action(ActionId.MOVE_LEFT_2D, new InputOr(
-                        keys(GLFW_KEY_A, GLFW_KEY_LEFT),
-                        gamepadDirection(Gamepad.BUTTON_DPAD_LEFT, Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
-                .action(ActionId.MOVE_RIGHT_2D, new InputOr(
-                        keys(GLFW_KEY_D, GLFW_KEY_RIGHT),
-                        gamepadDirection(Gamepad.BUTTON_DPAD_RIGHT, Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
-                .action(ActionId.MOVE_UP_2D, new InputOr(
-                        keys(GLFW_KEY_W, GLFW_KEY_UP),
-                        gamepadDirection(Gamepad.BUTTON_DPAD_UP, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
-                .action(ActionId.MOVE_DOWN_2D, new InputOr(
-                        keys(GLFW_KEY_S, GLFW_KEY_DOWN),
-                        gamepadDirection(Gamepad.BUTTON_DPAD_DOWN, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+                // A direction in 2D : the d-pad or the left stick pushed beyond the half
+                .action(ActionId.MOVE_LEFT_2D, any(key(GLFW_KEY_A), key(GLFW_KEY_LEFT),
+                        button(Gamepad.BUTTON_DPAD_LEFT), stick(Gamepad.AXIS_LEFT_X, NEGATIVE)))
+                .action(ActionId.MOVE_RIGHT_2D, any(key(GLFW_KEY_D), key(GLFW_KEY_RIGHT),
+                        button(Gamepad.BUTTON_DPAD_RIGHT), stick(Gamepad.AXIS_LEFT_X, POSITIVE)))
+                .action(ActionId.MOVE_UP_2D, any(key(GLFW_KEY_W), key(GLFW_KEY_UP),
+                        button(Gamepad.BUTTON_DPAD_UP), stick(Gamepad.AXIS_LEFT_Y, NEGATIVE)))
+                .action(ActionId.MOVE_DOWN_2D, any(key(GLFW_KEY_S), key(GLFW_KEY_DOWN),
+                        button(Gamepad.BUTTON_DPAD_DOWN), stick(Gamepad.AXIS_LEFT_Y, POSITIVE)))
 
-                .action(ActionId.JUMP, new InputOr(new InputSimple(GLFW_KEY_SPACE, EInputType.Keyboard),
-                        new InputGamepadButton(Gamepad.BUTTON_SOUTH)))
-                .action(ActionId.INTERACT, new InputOr(keys(GLFW_KEY_E, GLFW_KEY_K),
-                        new InputGamepadButton(Gamepad.BUTTON_NORTH)))
-                .action(ActionId.STRIKE, new InputOr(new InputSimple(GLFW_KEY_X, EInputType.Keyboard),
-                        new InputGamepadButton(Gamepad.BUTTON_WEST)))
+                .action(ActionId.JUMP, any(key(GLFW_KEY_SPACE), button(Gamepad.BUTTON_SOUTH)))
+                .action(ActionId.INTERACT, any(key(GLFW_KEY_E), key(GLFW_KEY_K), button(Gamepad.BUTTON_NORTH)))
+                .action(ActionId.STRIKE, any(key(GLFW_KEY_X), button(Gamepad.BUTTON_WEST)))
 
-                .action(ActionId.TAB, new InputSimple(GLFW_KEY_TAB, EInputType.Keyboard))
-                .action(ActionId.HELP, new InputSimple(GLFW_KEY_F1, EInputType.Keyboard))
-                .action(ActionId.ZONE_NEXT, new InputSimple(GLFW_KEY_PAGE_DOWN, EInputType.Keyboard))
-                .action(ActionId.ZONE_PREVIOUS, new InputSimple(GLFW_KEY_PAGE_UP, EInputType.Keyboard))
-                .action(ActionId.TOGGLE_COLOR_SPACE, new InputSimple(GLFW_KEY_F7, EInputType.Keyboard))
-                .action(ActionId.SPLIT_VIEW, new InputSimple(GLFW_KEY_V, EInputType.Keyboard))
-                .action(ActionId.ENTER, new InputOr(
-                        new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard),
-                        new InputGamepadButton(Gamepad.BUTTON_SOUTH)))
+                // The duel : one action per intention, read for each player with their scheme and their gamepad
+                .action(ActionId.DUEL_LEFT, duel(GLFW_KEY_A, GLFW_KEY_LEFT, any(
+                        button(Gamepad.BUTTON_DPAD_LEFT), stick(Gamepad.AXIS_LEFT_X, NEGATIVE))))
+                .action(ActionId.DUEL_RIGHT, duel(GLFW_KEY_D, GLFW_KEY_RIGHT, any(
+                        button(Gamepad.BUTTON_DPAD_RIGHT), stick(Gamepad.AXIS_LEFT_X, POSITIVE))))
+                .action(ActionId.DUEL_UP, duel(GLFW_KEY_W, GLFW_KEY_UP, any(
+                        button(Gamepad.BUTTON_DPAD_UP), stick(Gamepad.AXIS_LEFT_Y, NEGATIVE))))
+                .action(ActionId.DUEL_DOWN, duel(GLFW_KEY_S, GLFW_KEY_DOWN, any(
+                        button(Gamepad.BUTTON_DPAD_DOWN), stick(Gamepad.AXIS_LEFT_Y, POSITIVE))))
+                .action(ActionId.DUEL_FIRE, duel(GLFW_KEY_SPACE, GLFW_KEY_ENTER, button(Gamepad.BUTTON_SOUTH)))
+                .action(ActionId.DUEL_SWAP, key(GLFW_KEY_R))
 
-                .action(ActionId.SELECT_UP, new InputOr(
-                        new InputSimple(GLFW_KEY_W, EInputType.Keyboard),
-                        gamepadDirection(Gamepad.BUTTON_DPAD_UP, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
-                .action(ActionId.SELECT_DOWN, new InputOr(
-                        new InputSimple(GLFW_KEY_S, EInputType.Keyboard),
-                        gamepadDirection(Gamepad.BUTTON_DPAD_DOWN, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+                .action(ActionId.TAB, key(GLFW_KEY_TAB))
+                .action(ActionId.HELP, key(GLFW_KEY_F1))
+                .action(ActionId.ZONE_NEXT, key(GLFW_KEY_PAGE_DOWN))
+                .action(ActionId.ZONE_PREVIOUS, key(GLFW_KEY_PAGE_UP))
+                .action(ActionId.TOGGLE_COLOR_SPACE, key(GLFW_KEY_F7))
+                .action(ActionId.SPLIT_VIEW, key(GLFW_KEY_V))
+                .action(ActionId.ENTER, any(key(GLFW_KEY_ENTER), button(Gamepad.BUTTON_SOUTH)))
 
-                .action(ActionId.LEFT_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_1, EInputType.Mouse))
-                .action(ActionId.RIGHT_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_2, EInputType.Mouse))
-                .action(ActionId.MIDDLE_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_3, EInputType.Mouse))
+                .action(ActionId.SELECT_UP, any(key(GLFW_KEY_W),
+                        button(Gamepad.BUTTON_DPAD_UP), stick(Gamepad.AXIS_LEFT_Y, NEGATIVE)))
+                .action(ActionId.SELECT_DOWN, any(key(GLFW_KEY_S),
+                        button(Gamepad.BUTTON_DPAD_DOWN), stick(Gamepad.AXIS_LEFT_Y, POSITIVE)))
+
+                .action(ActionId.LEFT_CLICK, mouse(GLFW_MOUSE_BUTTON_1))
+                .action(ActionId.RIGHT_CLICK, mouse(GLFW_MOUSE_BUTTON_2))
+                .action(ActionId.MIDDLE_CLICK, mouse(GLFW_MOUSE_BUTTON_3))
 
                 // 3D moves from the actions above (keys or left stick and triggers, progressive) : no double counting
                 .axis(AxisId.MOVE_RIGHT_3D, new AxisButtons(ActionId.MOVE_LEFT, ActionId.MOVE_RIGHT))
@@ -259,12 +252,8 @@ public class DemoPlugin implements IPlugin {
         return new AxisGamepad(axis).curve(2).scale(LOOK_STICK_PIXELS_PER_SECOND).perSecond();
     }
 
-    private static IAction keys(int first, int second) {
-        return new InputOr(new InputSimple(first, EInputType.Keyboard), new InputSimple(second, EInputType.Keyboard));
-    }
-
-    // A direction of any gamepad : its d-pad button or its left stick pushed beyond the half
-    private static IAction gamepadDirection(int dpadButton, int stickAxis, int direction) {
-        return new InputOr(new InputGamepadButton(dpadButton), new InputGamepadAxis(stickAxis, direction));
+    // The key of each side of the keyboard, and the gamepad of the player who reads
+    private static IAction duel(int leftKey, int rightKey, IAction gamepad) {
+        return any(on(SchemeId.DUEL_LEFT, key(leftKey)), on(SchemeId.DUEL_RIGHT, key(rightKey)), gamepad);
     }
 }

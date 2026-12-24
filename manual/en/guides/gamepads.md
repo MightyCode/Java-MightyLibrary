@@ -27,7 +27,8 @@ The axes are `AXIS_LEFT_X`, `AXIS_LEFT_Y`, `AXIS_RIGHT_X`, `AXIS_RIGHT_Y` (-1 to
 zone applied) and `AXIS_LEFT_TRIGGER`, `AXIS_RIGHT_TRIGGER` (0 to 1).
 
 Bind them with [[api:InputGamepadButton]], [[api:InputGamepadAxis]] (an axis used as a button) and [[api:AxisGamepad]].
-Each binding reads any gamepad by default, or the pad of one player.
+A binding has no player: the action read by the game reads any pad, the same action read by
+[[api:IInputManager#player(int)|inputs.player(1)]] the pad of that player.
 
 ## Players
 

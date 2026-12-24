@@ -44,6 +44,15 @@ public class ActionId {
     public static final InputAction INTERACT = InputAction.of("demo:interact");
     public static final InputAction STRIKE = InputAction.of("demo:strike");
 
+    // Two players on the same actions, each with a half of the keyboard (SchemeId) and a gamepad (Inputs2D)
+    public static final InputAction DUEL_LEFT = InputAction.of("demo:duel_left");
+    public static final InputAction DUEL_RIGHT = InputAction.of("demo:duel_right");
+    public static final InputAction DUEL_UP = InputAction.of("demo:duel_up");
+    public static final InputAction DUEL_DOWN = InputAction.of("demo:duel_down");
+    public static final InputAction DUEL_FIRE = InputAction.of("demo:duel_fire");
+    // R: the players swap their halves of the keyboard
+    public static final InputAction DUEL_SWAP = InputAction.of("demo:duel_swap");
+
     public static final InputAction SELECT_UP = InputAction.of("demo:select_up");
     public static final InputAction SELECT_DOWN = InputAction.of("demo:select_down");
 }
