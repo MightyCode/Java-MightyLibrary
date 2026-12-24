@@ -1,11 +1,8 @@
 package io.github.mightycode.mightylib.entities;
 
-import io.github.mightycode.mightylib.entities.internal.AnimationComponents;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.resources.Resources;
-import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
-import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
@@ -21,6 +18,12 @@ import io.github.mightycode.mightylib.scripting.ScriptTable;
  * while the room of the caller is removed or its world cleared (spawn gives nil). Main thread.
  */
 final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
+    // Where a refused field is: the start of its message
+    private static final String SPAWN_PROPS = "spawn: props.";
+    private static final String EFFECT_OPTIONS = "effect: options.";
+    private static final String EFFECT_OPTION_NAMES = "scale, scaleX, scaleY, flipX, flipY, layer, depth, speed, "
+            + "velocityX, velocityY, attachTo";
+
     @Override
     public void spawn(IHostCall call, Entity caller, String script, float x, float y, ScriptTable props) {
         EntityWorld world = caller.world();
@@ -44,7 +47,7 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         MapProperties values = props == null ? MapProperties.EMPTY : props.values();
         Entity entity = new Entity();
         entity.setBox(x, y, Size(values, "width"), Size(values, "height"));
-        entity.setLayer(values.has("layer") ? Integer(values, "layer") : caller.layer());
+        entity.setLayer(values.has("layer") ? Integer(values, "layer", SPAWN_PROPS) : caller.layer());
         entity.setDepth(values.has("depth") ? Depth(values) : caller.depth());
 
         MapProperties properties = values;
@@ -71,7 +74,8 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     }
 
     @Override
-    public void effect(Entity caller, String set, String clip, float x, float y) {
+    public void effect(IHostCall call, Entity caller, String set, String clip, float x, float y,
+                       ScriptTable options) {
         EntityWorld world = caller.world();
         if (world == null)
             throw new ScriptException("effect: the calling entity is in no world");
@@ -86,25 +90,84 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         if (!data.isLoaded())
             throw new ScriptException("effect: the set of animations '" + set + "' is not loaded: write its name in "
                     + "the text of the script (effect(\"" + set + "\", ...)) or load it in a batch");
-        if (!Float.isFinite(x) || !Float.isFinite(y))
-            throw new ScriptException("effect: a finite position expected, got " + x + ", " + y);
-        AnimationClip played = data.clip(clip);
-        if (played == null)
-            throw new ScriptException("effect: no clip '" + clip + "' in the set " + set);
-        if (played.isLooping())
-            throw new ScriptException("effect: the clip '" + clip + "' of " + set + " loops: an effect plays a clip "
-                    + "that ends");
 
-        Animator animator = new Animator(resources, data);
-        AnimationComponent component = AnimationComponents.Make(animator);
-        animator.play(clip);
-        Entity entity = new Entity();
-        entity.setPosition(x, y);
-        entity.setLayer(caller.layer());
-        entity.setDepth(caller.depth());
-        entity.add(component.setRemoveEntityWhenFinished(true));
-        JoinGroup(entity, caller);
-        world.add(entity);
+        EffectOptions read = Options(call, caller, options);
+        try {
+            world.effect(resources, data, clip, x, y, read);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw new ScriptException("effect: " + e.getMessage());
+        }
+    }
+
+    // The options of an effect of a script: made by the caller, then the fields of the table, each one refused by its
+    // name (an unknown one too: a misspelled option would be silently ignored)
+    private static EffectOptions Options(IHostCall call, Entity caller, ScriptTable table) {
+        EffectOptions options = new EffectOptions().createdBy(caller);
+        if (table == null)
+            return options;
+        MapProperties values = table.values();
+        float scaleX = 1f;
+        float scaleY = 1f;
+        boolean flipX = false;
+        boolean flipY = false;
+        float velocityX = 0f;
+        float velocityY = 0f;
+        for (String name : values.names()) {
+            try {
+                switch (name) {
+                    case "scale":
+                        scaleX = Number(values, name, EFFECT_OPTIONS);
+                        scaleY = scaleX;
+                        break;
+                    case "scaleX":
+                        scaleX = Number(values, name, EFFECT_OPTIONS);
+                        break;
+                    case "scaleY":
+                        scaleY = Number(values, name, EFFECT_OPTIONS);
+                        break;
+                    case "flipX":
+                        flipX = Bool(values, name);
+                        break;
+                    case "flipY":
+                        flipY = Bool(values, name);
+                        break;
+                    case "layer":
+                        options.layer(Integer(values, name, EFFECT_OPTIONS));
+                        break;
+                    case "depth":
+                        options.depth(Number(values, name, EFFECT_OPTIONS));
+                        break;
+                    case "speed":
+                        options.speed(Number(values, name, EFFECT_OPTIONS));
+                        break;
+                    case "velocityX":
+                        velocityX = Number(values, name, EFFECT_OPTIONS);
+                        break;
+                    case "velocityY":
+                        velocityY = Number(values, name, EFFECT_OPTIONS);
+                        break;
+                    case "attachTo":
+                        throw new ScriptException(EFFECT_OPTIONS + name + ": an entity expected");
+                    default:
+                        throw new ScriptException(EFFECT_OPTIONS + name + ": unknown option (" + EFFECT_OPTION_NAMES
+                                + ")");
+                }
+            } catch (IllegalArgumentException e) {
+                throw new ScriptException(EFFECT_OPTIONS + name + ": " + e.getMessage());
+            }
+        }
+        try {
+            options.scale(scaleX, scaleY).flip(flipX, flipY).velocity(velocityX, velocityY);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("effect: options: " + e.getMessage());
+        }
+        for (int index = 0; index < table.entityCount(); ++index) {
+            if (!"attachTo".equals(table.entityName(index)))
+                throw new ScriptException(EFFECT_OPTIONS + table.entityName(index) + ": unknown option ("
+                        + EFFECT_OPTION_NAMES + ")");
+            options.attachTo(ScriptComponent.entity(call, table, index));
+        }
+        return options;
     }
 
     @Override
@@ -122,7 +185,7 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     }
 
     // In the group of the caller: removed with its room
-    private static void JoinGroup(Entity entity, Entity caller) {
+    static void JoinGroup(Entity entity, Entity caller) {
         EntityGroup group = caller.group();
         if (group != null) {
             entity.setGroup(group);
@@ -134,32 +197,38 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     private static float Size(MapProperties values, String name) {
         if (!values.has(name))
             return 0;
-        float size = Number(values, name);
+        float size = Number(values, name, SPAWN_PROPS);
         if (!(size >= 0) || Float.isInfinite(size))
-            throw new ScriptException("spawn: props." + name + ": 0 or more, got " + size);
+            throw new ScriptException(SPAWN_PROPS + name + ": 0 or more, got " + size);
         return size;
     }
 
     private static float Depth(MapProperties values) {
-        float depth = Number(values, "depth");
+        float depth = Number(values, "depth", SPAWN_PROPS);
         if (!Float.isFinite(depth))
-            throw new ScriptException("spawn: props.depth: a finite number expected, got " + depth);
+            throw new ScriptException(SPAWN_PROPS + "depth: a finite number expected, got " + depth);
         return depth;
     }
 
-    private static float Number(MapProperties values, String name) {
+    private static float Number(MapProperties values, String name, String where) {
         EPropertyType type = values.type(name);
         if (type != EPropertyType.INT && type != EPropertyType.FLOAT)
-            throw new ScriptException("spawn: props." + name + ": a number expected");
+            throw new ScriptException(where + name + ": a number expected");
         return (float) values.getDouble(name, 0);
     }
 
-    private static int Integer(MapProperties values, String name) {
+    private static int Integer(MapProperties values, String name, String where) {
         if (values.type(name) != EPropertyType.INT)
-            throw new ScriptException("spawn: props." + name + ": an integer expected");
+            throw new ScriptException(where + name + ": an integer expected");
         long value = values.getLong(name, 0);
         if (value != (int) value)
-            throw new ScriptException("spawn: props." + name + ": " + value + " is outside of the range of an int");
+            throw new ScriptException(where + name + ": " + value + " is outside of the range of an int");
         return (int) value;
+    }
+
+    private static boolean Bool(MapProperties values, String name) {
+        if (values.type(name) != EPropertyType.BOOL)
+            throw new ScriptException(EFFECT_OPTIONS + name + ": a boolean expected");
+        return values.getBool(name, false);
     }
 }

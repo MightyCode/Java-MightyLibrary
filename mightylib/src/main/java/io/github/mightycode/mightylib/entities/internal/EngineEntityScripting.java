@@ -126,11 +126,14 @@ public final class EngineEntityScripting {
                                 + "the origin of its frames at this offset from the top left corner of this entity "
                                 + "(units), in its world, its group, its layer and its depth: an entity without "
                                 + "script, removed at the end of the clip; nothing while its room is removed or its "
-                                + "world cleared").argument("set", EScriptType.SYMBOL)
+                                + "world cleared; options: scale (or scaleX, scaleY), flipX, flipY, layer, depth, "
+                                + "speed (of the clip), velocityX, velocityY (units per second) or attachTo (an "
+                                + "entity followed from this point)").argument("set", EScriptType.SYMBOL)
                                 .argument("clip", EScriptType.SYMBOL).argument("dx", EScriptType.NUMBER)
-                                .argument("dy", EScriptType.NUMBER),
-                        (entity, call) -> EntitiesAccess.scriptSpawns().effect(entity, Name(call, 0), Name(call, 1),
-                                entity.x() + (float) call.number(2), entity.y() + (float) call.number(3)));
+                                .argument("dy", EScriptType.NUMBER).optional("options", EScriptType.TABLE),
+                        (entity, call) -> EntitiesAccess.scriptSpawns().effect(call, entity, Name(call, 0),
+                                Name(call, 1), entity.x() + (float) call.number(2),
+                                entity.y() + (float) call.number(3), call.table(4)));
 
         // Made by the glue of the entities (entity.lua): any value, or no call of Java
         scripting.docOnlyMethod(Entity.class, "isAlive", ScriptSignature.of("False once the entity left its world "

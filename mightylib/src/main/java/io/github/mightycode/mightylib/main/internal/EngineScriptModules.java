@@ -218,15 +218,19 @@ public final class EngineScriptModules {
                 .function("effect", ScriptSignature.of("Plays a clip of a set of animations once, the origin of its "
                                 + "frames at this point (units), in the world, the group, the layer and the depth of "
                                 + "the calling entity: an entity without script, removed at the end of the clip; "
-                                + "nothing while the room of the calling entity is removed or its world cleared")
+                                + "nothing while the room of the calling entity is removed or its world cleared; "
+                                + "options: scale (or scaleX, scaleY), flipX, flipY, layer, depth, speed (of the "
+                                + "clip), velocityX, velocityY (units per second) or attachTo (an entity followed "
+                                + "from this point)")
                                 .argument("set", EScriptType.SYMBOL).argument("clip", EScriptType.SYMBOL)
-                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
+                                .optional("options", EScriptType.TABLE),
                         call -> {
                             world(call);
-                            EntitiesAccess.scriptSpawns().effect(ScriptComponent.callingEntity(call),
+                            EntitiesAccess.scriptSpawns().effect(call, ScriptComponent.callingEntity(call),
                                     call.service().symbolName(call.symbol(0)),
                                     call.service().symbolName(call.symbol(1)), (float) call.number(2),
-                                    (float) call.number(3));
+                                    (float) call.number(3), call.table(4));
                         });
 
         registerPhysics(scripting);
