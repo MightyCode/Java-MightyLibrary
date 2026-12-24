@@ -67,7 +67,12 @@ public final class InputsSection {
         return this;
     }
 
-    // A scheme of the keyboard that nobody has at the start: the game assigns it (IInputManager.players)
+    /**
+     * A scheme of the keyboard that nobody has at the start: the game gives it to a player
+     * ({@link io.github.mightycode.mightylib.inputs.IInputManager#players}).
+     * @throws IllegalArgumentException if the identifier is outside the namespace of the plugin
+     * @throws IllegalStateException    if the scheme is registered
+     */
     public InputsSection scheme(InputScheme scheme) {
         return declare(scheme, InputPlayers.NO_PLAYER);
     }

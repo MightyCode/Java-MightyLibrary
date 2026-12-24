@@ -94,7 +94,7 @@ public interface IInputManager extends IInputs {
      */
     void simulateAxis(InputAxis axis, float value, int ticks);
 
-    // Of player 0
+    /** Gives the axis of player 0 back to the devices from the next tick. */
     void simulateAxisRelease(InputAxis axis);
 
     // Bound axes matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
@@ -121,13 +121,13 @@ public interface IInputManager extends IInputs {
 
     Collection<ActionInput> getActions();
 
-    // Press the action for player 0 during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
+    /** Presses the action for player 0 during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick. */
     void simulatePress(InputAction action, int ticks);
 
-    // Release the simulated action of player 0 from the next tick
+    /** Releases the simulated action of player 0 from the next tick. */
     void simulateRelease(InputAction action);
 
-    // Of player 0
+    /** Whether a simulation holds the action for player 0; {@link #player} tells it for another one. */
     boolean isSimulated(InputAction action);
 
     /**

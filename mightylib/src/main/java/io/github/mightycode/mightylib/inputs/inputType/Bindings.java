@@ -59,7 +59,10 @@ public final class Bindings {
         return new InputOnScheme(scheme, input);
     }
 
-    /** The keys and the mouse of the axis belong to the scheme: {@link AxisOnScheme}. */
+    /**
+     * The keys and the mouse of the axis belong to the scheme: {@link AxisOnScheme}. The actions an
+     * {@link AxisButtons} reads by their key keep the schemes of their own bindings.
+     */
     public static AxisBinding on(InputScheme scheme, IAxis axis) {
         return new AxisOnScheme(scheme, axis);
     }
