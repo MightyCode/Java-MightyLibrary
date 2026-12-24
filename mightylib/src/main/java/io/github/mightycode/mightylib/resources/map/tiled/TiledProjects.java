@@ -6,6 +6,9 @@ import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -15,6 +18,9 @@ final class TiledProjects {
     static final TiledProjects NONE = new TiledProjects(Collections.emptyList());
 
     private final List<String> paths;
+    // The last classes made and the text of the projects they come from, shared by every file read until one changes
+    private List<String> readTexts = Collections.emptyList();
+    private TiledClasses readClasses = TiledClasses.NONE;
 
     TiledProjects(List<String> paths) {
         List<String> logical = new ArrayList<>(paths.size());
@@ -29,14 +35,15 @@ final class TiledProjects {
 
     /**
      * The classes of the projects for a data read now, each project a dependency of it (a project saved again reads
-     * it again). Read from the files: a dependency is loaded after the data that needs it is read.
+     * it again). Read from the files: a dependency is loaded after the data that needs it is read; the same classes
+     * as long as their text is the same. Any thread.
      * @throws ResourceException naming a declared project absent from the sources
      */
     TiledClasses classes(DataType reader, Resources resources) {
         if (paths.isEmpty())
             return TiledClasses.NONE;
 
-        List<TiledClasses> projects = new ArrayList<>(paths.size());
+        List<String> texts = new ArrayList<>(paths.size());
         for (String path : paths) {
             TiledProject project = resources.getResourceByPath(TiledProject.class, path);
             if (project == null)
@@ -44,8 +51,32 @@ final class TiledProjects {
                         + " sources");
 
             reader.addDependency(project);
-            projects.add(TiledClasses.parse(FileMethods.readJSONObject(resources.sources(), path), path));
+            texts.add(FileMethods.readString(resources.sources(), path));
         }
-        return TiledClasses.merge(projects);
+        return classesOf(texts);
+    }
+
+    // Under the lock: the workers that read the maps of a batch wait for one parsing instead of doing it each
+    private synchronized TiledClasses classesOf(List<String> texts) {
+        if (texts.equals(readTexts))
+            return readClasses;
+
+        List<TiledClasses> projects = new ArrayList<>(paths.size());
+        for (int i = 0; i < paths.size(); ++i)
+            projects.add(parse(texts.get(i), paths.get(i)));
+
+        readClasses = TiledClasses.merge(projects);
+        readTexts = texts;
+        return readClasses;
+    }
+
+    private static TiledClasses parse(String text, String path) {
+        JSONObject project;
+        try {
+            project = new JSONObject(text);
+        } catch (JSONException e) {
+            throw new ResourceException("invalid JSON in " + path, e);
+        }
+        return TiledClasses.parse(project, path);
     }
 }

@@ -69,9 +69,8 @@ public final class Resources {
 
     // Read from any thread, written by the main thread (and by addOwnedResource, atomically)
     private final Map<Class<? extends DataType>, Map<String, DataType>> resources;
-    // The registered data of each type by logical path (getResourceByPath): rebuilt from the registry when a lookup
-    // misses or finds a data no longer registered, so that no change of the registry has to maintain it
-    private final Map<Class<? extends DataType>, Map<String, DataType>> byPath = new ConcurrentHashMap<>();
+    // Told of each change of the registry (registryChanged)
+    private final PathIndex pathIndex = new PathIndex();
     private final LoadingMethod loadingMethod;
     // Hot reload on file change: created off, started explicitly (code, command watch, system property)
     private final ResourceWatcher watcher = new ResourceWatcher(this);
@@ -502,8 +501,8 @@ public final class Resources {
 
             if (data.deleteWanted) {
                 Map<String, DataType> map = resources.get(data.getClass());
-                if (map != null)
-                    map.remove(data.getDataName(), data);
+                if (map != null && map.remove(data.getDataName(), data))
+                    pathIndex.registryChanged(data.getClass());
             }
             return;
         }
@@ -772,31 +771,7 @@ public final class Resources {
         if (ofType == null)
             throw new IllegalStateException(NoLoaderMessage(type));
 
-        String logical = ResourceSources.normalize(path);
-        Map<String, DataType> index = byPath.get(type);
-        DataType found = index == null ? null : index.get(logical);
-        if (found == null || ofType.get(found.getDataName()) != found) {
-            index = indexByPath(ofType);
-            byPath.put(type, index);
-            found = index.get(logical);
-        }
-
-        return type.cast(found);
-    }
-
-    private static Map<String, DataType> indexByPath(Map<String, DataType> ofType) {
-        Map<String, DataType> index = new HashMap<>();
-        for (DataType data : ofType.values()) {
-            for (String path : data.sourcePaths()) {
-                try {
-                    index.putIfAbsent(ResourceSources.normalize(path), data);
-                } catch (IllegalArgumentException e) {
-                    // A path written by the code outside of the sources: never found by path
-                }
-            }
-        }
-
-        return index;
+        return type.cast(pathIndex.find(type, ofType, ResourceSources.normalize(path)));
     }
 
     /**
@@ -1032,6 +1007,7 @@ public final class Resources {
 
                     entry.getValue().attachTo(this);
                     registered.put(entry.getKey(), entry.getValue());
+                    pathIndex.registryChanged(ofType.getKey());
                     ++added;
                     Logger.Info(Logger.CATEGORY_RESOURCES, "Watch: new " + ofType.getKey().getSimpleName() + " " + entry.getKey());
                 }
@@ -1095,6 +1071,7 @@ public final class Resources {
         runOnMainThread(() -> {
             dataType.attachTo(this);
             resources.get(type).put(dataType.getDataName(), dataType);
+            pathIndex.registryChanged(type);
             addReferenceAndUpdate(dataType, "manually");
         });
     }
@@ -1105,6 +1082,7 @@ public final class Resources {
             dataType.preloadedByCode = true;
             dataType.attachTo(this);
             resources.get(dataType.getClass()).put(dataType.getDataName(), dataType);
+            pathIndex.registryChanged(dataType.getClass());
             addReferenceAndUpdate(dataType, "manually");
         });
     }
@@ -1119,6 +1097,7 @@ public final class Resources {
         dataType.attachTo(this);
         DataType registered = resources.get(type).putIfAbsent(dataType.getDataName(), dataType);
         if (registered == null) {
+            pathIndex.registryChanged(type);
             registered = dataType;
             registered.setNotManuallyCreated();
         }

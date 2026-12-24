@@ -131,5 +131,26 @@ class ResourcesByPathTest {
         resources.addResourceAndSetUp(JSONFile.class, replacing);
         assertNull(resources.getResourceByPath(JSONFile.class, "a.json"));
         assertSame(replacing, resources.getResourceByPath(JSONFile.class, "other/a.json"));
+
+        // Every way to change the registry is seen by a path already looked up in vain
+        assertNull(resources.getResourceByPath(JSONFile.class, "preloaded.json"));
+        JSONFile preloaded = new JSONFile("preloaded", "preloaded.json");
+        resources.addPreLoadedResource(preloaded);
+        assertSame(preloaded, resources.getResourceByPath(JSONFile.class, "preloaded.json"));
+
+        assertNull(resources.getResourceByPath(JSONFile.class, "owned.json"));
+        JSONFile owned = resources.addOwnedResource(JSONFile.class, new JSONFile("owned", "owned.json"), "owner");
+        assertSame(owned, resources.getResourceByPath(JSONFile.class, "owned.json"));
+
+        assertNull(resources.getResourceByPath(JSONFile.class, "created.json"));
+        write(low, "created.json", "{}");
+        resources.discoverNewFiles((type, data) -> true);
+        assertSame(resources.getResource(JSONFile.class, "created"),
+                resources.getResourceByPath(JSONFile.class, "created.json"));
+        assertNotNull(resources.getResource(JSONFile.class, "created"));
+
+        resources.deleteResource(preloaded);
+        assertNull(resources.getResource(JSONFile.class, "preloaded"));
+        assertNull(resources.getResourceByPath(JSONFile.class, "preloaded.json"));
     }
 }
