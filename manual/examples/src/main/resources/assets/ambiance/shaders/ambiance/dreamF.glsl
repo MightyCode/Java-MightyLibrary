@@ -23,9 +23,8 @@ vec4 around(float step)
 void main()
 {
     vec4 color;
-    if (mlPass == 0)
-        color = around(1.5);
-    else if (mlPass == 1)
+    // Smaller, then softer
+    if (mlPass < 2)
         color = around(1.5);
     else
         color = mix(screenIn(texCoords), screenAt(dreamSoft, texCoords), dreamAmount * mlIntensity);
