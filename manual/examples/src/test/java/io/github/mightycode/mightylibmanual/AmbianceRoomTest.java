@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BloomEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.test.CapturedImage;
@@ -56,5 +57,37 @@ class AmbianceRoomTest {
         scene.lightning();
         runner.frames(1);
         assertEquals(calm.rgb(barX, barY), runner.capture().rgb(barX, barY), "the life bar under the lightning");
+    }
+
+    // At a point of the world, with an effect and without it
+    private static int[] withAndWithout(SceneRunner runner, String effect, int x, int y) {
+        ScreenEffects2D effects = runner.scene().screenEffects2D();
+        int[] colors = new int[2];
+        for (int i = 0; i < 2; ++i) {
+            effects.effect(effect).setEnabled(i == 0);
+            runner.frames(2);
+            CapturedImage image = runner.capture();
+            colors[i] = image.rgb(image.width() * x / 320, image.height() * y / 180);
+        }
+        effects.effect(effect).setEnabled(true);
+        return colors;
+    }
+
+    @Test
+    void theLampGlowsAndTheEdgesSoftenInDanger(SceneRunner runner) {
+        runner.start(AmbianceRoom::new).untilLoaded().frames(3);
+        AmbianceRoom scene = (AmbianceRoom) runner.scene();
+        ScreenEffects2D effects = scene.screenEffects2D();
+        assertEquals(2, effects.lastPasses(), "calm: the grading and the vignette, the others have nothing to do");
+
+        scene.setDanger(true);
+        effects.transitionTo(effects.preset(), 0);
+        runner.frames(2);
+        // 6 pixels right of the lamp, over the wall
+        int[] glow = withAndWithout(runner, BloomEffect2D.NAME, 196, 65);
+        assertTrue(red(glow[0]) > red(glow[1]), Integer.toHexString(glow[1]) + " to " + Integer.toHexString(glow[0]));
+        // The background 5 pixels under the wall takes some of its light, from the surfaces of the effect
+        int[] soft = withAndWithout(runner, AmbianceRoom.Dream.NAME, 120, 145);
+        assertTrue(red(soft[0]) > red(soft[1]), Integer.toHexString(soft[1]) + " to " + Integer.toHexString(soft[0]));
     }
 }
