@@ -25,6 +25,8 @@ class SoundSettingsTest {
         assertNull(settings.priority(), "not given");
         assertFalse(settings.isLooping());
         assertFalse(settings.isPlaced());
+        assertFalse(settings.isPanned());
+        assertEquals(0, settings.pan());
         assertFalse(settings.isAcrossScenes());
         assertThrows(NullPointerException.class, () -> new SoundSettings(null));
         assertThrows(NullPointerException.class, () -> settings.falloff(null));
@@ -72,6 +74,24 @@ class SoundSettingsTest {
     }
 
     @Test
+    void aSideAndAPlaceReplaceEachOther() {
+        SoundSettings settings = new SoundSettings("chime").position(3, 4).pan(-0.7f);
+        assertFalse(settings.isPlaced());
+        assertEquals(0, settings.x());
+        SoundSettings copy = settings.copy();
+        assertTrue(settings.position(3, 4).isPlaced());
+        assertFalse(settings.isPanned());
+        assertEquals(0, settings.pan());
+        assertTrue(copy.isPanned());
+        assertEquals(-0.7f, copy.pan());
+
+        settings.follow(out -> out.set(1, 2)).pan(0);
+        assertNull(settings.target());
+        assertTrue(settings.isPanned(), "in the middle, but given");
+        assertFalse(settings.follow(out -> out.set(1, 2)).isPanned());
+    }
+
+    @Test
     void aLoopingSoundIsResumableUnlessTheGameChooses() {
         assertFalse(new SoundSettings("chime").isResumable());
         assertTrue(new SoundSettings("chime").loop().isResumable());
@@ -98,6 +118,9 @@ class SoundSettingsTest {
         assertThrows(IllegalArgumentException.class, () -> settings.position(Float.NaN, 0));
         assertThrows(IllegalArgumentException.class, () -> settings.position(0, Float.NEGATIVE_INFINITY));
         assertThrows(NullPointerException.class, () -> settings.follow(null));
+        for (float bad : new float[]{-1.1f, 1.1f, Float.NaN})
+            assertThrows(IllegalArgumentException.class, () -> settings.pan(bad));
+        assertFalse(settings.isPanned());
         assertFalse(settings.isPlaced());
         settings.volume(0);
         assertEquals(1, settings.pitch(), "a refused value changes nothing");

@@ -90,8 +90,8 @@ public final class SoundsGenCom extends BaseCommand {
                 json.put("distance", round(sound.distance()));
                 json.put("range", round(sound.range()));
                 json.put("distanceVolume", round(sound.distanceVolume()));
-                json.put("pan", round(sound.pan()));
             }
+            json.put("pan", round(sound.pan()));
             json.put("volume", round(sound.volume()));
             json.put("finalVolume", round(sound.finalVolume()));
             json.put("node", sound.node() == null ? JSONObject.NULL : sound.node());
@@ -107,7 +107,8 @@ public final class SoundsGenCom extends BaseCommand {
                     .append(sound.pitch() == 1 ? "" : ", pitch " + format(sound.pitch()))
                     .append(sound.playsFallback() ? ", fallback" : "")
                     .append(sound.variant() != null ? drawn(sound) : "")
-                    .append(sound.isPlaced() ? place(sound, position) : "")
+                    .append(sound.isPlaced() ? place(sound, position)
+                            : sound.pan() != 0 ? ", pan " + format(sound.pan()) : "")
                     .append(", volume ").append(format(sound.volume()))
                     .append(" -> ").append(format(sound.finalVolume()))
                     .append(" (").append(sound.node() == null ? "no node" : sound.node()).append(")");

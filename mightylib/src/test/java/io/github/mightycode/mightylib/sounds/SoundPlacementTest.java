@@ -95,20 +95,12 @@ class SoundPlacementTest {
     }
 
     @Test
-    void thePanGrowsWithTheHorizontalGap() {
-        assertEquals(0, SoundPlacement.Pan(0, 10, 1));
-        assertEquals(0.5f, SoundPlacement.Pan(5, 10, 1), EPSILON);
+    void theSideGrowsWithTheHorizontalGap() {
+        assertEquals(0, SoundPlacement.Side(0, 10));
+        assertEquals(0.5f, SoundPlacement.Side(5, 10), EPSILON);
         for (float gap : new float[]{0.1f, 3, 10, 50, Float.POSITIVE_INFINITY})
-            assertEquals(-SoundPlacement.Pan(gap, 10, 0.8f), SoundPlacement.Pan(-gap, 10, 0.8f), "both sides alike");
-        assertEquals(1, SoundPlacement.Pan(10, 10, 1));
-        assertEquals(1, SoundPlacement.Pan(1000, 10, 1));
-    }
-
-    @Test
-    void theStrengthBringsThePanToTheCenter() {
-        assertEquals(0.4f, SoundPlacement.Pan(5, 10, 0.8f), EPSILON);
-        assertEquals(0.8f, SoundPlacement.Pan(1000, 10, 0.8f), EPSILON);
-        assertEquals(0, SoundPlacement.Pan(1000, 10, 0));
-        assertEquals(0, SoundPlacement.Pan(-1000, 10, 0), EPSILON);
+            assertEquals(-SoundPlacement.Side(gap, 10), SoundPlacement.Side(-gap, 10), "both sides alike");
+        assertEquals(1, SoundPlacement.Side(10, 10));
+        assertEquals(1, SoundPlacement.Side(1000, 10));
     }
 }

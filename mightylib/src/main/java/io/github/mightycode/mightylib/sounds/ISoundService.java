@@ -65,6 +65,14 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     }
 
     /**
+     * As {@link #playOnce(SoundData, String, float, float)}, on a side instead of everywhere, without place nor
+     * listener.
+     *
+     * @param pan from -1 (left) to 1 (right), before {@link #setPanStrength}
+     */
+    void playOnce(SoundData sound, String gainNode, float volume, float pitch, float pan);
+
+    /**
      * Plays a sound once at a point of the world, in units, and forgets it: as {@link #playOnce(SoundData, String,
      * float, float)}, heard from the listener of the current scene with the range of its description, else the default
      * one ({@link SoundSettings#range}). Not played if it is out of range now; the listener may move meanwhile.
@@ -106,8 +114,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     ISoundListener getListener();
 
     /**
-     * How far on their side the placed sounds go, in the whole engine: from 0 (all in the middle, for a player who
-     * hears with one ear) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by default.
+     * How far on their side the sounds go, placed or given a side, in the whole engine: from 0 (all in the middle, for
+     * a player who hears with one ear) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by
+     * default.
      *
      * @throws IllegalArgumentException outside 0 to 1, {@code NaN} included
      */

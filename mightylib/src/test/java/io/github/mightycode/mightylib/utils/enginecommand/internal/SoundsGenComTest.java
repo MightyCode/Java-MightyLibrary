@@ -95,6 +95,18 @@ class SoundsGenComTest {
         assertEquals("paused", data.getJSONArray("sounds").getJSONObject(2).getString("state"));
         assertFalse(music.getBoolean("placed"));
         assertFalse(music.has("distance"));
+        assertEquals(0, music.getDouble("pan"));
+    }
+
+    @Test
+    void aSideGivenWithoutPlaceIsGiven() {
+        engine.sound().play(beep().pan(-1));
+        HeadlessEngineTestAccess.run(engine, engine.sound()::lateUpdate);
+        CommandResult result = engine.commands().execute("sounds");
+        JSONObject sound = result.getData().getJSONArray("sounds").getJSONObject(0);
+        assertFalse(sound.getBoolean("placed"));
+        assertEquals(-0.8, sound.getDouble("pan"), "with the strength of the pan");
+        assertTrue(result.getMessage().contains(", pan -0.8"), result.getMessage());
     }
 
     @Test
