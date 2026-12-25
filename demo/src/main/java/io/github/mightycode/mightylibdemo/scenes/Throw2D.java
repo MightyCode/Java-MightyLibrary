@@ -172,7 +172,8 @@ public class Throw2D extends Scene {
         inputs.players().assign(InputScheme.KEYBOARD_MOUSE, owner);
     }
 
-    // Every stream at its start: the same seed and the same players give the same winds and the same ground
+    // Every stream at its start: the same seed and the same players give the same winds and the same ground. The seed
+    // stays when the scene ends: the one of before would put its draws back, and give the same first game each time
     private void play(int players, long seed) {
         this.seed = seed;
         engine().random().setSeed(seed);

@@ -118,14 +118,13 @@ class ThrowLevelTest {
     void theBestThrowCounts() {
         start(1);
         float first = throwIt(false, 0.5f);
-        assertTrue(level.isNewRecord());
+        assertEquals(first, level.record());
         nextTurn();
         float best = throwIt(false, 1);
         assertTrue(best > first);
-        assertTrue(level.isNewRecord());
+        assertEquals(best, level.record());
         nextTurn();
         assertTrue(throwIt(false, 0.3f) < first);
-        assertFalse(level.isNewRecord());
         assertEquals(best, level.best(0));
         assertEquals(best, level.record());
     }
@@ -201,7 +200,7 @@ class ThrowLevelTest {
         engine.run(level::pass);
         assertEquals(EThrowPhase.LANDED, level.phase());
         assertTrue(level.isPassed());
-        assertFalse(level.isNewRecord());
+        assertEquals(0, level.record());
         assertEquals(List.of(0f), level.distances(0));
         // Once: a throw that has landed is not passed
         engine.run(level::pass);

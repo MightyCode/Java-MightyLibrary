@@ -63,7 +63,6 @@ public final class ThrowLevel {
     private float speedX, speedY;
 
     private float record;
-    private boolean newRecord;
     private boolean passed;
 
     /**
@@ -120,13 +119,12 @@ public final class ThrowLevel {
         height = START_HEIGHT;
         speedX = 0;
         speedY = 0;
-        newRecord = false;
         passed = false;
     }
 
     /** The projectile of this turn, in the phase CHOICE; the heavy one serves once per player. */
     public void choose(boolean heavyOne) {
-        if (!phases.is(EThrowPhase.CHOICE) || heavyOne && !heavyLeft(player()))
+        if (!phases.is(EThrowPhase.CHOICE) || (heavyOne && !heavyLeft(player())))
             return;
         heavy = heavyOne;
         phases.go(EThrowPhase.AIM);
@@ -192,7 +190,6 @@ public final class ThrowLevel {
         Player player = players.get(player());
         player.distances.add(distance);
         player.best = Math.max(player.best, distance);
-        newRecord = distance > record;
         record = Math.max(record, distance);
         speedX = 0;
         speedY = 0;
@@ -283,11 +280,6 @@ public final class ThrowLevel {
     /** The best throw of the game so far. */
     public float record() {
         return record;
-    }
-
-    /** Whether the throw that has just landed is the best one of the game. */
-    public boolean isNewRecord() {
-        return newRecord;
     }
 
     /** Whether this turn ended without a throw. */
