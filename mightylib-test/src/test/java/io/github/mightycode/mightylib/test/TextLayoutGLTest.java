@@ -195,7 +195,7 @@ class TextLayoutGLTest {
     void theSameTextCostsNothing(SceneRunner runner) {
         withTexts(runner, texts -> {
             Text text = text(texts, "Score 12", 20);
-            String[] words = {"Score 12", new StringBuilder("Score ").append(12).toString()};
+            String[] words = {"Score 12", String.join(" ", "Score", "12")};
             Allocations.assertNoAllocationPerOperation(count -> {
                 for (int i = 0; i < count; ++i)
                     text.setText(words[i % 2]);
