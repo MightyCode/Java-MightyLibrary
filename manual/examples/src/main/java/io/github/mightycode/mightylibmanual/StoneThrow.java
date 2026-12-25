@@ -134,6 +134,7 @@ public class StoneThrow extends Scene {
         IInputManager inputs = context().getInputManager();
         if (inputs.inputPressed(THROW)) {
             charging = true;
+            strength = 0;
         } else if (charging && inputs.inputReleased(THROW)) {
             // The strength of the last tick held: the time held is 0 again
             distance = Math.max(0, strength * FARTHEST + wind);

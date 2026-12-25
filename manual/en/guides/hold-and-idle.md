@@ -34,8 +34,8 @@ dead zone, a finger on a touchpad, and everything simulated by a command or a te
 is not one: a pad left on a table trembles. The cursor counts over another window too: somebody is there.
 
 The time goes on from one scene to the next. Call [[api:IInputManager#resetIdleTime|resetIdleTime()]] at the start of a
-scene that waits: the title reached after thirty seconds without input would else start its demonstration at once. It goes on in a pause as well: a scene that acts on a player who does nothing
-calls `resetIdleTime()` while the game is paused.
+scene that waits: the title reached after thirty seconds without input would else start its demonstration at once. It goes on in
+a pause as well: a scene that acts on a player who does nothing calls `resetIdleTime()` while the game is paused.
 
 The time belongs to a window, not to a player: a key alone does not say who pressed it.
 

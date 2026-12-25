@@ -77,6 +77,19 @@ class StoneThrowTest {
         assertTrue(scene.shown().endsWith("strength 0"), scene.shown());
     }
 
+    // A charge lost without a release seen (a modal window, the console): the next one starts from nothing
+    @Test
+    void aNewPressForgetsTheStrengthOfTheLastOne(SceneRunner runner) {
+        StoneThrow scene = start(runner);
+        runner.press(StoneThrow.THROW, 60).frames(50);
+        runner.inputs().setBlocked(true);
+        runner.frames(20);
+        runner.inputs().setBlocked(false);
+        assertEquals(StoneThrow.EPhase.AIM, scene.phase());
+        throwIt(runner, scene, 2);
+        assertEquals(Math.max(0, 1 / 60f / 1.5f * 60 + scene.wind()), scene.distance(), 0.1f);
+    }
+
     @Test
     void aPlayerWhoDoesNothingIsTold(SceneRunner runner) {
         StoneThrow scene = start(runner);
