@@ -111,6 +111,8 @@ Pourquoi tel choix a été fait, pour ne pas le rediscuter. Une section par syst
 - **Le résultat revient dans la surface de vue** (2026-12-25), plutôt que d'échanger deux surfaces : profondeur, stencil, réception de lumière, filtre et surface donnée par le jeu restent les mêmes pour ce qui est dessiné ensuite. Prix : une copie quand la chaîne n'a qu'une passe.
 - **Réglages séparés des effets** (2026-12-25) : un `ScreenEffectPreset` nomme effets et paramètres, sans les tenir ; le fondu est par paramètre, au tick. Un fichier pourra remplir le même objet.
 - **Table de couleurs en bande 2D, sur les couleurs encodées sRGB** (2026-12-25) : fabricable en colorant une capture du jeu avec la bande neutre ; ni texture 3D ni format `.cube` à lire.
+- **Bloom sur la surface de vue en 8 bits** (2026-12-25) : le seuil lit l'image montrée. Pourquoi : une surface en flottants change la sortie de tous les shaders 2D, les mélanges et la passe finale ; elle vaut un point à elle (`later.md`, « Techniques de rendu »), et le bloom n'aura alors qu'à lever son seuil.
+- **Un effet route ses passes par une accroche** (2026-12-25) : `route(passe, route)` interrogée avant chaque passe, plutôt qu'un graphe déclaré : une passe sans consigne garde le cas simple, le nombre de passes peut changer à chaque frame. La dernière passe écrit toujours dans la chaîne : un effet ne peut pas la rompre. Le bloom n'utilise rien d'autre que cette base publique.
 
 ## Particules 2D (`particules-2d.md`)
 - **Simulées sur le processeur** (2026-12-25) : un compute shader exige OpenGL 4.3 et exclut macOS ; 20 000 particules coûtent 0,64 ms, et la simulation sur CPU lit la grille de la physique, se teste sans fenêtre et accepte un comportement écrit par un jeu.

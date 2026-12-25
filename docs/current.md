@@ -1,12 +1,5 @@
-# Gros point actuel — Effets 2D : post-traitement
+# Gros point actuel
 
 **Ce fichier ne contient que ce qui reste à faire, jamais l'historique.** Quand un objectif est atteint (même en partie) : supprimer sa ligne, ou la réécrire pour ne garder que le reste. Aucun « fait », « déjà », « aujourd'hui fait X » : l'état actuel est décrit dans `architecture/`, l'historique est dans git. Fichier vide → **discuter** avec l'utilisateur du point en tête de `later.md`, puis l'écrire ici (format et cycle de vie : skill `/planification-ml`, « Écrire `docs/current.md` »). Propositions **à valider avec l'utilisateur avant d'appliquer** ; changements cassants maintenant, avant toute version publiée. Chaque objectif passe par `/planification-ml` avant son implémentation, sauf un objectif simple (peu de fichiers, aucun choix de conception ni d'API ouvert), qui peut aller directement à `/implement-next-objective`. (U) = le plus urgent.
 
 Philosophie de `decisions.md` : usage courant facile (niveau Processing), réimplémentation (presque) complète possible par héritage + injection. Prérequis de la bibliothèque réutilisable, du modding, du thème et des langues, de Lua et de la physique injectable : chaque commit écrit sans elle ajoute du code à reprendre.
-
-Ce point passe avant « Options et menus du jeu » (`later.md`) parce que la première tranche jouable d'Historia demande ses deux ambiances (étalonnage, vignette). **Critère de fin** : une scène de la démo montre ensemble des sprites qui flashent, plusieurs émetteurs chargés de fichiers et construits en code, des marques posées sur un sol qui défile, et une chaîne d'effets plein écran qui passe d'un réglage à un autre en fondu, bloom compris, coupable par scène ; sans allocation par frame une fois stable, à un coût mesuré à l'échelle d'un vrai jeu, et sans rien d'écrit hors de l'API publique.
-
-- **Bloom et scène d'acceptation** : zones claires extraites, flou, ajout, en pixels du jeu (l'image de lumière est à la taille virtuelle) ; réglable et coupable par scène.
-  - La surface de la vue est en `SRGB8_ALPHA8` : une couleur éclairée au-dessus de 1 sature, alors que l'image de lumière est en flottants (`RGBA16F`). Cible : le halo des dessins sans réception (`NONE`) et des lumières d'intensité au-dessus de 1.
-  - À décider : surface de vue en flottants (`RGBA16F`) pour toutes les scènes ou seulement avec le bloom, tone mapping des couleurs au-dessus de 1.
-  - La scène d'acceptation prouve le critère de fin ; chaque accroche publique (émetteur, forme d'émission, effet d'un jeu) y est exercée, ou dans un exemple du manuel ; ce qui se révèle impossible ou pénible par l'API publique est corrigé ou inscrit dans `limites.md`.
