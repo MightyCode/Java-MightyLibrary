@@ -97,6 +97,34 @@ Zone `bloom` dans `ScreenEffects2D` (groupe existant) ; la scène nouvelle `Effe
 ## Questions restantes
 - Aucune. Les noms `ScreenEffectSurface`, `ScreenEffectRoute`, `surface(scale)` et `route(pass, route)` sont des propositions : l'implémentation peut les ajuster aux règles de `docs/bonnes-pratiques.md` (points 7 et 16) en le disant dans le « Bilan ».
 
+## Bilan
+Discussion A, branche `feature/bloom-2d`, toutes les étapes sur Opus 5.6 (demande de l'utilisateur).
+
+### Fait
+- `ShaderValue` sans boxing ; surfaces de travail et routage d'un effet (`surface`, `route`, `ScreenEffectSurface`, `ScreenEffectRoute`) ; `BloomEffect2D` sur la base publique ; zone `bloom` et scène `Effects2D` ; manuel anglais (bloom, effet à surfaces de travail, exemple `Dream`) ; docs et note pour Historia.
+
+### Écarts au plan et précisions
+- Le genou est **au-dessus** du seuil : rien au seuil ou en dessous ne brille, tout brille à `seuil + genou × (1 − seuil)`.
+- Les niveaux sont divisés par l'étalement : le halo s'élargit sans s'éclaircir, et ne sature pas sur 8 bits.
+- La première réduction seuille 16 pixels exacts un à un : un pixel isolé brille.
+- API ajoutée en plus : `ScreenEffect2D.surfaces()`, `ScreenEffectSurface.isCreated()`, uniform `mlPassCount`. Surfaces créées seulement si une passe s'en sert, contenu gardé entre les frames.
+- « Sans allocation » a demandé deux corrections hors du plan : messages de `FrameBuffer` construits seulement si le contrôle GL est allumé, requêtes de `GpuTimer` lues par adresse.
+- Les touches T et P d'`Effects2D` ne changent pas les `tweak` (gardés dans `data/tweaks.txt` d'un lancement à l'autre) : ils ne donnent que le nombre de départ.
+- Relevé pour `limites.md` : les réglages de `Light2D` rendent `Light2D`, pas la sorte de lumière.
+
+### Vérifié
+- Suite complète une fois (`python tools/coverage.py --check`, qui lance tous les tests, GL compris), sur `6dd99f0f` : 5 461 tests, 0 échec, 25 ignorés ; lignes couvertes 91,96 % (plancher 91, inchangé). Ensuite, seuls l'exemple `dreamF.glsl` (une branche en double) et des docs ont changé : `AmbianceRoomTest` relancé, 2 sur 2.
+- `python tools/manual.py build` : anglais et français construits. La page française `screen-effects.md` est en retard sur l'anglaise (bandeau), à traduire en lot.
+- En jeu (`scenario.py`), en `gamma` et en `linear` : `Effects2D` et zone `bloom`, 0 erreur, 0 avertissement ; `leakcheck` sans fuite sur `Effects2D` (deux modes) et `ScreenEffects2D` (une fois) ; captures comparées à l'œil, sans différence visible entre les modes.
+- `Effects2D` à 1 000 chevaliers et 20 000 particules : 70 images par seconde, 0,8 ms par tick, 0,4 ms CPU par image. Coûts du bloom : `docs/architecture/effets-ecran-2d.md`.
+- Sans allocation : mesuré par les tests du kit sur une chaîne (fondu, bloom), pas sur la scène `Effects2D` entière.
+- Pas vérifié : autre carte que la RTX 4080.
+
+### À vérifier à la main
+- `ScreenEffects2D`, zone `bloom` (Page Down) : halo autour des enseignes et des pixels isolés, aucun autour des gris jusqu'à 0,80, blocs ternes qui brillent sous la lampe ; T/G seuil, Y/H force, U/J étalement ; 3 éteint le bloom.
+- `Effects2D` : fondu entre `dusk` et `alarm` (E, ou toutes les 8 s) sans saut, C coupe la chaîne, texte et aide toujours nets, temps affichés ; T et P jusqu'à 1 000 chevaliers et 20 000 particules.
+- Les deux avec `-Dmightylib.colorSpace=gamma` puis `linear`.
+
 ## Modèles recommandés
 - Discussion A, étapes 1 à 3 (API publique durable, plan des passes, shader) : Fable 5.2, effort `high`.
 - Discussion A, étapes 4 à 6 (scène de démo, manuel, docs) : Opus 5.6, effort `medium`.
