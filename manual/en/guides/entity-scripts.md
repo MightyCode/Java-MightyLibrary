@@ -327,9 +327,9 @@ top left corner of this one; `entities.spawn(script, x, y[, props])` places it i
 - It has no identifier of a map: nothing of it is saved (`self.saved` is refused).
 
 **What a script names is loaded with it.** The script of the ember, the set `torch` and its sheet are in no batch: a
-name written as it is in `spawn(...)`, in `effect(...)`, in `sound.play(...)`, `sound.playAt(...)` or `playSound(...)`,
-in `set = ...` or in `sound = { name = ... }` of `components` is read in the text of the script and loaded along with
-it. A script may create itself, or the one that created it. A name that is computed
+name written as it is in `spawn(...)`, in `effect(...)`, in `burst(...)`, in `sound.play(...)`, `sound.playAt(...)` or
+`playSound(...)`, in `set = ...`, in `particles = { effect = ... }` or in `sound = { name = ... }` of `components` is
+read in the text of the script and loaded along with it. A script may create itself, or the one that created it. A name that is computed
 (`self:spawn("mobs/" .. kind, 0, 0)`) is not read: list those scripts in a batch, or the call fails with a message
 that says so.
 

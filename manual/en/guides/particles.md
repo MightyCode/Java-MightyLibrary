@@ -119,10 +119,11 @@ The particles of one emitter that share a layer, a depth and a frame are one *gr
 once, from the oldest to the newest. A sprite is before or after the whole group, never between two of its particles.
 At the same layer and depth, the particles are drawn after the entities.
 
-The memory of a group is its `capacity`, taken at its first particle and given back once it is empty. A full emitter
+The memory of a group is its `capacity`, twice that with `replaceOldest`, taken at its first particle. Once the group
+is empty, the next groups of its emitter use it again; it is given back when the particles are unloaded. A full emitter
 refuses the births: look at the count before you raise the capacity.
 
-The command `particles` lists the groups (alive, capacity, peak, refused), and `particles burst rain 200 100` tries a
+The command `particles` lists the groups (alive, capacity, peak, refused), and `particles burst chips 200 100` tries a
 loaded effect without code. `stats` gives the time of the simulation in `particles2D`.
 
 ## See also
