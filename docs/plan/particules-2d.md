@@ -174,10 +174,11 @@ Aucune.
 - **Lua** : `self.particles:setRate(facteur)` et `rate()` plutôt qu'un champ `rate` (les sous-objets n'ont que des méthodes) ; pas de repère du jeu.
 - **`stats.particles2D`** : `groups`, `alive`, `drawnPerFrame`, `refusedPerSecond`, `simulationMsPerFrame` (par frame ou par seconde comme les autres compteurs).
 - **Contact avec la grille approché par moitiés** : sans cela, `STOP` arrêtait jusqu'à une case avant le mur.
+- **`burst` est un nom réservé des scripts d'entité** (comme `effect`, `spawn`) : un script qui définit une fonction de ce nom est refusé ; aucun dans les jeux ni la démo au 2026-12-25, un script de test renommé.
 - **Plancher de couverture** regardé une fois, à la fin, au lieu de chaque commit de tests.
 
 ### Vérifié
-@@CHECK@@
+- **Suite complète** sur `3a5b760d`, par `python tools/coverage.py --check` (même suite que `mvn test`, GL compris) : 5 374 tests, 0 échec ; lignes couvertes 91,83 %, plancher 91 % inchangé (en points entiers).
 - `python tools/manual.py build` : construction stricte des deux langues ; `python -m unittest discover -s tools/tests` : 216 tests.
 - En jeu (`scenario.py`, scène `Particles2D`) : cinq zones, régions de texture, clip, rotation, traces et débris au sol vus sur deux captures ; aucun problème au journal ; `leakcheck Particles2D` : aucune fuite.
 - Performance (machine de l'utilisateur) : 20 000 particules en 0,64 ms par frame (cible 2 ms) ; `tools/stress.py --case particles` : 32 000 particules, 0,17 ms de rendu, un appel ; aucune allocation une fois stable.
