@@ -83,8 +83,10 @@ script are loaded with it:
 ## Leave marks on the ground
 
 A mark is a particle that never ends nor moves: an infinite lifetime, a capacity, and `replaceOldest` so that the
-oldest gives its place. If the ground scrolls, give it a [[api:ParticleFrame2D]] that you move with it, and place the
-emitter in the space `frame`:
+oldest gives its place. If the ground scrolls, give it a [[api:ParticleFrame2D]] that moves with the ground, and place
+the emitter in the space `frame`. The [[api:Scroll2D]] of the ground drives the frame (see
+[Scrolling backgrounds](scrolling-backgrounds.md)); you can also move it yourself with
+[[api:ParticleFrame2D#setPosition|setPosition]]:
 
 [[example:MarksOnTheGround#marks]]
 

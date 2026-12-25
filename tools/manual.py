@@ -154,6 +154,7 @@ NAV = (
                                       "guides/map-world.md",
                                       "guides/entities.md", "guides/entity-scripts.md",
                                       "guides/lighting-2d.md", "guides/particles.md",
+                                      "guides/scrolling-backgrounds.md",
                                       "guides/cutout-zones.md", "guides/screen-effects.md",
                                       "guides/combat.md", "guides/animations.md",
                                       "guides/sounds.md", "guides/music.md", "guides/game-time.md",

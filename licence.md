@@ -102,6 +102,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
 | `textures/world/entitiesSky.png` (ciel des salles de `JavaPlatformer2D`) | généré par programme pour le projet (`tools/generate_sky.py`) | aucune |
 | `manual/examples/src/main/resources/assets/parallax/*` (exemple des fonds en parallaxe) | images générées par programme et carte écrite pour le projet | aucune |
+| `manual/examples/src/main/resources/assets/ground/*` (exemple du fond défilant) | images générées par programme pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/buttons/*` (boutons SVG de l'exemple `SVGButtons`) | écrits à la main pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/icons/*` (icône SVG animée de l'exemple `SVGIcons`) | écrits à la main pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/ambiance/*` (exemple des effets plein écran), `textures/lut/demo*.png` (tables de couleurs de `ScreenEffects2D`) | tables générées par programme (script local), fichiers écrits pour le projet | aucune |

@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.particles.ParticleEmitter;
 import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
 import io.github.mightycode.mightylib.graphics.particles.ParticleOptions;
 import io.github.mightycode.mightylib.graphics.particles.Particles2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Scroll2D;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -27,12 +28,16 @@ public class MarksOnTheGround extends Scene {
     private float untilPrint;
 
     // @start region=marks
-    // The ground: the game moves it, the marks go with it
-    private final ParticleFrame2D ground = new ParticleFrame2D();
-    private final ParticleOptions onGround = new ParticleOptions().frame(ground);
+    // What the marks are placed on: the scroll of the ground moves it
+    private final ParticleFrame2D marks = new ParticleFrame2D();
+    private final ParticleOptions onGround = new ParticleOptions().frame(marks);
+    private Scroll2D ground;
 
     @Override
     public void launch(String[] args) {
+        ground = new Scroll2D().setSpeed(-SCROLL, 0).drive(marks);
+        addUpdatable(ground);
+
         // A mark: a particle that never ends nor moves, placed on the ground, the oldest replaced when it is full
         ParticleEmitter mark = ParticleEmitter.builder().burst(1).infiniteLifetime().size(10)
                 .color(new Color4f("#3A2E20C0")).space(EParticleSpace.FRAME)
@@ -43,11 +48,10 @@ public class MarksOnTheGround extends Scene {
 
     @Override
     public void update() {
+        // The ground moves here, before the particles
         super.update();
-        float seconds = GameTime.DeltaTime();
-        ground.setPosition(ground.x() - SCROLL * seconds, 0);
 
-        untilPrint -= seconds;
+        untilPrint -= GameTime.DeltaTime();
         if (untilPrint <= 0) {
             untilPrint += 0.5f;
             // Given in the world, where the walker is: the engine places it on the ground
@@ -78,7 +82,7 @@ public class MarksOnTheGround extends Scene {
         return particles;
     }
 
-    public ParticleFrame2D ground() {
+    public Scroll2D ground() {
         return ground;
     }
 }
