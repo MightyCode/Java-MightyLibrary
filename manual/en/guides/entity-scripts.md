@@ -89,7 +89,8 @@ On `self`:
 
 Every script also reads the modules of the engine: `log.info(message)` (and `debug`, `warn`, `error`: a line with
 the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `released`, `heldTime`: an action of
-the project by its full identifier), `input.idleTime()` ([Hold a button, nobody playing](hold-and-idle.md)), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
+the project by its full identifier), `input.idleTime()` ([Hold a button, nobody playing](hold-and-idle.md)),
+`entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
 height)` in the world of the entity that calls, `physics.bodiesIn(x, y, width, height[, category...])` (the entities
 whose body overlaps the area, the caller left out; up to four names of categories, all without them) and
 `physics.fits(x, y, width, height)` (no solid tile in the area) in its physics world, `sound.play(name)` and

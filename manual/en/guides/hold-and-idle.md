@@ -29,7 +29,7 @@ To know that an action was pressed a few ticks ago, see
 
 An input is a key or a button held, a text typed, the wheel or the cursor that moves, a stick or a trigger out of its
 dead zone, a finger on a touchpad, and everything simulated by a command or a test. A gamepad that moves (its gyroscope)
-is not one: a pad left on a table trembles.
+is not one: a pad left on a table trembles. The cursor counts over another window too: somebody is there.
 
 The time goes on from one scene to the next. Call [[api:IInputManager#resetIdleTime|resetIdleTime()]] at the start of a
 scene that waits: the title reached after thirty seconds without input would else start its demonstration at once.
@@ -41,7 +41,8 @@ The time belongs to a window, not to a player: a key alone does not say who pres
 A Lua script reads `input.heldTime("arcade:start")` (and a player as second argument), `input.idleTime()` and
 `input.resetIdleTime()`.
 
-In a test, `engine.hold(START)` then thirty ticks hold the action for half a second, without window. The test kit resets
+In a test, `engine.hold(START)` then `engine.step(31)` hold the action for half a second, without window: the first tick
+is the press, at 0. The test kit resets
 the idle time when it releases the inputs, before each test of a scene.
 
 ## See also
