@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
@@ -24,7 +25,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
 
 /**
  * A Button driven by the mouse: hovered in its rectangle, pressed while the click is held over it, activated at the
- * press, disabled never hovered; the text in the color of its state; a style shared by two buttons.
+ * press, disabled never hovered; the text in the color of its state, decorated by it in the same rectangle; a style shared by
+ * two buttons.
  */
 @MightySceneTest(config = ButtonGLTest.Config.class)
 class ButtonGLTest {
@@ -116,6 +118,65 @@ class ButtonGLTest {
                 }
             }
         });
+    }
+
+    @Test
+    void theLabelIsDecoratedByItsStateInTheSameRectangle(SceneRunner runner) {
+        inScene(runner, scene -> {
+            ButtonStyle style;
+            Button button;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                style = ButtonStyle.textOnly().setTextDecoration(EGUIState.HOVERED, ">>>>>>>> ", " <<<<<<<<")
+                        .setTextAlign(ETextAlignment.Left);
+                button = button(scene, style, 100f);
+                button.text().setFontSize(20f);
+            }
+            try {
+                runner.mouse(50f, 50f);
+                tick(runner, scene, button);
+                assertEquals("Play", shown(runner, scene, button));
+
+                runner.mouse(105f, 120f);
+                tick(runner, scene, button);
+                assertEquals(">>>>>>>> Play <<<<<<<<", shown(runner, scene, button));
+                assertEquals("Play", button.label());
+                assertEquals(100f, button.text().leftUpPosition().x, 1e-3f, "against the left side");
+                assertTrue(button.text().size().x > 120f, "a text wider than the button");
+                runner.mouseHold(GLFW_MOUSE_BUTTON_1);
+                tick(runner, scene, button);
+                assertEquals(">>>>>>>> Play <<<<<<<<", shown(runner, scene, button), "held: as hovered");
+                runner.mouseRelease(GLFW_MOUSE_BUTTON_1);
+
+                // Another label: decorated at once
+                button.setText("Quit");
+                assertEquals(">>>>>>>> Quit <<<<<<<<", button.text().text());
+
+                // Over the text but beside the rectangle: not hovered
+                runner.mouse(225f, 120f);
+                tick(runner, scene, button);
+                assertEquals(EGUIState.NORMAL, button.state());
+                assertEquals("Quit", shown(runner, scene, button));
+
+                // A decoration added to the shared style: seen at the next display
+                style.setTextDecoration(EGUIState.NORMAL, "- ", null);
+                assertEquals("- Quit", shown(runner, scene, button));
+                button.setText("");
+                assertEquals("", shown(runner, scene, button), "no label, no decoration");
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    button.unload();
+                    style.unload();
+                }
+            }
+        });
+    }
+
+    // The text of the button once displayed in its state
+    private static String shown(SceneRunner runner, Scene scene, Button button) {
+        try (Views.Scope ignored = Views.enter(scene)) {
+            runner.captureDrawing(button::display);
+            return button.text().text();
+        }
     }
 
     @Test

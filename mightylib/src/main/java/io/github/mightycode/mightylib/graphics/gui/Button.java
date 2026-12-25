@@ -13,8 +13,8 @@ import java.util.Objects;
 /**
  * A rectangular button: the background of its style, an optional icon and a text, drawn in the state computed by
  * update (EGUIState). Hovered while the mouse is in its rectangle (top left corner and size, in units of its camera:
- * virtual pixels of the screen by default). Its style is shared, never copied (ButtonStyle); its text is its own
- * (font, size: text()).
+ * virtual pixels of the screen by default), whatever the width of its text. Its style is shared, never copied
+ * (ButtonStyle); its label (setText) and its font (text()) are its own.
  */
 public final class Button extends GUI {
     private final WindowContext context;
@@ -23,8 +23,11 @@ public final class Button extends GUI {
     private final Color4f textColor = new Color4f(0f, 0f, 0f, 1f);
 
     private float x, y, width, height;
-    // The center of the text set last, to move the text only when it changes
-    private final Vector2f textCenter = new Vector2f(Float.NaN, Float.NaN);
+    private String label = "";
+    // What the text was made of, to make it again only when it changes
+    private String shownLabel = "", shownPrefix = "", shownSuffix = "";
+    // The point the text was placed at last, to move it only when it changes
+    private final Vector2f textAnchor = new Vector2f(Float.NaN, Float.NaN);
     private final Vector2f layout = new Vector2f();
 
     /** A button drawn with the screen camera of the current view. */
@@ -46,18 +49,61 @@ public final class Button extends GUI {
     private void init(ButtonStyle style) {
         this.style = Objects.requireNonNull(style, "style");
         text.setReferenceCamera(referenceCamera());
-        text.setAlignment(ETextAlignment.Center).setReference(EDirection.None);
+        alignText();
         text.setColor(textColor);
     }
 
-    /** The text of the button (font, size, content); its position and color are set by the button. */
+    /**
+     * The text of the button, for its font and its size: its position, alignment, color and content are set by the
+     * button. Its content is the label with the decoration of the state displayed last (ButtonStyle.setTextDecoration).
+     */
     public Text text() {
         return text;
     }
 
-    public Button setText(String content) {
-        text.setText(content);
+    /** The label of the button, written with the decoration of its state; null changes nothing. */
+    public Button setText(String label) {
+        if (label != null) {
+            this.label = label;
+            decorateText();
+        }
         return this;
+    }
+
+    /** The text given to setText, without decoration; empty by default. */
+    public String label() {
+        return label;
+    }
+
+    // The label between the prefix and the suffix of the state: a new string only when one of them changed. An empty
+    // label (an icon alone) is not decorated
+    private void decorateText() {
+        String prefix = label.isEmpty() ? "" : style.textPrefix(state());
+        String suffix = label.isEmpty() ? "" : style.textSuffix(state());
+        if (label.equals(shownLabel) && prefix.equals(shownPrefix) && suffix.equals(shownSuffix))
+            return;
+
+        shownLabel = label;
+        shownPrefix = prefix;
+        shownSuffix = suffix;
+        text.setText(prefix + label + suffix);
+    }
+
+    // The point of the box of the text placed by textAnchor, and its lines, on the side of the style
+    private void alignText() {
+        ETextAlignment align = style.textAlign();
+        text.setAlignment(align).setReference(textReference(align));
+    }
+
+    static EDirection textReference(ETextAlignment align) {
+        switch (align) {
+            case Left:
+                return EDirection.Left;
+            case Right:
+                return EDirection.Right;
+            default:
+                return EDirection.None;
+        }
     }
 
     public ButtonStyle style() {
@@ -134,13 +180,15 @@ public final class Button extends GUI {
             float iconX = alone ? left + (contentWidth - iconWidth) * 0.5f : left;
             icon.draw(camera, iconX, top + (contentHeight - iconHeight) * 0.5f, iconWidth, iconHeight, state);
         }
+        decorateText();
         if (alone || text.text().isEmpty())
             return;
 
-        textCenter(layout, style, x, y, width, height);
-        if (!layout.equals(textCenter)) {
-            textCenter.set(layout);
-            text.setPosition(textCenter);
+        alignText();
+        textAnchor(layout, style, x, y, width, height);
+        if (!layout.equals(textAnchor)) {
+            textAnchor.set(layout);
+            text.setPosition(textAnchor);
         }
         Color4f color = style.textColor(state);
         if (!textColor.equals(color))
@@ -148,14 +196,28 @@ public final class Button extends GUI {
         text.display();
     }
 
-    // The center of the text: the content after the icon at its left (if any)
-    static void textCenter(Vector2f into, ButtonStyle style, float x, float y, float width, float height) {
+    // The point of the text (textReference) in the content after the icon at its left (if any): the middle of its left
+    // or right side, or its center
+    static void textAnchor(Vector2f into, ButtonStyle style, float x, float y, float width, float height) {
         float left = x + style.paddingLeft();
         float right = x + width - style.paddingRight();
         if (style.icon() != null && style.iconPlace() == EIconPlace.LEFT)
             left += style.iconWidth() + style.iconGap();
         float top = y + style.paddingTop(), bottom = y + height - style.paddingBottom();
-        into.set((left + Math.max(left, right)) * 0.5f, (top + Math.max(top, bottom)) * 0.5f);
+        right = Math.max(left, right);
+        float anchorX;
+        switch (style.textAlign()) {
+            case Left:
+                anchorX = left;
+                break;
+            case Right:
+                anchorX = right;
+                break;
+            default:
+                anchorX = (left + right) * 0.5f;
+                break;
+        }
+        into.set(anchorX, (top + Math.max(top, bottom)) * 0.5f);
     }
 
     /** The mouse moving over another place takes the selection away from the keyboard and the gamepad. */
