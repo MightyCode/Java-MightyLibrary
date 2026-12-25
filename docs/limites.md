@@ -281,6 +281,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## Particules 2D (`architecture/particules-2d.md`)
 - **Naissances** : pas de traînée laissée par une particule pendant sa vie, de ruban continu ni d'émission par distance parcourue.
+- **Suite d'une particule qui tourne** : la rotation héritée tourne aussi la direction et la forme de la suite (une poussière lancée vers le haut par un débris qui tourne part n'importe où) ; séparer les deux si un jeu le demande.
 - **Dessin** : une réserve est un seul dessin (pas de tri particule par particule avec les sprites) ; une seule texture par émetteur ; pas de flash d'une particule. Un clip aux frames de tailles différentes est dessiné dans le quad de sa première frame, l'origine des frames ignorée (particule centrée).
 - **Collisions** : la grille seule, ni les corps, ni les plateformes mobiles, ni les zones de découpe ; une particule traverse un mur au-delà de 256 cases par tick.
 - **Repères** : translation seulement (pas de repère qui tourne) ; décalage très grand après des heures de défilement (précision des `float`).
