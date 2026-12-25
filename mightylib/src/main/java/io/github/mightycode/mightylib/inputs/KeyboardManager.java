@@ -251,6 +251,17 @@ public final class KeyboardManager {
         keyEvents = blocked ? Collections.emptyList() : Collections.unmodifiableList(events);
     }
 
+    // Whether a key is held, or was typed since the previous tick, whatever the focus (InputManager.idleTime)
+    boolean hasInput() {
+        if (!typedText.isEmpty() || !keyEvents.isEmpty())
+            return true;
+        for (boolean held : state) {
+            if (held)
+                return true;
+        }
+        return false;
+    }
+
     // Modifiers of a simulated key: the simulated or real modifier keys held
     private int simulatedMods() {
         int mods = 0;

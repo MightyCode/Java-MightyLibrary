@@ -42,6 +42,9 @@ final class DeviceReader extends OwnerReader {
     public boolean consumePressed(InputAction action, int ticks) { return pressedWithin(action, ticks); }
 
     @Override
+    public float heldTime(InputAction action) { return 0; }
+
+    @Override
     boolean isSimulatedHeld(int action) { return false; }
 
     @Override

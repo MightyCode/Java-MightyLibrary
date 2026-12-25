@@ -200,8 +200,8 @@ public final class DemoScenes {
                     "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
                             + "held with their label in the layout of the system and the text typed. Real keys, "
                             + "gamepads and simulated inputs all show, and two players on the same actions.")
-                    .zone("actions", "Actions: each action tick by tick, held, presses and releases with their "
-                            + "tick, value, simulated")
+                    .zone("actions", "Actions: held, presses and releases with their tick, value, simulated; "
+                            + "time held, time without input")
                     .zone("axes", "Axes: the value of each axis, from the keys, the sticks or the simulated inputs")
                     .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
                             + "the system, the text typed")

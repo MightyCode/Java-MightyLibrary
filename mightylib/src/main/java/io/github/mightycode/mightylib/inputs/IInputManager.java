@@ -113,6 +113,22 @@ public interface IInputManager extends IInputs {
      */
     void setPressClock(IClock clock);
 
+    /**
+     * Real seconds since the last input of any device in this window, whoever plays: to go back to the title, or to
+     * start a demonstration. 0 at a tick where a key, a mouse button or a gamepad button is held, a text is typed, the
+     * wheel or the cursor moves (over another window too), a stick or a trigger is out of its dead zone, a finger is on
+     * a touchpad, or an action or an axis is simulated. The movement of a gamepad (gyroscope) is not an input. What is
+     * typed under the focus counts, and a blocked manager keeps its time. It goes on from one scene to the next
+     * ({@link #resetIdleTime}).
+     */
+    float idleTime();
+
+    /**
+     * Counts {@link #idleTime} from 0 again: at the launch of a scene that waits for the player, which would else find
+     * the time already passed in the previous one.
+     */
+    void resetIdleTime();
+
     // Bound actions matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
     List<ActionInput> matchActions(String name);
 
@@ -133,8 +149,8 @@ public interface IInputManager extends IInputs {
     /**
      * Releases every simulated input from the next tick: the actions and axes of every player in this window, its keys
      * and mouse buttons (the simulated text and scroll not seen yet are dropped), the buttons and axes of the gamepads
-     * (shared by the windows), and forgets the presses remembered for {@link #pressedWithin}. The simulated cursor
-     * stays, and the players keep their devices. The test kit calls it before each test.
+     * (shared by the windows), forgets the presses remembered for {@link #pressedWithin} and resets {@link #idleTime}.
+     * The simulated cursor stays, and the players keep their devices. The test kit calls it before each test.
      */
     void simulateReleaseAll();
 

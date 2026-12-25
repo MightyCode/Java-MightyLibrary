@@ -47,5 +47,7 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   gyroscope.
 - [Several players on one screen](local-multiplayer.md): share a keyboard or take a pad each with one set of actions,
   join by a button, pause when a pad is lost.
+- [Hold a button, nobody playing](hold-and-idle.md): hold to confirm with a gauge, go back to the title when nobody
+  touches anything.
 - [Show the game on Discord](discord-presence.md): what the player is doing, on their Discord profile, and their
   choice to turn it off.

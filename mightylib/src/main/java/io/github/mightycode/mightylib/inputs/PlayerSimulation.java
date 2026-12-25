@@ -29,6 +29,19 @@ final class PlayerSimulation {
         pendingAxisValues.clear();
     }
 
+    // An axis simulated at 0 is a stick left alone
+    boolean hasInput() {
+        if (actions.isActive())
+            return true;
+        if (!axes.isActive())
+            return false;
+        for (Map.Entry<Integer, Float> axis : axisValues.entrySet()) {
+            if (axis.getValue() != 0 && axes.getState(axis.getKey()))
+                return true;
+        }
+        return false;
+    }
+
     void releaseAll() {
         actions.releaseAll();
         axes.releaseAll();
