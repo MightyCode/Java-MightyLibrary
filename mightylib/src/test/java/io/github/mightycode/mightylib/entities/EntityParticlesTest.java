@@ -13,6 +13,9 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -154,6 +158,12 @@ class EntityParticlesTest {
         physics.setGrid(grid);
         tick();
         assertSame(grid, particles.grid());
+
+        physics.setPixelsPerUnit(2 * physics.pixelsPerUnit());
+        tick();
+        assertEquals(physics.pixelsPerUnit(), particles.pixelsPerUnit());
+        world.setPhysics(null);
+        assertNull(particles.grid(), "no longer the walls of a physics that left");
     }
 
     // ---- The component ----
@@ -240,6 +250,63 @@ class EntityParticlesTest {
         for (int i = 0; i < 10; ++i)
             tick();
         assertEquals(alive + 10, particles.aliveCount(), 1);
+    }
+
+    @Test
+    void aComponentGivesBirthToNothingBeforeItEmits() {
+        ParticleEffectData fire = effect("fire",
+                ParticleEmitter.builder().burst(5).rate(10).warmUp(2).lifetime(100));
+        Entity entity = entity(0, 0);
+        ParticleComponent component = new ParticleComponent(fire).stop().setRate(2);
+        entity.add(component);
+        tick();
+        assertEquals(0, particles.aliveCount(), "stopped: neither burst nor warm-up");
+
+        world.setActiveArea(1000, 1000, 10, 10);
+        component.start();
+        tick();
+        assertEquals(0, particles.aliveCount(), "its entity is inactive");
+        world.clearActiveArea();
+        tick();
+        assertEquals(5 + 40, particles.aliveCount(), 1, "its warm-up at its rate");
+    }
+
+    @Test
+    void aComponentEmitsAgainOnceTheParticlesAreCleared() {
+        Entity entity = entity(0, 0);
+        entity.add(new ParticleComponent(effect("trail", ParticleEmitter.builder().rate(60).lifetime(100))));
+        tick();
+        particles.clear();
+        for (int i = 0; i < 10; ++i)
+            tick();
+        assertEquals(10, particles.aliveCount(), 1);
+    }
+
+    @Test
+    void anEffectRefusedLeavesTheEntityInTheWorld() {
+        ParticleEffectData tracks = effect("tracks",
+                ParticleEmitter.builder().rate(60).lifetime(100).space(EParticleSpace.FRAME));
+        Entity entity = entity(0, 0);
+        ParticleComponent component = new ParticleComponent(tracks);
+        entity.add(component);
+        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        ILogListener listener = logs::add;
+        Logger.AddListener(listener);
+        try {
+            tick();
+            tick();
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertSame(world, entity.world());
+        assertNull(component.stream());
+        assertEquals(1, logs.stream().filter(entry -> entry.message().contains("in a frame")).count(), "told once");
+
+        // Corrected in its file
+        DataTypeTestAccess.takeReloadedContent(tracks, effect("tracks",
+                ParticleEmitter.builder().rate(60).lifetime(100)));
+        tick();
+        assertNotNull(component.stream());
     }
 
     @Test

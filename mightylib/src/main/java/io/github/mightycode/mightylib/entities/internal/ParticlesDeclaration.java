@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.ParticleComponent;
+import io.github.mightycode.mightylib.graphics.particles.EParticleSpace;
+import io.github.mightycode.mightylib.graphics.particles.ParticleEffect;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
@@ -47,7 +49,16 @@ public final class ParticlesDeclaration {
         if (resources == null || !resources.isExistingResource(ParticleEffectData.class, effect))
             throw new ScriptException("effect: no particle effect '" + effect + "'");
 
-        ParticleComponent component = new ParticleComponent(resources.getResource(ParticleEffectData.class, effect));
+        ParticleEffectData data = resources.getResource(ParticleEffectData.class, effect);
+        // Not read yet: refused by its component, which tells it
+        ParticleEffect read = data.effect();
+        for (int i = 0; read != null && i < read.emitterCount(); ++i) {
+            if (read.emitter(i).space() == EParticleSpace.FRAME)
+                throw new ScriptException("effect: '" + effect + "' places particles in a frame, which only Java "
+                        + "gives (emitter " + read.name(i) + ")");
+        }
+
+        ParticleComponent component = new ParticleComponent(data);
         if (fields.has("offset")) {
             double[] offset = fields.numbers("offset");
             if (offset.length != 2 || !Float.isFinite((float) offset[0]) || !Float.isFinite((float) offset[1]))

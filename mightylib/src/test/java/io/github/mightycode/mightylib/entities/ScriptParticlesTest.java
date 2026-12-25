@@ -62,7 +62,7 @@ class ScriptParticlesTest {
                 + "return Torch\n");
         for (String[] wrong : new String[][]{{"none", ""}, {"absent", "effect = \"nope\""},
                 {"offset", "effect = \"smoke\", offset = {1}"}, {"rate", "effect = \"smoke\", rate = -1"},
-                {"field", "effect = \"smoke\", colour = 1"}})
+                {"field", "effect = \"smoke\", colour = 1"}, {"frame", "effect = \"mark\""}})
             write("scripts/wrong/" + wrong[0] + ".lua", "local Wrong = {}\n"
                     + "Wrong.components = { particles = { " + wrong[1] + " } }\nreturn Wrong\n");
         fixture = new ScriptedWorldFixture(folder, registry -> {}, List.of(new ParticleEffectLoader()));
@@ -173,7 +173,8 @@ class ScriptParticlesTest {
     void aWrongDeclarationDisablesTheScriptAtItsLine() {
         for (String[] wrong : new String[][]{{"none", "effect: the name of a particle effect is required"},
                 {"absent", "effect: no particle effect 'nope'"}, {"offset", "offset: {x, y}"},
-                {"rate", "rate: a rate scale of 0 or more"}, {"field", "colour: unknown field"}}) {
+                {"rate", "rate: a rate scale of 0 or more"}, {"field", "colour: unknown field"},
+                {"frame", "effect: 'mark' places particles in a frame"}}) {
             Entity made = fixture.scripted("wrong/" + wrong[0], 0, 0, 1, 1, MapProperties.EMPTY);
             ScriptComponent script = made.component(ScriptComponent.class);
             assertTrue(script.isDisabled(), wrong[0]);

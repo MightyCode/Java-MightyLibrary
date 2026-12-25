@@ -768,9 +768,18 @@ public final class EntityWorld {
         return physics;
     }
 
-    /** Gives the physics world of the scene to the bodies declared from now on; {@code null}: none. */
+    /**
+     * Gives the physics world of the scene to the bodies declared from now on, and its grid to the
+     * {@link #particles()}; {@code null}: none.
+     */
     public EntityWorld setPhysics(ArcadeWorld2D physics) {
         this.physics = physics;
+        if (particles != null) {
+            if (physics != null)
+                particles.setGrid(physics.grid(), physics.pixelsPerUnit());
+            else
+                particles.setGrid(null, particles.pixelsPerUnit());
+        }
         return this;
     }
 
@@ -1276,7 +1285,8 @@ public final class EntityWorld {
         applyChanges();
 
         if (particles != null) {
-            if (physics != null && particles.grid() != physics.grid())
+            if (physics != null && (particles.grid() != physics.grid()
+                    || particles.pixelsPerUnit() != physics.pixelsPerUnit()))
                 particles.setGrid(physics.grid(), physics.pixelsPerUnit());
             particles.update(seconds);
         }

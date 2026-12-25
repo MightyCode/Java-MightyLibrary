@@ -2,7 +2,9 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.graphics.particles.ParticleOptions;
 import io.github.mightycode.mightylib.graphics.particles.ParticleStream;
+import io.github.mightycode.mightylib.graphics.particles.internal.ParticlesAccess;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
+import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.Objects;
 
@@ -10,7 +12,7 @@ import java.util.Objects;
  * Carries a particle effect with its entity: a stream of the particles of its world ({@link EntityWorld#particles})
  * that follows the entity at each update, from its middle or an offset. An inactive entity no longer emits; a removed
  * one neither: its particles end their life where they are, but those placed from the emitter leave with it. The
- * stream starts once the effect is loaded.
+ * stream starts once the effect is loaded, the entity active and the component not stopped.
  */
 public final class ParticleComponent extends EntityComponent {
     private final ParticleEffectData effect;
@@ -27,6 +29,8 @@ public final class ParticleComponent extends EntityComponent {
     private ParticleStream stream;
     // Stopped because its entity is inactive, not by the game
     private boolean asleep;
+    // The version of the effect the particles refused, told once; -1 for none
+    private int refusedVersion = -1;
 
     /**
      * Carries this effect, at the layer and the depth of the entity.
@@ -53,7 +57,11 @@ public final class ParticleComponent extends EntityComponent {
         return effect;
     }
 
-    /** The stream that follows the entity; {@code null} out of a world, and until the effect is loaded. */
+    /**
+     * The stream that follows the entity; {@code null} out of a world, and until it first emits. One closed by the
+     * game ({@link io.github.mightycode.mightylib.graphics.particles.Particles2D#clear}) is made again at the next
+     * update: {@link #stop()} to no longer emit.
+     */
     public ParticleStream stream() {
         return stream;
     }
@@ -137,15 +145,26 @@ public final class ParticleComponent extends EntityComponent {
             return;
         float x = entity.x() + (centered ? entity.width() * 0.5f : offsetX);
         float y = entity.y() + (centered ? entity.height() * 0.5f : offsetY);
+        if (stream != null && stream.isClosed()) {
+            stream = null;
+            asleep = false;
+        }
         if (stream == null) {
-            if (effect.effect() == null || effect.hasFailed())
+            // Made when it first emits: its bursts are born and its warm-up runs at once
+            if (!emitting || !entity.isActive() || effect.effect() == null || effect.hasFailed()
+                    || effect.getVersion() == refusedVersion)
                 return;
             ParticleOptions played = options != null ? options
                     : new ParticleOptions().layer(entity.layer()).depth(entity.depth());
-            stream = world.particles().stream(effect, x, y, played);
-            stream.setRate(rate);
-            if (!emitting)
-                stream.stop();
+            try {
+                stream = ParticlesAccess.particles().stream(world.particles(), effect, x, y, played, rate);
+            } catch (IllegalArgumentException e) {
+                // The entity lives without them, until a new version of the effect
+                refusedVersion = effect.getVersion();
+                Logger.Error(Logger.CATEGORY_ENTITIES, "Entity " + entity + ": it emits no particles, "
+                        + e.getMessage());
+                return;
+            }
         }
         stream.setPosition(x, y);
         if (options == null)
