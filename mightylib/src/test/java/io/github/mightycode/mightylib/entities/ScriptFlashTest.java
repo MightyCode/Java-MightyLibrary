@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.SpriteFlash;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -70,6 +71,18 @@ class ScriptFlashTest {
         assertTrue(active());
         fixture.world.update(0.05f);
         assertFalse(active());
+    }
+
+    // Without a window an animation has no renderer: the flash runs, nothing to draw
+    @Test
+    void theFlashOfAnAnimationWithoutRenderer() {
+        entity = fixture.scripted("flash/hit", 0, 0, 2, 4, MapProperties.EMPTY, new AnimationComponent(new Animator()));
+        assertTrue(fixture.call(entity, "play").arg("#ffffff").arg(0.1).invoke(), fixture.errors());
+        fixture.world.update(0.05f);
+        assertTrue(active());
+        fixture.world.update(0.05f);
+        assertFalse(active());
+        assertEquals("[]", fixture.errors());
     }
 
     // Refused at the line of the script, nothing flashes

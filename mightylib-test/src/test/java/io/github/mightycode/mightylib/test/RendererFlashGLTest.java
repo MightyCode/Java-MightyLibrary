@@ -191,12 +191,14 @@ class RendererFlashGLTest {
 
     static ERenderColorSpace colorSpace = ERenderColorSpace.INHERIT;
 
-    // Two sprites in the dark (black ambient) flashed whole: the left one lit like the world, the right one not
+    // Two sprites in the dark (black ambient) flashed whole: the left one lit like the world, the right one not; below
+    // the right one, a sprite not lit half flashed
     public static final class DarkScene extends Scene {
         static final Color4f FLASH = new Color4f(1f, 128 / 255f, 51 / 255f, 1f);
         private Pattern pattern;
         private RectangleRenderer inTheDark;
         private RectangleRenderer emissive;
+        private RectangleRenderer half;
 
         @Override
         public void launch(String[] args) {
@@ -208,6 +210,9 @@ class RendererFlashGLTest {
             emissive = rectangle(pattern, 300, 100);
             emissive.setLightReception(ELightReception2D.NONE);
             emissive.setFlash(FLASH, 1f);
+            half = rectangle(pattern, 300, 200);
+            half.setLightReception(ELightReception2D.NONE);
+            half.setFlash(FLASH, 0.5f);
         }
 
         @Override
@@ -216,6 +221,7 @@ class RendererFlashGLTest {
             clear();
             inTheDark.display();
             emissive.display();
+            half.display();
             setAndDisplayRealScene();
         }
 
@@ -224,17 +230,20 @@ class RendererFlashGLTest {
             super.unload();
             inTheDark.unload();
             emissive.unload();
+            half.unload();
             pattern.delete();
         }
     }
 
-    // The flash is lit like its sprite: black in the dark, its color without the light, in both color spaces
+    // The flash is lit like its sprite: black in the dark, its color without the light, in both color spaces; between 0
+    // and 1 it is the same alone (the first mode) and in the batch
     @Test
     void theFlashIsBeforeTheLight(SceneRunner runner) {
         try {
             for (ERenderColorSpace space : new ERenderColorSpace[]{ERenderColorSpace.GAMMA, ERenderColorSpace.LINEAR}) {
                 colorSpace = space;
                 runner.start(DarkScene::new).untilLoaded();
+                int alone = -1;
                 for (EBatch2DMode mode : MODES) {
                     try (Views.Scope ignored = Views.enter(runner.scene())) {
                         Views.engine().setBatch2DMode(mode);
@@ -243,6 +252,10 @@ class RendererFlashGLTest {
                     CapturedImage image = runner.capture();
                     assertRgb(0x000000, image.rgb(145, 135), space + " " + mode + " in the dark");
                     assertRgb(0xFF8033, image.rgb(345, 135), space + " " + mode + " not lit");
+                    int half = image.rgb(345, 235);
+                    if (mode == EBatch2DMode.OFF)
+                        alone = half;
+                    assertRgb(alone, half, space + " " + mode + " half");
                 }
                 try (Views.Scope ignored = Views.enter(runner.scene())) {
                     Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
