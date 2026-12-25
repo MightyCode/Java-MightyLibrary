@@ -20,7 +20,9 @@
             "type": "SoundData",
             "files": [
                 "throwwind",
-                "throwimpact"
+                "throwimpact",
+                "menumove",
+                "menuvalidate"
             ],
             "regex": []
         }

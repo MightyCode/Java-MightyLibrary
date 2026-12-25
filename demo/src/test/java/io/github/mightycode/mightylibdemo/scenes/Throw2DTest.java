@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.test.MightySceneTest;
@@ -460,6 +461,40 @@ class Throw2DTest {
         assertEquals(ESoundState.PLAYING, left.state());
         runner.toEmptyScene();
         assertEquals(ESoundState.ENDED, left.state());
+    }
+
+    // Under the menu of the pause as under the pause of the console, even when the wind begins in it
+    @Test
+    void aPauseHoldsTheWind(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        choose(runner, "Light stone");
+        runner.frames(2);
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(3);
+        assertEquals(ESoundState.PAUSED, wind().state());
+        choose(runner, "Resume");
+        assertEquals(ESoundState.PLAYING, wind().state());
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(3);
+        choose(runner, "Menu");
+        assertEquals(ESoundState.ENDED, wind().state());
+
+        choose(runner, "1 player");
+        assertTrue(runner.execute("time pause").isSuccess());
+        level.choose(false);
+        runner.frames(3);
+        assertEquals(EThrowPhase.AIM, level.phase());
+        assertEquals(ESoundState.PAUSED, wind().state());
+        assertTrue(runner.execute("time resume").isSuccess());
+        runner.frames(2);
+        assertEquals(ESoundState.PLAYING, wind().state());
+    }
+
+    // A sound its batch does not load is only skipped, with a line of DEBUG
+    @Test
+    void theSoundsOfTheMenusAreLoaded(SceneRunner runner) {
+        open(runner);
+        for (String sound : new String[]{"menumove", "menuvalidate"})
+            assertTrue(runner.engine().resources().getResource(SoundData.class, sound).isLoaded(), sound);
     }
 
     private ISound wind() {

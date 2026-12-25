@@ -110,7 +110,7 @@ public class Throw2D extends Scene {
         charge();
         waitForThePlayer();
         field.update(level);
-        sounds.update(level, field);
+        sounds.update(level, field, engine().time().game().isPaused());
         hud.update(level, seed, idle < WARN_AFTER ? ThrowHud.NO_WARNING : PASS_AFTER - idle);
     }
 
