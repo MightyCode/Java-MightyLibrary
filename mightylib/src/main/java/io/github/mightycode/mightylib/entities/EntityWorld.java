@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.entities.combat.EntityCombat;
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.combat.internal.CombatAccess;
-import io.github.mightycode.mightylib.entities.internal.AnimationComponents;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
@@ -34,7 +33,6 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
-import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -448,12 +446,7 @@ public final class EntityWorld {
 
         // Everything is checked before the component is made: its renderer would be left to nobody
         Animator animator = new Animator(resources, set);
-        AnimationComponent component;
-        try {
-            component = AnimationComponents.Make(animator);
-        } catch (ScriptException e) {
-            throw new IllegalStateException(e.getMessage(), e);
-        }
+        AnimationComponent component = AnimationComponent.of(animator);
         animator.play(clip);
         animator.setCurrentAnimationSpeed(options.speed());
         component.setRemoveEntityWhenFinished(true).setFlipX(options.flipX());

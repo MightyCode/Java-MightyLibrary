@@ -108,13 +108,20 @@ public final class AnimationDeclaration {
 
     /**
      * The reader of the declarable: the component of an animator of the set (the resources the scripts of the world of
-     * the entity are read in), drawn with a window (AnimationComponents.Make). Main thread.
+     * the entity are read in), drawn with a window (AnimationComponent.of). Main thread.
      * @throws ScriptException for a value refused, a set or a clip unknown
      */
     public static EntityComponent Make(Entity entity, DeclaredFields fields) {
         AnimationDeclaration declaration = Read(fields, entity);
         Animator animator = DeclaredAnimator(entity, declaration.set, declaration.clip, declaration.speed);
-        return AnimationComponents.Make(animator).setFlipX(declaration.flipX)
+        AnimationComponent component;
+        try {
+            component = AnimationComponent.of(animator);
+        } catch (IllegalStateException e) {
+            // No view to draw it through: a mistake of the script or of its caller, said as such
+            throw new ScriptException(e.getMessage());
+        }
+        return component.setFlipX(declaration.flipX)
                 .setOffset(declaration.offsetX, declaration.offsetY).setSignalEvents(declaration.signalEvents);
     }
 

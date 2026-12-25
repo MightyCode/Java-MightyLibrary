@@ -146,6 +146,10 @@ class AnimationScriptGLTest {
 
         Map<String, Integer> before = runner.leakSnapshot();
         try (Views.Scope ignored = Views.enter(runner.engine().engine())) {
+            IllegalStateException refused = assertThrows(IllegalStateException.class,
+                    () -> AnimationComponent.of(new Animator(data)), "the same for the code of a game");
+            assertTrue(refused.getMessage().contains("needs the 2D camera of a view"), refused.getMessage());
+
             EntityWorld world = new EntityWorld();
             Entity entity = new Entity("declared").setBox(10, 20, 1, 1);
             ScriptComponent script = entity.add(new ScriptComponent("declared"));
