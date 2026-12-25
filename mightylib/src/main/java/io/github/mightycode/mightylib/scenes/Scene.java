@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.ScreenEffectAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
@@ -81,6 +83,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private DrawBatch2D batch2D;
     // The 2D lighting, made by enableLighting2D (null: nothing lit)
     private Lighting2D lighting2D;
+    // The full screen effects, made by enableScreenEffects2D (null: none)
+    private ScreenEffects2D screenEffects2D;
     // The cutout image, made by enableCutout2D (null: nothing cut)
     private Cutout2D cutout2D;
     private DebugDraw2D debugDraw;
@@ -279,6 +283,28 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             BatchAccess.drawBatch().setCutout(batch2D(), CutoutAccess.cutout().viewCutout(cutout2D));
         }
         return cutout2D;
+    }
+
+    /**
+     * Enables the full screen effects of the scene (from launch() on): the effects added to the chain are applied to
+     * the image of its surface when the scene ends drawing it (setAndDisplayRealScene), or earlier in the frame where
+     * the scene calls ScreenEffects2D.apply (before its interface). Called again: the same chain. An empty chain
+     * costs nothing. Deleted when the scene is left.
+     */
+    public final ScreenEffects2D enableScreenEffects2D() {
+        if (scRenderer == null)
+            throw new IllegalStateException("The screen effects of " + getClass().getSimpleName()
+                    + " exist from launch() on");
+
+        if (screenEffects2D == null)
+            screenEffects2D = ScreenEffectAccess.effects().create(this, scRenderer.getFrameBuffer());
+        return screenEffects2D;
+    }
+
+    /** The full screen effects of the scene, null until enableScreenEffects2D. */
+    @Override
+    public final ScreenEffects2D screenEffects2D() {
+        return screenEffects2D;
     }
 
     /** The cutout image of the scene, null until enableCutout2D. */
@@ -568,6 +594,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
                 if (debugDraw != null)
                     DebugAccess.debugDraw2D().updateStarted(debugDraw);
                 updateScheduled();
+                // The effects move before the scene reads or changes them
+                if (screenEffects2D != null)
+                    ScreenEffectAccess.effects().update(screenEffects2D);
                 update();
             }
         }
@@ -686,7 +715,10 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // Draw on the window again and display the virtual scene on it, scaled
     protected final void setAndDisplayRealScene(){
-        // The debug views of the lighting over the whole surface (light show occlusion)
+        // The full screen effects over the whole surface, unless the scene applied them earlier (before its interface)
+        if (screenEffects2D != null)
+            ScreenEffectAccess.effects().surfaceEnding(screenEffects2D);
+        // The debug views of the lighting over the whole surface (light show occlusion), out of the effects
         if (lighting2D != null)
             LightAccess.lighting().surfaceEnding(lighting2D);
         if (cutout2D != null)
@@ -785,6 +817,10 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             BatchAccess.drawBatch().setCutout(batch2D(), null);
             CutoutAccess.cutout().release(cutout2D);
             cutout2D = null;
+        }
+        if (screenEffects2D != null) {
+            ScreenEffectAccess.effects().release(screenEffects2D);
+            screenEffects2D = null;
         }
         if (scRenderer != null)
             scRenderer.unload();

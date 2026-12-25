@@ -183,6 +183,20 @@
 			],
 			"tags" : ["2D"]
 		},
+		"screenCopy": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/copyF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenInvert": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/invertF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"colorShape3D": {
 			"files": [
 				"3D/essential/colorShape3DV.glsl",

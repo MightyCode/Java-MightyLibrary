@@ -1,0 +1,27 @@
+// A pass of a full screen effect (ScreenEffect2D), drawn over the whole target with the vertex shader
+// framebuffers/postProcessingV.glsl (texCoords: 0 to 1 over the image, origin at the bottom left).
+// mlScreen is the image read: the surface of the view, or the result of the previous pass. The card decodes it to
+// linear when it is read and encodes what is written: screenIn and screenOut give and take the colors in the space
+// the effect declared (sRGB encoded by default, linear when its linear() hook says so).
+// Replaceable by a higher source (game, mod): keep the names.
+uniform sampler2D mlScreen;
+uniform bool mlScreenEncoded;
+// Intensity of the effect, from 0 (never drawn) to 1: mixes the image read with the result
+uniform float mlIntensity;
+// Size of a texel of the image read, in texture coordinates
+uniform vec2 mlTexelSize;
+// Index of the pass in its effect, from 0
+uniform int mlPass;
+
+#include "utils/colorSpace.glsl"
+
+// The image at these coordinates, in the color space of the effect
+vec4 screenIn(vec2 coords) {
+    vec4 texel = texture(mlScreen, coords);
+    return mlScreenEncoded ? vec4(toSRGB(texel.rgb), texel.a) : texel;
+}
+
+// A color of the color space of the effect, as it is written
+vec4 screenOut(vec4 color) {
+    return mlScreenEncoded ? vec4(toLinear(color.rgb), color.a) : color;
+}

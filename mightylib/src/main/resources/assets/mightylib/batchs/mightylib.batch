@@ -50,6 +50,8 @@
                 "multiColoredShape2D",
                 "coloredText",
                 "postProcessing",
+                "screenCopy",
+                "screenInvert",
                 "colorShape3D",
                 "texture3D",
                 "skybox",

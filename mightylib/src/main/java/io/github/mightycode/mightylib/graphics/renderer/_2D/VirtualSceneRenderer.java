@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
@@ -33,7 +34,9 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
     private EScaleMode filteredFor;
     private final boolean ownSurface;
     // Final pass of another shader than the default one, created when the chosen shader changes
-    private PassRenderer otherPass;
+    private FullScreenPass otherPass;
+    private String otherShader;
+    private PassValues otherValues;
 
     /**
      * The surface of a view at the virtual size of its window. bindable: its parameters (filter, wrapping), kept; null
@@ -65,16 +68,7 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
     // The whole window, in normalized device coordinates
     @Override
     protected float[] calculatePosition() {
-        return WholeWindow();
-    }
-
-    private static float[] WholeWindow() {
-        return new float[]{
-                -1, 1,
-                -1, -1,
-                1, -1,
-                1, 1
-        };
+        return FullScreenPass.WholeTarget();
     }
 
     // The pass of the current view (resolved at each frame: a change takes effect at once)
@@ -93,17 +87,22 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
             return;
         }
 
-        if (otherPass == null || !otherPass.shaderName.equals(shaderName)) {
+        if (otherPass == null || !otherShader.equals(shaderName)) {
             releaseOtherPass();
-            otherPass = new PassRenderer(shaderName);
+            FullScreenPass pass = new FullScreenPass(shaderName);
+            pass.setColorSpace(ERenderColorSpace.GAMMA);
+            otherPass = pass;
+            otherShader = shaderName;
+            otherValues = new PassValues();
+            otherValues.register((name, value) -> pass.optional(value));
         }
-        otherPass.values.update(picture);
+        otherValues.update(picture);
         otherPass.display();
     }
 
     // The shader drawing the final pass now
     public String finalPassShader() {
-        return otherPass != null ? otherPass.shaderName : EngineResources.POST_PROCESSING;
+        return otherPass != null ? otherShader : EngineResources.POST_PROCESSING;
     }
 
     public FrameBuffer getFrameBuffer(){
@@ -125,6 +124,8 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
         if (otherPass != null) {
             otherPass.unload();
             otherPass = null;
+            otherShader = null;
+            otherValues = null;
         }
     }
 
@@ -157,23 +158,6 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
             brightness.setObject(picture.brightness());
             contrast.setObject(picture.contrast());
             sent = picture;
-        }
-    }
-
-    private static final class PassRenderer extends RectangleRenderer {
-        private final String shaderName;
-        private final PassValues values = new PassValues();
-
-        PassRenderer(String shaderName) {
-            super(shaderName);
-            this.shaderName = shaderName;
-            setColorSpace(ERenderColorSpace.GAMMA);
-            values.register(this::putOptionalValue);
-        }
-
-        @Override
-        protected float[] calculatePosition() {
-            return WholeWindow();
         }
     }
 }

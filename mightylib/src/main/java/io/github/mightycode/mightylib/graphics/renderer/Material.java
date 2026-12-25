@@ -53,6 +53,8 @@ public final class Material implements IUniformTarget {
 
     // Program of the shader, held (urgent reference) until the material is freed
     private final Shader shader;
+    // False when the name asked is unknown: shader is the program of the fallback data
+    private final boolean shaderKnown;
     private final boolean in2D;
     // Drawn with while shader is not linked, cached at the first use (see getShader)
     private Shader fallbackShader;
@@ -111,6 +113,7 @@ public final class Material implements IUniformTarget {
         // Unknown or failed: the fallback data, whose program is linked from the start
         ShaderData shaderData = resources.getResourceOrFallback(ShaderData.class, shaderName);
         shader = (Shader) glResources.acquire(shaderData, true);
+        shaderKnown = shaderName.equals(shaderData.getDataName());
         in2D = shaderData.isDimension2DShader();
         acquireBatchShaders();
 
@@ -129,6 +132,14 @@ public final class Material implements IUniformTarget {
         if (fallbackShader == null)
             fallbackShader = (Shader) glResources.fallback(ShaderData.class);
         return fallbackShader;
+    }
+
+    /**
+     * True when the program of the shader asked is the one drawn: false while it loads, when it failed or when its
+     * name is unknown (the fallback program is drawn instead).
+     */
+    public boolean isShaderLoaded() {
+        return shaderKnown && shader.isLoaded();
     }
 
     /** The tag of the shader: 2D (camera 2D, no depth by default) or 3D. */

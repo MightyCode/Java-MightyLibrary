@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -68,6 +69,11 @@ public interface IView {
 
     /** The cutout image of the view (Scene.enableCutout2D); null (the default): nothing is cut. */
     default Cutout2D cutout2D() {
+        return null;
+    }
+
+    /** The full screen effects of the view (Scene.enableScreenEffects2D); null (the default): no effect. */
+    default ScreenEffects2D screenEffects2D() {
         return null;
     }
 
