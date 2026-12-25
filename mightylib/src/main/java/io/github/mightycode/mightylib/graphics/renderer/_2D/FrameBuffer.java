@@ -115,13 +115,16 @@ public final class FrameBuffer implements IRenderTextureBindable {
 
         // The batched draws asked before go to the target they were asked for
         owner.bindFramebuffer(fbo);
-        Logger.CheckOpenGLError("Bind FrameBuffer : " + fbo);
+        // Bound several times per frame by the effects: no message built when checks are disabled
+        if (Logger.isGLErrorCheck())
+            Logger.CheckOpenGLError("Bind FrameBuffer : " + fbo);
     }
 
     /** Binds again the target bound before this one: another framebuffer, or the window. */
     public void unbindFrameBuffer(){
         owner.unbindFramebuffer(fbo);
-        Logger.CheckOpenGLError("Unbind FrameBuffer : " + fbo);
+        if (Logger.isGLErrorCheck())
+            Logger.CheckOpenGLError("Unbind FrameBuffer : " + fbo);
     }
 
     /** True while the draws go to this framebuffer. */

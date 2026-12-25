@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenE
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ShakeEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.ScreenEffectAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.Views;
@@ -22,6 +23,7 @@ import io.github.mightycode.mightylib.resources.texture.NeutralLutTextureData;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -171,6 +173,13 @@ class ScreenEffects2DGLTest {
             hud.unload();
             resources().releaseOwnedResource(noRed, "EffectScene");
             resources().releaseOwnedResource(small, "EffectScene");
+        }
+
+        // Run with the surface of the view bound, out of a frame
+        void inSurface(Runnable run) {
+            setVirtualScene();
+            run.run();
+            setAndDisplayRealScene();
         }
 
         int worldPixel(CapturedImage image) {
@@ -661,6 +670,51 @@ class ScreenEffects2DGLTest {
         assertEquals(32, scene.effects.presets().size());
         assertEquals("made8", scene.effects.presets().get(0).name());
         assertEquals("made39", scene.effects.presets().get(31).name());
+        runner.toEmptyScene();
+    }
+
+    // A tick then a frame of the chain, that many times, with the surface of the view bound
+    static void frames(EffectScene scene, int count) {
+        for (int i = 0; i < count; ++i) {
+            ScreenEffectAccess.effects().update(scene.effects);
+            ScreenEffectAccess.effects().surfaceEnding(scene.effects);
+        }
+    }
+
+    // As in a released game: the checks of the GL errors build their messages
+    static void withoutGLCheck(Runnable run) {
+        EngineLog log = Views.engine().log();
+        boolean checked = log.isGLErrorCheck();
+        log.setGLErrorCheck(false);
+        try {
+            run.run();
+        } finally {
+            log.setGLErrorCheck(checked);
+        }
+    }
+
+    @Test
+    void aFadeDrawnAtEachFrameAllocatesNothing(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        TestClock clock = new TestClock();
+        ColorVeilEffect2D veil = new ColorVeilEffect2D();
+        scene.effects.setClock(clock).add(new ColorGradingEffect2D()).add(new BlurEffect2D().setRadius(1f)).add(veil);
+        runner.frames(2);
+        scene.effects.transitionTo(new ScreenEffectPreset("night")
+                .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, NO_RED_LUT)
+                .set(BlurEffect2D.NAME, BlurEffect2D.RADIUS, 4f)
+                .set(ColorVeilEffect2D.NAME, ColorVeilEffect2D.AMOUNT, 1f), 100_000f);
+        clock.delta = 0.5f;
+        runner.frames(2);
+        try (Views.Scope ignored = Views.enter(scene)) {
+            scene.inSurface(() -> {
+                withoutGLCheck(() -> Allocations.assertNoAllocationPerOperation(
+                        count -> frames(scene, count), 200));
+                assertEquals(4, scene.effects.lastPasses());
+                assertTrue(scene.effects.isTransitioning() && veil.getAmount() > 0f, "drawn while it fades");
+            });
+        }
         runner.toEmptyScene();
     }
 

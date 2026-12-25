@@ -438,8 +438,7 @@ public class Shader extends GLElement {
         Engine.current().stats().countUniformUpload();
 
         if (value.getType() == Float.class) {
-            Float v = value.getObjectTyped(Float.class);
-            glUniform1f(link, v);
+            glUniform1f(link, value.getFloat());
         } else if (value.getType() == Vector2f.class) {
             Vector2f v = value.getObjectTyped(Vector2f.class);
             glUniform2f(link, v.x, v.y);
