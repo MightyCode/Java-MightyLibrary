@@ -19,7 +19,11 @@ public final class WaveFunctionCollapseGrid {
     private boolean finished = false;
     private final Map<Integer, List<Vector2i>> minimumPossibleTilePositions;
 
-    public WaveFunctionCollapseGrid(WaveCollapseRules rule, TileMap map, Vector2i mapSize) {
+    /**
+     * An empty grid; every choice is drawn from this generator: the same seed gives the same map.
+     */
+    public WaveFunctionCollapseGrid(WaveCollapseRules rule, TileMap map, Vector2i mapSize, Random random) {
+        this.random = Objects.requireNonNull(random, "random");
         this.rule = rule;
         this.map = map;
         this.mapSize = mapSize;
@@ -41,8 +45,6 @@ public final class WaveFunctionCollapseGrid {
                 availableTiles[y][x] = new ArrayList<>();
             }
         }
-
-        random = new Random();
 
         minimumPossibleTilePositions = new TreeMap<>();
 

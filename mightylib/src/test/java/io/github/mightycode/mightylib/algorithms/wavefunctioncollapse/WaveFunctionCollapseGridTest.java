@@ -6,6 +6,10 @@ import org.joml.Vector2i;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class WaveFunctionCollapseGridTest {
@@ -55,7 +59,7 @@ class WaveFunctionCollapseGridTest {
     @Test
     void theMapIsCreatedWithTheRequestedSize() {
         TileMap map = new TileMap("map", "map");
-        new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(5, 3));
+        new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(5, 3), new Random(5));
 
         assertEquals(5, map.mapWidth());
         assertEquals(3, map.mapHeight());
@@ -65,7 +69,7 @@ class WaveFunctionCollapseGridTest {
     void aNewGridIsEmpty() {
         Vector2i size = new Vector2i(4, 4);
         TileMap map = new TileMap("map", "map");
-        new WaveFunctionCollapseGrid(checkerboard(), map, size);
+        new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
 
         assertEquals(0, countCollapsed(map, size));
     }
@@ -75,7 +79,7 @@ class WaveFunctionCollapseGridTest {
         Vector2i size = new Vector2i(6, 5);
         for (int attempt = 0; attempt < 20; ++attempt) {
             TileMap map = new TileMap("map", "map");
-            WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size);
+            WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(attempt));
             assertFalse(grid.isFinished());
 
             grid.waveFunctionAlgorithm();
@@ -94,11 +98,28 @@ class WaveFunctionCollapseGridTest {
         }
     }
 
+    private static List<Integer> generated(long seed) {
+        Vector2i size = new Vector2i(12, 12);
+        TileMap map = new TileMap("map", "map");
+        new WaveFunctionCollapseGrid(free(3), map, size, new Random(seed)).waveFunctionAlgorithm();
+        List<Integer> tiles = new ArrayList<>();
+        for (int y = 0; y < size.y; ++y)
+            for (int x = 0; x < size.x; ++x)
+                tiles.add(tile(map, x, y));
+        return tiles;
+    }
+
+    @Test
+    void theSameSeedGivesTheSameMap() {
+        assertEquals(generated(8), generated(8));
+        assertNotEquals(generated(8), generated(9));
+    }
+
     @Test
     void freeTilesAreAllUsedAcrossTheMap() {
         Vector2i size = new Vector2i(20, 20);
         TileMap map = new TileMap("map", "map");
-        new WaveFunctionCollapseGrid(free(3), map, size).waveFunctionAlgorithm();
+        new WaveFunctionCollapseGrid(free(3), map, size, new Random(5)).waveFunctionAlgorithm();
 
         boolean[] seen = new boolean[3];
         for (int y = 0; y < size.y; ++y)
@@ -110,7 +131,7 @@ class WaveFunctionCollapseGridTest {
     @Test
     void aForcedTileConstrainsItsNeighbours() {
         TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(3, 3));
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(3, 3), new Random(5));
 
         grid.forceTileType(1, 1, 1);
         grid.waveFunctionAlgorithm();
@@ -125,7 +146,7 @@ class WaveFunctionCollapseGridTest {
     @Test
     void aForcedTileIsKeptByTheAlgorithm() {
         TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(3, 3));
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(3, 3), new Random(5));
 
         grid.forceTileType(1, 1, 1);
         grid.waveFunctionAlgorithm();
@@ -141,7 +162,7 @@ class WaveFunctionCollapseGridTest {
                 + "\"1\":{\"list\":[{\"direction\":[1,0],\"available\":{\"list\":[2]}}]},"
                 + "\"2\":{\"list\":[{\"direction\":[1,0],\"available\":{\"list\":[2]}}]}}");
         TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(rules, map, new Vector2i(3, 1));
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(rules, map, new Vector2i(3, 1), new Random(5));
 
         grid.forceTileType(0, 0, 0);
         grid.forceTileType(1, 0, 1);
@@ -155,7 +176,7 @@ class WaveFunctionCollapseGridTest {
     void resetEmptiesTheMapAndStartsAgain() {
         Vector2i size = new Vector2i(4, 4);
         TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
         grid.waveFunctionAlgorithm();
         assertEquals(16, countCollapsed(map, size));
 
@@ -173,7 +194,7 @@ class WaveFunctionCollapseGridTest {
     void oneStepCollapsesOneCell() {
         Vector2i size = new Vector2i(4, 4);
         TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
         grid.reset();
 
         grid.waveFunctionAlgorithmStep(1);
@@ -188,7 +209,7 @@ class WaveFunctionCollapseGridTest {
     void steppingUntilTheEndFinishesTheGrid() {
         Vector2i size = new Vector2i(3, 3);
         TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
         grid.reset();
 
         int steps = 0;
@@ -206,7 +227,7 @@ class WaveFunctionCollapseGridTest {
     void severalStepsCollapseSeveralCells() {
         Vector2i size = new Vector2i(4, 4);
         TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
         grid.reset();
 
         grid.waveFunctionAlgorithmStep(3);

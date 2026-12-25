@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
+import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 
@@ -40,9 +41,9 @@ public final class ShakeCamera2DComponent implements IUpdatable {
     private IClock clock;
     private GameTime clockTime;
 
-    /** Shakes this camera, drawn from a new {@link Random}. */
+    /** Shakes this camera, drawn from the stream {@code effects()} of the current engine ({@code Engine.random()}). */
     public ShakeCamera2DComponent(Camera2D camera) {
-        this(camera, new Random(), false);
+        this(camera, EngineRandom.Effects(), false);
     }
 
     /** Shakes this camera, drawn from this random (a seeded one replays the same offsets). */

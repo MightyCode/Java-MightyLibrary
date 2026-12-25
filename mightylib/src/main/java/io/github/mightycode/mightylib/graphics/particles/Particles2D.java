@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
+import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -54,7 +55,7 @@ public final class Particles2D implements IUpdatableDisplayable {
     private IClock clock;
     private double updatedAt = Double.NaN;
     private final DrawFraction drawFraction = new DrawFraction();
-    private Random random = new Random();
+    private Random random = EngineRandom.Effects();
 
     private final Map<ParticleEffectData, EffectState> effects = new IdentityHashMap<>();
     private final List<EffectState> effectList = new ArrayList<>();
@@ -159,7 +160,8 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     /**
      * The generator every random value of the particles is drawn from: one with a seed gives the same particles at
-     * each run.
+     * each run. By default the stream {@code effects()} of the engine of their creation ({@code Engine.random()}),
+     * shared with the other effects.
      *
      * @return these particles
      */
