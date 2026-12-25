@@ -8,6 +8,13 @@
 			"tags" : ["2D", "batch2D"],
 			"batch": "coneLight2D"
 		},
+		"tiltShift2D": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"2D/screeneffect/tiltShift2DF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"litWaves2D": {
 			"files": [
 				"2D/essential/colorShape2DV.glsl",
