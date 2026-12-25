@@ -5,7 +5,8 @@ import java.util.Random;
 /**
  * Where the particles of an emitter are born, and where they go unless the emitter gives its own directions. The
  * shapes of the engine: {@link EmissionShapes}. Called on the main thread of the engine, once per particle: allocate
- * nothing.
+ * nothing, and neither play an effect nor clear the particles there. A shape that throws is reported once and the
+ * particles of its emitter are removed.
  */
 @FunctionalInterface
 public interface IEmissionShape {

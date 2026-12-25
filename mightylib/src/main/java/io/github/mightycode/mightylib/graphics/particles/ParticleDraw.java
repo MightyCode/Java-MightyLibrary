@@ -31,13 +31,12 @@ final class ParticleDraw {
     // Called before each draw: cheap when nothing changed
     void refresh(EmitterState state) {
         if (revision != state.revision) {
-            ParticleEmitter emitter = state.emitter;
-            material.setBlendMode(emitter.blend());
+            material.setBlendMode(state.emitter.blend());
             AnimationSetData set = state.animationSet();
             String name = null;
-            if (emitter.texture() != null && state.texture() != null)
-                name = emitter.texture();
-            else if (set != null && set.isLoaded())
+            if (state.image.texture() != null && state.texture() != null)
+                name = state.image.texture();
+            else if (state.playsClip && set != null)
                 name = set.textureName();
             if (!Objects.equals(name, textureName)) {
                 textureName = name;
@@ -61,7 +60,7 @@ final class ParticleDraw {
         int count = state.imageCount;
         if (regions.length != count * 4)
             regions = new int[count * 4];
-        ParticleEmitter emitter = state.emitter;
+        ParticleEmitter emitter = state.image;
         AnimationSetData set = state.animationSet();
         AnimationClip clip = state.playsClip && set != null && set.isLoaded() ? set.clip(emitter.clip()) : null;
         boolean cut = texture != null && width > 0 && height > 0

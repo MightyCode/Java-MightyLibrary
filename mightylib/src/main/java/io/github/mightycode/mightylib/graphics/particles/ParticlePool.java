@@ -10,8 +10,6 @@ final class ParticlePool {
     ParticleFrame2D frame;
     // The continuous emitter whose particles follow it (local space), null for a pool shared by every effect
     ParticleStream owner;
-    // Order of creation: draws the pools of the same layer and depth in a stable order
-    long order;
 
     // What its positions are counted from, at the last step and at the one before
     float offsetX;

@@ -79,19 +79,21 @@ public final class ParticleEffectLoader extends ResourceLoader {
         TextureData[] textures = new TextureData[effect.emitterCount()];
         AnimationSetData[] animations = new AnimationSetData[effect.emitterCount()];
         for (int i = 0; i < textures.length; ++i) {
-            ParticleEmitter emitter = effect.emitter(i);
+            ParticleEmitter emitter = effect.imageOf(i);
+            // The image of the emitter it follows: an unknown name is told there
+            boolean own = emitter == effect.emitter(i);
             String where = place + ": emitters." + effect.name(i) + ".";
             if (emitter.texture() != null) {
                 if (resources.isExistingResource(TextureData.class, emitter.texture()))
                     textures[i] = resources.getResource(TextureData.class, emitter.texture());
-                else
+                else if (own)
                     Logger.Warn(Logger.CATEGORY_RESOURCES, where + "texture: no texture " + emitter.texture()
                             + ", its particles are plain squares");
             }
             if (emitter.animation() != null) {
                 if (resources.isExistingResource(AnimationSetData.class, emitter.animation()))
                     animations[i] = resources.getResource(AnimationSetData.class, emitter.animation());
-                else
+                else if (own)
                     Logger.Warn(Logger.CATEGORY_RESOURCES, where + "animation: no set of animations "
                             + emitter.animation() + ", its particles are plain squares");
             }

@@ -6,8 +6,7 @@
             "space": "frame", "layer": 1, "then": "mark"
         },
         "mark": {
-            "burst": 1, "lifetime": "infinite", "texture": "luaanim",
-            "regions": [[3, 16, 5, 5], [8, 16, 5, 5], [3, 22, 5, 5]], "color": "#A0A0A0",
+            "burst": 1, "lifetime": "infinite", "color": "#A0A0A0",
             "space": "frame", "capacity": 30, "whenFull": "replaceOldest", "layer": -1
         }
     }

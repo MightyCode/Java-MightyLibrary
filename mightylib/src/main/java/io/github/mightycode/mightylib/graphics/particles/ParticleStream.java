@@ -113,7 +113,7 @@ public final class ParticleStream {
 
     /**
      * The layer its next particles are born at (the layers of the emitters are added to it); those alive keep
-     * theirs.
+     * theirs, but those placed from it ({@link EParticleSpace#LOCAL}) follow it.
      */
     public ParticleStream setLayer(int layer) {
         options.layer(layer);
@@ -121,7 +121,8 @@ public final class ParticleStream {
     }
 
     /**
-     * The depth its next particles are born at; those alive keep theirs.
+     * The depth its next particles are born at; those alive keep theirs, but those placed from it
+     * ({@link EParticleSpace#LOCAL}) follow it.
      *
      * @throws IllegalArgumentException when the depth is not finite
      */

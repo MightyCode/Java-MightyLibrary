@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.graphics.particles.internal;
 
+import io.github.mightycode.mightylib.graphics.particles.ParticleOptions;
+import io.github.mightycode.mightylib.graphics.particles.ParticleStream;
 import io.github.mightycode.mightylib.graphics.particles.Particles2D;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 /** The access of the engine to the package-private members of the particles (AccessSlot). */
@@ -24,6 +27,10 @@ public final class ParticlesAccess {
 
     public interface IParticlesAccess {
         void visitGroups(Particles2D particles, IGroupVisitor visitor);
+
+        /** {@link Particles2D#stream}, its rates multiplied from its warm-up on. */
+        ParticleStream stream(Particles2D particles, ParticleEffectData effect, float x, float y,
+                              ParticleOptions options, float rate);
     }
 
     private static final AccessSlot<IParticlesAccess> PARTICLES = new AccessSlot<>(Particles2D.class);

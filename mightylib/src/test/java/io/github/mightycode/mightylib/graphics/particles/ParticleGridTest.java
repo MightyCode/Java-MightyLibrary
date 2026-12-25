@@ -76,6 +76,30 @@ class ParticleGridTest {
     }
 
     @Test
+    void aStoppedParticleStaysWithoutSpeedNorGrid() {
+        ParticleBuffer buffer = play(falling(EParticleCollision.STOP).gravity(0, 500), 20, 0, 2);
+        assertEquals(0, buffer.velocityY(0), "its gravity is not kept for later");
+        float y = buffer.y(0);
+        // The room changes: no grid for a while
+        particles.setGrid(null, 2);
+        for (int i = 0; i < 60; ++i)
+            particles.update(TICK);
+        assertEquals(y, buffer.y(0));
+    }
+
+    @Test
+    void theParticlesThatDiedDuringAWarmUpAreGone() {
+        // 0.8 second to fall: those born sooner died during the warm-up, long before now
+        particles.stream(new ParticleEffectData("rain", ParticleEffect.builder()
+                .emitter("drop", ParticleEmitter.builder().rate(10).warmUp(4).lifetime(100).speed(100)
+                        .direction(DOWN, DOWN).collision(EParticleCollision.DIE).then("splash"))
+                .emitter("splash", ParticleEmitter.builder().burst(1).lifetime(100)).build()), 20, 0);
+        assertEquals(8, particles.aliveCount(), 1);
+        particles.update(TICK);
+        assertTrue(Particles2DTestAccess.alive(particles, "splash") <= 1, "not all of them at once");
+    }
+
+    @Test
     void aParticleBouncesBackFromTheSideItTouches() {
         ParticleBuffer buffer = play(falling(EParticleCollision.BOUNCE).bounce(0.5f), 20, 60, 0.21f);
         assertEquals(-50, buffer.velocityY(0), 1e-3f);

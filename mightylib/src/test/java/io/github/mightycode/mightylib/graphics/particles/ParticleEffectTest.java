@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -132,6 +133,21 @@ class ParticleEffectTest {
         assertEquals(effect.emitter(3), effect.emitter("ember"));
         assertEquals("ember", effect.name(3));
         assertEquals(List.of("main"), ParticleEffect.of(burst().build()).names());
+    }
+
+    @Test
+    void aFollowUpWithoutImageDrawsTheOneOfWhatItFollows() {
+        ParticleEffect effect = ParticleEffect.builder()
+                .emitter("plain", burst().then("mark"))
+                .emitter("debris", burst().texture("effects").region(0, 0, 4, 4).then("mark"))
+                .emitter("mark", burst().then("dust"))
+                .emitter("dust", burst().then("smoke"))
+                .emitter("smoke", burst().animation("set", "clip")).build();
+        assertSame(effect.emitter("plain"), effect.imageOf(0), "nothing to take");
+        assertSame(effect.emitter("debris"), effect.imageOf(1));
+        assertSame(effect.emitter("debris"), effect.imageOf(2), "the first it follows that has an image");
+        assertSame(effect.emitter("debris"), effect.imageOf(3), "along the chain");
+        assertSame(effect.emitter("smoke"), effect.imageOf(4), "its own");
     }
 
     @Test

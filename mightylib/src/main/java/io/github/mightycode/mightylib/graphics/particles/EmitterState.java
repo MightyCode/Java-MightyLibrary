@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.FrameData;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector4i;
 
 import java.util.ArrayList;
@@ -16,6 +17,8 @@ final class EmitterState {
     String name;
     int index;
     ParticleEmitter emitter;
+    // The emitter whose image it draws: itself, or the one it follows
+    ParticleEmitter image;
 
     // The pools shared by every effect (those of a local stream are kept by it), and the last one found
     final List<ParticlePool> pools = new ArrayList<>();
@@ -52,10 +55,11 @@ final class EmitterState {
         this.effect = effect;
     }
 
-    void describe(String name, int index, ParticleEmitter emitter) {
+    void describe(String name, int index, ParticleEmitter emitter, ParticleEmitter imageOf) {
         this.name = name;
         this.index = index;
         this.emitter = emitter;
+        image = imageOf;
         staticColor = emitter.color().isConstant() && emitter.alpha().isConstant();
         staticScale = emitter.scale().isConstant();
         failed = false;
@@ -99,7 +103,11 @@ final class EmitterState {
         stepFrames = null;
 
         AnimationSetData set = animationSet();
-        AnimationClip clip = set != null && set.isLoaded() ? set.clip(emitter.clip()) : null;
+        AnimationClip clip = set != null && set.isLoaded() ? set.clip(image.clip()) : null;
+        if (set != null && set.isLoaded() && clip == null)
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "The emitter " + name + " of the particle effect '"
+                    + effect.data.getDataName() + "': no clip " + image.clip() + " in the set of animations "
+                    + image.animation() + ", its particles are plain squares");
         if (clip != null && clip.frameCount() > 0) {
             sizes(clip.frameCount());
             for (int i = 0; i < imageCount; ++i) {
@@ -119,16 +127,16 @@ final class EmitterState {
                 stepEnds[i] = end;
             }
             playDuration = clip.playDuration();
-        } else if (emitter.regionCount() > 0) {
-            sizes(emitter.regionCount());
+        } else if (image.regionCount() > 0) {
+            sizes(image.regionCount());
             for (int i = 0; i < imageCount; ++i) {
-                imageWidths[i] = emitter.regionWidth(i);
-                imageHeights[i] = emitter.regionHeight(i);
+                imageWidths[i] = image.regionWidth(i);
+                imageHeights[i] = image.regionHeight(i);
             }
         } else {
             sizes(1);
             TextureData texture = texture();
-            boolean sized = emitter.texture() != null && texture != null && texture.isLoaded();
+            boolean sized = image.texture() != null && texture != null && texture.isLoaded();
             imageWidths[0] = sized ? Math.max(1, texture.getWidth()) : 1;
             imageHeights[0] = sized ? Math.max(1, texture.getHeight()) : 1;
         }

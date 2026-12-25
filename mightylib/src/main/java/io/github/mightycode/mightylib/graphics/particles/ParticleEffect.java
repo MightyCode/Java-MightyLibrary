@@ -15,6 +15,8 @@ public final class ParticleEffect {
     // Whether another emitter names it as its follow-up, by index
     private final boolean[] followUp;
     private final int[] then;
+    // The emitter whose image each one draws
+    private final int[] images;
 
     private ParticleEffect(Map<String, ParticleEmitter> byName) {
         names = List.copyOf(byName.keySet());
@@ -45,6 +47,28 @@ public final class ParticleEffect {
                 throw new IllegalArgumentException("the emitter " + names.get(i) + " is a follow-up: it starts by its "
                         + "burst alone, and has a rate");
         }
+        images = new int[then.length];
+        for (int i = 0; i < images.length; ++i)
+            images[i] = findImage(i);
+    }
+
+    // Itself when it has an image, else the first emitter with one, in their order, that it follows; the chains of
+    // follow-ups end
+    private int findImage(int index) {
+        if (hasImage(index))
+            return index;
+        for (int i = 0; i < then.length; ++i) {
+            if (then[i] != index)
+                continue;
+            int image = findImage(i);
+            if (hasImage(image))
+                return image;
+        }
+        return index;
+    }
+
+    private boolean hasImage(int index) {
+        return emitters.get(index).texture() != null || emitters.get(index).animation() != null;
     }
 
     public static Builder builder() {
@@ -90,6 +114,14 @@ public final class ParticleEffect {
      */
     public boolean isFollowUp(int index) {
         return followUp[index];
+    }
+
+    /**
+     * The emitter whose image (texture, regions or clip) the emitter {@code index} draws: itself, or for a follow-up
+     * without image, the one it follows.
+     */
+    public ParticleEmitter imageOf(int index) {
+        return emitters.get(images[index]);
     }
 
     /** The index of the follow-up of emitter {@code index}, -1 without one. */

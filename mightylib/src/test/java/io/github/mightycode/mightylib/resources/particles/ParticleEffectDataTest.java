@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.particles.EWhenFull;
 import io.github.mightycode.mightylib.graphics.particles.EmissionShapes;
 import io.github.mightycode.mightylib.graphics.particles.ParticleEffect;
 import io.github.mightycode.mightylib.graphics.particles.ParticleEmitter;
+import io.github.mightycode.mightylib.graphics.particles.Particles2D;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
@@ -189,10 +190,12 @@ class ParticleEffectDataTest {
         refused("emitters.a.gravity", one("\"burst\": 1, \"gravity\": [0, 1]"));
         refused("emitters.a.gravity.y", one("\"burst\": 1, \"gravity\": {\"x\": 0, \"y\": \"down\"}"));
         refused("emitters.a.scale", one("\"burst\": 1, \"scale\": [1, 2]"));
+        refused("emitters.a.scale", one("\"burst\": 1, \"scale\": 1e39"));
         refused("emitters.a.alpha[1]", one("\"burst\": 1, \"alpha\": [[0, 1], [1]]"));
         refused("emitters.a.alpha", one("\"burst\": 1, \"alpha\": [[1, 1], [0, 0]]"));
         refused("emitters.a.color", one("\"burst\": 1, \"color\": \"red\""));
         refused("emitters.a.color", one("\"burst\": 1, \"color\": \"#12345\""));
+        refused("emitters.a.color", one("\"burst\": 1, \"color\": \"#-1+2+3\""));
         refused("emitters.a.color[0][1]", one("\"burst\": 1, \"color\": [[0, \"#GG0000\"]]"));
         refused("emitters.a.shape.type", one("\"burst\": 1, \"shape\": {\"type\": \"star\"}"));
         refused("emitters.a.shape.radius", one("\"burst\": 1, \"shape\": {\"type\": \"circle\"}"));
@@ -251,6 +254,26 @@ class ParticleEffectDataTest {
         assertNull(fire.texture(3));
         assertEquals(List.of("particles/fire.particles: emitters.lost.texture: no texture nothing, its particles "
                 + "are plain squares"), problems());
+    }
+
+    @Test
+    void aFollowUpTakesTheImageAndAnUnknownClipIsTold() throws IOException, InterruptedException {
+        write("particles/fire.particles", "{\"emitters\": {"
+                + "\"ash\": {\"burst\": 1, \"texture\": \"effects\", \"then\": \"mark\"},"
+                + "\"mark\": {\"burst\": 1},"
+                + "\"smoke\": {\"burst\": 1, \"animation\": \"spark\", \"clip\": \"brun\"}}}");
+        open();
+        resources.reference(ParticleEffectData.class, "fire", "test");
+        pump();
+        ParticleEffectData fire = resources.getResource(ParticleEffectData.class, "fire");
+        assertSame(resources.getResource(TextureData.class, "effects"), fire.texture(1));
+
+        Particles2D particles = new Particles2D();
+        particles.burst(fire, 0, 0);
+        particles.update(0.1f);
+        particles.unload();
+        assertEquals(List.of("The emitter smoke of the particle effect 'fire': no clip brun in the set of animations "
+                + "spark, its particles are plain squares"), problems());
     }
 
     @Test

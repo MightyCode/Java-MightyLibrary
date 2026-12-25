@@ -64,7 +64,6 @@ public final class Particles2D implements IUpdatableDisplayable {
     private final List<ParticlePool> freePools = new ArrayList<>();
     private final List<ParticleStream> streams = new ArrayList<>();
     private final List<ParticleStream> freeStreams = new ArrayList<>();
-    private long poolOrder;
     // Changes when a pool leaves: what was found before is looked for again
     private int poolGeneration;
 
@@ -75,6 +74,8 @@ public final class Particles2D implements IUpdatableDisplayable {
     private float pixelsPerUnit = 1f;
     private long refused;
     private long simulationNanos;
+    // A shape or a behavior of the game runs: it cannot change what is being simulated
+    private boolean inCallback;
 
     // The drawing: the camera asked (null: the 2D camera of the view drawn), then what a pass of draws keeps
     private Camera camera;
@@ -90,7 +91,18 @@ public final class Particles2D implements IUpdatableDisplayable {
     Consumer<ParticlePool> drawProbe;
 
     static {
-        ParticlesAccess.setParticles(Particles2D::visitGroups);
+        ParticlesAccess.setParticles(new ParticlesAccess.IParticlesAccess() {
+            @Override
+            public void visitGroups(Particles2D particles, ParticlesAccess.IGroupVisitor visitor) {
+                particles.visitGroups(visitor);
+            }
+
+            @Override
+            public ParticleStream stream(Particles2D particles, ParticleEffectData effect, float x, float y,
+                                         ParticleOptions options, float rate) {
+                return particles.stream(effect, x, y, options, rate);
+            }
+        });
     }
 
     /** {@link #Particles2D(String)} named {@code particles}. */
@@ -179,6 +191,11 @@ public final class Particles2D implements IUpdatableDisplayable {
         return grid;
     }
 
+    /** How many pixels of the {@link #grid()} make one unit of the world. */
+    public float pixelsPerUnit() {
+        return pixelsPerUnit;
+    }
+
     /**
      * Where the frame drawn now is between the start of the last update (0) and its end (1): the particles are
      * drawn there between their two last states.
@@ -252,8 +269,14 @@ public final class Particles2D implements IUpdatableDisplayable {
      *                                  emitter is placed in a frame and the options give none
      */
     public ParticleStream stream(ParticleEffectData effect, float x, float y, ParticleOptions options) {
+        return stream(effect, x, y, options, 1f);
+    }
+
+    // At this scale of the rates from its warm-up on
+    private ParticleStream stream(ParticleEffectData effect, float x, float y, ParticleOptions options, float rate) {
         EffectState state = check(effect, x, y, options, true);
         ParticleStream stream = new ParticleStream(this);
+        stream.setRate(rate);
         stream.effect = state;
         stream.options.copy(options);
         stream.place(x, y);
@@ -265,6 +288,7 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     private EffectState check(ParticleEffectData effect, float x, float y, ParticleOptions options,
                               boolean continuous) {
+        refuseInCallback();
         Objects.requireNonNull(effect, "effect");
         Objects.requireNonNull(options, "options");
         if (!Float.isFinite(x) || !Float.isFinite(y))
@@ -281,6 +305,13 @@ public final class Particles2D implements IUpdatableDisplayable {
             throw new IllegalArgumentException("the particle effect '" + effect.getDataName() + "' places particles "
                     + "in a frame: give one with the options");
         return state;
+    }
+
+    // A shape or a behavior is called in the middle of a birth or of a step
+    private void refuseInCallback() {
+        if (inCallback)
+            throw new IllegalStateException("called from a shape or a behavior of the particles: it only changes the "
+                    + "particles it receives");
     }
 
     private static ParticleFrame2D Frame(EmitterState emitter, ParticleOptions options) {
@@ -326,12 +357,20 @@ public final class Particles2D implements IUpdatableDisplayable {
             }
             if (kept == null) {
                 kept = new EmitterState(state);
-                kept.describe(name, i, emitter);
+                kept.describe(name, i, emitter, effect.imageOf(i));
             } else {
                 int places = kept.places();
-                kept.describe(name, i, emitter);
+                kept.describe(name, i, emitter, effect.imageOf(i));
                 if (kept.places() != places)
                     resize(kept);
+                for (int j = 0; j < pools.size(); ++j) {
+                    ParticlePool pool = pools.get(j);
+                    if (pool.state != kept)
+                        continue;
+                    reorder(pool, pool.baseLayer, pool.depth);
+                    // A constant color is computed at the birth only: once more with the new one
+                    pool.buffer.tinted = true;
+                }
             }
             emitters[i] = kept;
             state.hasFrameSpace |= emitter.space() == EParticleSpace.FRAME;
@@ -449,6 +488,8 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     // The pool of the particles of this emitter that follow a stream
     private ParticlePool localPool(ParticleStream stream, EmitterState emitter) {
+        // Asked by a follow-up too, before the stream has seen a new version of its effect
+        resolve(stream);
         ParticleStream.Run run = stream.runs[emitter.index];
         if (run.local == null)
             run.local = newPool(emitter, stream.options.layer(), stream.options.depth(), null, stream);
@@ -466,7 +507,6 @@ public final class Particles2D implements IUpdatableDisplayable {
         pool.depth = depth;
         pool.frame = frame;
         pool.owner = owner;
-        pool.order = poolOrder++;
         pool.then = null;
         pool.peak = 0;
         pool.refused = 0;
@@ -477,20 +517,35 @@ public final class Particles2D implements IUpdatableDisplayable {
         pool.listed = true;
         pools.add(pool);
         ++emitter.poolCount;
+        insertInDrawOrder(pool);
+        return pool;
+    }
 
-        // After the pools of the same layer and depth: the newest drawn last
+    // A pool goes to another place of the drawing order: its stream or its emitter changed layer or depth
+    private void reorder(ParticlePool pool, int baseLayer, float depth) {
+        int layer = baseLayer + pool.state.emitter.layer();
+        pool.baseLayer = baseLayer;
+        if (pool.layer == layer && pool.depth == depth)
+            return;
+        drawOrder.remove(pool);
+        pool.layer = layer;
+        pool.depth = depth;
+        insertInDrawOrder(pool);
+    }
+
+    // After the pools of the same layer and depth: the newest drawn last
+    private void insertInDrawOrder(ParticlePool pool) {
         int low = 0;
         int high = drawOrder.size();
         while (low < high) {
             int middle = (low + high) >>> 1;
             ParticlePool other = drawOrder.get(middle);
-            if (other.layer < pool.layer || (other.layer == pool.layer && other.depth <= depth))
+            if (other.layer < pool.layer || (other.layer == pool.layer && other.depth <= pool.depth))
                 low = middle + 1;
             else
                 high = middle;
         }
         drawOrder.add(low, pool);
-        return pool;
     }
 
     private void removePool(int index) {
@@ -502,8 +557,13 @@ public final class Particles2D implements IUpdatableDisplayable {
         EmitterState emitter = pool.state;
         if (pool.owner == null)
             emitter.pools.remove(pool);
-        else if (emitter.index < pool.owner.runCount && pool.owner.runs[emitter.index].local == pool)
-            pool.owner.runs[emitter.index].local = null;
+        else {
+            // Whatever its index: the stream may not have seen the last version of its effect
+            for (int i = 0; i < pool.owner.runCount; ++i) {
+                if (pool.owner.runs[i].local == pool)
+                    pool.owner.runs[i].local = null;
+            }
+        }
         emitter.lastPool = null;
         ++poolGeneration;
         if (--emitter.poolCount == 0)
@@ -576,17 +636,32 @@ public final class Particles2D implements IUpdatableDisplayable {
         }
         if (!init(pool, index, x, y, options.rotation(), options.scaleX(), options.scaleY(), options.tint(),
                 options.velocityX(), options.velocityY(), age, step, -1, -1, -1))
-            --pool.buffer.end;
+            giveBack(pool.buffer);
     }
 
-    // Fills a new particle; false when it has already ended (born long enough ago during a warm-up)
+    // The place of the last particle, that is not born; none left when its emitter failed
+    private static void giveBack(ParticleBuffer buffer) {
+        if (buffer.end > buffer.first)
+            --buffer.end;
+    }
+
+    // Fills a new particle; false when it has already ended (born long enough ago during a warm-up) or when the shape
+    // of its emitter threw
     private boolean init(ParticlePool pool, int index, float x, float y, float turn, float scaleX, float scaleY,
                          int tint, float addedX, float addedY, float age, float step, float width, float height,
                          int image) {
         EmitterState state = pool.state;
         ParticleEmitter emitter = state.emitter;
         Random random = this.random;
-        emitter.shape().emit(random, point);
+        inCallback = true;
+        try {
+            emitter.shape().emit(random, point);
+        } catch (RuntimeException e) {
+            fail(state, "shape " + emitter.shape(), e);
+            return false;
+        } finally {
+            inCallback = false;
+        }
         float offsetX = point.x() * scaleX;
         float offsetY = point.y() * scaleY;
         float direction = emitter.direction() != null ? emitter.direction().pick(random) : point.direction();
@@ -641,6 +716,9 @@ public final class Particles2D implements IUpdatableDisplayable {
             if (data[at + AGE] >= life)
                 return false;
             advance(pool, at, seconds, DragFactor(emitter, seconds));
+            // Died on the grid before the end of the warm-up: its follow-up would have started then
+            if (age > 0 && data[at + LIFE] == 0)
+                return false;
         }
         present(pool, state, index, true);
         return true;
@@ -652,6 +730,8 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     // The speed, the gravity and the friction of one particle over a step
     private void advance(ParticlePool pool, int at, float seconds, float drag) {
+        if ((pool.buffer.meta[at / FLOATS * INTS + FLAGS] & STOPPED) != 0)
+            return;
         ParticleEmitter emitter = pool.state.emitter;
         float[] data = pool.buffer.data;
         float velocityX = (data[at + VELOCITY_X] + emitter.gravityX() * seconds) * drag;
@@ -659,8 +739,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         data[at + VELOCITY_X] = velocityX;
         data[at + VELOCITY_Y] = velocityY;
         if (grid != null && emitter.collision() != EParticleCollision.NONE) {
-            if ((pool.buffer.meta[at / FLOATS * INTS + FLAGS] & STOPPED) == 0)
-                move(pool, at / FLOATS, seconds);
+            move(pool, at / FLOATS, seconds);
         } else {
             data[at + X] += velocityX * seconds;
             data[at + Y] += velocityY * seconds;
@@ -828,6 +907,7 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     // The bursts of the emitters of a stream are born, their durations start again
     void start(ParticleStream stream, boolean warmUp) {
+        refuseInCallback();
         resolve(stream);
         stream.emitting = true;
         ParticleOptions options = stream.options;
@@ -890,6 +970,9 @@ public final class Particles2D implements IUpdatableDisplayable {
             float left = emitter.duration() - run.elapsed;
             if (emitter.rate() == 0 || left <= 0)
                 continue;
+            // A burst always ends: its emitter lost its duration in a new version of the effect
+            if (stream.ofBurst && emitter.duration() == Float.POSITIVE_INFINITY)
+                continue;
             float span = Math.min(seconds, left);
             float added = emitter.rate() * stream.rate() * span;
             float before = run.pending;
@@ -946,6 +1029,7 @@ public final class Particles2D implements IUpdatableDisplayable {
      * @param seconds the duration of the step
      */
     public void update(float seconds) {
+        refuseInCallback();
         if (!(seconds > 0))
             return;
         long start = System.nanoTime();
@@ -957,13 +1041,21 @@ public final class Particles2D implements IUpdatableDisplayable {
                 emitter.readImages();
         }
 
-        // Those born during this step (follow-ups) wait for the next one
+        // Every pool moves before any gives birth to follow-ups: those wait for the next step
         int count = pools.size();
         for (int i = 0; i < count; ++i) {
             ParticlePool pool = pools.get(i);
             pool.readOffset(true);
+            // The particles that follow a stream are drawn where it is, in depth too
+            if (pool.owner != null)
+                reorder(pool, pool.owner.options.layer(), pool.owner.options.depth());
             if (pool.buffer.end > 0)
-                simulate(pool, seconds);
+                move(pool, seconds);
+        }
+        for (int i = 0; i < count; ++i) {
+            ParticlePool pool = pools.get(i);
+            if (pool.buffer.end > 0)
+                finish(pool);
         }
         for (int i = streams.size() - 1; i >= 0; --i) {
             ParticleStream stream = streams.get(i);
@@ -997,7 +1089,8 @@ public final class Particles2D implements IUpdatableDisplayable {
             systems.countStep(simulationNanos);
     }
 
-    private void simulate(ParticlePool pool, float seconds) {
+    // The particles of a pool live a step longer: their speed, their way, the behaviors of the game
+    private void move(ParticlePool pool, float seconds) {
         EmitterState state = pool.state;
         ParticleEmitter emitter = state.emitter;
         ParticleBuffer buffer = pool.buffer;
@@ -1007,7 +1100,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         float drag = DragFactor(emitter, seconds);
         int first = buffer.first;
         int end = buffer.end;
-        boolean collides = grid != null && emitter.collision() != EParticleCollision.NONE;
+        // Without grid too: those already stopped stay
+        boolean collides = emitter.collision() != EParticleCollision.NONE;
         for (int at = first * FLOATS, stop = end * FLOATS; at < stop; at += FLOATS) {
             float age = data[at + AGE];
             if (age < 0)
@@ -1038,14 +1132,25 @@ public final class Particles2D implements IUpdatableDisplayable {
 
         List<IParticleBehavior> behaviors = emitter.behaviors();
         for (int i = 0; i < behaviors.size(); ++i) {
+            inCallback = true;
             try {
                 behaviors.get(i).update(buffer, seconds);
             } catch (RuntimeException e) {
-                fail(state, behaviors.get(i), e);
+                fail(state, "behavior " + behaviors.get(i), e);
                 return;
+            } finally {
+                inCallback = false;
             }
         }
+    }
 
+    // The particles of a pool that ended leave and start their follow-ups, the others are made ready to be drawn
+    private void finish(ParticlePool pool) {
+        EmitterState state = pool.state;
+        ParticleBuffer buffer = pool.buffer;
+        float[] data = buffer.data;
+        int first = buffer.first;
+        int end = buffer.end;
         pool.resetBounds();
         boolean ended = first > 0;
         boolean follows = state.effect.effect.then(state.index) >= 0;
@@ -1068,9 +1173,9 @@ public final class Particles2D implements IUpdatableDisplayable {
             pack(buffer);
     }
 
-    // The behavior of a game threw: reported once, its emitter gives no particle until its effect changes
-    private void fail(EmitterState state, IParticleBehavior behavior, RuntimeException error) {
-        Logger.LogException("The behavior " + behavior + " of the emitter " + state.name + " of the particle effect '"
+    // A shape or a behavior of a game threw: reported once, its emitter gives no particle until its effect changes
+    private void fail(EmitterState state, String culprit, RuntimeException error) {
+        Logger.LogException("The " + culprit + " of the emitter " + state.name + " of the particle effect '"
                 + state.effect.data.getDataName() + "' threw: its particles are removed, and no other is born until "
                 + "the effect changes", error);
         state.failed = true;
@@ -1109,7 +1214,8 @@ public final class Particles2D implements IUpdatableDisplayable {
             int place = place(target);
             if (place < 0)
                 return;
-            init(target, place, x, y, rotation, 1, 1, tint, 0, 0, 0, 0, width, height, image);
+            if (!init(target, place, x, y, rotation, 1, 1, tint, 0, 0, 0, 0, width, height, image))
+                giveBack(target.buffer);
         }
     }
 
@@ -1304,6 +1410,7 @@ public final class Particles2D implements IUpdatableDisplayable {
      * played so far stay ready.
      */
     public void clear() {
+        refuseInCallback();
         for (int i = pools.size() - 1; i >= 0; --i)
             removePool(i);
         for (int i = 0; i < streams.size(); ++i) {

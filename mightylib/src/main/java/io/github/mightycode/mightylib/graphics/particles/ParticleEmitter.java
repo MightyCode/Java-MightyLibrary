@@ -571,7 +571,8 @@ public final class ParticleEmitter {
 
         /**
          * The emitter of the same effect that starts where each particle ends, by its burst: its particles take the
-         * place, the turn, the size and the image of the one that ended. {@code null} (by default) for none.
+         * place, the turn and the tint of the one that ended, and its size and its image unless they have their own.
+         * {@code null} (by default) for none.
          */
         public Builder then(String emitter) {
             then = emitter == null ? null : Name(emitter, "emitter");
