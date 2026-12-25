@@ -73,8 +73,13 @@ public final class CaptionsService implements IEngineService {
 
     // Played once: heard now or never, everywhere
     void played(SoundData sound) {
+        played(sound, 0);
+    }
+
+    // The same on a side
+    void played(SoundData sound, float pan) {
         if (recording)
-            caption(sound.getDataName(), 0);
+            caption(sound.getDataName(), pan);
     }
 
     // The same from a place. One the limits of its description drop is captioned too: the service does not say it

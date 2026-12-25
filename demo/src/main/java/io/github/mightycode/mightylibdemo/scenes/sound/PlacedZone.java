@@ -28,19 +28,23 @@ import java.util.List;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_Z;
 
 /**
  * A small map seen from above, with sounds placed in it: four chimes that stay, at different pitches, and one that goes
  * back and forth (a target followed), each heard up to its range only. The listener goes from the character, moved by
  * the player, to the moving chime, to the center of the camera, then to the visitor of the room of the entities
- * (EntitiesZone) unless the room is left; a short sound is played once under the mouse. The drawing of the sounds
- * (listener, points, ranges) is on. The world camera of the scene does not move: a unit is a pixel of the interface.
+ * (EntitiesZone) unless the room is left; a short sound is played once under the mouse, or on a side without any
+ * place. The drawing of the sounds (listener, points, ranges) is on. The world camera of the scene does not move: a
+ * unit is a pixel of the interface.
  */
 public final class PlacedZone {
     /** The listener goes to its next place. */
     public static final int LISTENER = GLFW_KEY_L;
     /** Plays a short sound under the mouse. */
     public static final int SHOT = GLFW_KEY_N;
+    /** Plays the short sound on a side given by the call, the left then the right: no place, whatever the listener. */
+    public static final int SIDE = GLFW_KEY_Z;
 
     private static final String NODE = "music";
     private static final String[] LISTENER_NAMES = {"the character", "the moving chime", "the center of the camera",
@@ -75,6 +79,7 @@ public final class PlacedZone {
     // Read at each tick by the listener and by the moving chime
     private final ITarget2D[] listenerTargets = {out -> out.set(character), out -> out.set(mover)};
     private int listener;
+    private boolean right;
     private FloatTweening travel;
 
     private RectangleRenderer map;
@@ -204,6 +209,11 @@ public final class PlacedZone {
             Vector2f mouse = scene.camera2D().transformPosition(scene.context().getMouseManager().pos());
             sounds.playOnce(scene.engine().resources().getResource(SoundData.class, shortSound), NODE, SHOT_VOLUME,
                     1, mouse.x, mouse.y);
+        }
+        if (scene.context().getKeyboardManager().keyPressed(SIDE)) {
+            sounds.playOnce(scene.engine().resources().getResource(SoundData.class, shortSound), NODE, SHOT_VOLUME,
+                    1, right ? 1 : -1);
+            right = !right;
         }
 
         // The move keys move one of the two characters

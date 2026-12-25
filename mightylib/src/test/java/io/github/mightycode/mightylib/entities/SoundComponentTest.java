@@ -455,6 +455,7 @@ class SoundComponentTest {
         assertFalse(settings.isPlaced());
         assertThrows(IllegalArgumentException.class,
                 () -> new SoundComponent(new SoundSettings(LONG).position(1, 2)));
+        assertThrows(IllegalArgumentException.class, () -> new SoundComponent(new SoundSettings(LONG).pan(1)));
         assertThrows(IllegalArgumentException.class, () -> new SoundComponent(new SoundSettings(LONG).acrossScenes()));
     }
 

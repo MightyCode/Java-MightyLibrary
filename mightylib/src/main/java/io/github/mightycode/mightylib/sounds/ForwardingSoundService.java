@@ -14,7 +14,7 @@ import java.util.Objects;
  * Captions(sound))}: it then hears the sounds of the game, of the scripts, of the maps and of the musics.
  * <p>
  * The short forms of {@link ISoundService} (its {@code default} methods) call the complete ones of this object: every
- * sound goes through {@link #play(SoundSettings)}, the two complete {@code playOnce} and, for the musics,
+ * sound goes through {@link #play(SoundSettings)}, the three complete {@code playOnce} and, for the musics,
  * {@link #playTogether}. A phase that is overridden ({@link #lateUpdate}, {@link #unload}...) calls {@code super}, or
  * the wrapped service stops working.
  */
@@ -72,6 +72,11 @@ public abstract class ForwardingSoundService implements ISoundService {
     @Override
     public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y) {
         wrapped.playOnce(sound, gainNode, volume, pitch, x, y);
+    }
+
+    @Override
+    public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float pan) {
+        wrapped.playOnce(sound, gainNode, volume, pitch, pan);
     }
 
     @Override

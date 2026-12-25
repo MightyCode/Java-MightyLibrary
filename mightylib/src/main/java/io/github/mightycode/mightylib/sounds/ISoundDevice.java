@@ -29,7 +29,7 @@ public interface ISoundDevice extends ISoundBuffers {
      * already in the volume.
      *
      * @param placed false: the sound is heard as recorded, both sides of a stereo file included; true: as one point
-     * @param pan    from -1 (left) to 1 (right), 0 for a sound that is not placed
+     * @param pan    from -1 (left) to 1 (right), 0 for a sound heard as recorded
      */
     void setPan(int voice, boolean placed, float pan);
 

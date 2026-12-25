@@ -266,6 +266,17 @@ public final class SoundService implements ISoundService {
         begin(once, onces);
     }
 
+    @Override
+    public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float pan) {
+        SoundSettings.CheckPan(pan);
+        if (!canPlayOnce(sound, gainNode, volume, pitch))
+            return;
+        PlayedSound once = once(sound, gainNode, volume, pitch);
+        once.panned = true;
+        once.givenPan = pan;
+        begin(once, onces);
+    }
+
     private boolean canPlayOnce(SoundData sound, String gainNode, float volume, float pitch) {
         SoundSettings.CheckVolume(volume);
         SoundSettings.CheckPitch(pitch);
@@ -379,12 +390,14 @@ public final class SoundService implements ISoundService {
         sound.order = ++launches;
         sound.owner = currentOwner.get();
         sound.listener = null;
-        sound.gap = 0;
+        sound.side = 0;
         sound.distance = 0;
         sound.distanceVolume = 1;
         sound.pan = 0;
         if (sound.placed)
             place(sound);
+        else if (sound.panned)
+            hearPlace(sound);
         if (!sound.listed) {
             sound.listed = true;
             list.add(sound);
@@ -571,7 +584,7 @@ public final class SoundService implements ISoundService {
     private void hearPlaces(List<PlayedSound> list) {
         for (int i = 0; i < list.size(); ++i) {
             PlayedSound sound = list.get(i);
-            if (sound.placed && !sound.ended)
+            if (sound.isPoint() && !sound.ended)
                 hearPlace(sound);
         }
     }
@@ -579,18 +592,23 @@ public final class SoundService implements ISoundService {
     private void hearPlace(PlayedSound sound) {
         SoundListener listener = sound.listener;
         // A sound that fades out keeps the place it was heard at: the listener may be elsewhere at once (another room)
-        if (listener != null && !sound.fading) {
+        if (sound.panned && !sound.fading) {
+            sound.side = sound.givenPan;
+            sound.distance = 0;
+            sound.distanceVolume = 1;
+        } else if (listener != null && !sound.fading) {
             if (sound.target != null)
                 followTarget(sound, sound.target);
             sound.viewWidth = listener.viewWidth;
-            sound.gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
-            sound.distance = SoundPlacement.Distance(sound.gap,
+            float gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
+            sound.side = SoundPlacement.Side(gap, sound.panWidth());
+            sound.distance = SoundPlacement.Distance(gap,
                     SoundPlacement.Gap(listener.gapToY(sound.y), sound.height));
             sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius(), sound.range(),
                     sound.falloff);
         }
         // The setting of the player also counts for a sound whose scene ended
-        sound.pan = SoundPlacement.Pan(sound.gap, sound.panWidth(), panStrength);
+        sound.pan = sound.side * panStrength;
     }
 
     private void followTarget(PlayedSound sound, ITarget2D target) {
@@ -1047,7 +1065,7 @@ public final class SoundService implements ISoundService {
     }
 
     private void giveVoice(PlayedSound sound, int voice) {
-        device.setPan(voice, sound.placed, sound.pan);
+        device.setPan(voice, sound.isPoint(), sound.pan);
         float pitch = sound.playedPitch();
         if (!device.play(voice, sound.buffer, (float) sound.played, sound.loop, sound.heard, pitch)) {
             end(sound);
@@ -1062,7 +1080,7 @@ public final class SoundService implements ISoundService {
         sound.sentVolume = sound.heard;
         sound.sentPitch = pitch;
         sound.sentLoop = sound.loop;
-        sound.sentPlaced = sound.placed;
+        sound.sentAsPoint = sound.isPoint();
         sound.sentPan = sound.pan;
     }
 
@@ -1139,10 +1157,10 @@ public final class SoundService implements ISoundService {
                 device.setLoop(sound.voice, sound.loop);
                 sound.sentLoop = sound.loop;
             }
-            if (sound.pan != sound.sentPan || sound.placed != sound.sentPlaced) {
-                device.setPan(sound.voice, sound.placed, sound.pan);
+            if (sound.pan != sound.sentPan || sound.isPoint() != sound.sentAsPoint) {
+                device.setPan(sound.voice, sound.isPoint(), sound.pan);
                 sound.sentPan = sound.pan;
-                sound.sentPlaced = sound.placed;
+                sound.sentAsPoint = sound.isPoint();
             }
         }
     }

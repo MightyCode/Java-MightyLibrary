@@ -73,6 +73,12 @@ public final class CaptionedSounds {
         }
 
         @Override
+        public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float pan) {
+            caption(sound.getDataName());
+            super.playOnce(sound, gainNode, volume, pitch, pan);
+        }
+
+        @Override
         public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y) {
             caption(sound.getDataName());
             super.playOnce(sound, gainNode, volume, pitch, x, y);
