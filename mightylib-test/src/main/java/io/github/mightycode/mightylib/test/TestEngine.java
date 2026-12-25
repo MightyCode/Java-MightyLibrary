@@ -551,14 +551,15 @@ public final class TestEngine implements AutoCloseable {
     }
 
     /**
-     * Gives back the time of the game as at the start (Engine.time().game()): resumed (the steps left dropped),
-     * unfrozen, at scale 1, from the next tick. The clocks a scene made with Clock.child keep their own settings.
+     * Gives back the time of the game as at the start (Engine.time().game()): every pause lifted, whoever
+     * asked it (the steps left dropped), unfrozen, at scale 1, from the next tick. The clocks a scene made with
+     * Clock.child keep their own settings.
      */
     public TestEngine resetGameTime() {
         enter();
         try {
             Clock game = engine.time().game();
-            game.resume();
+            game.resumeAll();
             game.unfreeze();
             game.setScale(1f);
             return this;

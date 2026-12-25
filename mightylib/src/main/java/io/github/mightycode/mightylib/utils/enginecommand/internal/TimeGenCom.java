@@ -3,17 +3,20 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandContext;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
@@ -23,6 +26,9 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 // The time of the engine: its real and game clocks; pause, tick by tick, scale and freeze of the time of the game
 final class TimeGenCom extends BaseCommand {
     static final String COMMAND_NAME = "time";
+
+    // The pause of the console: the game does not lift it with its own, nor the console the one of the game
+    static final Identifier PAUSE = Identifier.of(Identifier.ENGINE_NAMESPACE, "console");
 
     // The time of the engine, read when the command runs (tests give their own)
     private final Supplier<GameTime> time;
@@ -42,9 +48,11 @@ final class TimeGenCom extends BaseCommand {
         root.executes("The real time and the time of the game: scale, pause, freeze, cap of its delta",
                         context -> describe())
                 .then(literal("pause", "Pause the time of the game from the next tick (the real time goes on)")
-                        .executes(context -> change(Clock::pause, "Game paused")))
-                .then(literal("resume", "Resume the time of the game from the next tick")
-                        .executes(context -> change(Clock::resume, "Game resumed")))
+                        .executes(context -> change(game -> game.pause(PAUSE), "Game paused")))
+                .then(literal("resume", "Lift the pause of the console from the next tick, not those of the game")
+                        .executes(context -> resume(game -> game.resume(PAUSE)))
+                        .then(literal("all", "Lift every pause, those of the game included")
+                                .executes(context -> resume(Clock::resumeAll))))
                 .then(literal("step", "While paused, let the next ticks of the game move by one tick each")
                         .then(argument("ticks", integer(1, 100_000), "Ticks to move, 1 by default")
                                 .optional()
@@ -65,7 +73,7 @@ final class TimeGenCom extends BaseCommand {
                 .append(String.format(Locale.ROOT, "real %.3f s, game %.3f s, scale %s", engineTime.realTime(),
                         engineTime.currentTime(), Number(game.scale())));
         if (game.isPaused())
-            message.append(", paused");
+            message.append(", paused by ").append(Pauses(game));
         if (game.stepsLeft() > 0)
             message.append(", ").append(game.stepsLeft()).append(" ticks to step");
         if (game.isFrozen())
@@ -83,6 +91,8 @@ final class TimeGenCom extends BaseCommand {
                 .put("gameDelta", engineTime.deltaTime())
                 .put("scale", game.scale())
                 .put("paused", game.isPaused())
+                .put("pauses", new JSONArray(game.pauses().stream().map(Identifier::toString)
+                        .collect(Collectors.toList())))
                 .put("stepsLeft", game.stepsLeft())
                 .put("frozen", game.isFrozen())
                 .put("freezeLeft", game.freezeLeft())
@@ -94,6 +104,19 @@ final class TimeGenCom extends BaseCommand {
         GameTime engineTime = time.get();
         action.accept(engineTime.game());
         return CommandResult.ok(done, describe(engineTime));
+    }
+
+    private CommandResult resume(Consumer<Clock> action) {
+        GameTime engineTime = time.get();
+        Clock game = engineTime.game();
+        action.accept(game);
+        return CommandResult.ok(game.isPaused()
+                ? "Still paused by " + Pauses(game) + " (time resume all lifts every pause)"
+                : "Game resumed", describe(engineTime));
+    }
+
+    private static String Pauses(Clock game) {
+        return game.pauses().stream().map(Identifier::toString).collect(Collectors.joining(", "));
     }
 
     private CommandResult step(CommandContext context) {

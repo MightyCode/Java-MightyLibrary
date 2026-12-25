@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The module time of the engine from a script (declared/scripts/time/timekeeper.lua): the clocks read, the game paused
- * and slowed down, a freeze on a hit (a signal), a negative scale or duration refused at the line of the script.
+ * (with a name or not) and slowed down, a freeze on a hit (a signal), a negative scale or duration refused at the line of the script.
  */
 @ExtendWith(BareEngineExtension.class)
 class ScriptTimeModuleTest {
@@ -49,7 +50,7 @@ class ScriptTimeModuleTest {
     // The time of the game of the engine is shared by the tests of the thread: back to its defaults
     @AfterEach
     void tearDown() {
-        game.resume();
+        game.resumeAll();
         game.setScale(1);
         game.unfreeze();
         fixture.close();
@@ -88,6 +89,31 @@ class ScriptTimeModuleTest {
 
         invoke(call("slow").arg(0.5));
         assertEquals(0.5f, game.scale());
+    }
+
+    // A dialog of a script over the menu of the game: each lifts its own pause
+    @Test
+    void aScriptPausesByAName() {
+        game.pause();
+        invoke(call("pauseGame").arg("game:dialog"));
+        assertTrue(game.isPausedBy(Identifier.of("game", "dialog")));
+        invoke(call("resumeGame"));
+        IScriptCall paused = call("pausedBy").arg("game:dialog");
+        assertTrue(paused.invoke(1), fixture.errors());
+        assertTrue(paused.bool(0));
+        paused = call("pausedBy").arg("game:menu");
+        assertTrue(paused.invoke(1), fixture.errors());
+        assertFalse(paused.bool(0));
+        invoke(call("resumeGame").arg("game:dialog"));
+        assertFalse(game.isPaused());
+    }
+
+    @Test
+    void aPauseWhoseNameIsNoIdentifierIsRefusedAtTheLine() {
+        assertFalse(call("pauseGame").arg("dialog").invoke());
+        assertTrue(fixture.errors().contains("time.pause: the name ->dialog<-"), fixture.errors());
+        assertTrue(fixture.errors().contains("timekeeper.lua:9"), fixture.errors());
+        assertFalse(game.isPaused());
     }
 
     // A hit stop: the script of the entity hit freezes the game
