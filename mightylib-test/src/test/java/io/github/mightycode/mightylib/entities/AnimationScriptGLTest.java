@@ -230,7 +230,7 @@ class AnimationScriptGLTest {
             ScriptComponent script = effecter.add(new ScriptComponent("effecter"));
             world.add(effecter);
             try {
-                assertTrue(script.function("burst").call().arg(script.self()).invoke(), script.failure());
+                assertTrue(script.function("playOnce").call().arg(script.self()).invoke(), script.failure());
                 assertEquals(2, world.size(), "the effect at once outside of a pass");
                 Entity effect = world.entities().get(1);
                 assertNull(effect.component(ScriptComponent.class), "no script");

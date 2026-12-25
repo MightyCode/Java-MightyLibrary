@@ -12,7 +12,8 @@ import java.util.List;
  * {@code set = "..."} inside its {@code components}; and the sounds it plays: the first argument of
  * {@code sound.play(}, {@code sound.playAt(} and {@code playSound(}, and the {@code name = "..."} of the {@code sound}
  * of its {@code components}; and its musics: the first argument of {@code music.play(}; and its particle effects: the
- * first argument of {@code burst(} (a function or a method), and the {@code effect = "..."} inside its {@code components}.
+ * first argument of {@code burst(} (a function or a method), and the {@code effect = "..."} inside its
+ * {@code components}.
  */
 final class ScriptRequires {
     private static final String REQUIRE = "require";
