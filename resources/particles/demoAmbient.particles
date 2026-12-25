@@ -1,0 +1,18 @@
+{
+    "emitters": {
+        "dust": {
+            "rate": 14, "lifetime": [5, 9], "warmUp": 8, "capacity": 160,
+            "shape": { "type": "rectangle", "width": 560, "height": 260 },
+            "speed": [4, 12], "size": [2, 4], "color": "#D8D0B8",
+            "alpha": [[0, 0], [0.2, 0.8], [0.8, 0.8], [1, 0]]
+        },
+        "ember": {
+            "rate": 26, "lifetime": [1.5, 3.5], "warmUp": 4, "capacity": 128, "layer": 1,
+            "shape": { "type": "line", "from": { "x": -250, "y": 130 }, "to": { "x": 250, "y": 130 } },
+            "speed": [40, 90], "direction": [-110, -70], "gravity": { "x": 0, "y": -10 }, "drag": 0.3,
+            "size": [3, 6], "scale": [[0, 1], [1, 0.3]],
+            "color": [[0, "#FFE08A"], [0.5, "#FF7A20"], [1, "#C03010"]], "alpha": [[0, 1], [0.7, 1], [1, 0]],
+            "blend": "additive", "light": "none"
+        }
+    }
+}

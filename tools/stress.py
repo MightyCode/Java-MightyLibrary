@@ -9,7 +9,7 @@ Usage:
     python tools/stress.py --no-compile        # skip the compilation of scenario.py
     python tools/stress.py --repeat 5          # 5 game launches per case: median of the medians, spread reported
 
-Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg -> culling -> svg-buttons, T draws the
+Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg -> culling -> svg-buttons -> particles, T draws the
 SVG files in texture, culling not measured here), a number of objects N (K doubles the 1 000
 of the start), a view (everything visible, or ~10 % visible with the main 2D camera zoomed x3.2) and a sort (O:
 by state). The game runs with the vsync off and the batch in mode `orphan`; after a warm-up, 3 samples of `stats`
@@ -41,7 +41,7 @@ ZOOM_10_PERCENT = 3.2
 # geometry)
 MODES = {"rectangles": (0, []), "shapes": (1, []), "mix": (2, []), "svg": (3, []), "svg-trim": (3, ["R"]),
          "svg-texture": (3, ["T"]), "svg-smil": (3, ["N"]), "svg-smil-geometry": (3, ["N", "N"]),
-         "svg-buttons": (5, [])}
+         "svg-buttons": (5, []), "particles": (6, [])}
 
 # name, mode, doublings of N, ~10 % visible, sorted by state, max renderCpuMs, max drawCallsPerFrame (None: measured,
 # not checked). Thresholds: measures of 2026-11-26 (median of 3 runs) + ~15 %; the 10 % cases have no bound of draw
@@ -92,6 +92,9 @@ CASES = [
     # renderer by look and width shared by the buttons, one image by look, the nine parts of every button in one call
     # (2 for the counters). Measure of 2026-12-19 (median of 3 runs: 0.95 ms, runs of 0.9 to 1.0): the highest + ~15 %
     ("svg-1k-buttons", "svg-buttons", 0, False, False, 1.2, 3),
+    # About 32 000 particles alive, ten emitters in one call (2 for the counters): what the rendering costs, the
+    # simulation is in the tick. Measure of 2026-12-25 (median of 3 runs: 0.17 ms, runs of 0.16 to 0.18): + a margin
+    ("particles-32k", "particles", 5, False, False, 0.3, 3),
 ]
 
 

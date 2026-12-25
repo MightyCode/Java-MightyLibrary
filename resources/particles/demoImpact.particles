@@ -1,0 +1,9 @@
+{
+    "emitters": {
+        "spark": {
+            "burst": [10, 16], "lifetime": [0.2, 0.5], "speed": [120, 320], "drag": 3,
+            "size": [3, 5], "scale": [[0, 1], [1, 0.2]], "color": [[0, "#FFFFFF"], [1, "#FFC040"]],
+            "blend": "additive"
+        }
+    }
+}

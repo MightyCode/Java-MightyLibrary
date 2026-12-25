@@ -1,0 +1,8 @@
+{
+    "emitters": {
+        "track": {
+            "rate": 12, "lifetime": "infinite", "size": 12, "color": "#2A2016B0",
+            "space": "frame", "capacity": 148, "whenFull": "replaceOldest", "layer": -1
+        }
+    }
+}

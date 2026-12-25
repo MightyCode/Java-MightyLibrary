@@ -46,6 +46,8 @@ class DemoScenesTest {
                 + "in rooms of Tiled.");
         separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
                 + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
+        separate.put("Particles2D", "Five zones of particles that move all the time and a lighting: with the zones of the "
+                + "sprites or of the materials, the world would hold ten of them.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
                 + "bench of the shapes.");
         separate.put("Tweaks2D", "The tweaks: values saved in data/tweaks.txt and an inspector window of their own; "

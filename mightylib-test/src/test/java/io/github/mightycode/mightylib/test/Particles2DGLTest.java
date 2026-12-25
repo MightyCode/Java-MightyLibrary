@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The particles of a scene, in its 2D batch: the pixels of an opaque one, of a transparent one, of an additive one
-// and of a turned one, in every batched mode; one draw per group; culled out of the view; nothing kept after unload
+// and of a turned one, in every mode of the batch; one draw per group; culled out of the view; nothing kept after unload
 // (the leak check of the kit)
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class Particles2DGLTest {
@@ -63,8 +63,6 @@ class Particles2DGLTest {
             try (Views.Scope ignored = Views.enter(scene)) {
                 Capture capture = new Capture(runner);
                 for (EBatch2DMode mode : EBatch2DMode.values()) {
-                    if (!mode.isBatched())
-                        continue;
                     Views.engine().setBatch2DMode(mode);
                     CapturedDrawing drawing = capture.draw(particles::display);
                     CapturedImage image = drawing.image();
@@ -93,7 +91,8 @@ class Particles2DGLTest {
                             where + "the corner of the square it was");
 
                     // One draw per group seen; the one out of the view writes nothing
-                    assertEquals(4, scene.batch2D().lastFrameDraws(), where + "draws");
+                    if (mode.isBatched())
+                        assertEquals(4, scene.batch2D().lastFrameDraws(), where + "draws");
                     assertEquals(4, particles.drawnCount(), where + "particles written");
                     assertEquals(5, particles.aliveCount());
                 }
