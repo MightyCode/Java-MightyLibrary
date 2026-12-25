@@ -2,14 +2,86 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import org.junit.jupiter.api.Test;
 
+import java.net.URISyntaxException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SceneHistoryTest {
     private static final String DIR = SceneHistory.SCENES_DIRECTORY;
+
+    /** A git that never ends. With "starter", it only starts another one on its output, as the git.exe of the PATH of Windows. */
+    static final class EndlessGit {
+        public static void main(String[] args) throws Exception {
+            if (args[0].equals("starter"))
+                new ProcessBuilder(command("git")).inheritIO().start().waitFor();
+            else
+                Thread.sleep(60_000);
+        }
+
+        static List<String> command(String kind) throws URISyntaxException {
+            Path classes = Path.of(EndlessGit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
+                    classes.toString(), EndlessGit.class.getName(), kind);
+        }
+    }
+
+    // The process of the reading and its child, once both run
+    private static List<ProcessHandle> waitForGit(SceneHistory history) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < deadline) {
+            Process process = history.process();
+            if (process != null) {
+                // Windows may give a console process a conhost.exe of its own: only the java one counts
+                Optional<ProcessHandle> child = process.descendants()
+                        .filter(handle -> handle.info().command().orElse("").contains("java"))
+                        .findFirst();
+                if (child.isPresent())
+                    return List.of(process.toHandle(), child.get());
+            }
+            // Nothing announces the child of another process
+            //noinspection BusyWait
+            Thread.sleep(20);
+        }
+        throw new AssertionError("The process and its child did not start");
+    }
+
+    @Test
+    void aCancelledReadingDestroysGitAndTheProcessItStarted() throws Exception {
+        SceneHistory history = new SceneHistory(EndlessGit.command("starter"));
+        CompletableFuture<Map<String, SceneHistory.Dates>> reading = CompletableFuture.supplyAsync(history::read);
+        List<ProcessHandle> processes = waitForGit(history);
+
+        history.cancel();
+
+        assertNull(reading.get(10, TimeUnit.SECONDS));
+        for (ProcessHandle handle : processes)
+            handle.onExit().get(10, TimeUnit.SECONDS);
+        assertNull(history.process());
+    }
+
+    @Test
+    void aReadingCancelledBeforeItsStartRunsNothing() throws URISyntaxException {
+        SceneHistory history = new SceneHistory(EndlessGit.command("git"));
+        history.cancel();
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertNull(history.read()));
+    }
+
+    @Test
+    void withoutGitThereAreNoDates() {
+        assertEquals(Map.of(), new SceneHistory(List.of("no-such-git-command")).read());
+    }
 
     @Test
     void addedIsTheFirstCommitAndModifiedTheLast() {

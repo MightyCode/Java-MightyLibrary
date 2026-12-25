@@ -77,6 +77,9 @@ public class Menu2D extends Scene {
     private static volatile Map<String, SceneHistory.Dates> sceneDates;
     private static SceneChoices.ESort lastSort = SceneChoices.ESort.GROUP;
 
+    // The reading of the dates by this visit of the menu, cancelled with it; null when they are already known
+    private SceneHistory history;
+
     private SceneChoices choices;
     // By relative class name (SceneChoices.Entry.name): the description, then one line per zone
     private Map<String, String> summaries;
@@ -169,7 +172,12 @@ public class Menu2D extends Scene {
         if (sceneDates != null) {
             choices.setDates(sceneDates);
         } else {
-            engine().workers().supply(SceneHistory::Read).thenAcceptAsync(dates -> {
+            history = new SceneHistory();
+            engine().workers().supply(history::read).thenAcceptAsync(dates -> {
+                // Cancelled: read again by the next visit of the menu
+                if (dates == null)
+                    return;
+
                 sceneDates = dates;
                 // The menu may be gone (unload sets choices to null)
                 if (choices != null) {
@@ -539,6 +547,12 @@ public class Menu2D extends Scene {
     @Override
     public void unload() {
         super.unload();
+
+        // git does not outlive the menu: the stop of the engine would wait for it
+        if (history != null) {
+            history.cancel();
+            history = null;
+        }
 
         if (title != null)
             title.unload();
