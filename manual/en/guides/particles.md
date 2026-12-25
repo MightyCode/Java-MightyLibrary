@@ -58,6 +58,22 @@ changes at once: the particles alive keep what was drawn at their birth.
 Without texture, a particle is a square of its color. The particles receive the [2D light](lighting-2d.md) as your
 sprites do.
 
+## One effect, several images
+
+The pieces of a broken object differ only by their image. Write one effect, and choose the image when you play it, with
+the [[api:ParticleOptions]]:
+
+- [[api:ParticleOptions#clip|clip("wheel")]] plays this clip of the set of animations of the emitter instead of its
+  own;
+- [[api:ParticleOptions#region|region(2)]] gives every particle the third region of the emitter, instead of one drawn at
+  random.
+
+[[example:ScrapPieces#burst]]
+
+An emitter without this clip or this region keeps its image, and a `then` without image keeps the one of the particle it
+follows: the wheel lands as a wheel. When no emitter has it, `burst` and `stream` throw an
+`IllegalArgumentException`.
+
 ## Hit the walls
 
 With a `collision`, the center of a particle is stopped by the solid cells of the grid of your

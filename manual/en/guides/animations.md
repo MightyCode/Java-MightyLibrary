@@ -186,6 +186,10 @@ at the end of its clip: a puff of smoke or a spark that plays once.
 
 [[example:KnightAnimations#entity]]
 
+This one gives the component a renderer: it needs a window. For entities that also run without one, in a server or in
+a quick test, [[api:AnimationComponent#of|AnimationComponent.of(animator)]] makes the choice: drawn in an engine with
+windows (call it in the code of a launched scene), without drawing otherwise, with the same frames, events and ends.
+
 For a clip that plays once, the world makes the entity for you:
 [[api:EntityWorld#effect(AnimationSetData,String,float,float)|effect]]
 plays a clip that ends at a point of the world, the origin of its frames at that point, then removes the entity and

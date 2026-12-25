@@ -68,6 +68,17 @@ Draw your bodies at their pixel too: the [arcade physics](arcade-physics.md) giv
 pixels (`pixelX()`, `pixelY()`), and the [follow camera](follow-camera.md) rounds its own movement so that a body on
 whole pixels never trembles on the screen.
 
+## Texts
+
+The engine brings a pixel art font, [[api:EngineResources#PIXEL_FONT]], drawn without smoothing at 16 pixels: give your
+texts a font size of 16 or a whole multiple (32, 48), at a whole position, and each of its pixels stays a square.
+[[api:EngineResources#PIXEL_FONT_BOLD]], [[api:EngineResources#PIXEL_FONT_ITALIC]] and
+[[api:EngineResources#PIXEL_FONT_BOLD_ITALIC]] are its other styles.
+
+By default a game loads all its resources at the start, and the four styles are ready like the rest. Only a game that
+loads its resources by batches ([[api:Resources.BatchResourcesMethod]]) has something to do: the engine loads the regular
+style alone, and a batch of the game names the texture and the font of each other style it uses.
+
 ## Check it in the game
 
 In debug mode, the console gives what the engine computed:
