@@ -3,7 +3,7 @@ package io.github.mightycode.mightylib.graphics.gui;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
 /**
@@ -90,9 +90,10 @@ public abstract class GUI {
      * Computes the state and the activation of this tick from the mouse, the selection and the actions: once a tick,
      * before display (a GUIList does it for its elements, with its activation actions). PRESSED while one of the
      * actions is held during the selection, wherever the press began (a click held elsewhere then moved over it shows
-     * it pressed); activated at the tick one of them is in the trigger state.
+     * it pressed); activated at the tick one of them is in the trigger state. The inputs are those of the window or of
+     * one player.
      */
-    public final void update(IInputManager inputManager, InputAction... actionIds) {
+    public final void update(IInputs inputs, InputAction... actionIds) {
         activated = false;
         if (!enabled) {
             state = EGUIState.DISABLED;
@@ -106,9 +107,9 @@ public abstract class GUI {
 
         boolean held = false;
         for (InputAction actionId : actionIds) {
-            if (inputManager.isInput(actionId, trigger))
+            if (inputs.isInput(actionId, trigger))
                 activated = true;
-            if (inputManager.getState(actionId))
+            if (inputs.getState(actionId))
                 held = true;
         }
 
