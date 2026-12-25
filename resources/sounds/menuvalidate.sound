@@ -1,0 +1,6 @@
+{
+    "variants": ["hit1"],
+    "volume": 0.3,
+    "pitch": 1.5,
+    "node": "noise"
+}

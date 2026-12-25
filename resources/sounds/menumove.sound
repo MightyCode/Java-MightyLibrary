@@ -1,0 +1,5 @@
+{
+    "variants": ["selectogg"],
+    "volume": 0.2,
+    "node": "noise"
+}

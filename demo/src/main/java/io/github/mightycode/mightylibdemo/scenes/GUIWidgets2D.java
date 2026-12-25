@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.graphics.gui.HorizontalSlider;
 import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
 import io.github.mightycode.mightylib.graphics.gui.ScrollList;
 import io.github.mightycode.mightylib.graphics.gui.TextField;
+import io.github.mightycode.mightylib.graphics.gui.TextMenu;
+import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
 import io.github.mightycode.mightylib.graphics.gui.TextureDrawable;
 import io.github.mightycode.mightylib.graphics.gui.VerticalSlider;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
@@ -24,6 +26,7 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.FloatTweening;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -37,11 +40,13 @@ import java.util.List;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
- * GUI widgets, two zones of a fixed interface (DemoZones.screen). widgets: the square goes back and forth with the
+ * GUI widgets, the zones of a fixed interface (DemoZones.screen). widgets: the square goes back and forth with the
  * tweening type chosen in the EnumSelector; the horizontal slider sets its size, the vertical slider the amplitude of
  * the shake that Enter starts (Shaking2D driven by a Vector2fTweening going from the amplitude to zero). textfield: a
  * TextField and the focus of the window. Click the field to type (Ctrl+A/C/X/V, arrows, Home/End, mouse selection);
@@ -50,14 +55,17 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
  * not one); Escape with the scene holding the focus goes back to the menu. svg-gui: buttons drawn by their style
  * (ButtonStyle): the four states of one SVG file (SVGDrawable, a group per state), a wide button in nine-slice, an
  * icon with a text and an icon alone, a ScrollList of SVG rows, a pixel art frame in nine-slice (TextureDrawable); T
- * draws the icons in texture or in vector.
+ * draws the icons in texture or in vector. menu: a TextMenu, a column of texts with one entry always selected; an entry
+ * disables the one below it, that one hides the last one, disabled from the start; a sound for a move, one for a
+ * validation. Enter validates it and shakes the square: every zone works at once.
  * Check: python tools/scenario.py "scene GUIWidgets2D" wait-loaded "zone textfield" "?gl summary"
  */
 public class GUIWidgets2D extends Scene {
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
     private static final float[] WIDGETS = {20, 60, 640, 400};
     private static final float[] SVG_GUI = {680, 60, 580, 400};
-    private static final float[] TEXT_FIELD = {20, 520, 1240, 180};
+    private static final float[] TEXT_FIELD = {20, 520, 940, 180};
+    private static final float[] MENU = {980, 520, 280, 180};
 
     // The track of the square, in the zone widgets
     private static final float LEFT = 60f;
@@ -101,10 +109,14 @@ public class GUIWidgets2D extends Scene {
     private String shownSvgInfo;
     private String lastActivated = "-";
 
+    // The zone menu: its entries change each other
+    private TextMenu menu;
+    private Text menuInfo;
+
     private DemoHelp demoHelp;
     private DemoZones zones;
 
-    // The files of the zone svg-gui (assets/demo/batchs/gui.batch)
+    // The files of the zones svg-gui and menu (assets/demo/batchs/gui.batch)
     @Override
     protected String[] getInvolvedBatch() {
         return new String[]{"gui"};
@@ -115,6 +127,8 @@ public class GUIWidgets2D extends Scene {
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ENTER shakes the square, when the scene has the focus",
                         "Clicking a button or a row of the zone svg-gui activates it",
+                        demoHelp.key(GLFW_KEY_W) + " and " + demoHelp.key(GLFW_KEY_S)
+                                + " choose an entry of the zone menu, ENTER or a click on it validates it",
                         demoHelp.key(GLFW_KEY_T) + " draws the icons of the zone svg-gui in texture or in vector",
                         "A click on the field gives it the focus; ESCAPE, ENTER, UP, DOWN or a click elsewhere "
                                 + "give it back",
@@ -130,11 +144,13 @@ public class GUIWidgets2D extends Scene {
         zones = DemoZones.screen(this)
                 .place("widgets", WIDGETS[0], WIDGETS[1], WIDGETS[2], WIDGETS[3])
                 .place("svg-gui", SVG_GUI[0], SVG_GUI[1], SVG_GUI[2], SVG_GUI[3])
-                .place("textfield", TEXT_FIELD[0], TEXT_FIELD[1], TEXT_FIELD[2], TEXT_FIELD[3]);
+                .place("textfield", TEXT_FIELD[0], TEXT_FIELD[1], TEXT_FIELD[2], TEXT_FIELD[3])
+                .place("menu", MENU[0], MENU[1], MENU[2], MENU[3]);
 
         launchWidgets();
         launchSVGGui();
         launchTextField();
+        launchMenu();
     }
 
     private void launchWidgets() {
@@ -228,6 +244,34 @@ public class GUIWidgets2D extends Scene {
         fieldInfo = text(680, 530, 22);
         shownFieldInfo = null;
         showTexts();
+    }
+
+    private void launchMenu() {
+        menu = new TextMenu(context());
+        menu.setPosition(MENU[0] + MENU[2] * 0.5f, MENU[1] + 24).setSpacing(32).setFontSize(22)
+                .setupActions(ActionId.SELECT_UP, ActionId.SELECT_DOWN, ActionId.ENTER)
+                .setClickActions(ActionId.LEFT_CLICK)
+                .setMoveSound(resources().getResource(SoundData.class, "menumove"))
+                .setValidateSound(resources().getResource(SoundData.class, "menuvalidate"));
+        Color4f selected = new Color4f(0.95f, 0.8f, 0.2f, 1f);
+        menu.style().setTextColor(EGUIState.NORMAL, TEXT_COLOR).setTextColor(EGUIState.HOVERED, selected)
+                .setTextColor(EGUIState.PRESSED, selected);
+
+        menuInfo = text(MENU[0] + 12, MENU[1] + 146, 20);
+        menuInfo.setText("Last: -");
+
+        menu.add("Play", () -> menuInfo.setText("Last: Play"));
+        TextMenuEntry lock = menu.add("Lock the next");
+        TextMenuEntry hide = menu.add("Hide the last");
+        TextMenuEntry last = menu.add("Locked").setEnabled(false);
+        lock.setAction(() -> {
+            hide.setEnabled(!hide.isEnabled());
+            lock.setLabel(hide.isEnabled() ? "Lock the next" : "Unlock the next");
+        });
+        hide.setAction(() -> {
+            last.setVisible(!last.isVisible());
+            hide.setLabel(last.isVisible() ? "Hide the last" : "Show the last");
+        });
     }
 
     // A text of the scene at this left top corner, in virtual pixels
@@ -327,6 +371,8 @@ public class GUIWidgets2D extends Scene {
             startShake();
         }
 
+        menu.update();
+
         if (input.inputPressed(ActionId.ESCAPE))
             DemoScenes.OpenMenu(sceneManager());
 
@@ -404,6 +450,9 @@ public class GUIWidgets2D extends Scene {
         field.display();
         fieldInfo.display();
 
+        menu.display();
+        menuInfo.display();
+
         zones.display();
         demoHelp.display();
         setAndDisplayRealScene();
@@ -424,6 +473,8 @@ public class GUIWidgets2D extends Scene {
         info.unload();
         field.unload();
         fieldInfo.unload();
+        menu.unload();
+        menuInfo.unload();
 
         buttons.unload();
         svgList.unload();

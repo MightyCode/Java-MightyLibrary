@@ -18,6 +18,15 @@
             ],
             "regex" : [
             ]
+        },
+        {
+            "type" : "SoundData",
+            "files" : [
+                "menumove",
+                "menuvalidate"
+            ],
+            "regex" : [
+            ]
         }
     ]
 }

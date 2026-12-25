@@ -193,7 +193,9 @@ public final class DemoScenes {
                     .zone("svg-gui", "SVG GUI: buttons in four states of one SVG, nine-slice, icons, SVG rows, "
                             + "pixel art")
                     .zone("textfield", "Text field: the focus, the changes, the submissions, the key that gave the "
-                            + "focus back"),
+                            + "focus back")
+                    .zone("menu", "Menu: a column of texts, an entry disabled, one hidden, the sounds of a move and "
+                            + "a validation"),
             scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
                             + "held with their label in the layout of the system and the text typed. Real keys, "
