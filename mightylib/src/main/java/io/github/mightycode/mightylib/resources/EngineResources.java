@@ -55,6 +55,14 @@ public final class EngineResources {
     public static final String MULTI_COLORED_SHAPE_2D = "multiColoredShape2D";
     public static final String COLORED_TEXT = "coloredText";
     public static final String POST_PROCESSING = "postProcessing";
+    // Full screen effects (ScreenEffects2D): the copy of an image, then the effects of the engine
+    public static final String SCREEN_COPY = "screenCopy";
+    public static final String SCREEN_INVERT = "screenInvert";
+    public static final String SCREEN_VIGNETTE = "screenVignette";
+    public static final String SCREEN_VEIL = "screenVeil";
+    public static final String SCREEN_GRADING = "screenGrading";
+    public static final String SCREEN_BLUR = "screenBlur";
+    public static final String SCREEN_SHAKE = "screenShake";
     public static final String COLOR_SHAPE_3D = "colorShape3D";
     public static final String TEXTURE_3D = "texture3D";
     public static final String SKYBOX = "skybox";
@@ -66,7 +74,8 @@ public final class EngineResources {
             ROUNDED_RECTANGLE_2D, CIRCLE_2D, ELLIPSE_2D, TRIANGLE_2D, ARC_2D, REGULAR_POLYGON_2D,
             POINTS_2D, GRID_2D, STROKE_2D, SPRITE_2D, SPRITE_2D_INSTANCED,
             SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH, SVG_2D, SVG_2D_BATCH, LIGHT_2D, PARTICLE_2D,
-            MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING,
+            MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING, SCREEN_COPY, SCREEN_INVERT,
+            SCREEN_VIGNETTE, SCREEN_VEIL, SCREEN_GRADING, SCREEN_BLUR, SCREEN_SHAKE,
             COLOR_SHAPE_3D, TEXTURE_3D, SKYBOX, MULTI_COLORED_LIGHTING_3D, TEXTURE_MULTIPLE_LIGHTS_3D);
 
     // The shaders of the engine, all loaded by its batch
@@ -79,6 +88,9 @@ public final class EngineResources {
     // White 1x1 sRGB texture (ColorTextureData, no file), declared by the texture loader and loaded by the batch of
     // the engine: the texture of a colored draw in a 2D batch
     public static final String WHITE_TEXTURE = "color/ffffffff";
+    // Neutral color lookup table of 16 slices (NeutralLutTextureData, no file, linear), declared by the texture
+    // loader and loaded by the batch of the engine: the table of a color grading that changes nothing
+    public static final String NEUTRAL_LUT = "lut/neutral16";
 
     // ---- Fonts (textures/fonts/fonts.json, atlas in textures/textures.json) ----
 

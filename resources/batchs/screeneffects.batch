@@ -1,0 +1,13 @@
+{
+    "batchs": [
+        {
+            "type": "TextureData",
+            "files": [
+                "demoCold",
+                "demoEmber",
+                "container"
+            ],
+            "regex": []
+        }
+    ]
+}

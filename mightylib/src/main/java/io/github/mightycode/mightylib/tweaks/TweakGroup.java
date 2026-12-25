@@ -135,8 +135,8 @@ public final class TweakGroup {
     }
 
     /**
-     * Gives the place shown for the values, monitors and buttons declared on this group from now on, in place of the
-     * line of the Java code that declares them: the file and line of a script ({@code scripts/player.lua:3}), for
+     * Gives the place shown for the values, monitors and buttons declared on this group from now on (and for a value
+     * given a new default), in place of the line of the Java code that declares them: the file and line of a script ({@code scripts/player.lua:3}), for
      * the debug tools and the file of the changes. Null to go back to the line of the code.
      *
      * @return this group
@@ -147,7 +147,7 @@ public final class TweakGroup {
     }
 
     // The place of a declaration: the one given, else the line of the code
-    private String siteOfDeclaration() {
+    String siteOfDeclaration() {
         String given = site;
         return given != null ? given : TweakKey.CaptureSite();
     }

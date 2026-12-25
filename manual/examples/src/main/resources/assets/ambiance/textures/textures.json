@@ -1,0 +1,11 @@
+{
+ "textures": {
+  "lut": {
+   "ember": {
+    "file": "ember.png",
+    "qualityType": "linear",
+    "colorSpace": "linear"
+   }
+  }
+ }
+}

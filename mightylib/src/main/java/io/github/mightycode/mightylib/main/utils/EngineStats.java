@@ -120,6 +120,12 @@ public final class EngineStats {
     private long lightPlaceNanos;
     private long lightImagesGpu;
     private long lightImageGpuNanos;
+    // Full screen effects: applications of a chain, their passes (copies included), CPU and GPU time
+    private long screenEffects;
+    private long screenEffectPasses;
+    private long screenEffectNanos;
+    private long screenEffectsGpu;
+    private long screenEffectGpuNanos;
     // SVG files: geometries built, draws of a level nearest to the one asked (it was building); bytes of the cache
     private long svgBuilds;
     private long svgNearestDraws;
@@ -192,6 +198,9 @@ public final class EngineStats {
     private double lightImageCpuMs;
     private double lightPlaceCpuMs;
     private double lightImageGpuMs = -1;
+    private double screenEffectPassesPerFrame;
+    private double screenEffectCpuMs;
+    private double screenEffectGpuMs = -1;
     private double svgBuildsPerFrame;
     private double svgNearestDrawsPerFrame;
     private long svgCacheBytesRead;
@@ -312,6 +321,20 @@ public final class EngineStats {
         if (gpuNanos >= 0) {
             ++lightImagesGpu;
             lightImageGpuNanos += gpuNanos;
+        }
+    }
+
+    /**
+     * An application of a chain of full screen effects: its passes, its CPU time in nanoseconds, and the last GPU
+     * time known in nanoseconds (a few frames late; negative when not known yet: not counted).
+     */
+    public void countScreenEffects(int passes, long nanos, long gpuNanos) {
+        ++screenEffects;
+        screenEffectPasses += passes;
+        screenEffectNanos += nanos;
+        if (gpuNanos >= 0) {
+            ++screenEffectsGpu;
+            screenEffectGpuNanos += gpuNanos;
         }
     }
 
@@ -444,6 +467,11 @@ public final class EngineStats {
         lightImageGpuMs = lightImagesGpu == 0 ? -1 : lightImageGpuNanos / 1e6 / lightImagesGpu * lightImagesPerFrame;
         lightImages = lightsTotal = lightsDrawn = lightImageNanos = lightPlaceNanos = lightImagesGpu = 0;
         lightImageGpuNanos = 0;
+        screenEffectPassesPerFrame = screenEffectPasses / frameCount;
+        screenEffectCpuMs = screenEffectNanos / 1e6 / frameCount;
+        screenEffectGpuMs = screenEffectsGpu == 0 ? -1
+                : screenEffectGpuNanos / 1e6 / screenEffectsGpu * (screenEffects / frameCount);
+        screenEffects = screenEffectPasses = screenEffectNanos = screenEffectsGpu = screenEffectGpuNanos = 0;
         svgBuildsPerFrame = svgBuilds / frameCount;
         svgNearestDrawsPerFrame = svgNearestDraws / frameCount;
         svgCacheBytesRead = svgCacheBytes;
@@ -537,6 +565,8 @@ public final class EngineStats {
                 .put("lightsPerFrame", round(lightsPerFrame)).put("drawnPerFrame", round(lightsDrawnPerFrame))
                 .put("imageCpuMs", round(lightImageCpuMs)).put("placeCpuMs", round(lightPlaceCpuMs))
                 .put("imageGpuMs", round(lightImageGpuMs)));
+        json.put("screenEffects2D", new JSONObject().put("passesPerFrame", round(screenEffectPassesPerFrame))
+                .put("cpuMs", round(screenEffectCpuMs)).put("gpuMs", round(screenEffectGpuMs)));
         json.put("particles2D", new JSONObject().put("groups", particleGroups).put("alive", particlesAlive)
                 .put("drawnPerFrame", round(particlesDrawnPerFrame)).put("refusedPerSecond", particlesRefusedPerSecond)
                 .put("simulationMsPerFrame", round(particleSimulationMsPerFrame)));

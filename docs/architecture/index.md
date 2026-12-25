@@ -30,6 +30,7 @@
 - `particules-2d.md` (`graphics/particles`, `resources/particles`) : effets et émetteurs, fichier `.particles`, simulation, réserves, repères, grille, dessin.
 - `eclairage-2d.md` (`graphics/renderer/_2D/light`) : image de lumière, lumières, réception par dessin, lumière dans l'air, ombres et occultants.
 - `decoupe-2d.md` (`physics/cutout`, `graphics/renderer/_2D/cutout`) : zones de découpe, règle de pixel, image de découpe lue par les dessins.
+- `effets-ecran-2d.md` (`graphics/renderer/_2D/screeneffect`) : chaîne d'effets plein écran d'une scène, effets, réglages en fondu, table de couleurs.
 - `rendu-debug.md` (`graphics/debug`) : `DebugDraw2D`.
 - `rendu-texte.md` (`graphics/text`) : `Text`, police, retour à la ligne, padding.
 - `camera-2d.md` (`scenes/camera`) : projection, unités, suivi, tremblement.

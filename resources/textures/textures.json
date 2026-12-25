@@ -18,6 +18,18 @@
 		},
 		"players" : {
 		},
+		"lut" : {
+			"demoCold" : {
+				"file": "demoCold.png",
+				"qualityType" : "linear",
+				"colorSpace" : "linear"
+			},
+			"demoEmber" : {
+				"file": "demoEmber.png",
+				"qualityType" : "linear",
+				"colorSpace" : "linear"
+			}
+		},
 		"world" : {
 			"container" : {
 				"file": "container.jpg",

@@ -12,7 +12,8 @@
             "files": [
                 "engineSans",
                 "engineMono",
-                "color/ffffffff"
+                "color/ffffffff",
+                "lut/neutral16"
             ],
             "regex": []
         },
@@ -50,6 +51,13 @@
                 "multiColoredShape2D",
                 "coloredText",
                 "postProcessing",
+                "screenCopy",
+                "screenInvert",
+                "screenVignette",
+                "screenVeil",
+                "screenGrading",
+                "screenBlur",
+                "screenShake",
                 "colorShape3D",
                 "texture3D",
                 "skybox",

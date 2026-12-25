@@ -1,0 +1,297 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
+
+import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
+import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
+import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
+import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
+import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A full screen effect of a chain ({@link ScreenEffects2D}): a shader that reads the image of the view and writes it
+ * again, changed, in one pass or several. Its fragment shader includes utils/screenEffect.glsl (screenIn reads the
+ * image at texCoords, screenOut writes the result, mlIntensity is the intensity of the effect) and is linked with
+ * the vertex shader framebuffers/postProcessingV.glsl. Its values are parameters it declares in its constructor
+ * (number, vector, color, lut), each sent to a uniform: the game changes them, the presets of the chain fade them.
+ * An effect is in one chain at a time; it is skipped, at no cost, while it is turned off, while its intensity is 0
+ * and while its shader is not loaded. Main thread.
+ */
+public abstract class ScreenEffect2D {
+    private final String name;
+    private final String shader;
+    /** The name of the parameter every effect has: its intensity, from 0 to 1. */
+    public static final String INTENSITY = "intensity";
+
+    private boolean enabled = true;
+    // Held on or off by a tweak, whatever the game asks
+    private boolean enabledHeld;
+    private boolean heldEnabled;
+    // Its tweakable values, while it is in a chain
+    private ScreenEffectTweaks tweaks;
+    private final List<ScreenEffectParameter> parameters = new ArrayList<>();
+    private final List<ScreenEffectParameter> readOnly = Collections.unmodifiableList(parameters);
+    private final ScreenEffectParameter intensity;
+    // The chain it is in, null when in none
+    private ScreenEffectList list;
+    // Made at the first frame of the effect in a chain, deleted when it leaves it
+    private FullScreenPass pass;
+
+    private final Vector2f texelSize = new Vector2f();
+    private final ShaderValue texelSizeValue = new ShaderValue(ShaderUniforms.SCREEN_TEXEL_SIZE, Vector2f.class,
+            texelSize);
+    private final ShaderValue passValue = new ShaderValue(ShaderUniforms.SCREEN_PASS, Integer.class, 0);
+    private final ShaderValue encodedValue = new ShaderValue(ShaderUniforms.SCREEN_ENCODED, Integer.class, 1);
+
+    /**
+     * name: how the effect is found in its chain ({@link ScreenEffects2D#effect}), unique in it. shader: the name of
+     * its program (ShaderData), which may still be loading.
+     */
+    protected ScreenEffect2D(String name, String shader) {
+        this.name = Objects.requireNonNull(name, "name");
+        this.shader = Objects.requireNonNull(shader, "shader");
+        if (name.isEmpty())
+            throw new IllegalArgumentException("The name of a screen effect is not empty");
+        intensity = number(INTENSITY, ShaderUniforms.SCREEN_INTENSITY, 1f, 0f, 1f);
+    }
+
+    /** The name of the effect in its chain. */
+    public final String name() {
+        return name;
+    }
+
+    /** The name of the program of the effect. */
+    public final String shader() {
+        return shader;
+    }
+
+    /** Turned off, the effect is skipped: the image goes to the next effect unchanged. */
+    public final ScreenEffect2D setEnabled(boolean enabled) {
+        this.enabled = enabled;
+        return this;
+    }
+
+    /** False when it is turned off, by the game or by its tweak (the command tweak, group screen_effects). */
+    public final boolean isEnabled() {
+        return enabledHeld ? heldEnabled : enabled;
+    }
+
+    /**
+     * How much of the effect is seen, from 0 (skipped) to 1 (the default); clamped. Sent to the shader as
+     * mlIntensity, which mixes the image read with its result.
+     */
+    public final ScreenEffect2D setIntensity(float intensity) {
+        this.intensity.setNumber(intensity);
+        return this;
+    }
+
+    public final float getIntensity() {
+        return intensity.getNumber();
+    }
+
+    // ---- Parameters ----
+
+    /**
+     * Declares a number between two bounds, sent to this uniform (float). Called in the constructor of the effect.
+     * @throws IllegalArgumentException when the effect has a parameter of this name already
+     */
+    protected final ScreenEffectParameter number(String name, String uniform, float value, float min, float max) {
+        return declare(new ScreenEffectParameter(name, uniform, value, min, max));
+    }
+
+    /**
+     * Declares a vector of 2 to 4 numbers, sent to this uniform (vec2, vec3 or vec4). Called in the constructor of
+     * the effect.
+     * @throws IllegalArgumentException when the effect has a parameter of this name already
+     */
+    protected final ScreenEffectParameter vector(String name, String uniform, float... value) {
+        return declare(new ScreenEffectParameter(name, uniform, EScreenEffectParameter.VECTOR, value));
+    }
+
+    /**
+     * Declares an sRGB color with its alpha, sent to this uniform (vec4) as given: the shader of an effect that
+     * works on linear values decodes it. Called in the constructor of the effect.
+     * @throws IllegalArgumentException when the effect has a parameter of this name already
+     */
+    protected final ScreenEffectParameter color(String name, String uniform, Color4f value) {
+        return declare(new ScreenEffectParameter(name, uniform, EScreenEffectParameter.COLOR, value.getR(),
+                value.getG(), value.getB(), value.getA()));
+    }
+
+    /**
+     * Declares a color lookup table ({@link LutStrip}) read on the texture units unit and unit + 1 of the effect
+     * (two units a Material takes: Material.setTextureChannel refuses the reserved ones when the effect is first
+     * drawn): the samplers uniform and uniform + "From" (the table it fades from, the same one without a
+     * fade), the float uniform + "Mix" (0: the table it fades from, 1: its own) and the vec2 uniform + "Sizes"
+     * (the size of each); utils/lut.glsl reads them. texture: the table shown first. Called in the constructor of
+     * the effect, which asks {@link #tableReady} in its passes().
+     * @throws IllegalArgumentException when the effect has a parameter of this name already
+     */
+    protected final ScreenEffectParameter lut(String name, String uniform, int unit, String texture) {
+        return declare(new ScreenEffectParameter(name, uniform, unit, texture));
+    }
+
+    private ScreenEffectParameter declare(ScreenEffectParameter parameter) {
+        if (parameter(parameter.name()) != null)
+            throw new IllegalArgumentException("The effect " + name + " has a parameter " + parameter.name()
+                    + " already");
+        parameters.add(parameter);
+        if (pass != null)
+            parameter.attach(pass);
+        return parameter;
+    }
+
+    /** The parameter of this name, null when the effect has none. */
+    public final ScreenEffectParameter parameter(String name) {
+        for (int i = 0; i < parameters.size(); ++i) {
+            if (parameters.get(i).name().equals(name))
+                return parameters.get(i);
+        }
+        return null;
+    }
+
+    /** The parameters of the effect, its intensity first, read only. */
+    public final List<ScreenEffectParameter> parameters() {
+        return readOnly;
+    }
+
+    /**
+     * True when the texture of this table of the effect is loaded and holds a table (a texture that is unknown, or
+     * no strip, is reported once in the log): an effect returns 0 from passes() until then. Called in passes().
+     */
+    protected final boolean tableReady(ScreenEffectParameter table) {
+        if (table.kind() != EScreenEffectParameter.LUT || !parameters.contains(table))
+            throw new IllegalArgumentException(table.name() + " is not a table of the effect " + name);
+        return pass != null && table.resolveTable(pass.material());
+    }
+
+    /** The chain the effect is in, null when in none. */
+    public final ScreenEffects2D chain() {
+        return list == null ? null : list.owner();
+    }
+
+    // ---- Hooks ----
+
+    /**
+     * Hook called once per frame before the effect is drawn: the number of passes of its shader this frame, each
+     * reading the result of the previous one (mlPass: its index). 0: skipped this frame. The base returns 1.
+     */
+    protected int passes() {
+        return 1;
+    }
+
+    /**
+     * Hook: true when the shader works on linear values (a blur), false (the base) on sRGB encoded colors, as an
+     * image editor shows them (a color grading, a veil). screenIn and screenOut of utils/screenEffect.glsl convert.
+     */
+    protected boolean linear() {
+        return false;
+    }
+
+    /**
+     * Hook called before each pass of the effect is drawn (pass: its index, from 0): the values of the pass are set
+     * here. The base does nothing.
+     */
+    protected void prepare(int pass) {
+    }
+
+    /**
+     * Hook called at each tick of the view while the effect is in a chain, turned on or not: seconds moved by the
+     * clock of the chain (0 while it is paused). What moves in time (a flash that fades) moves here, never when
+     * drawing. The base does nothing.
+     */
+    protected void update(float seconds) {
+    }
+
+    // ---- Chain ----
+
+    ScreenEffectList list() {
+        return list;
+    }
+
+    void setList(ScreenEffectList list) {
+        this.list = list;
+    }
+
+    void tick(float seconds) {
+        update(seconds);
+        if (tweaks != null)
+            tweaks.sync();
+    }
+
+    boolean isGivenEnabled() {
+        return enabled;
+    }
+
+    void holdEnabled(boolean held, boolean value) {
+        enabledHeld = held;
+        heldEnabled = value;
+    }
+
+    // In a chain: its values listed by the command tweak
+    void openTweaks() {
+        if (tweaks != null)
+            return;
+        tweaks = new ScreenEffectTweaks(this);
+        // A value kept by the file of the changes holds from the first frame
+        tweaks.sync();
+    }
+
+    void closeTweaks() {
+        if (tweaks != null)
+            tweaks.close();
+        tweaks = null;
+    }
+
+    // False when turned off or without intensity: nothing of it is made or asked
+    boolean wanted() {
+        return isEnabled() && intensity.getNumber() > 0f;
+    }
+
+    // The passes to draw this frame (its hook), asked once it is ready
+    int wantedPasses() {
+        return Math.max(0, passes());
+    }
+
+    // True when its program is the one that would be drawn (the fallback program would hide the image)
+    boolean ready() {
+        if (pass == null) {
+            pass = new FullScreenPass(shader);
+            // Linear values are read from the image and written to it: the card decodes and encodes
+            pass.setColorSpace(ERenderColorSpace.LINEAR);
+            pass.setBlendMode(EBlendMode.NONE);
+            pass.optional(texelSizeValue).optional(passValue).optional(encodedValue);
+            for (int i = 0; i < parameters.size(); ++i)
+                parameters.get(i).attach(pass);
+        }
+        return pass.material().isShaderLoaded();
+    }
+
+    // One pass, into the target bound: the whole image read from the source (ready() returned true)
+    void draw(int index, FrameBuffer source) {
+        for (int i = 0; i < parameters.size(); ++i)
+            parameters.get(i).send();
+        texelSize.set(1f / source.getWidth(), 1f / source.getHeight());
+        passValue.setObject(index);
+        encodedValue.setObject(linear() ? 0 : 1);
+        prepare(index);
+        pass.material().setMainTexture(source);
+        pass.display();
+    }
+
+    // Out of its chain, or its chain released
+    void releasePass() {
+        if (pass != null) {
+            pass.unload();
+            pass = null;
+            for (int i = 0; i < parameters.size(); ++i)
+                parameters.get(i).detach();
+        }
+    }
+}

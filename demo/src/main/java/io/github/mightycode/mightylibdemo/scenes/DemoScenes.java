@@ -246,6 +246,9 @@ public final class DemoScenes {
                             + "then short"),
             scene(RopeSimulation2D.class, RopeSimulation2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "A rope simulation driven by the mouse."),
+            scene(ScreenEffects2D.class, ScreenEffects2D::new, EDemoGroup.SCREEN_EFFECTS_2D, EDemoKind.TESTBED,
+                    "The full screen effects of a scene: a grading, a vignette, a blur, a flash and a shake over a "
+                            + "landscape. Two presets fade from one to the other, under an interface left untouched."),
             scene(Lighting2D.class, Lighting2D::new, EDemoGroup.LIGHTING_2D, EDemoKind.TESTBED,
                     "The 2D lighting: point lights added into a light image read by the 2D shaders, under an "
                             + "ambient light, stopped by the occluders. Each draw receives all the light, the ambient "

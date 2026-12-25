@@ -183,6 +183,55 @@
 			],
 			"tags" : ["2D"]
 		},
+		"screenCopy": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/copyF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenInvert": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/invertF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenVignette": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/vignetteF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenVeil": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/veilF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenGrading": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/gradingF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenBlur": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/blurF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenShake": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/shakeF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"colorShape3D": {
 			"files": [
 				"3D/essential/colorShape3DV.glsl",

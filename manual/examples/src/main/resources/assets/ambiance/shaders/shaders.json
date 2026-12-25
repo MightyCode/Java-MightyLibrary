@@ -1,0 +1,11 @@
+{
+	"shaders": {
+		"heatHaze": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"ambiance/heatHazeF.glsl"
+			],
+			"tags" : ["2D"]
+		}
+	}
+}

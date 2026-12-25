@@ -63,9 +63,10 @@ class TextureColorSpaceTest {
                 + "\"wrong\":{\"file\":\"wrong.png\",\"qualityType\":\"pixelart\",\"colorSpace\":\"gamma\"},"
                 + "\"right\":{\"file\":\"right.png\",\"qualityType\":\"pixelart\"}}");
 
-        // Plus the white texture the loader always declares
-        assertEquals(3, data.size());
+        // Plus the white texture and the neutral table the loader always declares
+        assertEquals(4, data.size());
         assertTrue(data.containsKey(EngineResources.WHITE_TEXTURE));
+        assertTrue(data.containsKey(EngineResources.NEUTRAL_LUT));
         ResourceException error = assertThrows(ResourceException.class, () -> loader.initWithFile(texture(data, "wrong")));
         assertTrue(error.getMessage().contains("gamma"), error.getMessage());
         assertEquals("gamma", details(texture(data, "wrong")).getString("rejectedColorSpace"));

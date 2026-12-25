@@ -35,6 +35,7 @@ public final class ListGeneralCommand {
         registry.register(new ColorSpaceGenCom());
         registry.register(new PictureGenCom());
         registry.register(new LightGenCom());
+        registry.register(new ScreenEffectsGenCom());
         registry.register(new CutoutGenCom());
         registry.register(new ParticlesGenCom());
         registry.register(new StatsGenCom());
