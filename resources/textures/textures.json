@@ -39,6 +39,11 @@
 				"file": "water1.jpg",
 				"qualityType" : "realistic"
 			},
+			"waterRepeated" : {
+				"file": "water1.jpg",
+				"qualityType" : "linear",
+				"wrap" : "repeat"
+			},
 			"stall" : {
 				"file" : "stallTexture.png",
 				"qualityType" : "realistic"

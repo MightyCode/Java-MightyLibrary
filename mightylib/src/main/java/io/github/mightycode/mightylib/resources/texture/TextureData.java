@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.texture;
 
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.graphics.surface.ETextureWrap;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
@@ -44,6 +45,8 @@ public class TextureData extends SingleSourceDataType {
     String rejectedColorSpace;
     // Image pixels per world unit, 0 when not declared (the camera of each renderer decides)
     private float pixelsPerUnit;
+    // Null when not declared: that of defaultAspectTexture
+    private ETextureWrap wrap;
 
     public TextureData(String name, String path) {
         this(TYPE_SET_UP.THREAD_CONTEXT, name, path);
@@ -77,6 +80,7 @@ public class TextureData extends SingleSourceDataType {
         colorSpace = original.colorSpace;
         rejectedColorSpace = original.rejectedColorSpace;
         pixelsPerUnit = original.pixelsPerUnit;
+        wrap = original.wrap;
     }
 
     @Override
@@ -238,6 +242,22 @@ public class TextureData extends SingleSourceDataType {
     }
 
     /**
+     * What its textures give out of 0..1 ("wrap" of textures.json), null when it is not declared: the wrapping of
+     * its quality (repeated in pixel art, clamped otherwise).
+     */
+    public final ETextureWrap getWrap() {
+        return wrap;
+    }
+
+    /**
+     * Chooses the wrapping apart from the quality, null to come back to that of the quality. Read when the texture is
+     * sent to the card, so set it before the texture is loaded.
+     */
+    public final void setWrap(ETextureWrap wrap) {
+        this.wrap = wrap;
+    }
+
+    /**
      * Image pixels per world unit of this picture ("pixelsPerUnit" of textures.json), 0 when it is not declared: a
      * renderer then divides the sizes in image pixels by the pixels per unit of its camera.
      */
@@ -263,6 +283,8 @@ public class TextureData extends SingleSourceDataType {
         details.put("colorSpace", colorSpace.jsonName());
         if (pixelsPerUnit > 0f)
             details.put("pixelsPerUnit", pixelsPerUnit);
+        if (wrap != null)
+            details.put("wrap", wrap.jsonName());
         if (rejectedColorSpace != null)
             details.put("rejectedColorSpace", rejectedColorSpace);
     }

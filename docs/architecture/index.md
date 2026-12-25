@@ -25,7 +25,7 @@
 - `rendu-svg.md` (`graphics/renderer/_2D/svg`) : dessin des SVG, dégradés.
 - `rendu-materiaux.md` (`graphics/renderer`, `graphics/shader`) : `Mesh`, uniforms, shaders, GLSL, `Material`, cache d'état GL.
 - `rendu-couleur.md` (`graphics/color`) : gamma, espaces de couleur, passe finale.
-- `rendu-formes-2d.md` (`graphics/renderer/_2D/shape`) : sprites, formes vectorielles, tirets.
+- `rendu-formes-2d.md` (`graphics/renderer/_2D/shape`) : sprites, formes vectorielles, tirets, images répétées et défilement.
 - `rendu-lot-2d.md` (`graphics/renderer/_2D/batch`) : `DrawBatch2D`, ordre, régions, culling.
 - `particules-2d.md` (`graphics/particles`, `resources/particles`) : effets et émetteurs, fichier `.particles`, simulation, réserves, repères, grille, dessin.
 - `eclairage-2d.md` (`graphics/renderer/_2D/light`) : image de lumière, lumières, réception par dessin, lumière dans l'air, ombres et occultants.

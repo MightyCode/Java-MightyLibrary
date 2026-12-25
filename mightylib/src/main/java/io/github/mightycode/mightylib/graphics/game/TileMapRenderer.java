@@ -461,7 +461,7 @@ public final class TileMapRenderer extends MeshRenderer {
                 && view.getObject() instanceof Matrix4f;
         if (known) {
             clip.set((Matrix4f) projection.getObject()).mul((Matrix4f) view.getObject()).mul(modelMatrix());
-            known = TileVisibility.LocalBox(clip, viewBox);
+            known = BatchGeometry2D.LocalBox(clip, viewBox);
         }
 
         if (!known) {

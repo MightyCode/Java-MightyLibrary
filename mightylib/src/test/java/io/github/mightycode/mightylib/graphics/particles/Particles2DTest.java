@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.particles;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Scroll2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
@@ -377,6 +378,33 @@ class Particles2DTest {
         particles.burst(effect, 0, 0, new ParticleOptions().frame(new ParticleFrame2D()));
         assertEquals(2, particles.poolCount());
         assertThrows(IllegalArgumentException.class, () -> ground.setPosition(Float.NaN, 0));
+    }
+
+    // A mark left on a ground that scrolls keeps its place on it, a jump of the ground included
+    @Test
+    void aMarkFollowsTheGroundOfAScroll() {
+        ParticleFrame2D frame = new ParticleFrame2D();
+        Scroll2D ground = new Scroll2D().setSpeed(-60, 15).setOffset(30, 0).drive(frame);
+        ParticleEffectData mark = one(ParticleEmitter.builder().burst(1).infiniteLifetime()
+                .space(EParticleSpace.FRAME));
+        ground.update();
+        particles.burst(mark, 100, 5, new ParticleOptions().frame(frame));
+        double onGroundX = 100 - ground.x(), onGroundY = 5 - ground.y();
+
+        ParticlePool pool = pool("main");
+        for (int tick = 0; tick < 50; ++tick) {
+            double before = ground.x();
+            ground.update();
+            particles.update(TICK);
+            assertEquals(onGroundX, pool.offsetX + pool.buffer.x(0) - ground.x(), 1e-4);
+            assertEquals(onGroundY, pool.offsetY + pool.buffer.y(0) - ground.y(), 1e-4);
+            assertEquals(before, pool.previousOffsetX, 1e-4, "drawn between the same two places as the ground");
+        }
+
+        ground.setOffset(1000, 0);
+        particles.update(TICK);
+        assertEquals(1000, pool.previousOffsetX, "no slide to the new place");
+        assertEquals(onGroundX, pool.offsetX + pool.buffer.x(0) - ground.x(), 1e-3);
     }
 
     // ---- Options ----

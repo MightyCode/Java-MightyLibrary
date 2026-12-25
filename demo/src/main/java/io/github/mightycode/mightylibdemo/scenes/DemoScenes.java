@@ -282,6 +282,7 @@ public final class DemoScenes {
                     .zone("animations", "Animations: slimes of one animation set, scaled, flipped and turned")
                     .zone("aseprite", "Aseprite: a knight on its round, its state machine, events, points and boxes")
                     .zone("flash", "Flashes: sprites that turn white or blink red, by a component or by hand")
+                    .zone("scrolling", "Scrolling: a repeated ground and the prints left on it, a region of an atlas, water")
                     .zone("texts", "Texts: the padding around a text, a paragraph wrapped at a width, sizes, the pixel art font")
                     .zone("debug", "Debug renderers: nodes, the edges of a graph and a matrix of values"),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,

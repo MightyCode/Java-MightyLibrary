@@ -1,0 +1,11 @@
+{
+    "batchs": [
+        {
+            "type" : "TextureData",
+            "files" : [
+                "waterRepeated"
+            ],
+            "regex" : []
+        }
+    ]
+}

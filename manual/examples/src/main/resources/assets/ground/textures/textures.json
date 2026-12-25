@@ -1,0 +1,13 @@
+{
+ "textures": {
+  "floors": {
+   "file": "floors.png",
+   "qualityType": "pixelart"
+  },
+  "mist": {
+   "file": "mist.png",
+   "qualityType": "linear",
+   "wrap": "repeat"
+  }
+ }
+}

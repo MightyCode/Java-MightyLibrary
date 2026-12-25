@@ -1,12 +1,21 @@
 package io.github.mightycode.mightylib.resources.texture;
 
 import io.github.mightycode.mightylib.TestFiles;
+import io.github.mightycode.mightylib.graphics.surface.ETextureWrap;
+import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.resources.DataType;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.source.ClasspathSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.LogEntry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
@@ -14,8 +23,14 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -218,5 +233,43 @@ class TextureDataLoaderTest {
             for (int x = 0; x < reference.getWidth(); x += 5)
                 assertEquals(reference.getRGB(x, y), data.getPixel(x, y), "pixel " + x + "," + y);
         }
+    }
+
+    // Field "wrap": read, absent (null: the wrapping of the quality), unknown (that of the quality, with a warning)
+    @Test
+    @ExtendWith(BareEngineExtension.class)
+    void wrapOfTheList() throws IOException {
+        Files.createDirectories(folder.resolve("textures"));
+        Files.write(folder.resolve("textures/textures.json"), ("{\"textures\":{"
+                + "\"repeated\":{\"file\":\"a.png\",\"qualityType\":\"linear\",\"wrap\":\"repeat\"},"
+                + "\"clamped\":{\"file\":\"b.png\",\"qualityType\":\"pixelart\",\"wrap\":\"clamp\"},"
+                + "\"absent\":{\"file\":\"c.png\",\"qualityType\":\"pixelart\"},"
+                + "\"unknown\":{\"file\":\"d.png\",\"qualityType\":\"pixelart\",\"wrap\":\"mirror\"}}}")
+                .getBytes(StandardCharsets.UTF_8));
+
+        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        Engine.current().log().addListener(logs::add);
+        Map<String, DataType> data = new HashMap<>();
+        loader.create(data);
+
+        assertEquals(ETextureWrap.REPEAT, ((TextureData) data.get("repeated")).getWrap());
+        assertEquals(ETextureWrap.CLAMP, ((TextureData) data.get("clamped")).getWrap());
+        assertNull(((TextureData) data.get("absent")).getWrap());
+        assertNull(((TextureData) data.get("unknown")).getWrap());
+        assertEquals(TextureParameters.PIXEL_ART_PARAMETERS,
+                ((TextureData) data.get("unknown")).getDefaultAspectTexture());
+
+        List<LogEntry> warnings = logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING)
+                .collect(Collectors.toList());
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).message().contains("unknown: wrap mirror"), warnings.get(0).message());
+    }
+
+    // A hot reload keeps the wrapping of the list
+    @Test
+    void reloadCopyKeepsTheWrap() {
+        TextureData data = new TextureData("test", "test.png");
+        data.setWrap(ETextureWrap.REPEAT);
+        assertEquals(ETextureWrap.REPEAT, ((TextureData) DataTypeTestAccess.reloadCopy(data)).getWrap());
     }
 }

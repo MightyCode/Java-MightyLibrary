@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer.utils.EDrawMode;
 import org.joml.Matrix4fc;
+import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
 /**
@@ -90,6 +91,38 @@ public final class BatchGeometry2D {
         box[1] = minY;
         box[2] = maxX;
         box[3] = maxY;
+        return true;
+    }
+
+    /**
+     * The box of the viewport (-1..1 in clip space) in a local space (minX, minY, maxX, maxY), clip =
+     * projection * view * model. False when that is not an invertible 2D affine transform (a perspective,
+     * a flat scale): the caller draws without culling.
+     */
+    public static boolean LocalBox(Matrix4fc clip, Vector4f box) {
+        if (clip.m03() != 0f || clip.m13() != 0f || clip.m33() != 1f)
+            return false;
+
+        // ndc = A * local + t, A = [a c; b d] (columns: local x, local y)
+        float a = clip.m00(), b = clip.m01(), c = clip.m10(), d = clip.m11();
+        float tx = clip.m30(), ty = clip.m31();
+        float determinant = a * d - b * c;
+        if (determinant == 0f || !Float.isFinite(determinant))
+            return false;
+
+        box.set(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY);
+        for (int corner = 0; corner < 4; ++corner) {
+            float nx = (corner & 1) == 0 ? -1f : 1f;
+            float ny = (corner & 2) == 0 ? -1f : 1f;
+            float px = nx - tx, py = ny - ty;
+            // local = A^-1 * (ndc - t)
+            float x = (d * px - c * py) / determinant;
+            float y = (-b * px + a * py) / determinant;
+            box.x = Math.min(box.x, x);
+            box.y = Math.min(box.y, y);
+            box.z = Math.max(box.z, x);
+            box.w = Math.max(box.w, y);
+        }
         return true;
     }
 

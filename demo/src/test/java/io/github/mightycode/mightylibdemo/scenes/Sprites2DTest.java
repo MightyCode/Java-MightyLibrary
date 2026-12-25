@@ -8,6 +8,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.sprites.AsepriteZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.FlashZone;
+import io.github.mightycode.mightylibdemo.scenes.sprites.ScrollingZone;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
@@ -107,6 +108,32 @@ class Sprites2DTest {
         boolean drawn = knight.isDebugDrawEnabled();
         runner.key(AsepriteZone.DEBUG_DRAW, 1).frames(2);
         assertNotEquals(drawn, knight.isDebugDrawEnabled());
+    }
+
+    // The ground scrolls and carries the prints of the walker, a few at a time; PAUSE stops it all, then lets it go on
+    @Test
+    void theGroundOfTheZoneScrollingCarriesItsPrints(SceneRunner runner) {
+        runner.start("Sprites2D").untilLoaded();
+        assertTrue(runner.execute("zone scrolling").isSuccess());
+        ScrollingZone zone = assertInstanceOf(Sprites2D.class, runner.scene()).scrolling();
+        runner.frames(2);
+        double before = zone.scroll().x();
+        until(runner, () -> zone.printCount() >= 3, 120, "prints left");
+        assertTrue(zone.scroll().x() < before, "to the left");
+        assertEquals((float) zone.scroll().x(), zone.marks().x());
+
+        runner.key(ScrollingZone.PAUSE, 1).frames(2);
+        double paused = zone.scroll().x();
+        int prints = zone.printCount();
+        runner.frames(40);
+        assertEquals(paused, zone.scroll().x());
+        assertEquals(prints, zone.printCount());
+
+        runner.key(ScrollingZone.PAUSE, 1).frames(5);
+        assertTrue(zone.scroll().x() < paused);
+        until(runner, () -> zone.printCount() == 15, 400, "the most prints");
+        runner.frames(40);
+        assertEquals(15, zone.printCount(), "the oldest replaced");
     }
 
     // FLASH starts the four flashes, each ending after its duration: the hits first, then the fade, then the blinks
