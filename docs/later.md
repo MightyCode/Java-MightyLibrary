@@ -14,6 +14,7 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
+- **Fichier de réglages d'effets plein écran** : les ambiances d'une scène dans une ressource rechargée à chaud, lue par la même API publique (`ScreenEffectPreset`, `architecture/effets-ecran-2d.md`) ; modèle : `ParticleEffectData`.
 
 ## Options et menus du jeu
 Historia : menu Options (affichage, son, touches, accessibilité), menu pause par-dessus le jeu. Existent : `ConfigData` et `PlayerData`, actions et axes, manettes, étiquettes des touches, GUI (boutons, listes, sliders, sélecteurs, champs), modes d'affichage.

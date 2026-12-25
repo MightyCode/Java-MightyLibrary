@@ -12,6 +12,8 @@ Already described in the guides:
   stopped by the occluders like the lights of the engine.
 - [Write your own occluder](../guides/lighting-2d.md#write-your-own-occluder): any shape drawn into the occlusion
   image of the lighting.
+- [Write your own full screen effect](../guides/screen-effects.md#write-your-own-effect): a subclass of `ScreenEffect2D`
+  with its own shader, faded by the presets like the effects of the engine.
 - [Put an object around a service](../guides/sounds.md#listen-to-every-sound): see or change the calls of a service of
   the engine while it goes on working, shown with the captions of the sounds; the same for every service.
 - [Add a file format of sound](../guides/sounds.md#add-a-file-format): a decoder given to the loader of the sounds.

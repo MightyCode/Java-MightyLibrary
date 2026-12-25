@@ -8,6 +8,7 @@ public enum EDemoGroup {
     GAMES("Games"),
     RENDERING_2D("2D rendering"),
     LIGHTING_2D("2D lighting"),
+    SCREEN_EFFECTS_2D("2D screen effects"),
     VECTOR("Vector drawing"),
     DEV_TOOLS("Development tools"),
     INPUT("Input"),

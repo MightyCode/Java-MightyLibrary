@@ -6,9 +6,6 @@ Philosophie de `decisions.md` : usage courant facile (niveau Processing), réimp
 
 Ce point passe avant « Options et menus du jeu » (`later.md`) parce que la première tranche jouable d'Historia demande ses deux ambiances (étalonnage, vignette). **Critère de fin** : une scène de la démo montre ensemble des sprites qui flashent, plusieurs émetteurs chargés de fichiers et construits en code, des marques posées sur un sol qui défile, et une chaîne d'effets plein écran qui passe d'un réglage à un autre en fondu, bloom compris, coupable par scène ; sans allocation par frame une fois stable, à un coût mesuré à l'échelle d'un vrai jeu, et sans rien d'écrit hors de l'API publique.
 
-- **Chaîne d'effets plein écran** : effets enchaînables, par scène, sur le framebuffer de la vue (base `VirtualSceneRenderer`), avant la passe finale réglable (`IColorService`, `PictureSettings`).
-  - Étalonnage par table de couleurs (LUT), vignette, flash et fondu de l'image, fondu entre deux réglages (≈ 0,5 s, deux ambiances) ; effet écrit par un jeu par la même API ; flou, inversion et tremblement comme exemples d'effets.
-  - À décider : ordre des effets, place de l'interface du jeu (dans la chaîne ou après elle), taille virtuelle ou taille de la fenêtre, place de `ScreenFade2D`, coût d'une chaîne vide.
 - **Bloom et scène d'acceptation** : zones claires extraites, flou, ajout, en pixels du jeu (l'image de lumière est à la taille virtuelle) ; réglable et coupable par scène.
   - La surface de la vue est en `SRGB8_ALPHA8` : une couleur éclairée au-dessus de 1 sature, alors que l'image de lumière est en flottants (`RGBA16F`). Cible : le halo des dessins sans réception (`NONE`) et des lumières d'intensité au-dessus de 1.
   - À décider : surface de vue en flottants (`RGBA16F`) pour toutes les scènes ou seulement avec le bloom, tone mapping des couleurs au-dessus de 1.

@@ -20,6 +20,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [Particles](particles.md): play rain, smoke, sparks and explosions from files or from the code, let them hit the walls,
   leave marks on the ground.
 - [Cutout zones](cutout-zones.md): open a wall around an object, the same pixels drawn, solid and in the shadows.
+- [Full screen effects](screen-effects.md): grade the image, darken its edges, flash, blur, fade from one ambiance to
+  another, write an effect of your own.
 - [Combat](combat.md): hit and be hit with boxes, once per blow, with a knockback, an invincibility and a hit stop,
   in Java or in Lua.
 - [Animations](animations.md): play the clips of a character exported from Aseprite, hear the events of their frames,
