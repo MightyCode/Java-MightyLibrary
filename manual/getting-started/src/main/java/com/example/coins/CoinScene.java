@@ -5,14 +5,13 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
-
-import java.util.Random;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT;
@@ -38,7 +37,6 @@ public class CoinScene extends Scene {
     // @start region=score-fields
     private static final float COIN_RADIUS = 14;
 
-    private final Random random = new Random();
     private CircleRenderer coin;
     private Text scoreText;
     private int score;
@@ -127,10 +125,11 @@ public class CoinScene extends Scene {
     // A new position at random, the whole coin in the window, never on the square (a point for free)
     private void placeCoin() {
         Vector2i size = windowSize();
+        SeededRandom random = engine().random().game();
         do {
             coin.setPosition(new Vector2f(
-                    COIN_RADIUS + random.nextFloat() * (size.x - 2 * COIN_RADIUS),
-                    COIN_RADIUS + random.nextFloat() * (size.y - 2 * COIN_RADIUS)));
+                    random.range(COIN_RADIUS, size.x - COIN_RADIUS),
+                    random.range(COIN_RADIUS, size.y - COIN_RADIUS)));
         } while (touchesPlayer());
     }
 
