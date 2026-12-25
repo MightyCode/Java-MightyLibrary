@@ -28,6 +28,11 @@ public final class InputOnScheme implements IAction {
     }
 
     @Override
+    public boolean getOldState(IInputSource inputs) {
+        return input.getOldState(inputs.in(scheme));
+    }
+
+    @Override
     public float getValue(IInputSource inputs) {
         return input.getValue(inputs.in(scheme));
     }

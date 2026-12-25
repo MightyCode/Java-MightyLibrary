@@ -66,7 +66,10 @@ abstract class InputReader implements IInputs {
 
         boolean raw = inputs.beginRead(action);
         try {
-            return binding.actionPressed(source()) || isSimulatedPressed(index);
+            // One action, real or simulated: pressed by one while the other held it, it is not pressed again
+            if (binding.actionPressed(source()))
+                return !wasSimulatedHeld(index);
+            return isSimulatedPressed(index) && !binding.getOldState(source());
         } finally {
             inputs.endRead(raw);
         }
@@ -81,10 +84,18 @@ abstract class InputReader implements IInputs {
 
         boolean raw = inputs.beginRead(action);
         try {
-            return binding.actionReleased(source()) || isSimulatedReleased(index);
+            // Released by the last of the two that holds it
+            if (binding.actionReleased(source()))
+                return !isSimulatedHeld(index);
+            return isSimulatedReleased(index) && !binding.getState(source());
         } finally {
             inputs.endRead(raw);
         }
+    }
+
+    // Simulated at the previous tick
+    private boolean wasSimulatedHeld(int action) {
+        return isSimulatedReleased(action) || (isSimulatedHeld(action) && !isSimulatedPressed(action));
     }
 
     @Override

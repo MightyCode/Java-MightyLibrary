@@ -13,7 +13,6 @@ import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.registry.Identifier;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -120,13 +119,68 @@ class PlayerInputsTest {
         assertTrue(second.inputPressed(FIRE));
     }
 
-    // Known bug (docs/limites.md, inputs)
-    @Disabled("InputOr looks at the state of the other input in this tick, not in the previous one")
+    // Without player, they are one press and one release of the action
     @Test
     void twoInputsOfAnActionPressedInTheSameTickPressIt() {
         hold(GLFW_KEY_SPACE, GLFW_KEY_ENTER);
         tick();
         assertTrue(inputs.inputPressed(FIRE));
+        tick();
+        assertFalse(inputs.inputPressed(FIRE));
+
+        keyboard.simulateReleaseAll();
+        tick();
+        assertTrue(inputs.inputReleased(FIRE));
+        tick();
+        assertFalse(inputs.inputReleased(FIRE));
+    }
+
+    // One takes over from the other in the same tick: the action was never up
+    @Test
+    void anActionPassedFromAnInputToTheOtherIsNotPressedAgain() {
+        hold(GLFW_KEY_SPACE);
+        tick();
+        keyboard.simulateKeyRelease(GLFW_KEY_SPACE);
+        hold(GLFW_KEY_ENTER);
+        tick();
+        assertTrue(inputs.getState(FIRE));
+        assertFalse(inputs.inputPressed(FIRE));
+        assertFalse(inputs.inputReleased(FIRE));
+        assertTrue(first.inputReleased(FIRE));
+        assertTrue(second.inputPressed(FIRE));
+    }
+
+    // Its key and its simulation are two inputs of the same action
+    @Test
+    void theKeyAndTheSimulationOfAnActionAreOnePress() {
+        hold(GLFW_KEY_SPACE);
+        first.simulatePress(FIRE, Simulation.UNTIL_RELEASE);
+        tick();
+        assertTrue(first.inputPressed(FIRE), "both in the same tick");
+
+        first.simulateRelease(FIRE);
+        tick();
+        assertTrue(first.getState(FIRE));
+        assertFalse(first.inputReleased(FIRE), "the key still holds it");
+
+        first.simulatePress(FIRE, Simulation.UNTIL_RELEASE);
+        tick();
+        assertFalse(first.inputPressed(FIRE), "the key already held it");
+
+        keyboard.simulateKeyRelease(GLFW_KEY_SPACE);
+        tick();
+        assertFalse(first.inputReleased(FIRE), "the simulation still holds it");
+
+        first.simulateRelease(FIRE);
+        hold(GLFW_KEY_SPACE);
+        tick();
+        assertFalse(first.inputPressed(FIRE), "passed from one to the other");
+        assertFalse(first.inputReleased(FIRE));
+
+        keyboard.simulateKeyRelease(GLFW_KEY_SPACE);
+        tick();
+        assertTrue(first.inputReleased(FIRE));
+        assertFalse(first.getState(FIRE));
     }
 
     // The keys without scheme are those of the player who has the scheme of the engine

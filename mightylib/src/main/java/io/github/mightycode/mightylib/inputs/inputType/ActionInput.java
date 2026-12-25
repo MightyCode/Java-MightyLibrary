@@ -24,6 +24,11 @@ public final class ActionInput implements IAction {
     }
 
     @Override
+    public boolean getOldState(IInputSource inputs) {
+        return actionInput().getOldState(inputs);
+    }
+
+    @Override
     public float getValue(IInputSource inputs) {
         return actionInput().getValue(inputs);
     }

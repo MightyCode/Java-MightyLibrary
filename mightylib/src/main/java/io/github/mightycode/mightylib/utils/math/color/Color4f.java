@@ -141,8 +141,13 @@ public final class Color4f extends Vector4f {
         );
     }
 
-    private float clamp01(float value) {
+    private static float clamp01(float value) {
         return Math.max(0.0f, Math.min(1.0f, value));
+    }
+
+    // From 0 to 255: a component out of its limits never spills over the next one of a packed color
+    private static int toByte(float component) {
+        return (int) (clamp01(component) * 255);
     }
 
     public Color4f blend(Color4f otherColor, float amount){
@@ -153,12 +158,9 @@ public final class Color4f extends Vector4f {
                 getA() * (1 - amount) + otherColor.getA() * amount);
     }
 
+    /** {@code #RRGGBBAA}, each component limited to 0 and 1. */
     public String toHex() {
-        return String.format("#%02X%02X%02X%02X",
-                (int) (x * 255),
-                (int) (y * 255),
-                (int) (z * 255),
-                (int) (w * 255));
+        return String.format("#%02X%02X%02X%02X", toByte(x), toByte(y), toByte(z), toByte(w));
     }
 
     public Vector3f toHSL() {
@@ -189,12 +191,14 @@ public final class Color4f extends Vector4f {
         return new Vector3f(h, s, l);
     }
 
+    /** {@code 0xRRGGBB}, each component limited to 0 and 1. */
     public int toIntRGB() {
-        return ((int) (x * 255) << 16) | ((int) (y * 255) << 8) | (int) (z * 255);
+        return (toByte(x) << 16) | (toByte(y) << 8) | toByte(z);
     }
 
+    /** {@code 0xRRGGBBAA}, each component limited to 0 and 1. */
     public int toIntRGBA() {
-        return ((int) (x * 255) << 24) | ((int) (y * 255) << 16) | ((int) (z * 255) << 8) | (int) (w * 255);
+        return (toByte(x) << 24) | (toByte(y) << 16) | (toByte(z) << 8) | toByte(w);
     }
 
     public Color4f copy(){
