@@ -150,6 +150,14 @@
 			],
 			"tags" : ["2D", "batch2DInstanced"]
 		},
+		"particle2D": {
+			"files": [
+				"2D/particle/particle2DV.glsl",
+				"2D/batch/sprite2DF.glsl"
+			],
+			"tags" : ["2D", "batch2D"],
+			"batch": "particle2D"
+		},
 		"multiColoredShape2D": {
 			"files": [
 				"2D/complex/multiColoredShape2DV.glsl",

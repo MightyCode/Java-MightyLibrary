@@ -57,6 +57,29 @@ class BatchFormatTest {
         assertArrayEquals(new int[]{0, 3, 2, 0, 2, 1}, instanced.templateIndices());
     }
 
+    // The instance of a particle: 40 bytes, its color last
+    @Test
+    void theParticleFormatIsTheFixedOne() {
+        BatchFormat particle = BatchFormats.PARTICLE;
+        assertEquals(40, particle.instanceBytes());
+        assertEquals(8, particle.vertexBytes());
+        assertEquals(0, particle.attribute("aCenter").offset());
+        assertEquals(1, particle.attribute("aCenter").location());
+        assertEquals(8, particle.attribute("aSize").offset());
+        assertEquals(16, particle.attribute("aRotation").offset());
+        assertEquals(20, particle.attribute("aRegion").offset());
+        assertEquals(36, particle.attribute("aColor").offset());
+        assertEquals(5, particle.attribute("aColor").location());
+        assertTrue(particle.attribute("aColor").perInstance());
+        assertEquals(4, particle.templateVertexCount());
+        assertSame(particle, BatchFormats.engineFormats().get("particle2D"));
+        assertNull(particle.check(List.of(new ShaderAttribute("aCorner", 0, ShaderAttribute.GL_FLOAT_VEC2),
+                new ShaderAttribute("aCenter", 1, ShaderAttribute.GL_FLOAT_VEC2),
+                new ShaderAttribute("aRegion", 4, ShaderAttribute.GL_FLOAT_VEC4),
+                new ShaderAttribute("aColor", 5, ShaderAttribute.GL_FLOAT_VEC4))));
+        assertNotNull(particle.check(List.of(new ShaderAttribute("aRotation", 3, ShaderAttribute.GL_FLOAT_VEC2))));
+    }
+
     // The shapes: one instance of the values of shape2DV.glsl (model rows, place, two colors, stroke...) then the
     // kind of the shape, the points the same with their center and without kind; the common batch program of the
     // shapes of the engine has the format of the shapes, no batch program of one shape is left

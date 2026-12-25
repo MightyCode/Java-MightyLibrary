@@ -1,6 +1,11 @@
 package io.github.mightycode.mightylib.graphics.particles;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.DrawFraction;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
@@ -8,6 +13,7 @@ import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
+import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.nio.ByteOrder;
@@ -62,6 +68,17 @@ public final class Particles2D implements IUpdatableDisplayable {
     private float pixelsPerUnit = 1f;
     private long refused;
     private long simulationNanos;
+
+    // The drawing: the camera asked (null: the 2D camera of the view drawn), then what a pass of draws keeps
+    private Camera camera;
+    private final ViewCullBounds bounds = new ViewCullBounds();
+    private DrawBatch2D drawBatch;
+    private Camera drawCamera;
+    private float drawAt;
+    private int drawCursor;
+    private int drawToLayer;
+    private int lastFromLayer = Integer.MAX_VALUE;
+    private int drawn;
 
     /**
      * Particles that follow the time of the game of the engine of the current thread ({@link #setClock} for another
@@ -421,6 +438,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         pool.resetBounds();
         pool.listed = true;
         pools.add(pool);
+        ++emitter.poolCount;
 
         // After the pools of the same layer and depth: the newest drawn last
         int low = 0;
@@ -450,6 +468,8 @@ public final class Particles2D implements IUpdatableDisplayable {
             pool.owner.runs[emitter.index].local = null;
         emitter.lastPool = null;
         ++poolGeneration;
+        if (--emitter.poolCount == 0)
+            releaseDrawData(emitter);
 
         ParticleBuffer buffer = pool.buffer;
         buffer.first = 0;
@@ -1075,11 +1095,147 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     // ---- Drawing ----
 
-    /** Does nothing yet. */
+    /**
+     * The camera the particles are drawn through.
+     *
+     * @param camera {@code null} (by default) for the 2D camera of the view that draws them
+     * @return these particles
+     */
+    public Particles2D setCamera(Camera camera) {
+        this.camera = camera;
+        return this;
+    }
+
+    /** Draws every particle: {@link #drawLayers} of every layer. */
     @Override
-    public void display() {}
+    public void display() {
+        drawLayers(Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Draws the particles whose layer is in [fromLayer, toLayer), by layer, then depth, then age of their group:
+     * what a scene draws between its own draws. Each group of particles is one draw of the 2D batch of the current
+     * view, culled as a whole; nothing is drawn in an engine without window. Main thread of the engine that draws.
+     */
+    public void drawLayers(int fromLayer, int toLayer) {
+        drawBegin(fromLayer, toLayer);
+        drawEnd();
+    }
+
+    /**
+     * Starts a pass over the particles whose layer is in [fromLayer, toLayer), for a game that draws them between
+     * its own sorted draws: before each of its draws, {@link #drawBefore}; after the last one, {@link #drawEnd}.
+     */
+    public void drawBegin(int fromLayer, int toLayer) {
+        // A pass that starts at or before the last one starts a new frame
+        if (fromLayer <= lastFromLayer)
+            drawn = 0;
+        lastFromLayer = fromLayer;
+        drawToLayer = toLayer;
+        int low = 0;
+        int high = drawOrder.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (drawOrder.get(middle).layer < fromLayer)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        drawCursor = low;
+        IView view = Views.currentOrNull();
+        drawBatch = view == null || view.engine().isHeadless() ? null : view.batch2D();
+        drawCamera = camera != null ? camera : (view != null ? view.camera2D() : null);
+        drawAt = drawFraction();
+    }
+
+    /**
+     * Draws the particles of the pass that come before a draw of this layer and depth: those of a lower layer, or of
+     * the same layer and a lower depth. At the same layer and depth, the particles are drawn after.
+     */
+    public void drawBefore(int layer, float depth) {
+        List<ParticlePool> order = drawOrder;
+        while (drawCursor < order.size()) {
+            ParticlePool pool = order.get(drawCursor);
+            if (pool.layer >= drawToLayer || pool.layer > layer || (pool.layer == layer && pool.depth >= depth))
+                return;
+            draw(pool);
+            ++drawCursor;
+        }
+    }
+
+    /** Draws what is left of the pass started by {@link #drawBegin}. */
+    public void drawEnd() {
+        List<ParticlePool> order = drawOrder;
+        while (drawCursor < order.size() && order.get(drawCursor).layer < drawToLayer)
+            draw(order.get(drawCursor++));
+        drawBatch = null;
+        drawCamera = null;
+    }
+
+    // One pool, one draw: each particle between its two last states, in the batch of the view
+    private void draw(ParticlePool pool) {
+        DrawBatch2D batch = drawBatch;
+        ParticleBuffer buffer = pool.buffer;
+        int first = buffer.first;
+        int count = buffer.end - first;
+        if (batch == null || drawCamera == null || count == 0)
+            return;
+        EmitterState state = pool.state;
+        ParticleDraw draw = (ParticleDraw) state.drawData;
+        if (draw == null) {
+            draw = new ParticleDraw();
+            state.drawData = draw;
+        }
+        draw.refresh(state);
+        int batchState = batch.state(draw.material, drawCamera, state.emitter.light());
+        if (batchState < 0 || batch.formatOf(batchState) != BatchFormats.PARTICLE)
+            return;
+
+        float at = drawAt;
+        float offsetX = pool.previousOffsetX + (pool.offsetX - pool.previousOffsetX) * at;
+        float offsetY = pool.previousOffsetY + (pool.offsetY - pool.previousOffsetY) * at;
+        if (batch.isCulled(batchState, bounds.world(pool.minX + offsetX, pool.minY + offsetY, pool.maxX + offsetX,
+                pool.maxY + offsetY)))
+            return;
+
+        WriteInstances(buffer, draw.regions, at, offsetX, offsetY);
+        batch.beginDraw(batchState, pool.layer, pool.depth);
+        batch.putInstances(buffer.instances, first * INSTANCE_WORDS, count);
+        batch.endDraw();
+        drawn += count;
+    }
+
+    // What changes at each frame in the instance of each particle: its center and its turn between its two last
+    // states, and the region of its image
+    static void WriteInstances(ParticleBuffer buffer, int[] regions, float at, float offsetX, float offsetY) {
+        float[] data = buffer.data;
+        int[] meta = buffer.meta;
+        int[] instances = buffer.instances;
+        int images = regions.length / 4;
+        for (int index = buffer.first, end = buffer.end; index < end; ++index) {
+            int from = index * FLOATS;
+            int word = index * INSTANCE_WORDS;
+            float previousX = data[from + PREVIOUS_X];
+            float previousY = data[from + PREVIOUS_Y];
+            float previousRotation = data[from + PREVIOUS_ROTATION];
+            instances[word] = Float.floatToRawIntBits(previousX + (data[from + X] - previousX) * at + offsetX);
+            instances[word + 1] = Float.floatToRawIntBits(previousY + (data[from + Y] - previousY) * at + offsetY);
+            instances[word + 4] = Float.floatToRawIntBits(
+                    previousRotation + (data[from + ROTATION] - previousRotation) * at);
+            int image = meta[index * INTS + IMAGE];
+            int region = image < images ? image * 4 : 0;
+            instances[word + 5] = regions[region];
+            instances[word + 6] = regions[region + 1];
+            instances[word + 7] = regions[region + 2];
+            instances[word + 8] = regions[region + 3];
+        }
+    }
 
     private void releaseDrawData(EmitterState emitter) {
+        ParticleDraw draw = (ParticleDraw) emitter.drawData;
+        if (draw == null)
+            return;
+        draw.material.release();
         emitter.drawData = null;
     }
 
@@ -1134,6 +1290,11 @@ public final class Particles2D implements IUpdatableDisplayable {
     /** How many streams are open, those a burst plays for its emitters that last included. */
     public int streamCount() {
         return streams.size();
+    }
+
+    /** How many particles were written in the batch by the draws of the last frame, the culled groups left out. */
+    public int drawnCount() {
+        return drawn;
     }
 
     /** How many particles were not born since the creation of these particles, their emitter being full. */

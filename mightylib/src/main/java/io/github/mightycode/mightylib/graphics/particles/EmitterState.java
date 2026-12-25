@@ -42,6 +42,10 @@ final class EmitterState {
     float playDuration;
     // What the images were computed from: the versions of the texture and of the set of animations
     int imageVersion = -1;
+    // Changes with its description and with its images: what the drawing computed from them is computed again
+    int revision;
+    // Its pools, those of the streams included: the last one that leaves gives back what the drawing took
+    int poolCount;
     // What the drawing keeps: its material, its texture, the texture coordinates of the images
     Object drawData;
 
@@ -57,6 +61,7 @@ final class EmitterState {
         staticScale = emitter.scale().isConstant();
         failed = false;
         imageVersion = -1;
+        ++revision;
     }
 
     int places() {
@@ -89,6 +94,7 @@ final class EmitterState {
         if (version == imageVersion)
             return false;
         imageVersion = version;
+        ++revision;
         playsClip = false;
         stepEnds = null;
         stepFrames = null;
