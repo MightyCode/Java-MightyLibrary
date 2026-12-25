@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.scripting.internal;
 
+import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
@@ -119,6 +120,45 @@ class ScriptSandboxTest {
         IScriptRef script = Load(service, "local lever = {}\nlever.on = true\nlever.count = 3\n"
                 + "function lever.run() lever.count = lever.count + 1 end\nreturn lever");
         assertTrue(script.function("run").invoke());
+    }
+
+    // The rules of math.random of Lua 5.4, on the generator given to the service (seed 1)
+    @Test
+    void mathRandomDrawsFromTheGeneratorOfTheGame() {
+        SeededRandom expected = new SeededRandom(1);
+        assertEquals(Long.toString(expected.range(1, 6)), service.eval("math.random(6)"));
+        assertEquals(Long.toString(expected.range(-2, 2)), service.eval("math.random(-2, 2)"));
+        assertEquals(Long.toString(expected.range(Long.MIN_VALUE, Long.MAX_VALUE)), service.eval("math.random(0)"));
+        // An integer written as a float or as a text
+        assertEquals(Long.toString(expected.range(1, 9)), service.eval("math.random(9.0)"));
+        assertEquals(Long.toString(expected.range(1, 9)), service.eval("math.random('9')"));
+        double number = expected.nextDouble();
+        assertEquals("true, \"float\"", service.eval(
+                "(function() local r = math.random() return r == " + number + ", math.type(r) end)()"));
+        assertEquals("\"integer\", 4", service.eval("math.type(math.random(3)), math.random(4, 4)"));
+    }
+
+    @Test
+    void aWrongDrawIsRefusedAsByLua() {
+        String[][] cases = {{"2, 1", "bad argument #2 to 'random' (interval is empty)"},
+                {"-1", "bad argument #1 to 'random' (interval is empty)"},
+                {"1.5", "bad argument #1 to 'random' (number has no integer representation)"},
+                {"1, 'x'", "bad argument #2 to 'random' (number expected, got string)"},
+                {"nil", "bad argument #1 to 'random' (number expected, got nil)"},
+                {"1, 2, 3", "wrong number of arguments"}};
+        for (String[] one : cases) {
+            String message = refusal("\nlocal value = math.random(" + one[0] + ")\nreturn value");
+            assertTrue(message.startsWith("scripts/test.lua:2: " + one[1]), message);
+        }
+    }
+
+    @Test
+    void theSeedOfTheDrawsBelongsToTheGame() {
+        String message = refusal("\nmath.randomseed(42)");
+        assertTrue(message.startsWith("scripts/test.lua:2: the seed belongs to the game: Engine.random().setSeed, or "
+                + "the command random seed"), message);
+        String written = refusal("math.random = nil");
+        assertTrue(written.startsWith("scripts/test.lua:1: math is read-only: 'random' cannot be set"), written);
     }
 
     @Test

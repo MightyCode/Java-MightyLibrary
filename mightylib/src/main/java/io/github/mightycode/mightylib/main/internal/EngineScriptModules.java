@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.ShakeCamera2DComponent;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
+import io.github.mightycode.mightylib.random.internal.ScriptRandom;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -53,7 +54,7 @@ import java.util.function.Supplier;
 
 /**
  * The modules of the engine for the scripts (its plugin registers them as a game registers its own): tweaks,
- * commands, log, input, entities, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
+ * commands, random, log, input, entities, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
     // Most names of categories given to physics.bodiesIn (optional arguments: no table read at each call)
@@ -167,6 +168,7 @@ public final class EngineScriptModules {
         ScriptSignature message = ScriptSignature.of("").argument("message", EScriptType.STRING);
         ScriptTweaks.Register(scripting);
         ScriptCommands.Register(scripting);
+        ScriptRandom.Register(scripting, () -> Engine.current().random());
 
         scripting.module("log")
                 .function("debug", Described(message, "A line of the log at DEBUG (scripts), with the line of the "

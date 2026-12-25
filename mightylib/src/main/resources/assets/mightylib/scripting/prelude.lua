@@ -13,6 +13,7 @@ local compile, collect, traceback, sethook, getinfo = load, collectgarbage, debu
 local math, string, table, utf8 = math, string, table, utf8
 local format, concat = string.format, table.concat
 local host_print, host_intern, host_tick, host_exhausted = host.print, host.intern, host.tick, host.exhausted
+local host_random_number, host_random_integer = host.random_number, host.random_integer
 
 -- Nothing stays in the real globals (java, load, dofile, debug...): what a script may use is in `globals`
 local real_globals = _G
@@ -84,6 +85,65 @@ local function readonly(target, what)
         end,
         __metatable = false,
     })
+end
+
+-- An argument of a draw as the integer it is, refused at the line of the script (this function, random_bounds, the
+-- function of the draw, the script)
+local tointeger = math.tointeger
+local function draw_integer(fname, index, value)
+    local number = value
+    if type(value) == "string" then
+        number = tonumber(value)
+    end
+    if type(number) ~= "number" then
+        error(format("bad argument #%d to '%s' (number expected, got %s)", index, fname, type(value)), 4)
+    end
+    local integer = tointeger(number)
+    if integer == nil then
+        error(format("bad argument #%d to '%s' (number has no integer representation)", index, fname), 4)
+    end
+    return integer
+end
+
+-- What a draw is asked, with the rules and the messages of math.random of Lua: nil for a number from 0 to 1, else the
+-- least and the greatest integer. first: the index of m in the arguments of the function; count: the arguments given
+-- from there
+local function random_bounds(fname, first, count, m, n)
+    if count == 0 then
+        return nil
+    end
+    if count == 1 then
+        local high = draw_integer(fname, first, m)
+        if high == 0 then
+            return math.mininteger, math.maxinteger
+        end
+        if high < 1 then
+            error(format("bad argument #%d to '%s' (interval is empty)", first, fname), 3)
+        end
+        return 1, high
+    end
+    if count > 2 then
+        error("wrong number of arguments", 3)
+    end
+    local low, high = draw_integer(fname, first, m), draw_integer(fname, first + 1, n)
+    if low > high then
+        error(format("bad argument #%d to '%s' (interval is empty)", first + 1, fname), 3)
+    end
+    return low, high
+end
+
+-- The draws of the scripts come from the stream of the game (Java), never from the generator of Lua, whose seed is
+-- drawn at each start: replaced in the real library, before its proxy
+function math.random(...)
+    local low, high = random_bounds("random", 1, select("#", ...), ...)
+    if low == nil then
+        return host_random_number()
+    end
+    return host_random_integer(low, high)
+end
+
+function math.randomseed()
+    error("the seed belongs to the game: Engine.random().setSeed, or the command random seed", 2)
 end
 
 -- Everything a script reads without declaring it
@@ -408,7 +468,9 @@ function kernel.glue(source, name, host, module)
         assert = assert, error = error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs,
         rawequal = rawequal, rawget = rawget, rawlen = rawlen, rawset = rawset, select = select,
         setmetatable = setmetatable, tonumber = tonumber, tostring = tostring, type = type, format = format,
-        math_type = math.type, tointeger = math.tointeger, getinfo = script_info, readonly = readonly,
+        math_type = math.type, tointeger = tointeger, getinfo = script_info, readonly = readonly,
+        -- The arguments of a draw read as math.random reads them
+        random_bounds = random_bounds,
         -- The integer of a name, as the functions of the engine that take a name receive it
         intern = function(value)
             local integer = symbols[value]

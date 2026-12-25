@@ -45,6 +45,12 @@ class SeededRandomTest {
         assertDraws(0, r -> r.range(1, 10), List.of(9, 5, 1, 10, 2, 4, 2, 8));
         assertDraws(0, r -> r.range(1L, 10L), List.of(9L, 5L, 1L, 10L, 2L, 4L, 2L, 8L));
 
+        // More values than 32 bits: drawn again above the bound
+        assertDraws(0, r -> r.range(0L, 1L << 40), List.of(948940100931L, 58128478464L, 233858847907L, 719796967656L, 382339480638L));
+        assertDraws(5, r -> r.range(Long.MIN_VALUE, Long.MAX_VALUE),
+                List.of(-2088760876700417190L, 4654242949169100536L));
+        assertDraws(0, r -> r.range(-1f, 2f), List.of(1.6499323844909668f, 0.29458391666412354f, -0.9206987023353577f));
+
         assertDraws(OTHER_SEED, SeededRandom::nextLong,
                 List.of(5762647331939305697L, 9105081355932538568L, 8380502598680467259L, -1414117782165864174L));
         assertDraws(OTHER_SEED, SeededRandom::nextInt, List.of(1341720887, 2119941952, 1951237814));
@@ -135,8 +141,8 @@ class SeededRandomTest {
         assertTrue(negative && positive);
     }
 
-    // With 3 * 2^29 values, a draw without rejection gives the lower half of them more often: 2/3 of the draws are
-    // in the lower two thirds only when the values are even
+    // 2^32 is not a multiple of 3 * 2^29: a draw without rejection gives some of the values twice as often, all with
+    // the same remainder by 3
     @Test
     void aLargeBoundIsNotBiased() {
         SeededRandom random = new SeededRandom(4);

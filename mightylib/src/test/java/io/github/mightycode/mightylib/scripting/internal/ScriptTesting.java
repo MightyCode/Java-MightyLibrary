@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.scripting.internal;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.scripting.IHostFunction;
@@ -39,7 +40,12 @@ final class ScriptTesting {
 
     // A service owned by the calling thread, closed by the test (terminate)
     static LuaScriptService Open(HostModule... modules) {
-        return new LuaScriptService(Prelude(), List.of(modules));
+        return Open(new SeededRandom(1), modules);
+    }
+
+    // The same, whose math.random draws from this generator
+    static LuaScriptService Open(SeededRandom random, HostModule... modules) {
+        return new LuaScriptService(Prelude(), List.of(modules), random);
     }
 
     // A function of the module "test", as a module of its own: OpenWith(Function("add", signature, body), ...)
