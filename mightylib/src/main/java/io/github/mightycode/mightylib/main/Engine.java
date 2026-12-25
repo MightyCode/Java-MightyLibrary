@@ -31,6 +31,8 @@ import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import io.github.mightycode.mightylib.random.RandomStreams;
+import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.LifecycleHooks;
 import io.github.mightycode.mightylib.registry.Registrations;
@@ -86,6 +88,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -176,6 +179,26 @@ public final class Engine implements IView {
 
     /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
     public GameTime time() { return time; }
+
+    // Created by the setup, before the plugins and the services; null before
+    private RandomStreams random;
+
+    /**
+     * The random draws of this engine: {@code random().game()} for the rules of the game, other streams for what must
+     * not change them. Shared by its windows. Main thread; null before the start.
+     */
+    public RandomStreams random() { return random; }
+
+    // The seed is always in the log: a run is replayed by giving it back
+    private RandomStreams createRandom() {
+        OptionalLong option = config.randomSeedOption();
+        OptionalLong asked = option.isPresent() ? option : config.getRandomSeed();
+        long seed = asked.isPresent() ? asked.getAsLong() : EngineRandom.DrawSeed();
+        String origin = option.isPresent() ? EngineConfig.RANDOM_SEED_PROPERTY
+                : asked.isPresent() ? "configuration" : "drawn at the start";
+        Logger.Info(Logger.CATEGORY_ENGINE, "Random seed : " + seed + " (" + origin + ")");
+        return new RandomStreams(seed);
+    }
 
     // The counters and timings of this engine
     private final EngineStats stats = MainUtilsAccess.stats().create();
@@ -806,6 +829,7 @@ public final class Engine implements IView {
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
+        random = createRandom();
         // Debug mode: the values tweaked by a previous run are back before any scene reads them
         if (config.getMode() == EEngineMode.DEBUG)
             TweaksAccess.tweaks().openFile(this, playerData);

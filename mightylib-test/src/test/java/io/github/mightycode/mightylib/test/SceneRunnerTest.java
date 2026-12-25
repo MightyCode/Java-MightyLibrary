@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.DisplaySettings;
 import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.WindowConfig;
+import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -121,6 +122,25 @@ class SceneRunnerTest {
         DisplaySettings display = engine.engine().contexts().requireMainWindow().getWindow().getDisplay();
         assertEquals(EWindowMode.WINDOWED, display.getMode());
         assertFalse(display.isVsync());
+    }
+
+    // Two tests that draw on the shared engine: whichever runs second starts at the first draw too
+    private static void drawsFromTheStart(TestEngine engine) {
+        SeededRandom game = engine.engine().random().game();
+        assertEquals(TestEngine.RANDOM_SEED, engine.engine().random().seed());
+        assertEquals(game.seed(), game.state());
+        game.nextLong();
+    }
+
+    @Test
+    void theDrawsStartAgainAtEachTest(TestEngine engine) {
+        drawsFromTheStart(engine);
+    }
+
+    @Test
+    void theDrawsOfAnotherTestAreForgotten(TestEngine engine) {
+        drawsFromTheStart(engine);
+        engine.engine().random().setSeed(99);
     }
 
     @Test

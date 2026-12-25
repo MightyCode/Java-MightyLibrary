@@ -360,6 +360,15 @@ public final class SceneRunner {
     }
 
     /**
+     * Puts every random stream back at the start of its draws ({@link TestEngine#resetRandom}): what a test drew never
+     * changes the next one. Called by the scene extension before each test.
+     */
+    public SceneRunner resetRandom() {
+        engine.resetRandom();
+        return this;
+    }
+
+    /**
      * Releases every simulated input of every window from the next tick (IInputManager.simulateReleaseAll): what a
      * test held (keyHold, mouseHold, hold) never reaches the next one. Called by the scene extension before each test.
      */

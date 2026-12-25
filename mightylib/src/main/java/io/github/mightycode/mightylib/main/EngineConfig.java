@@ -31,6 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Supplier;
 
 /**
@@ -76,6 +77,8 @@ public final class EngineConfig {
     // setWatchResources called: its value wins over the default of the mode
     private boolean watchResourcesSet;
     private long watchResourcesInterval = ResourceWatcher.DEFAULT_INTERVAL_MS;
+    // Null: drawn at each start
+    private Long randomSeed;
     private boolean openGLErrorCheck;
     private EGamepadBackend gamepadBackend = EGamepadBackend.SDL;
     private ERenderColorSpace colorSpace = ERenderColorSpace.GAMMA;
@@ -287,6 +290,18 @@ public final class EngineConfig {
         soundStreamSeconds = seconds;
         return this;
     }
+
+    /**
+     * The master seed of the random draws of the engine ({@link Engine#random()}): the same one at each start. Without
+     * it, a seed is drawn at each start and written in the log. The system property RANDOM_SEED_PROPERTY
+     * (-Dmightylib.random.seed=number) overrides it, to replay a run.
+     */
+    public EngineConfig setRandomSeed(long seed) {
+        randomSeed = seed;
+        return this;
+    }
+
+    public static final String RANDOM_SEED_PROPERTY = "mightylib.random.seed";
 
     // DEBUG enables the console, the commands and the debug server
     public EngineConfig setMode(EEngineMode mode) {
@@ -769,6 +784,29 @@ public final class EngineConfig {
         }
         return watchResourcesInterval;
     }
+
+    /** The master seed asked by the launch option, else by {@link #setRandomSeed}; empty: drawn at the start. */
+    public OptionalLong getRandomSeed() {
+        OptionalLong option = randomSeedOption();
+        if (option.isPresent())
+            return option;
+        return randomSeed != null ? OptionalLong.of(randomSeed) : OptionalLong.empty();
+    }
+
+    // The launch option alone; not a number: ignored, with a line in the log
+    OptionalLong randomSeedOption() {
+        String property = System.getProperty(RANDOM_SEED_PROPERTY);
+        if (property == null)
+            return OptionalLong.empty();
+
+        try {
+            return OptionalLong.of(Long.parseLong(property.trim()));
+        } catch (NumberFormatException e) {
+            Logger.Warn(Logger.CATEGORY_CONFIG, RANDOM_SEED_PROPERTY + " : not a number ->" + property + "<-, ignored");
+            return OptionalLong.empty();
+        }
+    }
+
     public boolean isOpenGLErrorCheck() { return openGLErrorCheck; }
     public int getDebugServerPort() { return debugServerPort; }
     public int getDebugHttpPort() { return debugHttpPort; }

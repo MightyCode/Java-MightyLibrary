@@ -66,6 +66,12 @@ import java.util.stream.Collectors;
  * close), and so does an announce that no problem met. Warnings never fail a test: {@link #problems()} gives them.
  */
 public final class TestEngine implements AutoCloseable {
+    /**
+     * The master seed of the random draws of a test engine ({@code Engine.random()}) whose configuration gives none:
+     * every run of a test draws the same values.
+     */
+    public static final long RANDOM_SEED = 1;
+
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
 
     // The test engines of each thread (only touched from their thread)
@@ -104,6 +110,8 @@ public final class TestEngine implements AutoCloseable {
 
     private final EngineConfig config;
     private final boolean headless;
+    // Of the draws, at the start and after resetRandom
+    private long randomSeed;
     // See hasLoadingExpired
     private boolean loadingExpired;
     private final List<Path> sources = new ArrayList<>();
@@ -175,6 +183,9 @@ public final class TestEngine implements AutoCloseable {
             throw new IllegalStateException("This EngineConfig already started a test engine: give a new one to each"
                     + " engine (a Supplier<EngineConfig>, as the JUnit annotations do)");
         thread = Thread.currentThread();
+        // Kept: resetRandom gives it back whatever the test did
+        randomSeed = config.getRandomSeed().orElse(RANDOM_SEED);
+        config.setRandomSeed(randomSeed);
 
         try {
             usePlayerDataFolder();
@@ -562,6 +573,20 @@ public final class TestEngine implements AutoCloseable {
             game.resumeAll();
             game.unfreeze();
             game.setScale(1f);
+            return this;
+        } finally {
+            exit();
+        }
+    }
+
+    /**
+     * Puts every random stream of the engine (Engine.random()) back at the start of its draws, with the seed the
+     * engine started with, at once.
+     */
+    public TestEngine resetRandom() {
+        enter();
+        try {
+            engine.random().setSeed(randomSeed);
             return this;
         } finally {
             exit();
