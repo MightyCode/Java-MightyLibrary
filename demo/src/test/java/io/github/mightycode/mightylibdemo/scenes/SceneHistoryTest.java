@@ -20,19 +20,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SceneHistoryTest {
     private static final String DIR = SceneHistory.SCENES_DIRECTORY;
 
-    /** A git that never ends. With "starter", it only starts another one on its output, as the git.exe of the PATH of Windows. */
-    static final class EndlessGit {
+    /**
+     * A git that never ends. With "starter", it only starts another one on its output, as the git.exe of the PATH of
+     * Windows; with "failing", it ends at once with an error.
+     */
+    static final class FakeGit {
         public static void main(String[] args) throws Exception {
             if (args[0].equals("starter"))
                 new ProcessBuilder(command("git")).inheritIO().start().waitFor();
+            else if (args[0].equals("failing"))
+                System.exit(1);
             else
                 Thread.sleep(60_000);
         }
 
         static List<String> command(String kind) throws URISyntaxException {
-            Path classes = Path.of(EndlessGit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path classes = Path.of(FakeGit.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             return List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
-                    classes.toString(), EndlessGit.class.getName(), kind);
+                    classes.toString(), FakeGit.class.getName(), kind);
         }
     }
 
@@ -58,7 +63,7 @@ class SceneHistoryTest {
 
     @Test
     void aCancelledReadingDestroysGitAndTheProcessItStarted() throws Exception {
-        SceneHistory history = new SceneHistory(EndlessGit.command("starter"));
+        SceneHistory history = new SceneHistory(FakeGit.command("starter"));
         CompletableFuture<Map<String, SceneHistory.Dates>> reading = CompletableFuture.supplyAsync(history::read);
         List<ProcessHandle> processes = waitForGit(history);
 
@@ -72,15 +77,16 @@ class SceneHistoryTest {
 
     @Test
     void aReadingCancelledBeforeItsStartRunsNothing() throws URISyntaxException {
-        SceneHistory history = new SceneHistory(EndlessGit.command("git"));
+        SceneHistory history = new SceneHistory(FakeGit.command("git"));
         history.cancel();
 
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertNull(history.read()));
     }
 
     @Test
-    void withoutGitThereAreNoDates() {
-        assertEquals(Map.of(), new SceneHistory(List.of("no-such-git-command")).read());
+    void aFailingGitGivesNoDates() throws URISyntaxException {
+        // Not a missing command: its warning, logged without engine, would reach the engines of the other tests
+        assertEquals(Map.of(), new SceneHistory(FakeGit.command("failing")).read());
     }
 
     @Test
