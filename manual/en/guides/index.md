@@ -41,6 +41,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [SVG drawings](svg-drawings.md): draw the icons made in Inkscape or Figma, in vector or through an image, change
   their elements by id, play the animations of the file.
 - [SVG buttons](svg-buttons.md): draw buttons from the states of one SVG file, in nine-slice at any size.
+- [Text menus](text-menus.md): a title screen or a pause menu, chosen with the keys, a gamepad or the mouse, its
+  entries disabled or hidden, its sounds, a menu per player.
 - [Gamepads](gamepads.md): read the pads of your players, show the right button, make them rumble, aim with the
   gyroscope.
 - [Several players on one screen](local-multiplayer.md): share a keyboard or take a pad each with one set of actions,

@@ -1,0 +1,13 @@
+{
+    "batchs" : [
+        {
+            "type" : "SoundData",
+            "files" : [
+                "tick",
+                "confirm"
+            ],
+            "regex" : [
+            ]
+        }
+    ]
+}

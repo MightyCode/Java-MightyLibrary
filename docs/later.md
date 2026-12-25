@@ -23,7 +23,7 @@ Historia : menu Options (affichage, son, touches, accessibilité), menu pause pa
 - Réassignation des touches et sauvegarde des liaisons (« Entrées : remappage et manettes », juste après).
 - Navigation au clavier et à la manette dans les menus :
   - **Focus de la bibliothèque GUI** : `InputFocus` (pile de détenteurs par fenêtre) est la base ; reste la navigation Tab, le focus par composant (un seul `TextField` est prévu : avec plusieurs, un clic sur un champ pendant que l'autre a le focus doit passer de l'un à l'autre sans perdre le clic, aujourd'hui l'ordre de mise à jour décide), le focus au clavier et à la manette (aujourd'hui `Menu2D` code sa navigation champ → liste → Quit, parce que `GUIList` ne sait pas déléguer les flèches à un composant qui en a l'usage, comme `ScrollList` ou un curseur de texte), `ScrollList` qui devienne un `GUI`.
-- Thème visuel des composants, dont un thème pixel art (« Thème, tailles automatiques et langues ») ; le menu de textes prêt est dans `current.md`.
+- Thème visuel des composants, dont un thème pixel art (« Thème, tailles automatiques et langues »).
 - **Transitions et pile de scènes** : fondus, volets ; pause par-dessus le jeu sans le décharger.
 - **Pause à la perte de focus** (Dualz) : le focus de la fenêtre n'a pas d'API publique (`ContextManager.hasFocusedWindow` est interne). Manette débranchée : le jeu l'écrit (modèle `Duel2D`) ; une aide toute faite avec l'écran d'arrivée (`limites.md`, « Entrées et manettes »).
 - **Case à cocher** (Dualz) : absente des composants publics (celle de `TweakPanel` est interne).

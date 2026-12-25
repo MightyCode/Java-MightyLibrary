@@ -61,4 +61,5 @@ are stretched, never repeated: keep them plain, or draw the pattern in the corne
 ## See also
 
 - [SVG drawings](svg-drawings.md): load the files, vector or texture, the elements and animations of a file.
+- [Text menus](text-menus.md): a column of texts, one always selected, that needs no list.
 - [Pixel-perfect display](pixel-perfect-display.md): the virtual pixels of the screen the buttons are placed in.

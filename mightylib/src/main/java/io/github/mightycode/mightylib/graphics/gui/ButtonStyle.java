@@ -1,12 +1,14 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
+import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 import java.util.Objects;
 
 /**
  * How a Button looks: its background and its icon (IGUIDrawable, drawn in the state of the button), the size and the
- * place of the icon, the color of the text by state and the padding around the content. Shared by its buttons, never
+ * place of the icon, the color of the text and what is written around it by state, its alignment and the padding
+ * around the content. Shared by its buttons, never
  * copied: a change is seen by all of them at their next display. The owner of the style unloads it (unload) after its
  * buttons. Setters return this style.
  */
@@ -17,6 +19,10 @@ public final class ButtonStyle {
     private EIconPlace iconPlace = EIconPlace.LEFT;
     private float iconGap = 4f;
     private final StateColors textColors = new StateColors(new Color4f(0f, 0f, 0f, 1f));
+    // What is written around the label by state, null for a state without its own (textPrefix, textSuffix)
+    private final String[] textPrefixes = new String[EGUIState.values().length];
+    private final String[] textSuffixes = new String[EGUIState.values().length];
+    private ETextAlignment textAlign = ETextAlignment.Center;
     private float paddingLeft = 4f, paddingTop = 4f, paddingRight = 4f, paddingBottom = 4f;
 
     /**
@@ -98,6 +104,45 @@ public final class ButtonStyle {
     /** The color of the text in this state, after the fallbacks (not to be changed). */
     public Color4f textColor(EGUIState state) {
         return textColors.get(state);
+    }
+
+    /**
+     * What is written before and after the label of the button in a state ("&gt; " and " &lt;" while HOVERED); null for
+     * both removes it. Without its own, PRESSED takes the one of HOVERED, the other states have none.
+     */
+    public ButtonStyle setTextDecoration(EGUIState state, String prefix, String suffix) {
+        boolean removed = prefix == null && suffix == null;
+        textPrefixes[state.ordinal()] = removed ? null : Objects.requireNonNullElse(prefix, "");
+        textSuffixes[state.ordinal()] = removed ? null : Objects.requireNonNullElse(suffix, "");
+        return this;
+    }
+
+    /** What is written before the label in this state, after the fallback; empty for nothing. */
+    public String textPrefix(EGUIState state) {
+        return decoration(textPrefixes, state);
+    }
+
+    /** What is written after the label in this state, after the fallback; empty for nothing. */
+    public String textSuffix(EGUIState state) {
+        return decoration(textSuffixes, state);
+    }
+
+    private static String decoration(String[] byState, EGUIState state) {
+        String own = byState[state.ordinal()];
+        // A press would make the text blink if it lost the decoration of the hover
+        if (own == null && state == EGUIState.PRESSED)
+            own = byState[EGUIState.HOVERED.ordinal()];
+        return own == null ? "" : own;
+    }
+
+    /** The side of the content the text is against, or its center (the default). */
+    public ButtonStyle setTextAlign(ETextAlignment align) {
+        textAlign = Objects.requireNonNull(align, "align");
+        return this;
+    }
+
+    public ETextAlignment textAlign() {
+        return textAlign;
     }
 
     /** The space between the rectangle of the button and its content, in units of the camera; 4 on each side. */
