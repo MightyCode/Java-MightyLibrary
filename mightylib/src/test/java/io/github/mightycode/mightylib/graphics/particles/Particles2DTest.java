@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.nio.ByteOrder;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -557,12 +558,12 @@ class Particles2DTest {
                 new ParticleOptions().tint(1, 0.5f, 0, 1));
         ParticleBuffer buffer = buffer("main");
         int color = buffer.instances[ParticleBuffer.INSTANCE_COLOR];
-        if (java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.BIG_ENDIAN)
+        if (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN)
             color = Integer.reverseBytes(color);
         assertEquals(0xFF0080FF, color);
         particles.update(0.5f);
         color = buffer.instances[ParticleBuffer.INSTANCE_COLOR];
-        if (java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.BIG_ENDIAN)
+        if (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN)
             color = Integer.reverseBytes(color);
         assertEquals(0x80, color >>> 24, 1);
 

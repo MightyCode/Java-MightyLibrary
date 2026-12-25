@@ -136,9 +136,6 @@ public final class BatchFormats {
             .vertex("aShadow", 4, EBatchAttributeType.FLOAT)
             .build();
 
-    private BatchFormats() {}
-
-    /** The batch programs of the engine (shaders.json of the engine) and their formats, registered by the engine. */
     /**
      * Program of the 2D particles (2D/particle/particle2DV.glsl), by instances of a quad centered on (0, 0): the
      * center of the particle, its size, its turn in radians, the region of the texture it shows (left, right, top,
@@ -154,6 +151,9 @@ public final class BatchFormats {
             .template(new float[]{-0.5f, 0.5f, -0.5f, -0.5f, 0.5f, -0.5f, 0.5f, 0.5f}, new int[]{0, 3, 2, 0, 2, 1})
             .build();
 
+    private BatchFormats() {}
+
+    /** The batch programs of the engine (shaders.json of the engine) and their formats, registered by the engine. */
     public static Map<String, BatchFormat> engineFormats() {
         Map<String, BatchFormat> formats = new LinkedHashMap<>();
         formats.put(EngineResources.SPRITE_2D, SPRITE);

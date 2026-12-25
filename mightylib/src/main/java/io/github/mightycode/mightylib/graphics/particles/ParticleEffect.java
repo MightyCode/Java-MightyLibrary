@@ -1,7 +1,5 @@
 package io.github.mightycode.mightylib.graphics.particles;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -146,7 +144,7 @@ public final class ParticleEffect {
 
         /** The names of the emitters added so far, in their order. Read-only. */
         public List<String> names() {
-            return Collections.unmodifiableList(new ArrayList<>(emitters.keySet()));
+            return List.copyOf(emitters.keySet());
         }
 
         /**

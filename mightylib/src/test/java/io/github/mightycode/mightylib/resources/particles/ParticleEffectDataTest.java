@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
@@ -241,8 +242,7 @@ class ParticleEffectDataTest {
         assertTrue(fire.isLoaded());
         ParticleEffect effect = fire.effect();
         assertEquals(List.of("ash", "flame", "lost", "smoke"), effect.names());
-        assertSame(resources.getResource(io.github.mightycode.mightylib.resources.texture.TextureData.class,
-                "effects"), fire.texture(0));
+        assertSame(resources.getResource(TextureData.class, "effects"), fire.texture(0));
         assertNull(fire.animationSet(0));
         assertNotNull(fire.animationSet(1));
         assertTrue(fire.animationSet(1).isLoaded(), "loaded along with the effect");
