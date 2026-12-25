@@ -64,7 +64,7 @@ class DiscordServiceTest {
     private Engine start(DiscordPlugin plugin, Path player) {
         Engine[] engine = new Engine[1];
         OutputCapture.of(() -> engine[0] = HeadlessEngineTestAccess.start(new EngineConfig()
-                .setPlayerDataFolder(player.toString()).addPlugin(plugin), resources, true));
+                .setLogLevel(ELogLevel.INFO).setPlayerDataFolder(player.toString()).addPlugin(plugin), resources, true));
         assertNotNull(engine[0]);
         started.add(engine[0]);
         return engine[0];

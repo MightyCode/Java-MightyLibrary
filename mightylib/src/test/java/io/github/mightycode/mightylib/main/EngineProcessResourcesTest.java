@@ -137,11 +137,13 @@ class EngineProcessResourcesTest {
     void theStandardStreamsAreCapturedByTheConsoleOfOneEngine(@TempDir Path resources, @TempDir Path playerA,
                                                              @TempDir Path playerB, @TempDir Path playerC) {
         Logger.AddListener(listener);
-        Engine first = start(new EngineConfig().setCommandAccess(ECommandLevel.USER), resources, playerA);
+        Engine first = start(new EngineConfig().setCommandAccess(ECommandLevel.USER)
+                .setLogLevel(ELogLevel.INFO), resources, playerA);
         assertTrue(LogCapture.isInstalled());
         assertTrue(informations("The standard streams are captured").isEmpty());
 
-        Engine second = start(new EngineConfig().setCommandAccess(ECommandLevel.USER), resources, playerB);
+        Engine second = start(new EngineConfig().setCommandAccess(ECommandLevel.USER)
+                .setLogLevel(ELogLevel.INFO), resources, playerB);
         assertEquals(List.of("The standard streams are captured by the console of the engine " + first.name()
                 + ": the console of " + second.name() + " shows the messages of its log only"),
                 informations("The standard streams are captured"));
@@ -154,7 +156,8 @@ class EngineProcessResourcesTest {
         assertFalse(LogCapture.isInstalled());
 
         // Released at the shutdown of the first
-        start(new EngineConfig().setCommandAccess(ECommandLevel.USER), resources, playerC);
+        start(new EngineConfig().setCommandAccess(ECommandLevel.USER)
+                .setLogLevel(ELogLevel.INFO), resources, playerC);
         assertTrue(LogCapture.isInstalled());
         assertEquals(1, informations("The standard streams are captured").size());
     }
