@@ -1,21 +1,25 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
+import io.github.mightycode.mightylib.entities.internal.ScriptColors;
+import io.github.mightycode.mightylib.graphics.particles.ParticleOptions;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptTable;
 
 /**
- * The entities a script creates (spawn, effect): in the world of the calling entity, in its group (they leave with its
+ * What a script creates (spawn, effect, burst): in the world of the calling entity, in its group (they leave with its
  * room), at its layer and depth, without map id (nothing saved). An entity of a script enters at the end of the pass
  * (of the next update outside of one); its table is made at once, so that the script that creates it writes its
- * fields before its init. An effect is an entity without script that plays a clip once and leaves. Nothing is created
- * while the room of the caller is removed or its world cleared (spawn gives nil). Main thread.
+ * fields before its init. An effect is an entity without script that plays a clip once and leaves; the particles of a
+ * burst are in no group, they end their life after its room has left. Nothing is created while the room of the caller
+ * is removed or its world cleared (spawn gives nil). Main thread.
  */
 final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     // Where a refused field is: the start of its message
@@ -23,6 +27,9 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     private static final String EFFECT_OPTIONS = "effect: options.";
     private static final String EFFECT_OPTION_NAMES = "scale, scaleX, scaleY, flipX, flipY, layer, depth, speed, "
             + "velocityX, velocityY, attachTo";
+    private static final String BURST_OPTIONS = "burst: options.";
+    private static final String BURST_OPTION_NAMES = "layer, depth, rotation, scale, scaleX, scaleY, tint, velocityX, "
+            + "velocityY";
 
     @Override
     public void spawn(IHostCall call, Entity caller, String script, float x, float y, ScriptTable props) {
@@ -167,6 +174,90 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
             options.attachTo(ScriptComponent.entity(call, table, index));
         }
         return options;
+    }
+
+    @Override
+    public void burst(Entity caller, String effect, float x, float y, ScriptTable options) {
+        EntityWorld world = caller.world();
+        if (world == null)
+            throw new ScriptException("burst: the calling entity is in no world");
+        if (!world.takesCreatedBy(caller))
+            return;
+        Resources resources = resourcesOf(caller);
+        if (resources == null || !resources.isExistingResource(ParticleEffectData.class, effect))
+            throw new ScriptException("burst: no particle effect '" + effect + "'");
+        ParticleEffectData data = resources.getResource(ParticleEffectData.class, effect);
+        if (!data.hasFailed() && data.effect() == null)
+            throw new ScriptException("burst: the particle effect '" + effect + "' is not loaded: write its name in "
+                    + "the text of the script (burst(\"" + effect + "\", ...)) or load it in a batch");
+
+        ParticleOptions read = BurstOptions(caller, options);
+        try {
+            world.particles().burst(data, x, y, read);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("burst: " + e.getMessage());
+        }
+    }
+
+    // The options of a burst of a script: at the layer and the depth of the caller, then the fields of the table, an
+    // unknown one refused
+    private static ParticleOptions BurstOptions(Entity caller, ScriptTable table) {
+        ParticleOptions options = new ParticleOptions().layer(caller.layer()).depth(caller.depth());
+        if (table == null)
+            return options;
+        if (table.entityCount() > 0)
+            throw new ScriptException(BURST_OPTIONS + table.entityName(0) + ": unknown option (" + BURST_OPTION_NAMES
+                    + ")");
+        MapProperties values = table.values();
+        // Read first: the fields of a table come in no order, and scaleX and scaleY win over it
+        float scaleX = values.has("scale") ? Number(values, "scale", BURST_OPTIONS) : 1f;
+        float scaleY = scaleX;
+        float velocityX = 0f;
+        float velocityY = 0f;
+        for (String name : values.names()) {
+            try {
+                switch (name) {
+                    case "scale":
+                        break;
+                    case "scaleX":
+                        scaleX = Number(values, name, BURST_OPTIONS);
+                        break;
+                    case "scaleY":
+                        scaleY = Number(values, name, BURST_OPTIONS);
+                        break;
+                    case "layer":
+                        options.layer(Integer(values, name, BURST_OPTIONS));
+                        break;
+                    case "depth":
+                        options.depth(Number(values, name, BURST_OPTIONS));
+                        break;
+                    case "rotation":
+                        options.rotation((float) Math.toRadians(Number(values, name, BURST_OPTIONS)));
+                        break;
+                    case "tint":
+                        if (values.type(name) != EPropertyType.STRING)
+                            throw new ScriptException(BURST_OPTIONS + "tint: \"#rrggbb\" expected");
+                        options.tint(ScriptColors.Color(values.getString(name, ""), BURST_OPTIONS + "tint"));
+                        break;
+                    case "velocityX":
+                        velocityX = Number(values, name, BURST_OPTIONS);
+                        break;
+                    case "velocityY":
+                        velocityY = Number(values, name, BURST_OPTIONS);
+                        break;
+                    default:
+                        throw new ScriptException(BURST_OPTIONS + name + ": unknown option (" + BURST_OPTION_NAMES
+                                + ")");
+                }
+            } catch (IllegalArgumentException e) {
+                throw new ScriptException(BURST_OPTIONS + name + ": " + e.getMessage());
+            }
+        }
+        try {
+            return options.scale(scaleX, scaleY).velocity(velocityX, velocityY);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("burst: options: " + e.getMessage());
+        }
     }
 
     @Override

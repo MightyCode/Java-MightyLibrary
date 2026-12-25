@@ -11,13 +11,15 @@ import java.util.List;
  * entities: the first argument of {@code spawn(} and {@code effect(} (a function or a method), and the
  * {@code set = "..."} inside its {@code components}; and the sounds it plays: the first argument of
  * {@code sound.play(}, {@code sound.playAt(} and {@code playSound(}, and the {@code name = "..."} of the {@code sound}
- * of its {@code components}; and its musics: the first argument of {@code music.play(}.
+ * of its {@code components}; and its musics: the first argument of {@code music.play(}; and its particle effects: the first
+ * argument of {@code burst(} (a function or a method), and the {@code effect = "..."} inside its {@code components}.
  */
 final class ScriptRequires {
     private static final String REQUIRE = "require";
     private static final String COMPONENTS = "components";
     private static final String SPAWN = "spawn";
     private static final String EFFECT = "effect";
+    private static final String BURST = "burst";
     private static final String SET = "set";
     private static final String SOUND = "sound";
     private static final String MUSIC = "music";
@@ -59,15 +61,18 @@ final class ScriptRequires {
         final List<Require> sounds;
         // The musics named by music.play("...")
         final List<Require> musics;
+        // The particle effects named by burst("...") and by effect = "..." in the components
+        final List<Require> particles;
 
         Parsed(List<Require> requires, int componentsLine, List<Require> spawns, List<Require> sets,
-               List<Require> sounds, List<Require> musics) {
+               List<Require> sounds, List<Require> musics, List<Require> particles) {
             this.requires = requires;
             this.componentsLine = componentsLine;
             this.spawns = spawns;
             this.sets = sets;
             this.sounds = sounds;
             this.musics = musics;
+            this.particles = particles;
         }
     }
 
@@ -80,7 +85,7 @@ final class ScriptRequires {
         Reading reading = new Reading(source);
         List<Require> requires = reading.parse();
         return new Parsed(requires, reading.componentsLine, reading.spawns, reading.sets, reading.sounds,
-                reading.musics);
+                reading.musics, reading.particles);
     }
 
     /**
@@ -124,6 +129,7 @@ final class ScriptRequires {
         private final List<Require> sets = new ArrayList<>();
         private final List<Require> sounds = new ArrayList<>();
         private final List<Require> musics = new ArrayList<>();
+        private final List<Require> particles = new ArrayList<>();
         // The braces open, and those open when the components were assigned: inside them while deeper (-1: not
         // assigned yet, or closed)
         private int depth;
@@ -198,6 +204,15 @@ final class ScriptRequires {
                         String name = argument(true);
                         if (name != null)
                             spawns.add(new Require(name, line));
+                    } else if (is(start, BURST)) {
+                        // entities.burst(...) and self:burst(...) alike
+                        String name = argument(true);
+                        if (name != null)
+                            particles.add(new Require(name, line));
+                    } else if (componentsOpened && depth > componentsDepth && is(start, EFFECT) && assigned()) {
+                        String name = assignedText();
+                        if (name != null)
+                            particles.add(new Require(name, line));
                     } else if (index - start == EFFECT.length() && matches(start, EFFECT)) {
                         String name = argument(true);
                         if (name != null)
