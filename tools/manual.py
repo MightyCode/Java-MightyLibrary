@@ -162,7 +162,7 @@ NAV = (
                                       "guides/svg-drawings.md", "guides/svg-buttons.md",
                                       "guides/text-menus.md",
                                       "guides/discord-presence.md", "guides/gamepads.md",
-                                      "guides/local-multiplayer.md")),
+                                      "guides/local-multiplayer.md", "guides/hold-and-idle.md")),
     "extending/index.md",
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),

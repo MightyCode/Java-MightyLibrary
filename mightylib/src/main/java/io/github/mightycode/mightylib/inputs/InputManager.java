@@ -101,6 +101,10 @@ public final class InputManager implements IInputManager {
     public void bindDefaults(boolean pluginInputs) {
         actionConfigurations.clear();
         axisConfigurations.clear();
+        // The time of an action held by its former binding is not that of the new one
+        everyone.forgetHolds();
+        for (PlayerInputs player : playerInputs)
+            player.forgetHolds();
         for (ActionInput actionInput : registry.defaultActions(pluginInputs))
             actionConfigurations.put(actionInput.action(), actionInput);
         for (AxisInput axisInput : registry.defaultAxes(pluginInputs))
@@ -299,6 +303,9 @@ public final class InputManager implements IInputManager {
     @Override
     public boolean consumePressed(InputAction action, int ticks) { return everyone.consumePressed(action, ticks); }
 
+    @Override
+    public float heldTime(InputAction action) { return everyone.heldTime(action); }
+
     // Bound axes matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
     @Override
     public List<AxisInput> matchAxes(String name) {
@@ -365,17 +372,9 @@ public final class InputManager implements IInputManager {
     }
 
     // The presses of the tick that starts, remembered by each reader for pressedWithin
-    private void rememberPresses() {
+    private void rememberPresses(GameTime time) {
         ++tick;
-        IClock clock = pressClock;
-        GameTime time = pressTime;
-        if (clock == null) {
-            Engine engine = Engine.currentOrNull();
-            if (engine != null) {
-                time = engine.time();
-                clock = time.game();
-            }
-        }
+        IClock clock = pressClock == null && time != null ? time.game() : pressClock;
         // Without engine every tick weighs 1
         double moved = clock != null ? time.ticksMoved(clock) : 1.0;
         gameTicks += moved;
@@ -389,6 +388,63 @@ public final class InputManager implements IInputManager {
             for (int i = 0; i < playerInputs.size(); ++i)
                 playerInputs.get(i).rememberPress(action);
         }
+    }
+
+    // The time of the engine, null without engine
+    private GameTime time() {
+        if (pressTime != null)
+            return pressTime;
+        Engine engine = Engine.currentOrNull();
+        return engine == null ? null : engine.time();
+    }
+
+    // ---- Real time: how long an action is held, since when nothing happens ----
+
+    // A double: left alone for days, it still counts each tick
+    private double idleSeconds;
+
+    @Override
+    public float idleTime() { return (float) idleSeconds; }
+
+    @Override
+    public void resetIdleTime() { idleSeconds = 0; }
+
+    // Whatever the clock of the presses, the pause included
+    private void updateHolds(float realSeconds) {
+        for (InputAction action : actionConfigurations.keySet()) {
+            everyone.updateHold(action, realSeconds);
+            for (int i = 0; i < playerInputs.size(); ++i)
+                playerInputs.get(i).updateHold(action, realSeconds);
+        }
+    }
+
+    private void updateIdleTime(float realSeconds) {
+        // The player is in the modal window that blocks this one: nothing to say of them here
+        if (blocked)
+            return;
+        if (hasInput())
+            idleSeconds = 0;
+        else
+            idleSeconds += realSeconds;
+    }
+
+    // Whether any device or simulation acts at this tick, whatever the focus
+    private boolean hasInput() {
+        if ((keyManager != null && keyManager.hasInput()) || (mouseManager != null && mouseManager.hasInput()))
+            return true;
+        for (int i = 0; i < playerInputs.size(); ++i) {
+            if (playerInputs.get(i).simulation().hasInput())
+                return true;
+        }
+
+        if (players.gamepads() == null)
+            return false;
+        List<Gamepad> connected = players.gamepads().getConnectedGamepads();
+        for (int i = 0; i < connected.size(); ++i) {
+            if (connected.get(i).hasInput())
+                return true;
+        }
+        return false;
     }
 
     // ---- Simulation: that of the player 0 ----
@@ -410,6 +466,7 @@ public final class InputManager implements IInputManager {
 
     @Override
     public void simulateReleaseAll() {
+        resetIdleTime();
         everyone.forgetPresses();
         for (PlayerInputs player : playerInputs) {
             player.simulation().releaseAll();
@@ -434,7 +491,12 @@ public final class InputManager implements IInputManager {
             mouseManager.updateInputs();
         updateActionSimulation();
         updateAxisSimulation();
-        rememberPresses();
+        GameTime time = time();
+        rememberPresses(time);
+        // Without engine no time passes
+        float realSeconds = time == null ? 0 : time.realDeltaTime();
+        updateHolds(realSeconds);
+        updateIdleTime(realSeconds);
     }
 
     // Package-private for the tests (no keyboard nor mouse there)

@@ -105,6 +105,11 @@ public final class InputSimulation {
         return currentState.contains(actionId);
     }
 
+    // Whether any id is held at this tick
+    public boolean isActive() {
+        return !currentState.isEmpty();
+    }
+
     public boolean pressed(int actionId) {
         return currentState.contains(actionId) && !oldState.contains(actionId);
     }
