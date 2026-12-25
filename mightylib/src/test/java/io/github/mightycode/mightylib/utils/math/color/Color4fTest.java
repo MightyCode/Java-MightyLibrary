@@ -147,6 +147,17 @@ class Color4fTest {
         assertEquals(0x00000000, new Color4f(0, 0, 0, 0).toIntRGBA());
     }
 
+    // A component too strong or negative is saturated, the others keep their value
+    @Test
+    void aComponentOutOfItsLimitsDoesNotChangeTheOthers() {
+        Color4f color = new Color4f(2f, -0.5f, 1.5f, 0f);
+        assertEquals(0xFF00FF, color.toIntRGB());
+        assertEquals(0xFF00FF00, color.toIntRGBA());
+        assertEquals("#FF00FF00", color.toHex());
+        assertColor(2f, -0.5f, 1.5f, 0f, color, "the color itself is not limited");
+        assertEquals(0x00FF00FF, new Color4f(Float.NaN, 1f, 0f, 9f).toIntRGBA());
+    }
+
     @Test
     void hueSaturationLightness() {
         assertHsl(0f, 1f, 0.5f, new Color4f("#FF0000"));
