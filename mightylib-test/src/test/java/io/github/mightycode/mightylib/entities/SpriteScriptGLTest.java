@@ -41,6 +41,29 @@ class SpriteScriptGLTest {
             "  back = function(e) e.sprite:setFlipX(false) e.sprite:setColor(1, 1, 1, 0.5) end,",
             "}");
 
+    // A program of texture has no color: the color of the sprite is the tint of its texture
+    @Test
+    void theColorOfATexturedSpriteIsItsTint(SceneRunner runner) {
+        runner.frames(1);
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            RectangleRenderer renderer = new RectangleRenderer(EngineResources.TEXTURE_2D);
+            assertTrue(renderer.material().isShaderLoaded());
+            Entity lamp = new Entity("lamp");
+            SpriteComponent sprite = lamp.add(new SpriteComponent(renderer));
+            EntityWorld world = new EntityWorld();
+            world.add(lamp);
+            try {
+                sprite.setColor(0.5f, 0.25f, 0, 1);
+                assertEquals(new Color4f(0.5f, 0.25f, 0, 1), renderer.getTint());
+                assertNull(renderer.getShaderValue(ShaderUniforms.COLOR), "a value its program does not have");
+                sprite.setColor(1, 1, 1, 0.5f);
+                assertEquals(new Color4f(1, 1, 1, 0.5f), renderer.getTint());
+            } finally {
+                world.clear();
+            }
+        }
+    }
+
     @Test
     void theSpriteOfAScript(SceneRunner runner) {
         runner.frames(1);

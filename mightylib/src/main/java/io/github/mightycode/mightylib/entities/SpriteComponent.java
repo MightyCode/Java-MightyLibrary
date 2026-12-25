@@ -29,6 +29,8 @@ public final class SpriteComponent extends EntityComponent {
     private float offsetY;
     private boolean ownsRenderer = true;
     private final Vector2f drawn = new Vector2f();
+    // The argument of setTint, made by the first tint: a color changed at each tick allocates nothing
+    private Color4f tint;
 
     /**
      * @param renderer the renderer drawn, its texture, size, camera and reference direction set by the game
@@ -105,10 +107,20 @@ public final class SpriteComponent extends EntityComponent {
 
     /**
      * The color of the renderer, components from 0 to 1, its texture kept: changed in place once set (nothing
-     * allocated). The {@code Color4f} the renderer holds is the one given to its {@code setColorMode}: give each
-     * renderer its own (a copy), or every renderer that shares it changes too.
+     * allocated). A textured rectangle, whose program has no color, takes it as its tint
+     * ({@code RectangleRenderer.setTint}): white draws the texture unchanged. Else the {@code Color4f} the renderer
+     * holds is the one given to its {@code setColorMode}: give each renderer its own (a copy), or every renderer that
+     * shares it changes too.
      */
     public SpriteComponent setColor(float red, float green, float blue, float alpha) {
+        if (renderer instanceof RectangleRenderer && !ReadsColor((RectangleRenderer) renderer)) {
+            if (tint == null)
+                tint = new Color4f();
+            tint.set(red, green, blue, alpha);
+            ((RectangleRenderer) renderer).setTint(tint);
+            return this;
+        }
+
         ShaderValue value = renderer.getShaderValue(ShaderUniforms.COLOR);
         if (value != null && value.getObject() instanceof Color4f) {
             Color4f color = (Color4f) value.getObject();
@@ -123,6 +135,14 @@ public final class SpriteComponent extends EntityComponent {
             renderer.setColorMode(new Color4f(red, green, blue, alpha));
         }
         return this;
+    }
+
+    // Whether the program of the rectangle has the uniform color; while it loads, a rectangle with a texture is taken
+    // for one of a program of texture
+    private static boolean ReadsColor(RectangleRenderer rectangle) {
+        if (rectangle.material().isShaderLoaded())
+            return rectangle.getShader().location(ShaderUniforms.COLOR) != -1;
+        return !rectangle.isTextureEnabled();
     }
 
     /** False: the renderer is kept when the entity leaves its world (the game unloads it). True by default. */
