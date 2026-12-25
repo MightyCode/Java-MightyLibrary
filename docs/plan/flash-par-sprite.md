@@ -115,3 +115,31 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/sprite-flash`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Discussion A, sur Opus 5.6 du début à la fin (choix de l'utilisateur). Branche `feature/sprite-flash`, un commit par étape.
+
+### Fait
+Les six étapes, comme écrites : format commun (40 octets par sommet, 72 par instance), `IFlashable`, `SpriteFlash`, `FlashComponent` et Lua, zone `flash` de `Sprites2D`, mannequin de `LuaPlatformer2D`, exemple et pages du manuel, docs, notes pour Historia et Dualz (non commitées dans leurs dépôts).
+
+### Écarts et ajouts
+- **`SVGRasterizer` envoie un flash nul** : il dessine avec le programme `texture2D` sans passer par un `Renderer`, une image SVG aurait gardé le flash du dernier sprite. Test : `SVGTextureGLTest.theFlashOfASpriteIsNotInTheImages`.
+- **`FlashValue`** (interne au package) : l'uniform tient les mêmes valeurs sur 8 bits que les sommets, sinon seul et en lot différaient d'un niveau.
+- **`ScriptColors`** : lecture de `"#rrggbb"` sortie de `LightDeclaration`.
+- **`FlashComponent` ne touche pas aux renderers tant que rien ne flashe** : un flash posé à la main par le jeu reste.
+- **Seuil `rect-128k` de `tools/stress.py`** : 38,0 → 42,0 ms (mesure à 37,98, de 37,3 à 38,7 : au ras de l'ancien seuil).
+- `SpriteComponent.setColor` sans effet sur un rectangle `texture2D` : confirmé par lecture du code seulement, inscrit dans `limites.md` comme *(bug relevé)*.
+
+### Mesure du lot (`tools/stress.py --repeat 3`, `renderCpuMs` médian, avant → après)
+`rect-16k` 2,47 → 2,41 ; trié 1,96 → 1,93 ; 10 % 1,05 → 1,06 ; `rect-128k` 36,11 → 37,98 (+5 %) ; 10 % 20,69 → 19,08 ; `mix-16k` 2,96 → 3,06 (+3 %) ; trié 2,84 → 2,87 ; 10 % 1,54 → 1,60 ; 10 % trié 1,46 → 1,52. Tous sous leurs seuils d'avant.
+
+### Vérifié
+- Suite complète (`mvn -o -q test`) sur `d8f59397`, dernier commit de code : 5 281 tests, 0 échec, 24 ignorés ; références d'images comprises, aucune à régénérer. Les commits suivants ne changent que les docs, le manuel et un seuil de `tools/stress.py`.
+- En jeu sur `d8f59397` (`scenario.py`, temps ralenti, une capture) : les quatre flashs de la zone `flash` vus en cours, transparence gardée ; `leakcheck Sprites2D` sans fuite ; 0 erreur, 0 avertissement. `LuaPlatformer2D` n'a pas été ouverte : son mannequin est vérifié sans fenêtre par `LuaPlatformerTest`.
+- `python tools/manual.py build` (deux langues, strict) et `python -m unittest discover -s tools/tests` (216 tests) : verts.
+- `tools/stress.py` n'a pas été relancé après le nouveau seuil.
+- Couverture : 91,7 % des lignes (67 947 / 74 062), plancher gardé à 91.
+
+### À vérifier à la main
+- `Sprites2D`, `zone flash`, touche F : flash blanc net sur les parties sombres du chevalier, contour transparent intact, clignotement rouge régulier (cinq en une seconde), flash qui s'estompe, rectangle texturé blanc.
+- `LuaPlatformer2D` : le mannequin flashe en blanc quand l'épée le touche.

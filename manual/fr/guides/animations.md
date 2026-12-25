@@ -1,5 +1,5 @@
 ---
-translation_of: 6c9c6b51e1cb
+translation_of: a8a94c30f9ad
 ---
 
 # Animations
@@ -119,9 +119,31 @@ l'écouteur peut changer de clip aussitôt.
 
 ## Teinte
 
-[[api:Animation2DRenderer#setTint|setTint]] multiplie les frames par une couleur : un éclair rouge quand le personnage
-est touché, vert quand il est empoisonné. Le blanc les dessine inchangées. La teinte est la couleur des sommets du
-dessin en lot : des personnages de teintes différentes sont toujours dessinés ensemble.
+[[api:Animation2DRenderer#setTint|setTint]] multiplie les frames par une couleur : vert quand le personnage est
+empoisonné, sombre quand il est gelé. Le blanc les dessine inchangées. La teinte est la couleur des sommets du dessin
+en lot : des personnages de teintes différentes sont toujours dessinés ensemble. Un produit ne fait qu'assombrir : pour
+un éclair blanc, utilisez un flash.
+
+## Flash
+
+[[api:Animation2DRenderer#setFlash|setFlash]] mélange les frames vers une couleur, de 0 (inchangées) à 1 (la couleur
+seule) : les parties sombres deviennent blanches aussi, et les parties transparentes le restent. Le flash vient après la
+teinte et avant la lumière : un personnage touché dans le noir reste dans le noir. Comme la teinte, il ne coupe pas le
+lot. Un [[api:RectangleRenderer]] texturé l'a aussi, et votre propre renderer peut implémenter [[api:IFlashable]].
+
+Un flash dure. Dans un monde d'entités, un [[api:FlashComponent]] le tient dans le temps et le donne à chaque sprite et
+à chaque animation de son entité :
+
+[[example:KnightAnimations#flash]]
+
+[[api:FlashComponent#play|play]] montre la couleur pendant une durée,
+[[api:FlashComponent#blink(Color4f,float,float)|blink]] pendant la première moitié de chaque période, pour une durée ou
+jusqu'à [[api:FlashComponent#stop|stop]]. Un nouveau flash remplace celui en cours. En Lua, une entité déclare
+`flash = {}` dans ses composants, puis appelle `self.flash:play("#ffffff", 0.1)`.
+
+Sans entités, gardez un [[api:SpriteFlash]] : mettez-le à jour à chaque tick, puis donnez-le à votre renderer avec
+[[api:SpriteFlash#applyTo|applyTo]]. Son [[api:SpriteFlash#setCurve|setCurve]] estompe le flash au lieu de l'arrêter
+d'un coup, et [[api:SpriteFlash#amount|amount]] permet de piloter autre chose avec lui, comme la couleur d'un texte.
 
 ## La machine à états
 
