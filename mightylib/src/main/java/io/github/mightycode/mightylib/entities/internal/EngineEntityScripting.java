@@ -460,6 +460,7 @@ public final class EngineEntityScripting {
         RegisterRoute(scripting);
         LightDeclaration.Register(scripting);
         FlashDeclaration.Register(scripting);
+        ShakeDeclaration.Register(scripting);
         ParticlesDeclaration.Register(scripting);
         SoundDeclaration.Register(scripting);
 

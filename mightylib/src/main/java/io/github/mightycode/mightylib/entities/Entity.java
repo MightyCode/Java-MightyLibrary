@@ -72,6 +72,10 @@ public class Entity {
     // Made when it is first asked for
     private Scheduler scheduler;
 
+    // The offset of its drawings only (ShakeComponent), units
+    private float shakeX;
+    private float shakeY;
+
     // Carrying: the carrier of this entity and its offset, the entities this one carries
     private Entity carrier;
     private float carryOffsetX;
@@ -860,6 +864,14 @@ public class Entity {
                     components.remove(i);
             }
         }
+    }
+
+    final float shakeX() { return shakeX; }
+    final float shakeY() { return shakeY; }
+
+    final void setShake(float x, float y) {
+        shakeX = x;
+        shakeY = y;
     }
 
     final void setWorld(EntityWorld world) {
