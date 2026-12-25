@@ -105,7 +105,7 @@ class ParticlesGenComTest {
         refused("particles burst spark 1 2", "No particles nor world of entities");
         EntityWorld world = new EntityWorld("cave");
         CommandResult result = run("particles burst spark 1 2");
-        assertEquals("3 particles born at 1.0, 2.0 in cave", result.getMessage());
+        assertEquals("Played at 1.0, 2.0 in cave: 3 more particles alive", result.getMessage());
         assertEquals(3, world.particles().aliveCount());
 
         Particles2D other = new Particles2D("cave");

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import static io.github.mightycode.mightylib.resources.internal.DescriptionFields.*;
 
@@ -62,6 +63,7 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
             "lifetime", "speed", "direction", "gravity", "drag", "size", "scale", "color", "alpha", "rotation", "spin",
             "texture", "regions", "animation", "clip", "blend", "light", "layer", "space", "capacity", "whenFull",
             "collision", "bounce", "then");
+    private static final Pattern HEX_COLOR = Pattern.compile("#(?:[0-9a-fA-F]{2}){3,4}");
     private static final Set<String> COUPLE_FIELDS = Set.of("x", "y");
     private static final Map<String, Set<String>> SHAPE_FIELDS = Map.of(
             "point", Set.of("type"),
@@ -249,8 +251,13 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
     }
 
     private static FloatCurve curve(Object value, String file, String place) {
-        if (value instanceof Number)
-            return FloatCurve.constant(((Number) value).floatValue());
+        if (value instanceof Number) {
+            try {
+                return FloatCurve.constant(((Number) value).floatValue());
+            } catch (IllegalArgumentException e) {
+                throw error(file, place, e.getMessage());
+            }
+        }
         JSONArray keys = keys(value, file, place);
         if (keys == null)
             throw error(file, place, "expected a number or keys [[time, value], ..], got " + value);
@@ -287,13 +294,9 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
     }
 
     private static Color4f color(Object value, String file, String place) {
-        if (value instanceof String && ((String) value).startsWith("#")) {
-            try {
-                return new Color4f((String) value);
-            } catch (IllegalArgumentException e) {
-                // Refused below
-            }
-        }
+        // Each digit checked: Color4f would read a sign ("#-1+2+3")
+        if (value instanceof String && HEX_COLOR.matcher((String) value).matches())
+            return new Color4f((String) value);
         throw error(file, place, "expected a color \"#RRGGBB\" or \"#RRGGBBAA\", got " + value);
     }
 

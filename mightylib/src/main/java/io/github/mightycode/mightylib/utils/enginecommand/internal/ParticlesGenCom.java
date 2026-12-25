@@ -132,9 +132,11 @@ public final class ParticlesGenCom extends BaseCommand {
         } catch (IllegalArgumentException e) {
             throw new CommandException("Not played: " + e.getMessage());
         }
-        int born = particles.aliveCount() - before;
-        return CommandResult.ok(born + " particles born at " + x + ", " + y + " in " + particles.name(),
-                new JSONObject().put("effect", name).put("in", particles.name()).put("born", born));
+        // Not the births: a full emitter refuses some, or replaces its oldest
+        int added = particles.aliveCount() - before;
+        return CommandResult.ok("Played at " + x + ", " + y + " in " + particles.name() + ": " + added
+                        + " more particles alive",
+                new JSONObject().put("effect", name).put("in", particles.name()).put("added", added));
     }
 
     private Particles2D named(String name) {
