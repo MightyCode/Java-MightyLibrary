@@ -13,6 +13,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Durée ronde et delta en `float`** : à certaines cadences (50 et 100 TPS), la somme des ticks reste un cheveu sous la durée (50 × 0,02f = 0,99999998) : `after(1)`, `delay`, `self:after` et `Cooldown` partent un tick plus tard. Pas de dérive pour `every`. Juste à 30, 60, 64, 75, 120 et 144 TPS. Suite, si un jeu a besoin du tick exact : un delta en `double` dans `IClock`.
 - Hauteur du son suivant l'échelle du temps (ralenti grave) : absente ; contournement : le jeu règle `ISound.setPitch` lui-même (la hauteur d'un son court, `playOnce`, est fixée à son lancement).
 - **Rendu entre deux ticks : ce qui reste** : les renderers posés à la main (hors `SpriteComponent`/`AnimationComponent`), `Tweening` et les images des animations (voulu en pixel art) ne sont pas interpolés : un jeu qui dessine lui-même lit `drawPosition` (corps, entité) ; la caméra qui suit interpole par la fraction du tick (`GameTime.tickFraction`) du moteur, même quand son horloge (`setClock`) est celle d'un monde ralenti ; une `IClock` du jeu sans `sinceAdvance` est dessinée à l'état d'avant sa dernière avance (un tick de retard, sans fluidité) ; une échelle du temps qui ne donne pas un nombre entier de ticks par pas (0,8, 0,3…) : la fraction compte depuis le tick qui a fait les pas, le dessin marque un petit arrêt ou un petit saut quand le pas suivant arrive un tick plus tôt ou plus tard (cible si un jeu le demande : un historique des états et un retard constant).
+- **Rejouer une vraie partie** : la graine ne suffit pas, le delta d'un tick varie en jeu réel (le kit de test, lui, avance d'un tick fixe). Cible : ticks de durée fixe et entrées enregistrées par tick.
 - Une touche pressée pendant un tick sans pas de physique (ralenti) est perdue par un jeu qui lit ses commandes à chaque pas (`PhysicsCrates2D`) : à garder jusqu'au pas suivant si un jeu le demande.
 
 ## Son (`architecture/son.md`)
@@ -20,6 +21,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Jeu démarré sans aucun périphérique de son** : muet jusqu'au redémarrage, même si une sortie arrive ensuite (le service a pris son repli muet). Cible : ouvrir le périphérique à la première sortie branchée.
 - **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
 - **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
+- **Dernière variante jouée** : non oubliée par `RandomStreams.setSeed` ; après une nouvelle graine, la première variante tirée peut différer. Cible : l'oublier avec la graine si un jeu compare ses sons.
 - **Description d'un son** (`.sound`) : un mod la remplace en entier, il n'y ajoute pas une variante.
 - **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
 - **`minInterval` sur des boucles** : lancées dans le même tick (torches d'une salle), seule la plus forte reste, les autres finissent pour de bon. Contournement : `maxVoices` pour les boucles.
@@ -301,7 +303,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Réglage global de densité** (accessibilité, performance) : à revoir avec « Options et menus du jeu ».
 - **Marques très nombreuses** (des dizaines de milliers) : les graver dans une texture.
 - **Simulation sur GPU** (`futur-discussion.md`), éditeur visuel d'effets.
-- **Hasard** : un `Random` injecté (`setRandom`), en attendant le générateur du moteur.
 
 ## Rendu 2D : lot et culling (`architecture/rendu-lot-2d.md`)
 - **Temps GPU** par frame et par passe : seuls l'image de lumière et les effets plein écran sont mesurés (`GpuTimer`, `lights2D.imageGpuMs` et `screenEffects2D.gpuMs` de `stats`) ; mesurer la frame et les passes, pour distinguer un goulot CPU d'un goulot GPU (et le coût du `switch` de `shape2DBatch`, programme de lot commun des formes, aujourd'hui estimé seulement par le temps de frame) ; atlas de sprites assemblé automatiquement (des textures différentes coupent le lot aujourd'hui) : à discuter avec l'utilisateur.
