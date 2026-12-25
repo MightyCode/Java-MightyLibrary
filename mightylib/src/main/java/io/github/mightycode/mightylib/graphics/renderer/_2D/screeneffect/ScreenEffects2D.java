@@ -11,6 +11,8 @@ import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -36,6 +38,8 @@ public final class ScreenEffects2D {
     private final ScreenEffectList effects = new ScreenEffectList(this);
     private final ScreenEffectPasses passes = new ScreenEffectPasses();
     private final Predicate<ScreenEffect2D> ready = ScreenEffect2D::ready;
+    private final ScreenEffectFade fade = new ScreenEffectFade();
+    private ScreenEffectPreset preset;
     private boolean enabled = true;
     private IClock clock;
 
@@ -87,6 +91,7 @@ public final class ScreenEffects2D {
         if (!effects.remove(effect))
             return false;
 
+        fade.forget(effect);
         effect.releasePass();
         return true;
     }
@@ -118,6 +123,41 @@ public final class ScreenEffects2D {
     public ScreenEffects2D setClock(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
         return this;
+    }
+
+    // ---- Presets ----
+
+    /**
+     * Gives the parameters named by the preset its values: at once when seconds is 0 or less, else by a fade from
+     * their current values over that many seconds of the clock of the chain, at each tick of the view. A number, a
+     * vector or a color is interpolated; a color lookup table is mixed with the one it leaves (two tables of
+     * different sizes: switched without a fade, with a warning). The parameters it does not name keep their value,
+     * or go on with the fade of an earlier preset. A value whose effect or parameter is not in the chain, or is of
+     * another kind, is left out with a warning.
+     * @throws IllegalStateException when this chain was released with its view
+     */
+    public ScreenEffects2D transitionTo(ScreenEffectPreset preset, float seconds) {
+        checkAlive();
+        Objects.requireNonNull(preset, "preset");
+        fade.start(effects, preset, seconds);
+        this.preset = preset;
+        return this;
+    }
+
+    /** The curve of the fades started from now on (linear by default). */
+    public ScreenEffects2D setCurve(ETweeningType type, ETweeningBehaviour behaviour) {
+        fade.setCurve(Objects.requireNonNull(type, "type"), Objects.requireNonNull(behaviour, "behaviour"));
+        return this;
+    }
+
+    /** True while a parameter fades to the value of a preset. */
+    public boolean isTransitioning() {
+        return fade.active() > 0;
+    }
+
+    /** The last preset applied, null when none was. */
+    public ScreenEffectPreset preset() {
+        return preset;
     }
 
     // ---- Image ----
@@ -273,6 +313,7 @@ public final class ScreenEffects2D {
         if (clock == null)
             clock = view.engine().time().game();
         float seconds = clock.delta();
+        fade.update(seconds);
         for (int i = 0; i < effects.size(); ++i)
             effects.get(i).tick(seconds);
     }
@@ -291,6 +332,7 @@ public final class ScreenEffects2D {
             return;
 
         released = true;
+        fade.clear();
         for (int i = 0; i < effects.size(); ++i)
             effects.get(i).releasePass();
         effects.clear();

@@ -4,12 +4,20 @@ import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.InvertEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.LutStrip;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectParameter;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.texture.ETextureColorSpace;
+import io.github.mightycode.mightylib.resources.texture.NeutralLutTextureData;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -17,6 +25,7 @@ import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
 
+import java.awt.image.BufferedImage;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,8 +41,63 @@ class ScreenEffects2DGLTest {
     static final Color4f INTERFACE = new Color4f(0.2f, 0.9f, 0.3f, 1f);
     static final Color4f BACKGROUND = new Color4f(0.6f, 0.5f, 0.4f, 1f);
 
+    static final String NO_RED_LUT = "lut/testNoRed16";
+    static final String SMALL_LUT = "lut/testNeutral8";
+
+    // A table of 16 slices that removes the red of every color
+    static final class NoRedLut extends TextureData {
+        NoRedLut() {
+            super(NO_RED_LUT, null);
+            setColorSpace(ETextureColorSpace.LINEAR);
+            setDefaultAspectTexture(TextureParameters.LINEAR_PARAMETERS);
+        }
+
+        @Override
+        protected boolean internLoad() {
+            BufferedImage image = LutStrip.Neutral(16);
+            for (int y = 0; y < image.getHeight(); ++y) {
+                for (int x = 0; x < image.getWidth(); ++x)
+                    image.setRGB(x, y, image.getRGB(x, y) & 0xFF00FFFF);
+            }
+            setBufferedImage(image);
+            return super.internLoad();
+        }
+    }
+
+    // A clock moved by the test: the seconds of the next tick
+    static final class TestClock implements IClock {
+        float delta;
+
+        @Override
+        public float delta() {
+            return delta;
+        }
+
+        @Override
+        public double now() {
+            return 0;
+        }
+
+        @Override
+        public float scale() {
+            return 1f;
+        }
+
+        @Override
+        public boolean isPaused() {
+            return false;
+        }
+
+        @Override
+        public boolean isFrozen() {
+            return false;
+        }
+    }
+
     public static final class EffectScene extends Scene {
         ScreenEffects2D effects;
+        TextureData noRed;
+        TextureData small;
         RectangleRenderer world;
         RectangleRenderer hud;
         int width;
@@ -48,6 +112,9 @@ class ScreenEffects2DGLTest {
             height = size.y;
             world = rectangle(WORLD, 0f, 0f, width / 2f, height);
             hud = rectangle(INTERFACE, width / 2f, 0f, width / 2f, height / 2f);
+            noRed = resources().addOwnedResource(TextureData.class, new NoRedLut(), "EffectScene");
+            small = resources().addOwnedResource(TextureData.class, new NeutralLutTextureData(SMALL_LUT, 8),
+                    "EffectScene");
         }
 
         private RectangleRenderer rectangle(Color4f color, float x, float y, float sizeX, float sizeY) {
@@ -76,6 +143,8 @@ class ScreenEffects2DGLTest {
             super.unload();
             world.unload();
             hud.unload();
+            resources().releaseOwnedResource(noRed, "EffectScene");
+            resources().releaseOwnedResource(small, "EffectScene");
         }
 
         int worldPixel(CapturedImage image) {
@@ -305,6 +374,79 @@ class ScreenEffects2DGLTest {
         veil.setAmount(0f).flash(new Color4f(1f, 1f, 1f, 1f), 10_000f);
         runner.frames(1);
         assertRgb(new int[]{255, 255, 255}, scene.worldPixel(runner.capture()), "flash");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aPresetFadesTheTableAndTheValuesAtTheTicksOfItsClock(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        TestClock clock = new TestClock();
+        ColorGradingEffect2D grading = new ColorGradingEffect2D();
+        ColorVeilEffect2D veil = new ColorVeilEffect2D().setColor(new Color4f(0f, 0f, 1f, 1f));
+        scene.effects.setClock(clock).add(grading).add(veil);
+        ScreenEffectPreset night = new ScreenEffectPreset("night")
+                .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, NO_RED_LUT)
+                .set(ColorVeilEffect2D.NAME, ColorVeilEffect2D.AMOUNT, 1f);
+        assertNull(scene.effects.preset());
+        scene.effects.transitionTo(night, 4f);
+        assertSame(night, scene.effects.preset());
+        assertTrue(scene.effects.isTransitioning());
+        runner.frames(2);
+        int[] world = rgb(WORLD, false);
+        assertRgb(world, scene.worldPixel(runner.capture()), "the clock did not move");
+
+        // Some of the fade, whatever the ticks of a frame: the image follows the values
+        clock.delta = 0.5f;
+        runner.frames(1);
+        clock.delta = 0f;
+        ScreenEffectParameter lut = grading.parameter(ColorGradingEffect2D.LUT);
+        float mix = lut.getMix();
+        assertTrue(mix > 0f && mix < 1f, "fading: " + mix);
+        assertEquals(mix, veil.getAmount(), 1e-5f, "the same fade");
+        assertEquals(EngineResources.NEUTRAL_LUT, lut.getFromTexture());
+        runner.frames(1);
+        // Graded (the red removed by the part of the new table), then veiled to blue by the same part
+        float keep = (1f - mix) * (1f - mix);
+        assertRgb(new int[]{Math.round(world[0] * keep), Math.round(world[1] * (1f - mix)),
+                Math.round(world[2] * (1f - mix) + 255f * mix)}, scene.worldPixel(runner.capture()), "fading");
+
+        clock.delta = 10f;
+        runner.frames(1);
+        clock.delta = 0f;
+        runner.frames(1);
+        assertFalse(scene.effects.isTransitioning());
+        assertNull(lut.getFromTexture());
+        assertRgb(new int[]{0, 0, 255}, scene.worldPixel(runner.capture()), "the preset");
+
+        // The table alone, shown at once
+        scene.effects.transitionTo(new ScreenEffectPreset("clear").set(ColorVeilEffect2D.NAME,
+                ColorVeilEffect2D.AMOUNT, 0f), 0f);
+        runner.frames(2);
+        assertRgb(new int[]{0, world[1], world[2]}, scene.worldPixel(runner.capture()), "the red removed");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void twoTablesOfDifferentSizesAreSwitchedWithoutAFade(SceneRunner runner) {
+        runner.engine().expectProblem(ELogLevel.WARNING, "have different sizes: switched without a fade");
+        EffectScene scene = start(runner);
+        CapturedImage without = runner.capture();
+        scene.effects = scene.enableScreenEffects2D();
+        ColorGradingEffect2D grading = new ColorGradingEffect2D().setLut(NO_RED_LUT);
+        scene.effects.add(grading);
+        runner.frames(2);
+        scene.effects.transitionTo(new ScreenEffectPreset("small").setTexture(ColorGradingEffect2D.NAME,
+                ColorGradingEffect2D.LUT, SMALL_LUT), 100f);
+        runner.frames(2);
+        ScreenEffectParameter lut = grading.parameter(ColorGradingEffect2D.LUT);
+        assertEquals(SMALL_LUT, lut.getTexture());
+        assertNull(lut.getFromTexture(), "no fade");
+        assertEquals(1f, lut.getMix());
+        // The small neutral table: the image again
+        CapturedImage graded = runner.capture();
+        assertRgb(channels(scene.worldPixel(without)), scene.worldPixel(graded), "world");
+        assertRgb(channels(scene.hudPixel(without)), scene.hudPixel(graded), "interface");
         runner.toEmptyScene();
     }
 
