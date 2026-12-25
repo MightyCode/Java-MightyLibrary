@@ -11,6 +11,7 @@ public final class TextMenuEntry {
     private final int index;
     private final Button button;
     private Runnable action;
+    private float spaceBefore;
 
     TextMenuEntry(TextMenu menu, int index, Button button, Runnable action) {
         this.menu = menu;
@@ -66,6 +67,19 @@ public final class TextMenuEntry {
 
     public boolean isVisible() {
         return menu.model().isVisible(index);
+    }
+
+    /**
+     * Space added above the entry, in units of the camera of the menu, to set it apart from those before it; 0 by
+     * default. Ignored while it is the first one shown.
+     */
+    public TextMenuEntry setSpaceBefore(float space) {
+        spaceBefore = Math.max(0, space);
+        return this;
+    }
+
+    public float spaceBefore() {
+        return spaceBefore;
     }
 
     /** HOVERED when it is the selected entry, PRESSED while it is being validated, else NORMAL or DISABLED. */

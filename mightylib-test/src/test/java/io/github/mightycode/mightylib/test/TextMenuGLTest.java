@@ -447,6 +447,35 @@ class TextMenuGLTest {
     }
 
     @Test
+    void anEntryIsSetApartByItsSpace(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            assertEquals(0f, fixture.quit.spaceBefore());
+            fixture.quit.setSpaceBefore(50f);
+            fixture.mouseOnRow(1);
+            assertSame(fixture.options, fixture.menu.selected(), "the rows above stay");
+            fixture.mouseOnRow(2);
+            assertSame(fixture.options, fixture.menu.selected(), "in the space");
+            runner.mouse(X, Y + SPACING * 2 + 50f);
+            fixture.update();
+            assertSame(fixture.quit, fixture.menu.selected());
+
+            // The first entry shown is at the position of the menu, whatever its space
+            fixture.play.setVisible(false);
+            fixture.options.setVisible(false);
+            fixture.mouseOnRow(0);
+            assertSame(fixture.quit, fixture.menu.selected());
+            assertPointedFirst(fixture);
+            assertEquals(0f, fixture.quit.setSpaceBefore(-3f).spaceBefore());
+        });
+    }
+
+    // Alone in the menu, the entry is on the first row: a click there validates it
+    private static void assertPointedFirst(Fixture fixture) {
+        fixture.clickOnRow(0);
+        assertSame(fixture.quit, fixture.menu.activated());
+    }
+
+    @Test
     void anEntryOfAnotherMenuIsRefused(SceneRunner runner) {
         withMenu(runner, fixture -> fixture.in(() -> {
             TextMenu other = new TextMenu(fixture.scene.context());
