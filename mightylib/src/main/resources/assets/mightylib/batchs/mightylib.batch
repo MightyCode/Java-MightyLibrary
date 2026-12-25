@@ -58,6 +58,7 @@
                 "screenGrading",
                 "screenBlur",
                 "screenShake",
+                "screenBloom",
                 "colorShape3D",
                 "texture3D",
                 "skybox",

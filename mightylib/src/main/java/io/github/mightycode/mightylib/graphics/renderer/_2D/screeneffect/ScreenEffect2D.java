@@ -46,6 +46,8 @@ public abstract class ScreenEffect2D {
     // The samplers of the images its routes read besides, one per uniform
     private final List<RoutedImage> images = new ArrayList<>();
     private boolean routeReported;
+    // Its passes this frame
+    private int frameCount;
     // The chain it is in, null when in none
     private ScreenEffectList list;
     // Made at the first frame of the effect in a chain, deleted when it leaves it
@@ -55,6 +57,7 @@ public abstract class ScreenEffect2D {
     private final ShaderValue texelSizeValue = new ShaderValue(ShaderUniforms.SCREEN_TEXEL_SIZE, Vector2f.class,
             texelSize);
     private final ShaderValue passValue = new ShaderValue(ShaderUniforms.SCREEN_PASS, Integer.class, 0);
+    private final ShaderValue passCountValue = new ShaderValue(ShaderUniforms.SCREEN_PASS_COUNT, Integer.class, 1);
     private final ShaderValue encodedValue = new ShaderValue(ShaderUniforms.SCREEN_ENCODED, Integer.class, 1);
 
     /**
@@ -205,7 +208,7 @@ public abstract class ScreenEffect2D {
 
     /**
      * Hook called once per frame before the effect is drawn: the number of passes of its shader this frame, each
-     * reading the result of the previous one (mlPass: its index). 0: skipped this frame. The base returns 1.
+     * reading the result of the previous one (mlPass: its index, mlPassCount: this number). 0: skipped this frame. The base returns 1.
      */
     protected int passes() {
         return 1;
@@ -289,7 +292,8 @@ public abstract class ScreenEffect2D {
 
     // The passes to draw this frame (its hook), asked once it is ready
     int wantedPasses() {
-        return Math.max(0, passes());
+        frameCount = Math.max(0, passes());
+        return frameCount;
     }
 
     // The size of its work surfaces, known in its passes() hook
@@ -324,7 +328,8 @@ public abstract class ScreenEffect2D {
             // Linear values are read from the image and written to it: the card decodes and encodes
             pass.setColorSpace(ERenderColorSpace.LINEAR);
             pass.setBlendMode(EBlendMode.NONE);
-            pass.optional(texelSizeValue).optional(passValue).optional(encodedValue);
+            pass.optional(texelSizeValue).optional(passValue).optional(passCountValue)
+                    .optional(encodedValue);
             for (int i = 0; i < parameters.size(); ++i)
                 parameters.get(i).attach(pass);
         }
@@ -338,6 +343,7 @@ public abstract class ScreenEffect2D {
             parameters.get(i).send();
         texelSize.set(1f / source.getWidth(), 1f / source.getHeight());
         passValue.setObject(index);
+        passCountValue.setObject(frameCount);
         encodedValue.setObject(linear() ? 0 : 1);
         prepare(index);
         pass.setBlendMode(route.blendMode());

@@ -42,10 +42,12 @@ public final class ShaderUniforms {
     /**
      * Values every pass of a full screen effect receives when its shader has them (utils/screenEffect.glsl): the
      * intensity of the effect from 0 to 1 (float), the size of a texel of the image read (vec2), the index of the
-     * pass in the effect (int), and whether the effect works on sRGB encoded colors (bool).
+     * pass in the effect and the number of its passes (int), and whether the effect works on sRGB encoded colors
+     * (bool).
      */
     public static final String SCREEN_INTENSITY = "mlIntensity";
     public static final String SCREEN_TEXEL_SIZE = "mlTexelSize";
     public static final String SCREEN_PASS = "mlPass";
+    public static final String SCREEN_PASS_COUNT = "mlPassCount";
     public static final String SCREEN_ENCODED = "mlScreenEncoded";
 }

@@ -708,10 +708,10 @@ class ScreenEffects2DGLTest {
     }
 
     // A tick then a frame of the chain, that many times, with the surface of the view bound
-    static void frames(EffectScene scene, int count) {
+    static void frames(ScreenEffects2D effects, int count) {
         for (int i = 0; i < count; ++i) {
-            ScreenEffectAccess.effects().update(scene.effects);
-            ScreenEffectAccess.effects().surfaceEnding(scene.effects);
+            ScreenEffectAccess.effects().update(effects);
+            ScreenEffectAccess.effects().surfaceEnding(effects);
         }
     }
 
@@ -821,7 +821,7 @@ class ScreenEffects2DGLTest {
         try (Views.Scope ignored = Views.enter(scene)) {
             scene.inSurface(() -> {
                 withoutGLCheck(() -> Allocations.assertNoAllocationPerOperation(
-                        count -> frames(scene, count), 200));
+                        count -> frames(scene.effects, count), 200));
                 assertEquals(4, scene.effects.lastPasses());
                 assertTrue(scene.effects.isTransitioning() && veil.getAmount() > 0f, "drawn while it fades");
             });

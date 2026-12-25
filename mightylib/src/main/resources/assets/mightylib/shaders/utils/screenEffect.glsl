@@ -12,6 +12,8 @@ uniform float mlIntensity;
 uniform vec2 mlTexelSize;
 // Index of the pass in its effect, from 0
 uniform int mlPass;
+// Passes of the effect this frame
+uniform int mlPassCount;
 
 #include "utils/colorSpace.glsl"
 
