@@ -13,5 +13,5 @@ Ce qui arrive plus tard, en Java pur, sans GL ni thread : tout avance dans le te
   - jeu : `new Scheduler(horloge)` (menu en temps réel), `new Phases<>(EnumClass)`, avancés à la main.
 - `self:after` (Lua) a son propre mécanisme, par nom de fonction (`scripts-entites.md`).
 - **Debug** : commande `scheduler` et `entities info` (`debug-tools.md`) ; sorte d'une action, enum des phases et planificateur et phases d'une scène lus par `scheduling/internal/SchedulingAccess` et `scenes/internal/ScenesAccess` ; la scène avance, ferme et rouvre ses phases par `SchedulingAccess.phases()`.
-- Démo : `WaveFunctionCollapse2D` (une étape de génération par `every`), `Duel2D` (phases d'une manche : décompte par une séquence, explosions et manche suivante par `after`, recharge par `Cooldown` ; logique `DuelLevel`). Manuel : `guides/scheduling.md`, exemple `DuelPhases`.
+- Démo : `WaveFunctionCollapse2D` (une étape de génération par `every`), `Duel2D` (phases d'une manche : décompte par une séquence, explosions et manche suivante par `after`, recharge par `Cooldown` ; logique `DuelLevel`), `Throw2D` (menu, tour et résultat d'une partie). Manuel : `guides/scheduling.md`, exemple `DuelPhases`.
 - Tests : `SchedulerTest`, `SequenceTest`, `CooldownTest`, `PhasesTest`, `EntitySchedulerTest`, `SchedulerGenComTest`, `SceneSchedulerGLTest` (kit), `DuelPhasesTest` (manuel).
