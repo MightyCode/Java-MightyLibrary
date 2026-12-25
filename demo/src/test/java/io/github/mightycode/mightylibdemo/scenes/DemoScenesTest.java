@@ -44,6 +44,8 @@ class DemoScenesTest {
                 + "the same entities from each language.");
         separate.put("Duel2D", "Two players on one screen and no map, where the other sample games have one player "
                 + "in rooms of Tiled.");
+        separate.put("Throw2D", "Played in turns over a ground that goes by, from a menu to a result, where the "
+                + "other sample games are played at the same time in rooms or in halves of the screen.");
         separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
                 + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("Particles2D", "Five zones of particles that move all the time and a lighting: with the zones of "
