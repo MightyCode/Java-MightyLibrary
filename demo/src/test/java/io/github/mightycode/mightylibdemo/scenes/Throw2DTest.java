@@ -2,8 +2,10 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
 import io.github.mightycode.mightylib.inputs.InputScheme;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.throwing.EThrowPhase;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowLevel;
@@ -13,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -65,7 +68,7 @@ class Throw2DTest {
         List<Float> winds = new ArrayList<>();
         for (int turn = 0; turn < level.playerCount() * ThrowLevel.ROUNDS; ++turn) {
             winds.add(level.wind());
-            until(runner, EThrowPhase.AIM);
+            choose(runner, "Light stone");
             press(runner, 10);
             until(runner, EThrowPhase.LANDED);
             for (int i = 0; i < LONGEST_TURN && level.phase() == EThrowPhase.LANDED; ++i)
@@ -114,24 +117,149 @@ class Throw2DTest {
     void theSharedKeyboardGoesToThePlayerOfTheTurnThenBack(SceneRunner runner) {
         open(runner);
         choose(runner, "2 players");
-        until(runner, EThrowPhase.AIM);
+        choose(runner, "Light stone");
         assertEquals(0, runner.inputs().players().playerOf(InputScheme.KEYBOARD_MOUSE));
         press(runner, 5);
-        until(runner, EThrowPhase.LANDED);
-        until(runner, EThrowPhase.AIM);
+        until(runner, EThrowPhase.CHOICE);
+        choose(runner, "Light stone");
         assertEquals(1, level.player());
         assertEquals(1, runner.inputs().players().playerOf(InputScheme.KEYBOARD_MOUSE));
         press(runner, 5);
         until(runner, EThrowPhase.LANDED);
         assertEquals(1, level.distances(1).size());
 
-        until(runner, EThrowPhase.AIM);
+        until(runner, EThrowPhase.CHOICE);
+        choose(runner, "Light stone");
         press(runner, 5);
-        until(runner, EThrowPhase.LANDED);
-        until(runner, EThrowPhase.AIM);
+        until(runner, EThrowPhase.CHOICE);
+        choose(runner, "Light stone");
         assertEquals(1, runner.inputs().players().playerOf(InputScheme.KEYBOARD_MOUSE));
         runner.toEmptyScene();
         assertEquals(0, runner.inputs().players().playerOf(InputScheme.KEYBOARD_MOUSE));
+    }
+
+    // The devices of a player who waits: nothing moves in the menu of the turn
+    @Test
+    void onlyThePlayerOfTheTurnMovesItsMenu(SceneRunner runner) {
+        open(runner);
+        choose(runner, "2 players");
+        runner.player(1).press(ActionId.MOVE_DOWN_2D, 1);
+        runner.frames(2);
+        assertEquals("Light stone", selected());
+        runner.player(1).press(ActionId.THROW, 1);
+        runner.frames(2);
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+        runner.player(0).press(ActionId.MOVE_DOWN_2D, 1);
+        runner.frames(2);
+        assertEquals("Heavy stone", selected());
+        runner.player(0).press(ActionId.THROW, 1);
+        runner.frames(2);
+        assertEquals(EThrowPhase.AIM, level.phase());
+        assertTrue(level.isHeavy());
+    }
+
+    // The first player keeps the key down after the throw: the menu of the next one opens without validating
+    @Test
+    void aKeyHeldThroughTheChangeOfTurnChoosesNothing(SceneRunner runner) {
+        open(runner);
+        choose(runner, "2 players");
+        choose(runner, "Light stone");
+        press(runner, 5);
+        runner.keyHold(GLFW_KEY_SPACE);
+        until(runner, EThrowPhase.CHOICE);
+        assertEquals(1, level.player());
+        runner.frames(20);
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+        runner.keyRelease(GLFW_KEY_SPACE).frames(2);
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+        press(runner, 1);
+        assertEquals(EThrowPhase.AIM, level.phase());
+    }
+
+    @Test
+    void theHeavyStoneOnceThrownIsSkipped(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        choose(runner, "Heavy stone");
+        press(runner, 5);
+        until(runner, EThrowPhase.CHOICE);
+        assertFalse(scene.menus().shown().entries().get(1).isEnabled());
+        runner.key(GLFW_KEY_DOWN, 1).frames(2);
+        assertEquals("Light stone", selected());
+        runner.key(GLFW_KEY_ENTER, 1).frames(2);
+        assertFalse(level.isHeavy());
+
+        // The next game gives it back
+        press(runner, 5);
+        until(runner, EThrowPhase.CHOICE);
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+        choose(runner, "Menu");
+        choose(runner, "1 player");
+        choose(runner, "Heavy stone");
+        assertTrue(level.isHeavy());
+    }
+
+    @Test
+    void thePauseStopsTheGameUnderItsMenu(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        choose(runner, "Light stone");
+        press(runner, 5);
+        until(runner, EThrowPhase.FLIGHT);
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(3);
+        String trace = level.trace();
+        runner.frames(200);
+        assertEquals(trace, level.trace());
+        choose(runner, "Resume");
+        until(runner, EThrowPhase.LANDED);
+
+        // Escape closes it as well; the menu of the turn comes back
+        until(runner, EThrowPhase.CHOICE);
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+        assertEquals("Resume", selected());
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+        assertEquals("Light stone", selected());
+        assertFalse(game(runner).isPaused());
+    }
+
+    @Test
+    void thePauseOfTheConsoleIsNotLifted(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        assertTrue(runner.execute("time pause").isSuccess());
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+        choose(runner, "Resume");
+        assertTrue(game(runner).isPaused());
+        assertTrue(runner.execute("time resume").isSuccess());
+        assertFalse(game(runner).isPaused());
+    }
+
+    @Test
+    void theMenuOfThePauseGivesEverythingBack(SceneRunner runner) {
+        open(runner);
+        choose(runner, "2 players");
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+        choose(runner, "Menu");
+        assertEquals(EThrowPhase.MENU, level.phase());
+        assertFalse(game(runner).isPaused());
+        // Left in a pause
+        choose(runner, "2 players");
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+        assertTrue(game(runner).isPaused());
+        runner.toEmptyScene();
+        assertFalse(game(runner).isPaused());
+    }
+
+    @Test
+    void theEntryBackLeavesTheScene(SceneRunner runner) {
+        open(runner);
+        choose(runner, "Back");
+        runner.untilLoaded();
+        assertInstanceOf(Menu2D.class, runner.scene());
+    }
+
+    private static Clock game(SceneRunner runner) {
+        return runner.engine().engine().time().game();
     }
 
     @Test

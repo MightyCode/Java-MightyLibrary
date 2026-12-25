@@ -2,6 +2,8 @@ package io.github.mightycode.mightylibdemo.scenes.throwing;
 
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.TextMenu;
+import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
+import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -11,8 +13,8 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 
 /**
- * The menus of Throw2D, one shown at a time: the start and the result, read from every device. What an entry does is
- * the scene's ({@link IChoices}).
+ * The menus of Throw2D, one shown at a time: the start, the pause and the result, read from every device, and the one of
+ * the turn, read from the devices of the player whose turn it is. What an entry does is the scene's ({@link IChoices}).
  */
 public final class ThrowMenus {
     /** What the entries ask, called at the end of {@link #update}. */
@@ -26,6 +28,12 @@ public final class ThrowMenus {
         /** The same players in new winds. */
         void playOther();
 
+        /** The projectile of the turn. */
+        void choose(boolean heavy);
+
+        /** The game goes on after the pause. */
+        void resume();
+
         /** Back to the menu of the start. */
         void toMenu();
 
@@ -38,7 +46,11 @@ public final class ThrowMenus {
 
     private final WindowContext context;
     private final Resources resources;
+    private final IInputManager inputs;
     private final TextMenu start;
+    private final TextMenu turn;
+    private final TextMenuEntry heavy;
+    private final TextMenu pause;
     private final TextMenu result;
     // null: none
     private TextMenu shown;
@@ -47,6 +59,7 @@ public final class ThrowMenus {
     public ThrowMenus(WindowContext context, Resources resources, int width, IChoices choices) {
         this.context = context;
         this.resources = resources;
+        inputs = context.getInputManager();
 
         start = menu(width / 2, 280);
         for (int i = 1; i <= ThrowLevel.MAX_PLAYERS; ++i) {
@@ -54,6 +67,15 @@ public final class ThrowMenus {
             start.add(i == 1 ? "1 player" : i + " players", () -> choices.play(players));
         }
         start.add("Back", choices::leave);
+
+        // The mouse belongs to nobody
+        turn = menu(width / 2, 280).setMouse(null);
+        turn.add("Light stone", () -> choices.choose(false));
+        heavy = turn.add("Heavy stone", () -> choices.choose(true));
+
+        pause = menu(width / 2, 280);
+        pause.add("Resume", choices::resume);
+        pause.add("Menu", choices::toMenu);
 
         result = menu(width / 2, 440);
         result.add("Same wind again", choices::playAgain);
@@ -73,11 +95,15 @@ public final class ThrowMenus {
         return menu;
     }
 
-    /** Shows the menu of this phase, on its first entry when it opens, and runs the entry validated. */
-    public void update(ThrowLevel level) {
-        TextMenu menu = menuOf(level);
+    /** Shows the menu of the pause or of this phase, on its first entry when it opens, and runs the entry validated. */
+    public void update(ThrowLevel level, boolean paused) {
+        TextMenu menu = paused ? pause : menuOf(level.phase());
         if (menu != shown) {
             shown = menu;
+            if (menu == turn) {
+                turn.setInputs(inputs.player(level.player()));
+                heavy.setEnabled(level.heavyLeft(level.player()));
+            }
             if (menu != null)
                 menu.select(menu.entries().get(0));
         }
@@ -85,10 +111,12 @@ public final class ThrowMenus {
             menu.update();
     }
 
-    private TextMenu menuOf(ThrowLevel level) {
-        switch (level.phase()) {
+    private TextMenu menuOf(EThrowPhase phase) {
+        switch (phase) {
             case MENU:
                 return start;
+            case CHOICE:
+                return turn;
             case RESULT:
                 return result;
             default:
@@ -102,8 +130,8 @@ public final class ThrowMenus {
     }
 
     public void unload() {
-        start.unload();
-        result.unload();
+        for (TextMenu menu : new TextMenu[]{start, turn, pause, result})
+            menu.unload();
     }
 
     /** The menu on the screen, null for none. */

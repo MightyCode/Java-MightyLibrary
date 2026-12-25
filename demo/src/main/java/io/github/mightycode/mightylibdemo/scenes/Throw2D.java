@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputScheme;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.random.RandomStreams;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -38,6 +39,8 @@ public class Throw2D extends Scene {
     // Of the thrower on the screen, on the flat ground
     private static final float THROWER_X = 4, GROUND_Y = 19;
 
+    // Its own pause: the one of the console neither lifts it nor is lifted by it
+    private static final Identifier PAUSE = Identifier.of(DemoPlugin.NAMESPACE, "throw_pause");
     // Its own stream of draws: the ground of a seed stays the same whatever the winds draw
     private static final Identifier GROUND = Identifier.of(DemoPlugin.NAMESPACE, "throw_ground");
     // Short enough to be read and told
@@ -45,6 +48,7 @@ public class Throw2D extends Scene {
 
     private static final Color4f EARTH = new Color4f(0.36f, 0.26f, 0.18f, 1f);
     private static final Color4f GRASS = new Color4f(0.3f, 0.55f, 0.25f, 1f);
+    private static final Color4f SHADE = new Color4f(0, 0, 0, 0.6f);
     private static final Color4f[] COLORS = {ColorList.Orange(), ColorList.Cyan(), ColorList.Magenta(),
             ColorList.Yellow()};
 
@@ -67,9 +71,10 @@ public class Throw2D extends Scene {
                                 + demoHelp.key(GLFW_KEY_SPACE) + " or " + demoHelp.key(GLFW_KEY_ENTER)
                                 + " choose in the menus",
                         "Gamepad: left stick or DPAD, SOUTH; a player without gamepad has the keyboard in their turn",
-                        demoHelp.key(GLFW_KEY_ESCAPE) + " goes back")
+                        demoHelp.key(GLFW_KEY_ESCAPE) + " pauses the game, goes back from a menu")
                 .commands("random (the seed and the draws of each stream)",
                         "input press demo:throw 40",
+                        "time (who pauses the game)",
                         "scheduler");
 
         // Not DemoCamera.free: a game on one screen
@@ -93,15 +98,28 @@ public class Throw2D extends Scene {
                 DemoScenes.OpenMenu(sceneManager());
                 return;
             }
-            level.toMenu();
+            if (level.phase() == EThrowPhase.RESULT)
+                level.toMenu();
+            else
+                pause(!isPaused());
         }
 
         handTheKeyboard();
-        menus.update(level);
-        if (level.phase() == EThrowPhase.CHOICE)
-            level.choose(false);
+        menus.update(level, isPaused());
         level.setStrength(0.8f);
         hud.update(level, seed);
+    }
+
+    private void pause(boolean paused) {
+        Clock game = engine().time().game();
+        if (paused)
+            game.pause(PAUSE);
+        else
+            game.resume(PAUSE);
+    }
+
+    private boolean isPaused() {
+        return engine().time().game().isPausedBy(PAUSE);
     }
 
     // To the player whose turn it is, or to the first one without gamepad: it moves nothing in the turn of the others.
@@ -145,7 +163,18 @@ public class Throw2D extends Scene {
         }
 
         @Override
+        public void choose(boolean heavy) {
+            level.choose(heavy);
+        }
+
+        @Override
+        public void resume() {
+            pause(false);
+        }
+
+        @Override
         public void toMenu() {
+            pause(false);
             level.toMenu();
         }
 
@@ -163,6 +192,8 @@ public class Throw2D extends Scene {
         if (level.phase() != EThrowPhase.MENU && level.phase() != EThrowPhase.RESULT)
             showThrow();
         hud.display();
+        if (isPaused())
+            fill(0, 0, (float) WIDTH / PPU, (float) HEIGHT / PPU, SHADE);
         menus.display();
         demoHelp.display();
         setAndDisplayRealScene();
@@ -194,6 +225,7 @@ public class Throw2D extends Scene {
     @Override
     public void unload() {
         super.unload();
+        pause(false);
         // The keyboard back to its first player, as the other scenes expect it
         context().getInputManager().players().reset();
         // Left before its launch, or in the middle of it: only what was made
