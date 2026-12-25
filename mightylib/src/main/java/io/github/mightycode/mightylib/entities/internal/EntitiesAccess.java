@@ -44,8 +44,8 @@ public final class EntitiesAccess {
          * A particle effect played once at this point (units) by the particles of the world of the caller, at its
          * layer and its depth.
          *
-         * @param options null for none: layer, depth, rotation (degrees), scale, scaleX, scaleY, tint, velocityX,
-         *                velocityY
+         * @param options null for none: layer, depth, rotation (degrees), scale, scaleX, scaleY, tint, clip, region,
+         *                velocityX, velocityY
          * @throws io.github.mightycode.mightylib.scripting.ScriptException for an effect not loaded or one that emits
          *                                                                  without end, an option unknown or refused
          */

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -431,6 +432,32 @@ class Particles2DTest {
         assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().depth(Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().rotation(Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().velocity(Float.NaN, 0));
+    }
+
+    @Test
+    void theOptionsChooseTheRegionOfEveryParticle() {
+        ParticleEffectData effect = new ParticleEffectData("mixed", ParticleEffect.builder()
+                .emitter("sheet", ParticleEmitter.builder().burst(20).lifetime(100).texture("sheet")
+                        .region(0, 0, 4, 4).region(4, 0, 5, 4).region(9, 0, 6, 4))
+                .emitter("plain", ParticleEmitter.builder().burst(3).lifetime(100))
+                .build());
+        particles.burst(effect, 0, 0, new ParticleOptions().region(1));
+        assertEquals(20, buffer("sheet").count());
+        for (int i = 0; i < 20; ++i)
+            assertEquals(5, buffer("sheet").width(i));
+        assertEquals(3, buffer("plain").count(), "an emitter without region is played as it is");
+
+        particles.clear();
+        particles.burst(effect, 0, 0, new ParticleOptions().region(1).region(-1));
+        ParticleBuffer drawn = buffer("sheet");
+        assertEquals(3, IntStream.range(0, 20).mapToObj(drawn::width).distinct().count(), "drawn at random again");
+
+        assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().region(-2));
+        assertThrows(IllegalArgumentException.class,
+                () -> particles.burst(effect, 0, 0, new ParticleOptions().region(3)));
+        assertThrows(IllegalArgumentException.class,
+                () -> particles.stream(effect, 0, 0, new ParticleOptions().clip("walk")), "no animation");
+        assertEquals(23, particles.aliveCount(), "nothing born");
     }
 
     @Test

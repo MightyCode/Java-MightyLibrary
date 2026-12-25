@@ -138,7 +138,8 @@ public final class EngineEntityScripting {
                                 + "from the top left corner of this entity (units), in its world, at its layer and "
                                 + "its depth; its particles stay when the entity leaves; nothing while its room is "
                                 + "removed or its world cleared; options: layer, depth, rotation (degrees), scale "
-                                + "(or scaleX, scaleY), tint (\"#rrggbb\"), velocityX, velocityY (units per second, "
+                                + "(or scaleX, scaleY), tint (\"#rrggbb\"), clip (played instead of the one of the "
+                                + "effect), region (index from 0), velocityX, velocityY (units per second, "
                                 + "added to the particles)").argument("effect", EScriptType.SYMBOL)
                                 .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
                                 .optional("options", EScriptType.TABLE),

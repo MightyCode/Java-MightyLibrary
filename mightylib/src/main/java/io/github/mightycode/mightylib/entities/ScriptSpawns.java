@@ -28,8 +28,8 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     private static final String EFFECT_OPTION_NAMES = "scale, scaleX, scaleY, flipX, flipY, layer, depth, speed, "
             + "velocityX, velocityY, attachTo";
     private static final String BURST_OPTIONS = "burst: options.";
-    private static final String BURST_OPTION_NAMES = "layer, depth, rotation, scale, scaleX, scaleY, tint, velocityX, "
-            + "velocityY";
+    private static final String BURST_OPTION_NAMES = "layer, depth, rotation, scale, scaleX, scaleY, tint, clip, region, "
+            + "velocityX, velocityY";
 
     @Override
     public void spawn(IHostCall call, Entity caller, String script, float x, float y, ScriptTable props) {
@@ -238,6 +238,14 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
                         if (values.type(name) != EPropertyType.STRING)
                             throw new ScriptException(BURST_OPTIONS + "tint: \"#rrggbb\" expected");
                         options.tint(ScriptColors.Color(values.getString(name, ""), BURST_OPTIONS + "tint"));
+                        break;
+                    case "clip":
+                        if (values.type(name) != EPropertyType.STRING)
+                            throw new ScriptException(BURST_OPTIONS + "clip: the name of a clip expected");
+                        options.clip(values.getString(name, ""));
+                        break;
+                    case "region":
+                        options.region(Integer(values, name, BURST_OPTIONS));
                         break;
                     case "velocityX":
                         velocityX = Number(values, name, BURST_OPTIONS);

@@ -252,8 +252,9 @@ public final class EngineScriptModules {
                 .function("burst", ScriptSignature.of("Plays a particle effect once at this point (units), in the "
                                 + "world, at the layer and the depth of the calling entity; nothing while the room "
                                 + "of the calling entity is removed or its world cleared; options: layer, depth, "
-                                + "rotation (degrees), scale (or scaleX, scaleY), tint (\"#rrggbb\"), velocityX, "
-                                + "velocityY (units per second, added to the particles)")
+                                + "rotation (degrees), scale (or scaleX, scaleY), tint (\"#rrggbb\"), clip (played "
+                                + "instead of the one of the effect), region (index from 0), velocityX, velocityY "
+                                + "(units per second, added to the particles)")
                                 .argument("effect", EScriptType.SYMBOL).argument("x", EScriptType.NUMBER)
                                 .argument("y", EScriptType.NUMBER).optional("options", EScriptType.TABLE),
                         call -> {
