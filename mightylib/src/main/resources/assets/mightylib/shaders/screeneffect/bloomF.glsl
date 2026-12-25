@@ -26,7 +26,7 @@ const float HALF_STEP = 0.5 / 255.0;
 vec3 glowing(vec3 color) {
     float brightness = toSRGB(vec3(max(color.r, max(color.g, color.b)))).r;
     float width = mlBloomKnee * (1.0 - mlBloomThreshold);
-    float part = width < HALF_STEP ? step(mlBloomThreshold - HALF_STEP, brightness)
+    float part = width < HALF_STEP ? step(mlBloomThreshold + HALF_STEP, brightness)
             : smoothstep(mlBloomThreshold, mlBloomThreshold + width, brightness);
     return color * part;
 }

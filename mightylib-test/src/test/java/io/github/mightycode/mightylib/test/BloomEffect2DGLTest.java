@@ -159,6 +159,12 @@ class BloomEffect2DGLTest {
         assertEquals(0, difference(without, drawn(runner)), "below the threshold");
         assertTrue(scene.effects.lastPasses() > 0, "drawn");
 
+        // At the threshold too, even when the glow starts at once
+        scene.bloom.setThreshold(179 / 255f).setKnee(0f);
+        assertEquals(0, difference(without, drawn(runner)), "at the threshold");
+        scene.bloom.setThreshold(178 / 255f);
+        assertTrue(difference(without, drawn(runner)) > 0, "just above it");
+
         // Above it, softly then fully
         scene.bloom.setThreshold(0.5f).setKnee(1f);
         int soft = red(drawn(runner), scene.x - 3, scene.y + 20);
