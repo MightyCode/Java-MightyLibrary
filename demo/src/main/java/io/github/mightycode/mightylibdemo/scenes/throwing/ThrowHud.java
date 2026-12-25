@@ -26,29 +26,29 @@ public final class ThrowHud {
     private static final int MARGIN = 24;
     private static final Color4f GOLD = new Color4f(1f, 0.85f, 0.35f, 1f);
 
-    private final List<Label> labels = new ArrayList<>();
-    private final Label title;
-    private final Label turn;
-    private final Label throwsMade;
-    private final Label wind;
-    private final Label seed;
-    private final Label distance;
-    private final Label ranking;
-    private final Label record;
-    private final Label warning;
+    private final List<Text> texts = new ArrayList<>();
+    private final Text title;
+    private final Text turn;
+    private final Text throwsMade;
+    private final Text wind;
+    private final Text seed;
+    private final Text distance;
+    private final Text ranking;
+    private final Text record;
+    private final Text warning;
 
     /** For a screen of this size; the font {@link EngineResources#PIXEL_FONT_BOLD} is loaded. */
     public ThrowHud(Camera2D screen, int width, int height) {
-        title = new Label(screen, EDirection.Up, ETextAlignment.Center, width / 2, 120, LARGE);
-        turn = new Label(screen, EDirection.LeftUp, ETextAlignment.Left, MARGIN, MARGIN, MEDIUM);
-        throwsMade = new Label(screen, EDirection.LeftUp, ETextAlignment.Left, MARGIN, 72, SMALL);
-        wind = new Label(screen, EDirection.RightUp, ETextAlignment.Right, width - MARGIN, MARGIN, MEDIUM);
-        seed = new Label(screen, EDirection.LeftDown, ETextAlignment.Left, MARGIN, height - 8, SMALL);
-        distance = new Label(screen, EDirection.Up, ETextAlignment.Center, width / 2, 72, LARGE);
-        ranking = new Label(screen, EDirection.Up, ETextAlignment.Center, width / 2, 200, MEDIUM);
-        record = new Label(screen, EDirection.Up, ETextAlignment.Center, width / 2, MARGIN, MEDIUM);
-        warning = new Label(screen, EDirection.Up, ETextAlignment.Center, width / 2, 440, MEDIUM);
-        record.text.setFont(EngineResources.PIXEL_FONT_BOLD).setColor(GOLD);
+        title = text(screen, EDirection.Up, ETextAlignment.Center, width / 2, 120, LARGE);
+        turn = text(screen, EDirection.LeftUp, ETextAlignment.Left, MARGIN, MARGIN, MEDIUM);
+        throwsMade = text(screen, EDirection.LeftUp, ETextAlignment.Left, MARGIN, 72, SMALL);
+        wind = text(screen, EDirection.RightUp, ETextAlignment.Right, width - MARGIN, MARGIN, MEDIUM);
+        seed = text(screen, EDirection.LeftDown, ETextAlignment.Left, MARGIN, height - 8, SMALL);
+        distance = text(screen, EDirection.Up, ETextAlignment.Center, width / 2, 72, LARGE);
+        ranking = text(screen, EDirection.Up, ETextAlignment.Center, width / 2, 200, MEDIUM);
+        record = text(screen, EDirection.Up, ETextAlignment.Center, width / 2, MARGIN, MEDIUM);
+        warning = text(screen, EDirection.Up, ETextAlignment.Center, width / 2, 440, MEDIUM);
+        record.setFont(EngineResources.PIXEL_FONT_BOLD).setColor(GOLD);
     }
 
     /**
@@ -62,16 +62,16 @@ public final class ThrowHud {
         boolean menu = phase == EThrowPhase.MENU, result = phase == EThrowPhase.RESULT;
         boolean playing = !menu && !result;
 
-        title.show(menu ? "Throwing contest" : result ? "Ranking" : "");
-        turn.show(playing ? "Player " + (level.player() + 1) + "  " + (level.round() + 1) + "/" + ThrowLevel.ROUNDS : "");
-        throwsMade.show(playing ? describeThrows(level) : "");
-        wind.show(playing ? describeWind(level.wind()) : "");
-        seed.show(menu ? "" : "Wind number " + windsOf);
-        distance.show(describeDistance(level));
-        ranking.show(result ? describeRanking(level) : "");
-        warning.show(passes < 0 ? "" : "Player " + (level.player() + 1) + ", it is your turn: passed in "
+        title.setText(menu ? "Throwing contest" : result ? "Ranking" : "");
+        turn.setText(playing ? "Player " + (level.player() + 1) + "  " + (level.round() + 1) + "/" + ThrowLevel.ROUNDS : "");
+        throwsMade.setText(playing ? describeThrows(level) : "");
+        wind.setText(playing ? describeWind(level.wind()) : "");
+        seed.setText(menu ? "" : "Wind number " + windsOf);
+        distance.setText(describeDistance(level));
+        ranking.setText(result ? describeRanking(level) : "");
+        warning.setText(passes < 0 ? "" : "Player " + (level.player() + 1) + ", it is your turn: passed in "
                 + (int) Math.ceil(passes) + " s");
-        record.show(!menu && level.record() > 0 ? "Record " + format(level.record()) : "");
+        record.setText(!menu && level.record() > 0 ? "Record " + format(level.record()) : "");
     }
 
     private static String describeThrows(ThrowLevel level) {
@@ -114,32 +114,21 @@ public final class ThrowHud {
     }
 
     public void display() {
-        for (Label label : labels)
-            label.text.display();
+        for (Text text : texts)
+            text.display();
     }
 
     public void unload() {
-        for (Label label : labels)
-            label.text.unload();
+        for (Text text : texts)
+            text.unload();
     }
 
-    // A text computed again only when its words change
-    private final class Label {
-        private final Text text = new Text();
-        private String shown = "";
-
-        Label(Camera2D screen, EDirection reference, ETextAlignment alignment, int x, int y, int size) {
-            text.setReferenceCamera(screen);
-            text.setFont(EngineResources.PIXEL_FONT).setFontSize(size).setReference(reference).setAlignment(alignment)
-                    .setColor(ColorList.White()).setPosition(new Vector2f(x, y)).setText(shown);
-            labels.add(this);
-        }
-
-        void show(String words) {
-            if (words.equals(shown))
-                return;
-            shown = words;
-            text.setText(words);
-        }
+    private Text text(Camera2D screen, EDirection reference, ETextAlignment alignment, int x, int y, int size) {
+        Text text = new Text();
+        text.setReferenceCamera(screen);
+        text.setFont(EngineResources.PIXEL_FONT).setFontSize(size).setReference(reference).setAlignment(alignment)
+                .setColor(ColorList.White()).setPosition(new Vector2f(x, y));
+        texts.add(text);
+        return text;
     }
 }

@@ -190,6 +190,20 @@ class TextLayoutGLTest {
         });
     }
 
+    // The same words given at each tick, as a counter that rarely changes: nothing laid out again
+    @Test
+    void theSameTextCostsNothing(SceneRunner runner) {
+        withTexts(runner, texts -> {
+            Text text = text(texts, "Score 12", 20);
+            String[] words = {"Score 12", new StringBuilder("Score ").append(12).toString()};
+            Allocations.assertNoAllocationPerOperation(count -> {
+                for (int i = 0; i < count; ++i)
+                    text.setText(words[i % 2]);
+            }, BatchPictures.DRAW_OPERATIONS);
+            assertVector(text.measureWidth("Score 12"), text.lineHeight(), text.size(), "size");
+        });
+    }
+
     // A text emptied draws nothing and its box is the padding alone at its place (it kept the box of the previous
     // text, which stayed under the mouse for a GUI)
     // A moved text keeps its layout: the box and the characters move with the position, nothing laid out again (no
