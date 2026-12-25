@@ -10,19 +10,22 @@ public final class BatchFormats {
     /**
      * Program sprite2D: per vertex, its position (transformed: world units of the camera of the draw), texture
      * coordinates, the region of the texture it is limited to (left, right, top, bottom; no limit when {@code right <= left},
-     * utils/textureRegion.glsl) and color (an sRGB RGBA, multiplied with the texture). What DrawBatch2D.vertex writes.
+     * utils/textureRegion.glsl), color (an sRGB RGBA, multiplied with the texture) and flash (an sRGB color, its amount
+     * in the alpha: the draw mixed towards it, 0 for an unchanged draw, utils/flash.glsl). What DrawBatch2D.vertex
+     * writes.
      */
     public static final BatchFormat SPRITE = BatchFormat.builder("sprite")
             .vertex("aPos", 2, EBatchAttributeType.FLOAT)
             .vertex("inTexCoords", 2, EBatchAttributeType.FLOAT)
             .vertex("inTexRegion", 4, EBatchAttributeType.FLOAT)
             .vertex("inColor", 4, EBatchAttributeType.NORMALIZED_UBYTE)
+            .vertex("inFlash", 4, EBatchAttributeType.NORMALIZED_UBYTE)
             .build();
 
     /**
      * Program sprite2DInstanced (mode INSTANCED, quads of sprites as instances): the corner of the unit quad per
      * vertex; per instance the rows of the affine transform of the quad, the texture coordinates at its corner
-     * (0, 0) and along its axes, the region of the texture it is limited to (as in SPRITE), its color.
+     * (0, 0) and along its axes, the region of the texture it is limited to, its color and its flash (as in SPRITE).
      */
     public static final BatchFormat SPRITE_INSTANCED = BatchFormat.builder("spriteInstanced")
             .vertex("aCorner", 2, EBatchAttributeType.FLOAT)
@@ -32,6 +35,7 @@ public final class BatchFormats {
             .instance("aTexAxes", 4, EBatchAttributeType.FLOAT)
             .instance("aTexRegion", 4, EBatchAttributeType.FLOAT)
             .instance("aColor", 4, EBatchAttributeType.NORMALIZED_UBYTE)
+            .instance("aFlash", 4, EBatchAttributeType.NORMALIZED_UBYTE)
             // The corners in the order of the corners of DrawBatch2D.quad, and its two triangles
             .template(new float[]{0, 1, 0, 0, 1, 0, 1, 1}, new int[]{0, 3, 2, 0, 2, 1})
             .build();

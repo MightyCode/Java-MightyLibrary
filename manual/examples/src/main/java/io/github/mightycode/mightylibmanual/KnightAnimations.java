@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.FlashComponent;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -10,6 +11,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.IAnimationListener;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
@@ -17,7 +19,8 @@ import java.util.List;
 
 /**
  * The example of the page about animations: the knight exported from Aseprite (assets/knight/animations), its clips
- * chosen by a state machine, the events of its frames heard by a listener or by an entity, the box of its sword.
+ * chosen by a state machine, the events of its frames heard by a listener or by an entity, the box of its sword, the
+ * flash of what it hurts.
  */
 public final class KnightAnimations {
     /** The settings of the game: its files in its jar. */
@@ -115,6 +118,28 @@ public final class KnightAnimations {
                 target.hurt();
         }
     }
+
+    // @start region=flash
+    // Its FlashComponent flashes its sprites and its animations: white when it is hit, blinks while it is invincible
+    static final class Hero extends Entity implements IHurtable {
+        private static final Color4f WHITE = new Color4f(1, 1, 1, 1);
+        private final FlashComponent flash = add(new FlashComponent());
+
+        @Override
+        public void hurt() {
+            flash.play(WHITE, 0.1f);
+        }
+
+        // Blinks of 0.2 s during these seconds
+        void protect(float seconds) {
+            flash.blink(WHITE, 0.2f, seconds);
+        }
+
+        boolean isFlashing() {
+            return flash.isActive();
+        }
+    }
+    // @end
 
     // What the sword hurts: an interface of the game, implemented by its enemies
     interface IHurtable {

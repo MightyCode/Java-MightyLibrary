@@ -101,6 +101,7 @@ public final class Material implements IUniformTarget {
     private long batchLinkStamp;
     private int batchPartId = -1;
     private boolean batchReadsColor;
+    private boolean batchReadsFlash;
 
     /**
      * Takes the program of the shader (the fallback one while it loads or when it failed); the tag of the shader
@@ -505,6 +506,7 @@ public final class Material implements IUniformTarget {
 
         boolean readsTextures = shader.samplesTextures();
         batchReadsColor = shader.location(ShaderUniforms.COLOR) != -1;
+        batchReadsFlash = shader.location(ShaderUniforms.FLASH) != -1;
         IRenderTextureBindable unit0 = readsTextures && mainTexture != null ? mainTexture : batches.whiteTexture();
         IRenderTextureBindable[] channels = readsTextures && textures != null ? textures.clone() : null;
         // The largest margin of view culling of its shader and of its batch programs
@@ -552,6 +554,11 @@ public final class Material implements IUniformTarget {
     // The program of the material has the uniform color: its batched draws take the color of the renderer
     boolean batchReadsColor() {
         return batchReadsColor;
+    }
+
+    // The program of the material has the uniform of the flash: its batched draws take the flash of the renderer
+    boolean batchReadsFlash() {
+        return batchReadsFlash;
     }
 
     // The common values to the batch program, but those the batch gives itself (camera, color, color mode)

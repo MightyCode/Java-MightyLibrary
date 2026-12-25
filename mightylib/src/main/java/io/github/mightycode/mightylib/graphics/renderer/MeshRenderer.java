@@ -130,7 +130,7 @@ public class MeshRenderer extends Renderer {
         int state = batchState(place);
 
         BatchGeometry2D.WriteTriangles(batch, state, getLayer(), getSortDepth(), modelMatrix(), positions, textures,
-                colors, vertexCount, batchColor(), data.indices(), data.indexCount());
+                colors, vertexCount, batchColor(), data.indices(), data.indexCount(), null, batchFlash());
         return true;
     }
 

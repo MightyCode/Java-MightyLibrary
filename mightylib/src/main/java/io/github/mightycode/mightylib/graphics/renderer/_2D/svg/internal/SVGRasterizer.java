@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 
 import java.nio.ByteBuffer;
@@ -103,6 +104,9 @@ final class SVGRasterizer {
             viewportSize);
     private final ShaderValue linearValue = new ShaderValue(ShaderUniforms.LINEAR_COLORS, Integer.class, 0);
     private final ShaderValue tintValue = new ShaderValue(ShaderUniforms.TINT, Integer.class, -1);
+    // None: the program keeps the flash of the last sprite drawn
+    private final ShaderValue flashValue = new ShaderValue(ShaderUniforms.FLASH, Vector4f.class,
+            new Vector4f(0f));
 
     // The state given back
     private final IntBuffer savedInts = BufferUtils.createIntBuffer(16);
@@ -266,6 +270,7 @@ final class SVGRasterizer {
         // Packed for the programs of texture (decoded by colorIn: the sRGB values in a linear draw)
         tintValue.setObject(SVGColors.PremultipliedTint(1f, 1f, 1f, opacity, linear));
         send(textureShader, tintValue);
+        send(textureShader, flashValue);
         state.bindTexture(0, GL_TEXTURE_2D, workTexture);
 
         float u = (float) width / workWidth, v = (float) height / workHeight;

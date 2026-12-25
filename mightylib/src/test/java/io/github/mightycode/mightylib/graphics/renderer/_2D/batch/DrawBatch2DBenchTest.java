@@ -179,7 +179,8 @@ class DrawBatch2DBenchTest {
 
     private void write(int state, Matrix4f[] from, int count) {
         for (int i = 0; i < count; ++i)
-            BatchGeometry2D.WriteTriangles(batch, state, 0, 0f, from[i], positions, textures, 4, 0xFFFFFFFF, indices, 6);
+            BatchGeometry2D.WriteTriangles(batch, state, 0, 0f, from[i], positions, textures, null, 4, 0xFFFFFFFF,
+                    indices, 6, null, 0);
     }
 
     private void cull(int state, Matrix4f[] from, int count) {
@@ -190,7 +191,8 @@ class DrawBatch2DBenchTest {
                     .local(-0.05f, -0.05f, 0.05f, 0.05f);
             if (batch.isCulled(state, box))
                 continue;
-            BatchGeometry2D.WriteTriangles(batch, state, 0, 0f, from[i], positions, textures, 4, 0xFFFFFFFF, indices, 6);
+            BatchGeometry2D.WriteTriangles(batch, state, 0, 0f, from[i], positions, textures, null, 4, 0xFFFFFFFF,
+                    indices, 6, null, 0);
         }
     }
 

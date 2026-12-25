@@ -91,6 +91,8 @@ class DrawBatch2DTest {
         // The regions of the texture of the vertices (4 floats each)
         final List<float[]> regionUploads = new ArrayList<>();
         final List<int[]> colorUploads = new ArrayList<>();
+        // The flashes of the vertices (RGBA in an int, like the colors)
+        final List<int[]> flashUploads = new ArrayList<>();
         final List<int[]> indexUploads = new ArrayList<>();
         // Instances read as BatchFormats.SPRITE_INSTANCED (12 floats, then their regions of 4 floats), and their bytes
         final List<float[]> instanceUploads = new ArrayList<>();
@@ -113,15 +115,14 @@ class DrawBatch2DTest {
                 float[] floats = new float[vertexCount * 4];
                 float[] regions = new float[vertexCount * 4];
                 int[] colors = new int[vertexCount];
+                int[] flashes = new int[vertexCount];
                 for (int i = 0; i < vertexCount; ++i) {
                     for (int j = 0; j < 4; ++j) {
                         floats[i * 4 + j] = vertices.getFloat(i * DrawBatch2D.VERTEX_BYTES + j * 4);
                         regions[i * 4 + j] = vertices.getFloat(i * DrawBatch2D.VERTEX_BYTES + 16 + j * 4);
                     }
-                    int at = i * DrawBatch2D.VERTEX_BYTES + 32;
-                    // Bytes in memory: R, G, B, A
-                    colors[i] = (vertices.get(at) & 0xFF) << 24 | (vertices.get(at + 1) & 0xFF) << 16
-                            | (vertices.get(at + 2) & 0xFF) << 8 | (vertices.get(at + 3) & 0xFF);
+                    colors[i] = rgba(vertices, i * DrawBatch2D.VERTEX_BYTES + 32);
+                    flashes[i] = rgba(vertices, i * DrawBatch2D.VERTEX_BYTES + 36);
                 }
                 int[] read = new int[indexCount];
                 for (int i = 0; i < indexCount; ++i)
@@ -130,6 +131,7 @@ class DrawBatch2DTest {
                 vertexUploads.add(floats);
                 regionUploads.add(regions);
                 colorUploads.add(colors);
+                flashUploads.add(flashes);
                 indexUploads.add(read);
                 vertexBytes.add(copy(vertices));
                 log.add("upload " + vertexCount + " " + indexCount);
@@ -150,6 +152,12 @@ class DrawBatch2DTest {
                 instanceBytes.add(copy(instances));
                 log.add("uploadInstances " + count);
             }
+        }
+
+        // Bytes in memory: R, G, B, A
+        private static int rgba(ByteBuffer buffer, int at) {
+            return (buffer.get(at) & 0xFF) << 24 | (buffer.get(at + 1) & 0xFF) << 16
+                    | (buffer.get(at + 2) & 0xFF) << 8 | (buffer.get(at + 3) & 0xFF);
         }
 
         private static ByteBuffer copy(ByteBuffer buffer) {
@@ -1003,6 +1011,77 @@ class DrawBatch2DTest {
         assertEquals(List.of("upload vertices", "apply i", "draw 0 6"), instancedLog());
     }
 
+    // ---- Flash ----
+
+    // The flash of a draw goes with each vertex written after it; the next draw starts without flash, the draws of the
+    // batch that take no flash too
+    @Test
+    void theFlashIsWrittenWithTheVerticesOfItsDraw() {
+        int a = state("a");
+        batch.beginDraw(a);
+        batch.vertex(5, 5, 0, 0, -1);
+        batch.flash(0xFFFFFF80);
+        triangleOfThreeVertices();
+        for (int index = 1; index < 4; ++index)
+            batch.index(index);
+        batch.endDraw();
+        batch.beginDraw(a);
+        triangleOfThreeVertices();
+        for (int index = 0; index < 3; ++index)
+            batch.index(index);
+        batch.endDraw();
+        quad(a, 2);
+        batch.triangles(a, 0, 0f, new Matrix4f(), TRIANGLE_POSITIONS, null, null, 4, -1, TRIANGLE_INDICES, 6);
+        batch.endView();
+
+        int[] expected = new int[15];
+        Arrays.fill(expected, 1, 4, 0xFFFFFF80);
+        assertArrayEquals(expected, target.uploader.flashUploads.get(0));
+        // The colors stay at their place; a value of the draw, not of its state: one run
+        assertEquals(-1, target.uploader.colorUploads.get(0)[1]);
+        assertEquals(List.of("apply a", "draw 0 18"), draws());
+    }
+
+    @Test
+    void aFlashOutsideOfADrawIsRefused() {
+        assertThrows(IllegalStateException.class, () -> batch.flash(-1));
+    }
+
+    private void flashedQuad(int state, int flash, int lastFlash) {
+        batch.beginDraw(state);
+        batch.flash(flash);
+        batch.vertex(0, 1, 0, 1, 0x11223344);
+        batch.vertex(0, 0, 0, 0, 0x11223344);
+        batch.vertex(1, 0, 1, 0, 0x11223344);
+        batch.flash(lastFlash);
+        batch.vertex(1, 1, 1, 1, 0x11223344);
+        for (int index : new int[]{0, 3, 2, 0, 2, 1})
+            batch.index(index);
+        batch.endDraw();
+    }
+
+    // Mode INSTANCED: a quad of one flash is an instance with it, after its color; a quad whose corners have different
+    // flashes is drawn by its vertices
+    @Test
+    void aQuadOfOneFlashIsAnInstanceOfIt() {
+        mode = EBatch2DMode.INSTANCED;
+        int state = state("i");
+        flashedQuad(state, 0xAABBCCDD, 0xAABBCCDD);
+        affineQuad(state, 1, 0);
+        batch.endView();
+
+        assertEquals(List.of("uploadInstances 2", "applyInstanced i", "instances 0 2"), instancedLog());
+        ByteBuffer instances = target.uploader.instanceBytes.get(0);
+        assertEquals(0x11223344, FakeUploader.rgba(instances, 64));
+        assertEquals(0xAABBCCDD, FakeUploader.rgba(instances, 68));
+        assertEquals(0, FakeUploader.rgba(instances, DrawBatch2D.INSTANCE_BYTES + 68));
+
+        log.clear();
+        flashedQuad(state("i"), 0xAABBCCDD, 0xAABBCCDE);
+        batch.endView();
+        assertEquals(List.of("upload vertices", "apply i", "draw 0 6"), instancedLog());
+    }
+
     // One flush: the runs of quads by instances, the others by vertices, in the order of the runs
     @Test
     void instancedAndVertexRunsMix() {
@@ -1097,13 +1176,13 @@ class DrawBatch2DTest {
         batch.endView();
 
         ByteBuffer vertices = target.uploader.vertexBytes.get(0);
-        // 4 sprite vertices (144 bytes) then the line vertices from byte 144 (vertex 9 of 16 bytes)
-        assertEquals(144 + 3 * 16, vertices.remaining());
-        assertEquals(5f, vertices.getFloat(144));
-        assertEquals(42, vertices.getInt(144 + 8));
-        assertEquals(0x11, vertices.get(144 + 12) & 0xFF);
-        assertEquals(7f, vertices.getFloat(144 + 2 * 16));
-        assertArrayEquals(new int[]{0, 3, 2, 0, 2, 1, 9, 10, 11}, target.uploader.indexUploads.get(0));
+        // 4 sprite vertices (160 bytes) then the line vertices from byte 160 (vertex 10 of 16 bytes)
+        assertEquals(160 + 3 * 16, vertices.remaining());
+        assertEquals(5f, vertices.getFloat(160));
+        assertEquals(42, vertices.getInt(160 + 8));
+        assertEquals(0x11, vertices.get(160 + 12) & 0xFF);
+        assertEquals(7f, vertices.getFloat(160 + 2 * 16));
+        assertArrayEquals(new int[]{0, 3, 2, 0, 2, 1, 10, 11, 12}, target.uploader.indexUploads.get(0));
         assertEquals(List.of("apply s", "draw 0 6", "apply l", "draw line 6 3"), draws());
     }
 
@@ -1116,8 +1195,8 @@ class DrawBatch2DTest {
         quad(sprite, 0);
         batch.endView();
 
-        // 48 bytes of lines, the sprite starts at 72 (vertex 2 of 36 bytes)
-        assertEquals(72 + 144, target.uploader.vertexBytes.get(0).remaining());
+        // 48 bytes of lines, the sprite starts at 80 (vertex 2 of 40 bytes)
+        assertEquals(80 + 160, target.uploader.vertexBytes.get(0).remaining());
         assertArrayEquals(new int[]{0, 1, 2, 2, 5, 4, 2, 4, 3}, target.uploader.indexUploads.get(0));
     }
 
@@ -1126,7 +1205,7 @@ class DrawBatch2DTest {
     void thePaddingPastTheEndOfTheBufferGrowsIt() {
         int sprite = state("s");
         int stroke = state("t", BatchFormats.STROKE);
-        // 252 sprite vertices: 9072 bytes of 9216, padded to 9112 for a vertex of 136 bytes
+        // 252 sprite vertices: 10080 bytes of 10240, padded to 10200 for a vertex of 136 bytes
         for (int q = 0; q < 63; ++q)
             quad(sprite, q);
         batch.beginDraw(stroke);
@@ -1145,12 +1224,12 @@ class DrawBatch2DTest {
         batch.endView();
 
         ByteBuffer vertices = target.uploader.vertexBytes.get(0);
-        assertEquals(9112 + 3 * 136, vertices.remaining());
-        // The last sprite quad kept, the stroke vertices from vertex 67 of 136 bytes
+        assertEquals(10200 + 3 * 136, vertices.remaining());
+        // The last sprite quad kept, the stroke vertices from vertex 75 of 136 bytes
         assertEquals(62f, vertices.getFloat(62 * 4 * DrawBatch2D.VERTEX_BYTES));
-        assertEquals(2f, vertices.getFloat(9112 + 2 * 136));
+        assertEquals(2f, vertices.getFloat(10200 + 2 * 136));
         int[] indices = target.uploader.indexUploads.get(0);
-        assertArrayEquals(new int[]{67, 68, 69}, Arrays.copyOfRange(indices, indices.length - 3, indices.length));
+        assertArrayEquals(new int[]{75, 76, 77}, Arrays.copyOfRange(indices, indices.length - 3, indices.length));
     }
 
     // A value of the wrong kind, an index in the middle of a vertex, an end in the middle: refused
@@ -1278,13 +1357,14 @@ class DrawBatch2DTest {
 
     // The same draw value by value, like vertex and index
     private void trianglesByValues(int state, Matrix4f model, float[] textures, float[] colors, int color) {
-        trianglesByValues(state, model, textures, colors, color, null);
+        trianglesByValues(state, model, textures, colors, color, null, 0);
     }
 
-    // The same, limited to a region of the texture (textureRegion) when region is not null
+    // The same, limited to a region of the texture (textureRegion) when region is not null, with a flash
     private void trianglesByValues(int state, Matrix4f model, float[] textures, float[] colors, int color,
-                                   Vector4f region) {
+                                   Vector4f region, int flash) {
         batch.beginDraw(state);
+        batch.flash(flash);
         if (region != null)
             batch.textureRegion(region.x, region.y, region.z, region.w);
         for (int i = 0; i < 4; ++i) {
@@ -1321,8 +1401,8 @@ class DrawBatch2DTest {
 
     private static final Vector4f TRIANGLE_REGION = new Vector4f(0.1f, 0.3f, 0.2f, 0.4f);
 
-    // Limited to a region: the bytes of the draw written value by value after textureRegion, in SPRITE and in another
-    // format of its values
+    // Limited to a region, with a flash: the bytes of the draw written value by value after textureRegion and flash, in
+    // SPRITE and in another format of its values
     @Test
     void trianglesWithARegionAreTheDrawWrittenValueByValue() {
         BatchFormat spriteValues = BatchFormat.builder("spriteValues")
@@ -1330,19 +1410,23 @@ class DrawBatch2DTest {
                 .vertex("inTexCoords", 2, EBatchAttributeType.FLOAT)
                 .vertex("inTexRegion", 4, EBatchAttributeType.FLOAT)
                 .vertex("inColor", 4, EBatchAttributeType.NORMALIZED_UBYTE)
+                .vertex("inFlash", 4, EBatchAttributeType.NORMALIZED_UBYTE)
                 .build();
         Matrix4f model = new Matrix4f().translate(3, 4, 0).rotateZ(0.3f);
         for (BatchFormat format : new BatchFormat[]{BatchFormats.SPRITE, spriteValues}) {
             target.uploader.vertexBytes.clear();
             target.uploader.regionUploads.clear();
+            target.uploader.flashUploads.clear();
             int a = state("a", format);
-            trianglesByValues(a, model, TRIANGLE_TEXTURES, TRIANGLE_COLORS, 0, TRIANGLE_REGION);
+            trianglesByValues(a, model, TRIANGLE_TEXTURES, TRIANGLE_COLORS, 0, TRIANGLE_REGION, 0xFF804020);
             batch.endView();
             batch.triangles(a, 0, 0f, model, TRIANGLE_POSITIONS, TRIANGLE_TEXTURES, TRIANGLE_COLORS, 4, 0,
-                    TRIANGLE_INDICES, 6, TRIANGLE_REGION);
+                    TRIANGLE_INDICES, 6, TRIANGLE_REGION, 0xFF804020);
             batch.endView();
 
             assertEquals(target.uploader.vertexBytes.get(0), target.uploader.vertexBytes.get(1), format.name());
+            assertArrayEquals(new int[]{0xFF804020, 0xFF804020, 0xFF804020, 0xFF804020},
+                    target.uploader.flashUploads.get(1), format.name());
             float[] regions = target.uploader.regionUploads.get(1);
             for (int i = 0; i < 4; ++i) {
                 assertArrayEquals(new float[]{0.1f, 0.3f, 0.2f, 0.4f}, Arrays.copyOfRange(regions, 4 * i, 4 * i + 4),
@@ -1382,6 +1466,7 @@ class DrawBatch2DTest {
                 .vertex("aUv", 2, EBatchAttributeType.FLOAT)
                 .vertex("aRegion", 4, EBatchAttributeType.FLOAT)
                 .vertex("aColor", 4, EBatchAttributeType.NORMALIZED_UBYTE)
+                .vertex("aFlash", 4, EBatchAttributeType.NORMALIZED_UBYTE)
                 .build();
 
         assertTrue(batch.takesTriangles(state("s")));
@@ -1431,6 +1516,7 @@ class DrawBatch2DTest {
                 .vertex("inTexCoords", 2, EBatchAttributeType.FLOAT)
                 .vertex("inTexRegion", 4, EBatchAttributeType.FLOAT)
                 .vertex("inColor", 4, EBatchAttributeType.NORMALIZED_UBYTE)
+                .vertex("inFlash", 4, EBatchAttributeType.NORMALIZED_UBYTE)
                 .build();
         int b = state("b", spriteValues);
         Matrix4f model = new Matrix4f().translate(3, 4, 0).rotateZ(0.3f);
@@ -1454,7 +1540,7 @@ class DrawBatch2DTest {
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int i = 0; i < count; ++i)
                 batch.triangles(a, 0, 0f, model, TRIANGLE_POSITIONS, TRIANGLE_TEXTURES, TRIANGLE_COLORS, 4, 0,
-                        TRIANGLE_INDICES, 6, i % 2 == 0 ? TRIANGLE_REGION : null);
+                        TRIANGLE_INDICES, 6, i % 2 == 0 ? TRIANGLE_REGION : null, 0);
         }, () -> {
             batch.endView();
             target.uploader.vertexUploads.clear();

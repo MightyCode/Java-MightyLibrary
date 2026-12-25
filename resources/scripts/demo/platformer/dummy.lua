@@ -13,6 +13,7 @@ Dummy.components = {
     hurtbox = { frame = "hurt", categories = { "prop" }, knockbackScale = 0, invincibleTime = 0.3 },
     hitbox = { frame = "hit", mask = { "actor" }, attack = "jab", direction = { 1, 0 }, knockback = 8, lift = 4,
                knockbackTime = 0.25 },
+    flash = {},
 }
 
 function Dummy:init()
@@ -34,6 +35,7 @@ end
 
 function Dummy:onHit(attacker, damage)
     self.taken = self.taken + damage
+    self.flash:play("#ffffff", 0.1)
 end
 
 -- The damage it took

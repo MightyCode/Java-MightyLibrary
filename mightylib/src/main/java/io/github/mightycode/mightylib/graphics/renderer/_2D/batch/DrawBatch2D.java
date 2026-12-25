@@ -48,10 +48,10 @@ import java.util.Objects;
  * <p>
  * Low level, for a renderer of its own: beginDraw with a state, then its values in the order of the attributes of its
  * format (put, putInt, putColor: each vertex, or each instance for a format with instances, is complete once its
- * last attribute is written; vertex writes one of BatchFormats.SPRITE, limited to the textureRegion of the draw),
- * the indices of its triangles (index, formats without instances), endDraw (or quad). A draw of a format of shared
- * geometry: beginShared with a range of the shared geometry (its vertices and triangles, sent once) and the texels of
- * the table of the draw it reserves, then its table (putTable) and its instances (put, putInt, putColor), endDraw.
+ * last attribute is written; vertex writes one of BatchFormats.SPRITE, with the textureRegion and the flash of the
+ * draw), the indices of its triangles (index, formats without instances), endDraw (or quad). A draw of a format of
+ * shared geometry: beginShared with a range of the shared geometry (its vertices and triangles, sent once) and the
+ * texels of the table of the draw it reserves, then its table (putTable) and its instances (put, putInt, putColor), endDraw.
  * <p>
  * View culling: a draw whose box is wholly outside the view of the camera of its state is not written (isCulled,
  * asked by the renderers and the drawing without renderer before they write). Main thread only.
@@ -59,7 +59,7 @@ import java.util.Objects;
 public final class DrawBatch2D {
     /**
      * Bytes of a vertex of BatchFormats.SPRITE: position (2 floats, transformed), texture coordinates, region of the
-     * texture (4 floats), color.
+     * texture (4 floats), color, flash.
      */
     public static final int VERTEX_BYTES = BatchFormats.SPRITE.vertexBytes();
     /** Bytes of an instance of BatchFormats.SPRITE_INSTANCED (mode INSTANCED: quads of sprites as instances). */
@@ -149,6 +149,8 @@ public final class DrawBatch2D {
     // Region of the texture written by vertex (left, right, top, bottom; no limit when right <= left), no limit at
     // each beginDraw
     private float regionLeft, regionRight, regionTop, regionBottom;
+    // Flash written by vertex and triangles (RGBA in an int, the amount in the alpha), 0 at each beginDraw: no flash
+    private int flash;
 
     // Draws of the segment
     private int drawCount;
@@ -213,9 +215,9 @@ public final class DrawBatch2D {
         @Override
         public void triangles(DrawBatch2D batch, int state, int layer, float depth, Matrix4fc model, float[] positions,
                               float[] textures, float[] colors, int vertexCount, int color, int[] triangleIndices,
-                              int indexCount, Vector4fc region) {
+                              int indexCount, Vector4fc region, int flash) {
             batch.triangles(state, layer, depth, model, positions, textures, colors, vertexCount, color,
-                    triangleIndices, indexCount, region);
+                    triangleIndices, indexCount, region, flash);
         }
 
         @Override
@@ -350,6 +352,7 @@ public final class DrawBatch2D {
         drawLayer = layer;
         drawDepth = depth;
         regionLeft = regionRight = regionTop = regionBottom = 0f;
+        flash = 0;
         BatchFormat format = table.formatOf(state);
         if (format.hasSharedGeometry() != beginningShared) {
             inDraw = false;
@@ -624,9 +627,21 @@ public final class DrawBatch2D {
     }
 
     /**
+     * The flash of the next vertices of the draw (written by vertex): a color as RGBA in an int (Color4f.toIntRGBA)
+     * whose alpha is the amount, from 0 (the draw unchanged, the flash of each new draw) to 255 (the color alone). The
+     * batch shader mixes the textured and colored draw towards it, its alpha kept.
+     */
+    public void flash(int rgba) {
+        if (!inDraw)
+            throw new IllegalStateException("flash outside of beginDraw and endDraw");
+
+        flash = rgba;
+    }
+
+    /**
      * A vertex of a draw in BatchFormats.SPRITE (or a format with the same values): position (transformed: world
      * units of the camera of the state), texture coordinates, and color as RGBA in an int (Color4f.toIntRGBA),
-     * multiplied with the texture by the batch shader; limited to the textureRegion of the draw.
+     * multiplied with the texture by the batch shader; with the textureRegion and the flash of the draw.
      */
     public void vertex(float x, float y, float u, float v, int rgba) {
         if (!inDraw)
@@ -647,12 +662,14 @@ public final class DrawBatch2D {
             vertices.putFloat(at + 28, regionBottom);
             // In memory R, G, B, A: read as 4 normalized bytes
             vertices.putInt(at + 32, LITTLE_ENDIAN ? Integer.reverseBytes(rgba) : rgba);
+            vertices.putInt(at + 36, LITTLE_ENDIAN ? Integer.reverseBytes(flash) : flash);
             vertexBytes += VERTEX_BYTES;
             ++drawVertexCount;
         } else {
             put(x, y, u, v);
             put(regionLeft, regionRight, regionTop, regionBottom);
             putColor(rgba);
+            putColor(flash);
         }
     }
 
@@ -780,7 +797,7 @@ public final class DrawBatch2D {
      * as RGBA floats in 0..1 by 4 (null: color, RGBA in an int, for all), then indexCount indices of these vertices;
      * the texture not limited to a region.
      * Checked once for the whole draw; in BatchFormats.SPRITE written straight in the buffers, in another format of the
-     * same values (x, y, u, v, region, color) value by value like vertex.
+     * same values (x, y, u, v, region, color, flash) value by value like vertex.
      * @throws IllegalArgumentException an index outside of the vertices, arrays too short, or a state whose format has
      * other values or instances (nothing written)
      * @throws IllegalStateException in the middle of another draw
@@ -788,7 +805,7 @@ public final class DrawBatch2D {
     void triangles(int state, int layer, float depth, Matrix4fc model, float[] positions, float[] textures,
                           float[] colors, int vertexCount, int color, int[] triangleIndices, int indexCount) {
         triangles(state, layer, depth, model, positions, textures, colors, vertexCount, color, triangleIndices,
-                indexCount, null);
+                indexCount, null, 0);
     }
 
     // The draws of this state take the vertices of triangles and vertex: the values of SPRITE, no instance (a program
@@ -800,11 +817,11 @@ public final class DrawBatch2D {
 
     /**
      * The same draw limited to a region of the texture: left, right, top, bottom in its x, y, z, w (textureRegion),
-     * null for no limit.
+     * null for no limit; with a flash (as in flash, 0 for none).
      */
     void triangles(int state, int layer, float depth, Matrix4fc model, float[] positions, float[] textures,
                           float[] colors, int vertexCount, int color, int[] triangleIndices, int indexCount,
-                          Vector4fc region) {
+                          Vector4fc region, int flash) {
         if (vertexCount < 0 || indexCount < 0 || positions.length < 2 * vertexCount
                 || (textures != null && textures.length < 2 * vertexCount)
                 || (colors != null && colors.length < 4 * vertexCount) || triangleIndices.length < indexCount)
@@ -817,7 +834,7 @@ public final class DrawBatch2D {
             inDraw = false;
             dropDraw();
             throw new IllegalArgumentException("A draw of triangles in the batch format " + drawFormat.name()
-                    + ": its vertices are not x, y, u, v, color, or it has instances");
+                    + ": its vertices are not x, y, u, v, region, color, flash, or it has instances");
         }
         float m00 = model.m00(), m10 = model.m10(), m30 = model.m30();
         float m01 = model.m01(), m11 = model.m11(), m31 = model.m31();
@@ -835,6 +852,7 @@ public final class DrawBatch2D {
                         textures == null ? 0f : textures[2 * i + 1]);
                 put(left, right, top, bottom);
                 putColor(colors == null ? color : BatchGeometry2D.PackRGBA(colors, 4 * i));
+                putColor(flash);
             }
         } else {
             int bytes = vertexCount * VERTEX_BYTES;
@@ -844,6 +862,7 @@ public final class DrawBatch2D {
             ByteBuffer out = vertices;
             int at = vertexBytes;
             int packed = LITTLE_ENDIAN ? Integer.reverseBytes(color) : color;
+            int packedFlash = LITTLE_ENDIAN ? Integer.reverseBytes(flash) : flash;
             for (int i = 0; i < vertexCount; ++i, at += VERTEX_BYTES) {
                 float x = positions[2 * i], y = positions[2 * i + 1];
                 out.putFloat(at, m00 * x + m10 * y + m30);
@@ -860,6 +879,7 @@ public final class DrawBatch2D {
                 }
                 // In memory R, G, B, A: read as 4 normalized bytes
                 out.putInt(at + 32, packed);
+                out.putInt(at + 36, packedFlash);
             }
             vertexBytes = at;
             drawVertexCount = vertexCount;
@@ -1455,9 +1475,9 @@ public final class DrawBatch2D {
     /*
      * Mode INSTANCED: the runs of BatchFormats.SPRITE whose state has an instanced program of
      * BatchFormats.SPRITE_INSTANCED and whose triangles are all quads (groups of 6 indices b+0 3 2 0 2 1, like quad:
-     * whatever draws they come from, they draw the quad of the vertices b to b+3) that are parallelograms of one color
-     * and one region of the texture
-     * get their instances, written from byte at of the drawn instances (runInstanceFirsts, -1 for the others).
+     * whatever draws they come from, they draw the quad of the vertices b to b+3) that are parallelograms of one color,
+     * one flash and one region of the texture get their instances, written from byte at of the drawn instances
+     * (runInstanceFirsts, -1 for the others).
      * Returns the bytes of the drawn instances after them.
      */
     private int buildInstances(IntBuffer drawn, boolean sorted, int at) {
@@ -1503,7 +1523,7 @@ public final class DrawBatch2D {
     }
 
     // The quad of the 6 indices at index as an instance at byte at (affine position, affine texture coordinates,
-    // region, color)
+    // region, color, flash)
     private boolean writeInstance(IntBuffer drawn, int index, ByteBuffer target, int at) {
         int base = drawn.get(index);
         for (int i = 0; i < 6; ++i) {
@@ -1515,6 +1535,10 @@ public final class DrawBatch2D {
         int color = vertices.getInt(a1 + 32);
         if (vertices.getInt(a0 + 32) != color || vertices.getInt(a2 + 32) != color
                 || vertices.getInt(a3 + 32) != color)
+            return false;
+        int flash = vertices.getInt(a1 + 36);
+        if (vertices.getInt(a0 + 36) != flash || vertices.getInt(a2 + 36) != flash
+                || vertices.getInt(a3 + 36) != flash)
             return false;
         // One region for the 4 corners (the same bits): an instance has one
         for (int offset = 16; offset < 32; offset += 4) {
@@ -1549,7 +1573,7 @@ public final class DrawBatch2D {
         target.putFloat(at + 32, ux).putFloat(at + 36, vx).putFloat(at + 40, uy).putFloat(at + 44, vy);
         target.putInt(at + 48, vertices.getInt(a1 + 16)).putInt(at + 52, vertices.getInt(a1 + 20))
                 .putInt(at + 56, vertices.getInt(a1 + 24)).putInt(at + 60, vertices.getInt(a1 + 28));
-        target.putInt(at + 64, color);
+        target.putInt(at + 64, color).putInt(at + 68, flash);
         return true;
     }
 

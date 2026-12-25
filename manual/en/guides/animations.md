@@ -128,9 +128,30 @@ listener can change the clip at once.
 
 ## Tint
 
-[[api:Animation2DRenderer#setTint|setTint]] multiplies the frames by a color: a red flash when hit, green when
-poisoned. White draws them unchanged. The tint is the vertex color of the batched draw, so characters of different
-tints are still drawn together.
+[[api:Animation2DRenderer#setTint|setTint]] multiplies the frames by a color: green when poisoned, dark when
+frozen. White draws them unchanged. The tint is the vertex color of the batched draw, so characters of different tints
+are still drawn together. A product only darkens: for a white flash, use a flash.
+
+## Flash
+
+[[api:Animation2DRenderer#setFlash|setFlash]] mixes the frames towards a color, from 0 (unchanged) to 1 (the color
+alone): the dark parts turn white too, and the transparent parts stay transparent. The flash comes after the tint and
+before the light, so a character hit in the dark stays in the dark. Like the tint, it does not break the batch. A
+textured [[api:RectangleRenderer]] has it too, and your own renderer can implement [[api:IFlashable]].
+
+A flash lasts. In an entity world, a [[api:FlashComponent]] holds it over time and gives it to every sprite and
+animation of its entity:
+
+[[example:KnightAnimations#flash]]
+
+[[api:FlashComponent#play|play]] shows the color during a time, [[api:FlashComponent#blink(Color4f,float,float)|blink]]
+during the first half of each period, for a time or until [[api:FlashComponent#stop|stop]]. A new flash replaces the
+one going on. In Lua, an entity declares `flash = {}` in its components, then calls
+`self.flash:play("#ffffff", 0.1)`.
+
+Without entities, hold a [[api:SpriteFlash]]: update it at each tick, then give it to your renderer with
+[[api:SpriteFlash#applyTo|applyTo]]. Its [[api:SpriteFlash#setCurve|setCurve]] makes the flash fade instead of ending
+at once, and [[api:SpriteFlash#amount|amount]] lets you drive something else with it, such as the color of a text.
 
 ## The state machine
 

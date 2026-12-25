@@ -50,36 +50,19 @@ public final class BatchGeometry2D {
 
     /**
      * One draw of triangles: vertexCount vertices (positions by pairs, transformed by the model; texture coordinates
-     * by pairs, or null for (0, 0): the white texture), all of one color, then indexCount indices.
-     */
-    public static void WriteTriangles(DrawBatch2D batch, int state, int layer, float depth, Matrix4fc model,
-                                      float[] positions, float[] textures, int vertexCount, int color,
-                                      int[] indices, int indexCount) {
-        WriteTriangles(batch, state, layer, depth, model, positions, textures, null, vertexCount, color, indices,
-                indexCount);
-    }
-
-    /**
-     * Same with a color per vertex when colors is not null (RGBA, 4 floats in 0..1 each, multiplied by the batch
-     * shader like a texture of white), the color given otherwise.
+     * by pairs, or null for (0, 0): the white texture), then indexCount indices. A color per vertex when colors is not
+     * null (RGBA, 4 floats in 0..1 each, multiplied by the batch shader like a texture of white), the color given
+     * otherwise. The texture is read only inside region (left, right, top, bottom in x, y, z, w:
+     * DrawBatch2D.textureRegion; null for no limit); flash is RGBA in an int, its amount in the alpha
+     * (DrawBatch2D.flash; 0 for none).
      */
     public static void WriteTriangles(DrawBatch2D batch, int state, int layer, float depth, Matrix4fc model,
                                       float[] positions, float[] textures, float[] colors, int vertexCount,
-                                      int color, int[] indices, int indexCount) {
-        WriteTriangles(batch, state, layer, depth, model, positions, textures, colors, vertexCount, color, indices,
-                indexCount, null);
-    }
-
-    /**
-     * Same, the texture read only inside region (left, right, top, bottom in x, y, z, w: DrawBatch2D.textureRegion;
-     * null for no limit).
-     */
-    public static void WriteTriangles(DrawBatch2D batch, int state, int layer, float depth, Matrix4fc model,
-                                      float[] positions, float[] textures, float[] colors, int vertexCount,
-                                      int color, int[] indices, int indexCount, Vector4fc region) {
+                                      int color, int[] indices, int indexCount, Vector4fc region,
+                                      int flash) {
         // Checked once for the draw, written at once (DrawBatch2D.triangles)
         BatchAccess.drawBatch().triangles(batch, state, layer, depth, model, positions, textures, colors, vertexCount,
-                color, indices, indexCount, region);
+                color, indices, indexCount, region, flash);
     }
 
     /**

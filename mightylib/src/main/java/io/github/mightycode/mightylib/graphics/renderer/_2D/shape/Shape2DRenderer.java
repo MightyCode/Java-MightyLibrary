@@ -175,7 +175,7 @@ public abstract class Shape2DRenderer extends MeshRenderer {
 
         BatchGeometry2D.WriteTriangles(batch, state, getLayer(), getSortDepth(), modelMatrix(), batchPositions,
                 batchTextures, null, vertexCount, batchColor(), batchIndices, batchIndices.length,
-                regionLimited ? textureRegion : null);
+                regionLimited ? textureRegion : null, batchFlash());
         return true;
     }
 

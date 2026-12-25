@@ -114,11 +114,13 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private final Color4f tint = new Color4f(1f, 1f, 1f, 1f);
     private int tintRGBA = 0xFFFFFFFF;
     private final ShaderValue tintValue = new ShaderValue(ShaderUniforms.TINT, Color4f.class, tint);
+    // Flash of a program of texture (none at first), sent by every renderer like the tint
+    private final FlashValue flash = new FlashValue();
 
     // The values a batched draw gives itself: a renderer with others is drawn alone
     static final Set<String> BATCH_HANDLED_VALUES = Set.of(ShaderUniforms.PROJECTION, ShaderUniforms.VIEW,
             ShaderUniforms.MODEL, ShaderUniforms.COLOR, ShaderUniforms.LINEAR_COLORS, ShaderUniforms.VIEWPORT_SIZE,
-            ShaderUniforms.TINT, ShaderUniforms.LIGHT_MODE, ShaderUniforms.CUTOUT_MODE);
+            ShaderUniforms.TINT, ShaderUniforms.FLASH, ShaderUniforms.LIGHT_MODE, ShaderUniforms.CUTOUT_MODE);
 
     // Order of the draw in a sorted view (setLayer, setSortDepth)
     private int layer;
@@ -182,6 +184,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         putOptionalValue(ShaderUniforms.VIEWPORT_SIZE,
                 new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize));
         putOptionalValue(ShaderUniforms.TINT, tintValue);
+        putOptionalValue(ShaderUniforms.FLASH, flash.uniform());
     }
 
     /**
@@ -201,6 +204,22 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     /** See {@link #setTintColor}: the tint of this renderer, not to be modified. */
     protected final Color4f tintColor() {
         return tint;
+    }
+
+    /**
+     * The flash of what a program of texture draws (ShaderUniforms.FLASH): mixed towards the color (sRGB, copied, its
+     * alpha ignored) after the tint and before the light, its transparency kept. A program without the uniform ignores
+     * it. For an {@link IFlashable} renderer.
+     * @param amount from 0 (unchanged) to 1 (the color alone), limited to them
+     * @throws IllegalArgumentException the amount is NaN
+     */
+    protected final void setFlashColor(Color4f color, float amount) {
+        flash.set(color, amount);
+    }
+
+    /** See {@link #setFlashColor}: no flash anymore. */
+    protected final void clearFlashColor() {
+        flash.clear();
     }
 
     protected final Resources resources() {
@@ -358,8 +377,9 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     /**
      * Hook called by display when the view batches its 2D draws (DrawBatch2D, mode not OFF), before anything is
      * drawn: writes the draw in the batch (batchPlace, viewCulled: true returned without writing when culled, then
-     * batchState of the place, batchColor, modelMatrix, DrawBatch2D.beginDraw, vertex, index, endDraw) and returns
-     * true, or returns false to be drawn alone (display goes on as without batch). The base returns false.
+     * batchState of the place, batchColor, batchFlash, modelMatrix, DrawBatch2D.beginDraw, flash, vertex, index,
+     * endDraw) and returns true, or returns false to be drawn alone (display goes on as without batch). The base
+     * returns false.
      */
     protected boolean submitToBatch(DrawBatch2D batch) {
         return false;
@@ -440,6 +460,14 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         if (color.getObject() instanceof Integer)
             return (Integer) color.getObject();
         return 0;
+    }
+
+    /**
+     * The flash of the vertices of the batched draw (after batchState), for DrawBatch2D.flash: the flash of this
+     * renderer when its program reads it (ShaderUniforms.FLASH), 0 otherwise, as when it is drawn alone.
+     */
+    protected final int batchFlash() {
+        return flash.rgba() != 0 && drawn().batchReadsFlash() ? flash.rgba() : 0;
     }
 
     // ---- View culling ----

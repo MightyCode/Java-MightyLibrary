@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D;
 
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer.RectangularFace;
+import io.github.mightycode.mightylib.graphics.renderer.IFlashable;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -23,7 +24,7 @@ import org.joml.Vector4i;
 /**
  * Draws the current frame of an animation on a rectangle, the origin of the frame at its position.
  */
-public final class Animation2DRenderer extends MeshRenderer {
+public final class Animation2DRenderer extends MeshRenderer implements IFlashable {
     private static final int[] INDICES = RectangularFace.IndicesForSquare();
 
     private final Vector2f referencePosition;
@@ -233,7 +234,8 @@ public final class Animation2DRenderer extends MeshRenderer {
         int state = batchState(place);
 
         BatchGeometry2D.WriteTriangles(batch, state, getLayer(), getSortDepth(), modelMatrix(), positions, textures,
-                null, positions.length / 2, batchColor(), INDICES, INDICES.length, texturePosition);
+                null, positions.length / 2, batchColor(), INDICES, INDICES.length, texturePosition,
+                batchFlash());
         return true;
     }
 
@@ -348,7 +350,8 @@ public final class Animation2DRenderer extends MeshRenderer {
 
     /**
      * Multiplies the frames by this color (sRGB, copied; white: unchanged), alone and in the batch, where it does not
-     * break the batch: a hit flash, a poisoned character. Read by programs of texture (texture2D); others ignore it.
+     * break the batch: a poisoned character. A white flash is {@link #setFlash}. Read by programs of texture
+     * (texture2D); others ignore it.
      */
     public Animation2DRenderer setTint(Color4f color) {
         setTintColor(color);
@@ -358,6 +361,20 @@ public final class Animation2DRenderer extends MeshRenderer {
     /** See {@link #setTint}: not to be modified. */
     public Color4f getTint() {
         return tintColor();
+    }
+
+    /**
+     * Mixes the frames towards this color, after the tint and before the light, alone and in the batch, where it does
+     * not break the batch: a character hit turns white. Read by programs of texture (texture2D); others ignore it.
+     */
+    @Override
+    public void setFlash(Color4f color, float amount) {
+        setFlashColor(color, amount);
+    }
+
+    @Override
+    public void clearFlash() {
+        clearFlashColor();
     }
 
     // Stable colors of the points and boxes drawn for debug, by name

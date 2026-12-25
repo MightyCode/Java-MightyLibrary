@@ -30,6 +30,11 @@ public final class ShaderUniforms {
      * written in the vertex color by a batched draw.
      */
     public static final String TINT = "mlTint";
+    /**
+     * Flash of a program of texture (vec4: an sRGB color, its amount from 0 to 1 in the alpha, 0 by default;
+     * utils/flash.glsl): given by every renderer, written with the vertices by a batched draw.
+     */
+    public static final String FLASH = "mlFlash";
     // Settings of the final pass of a view (PictureSettings), sent when its shader has them
     public static final String GAMMA = "mlGamma";
     public static final String BRIGHTNESS = "mlBrightness";

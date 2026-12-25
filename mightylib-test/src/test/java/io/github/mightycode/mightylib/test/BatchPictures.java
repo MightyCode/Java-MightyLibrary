@@ -11,6 +11,7 @@ import org.lwjgl.BufferUtils;
 
 import java.nio.ByteBuffer;
 import java.util.function.Consumer;
+import java.util.function.IntBinaryOperator;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.opengl.GL30C.*;
@@ -36,11 +37,16 @@ final class BatchPictures {
         final int id;
 
         Pattern() {
+            this((x, y) -> x * 4 << 24 | y * 4 << 16 | (x / 8 + y / 8) % 2 * 200 << 8 | 0xFF);
+        }
+
+        // The color of each texel (RGBA in an int)
+        Pattern(IntBinaryOperator texels) {
             ByteBuffer pixels = BufferUtils.createByteBuffer(SIZE * SIZE * 4);
             for (int y = 0; y < SIZE; ++y) {
                 for (int x = 0; x < SIZE; ++x) {
-                    pixels.put((byte) (x * 4)).put((byte) (y * 4)).put((byte) ((x / 8 + y / 8) % 2 * 200))
-                            .put((byte) 255);
+                    int rgba = texels.applyAsInt(x, y);
+                    pixels.put((byte) (rgba >>> 24)).put((byte) (rgba >> 16)).put((byte) (rgba >> 8)).put((byte) rgba);
                 }
             }
             pixels.flip();

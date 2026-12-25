@@ -50,7 +50,8 @@ CASES = [
     ("rect-16k", "rectangles", 4, False, False, 2.5, 8002),
     ("rect-16k-sorted", "rectangles", 4, False, True, 2.2, 4),
     ("rect-16k-10%", "rectangles", 4, True, False, 1.3, None),
-    ("rect-128k", "rectangles", 7, False, False, 38.0, 64002),
+    # 2026-12-25: 38.0 ms with the flash of the sprites (4 bytes more by vertex), 36.1 before: + ~10 %
+    ("rect-128k", "rectangles", 7, False, False, 42.0, 64002),
     # Varies a lot between runs (21.6 to 28.0 ms, JIT and memory): the highest + ~15 %
     ("rect-128k-10%", "rectangles", 7, True, False, 32.0, None),
     ("shapes-16k", "shapes", 4, False, False, 5.7, 3),

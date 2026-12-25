@@ -77,6 +77,27 @@ class KnightAnimationsTest {
         assertEquals(0, far.hurts);
     }
 
+    // The flash of what is hurt ends at its time
+    @Test
+    void theHeroFlashesWhenItIsHurt() {
+        EntityWorld world = new EntityWorld();
+        KnightAnimations.Hero hero = new KnightAnimations.Hero();
+        world.add(hero);
+        assertFalse(hero.isFlashing());
+        hero.hurt();
+        for (int i = 0; i < 5; ++i)
+            world.update(TICK);
+        assertTrue(hero.isFlashing());
+        world.update(TICK);
+        assertFalse(hero.isFlashing());
+
+        hero.protect(0.5f);
+        world.update(0.4f);
+        assertTrue(hero.isFlashing());
+        world.update(0.1f);
+        assertFalse(hero.isFlashing());
+    }
+
     private static final class Enemy extends Entity implements KnightAnimations.IHurtable {
         int hurts;
 
