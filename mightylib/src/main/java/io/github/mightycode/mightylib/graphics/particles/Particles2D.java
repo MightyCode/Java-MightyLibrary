@@ -1,0 +1,1004 @@
+package io.github.mightycode.mightylib.graphics.particles;
+
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.DrawFraction;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
+import io.github.mightycode.mightylib.utils.Logger;
+
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+
+import static io.github.mightycode.mightylib.graphics.particles.ParticleBuffer.*;
+
+/**
+ * The living particles of a world of entities ({@code EntityWorld.particles()}) or of a scene, which then makes its
+ * own, updates it at each tick and draws it at each frame. An effect is played at once ({@link #burst}) or by an
+ * emitter that lasts ({@link #stream}); the particles are simulated on the processor, one step per tick, and drawn
+ * between their two last states. Main thread of the engine.
+ */
+public final class Particles2D implements IUpdatableDisplayable {
+    // An empty group of particles gives its arrays back after so many seconds
+    private static final float RECYCLE_AFTER = 1f;
+    // The step of a warm-up without engine
+    private static final float DEFAULT_STEP = 1 / 60f;
+    private static final boolean BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
+
+    private final GameTime time;
+    private IClock clock;
+    private double updatedAt = Double.NaN;
+    private final DrawFraction drawFraction = new DrawFraction();
+    private Random random = new Random();
+
+    private final Map<ParticleEffectData, EffectState> effects = new IdentityHashMap<>();
+    private final List<EffectState> effectList = new ArrayList<>();
+    // In the order of their creation, and in the order they are drawn
+    private final List<ParticlePool> pools = new ArrayList<>();
+    private final List<ParticlePool> drawOrder = new ArrayList<>();
+    private final List<ParticlePool> freePools = new ArrayList<>();
+    private final List<ParticleStream> streams = new ArrayList<>();
+    private final List<ParticleStream> freeStreams = new ArrayList<>();
+    private long poolOrder;
+    // Changes when a pool leaves: what was found before is looked for again
+    private int poolGeneration;
+
+    private final EmissionPoint point = new EmissionPoint();
+    private final float[] color = new float[4];
+    private long refused;
+    private long simulationNanos;
+
+    /**
+     * Particles that follow the time of the game of the engine of the current thread ({@link #setClock} for another
+     * clock); without engine (tests), they have no clock and are updated by {@link #update(float)}.
+     */
+    public Particles2D() {
+        Engine engine = Engine.currentOrNull();
+        time = engine != null ? engine.time() : null;
+        clock = engine != null ? engine.time().game() : null;
+    }
+
+    /** The clock followed by {@link #update()}; {@code null} without engine. */
+    public IClock clock() {
+        return clock;
+    }
+
+    /**
+     * Gives these particles their own clock: a child of the time of the game to pause or slow them down alone, the
+     * real time for those of a menu.
+     *
+     * @return these particles
+     */
+    public Particles2D setClock(IClock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+        updatedAt = Double.NaN;
+        drawFraction.reset();
+        return this;
+    }
+
+    /**
+     * The generator every random value of the particles is drawn from: one with a seed gives the same particles at
+     * each run.
+     *
+     * @return these particles
+     */
+    public Particles2D setRandom(Random random) {
+        this.random = Objects.requireNonNull(random, "random");
+        return this;
+    }
+
+    /**
+     * Where the frame drawn now is between the start of the last update (0) and its end (1): the particles are
+     * drawn there between their two last states.
+     */
+    public float drawFraction() {
+        return drawFraction.get(time, clock);
+    }
+
+    // ---- Playing an effect ----
+
+    /** {@link #burst(ParticleEffectData, float, float, ParticleOptions)} without options. */
+    public void burst(ParticleEffectData effect, float x, float y) {
+        burst(effect, x, y, ParticleOptions.NONE);
+    }
+
+    /**
+     * Plays an effect once at a point of the world: the bursts of its emitters are born at once, and its emitters
+     * that have a rate and a duration emit there until it ends. Everything is checked before a particle is born.
+     *
+     * @throws IllegalArgumentException when the effect is not loaded, when the position is not finite, when an
+     *                                  emitter emits without end (an effect for {@link #stream}), or when an
+     *                                  emitter is placed in a frame and the options give none
+     */
+    public void burst(ParticleEffectData effect, float x, float y, ParticleOptions options) {
+        EffectState state = check(effect, x, y, options, false);
+        EmitterState[] emitters = state.emitters;
+        for (int i = 0; i < emitters.length; ++i) {
+            if (state.effect.isFollowUp(i))
+                continue;
+            EmitterState emitter = emitters[i];
+            int count = Math.round(emitter.emitter.burst().pick(random));
+            if (count == 0)
+                continue;
+            ParticlePool pool = sharedPool(emitter, options.layer(), options.depth(), Frame(emitter, options));
+            for (int k = 0; k < count; ++k)
+                born(pool, x, y, options, 0, 0);
+        }
+        if (!state.hasTimedEmitter)
+            return;
+
+        // Its emitters that last: a stream it never sees, closed by itself
+        ParticleStream stream = freeStreams.isEmpty() ? new ParticleStream(this)
+                : freeStreams.remove(freeStreams.size() - 1);
+        stream.ofBurst = true;
+        stream.closed = false;
+        stream.effect = state;
+        stream.options.copy(options);
+        stream.place(x, y);
+        stream.generation = -1;
+        resolve(stream);
+        for (int i = 0; i < stream.runCount; ++i) {
+            stream.runs[i].pending = 0;
+            stream.runs[i].elapsed = 0;
+            stream.runs[i].local = null;
+        }
+        stream.emitting = true;
+        streams.add(stream);
+    }
+
+    /** {@link #stream(ParticleEffectData, float, float, ParticleOptions)} without options. */
+    public ParticleStream stream(ParticleEffectData effect, float x, float y) {
+        return stream(effect, x, y, ParticleOptions.NONE);
+    }
+
+    /**
+     * Starts an emitter that lasts at a point of the world, which the game then moves, stops and closes: the bursts
+     * of the emitters of the effect are born at once, those that have a rate emit until stopped (or for their
+     * duration), after their warm-up. The options are copied. Everything is checked before a particle is born.
+     *
+     * @throws IllegalArgumentException when the effect is not loaded, when the position is not finite, or when an
+     *                                  emitter is placed in a frame and the options give none
+     */
+    public ParticleStream stream(ParticleEffectData effect, float x, float y, ParticleOptions options) {
+        EffectState state = check(effect, x, y, options, true);
+        ParticleStream stream = new ParticleStream(this);
+        stream.effect = state;
+        stream.options.copy(options);
+        stream.place(x, y);
+        resolve(stream);
+        streams.add(stream);
+        start(stream, true);
+        return stream;
+    }
+
+    private EffectState check(ParticleEffectData effect, float x, float y, ParticleOptions options,
+                              boolean continuous) {
+        Objects.requireNonNull(effect, "effect");
+        Objects.requireNonNull(options, "options");
+        if (!Float.isFinite(x) || !Float.isFinite(y))
+            throw new IllegalArgumentException("a finite position expected, got " + x + ", " + y);
+        if (effect.hasFailed())
+            throw new IllegalArgumentException("the particle effect '" + effect.getDataName() + "' failed to load");
+        if (effect.effect() == null)
+            throw new IllegalArgumentException("the particle effect '" + effect.getDataName() + "' is not loaded");
+        EffectState state = effectState(effect);
+        if (!continuous && state.endless != null)
+            throw new IllegalArgumentException("the emitter " + state.endless + " of the particle effect '"
+                    + effect.getDataName() + "' emits without end: play it with stream, or give it a duration");
+        if (state.hasFrameSpace && options.frame() == null)
+            throw new IllegalArgumentException("the particle effect '" + effect.getDataName() + "' places particles "
+                    + "in a frame: give one with the options");
+        return state;
+    }
+
+    private static ParticleFrame2D Frame(EmitterState emitter, ParticleOptions options) {
+        return emitter.emitter.space() == EParticleSpace.FRAME ? options.frame() : null;
+    }
+
+    // ---- Effects and their versions ----
+
+    private EffectState effectState(ParticleEffectData data) {
+        EffectState state = effects.get(data);
+        if (state == null) {
+            state = new EffectState(data);
+            effects.put(data, state);
+            effectList.add(state);
+            state.version = data.getVersion();
+            describe(state, data.effect());
+        } else if (state.version != data.getVersion()) {
+            state.version = data.getVersion();
+            // Unloaded meanwhile: the particles alive keep the effect they were born from
+            if (data.effect() != null && data.effect() != state.effect)
+                describe(state, data.effect());
+        }
+        return state;
+    }
+
+    // Reads an effect, or its new version: the emitters kept by name keep their particles, the others lose them
+    private void describe(EffectState state, ParticleEffect effect) {
+        EmitterState[] old = state.emitters;
+        EmitterState[] emitters = new EmitterState[effect.emitterCount()];
+        state.hasFrameSpace = false;
+        state.endless = null;
+        state.hasTimedEmitter = false;
+        for (int i = 0; i < emitters.length; ++i) {
+            String name = effect.name(i);
+            ParticleEmitter emitter = effect.emitter(i);
+            EmitterState kept = null;
+            for (int j = 0; old != null && j < old.length; ++j) {
+                if (old[j] != null && old[j].name.equals(name)) {
+                    kept = old[j];
+                    old[j] = null;
+                }
+            }
+            if (kept == null) {
+                kept = new EmitterState(state);
+                kept.describe(name, i, emitter);
+            } else {
+                int places = kept.places();
+                kept.describe(name, i, emitter);
+                if (kept.places() != places)
+                    resize(kept);
+            }
+            emitters[i] = kept;
+            state.hasFrameSpace |= emitter.space() == EParticleSpace.FRAME;
+            if (!effect.isFollowUp(i) && emitter.rate() > 0) {
+                if (emitter.duration() == Float.POSITIVE_INFINITY)
+                    state.endless = name;
+                else
+                    state.hasTimedEmitter = true;
+            }
+        }
+        state.effect = effect;
+        state.emitters = emitters;
+        ++state.generation;
+        // What was found before names emitters that may be gone
+        ++poolGeneration;
+        for (int j = 0; old != null && j < old.length; ++j) {
+            if (old[j] != null)
+                drop(old[j]);
+        }
+        for (EmitterState emitter : emitters)
+            emitter.readImages();
+    }
+
+    // The capacity of an emitter changed: its particles move to arrays of the new size, the oldest left out
+    private void resize(EmitterState emitter) {
+        emitter.free.clear();
+        int places = emitter.places();
+        int capacity = emitter.emitter.capacity();
+        for (int i = 0; i < pools.size(); ++i) {
+            ParticlePool pool = pools.get(i);
+            if (pool.state != emitter)
+                continue;
+            ParticleBuffer from = pool.buffer;
+            ParticleBuffer to = new ParticleBuffer(places);
+            int kept = Math.min(from.end - from.first, capacity);
+            int start = from.end - kept;
+            System.arraycopy(from.data, start * FLOATS, to.data, 0, kept * FLOATS);
+            System.arraycopy(from.meta, start * INTS, to.meta, 0, kept * INTS);
+            System.arraycopy(from.instances, start * INSTANCE_WORDS, to.instances, 0, kept * INSTANCE_WORDS);
+            to.end = kept;
+            pool.buffer = to;
+        }
+    }
+
+    // An emitter left its effect: its particles leave with it
+    private void drop(EmitterState emitter) {
+        for (int i = pools.size() - 1; i >= 0; --i) {
+            if (pools.get(i).state == emitter)
+                removePool(i);
+        }
+        emitter.free.clear();
+        releaseDrawData(emitter);
+    }
+
+    // The emitters of the effect of a stream, by index, looked for again when the effect changed
+    private void resolve(ParticleStream stream) {
+        EffectState effect = stream.effect;
+        if (stream.generation == effect.generation)
+            return;
+        EmitterState[] emitters = effect.emitters;
+        ParticleStream.Run[] old = stream.runs;
+        int oldCount = stream.runCount;
+        ParticleStream.Run[] runs = old;
+        boolean fresh = stream.generation < 0;
+        if (fresh) {
+            // A stream reused by a burst: its runs are reused too
+            if (runs.length < emitters.length) {
+                runs = new ParticleStream.Run[emitters.length];
+                System.arraycopy(old, 0, runs, 0, old.length);
+            }
+            for (int i = 0; i < emitters.length; ++i) {
+                if (runs[i] == null)
+                    runs[i] = new ParticleStream.Run();
+                runs[i].state = emitters[i];
+            }
+        } else {
+            runs = new ParticleStream.Run[emitters.length];
+            for (int i = 0; i < emitters.length; ++i) {
+                for (int j = 0; j < oldCount; ++j) {
+                    if (old[j] != null && old[j].state == emitters[i]) {
+                        runs[i] = old[j];
+                        old[j] = null;
+                    }
+                }
+                if (runs[i] == null) {
+                    runs[i] = new ParticleStream.Run();
+                    runs[i].state = emitters[i];
+                }
+            }
+        }
+        stream.runs = runs;
+        stream.runCount = emitters.length;
+        stream.generation = effect.generation;
+    }
+
+    // ---- Pools ----
+
+    private ParticlePool sharedPool(EmitterState emitter, int baseLayer, float depth, ParticleFrame2D frame) {
+        ParticlePool last = emitter.lastPool;
+        if (last != null && last.baseLayer == baseLayer && last.depth == depth && last.frame == frame)
+            return last;
+        List<ParticlePool> shared = emitter.pools;
+        for (int i = 0; i < shared.size(); ++i) {
+            ParticlePool pool = shared.get(i);
+            if (pool.baseLayer == baseLayer && pool.depth == depth && pool.frame == frame) {
+                emitter.lastPool = pool;
+                return pool;
+            }
+        }
+        ParticlePool pool = newPool(emitter, baseLayer, depth, frame, null);
+        shared.add(pool);
+        emitter.lastPool = pool;
+        return pool;
+    }
+
+    // The pool of the particles of this emitter that follow a stream
+    private ParticlePool localPool(ParticleStream stream, EmitterState emitter) {
+        ParticleStream.Run run = stream.runs[emitter.index];
+        if (run.local == null)
+            run.local = newPool(emitter, stream.options.layer(), stream.options.depth(), null, stream);
+        return run.local;
+    }
+
+    private ParticlePool newPool(EmitterState emitter, int baseLayer, float depth, ParticleFrame2D frame,
+                                 ParticleStream owner) {
+        ParticlePool pool = freePools.isEmpty() ? new ParticlePool() : freePools.remove(freePools.size() - 1);
+        pool.state = emitter;
+        pool.buffer = emitter.free.isEmpty() ? new ParticleBuffer(emitter.places())
+                : emitter.free.remove(emitter.free.size() - 1);
+        pool.baseLayer = baseLayer;
+        pool.layer = baseLayer + emitter.emitter.layer();
+        pool.depth = depth;
+        pool.frame = frame;
+        pool.owner = owner;
+        pool.order = poolOrder++;
+        pool.then = null;
+        pool.peak = 0;
+        pool.refused = 0;
+        pool.emptyFor = 0;
+        pool.frameJumps = 0;
+        pool.readOffset(false);
+        pool.resetBounds();
+        pool.listed = true;
+        pools.add(pool);
+
+        // After the pools of the same layer and depth: the newest drawn last
+        int low = 0;
+        int high = drawOrder.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            ParticlePool other = drawOrder.get(middle);
+            if (other.layer < pool.layer || (other.layer == pool.layer && other.depth <= depth))
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        drawOrder.add(low, pool);
+        return pool;
+    }
+
+    private void removePool(int index) {
+        ParticlePool pool = pools.get(index);
+        int last = pools.size() - 1;
+        pools.set(index, pools.get(last));
+        pools.remove(last);
+        drawOrder.remove(pool);
+        EmitterState emitter = pool.state;
+        if (pool.owner == null)
+            emitter.pools.remove(pool);
+        else if (emitter.index < pool.owner.runCount && pool.owner.runs[emitter.index].local == pool)
+            pool.owner.runs[emitter.index].local = null;
+        emitter.lastPool = null;
+        ++poolGeneration;
+
+        ParticleBuffer buffer = pool.buffer;
+        buffer.first = 0;
+        buffer.end = 0;
+        if (buffer.places() == emitter.places())
+            emitter.free.add(buffer);
+        pool.buffer = null;
+        pool.state = null;
+        pool.owner = null;
+        pool.frame = null;
+        pool.then = null;
+        pool.listed = false;
+        freePools.add(pool);
+    }
+
+    // ---- Births ----
+
+    // A place for one more particle, -1 when the emitter is full and refuses
+    private int place(ParticlePool pool) {
+        ParticleBuffer buffer = pool.buffer;
+        EmitterState state = pool.state;
+        ParticleEmitter emitter = state.emitter;
+        if (state.failed) {
+            refuse(pool);
+            return -1;
+        }
+        if (buffer.end - buffer.first >= emitter.capacity()) {
+            if (emitter.whenFull() == EWhenFull.REFUSE) {
+                refuse(pool);
+                return -1;
+            }
+            // The oldest leaves its place; its arrays are packed once in a while, not at each birth
+            buffer.data[buffer.first * FLOATS + AGE] = ENDED;
+            ++buffer.first;
+        }
+        if (buffer.end == buffer.places())
+            pack(buffer);
+        pool.emptyFor = 0;
+        int index = buffer.end++;
+        if (buffer.end - buffer.first > pool.peak)
+            pool.peak = buffer.end - buffer.first;
+        return index;
+    }
+
+    private void refuse(ParticlePool pool) {
+        ++pool.refused;
+        ++pool.state.refused;
+        ++refused;
+    }
+
+    // A particle of a root emitter, born at a point of the world
+    private void born(ParticlePool pool, float worldX, float worldY, ParticleOptions options, float age,
+                      float step) {
+        int index = place(pool);
+        if (index < 0)
+            return;
+        float x = worldX;
+        float y = worldY;
+        if (pool.owner != null) {
+            x = 0;
+            y = 0;
+        } else if (pool.frame != null) {
+            x -= pool.frame.x();
+            y -= pool.frame.y();
+        }
+        if (!init(pool, index, x, y, options.rotation(), options.scaleX(), options.scaleY(), options.tint(),
+                options.velocityX(), options.velocityY(), age, step, -1, -1, -1))
+            --pool.buffer.end;
+    }
+
+    // Fills a new particle; false when it has already ended (born long enough ago during a warm-up)
+    private boolean init(ParticlePool pool, int index, float x, float y, float turn, float scaleX, float scaleY,
+                         int tint, float addedX, float addedY, float age, float step, float width, float height,
+                         int image) {
+        EmitterState state = pool.state;
+        ParticleEmitter emitter = state.emitter;
+        Random random = this.random;
+        emitter.shape().emit(random, point);
+        float offsetX = point.x() * scaleX;
+        float offsetY = point.y() * scaleY;
+        float direction = emitter.direction() != null ? emitter.direction().pick(random) : point.direction();
+        direction += turn;
+        if (turn != 0) {
+            float cos = (float) Math.cos(turn);
+            float sin = (float) Math.sin(turn);
+            float turned = offsetX * cos - offsetY * sin;
+            offsetY = offsetX * sin + offsetY * cos;
+            offsetX = turned;
+        }
+        float speed = emitter.speed().pick(random);
+        float life = emitter.lifetime() == null ? Float.POSITIVE_INFINITY : emitter.lifetime().pick(random);
+        if (image < 0)
+            image = state.imageCount > 1 && !state.playsClip ? random.nextInt(state.imageCount) : 0;
+        else
+            image = state.playsClip ? 0 : image % state.imageCount;
+        if (width < 0 || emitter.size() != null) {
+            width = emitter.size() != null ? emitter.size().pick(random) : state.imageWidths[image];
+            height = width * state.imageHeights[image] / state.imageWidths[image];
+            width *= scaleX;
+            height *= scaleY;
+        }
+        float rotation = emitter.rotation().pick(random) + turn;
+        float spin = emitter.spin().pick(random);
+
+        ParticleBuffer buffer = pool.buffer;
+        float[] data = buffer.data;
+        int at = index * FLOATS;
+        data[at + X] = x + offsetX;
+        data[at + Y] = y + offsetY;
+        data[at + PREVIOUS_X] = x + offsetX;
+        data[at + PREVIOUS_Y] = y + offsetY;
+        data[at + VELOCITY_X] = speed == 0 ? addedX : (float) Math.cos(direction) * speed + addedX;
+        data[at + VELOCITY_Y] = speed == 0 ? addedY : (float) Math.sin(direction) * speed + addedY;
+        data[at + AGE] = 0;
+        data[at + LIFE] = life;
+        data[at + WIDTH] = width;
+        data[at + HEIGHT] = height;
+        data[at + ROTATION] = rotation;
+        data[at + PREVIOUS_ROTATION] = rotation;
+        data[at + SPIN] = spin;
+        buffer.meta[index * INTS + TINT] = tint;
+        buffer.meta[index * INTS + IMAGE] = image;
+
+        // Born during the step, or during a warm-up: it has already lived a little
+        while (age > 0) {
+            float seconds = Math.min(age, step);
+            age -= seconds;
+            data[at + AGE] += seconds;
+            if (data[at + AGE] >= life)
+                return false;
+            advance(pool, at, seconds, DragFactor(emitter, seconds));
+        }
+        present(pool, state, index, true);
+        return true;
+    }
+
+    private static float DragFactor(ParticleEmitter emitter, float seconds) {
+        return emitter.drag() > 0 ? (float) Math.exp(-emitter.drag() * seconds) : 1f;
+    }
+
+    // The speed, the gravity and the friction of one particle over a step
+    private void advance(ParticlePool pool, int at, float seconds, float drag) {
+        ParticleEmitter emitter = pool.state.emitter;
+        float[] data = pool.buffer.data;
+        float velocityX = (data[at + VELOCITY_X] + emitter.gravityX() * seconds) * drag;
+        float velocityY = (data[at + VELOCITY_Y] + emitter.gravityY() * seconds) * drag;
+        data[at + VELOCITY_X] = velocityX;
+        data[at + VELOCITY_Y] = velocityY;
+        data[at + X] += velocityX * seconds;
+        data[at + Y] += velocityY * seconds;
+        data[at + ROTATION] += data[at + SPIN] * seconds;
+    }
+
+    // What is drawn of a particle is made ready: its size, its color, its frame; its box is counted
+    private void present(ParticlePool pool, EmitterState state, int index, boolean born) {
+        ParticleBuffer buffer = pool.buffer;
+        ParticleEmitter emitter = state.emitter;
+        float[] data = buffer.data;
+        int at = index * FLOATS;
+        float age = data[at + AGE];
+        float life = data[at + LIFE];
+        float time = life == Float.POSITIVE_INFINITY ? 0 : (age >= life ? 1 : age / life);
+        float scale = state.staticScale ? emitter.scale().value(0) : emitter.scale().evaluate(time);
+        float width = data[at + WIDTH] * scale;
+        float height = data[at + HEIGHT] * scale;
+        int[] instances = buffer.instances;
+        int word = index * INSTANCE_WORDS;
+        instances[word + 2] = Float.floatToRawIntBits(width);
+        instances[word + 3] = Float.floatToRawIntBits(height);
+
+        if (born || !state.staticColor || buffer.tinted) {
+            float[] color = this.color;
+            emitter.color().evaluate(time, color, 0);
+            int tint = buffer.meta[index * INTS + TINT];
+            float alpha = color[3] * emitter.alpha().evaluate(time);
+            int rgba = Channel(color[0], tint & 0xFF) | Channel(color[1], tint >>> 8 & 0xFF) << 8
+                    | Channel(color[2], tint >>> 16 & 0xFF) << 16 | Channel(alpha, tint >>> 24) << 24;
+            instances[word + INSTANCE_COLOR] = BIG_ENDIAN ? Integer.reverseBytes(rgba) : rgba;
+        }
+        if (state.playsClip)
+            buffer.meta[index * INTS + IMAGE] = state.clipFrame(age);
+
+        // Half the sum of its sides: at least half its diagonal, whatever its turn
+        float margin = (Math.abs(width) + Math.abs(height)) * 0.5f;
+        float x = data[at + X];
+        float y = data[at + Y];
+        float previousX = data[at + PREVIOUS_X];
+        float previousY = data[at + PREVIOUS_Y];
+        pool.minX = Math.min(pool.minX, Math.min(x, previousX) - margin);
+        pool.minY = Math.min(pool.minY, Math.min(y, previousY) - margin);
+        pool.maxX = Math.max(pool.maxX, Math.max(x, previousX) + margin);
+        pool.maxY = Math.max(pool.maxY, Math.max(y, previousY) + margin);
+    }
+
+    // A component of the color (0 to 1) times one of the tint (0 to 255), as a byte
+    private static int Channel(float component, int tint) {
+        float value = component * tint + 0.5f;
+        // Written so that NaN gives 0
+        if (!(value > 0))
+            return 0;
+        return value >= 255 ? 255 : (int) value;
+    }
+
+    // ---- Streams ----
+
+    // The bursts of the emitters of a stream are born, their durations start again
+    void start(ParticleStream stream, boolean warmUp) {
+        resolve(stream);
+        stream.emitting = true;
+        ParticleOptions options = stream.options;
+        float step = time != null ? time.fixedDeltaTime() : DEFAULT_STEP;
+        for (int i = 0; i < stream.runCount; ++i) {
+            ParticleStream.Run run = stream.runs[i];
+            run.pending = 0;
+            run.elapsed = 0;
+            if (stream.effect.effect.isFollowUp(i))
+                continue;
+            ParticleEmitter emitter = run.state.emitter;
+            int count = Math.round(emitter.burst().pick(random));
+            for (int k = 0; k < count; ++k)
+                born(poolOf(stream, run), stream.x(), stream.y(), options, 0, 0);
+
+            if (!warmUp || emitter.rate() == 0 || emitter.warmUp() == 0 || !(step > 0))
+                continue;
+            // As if it had emitted for so long: each particle born then lives what it has lived since
+            float warm = Math.min(emitter.warmUp(), emitter.duration());
+            float births = emitter.rate() * stream.rate() * warm;
+            int whole = (int) births;
+            for (int k = 0; k < whole; ++k)
+                born(poolOf(stream, run), stream.x(), stream.y(), options, warm - (k + 1) * warm / births, step);
+            run.pending = births - whole;
+            run.elapsed = warm;
+        }
+    }
+
+    private ParticlePool poolOf(ParticleStream stream, ParticleStream.Run run) {
+        EmitterState emitter = run.state;
+        if (emitter.emitter.space() == EParticleSpace.LOCAL && !stream.ofBurst)
+            return localPool(stream, emitter);
+        return sharedPool(emitter, stream.options.layer(), stream.options.depth(), Frame(emitter, stream.options));
+    }
+
+    void closed(ParticleStream stream) {
+        // Left by the next update; its particles end their life
+        stream.emitting = false;
+    }
+
+    // The births of a stream during a step, spread over the step and over the way of the stream
+    private void emit(ParticleStream stream, float seconds) {
+        resolve(stream);
+        float fromX = stream.previousX;
+        float fromY = stream.previousY;
+        float toX = stream.x();
+        float toY = stream.y();
+        boolean lasts = false;
+        for (int i = 0; i < stream.runCount && stream.emitting; ++i) {
+            if (stream.effect.effect.isFollowUp(i))
+                continue;
+            ParticleStream.Run run = stream.runs[i];
+            ParticleEmitter emitter = run.state.emitter;
+            float left = emitter.duration() - run.elapsed;
+            if (emitter.rate() == 0 || left <= 0)
+                continue;
+            float span = Math.min(seconds, left);
+            float added = emitter.rate() * stream.rate() * span;
+            float before = run.pending;
+            float total = before + added;
+            int count = (int) total;
+            run.pending = total - count;
+            for (int k = 0; k < count; ++k) {
+                // When, in the step, the births so far reach one more particle
+                float moment = (k + 1 - before) / added * span / seconds;
+                float age = seconds * (1 - moment);
+                born(poolOf(stream, run), fromX + (toX - fromX) * moment, fromY + (toY - fromY) * moment,
+                        stream.options, age, age);
+            }
+            run.elapsed += seconds;
+            lasts |= run.elapsed < emitter.duration();
+        }
+        stream.previousX = toX;
+        stream.previousY = toY;
+        if (stream.ofBurst && !lasts)
+            stream.closed = true;
+    }
+
+    // ---- Simulation ----
+
+    /**
+     * Updates the particles by the delta of their clock when it moved at the last tick: in a pause or a freeze,
+     * nothing moves and nothing is born. Called once per tick by the scene that made these particles (a world of
+     * entities updates its own); a second call in the same tick does nothing.
+     *
+     * @throws IllegalStateException without a clock (particles created without engine)
+     */
+    @Override
+    public void update() {
+        if (clock == null)
+            throw new IllegalStateException("These particles have no clock (created without engine): setClock");
+        if (!clock.advanced())
+            return;
+        double now = clock.now();
+        if (now == updatedAt)
+            return;
+        updatedAt = now;
+        update(clock.delta());
+    }
+
+    /** Does nothing. */
+    @Override
+    public void postUpdate() {}
+
+    /**
+     * One step of the simulation: the particles alive move and end, the follow-ups of those that end are born, then
+     * the streams give birth. Always runs, whatever the clock: for particles moved by hand (tests, a fixed step of
+     * the game), {@link #update()} otherwise. A step of 0 seconds or less does nothing.
+     *
+     * @param seconds the duration of the step
+     */
+    public void update(float seconds) {
+        if (!(seconds > 0))
+            return;
+        long start = System.nanoTime();
+        drawFraction.updated(clock, seconds);
+        for (int i = 0; i < effectList.size(); ++i) {
+            EffectState effect = effectList.get(i);
+            effectState(effect.data);
+            for (EmitterState emitter : effect.emitters)
+                emitter.readImages();
+        }
+
+        // Those born during this step (follow-ups) wait for the next one
+        int count = pools.size();
+        for (int i = 0; i < count; ++i) {
+            ParticlePool pool = pools.get(i);
+            pool.readOffset(true);
+            if (pool.buffer.end > 0)
+                simulate(pool, seconds);
+        }
+        for (int i = streams.size() - 1; i >= 0; --i) {
+            ParticleStream stream = streams.get(i);
+            if (!stream.closed && stream.emitting)
+                emit(stream, seconds);
+            else if (!stream.closed) {
+                stream.previousX = stream.x();
+                stream.previousY = stream.y();
+            }
+            if (stream.closed) {
+                int last = streams.size() - 1;
+                streams.set(i, streams.get(last));
+                streams.remove(last);
+                if (stream.ofBurst)
+                    freeStreams.add(stream);
+            }
+        }
+        for (int i = pools.size() - 1; i >= 0; --i) {
+            ParticlePool pool = pools.get(i);
+            if (pool.buffer.end > pool.buffer.first) {
+                pool.emptyFor = 0;
+                continue;
+            }
+            pool.emptyFor += seconds;
+            // A stream still open keeps the pool of the particles that follow it
+            if (pool.emptyFor >= RECYCLE_AFTER && (pool.owner == null || pool.owner.closed))
+                removePool(i);
+        }
+        simulationNanos = System.nanoTime() - start;
+    }
+
+    private void simulate(ParticlePool pool, float seconds) {
+        EmitterState state = pool.state;
+        ParticleEmitter emitter = state.emitter;
+        ParticleBuffer buffer = pool.buffer;
+        float[] data = buffer.data;
+        float gravityX = emitter.gravityX() * seconds;
+        float gravityY = emitter.gravityY() * seconds;
+        float drag = DragFactor(emitter, seconds);
+        int first = buffer.first;
+        int end = buffer.end;
+        for (int at = first * FLOATS, stop = end * FLOATS; at < stop; at += FLOATS) {
+            float age = data[at + AGE];
+            if (age < 0)
+                continue;
+            data[at + AGE] = age + seconds;
+            float velocityX = (data[at + VELOCITY_X] + gravityX) * drag;
+            float velocityY = (data[at + VELOCITY_Y] + gravityY) * drag;
+            data[at + VELOCITY_X] = velocityX;
+            data[at + VELOCITY_Y] = velocityY;
+            float x = data[at + X];
+            float y = data[at + Y];
+            data[at + PREVIOUS_X] = x;
+            data[at + PREVIOUS_Y] = y;
+            data[at + X] = x + velocityX * seconds;
+            data[at + Y] = y + velocityY * seconds;
+            float rotation = data[at + ROTATION];
+            data[at + PREVIOUS_ROTATION] = rotation;
+            data[at + ROTATION] = rotation + data[at + SPIN] * seconds;
+        }
+
+        List<IParticleBehavior> behaviors = emitter.behaviors();
+        for (int i = 0; i < behaviors.size(); ++i) {
+            try {
+                behaviors.get(i).update(buffer, seconds);
+            } catch (RuntimeException e) {
+                fail(state, behaviors.get(i), e);
+                return;
+            }
+        }
+
+        pool.resetBounds();
+        boolean ended = first > 0;
+        boolean follows = state.effect.effect.then(state.index) >= 0;
+        for (int index = first; index < end; ++index) {
+            int at = index * FLOATS;
+            float age = data[at + AGE];
+            if (age < 0)
+                continue;
+            if (age >= data[at + LIFE]) {
+                if (follows)
+                    follow(pool, index);
+                data[at + AGE] = ENDED;
+                ended = true;
+                continue;
+            }
+            present(pool, state, index, false);
+        }
+        buffer.tinted = false;
+        if (ended)
+            pack(buffer);
+    }
+
+    // The behavior of a game threw: reported once, its emitter gives no particle until its effect changes
+    private void fail(EmitterState state, IParticleBehavior behavior, RuntimeException error) {
+        Logger.LogException("The behavior " + behavior + " of the emitter " + state.name + " of the particle effect '"
+                + state.effect.data.getDataName() + "' threw: its particles are removed, and no other is born until "
+                + "the effect changes", error);
+        state.failed = true;
+        for (int i = 0; i < pools.size(); ++i) {
+            ParticlePool pool = pools.get(i);
+            if (pool.state == state) {
+                pool.buffer.first = 0;
+                pool.buffer.end = 0;
+                pool.buffer.tinted = false;
+            }
+        }
+    }
+
+    // The follow-up of an emitter starts where one of its particles ends
+    private void follow(ParticlePool pool, int index) {
+        EmitterState state = pool.state;
+        EmitterState next = state.effect.emitters[state.effect.effect.then(state.index)];
+        ParticlePool target = pool.then;
+        if (target == null || pool.thenGeneration != poolGeneration) {
+            target = pool.owner != null ? localPool(pool.owner, next)
+                    : sharedPool(next, pool.baseLayer, pool.depth, pool.frame);
+            pool.then = target;
+            pool.thenGeneration = poolGeneration;
+        }
+        ParticleBuffer buffer = pool.buffer;
+        int at = index * FLOATS;
+        float x = buffer.data[at + X];
+        float y = buffer.data[at + Y];
+        float rotation = buffer.data[at + ROTATION];
+        float width = Float.intBitsToFloat(buffer.instances[index * INSTANCE_WORDS + 2]);
+        float height = Float.intBitsToFloat(buffer.instances[index * INSTANCE_WORDS + 3]);
+        int tint = buffer.meta[index * INTS + TINT];
+        int image = buffer.meta[index * INTS + IMAGE];
+        int count = Math.round(next.emitter.burst().pick(random));
+        for (int k = 0; k < count; ++k) {
+            int place = place(target);
+            if (place < 0)
+                return;
+            init(target, place, x, y, rotation, 1, 1, tint, 0, 0, 0, 0, width, height, image);
+        }
+    }
+
+    // Packs the particles alive at the start of the arrays, in their order: the oldest stays first
+    private static void pack(ParticleBuffer buffer) {
+        float[] data = buffer.data;
+        int write = 0;
+        int run = -1;
+        int end = buffer.end;
+        for (int index = buffer.first; index <= end; ++index) {
+            boolean alive = index < end && data[index * FLOATS + AGE] >= 0;
+            if (alive) {
+                if (run < 0)
+                    run = index;
+            } else if (run >= 0) {
+                int length = index - run;
+                if (run != write) {
+                    System.arraycopy(data, run * FLOATS, data, write * FLOATS, length * FLOATS);
+                    System.arraycopy(buffer.meta, run * INTS, buffer.meta, write * INTS, length * INTS);
+                    System.arraycopy(buffer.instances, run * INSTANCE_WORDS, buffer.instances,
+                            write * INSTANCE_WORDS, length * INSTANCE_WORDS);
+                }
+                write += length;
+                run = -1;
+            }
+        }
+        buffer.first = 0;
+        buffer.end = write;
+    }
+
+    // ---- Drawing ----
+
+    /** Does nothing yet. */
+    @Override
+    public void display() {}
+
+    private void releaseDrawData(EmitterState emitter) {
+        emitter.drawData = null;
+    }
+
+    // ---- End ----
+
+    /**
+     * Removes every particle and closes every stream: the game makes its streams again afterwards. The effects
+     * played so far stay ready.
+     */
+    public void clear() {
+        for (int i = pools.size() - 1; i >= 0; --i)
+            removePool(i);
+        for (int i = 0; i < streams.size(); ++i) {
+            streams.get(i).closed = true;
+            streams.get(i).emitting = false;
+        }
+        streams.clear();
+        for (int i = 0; i < effectList.size(); ++i) {
+            for (EmitterState emitter : effectList.get(i).emitters)
+                releaseDrawData(emitter);
+        }
+    }
+
+    /** {@link #clear()}, and forgets the effects played: what these particles took to draw them is given back. */
+    @Override
+    public void unload() {
+        clear();
+        effects.clear();
+        effectList.clear();
+        freePools.clear();
+        freeStreams.clear();
+    }
+
+    // ---- Counts ----
+
+    /** How many particles are alive. */
+    public int aliveCount() {
+        int alive = 0;
+        for (int i = 0; i < pools.size(); ++i)
+            alive += pools.get(i).alive();
+        return alive;
+    }
+
+    /**
+     * How many groups of particles are simulated: one per emitter, layer, depth and frame, each drawn at once. A
+     * group left empty gives its place back after a moment.
+     */
+    public int poolCount() {
+        return pools.size();
+    }
+
+    /** How many streams are open, those a burst plays for its emitters that last included. */
+    public int streamCount() {
+        return streams.size();
+    }
+
+    /** How many particles were not born since the creation of these particles, their emitter being full. */
+    public long refusedCount() {
+        return refused;
+    }
+
+    /** How long the last step of the simulation took on the processor, in nanoseconds. */
+    public long simulationNanos() {
+        return simulationNanos;
+    }
+
+    // For the tests and the drawing
+    List<ParticlePool> pools() {
+        return pools;
+    }
+
+    List<ParticlePool> drawOrder() {
+        return drawOrder;
+    }
+}

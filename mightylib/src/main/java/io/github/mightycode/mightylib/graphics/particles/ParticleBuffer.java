@@ -43,6 +43,8 @@ public final class ParticleBuffer {
     int first;
     // End of the places used, ended ones included
     int end;
+    // A behavior changed a tint: the colors are computed again at this step
+    boolean tinted;
 
     ParticleBuffer(int places) {
         allocate(places);
@@ -160,6 +162,7 @@ public final class ParticleBuffer {
      */
     public void setTint(int index, float red, float green, float blue, float alpha) {
         meta[(first + index) * INTS + TINT] = Pack(red, green, blue, alpha);
+        tinted = true;
     }
 
     /** Ends the particle at this step, as at the end of its life: the follow-up of its emitter starts there. */
