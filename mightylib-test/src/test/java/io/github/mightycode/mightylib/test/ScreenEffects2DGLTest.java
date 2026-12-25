@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BlurEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
@@ -39,6 +40,7 @@ import java.awt.image.BufferedImage;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.opengl.GL11.*;
 
 /*
  * The chain of full screen effects read back in the final image (the window has the virtual size: a pixel of the
@@ -772,6 +774,88 @@ class ScreenEffects2DGLTest {
         runner.toEmptyScene();
         assertFalse(effect.half.isCreated());
         runner.assertNoLeak(before);
+    }
+
+    // Adds the inverted image to what its surface holds, and shows the surface inverted
+    static final class TrailEffect extends ScreenEffect2D {
+        final ScreenEffectSurface trail = surface(1f);
+        FrameBuffer view;
+        int filter;
+        boolean fails;
+
+        TrailEffect() {
+            super("trail", EngineResources.SCREEN_INVERT);
+        }
+
+        @Override
+        protected int passes() {
+            return 2;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0)
+                route.write(trail).setBlendMode(EBlendMode.ADDITIVE);
+        }
+
+        @Override
+        protected void prepare(int pass) {
+            filter = view.getFilter();
+            if (fails)
+                throw new IllegalStateException("trail");
+        }
+    }
+
+    private static int redRead() {
+        int[] pixel = new int[1];
+        glReadPixels(5, 5, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        return pixel[0] & 0xFF;
+    }
+
+    // How much darker the chain makes a grey view
+    private static int darkened(ScreenEffects2D chain) {
+        glClearColor(0.8f, 0.8f, 0.8f, 1f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        int before = redRead();
+        ScreenEffectAccess.effects().surfaceEnding(chain);
+        return before - redRead();
+    }
+
+    @Test
+    void aWorkSurfaceKeepsItsContentAndTheViewItsFilter(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        // The program is loaded
+        scene.effects = scene.enableScreenEffects2D().add(new InvertEffect2D());
+        runner.frames(2);
+        try (Views.Scope ignored = Views.enter(scene)) {
+            // As the surface of a view in a window scaled by a whole number
+            FrameBuffer view = new FrameBuffer(new BasicBindableObject(), 40, 30);
+            view.setFilter(GL_NEAREST);
+            ScreenEffects2D chain = ScreenEffectAccess.effects().create(scene, view);
+            TrailEffect effect = new TrailEffect();
+            effect.view = view;
+            chain.add(effect);
+            view.bindFrameBuffer();
+            GLContext.setViewport(0, 0, 40, 30);
+
+            assertEquals(0, darkened(chain), 2, "nothing in a new surface");
+            int added = darkened(chain);
+            assertTrue(added > 10, "added to the frame before: " + added);
+
+            assertEquals(GL_LINEAR, effect.filter, "read as the other surfaces");
+            assertEquals(GL_NEAREST, view.getFilter(), "given back");
+            effect.fails = true;
+            assertThrows(IllegalStateException.class,
+                    () -> ScreenEffectAccess.effects().surfaceEnding(chain));
+            assertEquals(GL_LINEAR, effect.filter);
+            assertEquals(GL_NEAREST, view.getFilter(), "given back by an effect that throws");
+            assertTrue(view.isBound());
+
+            view.unbindFrameBuffer();
+            ScreenEffectAccess.effects().release(chain);
+            view.unload();
+        }
+        runner.toEmptyScene();
     }
 
     @Test

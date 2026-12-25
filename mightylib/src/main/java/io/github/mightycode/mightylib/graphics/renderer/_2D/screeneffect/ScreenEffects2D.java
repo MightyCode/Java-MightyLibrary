@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -263,7 +264,12 @@ public final class ScreenEffects2D {
             gpuTimer.begin();
 
             FrameBuffer bound = null;
+            int filter = surface.getFilter();
             try {
+                // Nearest in a window scaled by a whole number: read as the surfaces of the chain, so that an effect
+                // that reads between two pixels draws the same image wherever it is in the chain
+                if (filter != GL11.GL_LINEAR)
+                    surface.setFilter(GL11.GL_LINEAR);
                 for (int i = 0; i < count; ++i)
                     ensureWorkSurfaces(passes.route(i));
                 for (int i = 0; i < count; ++i) {
@@ -291,9 +297,11 @@ public final class ScreenEffects2D {
                     copy.display();
                 }
             } finally {
-                // An effect that throws leaves the view its surface bound, its viewport and its scissor
+                // An effect that throws leaves the view its surface bound, its filter, its viewport and its scissor
                 if (bound != null)
                     bound.unbindFrameBuffer();
+                if (surface.getFilter() != filter)
+                    surface.setFilter(filter);
                 gpuTimer.end();
                 if (scissor)
                     state.capability(GLStateCache.SCISSOR_TEST, true);
