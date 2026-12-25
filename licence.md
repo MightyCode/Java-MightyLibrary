@@ -100,6 +100,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `sounds/footstep*.wav`, `sounds/hit*.wav`, `sounds/stream.wav`, `sounds/fire.wav` et `sounds/wind.wav` (boucles de `SoundMap2D`), `sounds/loopmusic.ogg` (musique de la zone `stream` de `Sound2D`), `sounds/cavepad.ogg`, `sounds/cavebass.ogg` et `sounds/cavearpeggio.ogg` (couches de `sounds/cave.music`, zone `music`) | généré par programme pour le projet (`tools/generate_sounds.py`) | aucune |
 | `cubemaps/sky/*` | généré par programme pour le projet (`tools/generate_skybox.py`) | aucune |
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
+| `textures/world/throwClouds.png` et `throwEarth.png` (nuages et terre de `Throw2D`) | généré par programme pour le projet (`tools/generate_throw_images.py`) | aucune |
 | `textures/world/entitiesSky.png` (ciel des salles de `JavaPlatformer2D`) | généré par programme pour le projet (`tools/generate_sky.py`) | aucune |
 | `manual/examples/src/main/resources/assets/parallax/*` (exemple des fonds en parallaxe) | images générées par programme et carte écrite pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/ground/*` (exemple du fond défilant) | images générées par programme pour le projet | aucune |

@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputScheme;
@@ -8,16 +7,14 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.random.RandomStreams;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.scenes.throwing.EThrowPhase;
+import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowField;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowHud;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowLevel;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowMenus;
-import org.joml.Vector2f;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
@@ -34,14 +31,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
  */
 public class Throw2D extends Scene {
     // The window of 1280 x 720 virtual pixels
-    private static final int PPU = 32;
-    private static final int WIDTH = 40 * PPU, HEIGHT = 720;
-    // Of the thrower on the screen, on the flat ground
-    private static final float THROWER_X = 4, GROUND_Y = 19;
+    private static final int WIDTH = 1280, HEIGHT = 720;
 
     // Seconds the throw is held for its greatest strength
     static final float FULL = 1.5f;
-    private static final float GAUGE_WIDTH = 4;
 
     // Seconds without input before the turn is said to end, then before it does
     static final float WARN_AFTER = 5, PASS_AFTER = 15;
@@ -53,17 +46,11 @@ public class Throw2D extends Scene {
     // Short enough to be read and told
     private static final int SEEDS = 1_000_000;
 
-    private static final Color4f EARTH = new Color4f(0.36f, 0.26f, 0.18f, 1f);
-    private static final Color4f GRASS = new Color4f(0.3f, 0.55f, 0.25f, 1f);
-    private static final Color4f SHADE = new Color4f(0, 0, 0, 0.6f);
-    private static final Color4f[] COLORS = {ColorList.Orange(), ColorList.Cyan(), ColorList.Magenta(),
-            ColorList.Yellow()};
-
     private ThrowLevel level;
     private ThrowMenus menus;
     private ThrowHud hud;
     private DemoHelp demoHelp;
-    private RectangleRenderer rectangle;
+    private ThrowField field;
     private long seed;
     // The phase of the last tick, and the seconds without input in a phase that waits for the player
     private EThrowPhase waitedIn;
@@ -90,10 +77,10 @@ public class Throw2D extends Scene {
 
         // Not DemoCamera.free: a game on one screen
         setClearColor(0.45f, 0.68f, 0.85f);
-        camera2D().setPixelsPerUnit(PPU);
-        camera2D().setViewCenter(WIDTH / 2f / PPU, HEIGHT / 2f / PPU);
+        camera2D().setPixelsPerUnit(ThrowField.PPU);
+        camera2D().setViewCenter(ThrowField.WIDTH / 2, ThrowField.HEIGHT / 2);
 
-        rectangle = new RectangleRenderer("colorShape2D");
+        field = new ThrowField(engine().time());
         hud = new ThrowHud(screenCamera2D(), WIDTH, HEIGHT);
         RandomStreams random = engine().random();
         IInputManager inputs = context().getInputManager();
@@ -119,6 +106,7 @@ public class Throw2D extends Scene {
         menus.update(level, isPaused());
         charge();
         waitForThePlayer();
+        field.update(level);
         hud.update(level, seed, idle < WARN_AFTER ? ThrowHud.NO_WARNING : PASS_AFTER - idle);
     }
 
@@ -233,42 +221,13 @@ public class Throw2D extends Scene {
     public void display() {
         setVirtualScene();
         clear();
-        showGround();
-        if (level.phase() != EThrowPhase.MENU && level.phase() != EThrowPhase.RESULT)
-            showThrow();
+        field.display(level);
         hud.display();
         if (isPaused())
-            fill(0, 0, (float) WIDTH / PPU, (float) HEIGHT / PPU, SHADE);
+            field.shade();
         menus.display();
         demoHelp.display();
         setAndDisplayRealScene();
-    }
-
-    private void showGround() {
-        for (float x = -THROWER_X; x < (float) WIDTH / PPU; x += ThrowLevel.BUMP_WIDTH) {
-            float top = GROUND_Y - level.ground(x);
-            fill(THROWER_X + x, top, ThrowLevel.BUMP_WIDTH, (float) HEIGHT / PPU - top, EARTH);
-            fill(THROWER_X + x, top, ThrowLevel.BUMP_WIDTH, 0.25f, GRASS);
-        }
-    }
-
-    private void showThrow() {
-        Color4f color = COLORS[level.player()];
-        fill(THROWER_X - 0.4f, GROUND_Y - 1.5f, 0.8f, 1.5f, color);
-        if (level.isCharging()) {
-            fill(THROWER_X - GAUGE_WIDTH / 2, GROUND_Y - 3.5f, GAUGE_WIDTH, 0.5f, SHADE);
-            fill(THROWER_X - GAUGE_WIDTH / 2, GROUND_Y - 3.5f, GAUGE_WIDTH * level.strength(), 0.5f, color);
-        }
-        float side = level.isHeavy() ? 0.8f : 0.5f;
-        fill(THROWER_X + level.x() - side / 2, GROUND_Y - level.height() - side, side, side, color);
-    }
-
-    // In units, from the top left corner
-    private void fill(float x, float y, float width, float height, Color4f color) {
-        rectangle.setColorMode(color);
-        rectangle.setPosition(new Vector2f(x, y));
-        rectangle.setSizePix(width * PPU, height * PPU);
-        rectangle.display();
     }
 
     @Override
@@ -278,8 +237,8 @@ public class Throw2D extends Scene {
         // The keyboard back to its first player, as the other scenes expect it
         context().getInputManager().players().reset();
         // Left before its launch, or in the middle of it: only what was made
-        if (rectangle != null)
-            rectangle.unload();
+        if (field != null)
+            field.unload();
         if (hud != null)
             hud.unload();
         if (menus != null)
@@ -288,6 +247,10 @@ public class Throw2D extends Scene {
 
     ThrowLevel level() {
         return level;
+    }
+
+    ThrowField field() {
+        return field;
     }
 
     ThrowMenus menus() {

@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes.throwing;
 
 import io.github.mightycode.mightylib.inputs.IInputs;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scheduling.Phases;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 
@@ -35,8 +37,6 @@ public final class ThrowLevel {
     private static final float HEAVY_WIND = 0.25f;
     private static final float SLOWEST = 0.1f;
     private static final float DIAGONAL = (float) Math.sqrt(0.5);
-    // The flight goes by steps of this time, whatever the time of a tick
-    private static final double STEP = 1 / 240.0;
 
     private static final class Player {
         private boolean heavyLeft = true;
@@ -61,7 +61,6 @@ public final class ThrowLevel {
 
     private float x, height;
     private float speedX, speedY;
-    private double late;
 
     private float record;
     private boolean newRecord;
@@ -87,7 +86,7 @@ public final class ThrowLevel {
                 .onUpdate(seconds -> aim())
                 .onExit(() -> charging = false);
         phases.phase(EThrowPhase.FLIGHT)
-                .onUpdate(this::fly);
+                .onUpdate(seconds -> fly());
         phases.phase(EThrowPhase.LANDED)
                 .onEnter(() -> phases.scheduler().after(LANDED_SECONDS, this::endTurn));
         phases.go(EThrowPhase.MENU);
@@ -171,23 +170,21 @@ public final class ThrowLevel {
         float speed = (heavy ? HEAVY_SPEED : LIGHT_SPEED) * Math.max(SLOWEST, strength) * DIAGONAL;
         speedX = speed;
         speedY = speed;
-        late = 0;
         phases.go(EThrowPhase.FLIGHT);
     }
 
-    private void fly(float seconds) {
-        float push = heavy ? wind * HEAVY_WIND : wind;
-        for (late += seconds; late >= STEP; late -= STEP) {
-            speedX += push * (float) STEP;
-            speedY -= GRAVITY * (float) STEP;
-            x += speedX * (float) STEP;
-            height += speedY * (float) STEP;
-            if (height <= ground(x)) {
-                height = ground(x);
-                // What is shown is what is ranked: two throws written the same are equal
-                land(Math.max(0, Math.round(x * 10) / 10f));
-                return;
-            }
+    // By a fixed step at the pace of the game, whatever a tick really lasted: the steps of what scrolls (Scroll2D)
+    private void fly() {
+        GameTime time = Engine.current().time();
+        float seconds = time.fixedDeltaTime() * (float) time.ticksMoved(time.game());
+        speedX += (heavy ? wind * HEAVY_WIND : wind) * seconds;
+        speedY -= GRAVITY * seconds;
+        x += speedX * seconds;
+        height += speedY * seconds;
+        if (height <= ground(x)) {
+            height = ground(x);
+            // What is shown is what is ranked: two throws written the same are equal
+            land(Math.max(0, Math.round(x * 10) / 10f));
         }
     }
 

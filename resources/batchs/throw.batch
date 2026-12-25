@@ -3,7 +3,9 @@
         {
             "type": "TextureData",
             "files": [
-                "enginePixelBold"
+                "enginePixelBold",
+                "throwClouds",
+                "throwEarth"
             ],
             "regex": []
         },

@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.throwing.EThrowPhase;
+import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowField;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowLevel;
 import org.junit.jupiter.api.Test;
 
@@ -362,6 +363,70 @@ class Throw2DTest {
         game(runner).setScale(1);
         until(runner, EThrowPhase.LANDED);
         assertFalse(level.isPassed());
+    }
+
+    // The first turn whose wind blows to this side
+    private void windTo(SceneRunner runner, boolean right) {
+        for (int turn = 0; turn < ThrowLevel.ROUNDS * level.playerCount(); ++turn) {
+            until(runner, EThrowPhase.CHOICE);
+            if (level.wind() > 0 == right)
+                return;
+            runner.engine().run(level::pass);
+            runner.frames(1);
+        }
+        throw new AssertionError("No wind to this side");
+    }
+
+    @Test
+    void theCloudsGoWithTheWindSlowerInTheDistance(SceneRunner runner) {
+        open(runner);
+        choose(runner, "4 players");
+        for (boolean right : new boolean[]{true, false}) {
+            windTo(runner, right);
+            runner.frames(2);
+            double far = scene.field().cloudScroll(0).x();
+            double near = scene.field().cloudScroll(2).x();
+            runner.frames(30);
+            far = scene.field().cloudScroll(0).x() - far;
+            near = scene.field().cloudScroll(2).x() - near;
+            assertEquals(right, far > 0);
+            assertEquals(right, near > 0);
+            assertTrue(Math.abs(near) > Math.abs(far));
+        }
+
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(3);
+        double stopped = scene.field().cloudScroll(2).x();
+        runner.frames(30);
+        assertEquals(stopped, scene.field().cloudScroll(2).x());
+    }
+
+    @Test
+    void theGroundGoesByInAFarFlightOnly(SceneRunner runner) {
+        open(runner);
+        choose(runner, "4 players");
+        windTo(runner, true);
+        choose(runner, "Light stone");
+        runner.keyHold(GLFW_KEY_SPACE).frames(ticks(runner, Throw2D.FULL));
+        assertEquals(0, scene.field().groundScroll().x());
+        runner.keyRelease(GLFW_KEY_SPACE).frames(5);
+        assertEquals(EThrowPhase.FLIGHT, level.phase());
+        assertEquals(0, scene.field().groundScroll().x(), "still near the thrower");
+        until(runner, EThrowPhase.LANDED);
+
+        // The projectile stays on the screen, the dust of its impact on the ground
+        double gone = scene.field().groundScroll().x();
+        assertTrue(gone < -5, () -> "gone " + gone);
+        assertEquals(ThrowField.WIDTH * 2 / 3, scene.field().screenX(level.x()), 1);
+        runner.frames(1);
+        assertTrue(scene.field().dustCount() > 0);
+        assertEquals(gone, scene.field().dustFrame().x(), 1e-3);
+        runner.frames(20);
+        assertEquals(gone, scene.field().groundScroll().x());
+
+        until(runner, EThrowPhase.CHOICE);
+        runner.frames(1);
+        assertEquals(0, scene.field().groundScroll().x());
+        assertEquals(0, scene.field().dustFrame().x());
     }
 
     // Player 2 has a gamepad, player 1 the keyboard; unplugged while it charges, the keyboard takes its place

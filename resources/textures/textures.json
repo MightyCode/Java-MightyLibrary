@@ -65,6 +65,14 @@
 				"file" : "knight.png",
 				"qualityType" : "pixelart"
 			},
+			"throwClouds" : {
+				"file": "throwClouds.png",
+				"qualityType" : "pixelart"
+			},
+			"throwEarth" : {
+				"file": "throwEarth.png",
+				"qualityType" : "pixelart"
+			},
 			"tileset" : {
 				"file": "tileset.png",
 				"qualityType" : "pixelart"
