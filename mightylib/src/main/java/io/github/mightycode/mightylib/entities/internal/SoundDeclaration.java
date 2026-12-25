@@ -17,6 +17,8 @@ import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.sounds.internal.SoundPriorities;
 
+import static io.github.mightycode.mightylib.entities.internal.ScriptChecks.Check;
+
 /**
  * The sound a script declares for its entities ({@code components = { sound = { name = "hum", loop = true } }}): a
  * {@link SoundComponent}; its methods on {@code self.sound}, also those of the sound of an object of a map.
@@ -153,14 +155,5 @@ public final class SoundDeclaration {
                 .function("pitch", ScriptSignature.of("Its speed").returns("pitch", EScriptType.NUMBER),
                         (sound, call) -> call.result((double) sound.pitch()));
         scripting.declarable("sound", FIELDS, SoundDeclaration::Make);
-    }
-
-    // The IllegalArgumentException of a setter as a refusal of the script
-    private static void Check(Runnable set, String where) {
-        try {
-            set.run();
-        } catch (IllegalArgumentException e) {
-            throw new ScriptException(where + ": " + e.getMessage());
-        }
     }
 }

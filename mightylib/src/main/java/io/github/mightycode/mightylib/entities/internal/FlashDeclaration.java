@@ -6,9 +6,10 @@ import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.FlashComponent;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptType;
-import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+
+import static io.github.mightycode.mightylib.entities.internal.ScriptChecks.Check;
 
 /**
  * The flash a script declares for its entities ({@code components = { flash = {} }}): a {@link FlashComponent}, which
@@ -50,14 +51,5 @@ public final class FlashDeclaration {
                                 .returns("active", EScriptType.BOOLEAN),
                         (flash, call) -> call.result(flash.isActive()));
         scripting.declarable("flash", FIELDS, FlashDeclaration::Make);
-    }
-
-    // The refusals of the flash (a time that is not more than 0) as errors of the script
-    private static void Check(Runnable start, String where) {
-        try {
-            start.run();
-        } catch (IllegalArgumentException e) {
-            throw new ScriptException(where + ": " + e.getMessage());
-        }
     }
 }

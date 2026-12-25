@@ -15,6 +15,8 @@ import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 
+import static io.github.mightycode.mightylib.entities.internal.ScriptChecks.Check;
+
 /**
  * The light a script declares for its entities ({@code components = { light = { radius = 3, color = "#ffcc88" } }}):
  * a {@link Light2DComponent} carrying a {@link PointLight2D} in the 2D lighting of its world, its pattern a texture or
@@ -324,15 +326,6 @@ public final class LightDeclaration {
         if (name == null || name.isEmpty())
             throw new ScriptException(where + ": the name of a texture is required");
         return name;
-    }
-
-    // The IllegalArgumentException of a setter as a refusal of the script
-    private static void Check(Runnable set, String where) {
-        try {
-            set.run();
-        } catch (IllegalArgumentException e) {
-            throw new ScriptException(where + ": " + e.getMessage());
-        }
     }
 
     // Finite once read as the float of the light (1e39 is a finite double but an infinite float)
