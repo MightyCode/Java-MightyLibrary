@@ -91,3 +91,13 @@ Zone `scrolling` de `Sprites2D` (groupe `RENDERING_2D`), pas de scène nouvelle.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/scrolling-background`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Étapes 1 à 4 faites, un commit chacune (à compléter à la dernière étape).
+- **Écarts et précisions** :
+  - `RepeatedImageRenderer` : le code des copies est `graphics/renderer/_2D/shape/internal/ImageCopies`, en espace local 1 × 1 mis à l'échelle de la taille ; la zone **se tourne** donc avec ses copies (`setRotationZ`) : pas de limite « zone non tournée » à écrire dans `limites.md`. Seules les copies dans la vue sont dessinées. En plus du plan : référence (`setReferenceDirection`), teinte et flash, comme `RectangleRenderer`.
+  - `TileVisibility.LocalBox` est passé dans `BatchGeometry2D.LocalBox` (lu aussi par `ImageCopies`).
+  - Sens du décalage : positif = l'image va à droite et en bas, le même pour `setOffset` (pixels de l'image), `Scroll2D` (unités) et le repère des particules.
+  - `Scroll2D` avance dans `update()` : l'ajouter à la scène avant ce qui le lit dans son propre `update` (particules, monde d'entités), sinon le repère a un tick de retard sur le fond ; à dire dans le manuel. `drive` et `release` sont `EXPERIMENTAL`, comme les particules. `drive` pose aussitôt le repère au décalage courant (`teleport`).
+- **Vérifié** (tests du système touché, à chaque étape) : `TextureDataLoaderTest`, `TextureWrapGLTest` (paramètres lus sur la carte, rechargement à chaud), `ImageCopiesTest`, tests GL des cartes inchangés (`TileMapSlicesGLTest`, `TileMapAttributesGLTest`, `TileMapBatchGLTest`), `RepeatedImageRendererTest`, `RepeatedImageGLTest` (chaque pixel, chaque mode du lot), `Scroll2DTest`, `Particles2DTest`, tests de garde de l'API.
+- **Reste** : étapes 5 à 7, dont la suite complète, `scenario.py` et `manual.py build`, une fois.
