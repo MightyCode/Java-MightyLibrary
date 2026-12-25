@@ -334,7 +334,9 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 ## GUI (`architecture/gui.md`)
 
 - **État « focus »** distinct du survol, navigation Tab entre éléments : avec « Options et menus du jeu » (`later.md`).
-- **Texte d'un `Button`** : une ligne centrée dans le contenu, ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
+- **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
+- **`TextMenu`** : une colonne verticale seulement ; pas de rangée, de sous-menu, ni d'entrée à valeur changée par gauche et droite (volume, langue) ; ni défilement ni coupe si la colonne dépasse l'écran.
+- **Sélection de `GUIList` effacée par la souris** qui bouge hors d'un élément (`TextMenu` garde la sienne) : jusqu'au focus par composant (« Options et menus du jeu », `later.md`).
 - **Jauge** : pas de barre ni de remplissage (vertical, radial) sur une icône, pour une recharge ou une vie.
 
 ## Entrées et manettes (`architecture/entrees.md`)
@@ -353,7 +355,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - Exposition des vibrations, capteurs et étiquettes aux scripts Lua (avec le point Lua).
 - Mobiles et web : hors SDL de LWJGL pour ordinateur.
 - **Deux entrées d'une même action dans le même tick** *(bug relevé)* : `InputOr` ne voit pas l'appui quand ses deux entrées sont appuyées au même tick (touche et bouton, ou les deux joueurs dans la lecture sans joueur), et voit un nouvel appui quand l'une est appuyée au tick où l'autre est relâchée ; `InputAnd` ne voit pas le relâchement quand les deux sont relâchées au même tick. Les deux regardent l'état de l'autre entrée à ce tick, pas au précédent, qu'`IAction` ne donne pas. Test désactivé : `PlayerInputsTest.twoInputsOfAnActionPressedInTheSameTickPressIt`. Deux joueurs lus par `player(n)` ne se gênent pas. De même entre le réel et le simulé d'une action : relâcher l'un pendant que l'autre tient donne un relâchement, appuyer l'un donne un nouvel appui.
-- **Menus par joueur** : les composants de GUI lisent le gestionnaire entier (à cause de la souris), pas un `IPlayerInputs` : deux joueurs ne peuvent pas naviguer chacun dans son menu.
+- **Menus par joueur** : `TextMenu` se lit par joueur (`setInputs`), les autres composants de GUI (`GUIList`, `ScrollList`, sélecteurs, sliders, champs) lisent le gestionnaire entier : deux joueurs ne peuvent pas y naviguer chacun de leur côté.
 - **Rejoindre sans fenêtre** : `joining` y rend toujours `null` (aucun périphérique, et une action simulée appartient déjà à un joueur) ; l'écran « appuyez pour rejoindre » se teste avec une fenêtre (touches simulées, manettes virtuelles).
 - **Écran d'arrivée écrit par le jeu** : `joining`, `assign` et `playerOf` suffisent, mais chaque jeu réécrit la même classe (places, périphérique perdu, sortie de l'écran : `DuelSeats` de la démo, quatre-vingts lignes) et rien ne prévient d'un périphérique perdu, il se cherche à chaque tick. Une aide toute faite si un deuxième jeu la réécrit. Le nom d'un schéma à montrer au joueur (« Z Q S D ») est aussi au jeu : `InputScheme` n'a que son identifiant.
 - **Deux claviers physiques non distingués** : GLFW mélange leurs touches ; deux joueurs se partagent les touches par des schémas.
