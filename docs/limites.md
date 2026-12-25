@@ -24,7 +24,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Description d'un son** (`.sound`) : un mod la remplace en entier, il n'y ajoute pas une variante.
 - **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
 - **`minInterval` sur des boucles** : lancées dans le même tick (torches d'une salle), seule la plus forte reste, les autres finissent pour de bon. Contournement : `maxVoices` pour les boucles.
-- **Courbe de volume et largeur du panoramique** : absentes de la description, données par l'appel seul.
+- **Courbe de volume, largeur du panoramique et côté donné** : absents de la description, donnés par l'appel seul.
 - **Description ajoutée pendant le jeu** à côté d'un audio de même nom déjà connu : prise au redémarrage.
 - **Variante choisie selon une surface ou un paramètre** : absente ; contournement : le jeu choisit le nom du son.
 - **Variante nommée avec son extension** (`"jump.wav"`, à côté de `jump.sound`) : un mod qui remplace cet audio par un autre format (`jump.ogg`) en change le nom, la variante est alors inconnue. Contournement : nommer l'audio autrement que la description.

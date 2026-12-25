@@ -466,8 +466,9 @@ public final class EngineScriptModules {
                                 + "loud sound, then the oldest; a sound played so has the priority of its description "
                                 + "(.sound), normal without one). The volume and the pitch multiply those drawn from "
                                 + "the description; without node, its own, else sfx, else the root. The sound is loaded "
-                                + "with the script when its name is written in the call").argument("name",
-                                EScriptType.SYMBOL)),
+                                + "with the script when its name is written in the call. The pan, from -1 (left) to 1 "
+                                + "(right), gives it a side").argument("name", EScriptType.SYMBOL))
+                                .optional("pan", EScriptType.NUMBER),
                         call -> playOnce(call, "sound.play", 1, false, 0, 0))
                 .function("playAt", PlayedOnce(ScriptSignature.of("Plays a sound once at a point of the world, units, "
                                 + "and forgets it: heard from the listener (sound.listen), nothing out of the range "
@@ -516,6 +517,10 @@ public final class EngineScriptModules {
         if (node != null && !SoundNodes.Has(service, node))
             throw new ScriptException(function + ": unknown gain node " + node + " (a node of the gain tree of the "
                     + "project)");
+        // Of sound.play only: the placed ones have no such argument
+        float pan = (float) (placed ? 0 : call.number(options + 3, 0));
+        if (!(pan >= -1 && pan <= 1))
+            throw new ScriptException(function + ": the pan " + pan + " is not a number from -1 (left) to 1 (right)");
         if (!Float.isFinite((float) x) || !Float.isFinite((float) y))
             throw new ScriptException(function + ": a finite position expected, got " + x + ", " + y);
         // A file that failed plays the fallback
@@ -524,6 +529,8 @@ public final class EngineScriptModules {
                     + "of the script (" + function + "(\"" + name + "\")) or load it in a batch");
         if (placed)
             service.playOnce(sound, node, volume, pitch, (float) x, (float) y);
+        else if (call.has(options + 3))
+            service.playOnce(sound, node, volume, pitch, pan);
         else
             service.playOnce(sound, node, volume, pitch);
     }

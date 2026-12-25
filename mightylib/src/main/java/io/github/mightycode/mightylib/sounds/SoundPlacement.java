@@ -36,12 +36,12 @@ final class SoundPlacement {
     }
 
     /**
-     * From -1 (left) to 1 (right), 0 in front of the listener.
+     * From -1 (left) to 1 (right), 0 in front of the listener; before the strength of the pan.
      *
      * @param gap      from the listener to the sound along x: the vertical distance changes the volume only
      * @param panWidth the gap from which the sound is fully on its side
      */
-    static float Pan(float gap, float panWidth, float strength) {
-        return Math.max(-1, Math.min(1, gap / panWidth)) * strength;
+    static float Side(float gap, float panWidth) {
+        return Math.max(-1, Math.min(1, gap / panWidth));
     }
 }

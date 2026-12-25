@@ -51,6 +51,13 @@ class HarborSoundsTest {
             engine.step();
             assertTrue(engine.supply(waves::isVirtual), "too far");
             engine.run(waves::stop);
+
+            ISound left = engine.supply(() -> HarborSounds.cryFrom(engine.engine(), true));
+            ISound right = engine.supply(() -> HarborSounds.cryFrom(engine.engine(), false));
+            engine.step();
+            assertEquals(-0.7f * ISoundService.DEFAULT_PAN_STRENGTH, engine.supply(left::pan), 1e-3f);
+            assertEquals(0.7f * ISoundService.DEFAULT_PAN_STRENGTH, engine.supply(right::pan), 1e-3f);
+            assertEquals(1, engine.supply(left::distanceVolume));
             assertTrue(engine.problems().isEmpty(), engine.problems().toString());
         }
     }

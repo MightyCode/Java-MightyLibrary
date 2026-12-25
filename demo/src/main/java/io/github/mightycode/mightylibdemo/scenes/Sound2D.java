@@ -108,7 +108,9 @@ public class Sound2D extends Scene {
                                 + "the listener: use headphones",
                         demoHelp.key(PlacedZone.LISTENER) + " changes the listener: the character, the moving chime, "
                                 + "the center of the camera, the visitor of the room of the entities (unless it is left)",
-                        demoHelp.key(PlacedZone.SHOT) + " plays a short sound under the mouse",
+                        demoHelp.key(PlacedZone.SHOT) + " plays a short sound under the mouse, "
+                                + demoHelp.key(PlacedZone.SIDE) + " on the left then on the right, wherever the "
+                                + "listener is",
                         demoHelp.key(EntitiesZone.LEVER) + " pulls the lever of the machine of the room, "
                                 + demoHelp.key(EntitiesZone.KILL) + " kills its walker, "
                                 + demoHelp.key(EntitiesZone.LEAVE) + " leaves the room and enters it again",

@@ -44,11 +44,11 @@ public final class SoundComponent extends EntityComponent {
 
     /**
      * @param settings copied; its place is the one of the entity, its size and its range are those given
-     * @throws IllegalArgumentException for settings that have a position or a target, or that go on across the scenes:
-     *                                  the sound is where its entity is and ends with it
+     * @throws IllegalArgumentException for settings that have a position, a target or a pan, or that go on across the
+     *                                  scenes: the sound is where its entity is and ends with it
      */
     public SoundComponent(SoundSettings settings) {
-        if (settings.isPlaced())
+        if (settings.isPlaced() || settings.isPanned())
             throw new IllegalArgumentException("The sound " + settings.name() + " of a component has no place of its "
                     + "own: it is heard from its entity (setOffset)");
         if (settings.isAcrossScenes())

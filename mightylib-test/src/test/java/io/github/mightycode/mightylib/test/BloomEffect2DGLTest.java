@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.InvertE
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -66,12 +65,6 @@ class BloomEffect2DGLTest {
 
         void space(ERenderColorSpace space) {
             setColorSpace(space);
-        }
-
-        void inSurface(Runnable run) {
-            setVirtualScene();
-            run.run();
-            setAndDisplayRealScene();
         }
 
         @Override
@@ -228,21 +221,21 @@ class BloomEffect2DGLTest {
     @Test
     void aFadeOfTheBloomAllocatesNothing(SceneRunner runner) {
         LightScene scene = start(runner);
-        scene.effects.add(new InvertEffect2D());
-        scene.effects.transitionTo(new ScreenEffectPreset("night").set(BloomEffect2D.NAME, BloomEffect2D.SPREAD, 5f)
-                .set(BloomEffect2D.NAME, BloomEffect2D.THRESHOLD, 0.2f)
-                .setColor(BloomEffect2D.NAME, BloomEffect2D.TINT, RED), 100_000f);
+        // The bloom goes from the chain of the scene to the small one
+        assertTrue(scene.effects.remove(scene.bloom));
         ScreenEffects2DGLTest.TestClock clock = new ScreenEffects2DGLTest.TestClock();
         clock.delta = 0.5f;
-        scene.effects.setClock(clock);
-        runner.frames(2);
-        try (Views.Scope ignored = Views.enter(scene)) {
-            scene.inSurface(() -> {
-                ScreenEffects2DGLTest.withoutGLCheck(() -> Allocations.assertNoAllocationPerOperation(
-                        count -> ScreenEffects2DGLTest.frames(scene.effects, count), 200));
-                assertEquals(11, scene.effects.lastPasses(), "five levels, the last one in part, and the inversion");
-                assertTrue(scene.effects.isTransitioning());
-            });
+        try (ScreenEffects2DGLTest.SmallChain small = new ScreenEffects2DGLTest.SmallChain(runner, scene)) {
+            ScreenEffects2D chain = small.effects;
+            chain.setClock(clock).add(scene.bloom).add(new InvertEffect2D());
+            chain.transitionTo(new ScreenEffectPreset("night").set(BloomEffect2D.NAME, BloomEffect2D.SPREAD, 5f)
+                    .set(BloomEffect2D.NAME, BloomEffect2D.THRESHOLD, 0.2f)
+                    .setColor(BloomEffect2D.NAME, BloomEffect2D.TINT, RED), 100_000f);
+            small.load();
+            small.draw(() -> ScreenEffects2DGLTest.withoutGLCheck(() -> Allocations.assertNoAllocationPerOperation(
+                    count -> ScreenEffects2DGLTest.frames(chain, count), 200)));
+            assertEquals(11, chain.lastPasses(), "five levels, the last one in part, and the inversion");
+            assertTrue(chain.isTransitioning());
         }
         runner.toEmptyScene();
     }

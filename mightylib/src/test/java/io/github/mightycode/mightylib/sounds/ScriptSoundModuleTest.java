@@ -92,6 +92,8 @@ class ScriptSoundModuleTest {
                 "  placeAll = function() sound.playAt('second', -25, 0, 0.5, nil, 'music') end,",
                 "  far = function() sound.playAt('second', 200, 0) end,",
                 "  camera = function() sound.listen() end,",
+                "  left = function() sound.play('second', nil, nil, nil, -0.7) end,",
+                "  side = function() sound.play('second', 1, 1, nil, 2) end,",
                 "}").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -138,6 +140,7 @@ class ScriptSoundModuleTest {
         // The view is 100 units wide
         assertPlayed("place", "global", 0.75f, 1, 0.5f);
         assertPlayed("placeAll", "music", 0.375f, 1, -0.5f);
+        assertPlayed("left", "global", 1, 1, -0.7f);
         assertTrue(helpers.function("far").invoke());
         bench.tick(TICK);
         assertEquals(0, bench.service.getUsedVoices(), "out of range");
@@ -171,6 +174,9 @@ class ScriptSoundModuleTest {
         assertTrue(pitch.contains("scripts/sound.lua:6: sound.playAt: the pitch 0.0 is not a number above 0"), pitch);
         String position = failure("position");
         assertTrue(position.contains("scripts/sound.lua:7: sound.playAt: a finite position expected"), position);
+        String side = failure("side");
+        assertTrue(side.contains("scripts/sound.lua:17: sound.play: the pan 2.0 is not a number from -1 (left) to 1"),
+                side);
         String oldOrder = failure("oldOrder");
         assertTrue(oldOrder.contains("scripts/sound.lua:8:"), oldOrder);
         bench.tick(TICK);

@@ -211,13 +211,6 @@ class ScreenEffects2DGLTest {
             resources().releaseOwnedResource(small, "EffectScene");
         }
 
-        // Run with the surface of the view bound, out of a frame
-        void inSurface(Runnable run) {
-            setVirtualScene();
-            run.run();
-            setAndDisplayRealScene();
-        }
-
         int worldPixel(CapturedImage image) {
             return image.rgb(width / 4, height / 2);
         }
@@ -709,6 +702,56 @@ class ScreenEffects2DGLTest {
         runner.toEmptyScene();
     }
 
+    /*
+     * A chain of its own on a small surface: a measure over thousands of frames does not depend on the size of the
+     * image, and a machine without a GPU (the CI) draws each pixel of them on its processor.
+     */
+    static final class SmallChain implements AutoCloseable {
+        // The five levels of a bloom still fit in it
+        private static final int SIDE = 64;
+
+        final ScreenEffects2D effects;
+        private final SceneRunner runner;
+        private final Scene scene;
+        private final FrameBuffer surface;
+
+        SmallChain(SceneRunner runner, Scene scene) {
+            this.runner = runner;
+            this.scene = scene;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                surface = new FrameBuffer(new BasicBindableObject(), SIDE, SIDE);
+                effects = ScreenEffectAccess.effects().create(scene, surface);
+            }
+        }
+
+        // A frame of the chain asks for its programs and its tables, the frames of the engine load them on the card
+        void load() {
+            draw(() -> frames(effects, 1));
+            runner.frames(2);
+        }
+
+        // Run with the small surface bound, out of a frame
+        void draw(Runnable run) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                surface.bindFrameBuffer();
+                GLContext.setViewport(0, 0, SIDE, SIDE);
+                try {
+                    run.run();
+                } finally {
+                    surface.unbindFrameBuffer();
+                }
+            }
+        }
+
+        @Override
+        public void close() {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                ScreenEffectAccess.effects().release(effects);
+                surface.unload();
+            }
+        }
+    }
+
     // A tick then a frame of the chain, that many times, with the surface of the view bound
     static void frames(ScreenEffects2D effects, int count) {
         for (int i = 0; i < count; ++i) {
@@ -891,24 +934,24 @@ class ScreenEffects2DGLTest {
     @Test
     void aFadeDrawnAtEachFrameAllocatesNothing(SceneRunner runner) {
         EffectScene scene = start(runner);
-        scene.effects = scene.enableScreenEffects2D();
         TestClock clock = new TestClock();
+        ColorGradingEffect2D grading = new ColorGradingEffect2D();
         ColorVeilEffect2D veil = new ColorVeilEffect2D();
-        scene.effects.setClock(clock).add(new ColorGradingEffect2D()).add(new BlurEffect2D().setRadius(1f)).add(veil);
-        runner.frames(2);
-        scene.effects.transitionTo(new ScreenEffectPreset("night")
-                .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, NO_RED_LUT)
-                .set(BlurEffect2D.NAME, BlurEffect2D.RADIUS, 4f)
-                .set(ColorVeilEffect2D.NAME, ColorVeilEffect2D.AMOUNT, 1f), 100_000f);
-        clock.delta = 0.5f;
-        runner.frames(2);
-        try (Views.Scope ignored = Views.enter(scene)) {
-            scene.inSurface(() -> {
-                withoutGLCheck(() -> Allocations.assertNoAllocationPerOperation(
-                        count -> frames(scene.effects, count), 200));
-                assertEquals(4, scene.effects.lastPasses());
-                assertTrue(scene.effects.isTransitioning() && veil.getAmount() > 0f, "drawn while it fades");
-            });
+        try (SmallChain small = new SmallChain(runner, scene)) {
+            ScreenEffects2D chain = small.effects;
+            chain.setClock(clock).add(grading).add(new BlurEffect2D().setRadius(1f)).add(veil);
+            small.load();
+            chain.transitionTo(new ScreenEffectPreset("night")
+                    .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, NO_RED_LUT)
+                    .set(BlurEffect2D.NAME, BlurEffect2D.RADIUS, 4f)
+                    .set(ColorVeilEffect2D.NAME, ColorVeilEffect2D.AMOUNT, 1f), 100_000f);
+            clock.delta = 0.5f;
+            small.load();
+            small.draw(() -> withoutGLCheck(() -> Allocations.assertNoAllocationPerOperation(
+                    count -> frames(chain, count), 200)));
+            assertEquals(4, chain.lastPasses());
+            assertTrue(chain.isTransitioning() && veil.getAmount() > 0f, "drawn while it fades");
+            assertNotNull(grading.parameter(ColorGradingEffect2D.LUT).getFromTexture(), "two tables mixed");
         }
         runner.toEmptyScene();
     }

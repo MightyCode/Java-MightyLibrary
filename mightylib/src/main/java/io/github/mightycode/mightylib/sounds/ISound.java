@@ -104,21 +104,28 @@ public interface ISound {
 
     /**
      * Places the sound in the world, or moves it, in units and from the next tick on: heard from the listener of its
-     * scene ({@link ISoundService#getListener}), or of the current one if its own ended. It follows no target any more.
+     * scene ({@link ISoundService#getListener}), or of the current one if its own ended. It follows no target any more,
+     * and loses the side given by {@link #setPan}.
      */
     ISound setPosition(float x, float y);
 
     /**
      * Places the sound on a target, read at each tick, even while the time of the game is paused, until
-     * {@link #setPosition} or the end of its scene. A sound that ended before its scene keeps its target, to follow it
-     * again when it is played again.
+     * {@link #setPosition}, {@link #setPan} or the end of its scene. A sound that ended before its scene keeps its
+     * target, to follow it again when it is played again.
      */
     ISound follow(ITarget2D target);
+
+    /**
+     * Gives the sound its side, from -1 (left) to 1 (right) and from the next tick on, instead of a place in the world:
+     * heard at its volume, whatever the listener ({@link SoundSettings#pan(float)}).
+     */
+    ISound setPan(float pan);
 
     /** What it follows, {@code null} for none. */
     ITarget2D target();
 
-    /** It has a place in the world; otherwise it is heard everywhere, at its volume. */
+    /** It has a place in the world; otherwise it is heard everywhere, at its volume, on the side given to it if any. */
     boolean isPlaced();
 
     /**
@@ -169,7 +176,10 @@ public interface ISound {
      */
     float distanceVolume();
 
-    /** Its side at the last tick, from -1 (left) to 1 (right); 0 for a sound that is not placed. */
+    /**
+     * The side it was heard on at the last tick, from -1 (left) to 1 (right), after {@link ISoundService#setPanStrength}:
+     * the one of its place, or the one given to it; 0 without either.
+     */
     float pan();
 
     /** The one of its settings, else of its description, else {@link ESoundPriority#NORMAL}. */

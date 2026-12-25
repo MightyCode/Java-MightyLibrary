@@ -66,6 +66,13 @@ public final class HarborSounds {
     }
     // @end
 
+    // @start region=pan
+    /** A gull out of the screen, on its left or on its right: it has no place in the world. */
+    public static ISound cryFrom(Engine engine, boolean left) {
+        return engine.sound().play(new SoundSettings("gull").pan(left ? -0.7f : 0.7f));
+    }
+    // @end
+
     // @start region=volumes
     /** The slider of the options: every sound of the ambience, at once. */
     public static void setAmbience(Engine engine, float volume) {

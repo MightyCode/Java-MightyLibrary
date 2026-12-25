@@ -183,6 +183,12 @@ class ForwardingSoundServiceTest {
         }
 
         @Override
+        public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float pan) {
+            seen.add("side " + pan + " " + sound.getDataName());
+            super.playOnce(sound, gainNode, volume, pitch, pan);
+        }
+
+        @Override
         public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y) {
             seen.add("at " + x + " " + sound.getDataName());
             super.playOnce(sound, gainNode, volume, pitch, x, y);
@@ -227,15 +233,16 @@ class ForwardingSoundServiceTest {
                 mill.add(new SoundComponent(new SoundSettings("bell").loop()));
                 world.add(mill);
                 engine.scripting().eval("sound.play('bell')");
+                engine.scripting().eval("sound.play('bell', 1, 1, nil, 0.5)");
                 engine.scripting().eval("sound.playAt('bell', 3, 0)");
                 engine.music().play("theme");
                 engine.music().update();
                 engine.music().lateUpdate();
-                assertEquals(List.of("play bell", "play bell", "once bell", "at 3.0 bell", "together"),
-                        launches.seen);
+                assertEquals(List.of("play bell", "play bell", "once bell", "side 0.5 bell", "at 3.0 bell",
+                        "together"), launches.seen);
 
                 engine.sound().lateUpdate();
-                assertEquals(5, engine.sound().getUsedVoices());
+                assertEquals(6, engine.sound().getUsedVoices());
                 world.clear();
             });
         } finally {
