@@ -95,6 +95,20 @@ class FontFileTest {
         assertEquals((11 + 20 - 0.5f) / 128f, bounds.w, 1e-6f);
     }
 
+    // An atlas read by the nearest texel: nothing to blend, and an inset would draw the border texels thinner
+    @Test
+    void theTextureBoundsOfAPixelArtAtlasAreTheWholeCharacter(@TempDir Path folder) throws IOException {
+        FontFile file = write(folder, "info face=\"Test\" size=16 padding=0,0,0,0\n"
+                + "common lineHeight=20 scaleW=64 scaleH=32\n" + "chars count=1\n"
+                + "char id=65 x=8 y=4 width=6 height=20 xoffset=0 yoffset=0 xadvance=8\n");
+        file.load(ResourceSources.of(new FolderSource(folder)));
+        file.setNearest(true);
+
+        Vector4f bounds = new Vector4f();
+        file.textureBounds(file.getCharacter('A'), bounds);
+        assertEquals(new Vector4f(8f / 64, 14f / 64, 4f / 32, 24f / 32), bounds);
+    }
+
     // The boxes of the fallback font cover their whole atlas, inside its border texels
     @Test
     void aBoxCoversTheWholeAtlas() {

@@ -19,6 +19,8 @@ public final class FontFile {
     private static final int SPACE_CHAR_CODE = 32;
     private static final double HALF_TEXEL = 0.5;
     private final String path;
+    // The atlas is read by the nearest texel (pixel art): the characters keep the whole of their border texels
+    private boolean nearest;
     private Vector4i padding;
 
     private int size;
@@ -188,14 +190,20 @@ public final class FontFile {
     /**
      * The part of the atlas of the character in texture coordinates (x, y = u left and right, z, w = v top and bottom,
      * in 0..1), inset by half a texel: with linear filtering, sampling exactly on the glyph border blends the
-     * neighbor glyph of the atlas when there is no spacing between them.
+     * neighbor glyph of the atlas when there is no spacing between them. No inset when the atlas is read by the
+     * nearest texel: nothing is blended, and an inset would draw the border texels thinner than the others.
      */
     void textureBounds(FontChar fontChar, Vector4f bounds) {
-        bounds.x = (float) ((fontChar.getxAtlas() + HALF_TEXEL) / atlasWidth);
-        bounds.y = (float) ((fontChar.getxAtlas() + fontChar.getWidthAtlas() - HALF_TEXEL) / atlasWidth);
-        bounds.z = (float) ((fontChar.getyAtlas() + HALF_TEXEL) / atlasHeight);
-        bounds.w = (float) ((fontChar.getyAtlas() + fontChar.getHeightAtlas() - HALF_TEXEL) / atlasHeight);
+        double inset = nearest ? 0 : HALF_TEXEL;
+        bounds.x = (float) ((fontChar.getxAtlas() + inset) / atlasWidth);
+        bounds.y = (float) ((fontChar.getxAtlas() + fontChar.getWidthAtlas() - inset) / atlasWidth);
+        bounds.z = (float) ((fontChar.getyAtlas() + inset) / atlasHeight);
+        bounds.w = (float) ((fontChar.getyAtlas() + fontChar.getHeightAtlas() - inset) / atlasHeight);
     }
+
+    void setNearest(boolean nearest) { this.nearest = nearest; }
+
+    boolean isNearest() { return nearest; }
 
     public int atlasWidth(){ return atlasWidth; }
 

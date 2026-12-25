@@ -219,6 +219,11 @@ public class TextureData extends SingleSourceDataType {
         this.defaultAspectTexture = defaultAspectTexture;
     }
 
+    /** The filtering and wrapping its textures start with: a constant of TextureParameters. */
+    public final int getDefaultAspectTexture() {
+        return defaultAspectTexture;
+    }
+
     public final void setDefaultTextureType(int defaultTextureType) {
         this.defaultTextureType = defaultTextureType;
     }
