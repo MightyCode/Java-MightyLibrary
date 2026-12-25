@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.test.MightySceneTest;
@@ -238,7 +240,7 @@ class Throw2DTest {
         open(runner);
         choose(runner, "1 player");
         choose(runner, "Light stone");
-        int half = Math.round(Throw2D.FULL / 2 / runner.engine().engine().time().fixedDeltaTime());
+        int half = ticks(runner, Throw2D.FULL / 2);
         runner.keyHold(GLFW_KEY_SPACE).frames(half + 1);
         assertTrue(level.isCharging());
         assertEquals(0.5f, level.strength(), 0.02f);
@@ -295,6 +297,108 @@ class Throw2DTest {
         runner.frames(5);
         assertFalse(level.isCharging());
         runner.keyRelease(GLFW_KEY_SPACE);
+    }
+
+    private static int ticks(SceneRunner runner, float seconds) {
+        return Math.round(seconds / runner.engine().engine().time().fixedDeltaTime());
+    }
+
+    @Test
+    void aPlayerWhoDoesNothingIsWarnedThenPassed(SceneRunner runner) {
+        open(runner);
+        choose(runner, "2 players");
+        runner.frames(ticks(runner, Throw2D.WARN_AFTER - 0.5f));
+        assertFalse(texts(runner).contains("it is your turn"));
+        runner.frames(ticks(runner, 1));
+        assertTrue(texts(runner).contains("Player 1, it is your turn"));
+
+        // An input puts both off
+        runner.key(GLFW_KEY_DOWN, 1).frames(3);
+        assertFalse(texts(runner).contains("it is your turn"));
+        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+        runner.frames(ticks(runner, 0.6f));
+        assertEquals(EThrowPhase.LANDED, level.phase());
+        assertTrue(level.isPassed());
+        assertEquals(List.of(0f), level.distances(0));
+
+        // The next player has the whole time, the wait of the aim as that of the choice
+        until(runner, EThrowPhase.CHOICE);
+        assertEquals(1, level.player());
+        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+        choose(runner, "Light stone");
+        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
+        assertEquals(EThrowPhase.AIM, level.phase());
+        runner.frames(ticks(runner, 0.6f));
+        assertTrue(level.isPassed());
+    }
+
+    @Test
+    void aTurnDoesNotPassInAPauseNorInTheFlight(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 1));
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(ticks(runner, Throw2D.PASS_AFTER * 2));
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+        choose(runner, "Resume");
+        runner.frames(ticks(runner, 1));
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+
+        // Lifted without any input of the window
+        assertTrue(runner.execute("time pause").isSuccess());
+        runner.frames(ticks(runner, Throw2D.PASS_AFTER * 2));
+        assertTrue(runner.execute("time resume").isSuccess());
+        runner.frames(ticks(runner, 1));
+        assertEquals(EThrowPhase.CHOICE, level.phase());
+
+        // A flight that a slow motion makes longer than the wait
+        choose(runner, "Light stone");
+        press(runner, 60);
+        assertEquals(EThrowPhase.FLIGHT, level.phase());
+        game(runner).setScale(0.01f);
+        runner.frames(ticks(runner, Throw2D.PASS_AFTER + 1));
+        assertEquals(EThrowPhase.FLIGHT, level.phase());
+        game(runner).setScale(1);
+        until(runner, EThrowPhase.LANDED);
+        assertFalse(level.isPassed());
+    }
+
+    // Player 2 has a gamepad, player 1 the keyboard; unplugged while it charges, the keyboard takes its place
+    @Test
+    void aGamepadLostInAChargeDoesNotThrow(SceneRunner runner) {
+        open(runner);
+        GamepadManager gamepads = runner.inputs().getGamepadManager();
+        Gamepad gamepad = gamepads.connectVirtual();
+        try {
+            runner.frames(1);
+            gamepads.assignPlayer(gamepad, 1);
+            choose(runner, "2 players");
+            choose(runner, "Light stone");
+            press(runner, 5);
+            until(runner, EThrowPhase.CHOICE);
+            assertEquals(1, level.player());
+
+            // The keyboard stays with player 1: it chooses nothing
+            press(runner, 1);
+            assertEquals(EThrowPhase.CHOICE, level.phase());
+            gamepad.simulateButton(Gamepad.BUTTON_SOUTH, 1);
+            runner.frames(3);
+            assertEquals(EThrowPhase.AIM, level.phase());
+            gamepad.simulateButton(Gamepad.BUTTON_SOUTH, 1000);
+            runner.frames(30);
+            assertTrue(level.isCharging());
+            gamepads.disconnectVirtual(gamepad);
+            runner.frames(3);
+            assertEquals(EThrowPhase.AIM, level.phase());
+            assertFalse(level.isCharging());
+            press(runner, 5);
+            until(runner, EThrowPhase.LANDED);
+        } finally {
+            if (gamepad.isConnected())
+                gamepads.disconnectVirtual(gamepad);
+            runner.frames(1);
+        }
     }
 
     @Test

@@ -43,6 +43,9 @@ public class Throw2D extends Scene {
     static final float FULL = 1.5f;
     private static final float GAUGE_WIDTH = 4;
 
+    // Seconds without input before the turn is said to end, then before it does
+    static final float WARN_AFTER = 5, PASS_AFTER = 15;
+
     // Its own pause: the one of the console neither lifts it nor is lifted by it
     private static final Identifier PAUSE = Identifier.of(DemoPlugin.NAMESPACE, "throw_pause");
     // Its own stream of draws: the ground of a seed stays the same whatever the winds draw
@@ -62,6 +65,9 @@ public class Throw2D extends Scene {
     private DemoHelp demoHelp;
     private RectangleRenderer rectangle;
     private long seed;
+    // The phase of the last tick, and the seconds without input in a phase that waits for the player
+    private EThrowPhase waitedIn;
+    private float idle;
 
     @Override
     protected String[] getInvolvedBatch() {
@@ -112,7 +118,24 @@ public class Throw2D extends Scene {
         handTheKeyboard();
         menus.update(level, isPaused());
         charge();
-        hud.update(level, seed);
+        waitForThePlayer();
+        hud.update(level, seed, idle < WARN_AFTER ? ThrowHud.NO_WARNING : PASS_AFTER - idle);
+    }
+
+    // A player who does nothing in their turn is warned, then passes it. The time counted is the real one, of the whole
+    // window: it starts with each wait, and again after a pause, whoever lifts it
+    private void waitForThePlayer() {
+        IInputManager inputs = context().getInputManager();
+        EThrowPhase phase = level.phase();
+        boolean waiting = phase == EThrowPhase.CHOICE || phase == EThrowPhase.AIM;
+        if (phase != waitedIn || engine().time().game().isPaused())
+            inputs.resetIdleTime();
+        waitedIn = phase;
+        idle = waiting ? inputs.idleTime() : 0;
+        if (idle >= PASS_AFTER) {
+            level.pass();
+            idle = 0;
+        }
     }
 
     // The key held fills the gauge, which goes up then down again. It counts the real time: in a pause, from here or
