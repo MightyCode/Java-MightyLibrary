@@ -78,7 +78,7 @@ public class Throw2D extends Scene {
                         "scheduler");
 
         // Not DemoCamera.free: a game on one screen
-        setClearColor(0.45f, 0.68f, 0.85f);
+        setClearColor(0.2f, 0.36f, 0.55f);
         camera2D().setPixelsPerUnit(ThrowField.PPU);
         camera2D().setViewCenter(ThrowField.WIDTH / 2, ThrowField.HEIGHT / 2);
 

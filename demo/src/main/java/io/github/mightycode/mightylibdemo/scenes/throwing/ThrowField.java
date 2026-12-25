@@ -32,8 +32,9 @@ public final class ThrowField {
     private static final float FOLLOWED_X = WIDTH * 2 / 3;
     private static final float GAUGE_WIDTH = 4;
 
-    // From the farthest one: its top, its pace for the wind, its scale, its opacity. The image is 32 pixels high
-    private static final float[][] CLOUDS = {{4.5f, 0.2f, 2, 0.35f}, {7, 0.45f, 3, 0.45f}, {10.5f, 0.8f, 4, 0.55f}};
+    // From the farthest one: its top, its pace for the wind, its scale, its opacity. The image is 32 pixels high.
+    // Light enough for the texts to be read over them
+    private static final float[][] CLOUDS = {{4.5f, 0.2f, 2, 0.12f}, {7, 0.45f, 3, 0.16f}, {10.5f, 0.8f, 4, 0.2f}};
     private static final int CLOUDS_HEIGHT = 32;
 
     private static final Color4f GRASS = new Color4f(0.3f, 0.55f, 0.25f, 1f);
