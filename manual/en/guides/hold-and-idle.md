@@ -16,7 +16,9 @@ press, and 0 again as soon as it is released. The same reading fills the gauge:
 - Under the console or a text field the action is not held; it starts again from 0 when the scene sees it again.
 - The answer stays true while the button is held. Keep what was confirmed, as `ready` here, or change of phase.
 - A button still held when a scene opens keeps its time. Wait for a first `inputPressed` in a scene that must not
-  confirm at once.
+  confirm at once, and after a menu validated by the same button.
+- At the tick of the release the time is 0 again. To use it as a quantity, the strength of a throw, keep the one of the
+  last tick held.
 
 To know that an action was pressed a few ticks ago, see
 [pressedWithin](arcade-physics.md#a-world-and-its-bodies), which counts in ticks of the game.
@@ -32,7 +34,8 @@ dead zone, a finger on a touchpad, and everything simulated by a command or a te
 is not one: a pad left on a table trembles. The cursor counts over another window too: somebody is there.
 
 The time goes on from one scene to the next. Call [[api:IInputManager#resetIdleTime|resetIdleTime()]] at the start of a
-scene that waits: the title reached after thirty seconds without input would else start its demonstration at once.
+scene that waits: the title reached after thirty seconds without input would else start its demonstration at once. It goes on in a pause as well: a scene that acts on a player who does nothing
+calls `resetIdleTime()` while the game is paused.
 
 The time belongs to a window, not to a player: a key alone does not say who pressed it.
 
@@ -47,6 +50,8 @@ the idle time when it releases the inputs, before each test of a scene.
 
 ## See also
 
+- [From the menu to the result](menu-to-result.md): the time held as the strength of a throw, a hint after five
+  seconds.
 - [Several players on one screen](local-multiplayer.md): the same actions read for each player.
 - [The time of the game](game-time.md): the pause and the slow motion these times ignore.
 - [Later: actions, sequences and phases](scheduling.md): what to do once everybody is ready.

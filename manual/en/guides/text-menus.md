@@ -92,6 +92,7 @@ There is one mouse, so these menus have none. The players are those of
 
 ## See also
 
+- [From the menu to the result](menu-to-result.md): a title menu and a result menu around a game.
 - [The time of the game](game-time.md): pause the game under its menu.
 - [Sounds](sounds.md): the volume and the variants of the sounds of the menu.
 - [SVG buttons](svg-buttons.md): buttons placed freely, drawn from a file.

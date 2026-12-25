@@ -91,6 +91,7 @@ For the rest, the module `random` takes the same arguments: `random.effects()` f
 
 ## See also
 
+- [From the menu to the result](menu-to-result.md): "Same wind again", a seed drawn for the next game.
 - [Particles](particles.md) and [Follow camera](follow-camera.md): what draws in `effects()`, and how to give them
   another generator.
 - [The time of the game](game-time.md): the duration of a tick.

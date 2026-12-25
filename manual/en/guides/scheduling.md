@@ -119,6 +119,7 @@ world with an ERROR, the scene stops its engine, as for an exception in `update(
 
 ## See also
 
+- [From the menu to the result](menu-to-result.md): the phases of a whole small game.
 - [The time of the game](game-time.md): pause, slow motion, hit stop, clocks.
 - [Several players on one screen](local-multiplayer.md): who plays the duel, and the pause of a pad unplugged.
 - [Entities](entities.md): their updates and their removal.

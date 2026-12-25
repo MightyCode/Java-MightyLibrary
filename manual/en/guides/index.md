@@ -52,5 +52,7 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   join by a button, pause when a pad is lost.
 - [Hold a button, nobody playing](hold-and-idle.md): hold to confirm with a gauge, go back to the title when nobody
   touches anything.
+- [From the menu to the result](menu-to-result.md): a whole small game in one scene, its menus, a strength given by a
+  key held, the same game played again.
 - [Show the game on Discord](discord-presence.md): what the player is doing, on their Discord profile, and their
   choice to turn it off.
