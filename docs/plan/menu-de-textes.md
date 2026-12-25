@@ -111,3 +111,31 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/text-menu`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : étapes 1 à 6, sur `feature/text-menu`. Toutes les étapes par `claude-opus-5-6`, sur décision de l'utilisateur (au lieu des modèles recommandés).
+
+**Écarts au plan, avec leur raison**
+- `TextMenu.setFont` ajouté à `setFontSize` : une entrée ne donne pas son `Button`, la police n'aurait pas été réglable.
+- `TextMenu.style()` et `entries()` ajoutés : retoucher une couleur du style par défaut sans en écrire un, parcourir les entrées.
+- `GUI.showSelected` (package) : une sélection changée par le code (`select`, `setEnabled`, `setVisible`) ou la sélection d'ouverture se voit au dessin suivant, sans une image de retard.
+- `onSelectionChanged` est appelé en fin d'`update`, avant le rappel de l'entrée, pour tout changement depuis l'`update` précédent (même fait par le code ; `null` si plus rien n'est choisissable), pas pour la sélection d'ouverture. Un seul écouteur.
+- Un clic choisit d'abord la ligne sous la souris, même immobile, puis la valide (comme `ScrollList`) : sinon un clic après une navigation au clavier serait perdu.
+- Libellé vide : pas de décoration (bouton à icône seule).
+- Espacement par défaut (non précisé dans le plan) : 1,5 ligne de la police.
+- Démo : deux descriptions de sons (`resources/sounds/menumove.sound`, `menuvalidate.sound`), courtes et peu fortes ; les sons bruts sont trop forts ou trop longs (`chime` dure 8 s).
+- Démo : la zone `menu` prend la droite de la zone `textfield`, réduite à 940 pixels. Entrée y valide le menu et secoue aussi le carré (toutes les zones travaillent à la fois, `limites.md`).
+- Objectif suivant de `current.md` : aucun n'est marqué (U), au choix de l'utilisateur.
+
+**Vérifié** (code du commit `662fc1db`)
+- Suite complète, tests à fenêtre compris, par `python tools/coverage.py --check` (`mvn -P coverage test` de tous les modules) : verte ; couverture des lignes 91,99 %, plancher laissé à 91.
+- `python tools/manual.py build` sur le commit `02417dee` (seul `docs/` a changé ensuite) et `python -m unittest discover -s tools/tests` : verts.
+- `python tools/analyse.py` : rien sur les classes touchées.
+- En jeu, `scenario.py` sur `GUIWidgets2D` au commit de la démo (depuis, une Javadoc, le manuel et les docs) : navigation, entrée grisée puis sautée, boucle, libellé changé par sa propre action, `leakcheck` sans fuite, 0 erreur et 0 avertissement.
+
+**À vérifier à la main** (`GUIWidgets2D`, zone `menu`, en bas à droite)
+- Haut et Bas (touches W et S en position QWERTY, Z et S sur un AZERTY ; croix ou stick d'une manette) ; tenue, la touche répète après une demi-seconde.
+- La souris qui sort du menu laisse l'entrée choisie ; un clic hors du menu, ou entre deux lignes, ne fait rien.
+- « Lock the next » grise l'entrée du dessous ; « Hide the last » retire la dernière.
+- Un son à chaque déplacement, un autre à la validation, tous deux discrets.
+- Aspect : « > … < » jaune, textes centrés, rien qui déborde du cadre de la zone.
