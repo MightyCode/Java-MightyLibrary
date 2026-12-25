@@ -297,6 +297,7 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
 
     private void finishLoad() {
         TextureParameters.applyParameters(this);
+        TextureParameters.wrapParameters(this, data.getWrap());
         Logger.CheckOpenGLError("Set texture parameters : " + data.getDataName());
     }
 

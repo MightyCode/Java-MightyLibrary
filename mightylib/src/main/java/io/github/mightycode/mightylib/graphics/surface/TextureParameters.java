@@ -6,8 +6,8 @@ import static org.lwjgl.opengl.GL12.*;
 import static org.lwjgl.opengl.GL30.glGenerateMipmap;
 
 /**
- * The filtering and wrapping of a texture, by named sets: realistic (linear with mipmaps, clamped), linear, pixel art
- * (nearest, repeated).
+ * The filtering and wrapping of a texture, by named sets: realistic (linear with mipmaps, clamped), linear (clamped),
+ * pixel art (nearest, repeated). The wrapping of a texture can be chosen apart ({@link #wrapParameters}).
  */
 public final class TextureParameters {
     private TextureParameters() {}
@@ -49,6 +49,18 @@ public final class TextureParameters {
 
         glTexParameteri(bindableObject.getTextureType(), GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(bindableObject.getTextureType(), GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+
+    /** Sets the wrapping of the bound texture on both axes, over that of its quality; null: left as it is. */
+    public static void wrapParameters(IGLBindable bindableObject, ETextureWrap wrap) {
+        if (wrap == null)
+            return;
+
+        int parameter = wrap == ETextureWrap.REPEAT ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+        glTexParameteri(bindableObject.getTextureType(), GL_TEXTURE_WRAP_S, parameter);
+        glTexParameteri(bindableObject.getTextureType(), GL_TEXTURE_WRAP_T, parameter);
+
+        Logger.CheckOpenGLError("Texture wrapping");
     }
 
     public static void applyParameters(IGLBindable bindableObject){

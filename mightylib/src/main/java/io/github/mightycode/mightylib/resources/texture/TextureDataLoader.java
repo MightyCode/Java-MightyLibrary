@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.texture;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.LutStrip;
+import io.github.mightycode.mightylib.graphics.surface.ETextureWrap;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -63,9 +64,10 @@ public final class TextureDataLoader extends ResourceLoader {
 
     /**
      * The textures of textures.json (field "colorSpace": "srgb" by default, "linear" for a data map; field
-     * "pixelsPerUnit": image pixels per world unit, the camera of the renderer when absent), plus the images of the textures folder it does not list: named after their file,
-     * with the default parameters of TextureData (realistic, 2D) and a warning, so a file dropped in the folder can be
-     * used (and reloaded) without editing the list.
+     * "pixelsPerUnit": image pixels per world unit, the camera of the renderer when absent; field "wrap": "repeat" or
+     * "clamp", that of the quality when absent), plus the images of the textures folder it does not list: named after
+     * their file, with the default parameters of TextureData (realistic, 2D) and a warning, so a file dropped in the
+     * folder can be used (and reloaded) without editing the list.
      */
     @Override
     public void discover(Map<String, DataType> data) {
@@ -157,6 +159,9 @@ public final class TextureDataLoader extends ResourceLoader {
                 if (information.has("pixelsPerUnit"))
                     readPixelsPerUnit(currentTexture, information.get("pixelsPerUnit"));
 
+                if (information.has("wrap"))
+                    readWrap(currentTexture, information.get("wrap"));
+
                 data.put(currentNode, currentTexture);
             } else {
                 create(data, node.getJSONObject(currentNode), currentPath + currentNode + "/");
@@ -174,6 +179,18 @@ public final class TextureDataLoader extends ResourceLoader {
 
         Logger.Warn(Logger.CATEGORY_RESOURCES, "Texture " + texture.getDataName() + ": pixelsPerUnit " + value
                 + " ignored (a number > 0), the camera of each renderer decides");
+    }
+
+    // "repeat" or "clamp"; any other value is ignored with a warning (the wrapping of the quality)
+    private static void readWrap(TextureData texture, Object value) {
+        ETextureWrap wrap = ETextureWrap.parse(String.valueOf(value));
+        if (wrap == null) {
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "Texture " + texture.getDataName() + ": wrap " + value
+                    + " ignored (repeat or clamp), the quality of the texture decides");
+            return;
+        }
+
+        texture.setWrap(wrap);
     }
 
     @Override

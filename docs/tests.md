@@ -26,7 +26,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - `graphics/shader/ShaderPreprocessor` (prélude, `#version` refusé, `#include`, `#line`, traduction du journal, include remplacé par une source plus haute)
 - `graphics/color` (`ColorSpaceTest` : résolution des modes à trois niveaux, `PictureSettingsTest`, `ColorServiceConfigTest`, `ColorServiceEngineTest`, `ColorSpaceOptionTest`)
 - encodage des textures (`TextureColorSpaceTest`, `ModelTextureRoleTest`)
-- PPU d'une texture (`TexturePixelsPerUnitTest` : lu de `textures.json`, valeur ≤ 0 ou non numérique ignorée, gardé au rechargement, détail de `resources`)
+- PPU d'une texture (`TexturePixelsPerUnitTest` : lu de `textures.json`, valeur ≤ 0 ou non numérique ignorée, gardé au rechargement, détail de `resources`) ; répétition à part de la qualité, `wrap` (`TextureDataLoaderTest` : lu, absent, inconnu avec WARNING, gardé au rechargement ; kit, GL : `TextureWrapGLTest` : paramètres de la carte, l'emporte sur la qualité, gardé après un rechargement à chaud)
 - `resources/config` (`ConfigDataLayersTest`, `ConfigMergeTest`)
 - `FilteredSource` (`FilteredSourceTest`)
 - commandes `colorspace`/`picture` (`ColorCommandsTest`)
