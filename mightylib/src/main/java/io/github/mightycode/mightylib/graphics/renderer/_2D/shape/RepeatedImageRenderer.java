@@ -29,8 +29,10 @@ import java.util.Objects;
  * <pre>
  * RepeatedImageRenderer ground = new RepeatedImageRenderer(EngineResources.TEXTURE_2D);
  * ground.setMainTextureChannel("sand");
- * ground.setSize(480, 270).setOffset(12, 0);
+ * ground.setSize(480, 270).setScroll(scroll);
  * </pre>
+ * The offset is given in pixels ({@link #setOffset}), or read from a {@link Scroll2D} at each draw.
+ * <p>
  * Placed by its position, its reference and its size like a {@link RectangleRenderer} (its scale is its size), turned
  * with its copies. Only the copies in view are drawn, as one draw; nothing is allocated by a draw in the 2D batch.
  */
@@ -46,6 +48,8 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
     private EDirection reference = EDirection.LeftUp;
     private float imageScale = 1f;
     private float offsetX, offsetY;
+    // Its offset wins over the one above, null for none
+    private Scroll2D scroll;
     private EPixelSnap pixelSnap = EPixelSnap.AUTO;
     private boolean limitReported;
 
@@ -132,7 +136,8 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
 
     /**
      * Moves the image in the rectangle, in pixels of the image: to the right and to the bottom. At (0, 0), a copy starts
-     * at the left top corner of the rectangle. Any value: an image moved by its own size is the same picture.
+     * at the left top corner of the rectangle. Any value: an image moved by its own size is the same picture. Not read
+     * while a scroll is set ({@link #setScroll}).
      *
      * @throws IllegalArgumentException when a value is not finite
      */
@@ -150,6 +155,20 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
 
     public float getOffsetY() {
         return offsetY;
+    }
+
+    /**
+     * Moves the image with this scroll, read at each draw (several renderers may share it, whatever their image); null
+     * to come back to the offset of {@link #setOffset}. The scroll is updated by the scene, not by this renderer.
+     */
+    public RepeatedImageRenderer setScroll(Scroll2D scroll) {
+        this.scroll = scroll;
+        return this;
+    }
+
+    /** The scroll that moves the image, null when none does. */
+    public Scroll2D getScroll() {
+        return scroll;
     }
 
     /**
@@ -216,8 +235,8 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
         double pixel = imageScale / (double) imagePixelsPerUnit(image);
         double pixelX = pixel / width, pixelY = pixel / height;
         boolean snapped = isPixelSnapped();
-        double x = DrawnOffset(offsetX, copyWidth, snapped);
-        double y = DrawnOffset(offsetY, copyHeight, snapped);
+        double x = DrawnOffset(scroll != null ? scroll.x() / pixel : offsetX, copyWidth, snapped);
+        double y = DrawnOffset(scroll != null ? scroll.y() / pixel : offsetY, copyHeight, snapped);
 
         Direction.AnchorOffset(reference, 1f, 1f, corner);
         copies.setRegion(region.x, region.y, region.z, region.w);

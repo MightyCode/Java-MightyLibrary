@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RepeatedImageRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Scroll2D;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
@@ -35,6 +36,15 @@ class RepeatedImageGLTest {
         // The same rectangle placed by its center
         check(runner, repeated -> repeated.setOffset(5, 7).setReferenceDirection(EDirection.None)
                 .setPosition(LEFT + WIDTH / 2f, TOP + HEIGHT / 2f), 0, 0, SIZE, SIZE, 5, 7);
+    }
+
+    // The offset of the scroll, in units, wins over that of the renderer; a pixel of the image is 1 unit times its scale
+    @Test
+    void theImageMovesWithItsScroll(SceneRunner runner) {
+        check(runner, repeated -> repeated.setOffset(1, 1).setScroll(new Scroll2D().setOffset(23, -10)), 0, 0, SIZE,
+                SIZE, 23, -10);
+        check(runner, repeated -> repeated.setOffset(4, 6).setScroll(new Scroll2D().setOffset(23, -10))
+                .setScroll(null), 0, 0, SIZE, SIZE, 4, 6);
     }
 
     @Test
