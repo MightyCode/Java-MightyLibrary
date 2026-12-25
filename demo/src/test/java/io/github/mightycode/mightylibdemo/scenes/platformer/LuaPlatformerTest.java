@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityStates;
+import io.github.mightycode.mightylib.entities.FlashComponent;
 import io.github.mightycode.mightylib.entities.IEntitySignalListener;
 import io.github.mightycode.mightylib.entities.RouteComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
@@ -495,10 +496,16 @@ class LuaPlatformerTest {
         // Pushed back by the jab: put again in reach, facing the dummy
         putPlayerAt(x - 0.6f, floor);
         steps(2);
+        assertFalse(isFlashing("dummy"));
         strikeHolding(null);
-        steps(REST_STEPS);
+        waitUntil("the dummy flashes when it is hit", () -> isFlashing("dummy"), REST_STEPS);
         assertTrue(engine.supply(() -> damageTaken() > 0), "the sword hits the dummy: " + state());
+        waitUntil("the flash of the dummy ends", () -> !isFlashing("dummy"), REST_STEPS);
         assertNoProblem();
+    }
+
+    private boolean isFlashing(String name) {
+        return entity(name).component(FlashComponent.class).isActive();
     }
 
     private double damageTaken() {

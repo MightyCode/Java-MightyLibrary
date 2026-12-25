@@ -1,11 +1,13 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.SpriteFlash;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.sprites.AsepriteZone;
+import io.github.mightycode.mightylibdemo.scenes.sprites.FlashZone;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
@@ -105,6 +107,28 @@ class Sprites2DTest {
         boolean drawn = knight.isDebugDrawEnabled();
         runner.key(AsepriteZone.DEBUG_DRAW, 1).frames(2);
         assertNotEquals(drawn, knight.isDebugDrawEnabled());
+    }
+
+    // FLASH starts the four flashes, each ending after its duration: the hits first, then the fade, then the blinks
+    @Test
+    void theFlashesOfTheZoneStartAndEnd(SceneRunner runner) {
+        runner.start("Sprites2D").untilLoaded();
+        assertTrue(runner.execute("zone flash").isSuccess());
+        List<SpriteFlash> flashes = assertInstanceOf(Sprites2D.class, runner.scene()).flash().flashes();
+        runner.frames(2);
+        for (SpriteFlash flash : flashes)
+            assertFalse(flash.isActive());
+
+        runner.key(FlashZone.FLASH, 1).frames(2);
+        for (SpriteFlash flash : flashes)
+            assertTrue(flash.isActive());
+        SpriteFlash hit = flashes.get(0), blinks = flashes.get(1), fade = flashes.get(2), picture = flashes.get(3);
+        until(runner, () -> !hit.isActive() && !picture.isActive(), 30, "the hits end");
+        assertTrue(fade.isActive());
+        assertTrue(fade.amount() < 1f, "it fades");
+        until(runner, () -> !fade.isActive(), 60, "the fade ends");
+        assertTrue(blinks.isActive());
+        until(runner, () -> !blinks.isActive(), 90, "the blinks end");
     }
 
     private static void until(SceneRunner runner, BooleanSupplier condition, int frames, String what) {
