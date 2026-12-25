@@ -332,7 +332,7 @@ public abstract class Tweak<S extends Tweak<S>> implements ITweakEntry {
 
         Engine listing = group.engine();
         if (listing != null && listing.config().getMode() == EEngineMode.DEBUG)
-            site = TweakKey.CaptureSite();
+            site = group.siteOfDeclaration();
         TweakValue before = current();
         nextDefault = defaultValue;
         defaultValue = next;

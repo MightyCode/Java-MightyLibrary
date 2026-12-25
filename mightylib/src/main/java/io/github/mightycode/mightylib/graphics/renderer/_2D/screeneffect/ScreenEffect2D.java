@@ -30,6 +30,11 @@ public abstract class ScreenEffect2D {
     public static final String INTENSITY = "intensity";
 
     private boolean enabled = true;
+    // Held on or off by a tweak, whatever the game asks
+    private boolean enabledHeld;
+    private boolean heldEnabled;
+    // Its tweakable values, while it is in a chain
+    private ScreenEffectTweaks tweaks;
     private final List<ScreenEffectParameter> parameters = new ArrayList<>();
     private final List<ScreenEffectParameter> readOnly = Collections.unmodifiableList(parameters);
     private final ScreenEffectParameter intensity;
@@ -72,8 +77,9 @@ public abstract class ScreenEffect2D {
         return this;
     }
 
+    /** False when it is turned off, by the game or by its tweak (the command tweak, group screen_effects). */
     public final boolean isEnabled() {
-        return enabled;
+        return enabledHeld ? heldEnabled : enabled;
     }
 
     /**
@@ -214,11 +220,37 @@ public abstract class ScreenEffect2D {
 
     void tick(float seconds) {
         update(seconds);
+        if (tweaks != null)
+            tweaks.sync();
+    }
+
+    boolean isGivenEnabled() {
+        return enabled;
+    }
+
+    void holdEnabled(boolean held, boolean value) {
+        enabledHeld = held;
+        heldEnabled = value;
+    }
+
+    // In a chain: its values listed by the command tweak
+    void openTweaks() {
+        if (tweaks != null)
+            return;
+        tweaks = new ScreenEffectTweaks(this);
+        // A value kept by the file of the changes holds from the first frame
+        tweaks.sync();
+    }
+
+    void closeTweaks() {
+        if (tweaks != null)
+            tweaks.close();
+        tweaks = null;
     }
 
     // False when turned off or without intensity: nothing of it is made or asked
     boolean wanted() {
-        return enabled && intensity.getNumber() > 0f;
+        return isEnabled() && intensity.getNumber() > 0f;
     }
 
     // The passes to draw this frame (its hook), asked once it is ready

@@ -19,7 +19,8 @@ import java.util.Objects;
 /**
  * A named value of a full screen effect, declared by the effect and sent to its shader: a number, a vector, a color
  * or a color lookup table. The game changes it at any time (each frame for a value that follows the music), and a
- * preset of the chain ({@link ScreenEffectPreset}) fades it to another value. Main thread.
+ * preset of the chain ({@link ScreenEffectPreset}) fades it to another value. A value tweaked by hand (the command
+ * tweak, group screen_effects) is the one read and drawn until the tweak is reset. Main thread.
  */
 public final class ScreenEffectParameter {
     private final String name;
@@ -28,6 +29,10 @@ public final class ScreenEffectParameter {
     private final float min;
     private final float max;
     private final float[] values = new float[4];
+    // What a tweak holds in place of the value given: the components of held (one bit each), a texture (null: none)
+    private final float[] held = new float[4];
+    private int heldComponents;
+    private String heldTexture;
 
     // What the shader reads
     private final ShaderValue value;
@@ -126,7 +131,7 @@ public final class ScreenEffectParameter {
 
     /** The number, or the first component of a vector or of a color. */
     public float getNumber() {
-        return values[0];
+        return get(0);
     }
 
     /**
@@ -141,7 +146,7 @@ public final class ScreenEffectParameter {
 
     /** A component of the value (0 to 3; 0 beyond those of the parameter). */
     public float get(int component) {
-        return values[component];
+        return (heldComponents & 1 << component) != 0 ? held[component] : values[component];
     }
 
     /**
@@ -169,7 +174,7 @@ public final class ScreenEffectParameter {
 
     /** Writes the color in out and returns it. */
     public Color4f getColor(Color4f out) {
-        out.set(values[0], values[1], values[2], values[3]);
+        out.set(get(0), get(1), get(2), get(3));
         return out;
     }
 
@@ -177,7 +182,7 @@ public final class ScreenEffectParameter {
 
     /** The texture of a table (the one it fades to, during a fade); null for the other kinds. */
     public String getTexture() {
-        return texture;
+        return heldTexture != null ? heldTexture : texture;
     }
 
     /**
@@ -194,12 +199,12 @@ public final class ScreenEffectParameter {
 
     /** The texture a table fades from, null when it does not fade. */
     public String getFromTexture() {
-        return fromTexture;
+        return heldTexture != null ? null : fromTexture;
     }
 
     /** How far a table is in its fade: 0 at the table it fades from, 1 (no fade) at its own. */
     public float getMix() {
-        return mix;
+        return heldTexture != null ? 1f : mix;
     }
 
     private void check(EScreenEffectParameter expected) {
@@ -211,9 +216,40 @@ public final class ScreenEffectParameter {
         return Float.isNaN(number) ? min : Math.max(min, Math.min(max, number));
     }
 
+    // ---- Tweaks (ScreenEffectTweaks) ----
+
+    // The value given by the game, a preset or the effect, whatever a tweak holds
+    float given(int component) {
+        return values[component];
+    }
+
+    String givenTexture() {
+        return texture;
+    }
+
+    void hold(int component, float number) {
+        held[component] = kind == EScreenEffectParameter.NUMBER ? Clamp(number, min, max) : number;
+        heldComponents |= 1 << component;
+    }
+
+    void holdTexture(String texture) {
+        heldTexture = texture;
+    }
+
+    // Gives back count components from this one, and the texture
+    void free(int component, int count) {
+        for (int i = component; i < Math.min(4, component + count); ++i)
+            heldComponents &= ~(1 << i);
+        heldTexture = null;
+    }
+
+    void free() {
+        free(0, 4);
+    }
+
     // ---- Fade (the chain) ----
 
-    // The current value, to fade from
+    // The current value given, to fade from
     void copyTo(float[] out) {
         System.arraycopy(values, 0, out, 0, 4);
     }
@@ -268,9 +304,9 @@ public final class ScreenEffectParameter {
      */
     boolean resolveTable(Material material) {
         Resources resources = Views.engine().resources();
-        if (!shown.resolve(resources, texture, name)) {
+        if (!shown.resolve(resources, getTexture(), name)) {
             // The table it fades to is still loading: the one it leaves is shown until then
-            if (fromTexture == null || !from.resolve(resources, fromTexture, name))
+            if (getFromTexture() == null || !from.resolve(resources, fromTexture, name))
                 return false;
             from.bind(material, unit, shown);
             from.bind(material, unit + 1);
@@ -278,7 +314,7 @@ public final class ScreenEffectParameter {
             return true;
         }
 
-        if (fromTexture != null && (!from.resolve(resources, fromTexture, name) || from.size != shown.size)) {
+        if (getFromTexture() != null && (!from.resolve(resources, fromTexture, name) || from.size != shown.size)) {
             if (from.size != 0 && from.size != shown.size)
                 Logger.Warn(Logger.CATEGORY_RESOURCES, "The color lookup tables " + fromTexture + " (" + from.size
                         + ") and " + texture + " (" + shown.size + ") have different sizes: switched without a fade");
@@ -288,8 +324,9 @@ public final class ScreenEffectParameter {
 
         shown.bind(material, unit);
         // Without a fade both units read the same table
-        (fromTexture != null ? from : shown).bind(material, unit + 1, from);
-        sizes.set(shown.size, fromTexture != null ? from.size : shown.size);
+        boolean fading = getFromTexture() != null;
+        (fading ? from : shown).bind(material, unit + 1, from);
+        sizes.set(shown.size, fading ? from.size : shown.size);
         return true;
     }
 
@@ -297,25 +334,25 @@ public final class ScreenEffectParameter {
     void send() {
         switch (kind) {
             case NUMBER:
-                if (values[0] != sentNumber) {
-                    sentNumber = values[0];
+                if (get(0) != sentNumber) {
+                    sentNumber = get(0);
                     value.setObject(sentNumber);
                 }
                 break;
             case LUT:
-                if (mix != sentMix) {
-                    sentMix = mix;
-                    mixValue.setObject(mix);
+                if (getMix() != sentMix) {
+                    sentMix = getMix();
+                    mixValue.setObject(sentMix);
                 }
                 break;
             default:
                 Object holder = value.getObject();
                 if (holder instanceof Vector2f)
-                    ((Vector2f) holder).set(values[0], values[1]);
+                    ((Vector2f) holder).set(get(0), get(1));
                 else if (holder instanceof Vector3f)
-                    ((Vector3f) holder).set(values[0], values[1], values[2]);
+                    ((Vector3f) holder).set(get(0), get(1), get(2));
                 else
-                    ((Vector4f) holder).set(values[0], values[1], values[2], values[3]);
+                    ((Vector4f) holder).set(get(0), get(1), get(2), get(3));
                 break;
         }
     }

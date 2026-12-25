@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.interna
 import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.graphics.utils.GpuTimer;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
@@ -16,6 +17,8 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -32,6 +35,8 @@ public final class ScreenEffects2D {
         ScreenEffectAccess.setEffects(new Access());
     }
 
+    private static final int MAX_PRESETS = 32;
+
     private final IView view;
     // The surface of the view: read by the first pass, written by the last one
     private final FrameBuffer surface;
@@ -40,6 +45,9 @@ public final class ScreenEffects2D {
     private final Predicate<ScreenEffect2D> ready = ScreenEffect2D::ready;
     private final ScreenEffectFade fade = new ScreenEffectFade();
     private ScreenEffectPreset preset;
+    // The presets applied, one per name, the last applied at the end
+    private final List<ScreenEffectPreset> presets = new ArrayList<>();
+    private final List<ScreenEffectPreset> readOnlyPresets = Collections.unmodifiableList(presets);
     private boolean enabled = true;
     private IClock clock;
 
@@ -55,6 +63,8 @@ public final class ScreenEffects2D {
     private boolean applying;
     private boolean misuseReported;
     private int lastPasses;
+    private final GpuTimer gpuTimer = new GpuTimer("screen effects");
+    private long lastNanos;
     private boolean released;
 
     private ScreenEffects2D(IView view, FrameBuffer surface) {
@@ -82,6 +92,7 @@ public final class ScreenEffects2D {
         checkAlive();
         checkNotApplying();
         effects.add(index, effect);
+        effect.openTweaks();
         return this;
     }
 
@@ -92,6 +103,7 @@ public final class ScreenEffects2D {
             return false;
 
         fade.forget(effect);
+        effect.closeTweaks();
         effect.releasePass();
         return true;
     }
@@ -141,7 +153,19 @@ public final class ScreenEffects2D {
         Objects.requireNonNull(preset, "preset");
         fade.start(effects, preset, seconds);
         this.preset = preset;
+        remember(preset);
         return this;
+    }
+
+    private void remember(ScreenEffectPreset applied) {
+        for (int i = presets.size() - 1; i >= 0; --i) {
+            if (presets.get(i).name().equals(applied.name()))
+                presets.remove(i);
+        }
+        // A game that makes a preset of another name each time keeps the last ones
+        if (presets.size() == MAX_PRESETS)
+            presets.remove(0);
+        presets.add(applied);
     }
 
     /** The curve of the fades started from now on (linear by default). */
@@ -158,6 +182,11 @@ public final class ScreenEffects2D {
     /** The last preset applied, null when none was. */
     public ScreenEffectPreset preset() {
         return preset;
+    }
+
+    /** The presets applied so far, one per name (the 32 last ones), the last applied at the end; read only. */
+    public List<ScreenEffectPreset> presets() {
+        return readOnlyPresets;
     }
 
     // ---- Image ----
@@ -190,11 +219,26 @@ public final class ScreenEffects2D {
         return lastPasses;
     }
 
+    /** CPU time of the last application of the chain, in milliseconds (the GPU works later); 0 without a pass. */
+    public double lastMillis() {
+        return lastNanos / 1_000_000.0;
+    }
+
+    /**
+     * GPU time of a recent application of the chain, in milliseconds, known a few frames late (never waited for): -1
+     * before the first result.
+     */
+    public double lastGpuMillis() {
+        return gpuTimer.lastMillis();
+    }
+
     private void run() {
         lastPasses = 0;
+        lastNanos = 0;
         if (!enabled)
             return;
 
+        long start = System.nanoTime();
         applying = true;
         try {
             int count = passes.build(effects, ready);
@@ -217,6 +261,7 @@ public final class ScreenEffects2D {
             if (scissor)
                 state.capability(GLStateCache.SCISSOR_TEST, false);
             GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight());
+            gpuTimer.begin();
 
             for (int i = 0; i < count; ++i) {
                 FrameBuffer target = surfaceOf(passes.target(i));
@@ -231,12 +276,17 @@ public final class ScreenEffects2D {
                 copy.material().setMainTexture(first);
                 copy.display();
             }
+            gpuTimer.end();
             lastPasses = count + passes.copies();
 
             if (scissor)
                 state.capability(GLStateCache.SCISSOR_TEST, true);
             GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+            lastNanos = System.nanoTime() - start;
+            view.engine().stats().countScreenEffects(lastPasses, lastNanos, gpuTimer.lastNanos());
         } finally {
+            // Nothing when it ended above: an effect that throws leaves no measure running
+            gpuTimer.end();
             passes.clear();
             applying = false;
         }
@@ -333,9 +383,12 @@ public final class ScreenEffects2D {
 
         released = true;
         fade.clear();
-        for (int i = 0; i < effects.size(); ++i)
+        for (int i = 0; i < effects.size(); ++i) {
+            effects.get(i).closeTweaks();
             effects.get(i).releasePass();
+        }
         effects.clear();
+        gpuTimer.release();
         if (copy != null) {
             copy.unload();
             copy = null;

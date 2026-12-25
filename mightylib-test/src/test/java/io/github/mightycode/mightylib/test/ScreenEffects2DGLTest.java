@@ -22,9 +22,11 @@ import io.github.mightycode.mightylib.resources.texture.NeutralLutTextureData;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
@@ -513,6 +515,63 @@ class ScreenEffects2DGLTest {
         grading.setLut("lut/unknown");
         runner.frames(2);
         assertSameImage(without, runner.capture(), "skipped");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theCommandShowsAndChangesTheChain(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        assertFalse(runner.execute("effects").isSuccess(), "no chain");
+        scene.effects = scene.enableScreenEffects2D();
+        scene.effects.add(new InvertEffect2D()).add(new ColorGradingEffect2D());
+        ScreenEffectPreset half = new ScreenEffectPreset("half").set(InvertEffect2D.NAME, ScreenEffect2D.INTENSITY,
+                0.5f);
+        scene.effects.transitionTo(half, 0f).transitionTo(new ScreenEffectPreset("full").set(InvertEffect2D.NAME,
+                ScreenEffect2D.INTENSITY, 1f), 0f);
+        runner.frames(3);
+
+        CommandResult state = runner.execute("effects");
+        assertTrue(state.isSuccess(), state.getMessage());
+        JSONObject data = state.getData();
+        assertEquals(2, data.getInt("passes"));
+        assertEquals("full", data.getString("preset"));
+        assertEquals(2, data.getJSONArray("presets").length());
+        JSONObject grading = data.getJSONArray("effects").getJSONObject(1);
+        assertEquals("grading", grading.getString("name"));
+        assertEquals(EngineResources.NEUTRAL_LUT, grading.getJSONObject("parameters").getJSONObject("lut")
+                .getString("texture"));
+        assertTrue(data.getDouble("cpuMs") > 0);
+        assertTrue(state.getMessage().contains("invert, intensity 1.00"), state.getMessage());
+
+        assertTrue(runner.execute("effects effect invert off").isSuccess());
+        runner.frames(2);
+        assertRgb(rgb(WORLD, false), scene.worldPixel(runner.capture()), "the inversion turned off");
+        assertTrue(runner.execute("effects effect invert on").isSuccess());
+        assertTrue(runner.execute("effects preset half").isSuccess());
+        runner.frames(2);
+        assertRgb(new int[]{128, 128, 128}, scene.worldPixel(runner.capture()), "the first preset again");
+        assertTrue(runner.execute("effects intensity invert 0").isSuccess());
+        assertEquals(0f, scene.effects.effect("invert").getIntensity());
+        assertFalse(runner.execute("effects effect blur off").isSuccess(), "not in the chain");
+        assertFalse(runner.execute("effects preset night").isSuccess(), "never applied");
+        assertTrue(runner.execute("effects off").isSuccess());
+        runner.frames(1);
+        assertEquals(0, scene.effects.lastPasses());
+
+        // A tweak wins over the value of the game until it is reset
+        assertTrue(runner.execute("effects on").isSuccess());
+        CommandResult tweak = runner.execute("tweak set screen_effects.invert.intensity 1");
+        assertTrue(tweak.isSuccess(), tweak.getMessage());
+        runner.frames(2);
+        scene.effects.effect("invert").setIntensity(0.2f);
+        runner.frames(1);
+        assertRgb(rgb(WORLD, true), scene.worldPixel(runner.capture()), "held by the tweak");
+        assertTrue(runner.execute("tweak reset screen_effects.invert.intensity").isSuccess());
+        runner.frames(2);
+        assertEquals(0.2f, scene.effects.effect("invert").getIntensity(), "the value of the game again");
+
+        JSONObject stats = runner.execute("stats").getData().getJSONObject("screenEffects2D");
+        assertTrue(stats.has("passesPerFrame") && stats.has("cpuMs") && stats.has("gpuMs"));
         runner.toEmptyScene();
     }
 
