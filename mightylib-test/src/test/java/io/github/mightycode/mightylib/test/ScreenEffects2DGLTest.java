@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BlurEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
@@ -9,11 +10,14 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.LutStri
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectParameter;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectRoute;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectSurface;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ShakeEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.ScreenEffectAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.IClock;
@@ -112,6 +116,36 @@ class ScreenEffects2DGLTest {
         protected void prepare(int pass) {
             if (fails)
                 throw new UnsupportedOperationException("thrown by the test");
+        }
+    }
+
+    // Inverts the image into a surface of half its size, and back into the image
+    static final class HalfEffect extends ScreenEffect2D {
+        final ScreenEffectSurface half = surface(0.5f);
+        final int[] viewport = new int[4];
+        // Breaks the rule of the last pass
+        boolean refused;
+
+        HalfEffect() {
+            super("half", EngineResources.SCREEN_INVERT);
+        }
+
+        @Override
+        protected int passes() {
+            return 2;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0 || refused)
+                route.write(half);
+        }
+
+        @Override
+        protected void prepare(int pass) {
+            GLContext context = GLContext.current();
+            viewport[2 * pass] = context.viewportWidth();
+            viewport[2 * pass + 1] = context.viewportHeight();
         }
     }
 
@@ -679,6 +713,83 @@ class ScreenEffects2DGLTest {
             ScreenEffectAccess.effects().update(scene.effects);
             ScreenEffectAccess.effects().surfaceEnding(scene.effects);
         }
+    }
+
+    @Test
+    void aRoutedEffectDrawsThroughItsWorkSurface(SceneRunner runner) {
+        Map<String, Integer> before = runner.leakSnapshot();
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        HalfEffect effect = new HalfEffect();
+        scene.effects.add(effect);
+        assertFalse(effect.half.isCreated());
+        scene.applies = 1;
+        runner.frames(2);
+        assertImage(scene, runner.capture(), false, false, "inverted twice");
+        int halfWidth = (scene.width + 1) / 2;
+        int halfHeight = (scene.height + 1) / 2;
+        assertEquals(halfWidth, effect.half.width());
+        assertEquals(halfHeight, effect.half.height());
+        assertArrayEquals(new int[]{halfWidth, halfHeight, scene.width, scene.height}, effect.viewport);
+        assertEquals(3, scene.effects.lastPasses(), "its two passes and the copy back");
+        assertEquals(2, scene.effects.surfaceCount(), "the one of the chain and the one of the effect");
+        JSONObject described = runner.execute("effects").getData();
+        assertEquals("[[" + halfWidth + "," + halfHeight + "]]", described.getJSONArray("effects").getJSONObject(0)
+                .getJSONArray("surfaces").toString());
+
+        // Between two effects, which read and write the image of the chain
+        scene.effects.add(0, new InvertEffect2D()).add(new InvertEffect2D("after"));
+        runner.frames(2);
+        assertImage(scene, runner.capture(), false, false, "in the middle");
+        assertEquals(4, scene.effects.lastPasses());
+
+        // Out of the chain: its surface deleted; in the chain of a view of another size: made at this size
+        assertTrue(scene.effects.remove(effect));
+        assertFalse(effect.half.isCreated());
+        assertEquals(2, scene.effects.surfaceCount());
+        try (Views.Scope ignored = Views.enter(scene)) {
+            FrameBuffer other = new FrameBuffer(new BasicBindableObject(), 101, 40);
+            ScreenEffects2D chain = ScreenEffectAccess.effects().create(scene, other);
+            chain.add(effect);
+            other.bindFrameBuffer();
+            GLContext.setViewport(0, 0, 101, 40);
+            chain.apply();
+            assertEquals(51, effect.half.width());
+            assertEquals(20, effect.half.height());
+            assertTrue(effect.half.isCreated());
+            assertEquals(101, GLContext.current().viewportWidth(), "given back");
+            assertTrue(other.isBound());
+            other.unbindFrameBuffer();
+            ScreenEffectAccess.effects().release(chain);
+            other.unload();
+        }
+        assertFalse(effect.half.isCreated());
+
+        // Released with its scene
+        scene.effects.add(effect);
+        runner.frames(2);
+        assertTrue(effect.half.isCreated());
+        runner.toEmptyScene();
+        assertFalse(effect.half.isCreated());
+        runner.assertNoLeak(before);
+    }
+
+    @Test
+    void anEffectWhoseRouteIsRefusedIsAnErrorOnce(SceneRunner runner) {
+        runner.engine().expectProblem(ELogLevel.ERROR, "effect half is skipped, the route of its pass 1 is refused");
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        HalfEffect effect = new HalfEffect();
+        effect.refused = true;
+        scene.effects.add(effect).add(new InvertEffect2D());
+        runner.frames(3);
+        assertImage(scene, runner.capture(), true, true, "the other effect alone");
+        assertFalse(effect.half.isCreated());
+
+        effect.refused = false;
+        runner.frames(2);
+        assertTrue(effect.half.isCreated(), "drawn again");
+        runner.toEmptyScene();
     }
 
     // As in a released game: the checks of the GL errors build their messages

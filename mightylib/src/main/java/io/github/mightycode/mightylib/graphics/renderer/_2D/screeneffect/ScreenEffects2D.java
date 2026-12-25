@@ -96,7 +96,7 @@ public final class ScreenEffects2D {
         return this;
     }
 
-    /** Takes the effect out of the chain (its GL objects deleted); false when it was not in it. */
+    /** Takes the effect out of the chain (its GL objects and its work surfaces deleted); false when it was not in it. */
     public boolean remove(ScreenEffect2D effect) {
         checkNotApplying();
         if (!effects.remove(effect))
@@ -241,7 +241,7 @@ public final class ScreenEffects2D {
         long start = System.nanoTime();
         applying = true;
         try {
-            int count = passes.build(effects, ready);
+            int count = passes.build(effects, ready, surface.getWidth(), surface.getHeight());
             if (count == 0)
                 return;
 
@@ -260,26 +260,33 @@ public final class ScreenEffects2D {
             boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
             if (scissor)
                 state.capability(GLStateCache.SCISSOR_TEST, false);
-            GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight());
             gpuTimer.begin();
 
             FrameBuffer bound = null;
             try {
+                for (int i = 0; i < count; ++i)
+                    ensureWorkSurfaces(passes.route(i));
                 for (int i = 0; i < count; ++i) {
-                    FrameBuffer target = surfaceOf(passes.target(i));
+                    ScreenEffectRoute route = passes.route(i);
+                    FrameBuffer input = surfaceOf(passes.input(i));
+                    FrameBuffer target = route.target() == null ? surfaceOf(passes.target(i))
+                            : route.target().buffer();
                     // The last pass writes into the surface of the view, bound: its depth and its stencil are not
                     // touched
                     if (target != surface) {
                         target.bindFrameBuffer();
                         bound = target;
                     }
-                    passes.effect(i).draw(passes.index(i), surfaceOf(passes.source(i)));
+                    GLContext.setViewport(0, 0, target.getWidth(), target.getHeight());
+                    passes.effect(i).draw(passes.index(i), route.source() == null ? input : route.source().buffer(),
+                            input, route);
                     if (bound != null) {
                         bound.unbindFrameBuffer();
                         bound = null;
                     }
                 }
                 if (passes.copies() > 0) {
+                    GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight());
                     copy.material().setMainTexture(first);
                     copy.display();
                 }
@@ -294,7 +301,7 @@ public final class ScreenEffects2D {
             }
             lastPasses = count + passes.copies();
             lastNanos = System.nanoTime() - start;
-            view.engine().stats().countScreenEffects(lastPasses, lastNanos, gpuTimer.lastNanos());
+            view.engine().stats().countScreenEffects(lastPasses, surfaceCount(), lastNanos, gpuTimer.lastNanos());
         } finally {
             // Nothing when it ended above: an effect that throws leaves no measure running
             gpuTimer.end();
@@ -305,6 +312,17 @@ public final class ScreenEffects2D {
 
     private FrameBuffer surfaceOf(int place) {
         return place == ScreenEffectPasses.VIEW ? surface : place == ScreenEffectPasses.FIRST ? first : second;
+    }
+
+    private void ensureWorkSurfaces(ScreenEffectRoute route) {
+        if (route.source() != null)
+            route.source().ensure(surface);
+        if (route.target() != null)
+            route.target().ensure(surface);
+        for (int i = 0; i < route.images(); ++i) {
+            if (route.image(i) != null)
+                route.image(i).ensure(surface);
+        }
     }
 
     // The surfaces of the chain follow the size and the format of the surface of the view
@@ -348,9 +366,15 @@ public final class ScreenEffects2D {
         return copy.material().isShaderLoaded();
     }
 
-    /** Surfaces the chain holds now (0 to 2): none before the first frame with an effect to draw. */
+    /**
+     * Surfaces the chain holds now: its own (0 to 2) and the work surfaces of its effects ({@link
+     * ScreenEffect2D#surfaces}). None before the first frame with an effect to draw.
+     */
     public int surfaceCount() {
-        return (first != null ? 1 : 0) + (second != null ? 1 : 0);
+        int count = (first != null ? 1 : 0) + (second != null ? 1 : 0);
+        for (int i = 0; i < effects.size(); ++i)
+            count += effects.get(i).surfaceCount();
+        return count;
     }
 
     private void checkAlive() {

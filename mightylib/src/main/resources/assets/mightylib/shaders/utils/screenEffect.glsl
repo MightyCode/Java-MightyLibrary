@@ -22,6 +22,14 @@ vec4 screenIn(vec2 coords) {
     return mlScreenEncoded ? vec4(toSRGB(texel.rgb), texel.a) : texel;
 }
 
+// Another image of the pass (ScreenEffectRoute.addInput, addImage) at these coordinates, read as screenIn reads its
+// own, whatever its size
+vec4 screenAt(sampler2D image, vec2 coords) {
+    vec2 halfTexel = 0.5 / vec2(textureSize(image, 0));
+    vec4 texel = texture(image, clamp(coords, halfTexel, 1.0 - halfTexel));
+    return mlScreenEncoded ? vec4(toSRGB(texel.rgb), texel.a) : texel;
+}
+
 // A color of the color space of the effect, as it is written
 vec4 screenOut(vec4 color) {
     return mlScreenEncoded ? vec4(toLinear(color.rgb), color.a) : color;
