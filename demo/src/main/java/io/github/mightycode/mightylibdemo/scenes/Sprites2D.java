@@ -13,14 +13,15 @@ import io.github.mightycode.mightylibdemo.scenes.sprites.AnimationsZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.AsepriteZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.DebugZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.FlashZone;
+import io.github.mightycode.mightylibdemo.scenes.sprites.ScrollingZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.TextsZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.TilesZone;
 
 /**
  * The first things a 2D game draws, zones of one world (DemoZones), a class each in scenes/sprites: a tile map and a
  * texture atlas packed at the init (the one P of Resources2D preloads), animated sprites, a knight of an export of
- * Aseprite on its round, sprites that flash, texts (padding, wrapping, sizes) and the debug renderers. Everything goes
- * through the 2D batch. ESCAPE goes back to the menu.
+ * Aseprite on its round, sprites that flash, images repeated that scroll, texts (padding, wrapping, sizes) and the
+ * debug renderers. Everything goes through the 2D batch. ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Sprites2D" wait-loaded "zone tiles" "input key T" "?gl summary"
  */
 public class Sprites2D extends Scene {
@@ -31,6 +32,7 @@ public class Sprites2D extends Scene {
     private static final float[] DEBUG = {720, 500, 760, 440};
     private static final float[] ASEPRITE = {1340, 1000, 560, 700};
     private static final float[] FLASH = {40, 1750, 1860, 440};
+    private static final float[] SCROLLING = {40, 2240, 1860, 440};
     private static final String ATLAS = "atlas1";
 
     private TextureDataAtlas atlas;
@@ -39,6 +41,7 @@ public class Sprites2D extends Scene {
     private AnimationsZone animations;
     private AsepriteZone aseprite;
     private FlashZone flash;
+    private ScrollingZone scrolling;
     private TextsZone texts;
     private DebugZone debug;
 
@@ -47,7 +50,7 @@ public class Sprites2D extends Scene {
 
     @Override
     protected String[] getInvolvedBatch() {
-        return new String[]{"anim", "knight", "map-assets", "pixelfonts"};
+        return new String[]{"anim", "knight", "map-assets", "pixelfonts", "scrolling"};
     }
 
     // The atlas is packed on the workers with the resources of the scene, freed by release
@@ -70,7 +73,8 @@ public class Sprites2D extends Scene {
                         demoHelp.key(AsepriteZone.ATTACK) + " makes the knight attack (aseprite)",
                         demoHelp.key(AsepriteZone.DEBUG_DRAW) + " switches the drawing of its points (crosses) and "
                                 + "boxes (aseprite)",
-                        demoHelp.key(FlashZone.FLASH) + " starts the flashes again (flash)")
+                        demoHelp.key(FlashZone.FLASH) + " starts the flashes again (flash)",
+                        demoHelp.key(ScrollingZone.PAUSE) + " pauses the scrolling (scrolling)")
                 .commands("gl summary",
                         "batch",
                         "anim sets",
@@ -82,12 +86,14 @@ public class Sprites2D extends Scene {
         animations = new AnimationsZone(ANIMATIONS);
         aseprite = new AsepriteZone(ASEPRITE);
         flash = new FlashZone(FLASH);
+        scrolling = new ScrollingZone(SCROLLING);
         texts = new TextsZone(TEXTS);
         debug = new DebugZone(DEBUG);
         place("tiles", TILES);
         place("animations", ANIMATIONS);
         place("aseprite", ASEPRITE);
         place("flash", FLASH);
+        place("scrolling", SCROLLING);
         place("texts", TEXTS);
         place("debug", DEBUG);
 
@@ -98,6 +104,7 @@ public class Sprites2D extends Scene {
         animations.launch(resources().getResource(AnimationSetData.class, "slime"));
         aseprite.launch(resources().getResource(AnimationSetData.class, "knight"));
         flash.launch(resources().getResource(AnimationSetData.class, "knight"));
+        scrolling.launch(engine().time());
         texts.launch();
         debug.launch(camera2D());
     }
@@ -119,6 +126,7 @@ public class Sprites2D extends Scene {
         animations.update();
         aseprite.update(context().getKeyboardManager(), debugDraw());
         flash.update(context().getKeyboardManager());
+        scrolling.update(context().getKeyboardManager());
     }
 
     @Override
@@ -130,6 +138,7 @@ public class Sprites2D extends Scene {
         animations.display();
         aseprite.display();
         flash.display();
+        scrolling.display();
         texts.display();
         debug.display();
         zones.display();
@@ -151,6 +160,7 @@ public class Sprites2D extends Scene {
         animations.unload();
         aseprite.unload();
         flash.unload();
+        scrolling.unload();
         texts.unload();
         debug.unload();
     }
@@ -162,6 +172,10 @@ public class Sprites2D extends Scene {
 
     FlashZone flash() {
         return flash;
+    }
+
+    ScrollingZone scrolling() {
+        return scrolling;
     }
 
     @Override
