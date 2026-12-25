@@ -240,7 +240,7 @@ class ThrowLevelTest {
         assertEquals(0, level.ground(0));
         assertEquals(0, level.ground(-10));
         float highest = 0;
-        for (float x = 0; x < 200; x += ThrowLevel.BUMP_WIDTH) {
+        for (int x = 0; x < 200; ++x) {
             assertTrue(level.ground(x) >= 0 && level.ground(x) <= ThrowLevel.MAX_BUMP);
             highest = Math.max(highest, level.ground(x));
         }

@@ -132,10 +132,10 @@ public final class ThrowField {
         earth.display();
         // From the step under the left side of the screen
         float width = ThrowLevel.BUMP_WIDTH;
-        float first = (float) Math.floor((-THROWER_X - ground.x()) / width) * width;
-        for (float step = first; screenX(step) < WIDTH; step += width) {
-            float bump = level.ground(step + width / 2);
-            fill(screenX(step), GROUND_Y - bump, width, bump + 0.25f, GRASS);
+        int first = (int) Math.floor((-THROWER_X - ground.x()) / width);
+        for (int step = first; screenX(step * width) < WIDTH; ++step) {
+            float bump = level.ground((step + 0.5f) * width);
+            fill(screenX(step * width), GROUND_Y - bump, width, bump + 0.25f, GRASS);
         }
     }
 
