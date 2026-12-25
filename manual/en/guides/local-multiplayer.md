@@ -90,7 +90,8 @@ a window: a scene test with [[api:GamepadManager#connectVirtual()]].
 ## Limits
 
 - Two keyboards plugged to the computer are one keyboard: the system does not tell them apart.
-- The interface (buttons, focus) has no player: any device moves in a menu.
+- The interface (buttons, focus) has no player: any device moves in it. Only a [text menu](text-menus.md#one-menu-per-player)
+  can be read by one player.
 
 ## See also
 

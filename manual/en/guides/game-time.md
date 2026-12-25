@@ -30,8 +30,8 @@ ends as it began. While it is paused:
   ([[api:FollowCamera2DComponent#setClock|setClock]] gives them the clock of a world, or the real one).
 
 The scene itself is never paused: it holds the menu. What must move in the pause reads the real time:
-[[api:GameTime#RealDeltaTime()|GameTime.RealDeltaTime()]] and [[api:GameTime#RealTime()|RealTime()]]. The scroll
-lists, the free camera and the console of the engine already do.
+[[api:GameTime#RealDeltaTime()|GameTime.RealDeltaTime()]] and [[api:GameTime#RealTime()|RealTime()]]. The text
+menus, the scroll lists, the free camera and the console of the engine already do.
 
 ## Sounds that pause with the game
 
