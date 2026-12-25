@@ -142,8 +142,8 @@ class EngineResourcesTest {
     }
 
     @Test
-    void theBatchLoadsTheTwoRegularFontsOnly() {
-        assertEquals(List.of(EngineResources.DEFAULT_FONT, EngineResources.CONSOLE_FONT),
+    void theBatchLoadsTheRegularFontsOnly() {
+        assertEquals(List.of(EngineResources.DEFAULT_FONT, EngineResources.CONSOLE_FONT, EngineResources.PIXEL_FONT),
                 EngineResources.loadedFonts());
         List<String> textures = new ArrayList<>(EngineResources.loadedFonts());
         textures.add(EngineResources.WHITE_TEXTURE);
@@ -200,9 +200,31 @@ class EngineResourcesTest {
         }
     }
 
+    // Sharp at 16 pixels and its multiples: read by the nearest texel, and every measure is a whole number of pixels
     @Test
-    void theLicenseOfTheFontsIsNextToTheAtlas() {
-        assertTrue(readIfFile("textures/fonts/OFL.txt").contains("SIL OPEN FONT LICENSE Version 1.1"));
+    void thePixelFontIsMadeOfWholePixels() {
+        JSONObject atlases = FileMethods.readJSONObject(engine, "textures/textures.json")
+                .getJSONObject("textures").getJSONObject("fonts");
+        for (String name : List.of(EngineResources.PIXEL_FONT, EngineResources.PIXEL_FONT_BOLD,
+                EngineResources.PIXEL_FONT_ITALIC, EngineResources.PIXEL_FONT_BOLD_ITALIC)) {
+            assertEquals("pixelart", atlases.getJSONObject(name).getString("qualityType"), name);
+
+            FontFile file = new FontFile("textures/fonts/" + name + ".fnt");
+            file.load(engine);
+            assertEquals(16, file.getReferenceSize(), name);
+            assertEquals(20, file.getLineHeight() * 16, name);
+
+            // Without a character, the font gives the space: the accents of the European languages are drawn
+            for (char c : "ÀÂÇÉÈÊËÎÏÔŒÙÛÜŸàâçéèêëîïôœùûüÿßñõåøæąčđęłőřşťůžȘț€«»“”‘’…–—ΑΩαωЖяё".toCharArray())
+                assertTrue(file.getCharacter(c).getWidth() * 16 > 1, name + ": missing " + c);
+        }
+    }
+
+    @Test
+    void theLicensesOfTheFontsAreNextToTheAtlases() {
+        for (String license : List.of("OFL.txt", "OFL-ComicRelief.txt"))
+            assertTrue(readIfFile("textures/fonts/" + license).toUpperCase()
+                    .contains("SIL OPEN FONT LICENSE VERSION 1.1"), license);
     }
 
     @Test
