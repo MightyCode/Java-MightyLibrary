@@ -223,6 +223,81 @@ class Throw2DTest {
     }
 
     @Test
+    void theGaugeGoesUpThenDown() {
+        assertEquals(0, Throw2D.gauge(0));
+        assertEquals(0.5f, Throw2D.gauge(Throw2D.FULL / 2), 1e-5f);
+        assertEquals(1, Throw2D.gauge(Throw2D.FULL));
+        assertEquals(0.5f, Throw2D.gauge(Throw2D.FULL * 1.5f), 1e-5f);
+        assertEquals(0, Throw2D.gauge(Throw2D.FULL * 2), 1e-5f);
+        assertEquals(0.5f, Throw2D.gauge(Throw2D.FULL * 2.5f), 1e-5f);
+    }
+
+    // Held half the time of the full strength; the throw keeps the one of the last tick held
+    @Test
+    void theStrengthIsTheTimeTheThrowIsHeld(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        choose(runner, "Light stone");
+        int half = Math.round(Throw2D.FULL / 2 / runner.engine().engine().time().fixedDeltaTime());
+        runner.keyHold(GLFW_KEY_SPACE).frames(half + 1);
+        assertTrue(level.isCharging());
+        assertEquals(0.5f, level.strength(), 0.02f);
+        float held = level.strength();
+        runner.keyRelease(GLFW_KEY_SPACE).frames(2);
+        assertEquals(EThrowPhase.FLIGHT, level.phase());
+        assertEquals(held, level.strength(), 0.02f);
+    }
+
+    // The key that validated the menu of the turn, still down for a while: nothing charges before another press
+    @Test
+    void theKeyOfTheMenuDoesNotCharge(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        runner.keyHold(GLFW_KEY_SPACE).frames(60);
+        assertEquals(EThrowPhase.AIM, level.phase());
+        assertFalse(level.isCharging());
+        runner.keyRelease(GLFW_KEY_SPACE).frames(5);
+        assertEquals(EThrowPhase.AIM, level.phase());
+        runner.keyHold(GLFW_KEY_SPACE).frames(3);
+        assertTrue(level.isCharging());
+        assertTrue(level.strength() < 0.1f, "counted from this press");
+        runner.keyRelease(GLFW_KEY_SPACE);
+    }
+
+    @Test
+    void aPauseForgetsTheCharge(SceneRunner runner) {
+        open(runner);
+        choose(runner, "1 player");
+        choose(runner, "Light stone");
+        runner.keyHold(GLFW_KEY_SPACE).frames(20);
+        assertTrue(level.isCharging());
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(60);
+        assertFalse(level.isCharging());
+        // Closed with the key still down: neither charged nor thrown, even once let go
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(20);
+        assertFalse(level.isCharging());
+        runner.keyRelease(GLFW_KEY_SPACE).frames(5);
+        assertEquals(EThrowPhase.AIM, level.phase());
+
+        // "Resume" validated by the key of the throw does not charge either
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+        runner.keyHold(GLFW_KEY_SPACE).frames(20);
+        assertFalse(game(runner).isPaused());
+        assertFalse(level.isCharging());
+        runner.keyRelease(GLFW_KEY_SPACE).frames(2);
+
+        // The console pauses too
+        runner.keyHold(GLFW_KEY_SPACE).frames(20);
+        assertTrue(level.isCharging());
+        assertTrue(runner.execute("time pause").isSuccess());
+        runner.frames(60);
+        assertTrue(runner.execute("time resume").isSuccess());
+        runner.frames(5);
+        assertFalse(level.isCharging());
+        runner.keyRelease(GLFW_KEY_SPACE);
+    }
+
+    @Test
     void thePauseOfTheConsoleIsNotLifted(SceneRunner runner) {
         open(runner);
         choose(runner, "1 player");

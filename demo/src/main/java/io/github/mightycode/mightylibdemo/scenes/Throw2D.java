@@ -39,6 +39,10 @@ public class Throw2D extends Scene {
     // Of the thrower on the screen, on the flat ground
     private static final float THROWER_X = 4, GROUND_Y = 19;
 
+    // Seconds the throw is held for its greatest strength
+    static final float FULL = 1.5f;
+    private static final float GAUGE_WIDTH = 4;
+
     // Its own pause: the one of the console neither lifts it nor is lifted by it
     private static final Identifier PAUSE = Identifier.of(DemoPlugin.NAMESPACE, "throw_pause");
     // Its own stream of draws: the ground of a seed stays the same whatever the winds draw
@@ -70,6 +74,7 @@ public class Throw2D extends Scene {
         demoHelp.keys(demoHelp.key(GLFW_KEY_UP) + " " + demoHelp.key(GLFW_KEY_DOWN) + " and "
                                 + demoHelp.key(GLFW_KEY_SPACE) + " or " + demoHelp.key(GLFW_KEY_ENTER)
                                 + " choose in the menus",
+                        demoHelp.key(GLFW_KEY_SPACE) + " held gives the strength of the throw: it goes up, then down",
                         "Gamepad: left stick or DPAD, SOUTH; a player without gamepad has the keyboard in their turn",
                         demoHelp.key(GLFW_KEY_ESCAPE) + " pauses the game, goes back from a menu")
                 .commands("random (the seed and the draws of each stream)",
@@ -106,8 +111,25 @@ public class Throw2D extends Scene {
 
         handTheKeyboard();
         menus.update(level, isPaused());
-        level.setStrength(0.8f);
+        charge();
         hud.update(level, seed);
+    }
+
+    // The key held fills the gauge, which goes up then down again. It counts the real time: in a pause, from here or
+    // from the console, it would go on, so the charge is forgotten and the key has to be pressed again
+    private void charge() {
+        if (!level.isCharging())
+            return;
+        if (engine().time().game().isPaused())
+            level.cancelCharge();
+        else
+            level.setStrength(gauge(context().getInputManager().player(level.player()).heldTime(ActionId.THROW)));
+    }
+
+    /** The strength of a throw held this long, in seconds: full after {@link #FULL}, back to none after twice this. */
+    static float gauge(float held) {
+        float turns = held / FULL % 2;
+        return turns <= 1 ? turns : 2 - turns;
     }
 
     private void pause(boolean paused) {
@@ -210,6 +232,10 @@ public class Throw2D extends Scene {
     private void showThrow() {
         Color4f color = COLORS[level.player()];
         fill(THROWER_X - 0.4f, GROUND_Y - 1.5f, 0.8f, 1.5f, color);
+        if (level.isCharging()) {
+            fill(THROWER_X - GAUGE_WIDTH / 2, GROUND_Y - 3.5f, GAUGE_WIDTH, 0.5f, SHADE);
+            fill(THROWER_X - GAUGE_WIDTH / 2, GROUND_Y - 3.5f, GAUGE_WIDTH * level.strength(), 0.5f, color);
+        }
         float side = level.isHeavy() ? 0.8f : 0.5f;
         fill(THROWER_X + level.x() - side / 2, GROUND_Y - level.height() - side, side, side, color);
     }
