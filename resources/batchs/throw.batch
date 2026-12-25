@@ -1,0 +1,30 @@
+{
+    "batchs": [
+        {
+            "type": "TextureData",
+            "files": [
+                "enginePixelBold",
+                "throwClouds",
+                "throwEarth"
+            ],
+            "regex": []
+        },
+        {
+            "type": "FontFace",
+            "files": [
+                "enginePixelBold"
+            ],
+            "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "throwwind",
+                "throwimpact",
+                "menumove",
+                "menuvalidate"
+            ],
+            "regex": []
+        }
+    ]
+}

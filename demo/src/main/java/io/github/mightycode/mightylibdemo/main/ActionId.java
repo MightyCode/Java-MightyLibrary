@@ -53,6 +53,9 @@ public class ActionId {
     // R: the players swap their halves of the keyboard
     public static final InputAction DUEL_SWAP = InputAction.of("demo:duel_swap");
 
+    // Throw2D: held to give the strength of the throw, also validates its menus
+    public static final InputAction THROW = InputAction.of("demo:throw");
+
     public static final InputAction SELECT_UP = InputAction.of("demo:select_up");
     public static final InputAction SELECT_DOWN = InputAction.of("demo:select_down");
 }

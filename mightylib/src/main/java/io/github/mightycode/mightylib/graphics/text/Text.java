@@ -122,6 +122,10 @@ public final class Text extends MeshRenderer {
         return this;
     }
 
+    /**
+     * The words drawn, kept as they are when null. Nothing is done for the text already shown: give it at each tick
+     * without comparing it first.
+     */
     public Text setText(String text) {
         if (text == null || text.equals(this.text))
             return this;

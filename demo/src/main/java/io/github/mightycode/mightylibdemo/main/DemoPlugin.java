@@ -216,6 +216,8 @@ public class DemoPlugin implements IPlugin {
                 .action(ActionId.DUEL_FIRE, duel(GLFW_KEY_SPACE, GLFW_KEY_ENTER, button(Gamepad.BUTTON_SOUTH)))
                 .action(ActionId.DUEL_SWAP, key(GLFW_KEY_R))
 
+                .action(ActionId.THROW, any(key(GLFW_KEY_SPACE), button(Gamepad.BUTTON_SOUTH)))
+
                 .action(ActionId.TAB, key(GLFW_KEY_TAB))
                 .action(ActionId.HELP, key(GLFW_KEY_F1))
                 .action(ActionId.ZONE_NEXT, key(GLFW_KEY_PAGE_DOWN))
