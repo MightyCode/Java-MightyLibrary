@@ -20,6 +20,8 @@ import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectLoader;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectReader;
 import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.MusicReader;
 import io.github.mightycode.mightylib.resources.sound.SoundDescriptionReader;
@@ -62,7 +64,8 @@ public final class LibraryLoaders {
     /**
      * New instances of the readers of the library, registered by the plugin of the engine: the text formats of the
      * engine for the tile maps (.tilemap), the tile sets (.tileset), the sets of animations (.anim), the sounds drawn
-     * from several files (.sound), the musics (.music), and the exports of Aseprite (.aseprite.json).
+     * from several files (.sound), the musics (.music), the particle effects (.particles), and the exports of Aseprite
+     * (.aseprite.json).
      */
     public static List<IResourceReader<?>> readers() {
         List<IResourceReader<?>> readers = new ArrayList<>();
@@ -72,6 +75,7 @@ public final class LibraryLoaders {
         readers.add(new AsepriteAnimationReader());
         readers.add(new SoundDescriptionReader());
         readers.add(new MusicReader());
+        readers.add(new ParticleEffectReader());
         return readers;
     }
 
@@ -96,6 +100,8 @@ public final class LibraryLoaders {
         loaders.add(new IconLoader());
         loaders.add(new TextureDataLoader());
         loaders.add(new AnimationSetLoader());
+        // After the textures and the sets of animations its emitters name
+        loaders.add(new ParticleEffectLoader());
         loaders.add(new FontLoader());
         loaders.add(new JSONLoader());
         loaders.add(new ScriptDataLoader(scriptService));
