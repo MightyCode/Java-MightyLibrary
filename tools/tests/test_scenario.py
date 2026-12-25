@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -116,6 +117,40 @@ class LaunchTest(unittest.TestCase):
         demo = scenario.demo_game()
         self.assertEqual(scenario.ROOT, demo.folder)
         self.assertIn(os.path.join(scenario.ROOT, "demo", "pom.xml"), demo.poms)
+
+
+class LaunchFoldersTest(unittest.TestCase):
+    """A fresh clone has no folder target: the game must still have where to write its port, its log and its problems."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        classpath = os.path.join(self.root, "game", "classpath.txt")
+        write(classpath, "a.jar")
+        self.game = scenario.Game(os.path.dirname(classpath), "a.Main", None, os.path.join(self.root, "classes"),
+                                  classpath, (), (), ())
+
+    def launch(self, log_path):
+        port_file = os.path.join(self.root, "target", "scenario.port")
+        with mock.patch.object(scenario, "PORT_FILE", port_file), \
+                mock.patch.object(scenario.subprocess, "Popen") as popen:
+            scenario.launch(self.game, log_path, None)
+        popen.call_args.kwargs["stdout"].close()
+        self.assertTrue(os.path.isdir(os.path.dirname(port_file)))
+
+    def test_folders_of_the_port_and_of_the_log_made(self):
+        log_path = os.path.join(self.root, "logs", "deep", "scenario.log")
+        self.launch(log_path)
+        self.assertTrue(os.path.isfile(log_path))
+
+    def test_log_named_without_a_folder(self):
+        previous = os.getcwd()
+        os.chdir(self.root)
+        try:
+            self.launch("scenario.log")
+            self.assertTrue(os.path.isfile("scenario.log"))
+        finally:
+            os.chdir(previous)
 
 
 class ProjectGameTest(unittest.TestCase):

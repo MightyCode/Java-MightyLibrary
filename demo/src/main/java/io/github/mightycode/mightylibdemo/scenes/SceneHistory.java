@@ -20,7 +20,8 @@ import java.util.function.ToLongFunction;
 /**
  * When each scene of the demo was added and last modified, read from git: the first and last commit of its source
  * file (renames followed), or the date of the file on disk when it has changes not committed. Development only: the
- * demo runs from the repository; without git (or outside it) there are no dates and the menu sorts by name.
+ * demo runs from the repository; without git (or outside it) there are no dates and the menu sorts by name. One object
+ * for one reading, which can be cancelled.
  */
 final class SceneHistory {
     static final class Dates {
@@ -48,20 +49,80 @@ final class SceneHistory {
             "src/io/github/mightycode/mightylibdemo/scenes/");
     static final String SCENES_DIRECTORY = SCENES_DIRECTORIES.get(0);
 
-    private SceneHistory() {}
+    // The command that runs git, before its arguments
+    private final List<String> git;
+    // Under the lock of this: the process running, null when none
+    private Process process;
+    private boolean cancelled;
 
-    /** The dates of the scenes, by relative class name (DemoScenes.RelativeName); empty if git fails. Runs processes: not on the main thread. */
-    static Map<String, Dates> Read() {
-        String log = Git(WithPaths(SCENES_DIRECTORIES, "log", "--reverse", "-M", "--format=@%ct", "--name-status", "--"));
+    SceneHistory() {
+        this(List.of("git"));
+    }
+
+    // For the tests: another command than git
+    SceneHistory(List<String> git) {
+        this.git = List.copyOf(git);
+    }
+
+    /**
+     * The dates of the scenes, by relative class name (DemoScenes.RelativeName); empty if git fails, null once
+     * cancelled. Runs processes: not on the main thread.
+     */
+    Map<String, Dates> read() {
+        String log = git(WithPaths(SCENES_DIRECTORIES, "log", "--reverse", "-M", "--format=@%ct", "--name-status", "--"));
+        if (isCancelled())
+            return null;
         if (log == null)
             return Collections.emptyMap();
 
         Map<String, Dates> byPath = ParseLog(log);
-        String status = Git(WithPaths(SCENES_DIRECTORIES, "status", "--porcelain", "--untracked-files=all", "--"));
+        String status = git(WithPaths(SCENES_DIRECTORIES, "status", "--porcelain", "--untracked-files=all", "--"));
+        if (isCancelled())
+            return null;
         if (status != null)
             ApplyStatus(byPath, status, path -> new File(path).lastModified() / 1000);
 
         return ByRelativeName(byPath);
+    }
+
+    /**
+     * Ends the reading, from any thread: git is destroyed, so the worker that reads its output is given back at once
+     * (an interruption does not end that read). Nothing after the end of the reading.
+     */
+    synchronized void cancel() {
+        cancelled = true;
+        if (process != null)
+            Destroy(process);
+    }
+
+    private synchronized boolean isCancelled() {
+        return cancelled;
+    }
+
+    // For the tests: the process running, null when none
+    synchronized Process process() {
+        return process;
+    }
+
+    // Its children first: the git.exe of the PATH of Windows only starts the real one, which would keep the output open
+    private static void Destroy(Process process) {
+        process.descendants().forEach(ProcessHandle::destroy);
+        process.destroy();
+    }
+
+    // Started unless the reading is cancelled (null)
+    private synchronized Process start(List<String> command) throws IOException {
+        if (cancelled)
+            return null;
+
+        process = new ProcessBuilder(command)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        return process;
+    }
+
+    private synchronized void ended() {
+        process = null;
     }
 
     /**
@@ -159,40 +220,45 @@ final class SceneHistory {
     }
 
     // The arguments followed by the paths
-    private static String[] WithPaths(List<String> paths, String... arguments) {
+    private static List<String> WithPaths(List<String> paths, String... arguments) {
         List<String> all = new ArrayList<>(Arrays.asList(arguments));
         all.addAll(paths);
-        return all.toArray(new String[0]);
+        return all;
     }
 
-    // The output of a git command run from the working directory, null if it fails
-    private static String Git(String... arguments) {
-        String[] command = new String[arguments.length + 1];
-        command[0] = "git";
-        System.arraycopy(arguments, 0, command, 1, arguments.length);
+    // The output of a git command run from the working directory, null if it fails or is cancelled
+    private String git(List<String> arguments) {
+        List<String> command = new ArrayList<>(git);
+        command.addAll(arguments);
 
         try {
-            Process process = new ProcessBuilder(command)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
+            Process running = start(command);
+            if (running == null)
+                return null;
+
             ByteArrayOutputStream output = new ByteArrayOutputStream();
-            try (InputStream input = process.getInputStream()) {
+            try (InputStream input = running.getInputStream()) {
                 input.transferTo(output);
             }
 
-            if (!process.waitFor(10, TimeUnit.SECONDS)) {
-                process.destroy();
+            if (!running.waitFor(10, TimeUnit.SECONDS)) {
+                Destroy(running);
                 return null;
             }
 
-            return process.exitValue() == 0 ? output.toString(StandardCharsets.UTF_8) : null;
+            return running.exitValue() == 0 ? output.toString(StandardCharsets.UTF_8) : null;
         } catch (IOException e) {
+            if (isCancelled())
+                return null;
+
             // No git: the menu sorts by name only
             Logger.Warn(DemoPlugin.CATEGORY, "Menu: git unavailable, no dates for the scenes (" + e.getMessage() + ")");
             return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
+        } finally {
+            ended();
         }
     }
 }
