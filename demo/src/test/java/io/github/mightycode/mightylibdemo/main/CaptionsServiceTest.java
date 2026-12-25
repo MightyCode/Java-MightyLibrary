@@ -92,6 +92,16 @@ class CaptionsServiceTest {
     }
 
     @Test
+    void aShortSoundGivenASideIsWrittenWithIt() {
+        engine.run(() -> {
+            captions.setRecording(true);
+            sounds.playOnce(data("chime"), null, 1, 1, 0.7f);
+            sounds.playOnce(data("footstep"), null, 1, 1, -0.7f);
+        });
+        assertEquals("chime (right)\nfootstep (left)", text());
+    }
+
+    @Test
     void theOldestLeavesItsPlaceAndNothingIsKeptWithoutAsking() {
         engine.run(() -> {
             sounds.playOnce(data("chime"));

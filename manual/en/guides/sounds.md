@@ -31,6 +31,7 @@ to change it:
 | `delay(seconds)`, `startAt(seconds)` | starts later, or further in the file |
 | `node(name)` | the node of the volumes it belongs to, [below](#volumes) |
 | `position`, `follow`, `size`, `range`… | its place, [below](#place-a-sound) |
+| `pan` | its side, without a place, [below](#left-or-right-without-a-place) |
 | `priority` | who keeps a voice when there are too many sounds, [below](#more-sounds-than-voices) |
 | `acrossScenes()` | goes on in the next scene, instead of stopping with its own |
 
@@ -86,6 +87,20 @@ curve is a function, from 0 (at the full volume radius) to 1 (at the range):
 [[example:HarborSounds#falloff]]
 
 It is called for each placed sound at each tick: compute, do not allocate.
+
+### Left or right, without a place
+
+When the screen does not move, you often know the side yourself: the player on the left, the player on the right. Give
+it with [[api:SoundSettings#pan(float)|pan]], from -1 (left) to 1 (right). The sound keeps its volume, and no listener
+counts:
+
+[[example:HarborSounds#pan]]
+
+A sound has a place or a side, never both: the last one you give replaces the other. `playOnce` takes a side too, after
+the volume and the pitch, and [[api:ISound#setPan(float)|setPan]] moves a sound that plays.
+
+[[api:ISoundService#setPanStrength(float)|setPanStrength]] is for the options of the player: 0 puts every sound in the
+middle, for someone who hears with one ear. It is 0.8 by default, so a sound at -1 is still heard a little on the right.
 
 ## More sounds than voices
 
@@ -145,7 +160,7 @@ goes through it, scripts, maps and entities included:
 [[example:CaptionedSounds#plugin]]
 
 [[api:ForwardingSoundService]] passes every call on: override the ones that matter to you. The short forms (`play(name)`,
-`playOnce(sound)`) go through the full ones, so three methods see every sound. The music is a group of sounds launched
+`playOnce(sound)`) go through the full ones, so four methods see every sound. The music is a group of sounds launched
 by `playTogether`.
 
 [[example:CaptionedSounds#wrapper]]

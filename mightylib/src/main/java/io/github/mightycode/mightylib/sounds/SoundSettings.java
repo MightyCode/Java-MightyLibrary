@@ -31,6 +31,9 @@ public final class SoundSettings {
     private float height;
     // Null: the position
     private ITarget2D target;
+    // A given side instead of a place: never both
+    private boolean panned;
+    private float pan;
     // 0 for these two: from the width of the view
     private float range;
     private float panWidth;
@@ -62,6 +65,8 @@ public final class SoundSettings {
         copy.width = width;
         copy.height = height;
         copy.target = target;
+        copy.panned = panned;
+        copy.pan = pan;
         copy.range = range;
         copy.panWidth = panWidth;
         copy.fullVolumeRadius = fullVolumeRadius;
@@ -179,7 +184,8 @@ public final class SoundSettings {
 
     /**
      * Places the sound in the world, in units: its volume and its side come from the listener of its scene
-     * ({@link ISoundService#getListener}). Without position, it is heard everywhere, at its volume.
+     * ({@link ISoundService#getListener}). Without position, it is heard everywhere, at its volume. Replaces a target
+     * and a {@link #pan}.
      */
     public SoundSettings position(float x, float y) {
         CheckPosition(x, y);
@@ -187,6 +193,7 @@ public final class SoundSettings {
         this.x = x;
         this.y = y;
         target = null;
+        forgetPan();
         return this;
     }
 
@@ -199,7 +206,34 @@ public final class SoundSettings {
         placed = true;
         x = 0;
         y = 0;
+        forgetPan();
         return this;
+    }
+
+    /**
+     * Gives the sound its side, from -1 (left) to 1 (right), instead of a place in the world: heard at its volume,
+     * whatever the listener. Replaces a {@link #position} or a target. The player still brings it to the middle
+     * ({@link ISoundService#setPanStrength}).
+     */
+    public SoundSettings pan(float pan) {
+        this.pan = CheckPan(pan);
+        panned = true;
+        placed = false;
+        x = 0;
+        y = 0;
+        target = null;
+        return this;
+    }
+
+    /** From -1 (left) to 1 (right); 0 when it is not given. */
+    public float pan() { return pan; }
+
+    /** Its side was given ({@link #pan(float)}): 0 given, a stereo file is mixed into one point, in the middle. */
+    public boolean isPanned() { return panned; }
+
+    private void forgetPan() {
+        panned = false;
+        pan = 0;
     }
 
     /** What the sound follows, {@code null} for none. */
@@ -294,6 +328,12 @@ public final class SoundSettings {
             throw new IllegalArgumentException("The pitch of a sound is a number above 0 (1: as recorded), not "
                     + pitch);
         return pitch;
+    }
+
+    static float CheckPan(float pan) {
+        if (!(pan >= -1 && pan <= 1))
+            throw new IllegalArgumentException("The pan of a sound is a number from -1 (left) to 1 (right), not " + pan);
+        return pan;
     }
 
     static void CheckPosition(float x, float y) {

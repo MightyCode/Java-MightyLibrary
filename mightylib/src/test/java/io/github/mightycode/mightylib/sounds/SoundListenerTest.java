@@ -121,6 +121,105 @@ class SoundListenerTest {
         assertEquals(0, service.getPanStrength());
     }
 
+    // ---- A side given by the game ----
+
+    @Test
+    void aGivenSideNeedsNoPlaceAndNoListener() {
+        service.getListener().setPosition(1e6f, -1e6f);
+        ISound sound = service.play(loop(0.5f).pan(-0.7f));
+        bench.tick(TICK);
+        assertFalse(sound.isPlaced());
+        assertEquals(-0.7f, sound.pan());
+        assertEquals(-0.7f, bench.device.pans[0]);
+        assertTrue(bench.device.placed[0], "as one point, a stereo file too");
+        assertEquals(0.5f, bench.device.volumes[0], "its whole volume");
+
+        sound.setPan(1);
+        service.setPanStrength(0.5f);
+        bench.tick(TICK);
+        assertEquals(0.5f, sound.pan(), "the setting of the player counts");
+        assertEquals(0.5f, bench.device.pans[0]);
+
+        sound.setPan(0);
+        bench.tick(TICK);
+        assertEquals(0, bench.device.pans[0]);
+        assertTrue(bench.device.placed[0], "still one point: nothing jumps when the side crosses the middle");
+        assertThrows(IllegalArgumentException.class, () -> sound.setPan(1.1f));
+    }
+
+    @Test
+    void aSideAndAPlaceReplaceEachOther() {
+        ISound sound = service.play(at(3, 4));
+        bench.tick(TICK);
+        sound.setPan(-0.5f);
+        assertFalse(sound.isPlaced());
+        assertEquals(new Vector2f(), position(sound));
+        bench.tick(TICK);
+        assertEquals(-0.5f, bench.device.pans[0]);
+        assertEquals(1, bench.device.volumes[0], "no distance any more");
+        assertEquals(0, sound.distance());
+
+        sound.follow(out -> out.set(3, 4));
+        bench.tick(TICK);
+        assertTrue(sound.isPlaced());
+        assertEquals(0.6f, bench.device.pans[0], EPSILON);
+        assertEquals(0.5f, bench.device.volumes[0], EPSILON);
+
+        sound.setPan(0.2f);
+        assertNull(sound.target());
+        sound.setPosition(-3, 4);
+        bench.tick(TICK);
+        assertEquals(-0.6f, bench.device.pans[0], EPSILON);
+    }
+
+    @Test
+    void aSideGivenWhileItFadesIsHeardOnceThePlayGoesOn() {
+        ISound sound = service.play(at(3, 4));
+        bench.tick(TICK);
+        sound.stop(1);
+        sound.setPan(-1);
+        bench.tick(TICK);
+        assertEquals(0.6f, sound.pan(), EPSILON);
+        assertEquals(0.5f, sound.distanceVolume(), EPSILON);
+        sound.play();
+        bench.tick(TICK);
+        assertEquals(-1, sound.pan());
+        assertEquals(1, sound.distanceVolume());
+    }
+
+    @Test
+    void aSoundPlayedOnceIsHeardOnItsSideAndLeavesNothingToTheNextOne() {
+        SoundData data = bench.data(LONG);
+        service.playOnce(data, PLAIN, 0.5f, 1, 0.3f);
+        bench.tick(TICK);
+        assertEquals(0.3f, bench.device.pans[0]);
+        assertTrue(bench.device.placed[0]);
+        assertEquals(0.5f, bench.device.volumes[0]);
+        assertThrows(IllegalArgumentException.class, () -> service.playOnce(data, null, 1, 1, Float.NaN));
+
+        // The record of the first one serves again
+        service.stopSoundsOf("scene");
+        bench.tick(TICK);
+        service.playOnce(data);
+        bench.tick(TICK);
+        assertEquals(0, bench.device.pans[0]);
+        assertFalse(bench.device.placed[0]);
+    }
+
+    @Test
+    void aSideStaysAcrossScenesAndWhenItIsPlayedAgain() {
+        ISound across = service.play(loop(1).pan(-0.4f).acrossScenes());
+        ISound ended = service.play(loop(1).pan(0.4f));
+        bench.tick(TICK);
+        service.stopSoundsOf("scene");
+        bench.tick(TICK);
+        assertEquals(-0.4f, across.pan());
+        assertEquals(ESoundState.ENDED, ended.state());
+        ended.play();
+        assertEquals(0.4f, ended.pan(), "from its launch on");
+        across.stop();
+    }
+
     // ---- The voices ----
 
     @Test

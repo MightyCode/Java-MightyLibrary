@@ -42,6 +42,14 @@ final class CaptionedSounds extends ForwardingSoundService {
     }
 
     @Override
+    public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float pan) {
+        super.playOnce(sound, gainNode, volume, pitch, pan);
+        CaptionsService captions = captions();
+        if (captions != null)
+            captions.played(sound, pan * getPanStrength());
+    }
+
+    @Override
     public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float x, float y) {
         super.playOnce(sound, gainNode, volume, pitch, x, y);
         CaptionsService captions = captions();

@@ -382,7 +382,8 @@ entity wherever it goes, and it fades out when the entity leaves the world: no l
 it is now. It is heard to its end even when the entity leaves, so an enemy can play the sound of its death in
 `onRemoved`. While its room is removed or the world cleared, nothing is played: leaving a room does not sound like the
 death of everyone in it. `sound.playAt(name, x, y[, volume[, pitch[, node]]])` plays it at a point of the world, and
-`sound.play(name[, volume[, pitch[, node]]])` everywhere at the same volume, for the interface.
+`sound.play(name[, volume[, pitch[, node[, pan]]]])` everywhere at the same volume, for the interface; a `pan` from -1
+(left) to 1 (right) gives it a side.
 
 **Steps that do not repeat.** The name can be the one of a description, a file `sounds/footstep.sound` that lists several
 recordings and gives ranges of volume and pitch: `self:playSound("footstep")` draws one of them each time, so the script

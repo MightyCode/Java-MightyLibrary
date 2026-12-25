@@ -75,6 +75,11 @@ public abstract class ForwardingSoundService implements ISoundService {
     }
 
     @Override
+    public void playOnce(SoundData sound, String gainNode, float volume, float pitch, float pan) {
+        wrapped.playOnce(sound, gainNode, volume, pitch, pan);
+    }
+
+    @Override
     public ISoundGroup playTogether(SoundGroupSettings settings) { return wrapped.playTogether(settings); }
 
     @Override

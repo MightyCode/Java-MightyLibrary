@@ -62,6 +62,9 @@ final class PlayedSound implements ISound {
     // Null: it stays at its position
     ITarget2D target;
     boolean targetReported;
+    // Its side given by the game instead of a place: never both
+    boolean panned;
+    float givenPan;
     private float range;
     private float panWidth;
     private float fullVolumeRadius;
@@ -118,7 +121,7 @@ final class PlayedSound implements ISound {
     float sentVolume;
     float sentPitch;
     boolean sentLoop;
-    boolean sentPlaced;
+    boolean sentAsPoint;
     float sentPan;
 
     // The gain of its node, read again when the tree changes
@@ -141,6 +144,8 @@ final class PlayedSound implements ISound {
         width = settings.width();
         height = settings.height();
         target = settings.target();
+        panned = settings.isPanned();
+        givenPan = settings.pan();
         range = settings.range();
         panWidth = settings.panWidth();
         fullVolumeRadius = settings.fullVolumeRadius();
@@ -149,7 +154,7 @@ final class PlayedSound implements ISound {
         acrossScenes = settings.isAcrossScenes();
     }
 
-    // Heard everywhere until it is placed
+    // Heard everywhere until it is placed or given a side
     void setOnce(SoundData sound, String node, float volume, float pitch) {
         once = true;
         name = sound.getDataName();
@@ -159,6 +164,7 @@ final class PlayedSound implements ISound {
         delay = 0;
         set(node, null, volume, pitch, false);
         placed = false;
+        panned = false;
         range = 0;
         panWidth = 0;
         fullVolumeRadius = 0;
@@ -279,6 +285,11 @@ final class PlayedSound implements ISound {
         return nodeGain;
     }
 
+    // Heard as one point, on a side; otherwise as recorded
+    boolean isPoint() {
+        return placed || panned;
+    }
+
     // From the listener to the sound, along x, at which it is the most on its side
     float panWidth() {
         return panWidth > 0 ? panWidth : viewWidth / 2;
@@ -392,6 +403,7 @@ final class PlayedSound implements ISound {
         this.y = y;
         target = null;
         placed = true;
+        panned = false;
         service.place(this);
         return this;
     }
@@ -401,7 +413,21 @@ final class PlayedSound implements ISound {
         this.target = Objects.requireNonNull(target, "The target of the sound");
         targetReported = false;
         placed = true;
+        panned = false;
         service.place(this);
+        return this;
+    }
+
+    @Override
+    public PlayedSound setPan(float pan) {
+        givenPan = SoundSettings.CheckPan(pan);
+        panned = true;
+        placed = false;
+        x = 0;
+        y = 0;
+        target = null;
+        // Placed again later, it finds the one of its scene
+        listener = null;
         return this;
     }
 
