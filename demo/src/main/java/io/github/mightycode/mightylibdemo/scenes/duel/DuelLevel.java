@@ -11,11 +11,13 @@ import io.github.mightycode.mightylib.scheduling.Sequence;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 
 import java.util.ArrayList;
+import java.util.Random;
 import java.util.function.IntConsumer;
 
 /**
  * The duel of Duel2D without GL: two tanks, their lives, the score and the phases of a round. It is given the inputs of
- * each side and knows neither the players nor their devices. What comes later (countdown, explosions of the end, next
+ * each side and knows neither the players nor their devices, and its random draws: the same ones and the same inputs
+ * give the same duel. What comes later (countdown, explosions of the end, next
  * round) is asked to the scheduler of the phases, moved by their owner: the scene, a test. Units: the field is
  * {@link #WIDTH} x {@link #HEIGHT}, y down, the tanks under {@link #TOP}. Main thread.
  */
@@ -33,6 +35,8 @@ public final class DuelLevel implements AutoCloseable {
     // The bursts of a destroyed tank, one after the other
     private static final int EXPLOSIONS = 5;
     private static final float EXPLOSIONS_SECONDS = 0.15f;
+    // The side of the square they are drawn in
+    private static final float EXPLOSIONS_SIZE = 1.5f * DuelTank.SIZE;
 
     private static final String CLIP = "burst";
     // Over the tanks and the shells
@@ -49,6 +53,8 @@ public final class DuelLevel implements AutoCloseable {
 
     private final Phases<EDuelPhase> phases;
     private final AnimationSetData bursts;
+    private final Random random;
+    private final Random effectsRandom;
     private final EntityWorld world = new EntityWorld("duel");
     private final DuelTank[] tanks;
     private final int[] scores = new int[2];
@@ -63,10 +69,15 @@ public final class DuelLevel implements AutoCloseable {
      * @param bursts {@link #BURSTS}, loaded
      * @param left   what drives the tank on the left
      * @param right  what drives the tank on the right
+     * @param random draws what counts: where the tanks start each round
+     * @param effectsRandom draws what is only seen, so that nothing seen changes the rounds
      */
-    public DuelLevel(Phases<EDuelPhase> phases, AnimationSetData bursts, IInputs left, IInputs right) {
+    public DuelLevel(Phases<EDuelPhase> phases, AnimationSetData bursts, IInputs left, IInputs right, Random random,
+                     Random effectsRandom) {
         this.phases = phases;
         this.bursts = bursts;
+        this.random = random;
+        this.effectsRandom = effectsRandom;
 
         CollisionCategories categories = world.combat().categories();
         int first = categories.bit(DemoPlugin.TANK_LEFT);
@@ -100,8 +111,10 @@ public final class DuelLevel implements AutoCloseable {
     }
 
     private void countDown() {
+        // The same height: the tanks face each other, no side has the advantage
+        float y = TOP + random.nextFloat() * (HEIGHT - TOP - DuelTank.SIZE);
         for (DuelTank tank : tanks)
-            tank.prepare();
+            tank.prepare(y);
 
         Sequence sequence = phases.scheduler().sequence();
         for (int left = COUNTDOWN_SECONDS; left > 0; --left) {
@@ -135,12 +148,11 @@ public final class DuelLevel implements AutoCloseable {
         phases.scheduler().after(RESULT_SECONDS, () -> phases.go(EDuelPhase.COUNTDOWN));
     }
 
-    // On a circle around the middle of the tank
+    // At random over the tank and a little around it
     private void explode(DuelTank tank) {
         for (int i = 0; i < EXPLOSIONS; ++i) {
-            double angle = i * 2 * Math.PI * 2 / EXPLOSIONS;
-            float x = tank.centerX() + (float) Math.cos(angle) * DuelTank.SIZE / 2;
-            float y = tank.centerY() + (float) Math.sin(angle) * DuelTank.SIZE / 2;
+            float x = tank.centerX() + (effectsRandom.nextFloat() - 0.5f) * EXPLOSIONS_SIZE;
+            float y = tank.centerY() + (effectsRandom.nextFloat() - 0.5f) * EXPLOSIONS_SIZE;
             phases.scheduler().after(i * EXPLOSIONS_SECONDS, () -> burst(x, y, EXPLOSION));
         }
     }

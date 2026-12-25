@@ -19,6 +19,7 @@ import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The rules of Duel2D without window: both players hold the same actions, each one drives their tank only
@@ -38,7 +39,8 @@ class DuelLevelTest {
         phases = new Phases<>(EDuelPhase.class);
         level = engine.supply(() -> new DuelLevel(phases,
                 engine.resources().getResource(AnimationSetData.class, DuelLevel.BURSTS),
-                engine.player(0).inputs(), engine.player(1).inputs()));
+                engine.player(0).inputs(), engine.player(1).inputs(),
+                engine.engine().random().game(), engine.engine().random().effects()));
         level.setHitListener(hits::add);
     }
 
@@ -206,7 +208,9 @@ class DuelLevelTest {
     @Test
     void aShellThatMissesLeavesTheField() {
         fight();
-        engine.player(1).hold("duel_up");
+        // Away from the closest side of the field: far enough from the shell wherever the round starts
+        boolean low = level.tank(1).y() > (DuelLevel.TOP + DuelLevel.HEIGHT) / 2;
+        engine.player(1).hold(low ? "duel_up" : "duel_down");
         seconds(1);
         engine.player(0).press("duel_fire", 1);
         ticks(1);
@@ -245,6 +249,48 @@ class DuelLevelTest {
         assertEquals(1, level.score(0));
         assertEquals(0, count(DuelShell.class));
         assertEquals(0, effects());
+    }
+
+    // What two rounds give, player 1 moving and shooting, player 2 moving
+    private List<String> twoRounds(boolean moreEffects) {
+        List<String> told = new ArrayList<>();
+        engine.run(level::start);
+        for (int round = 0; round < 2; ++round) {
+            until(() -> phases.is(EDuelPhase.FIGHT), "the fight");
+            told.add("start " + level.tank(0).y());
+            engine.player(0).hold("duel_fire").hold("duel_down");
+            engine.player(1).hold("duel_down").hold("duel_left");
+            for (int i = 0; i < 10 * ticksPerSecond && !phases.is(EDuelPhase.RESULT); ++i) {
+                if (moreEffects)
+                    engine.engine().random().effects().nextFloat();
+                ticks(1);
+                for (int side = 0; side < 2; ++side)
+                    told.add(level.tank(side).x() + " " + level.tank(side).y() + " " + level.tank(side).lives());
+            }
+            told.add(level.score(0) + " - " + level.score(1));
+            engine.releaseInputs();
+        }
+        return told;
+    }
+
+    // A new duel in a new engine, as at each test
+    private void again() {
+        tearDown();
+        hits.clear();
+        setUp();
+    }
+
+    @Test
+    void theSameSeedAndTheSameInputsGiveTheSameDuel() {
+        List<String> first = twoRounds(false);
+        assertTrue(first.contains("2 - 0"), "the second round is played: " + first.get(first.size() - 1));
+        again();
+        assertEquals(first, twoRounds(false));
+        again();
+        assertEquals(first, twoRounds(true), "a draw for what is only seen changes nothing");
+        again();
+        engine.engine().random().setSeed(TestEngine.RANDOM_SEED + 1);
+        assertNotEquals(first.get(0), twoRounds(false).get(0), "another height");
     }
 
     @Test
