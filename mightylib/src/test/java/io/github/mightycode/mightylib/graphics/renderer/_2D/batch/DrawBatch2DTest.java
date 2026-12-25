@@ -20,6 +20,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1828,5 +1829,105 @@ class DrawBatch2DTest {
             log.clear();
         }, 2000);
         assertTrue(bytes < 1, bytes + " bytes per shared draw");
+    }
+
+    // ---- Whole instances at once ----
+
+    // In memory R, G, B, A, as putColor writes it
+    private static int nativeColor(int rgba) {
+        return ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? Integer.reverseBytes(rgba)
+                : rgba;
+    }
+
+    // Instances of DOT from x, as the ints putInstances reads, after `from` ints left alone
+    private static int[] dotWords(int from, float x, int count) {
+        int[] words = new int[from + count * 3];
+        for (int i = 0; i < count; ++i) {
+            words[from + i * 3] = Float.floatToRawIntBits(x + i);
+            words[from + i * 3 + 1] = Float.floatToRawIntBits(1);
+            words[from + i * 3 + 2] = nativeColor(0x11223344);
+        }
+        return words;
+    }
+
+    @Test
+    void instancesWrittenAtOnceAreThoseWrittenValueByValue() {
+        int dot = state("dot", DOT);
+        batch.beginDraw(dot);
+        batch.put(9, 1);
+        batch.putColor(0x11223344);
+        batch.putInstances(dotWords(2, 10, 3), 2, 3);
+        batch.put(13, 1);
+        batch.putColor(0x11223344);
+        batch.endDraw();
+        dots(dot, 9, 5);
+        batch.endView();
+
+        ByteBuffer bytes = target.uploader.instanceBytes.get(0);
+        assertEquals(2 * 5 * DOT.instanceBytes(), bytes.remaining());
+        for (int i = 0; i < 5 * DOT.instanceBytes(); ++i)
+            assertEquals(bytes.get(5 * DOT.instanceBytes() + i), bytes.get(i), "byte " + i);
+        assertEquals(List.of("apply dot", "instances dot 0 10"), calls());
+    }
+
+    @Test
+    void instancesWrittenAtOnceAreChecked() {
+        int[] three = dotWords(0, 0, 3);
+        assertThrows(IllegalStateException.class, () -> batch.putInstances(three, 0, 3), "outside of a draw");
+
+        batch.beginDraw(state("a"));
+        assertThrows(IllegalStateException.class, () -> batch.putInstances(three, 0, 3), "no instances");
+        batch.endDraw();
+
+        int dot = state("dot", DOT);
+        batch.beginDraw(dot);
+        batch.put(1, 1);
+        assertThrows(IllegalStateException.class, () -> batch.putInstances(three, 0, 3), "in an instance");
+        batch.putColor(0);
+        assertThrows(IllegalArgumentException.class, () -> batch.putInstances(three, 0, 4));
+        assertThrows(IllegalArgumentException.class, () -> batch.putInstances(three, 1, 3));
+        assertThrows(IllegalArgumentException.class, () -> batch.putInstances(three, -1, 1));
+        assertThrows(IllegalArgumentException.class, () -> batch.putInstances(three, 0, -1));
+        batch.putInstances(three, 9, 0);
+        batch.putInstances(three, 3, 2);
+        batch.endDraw();
+        batch.endView();
+        assertEquals(List.of("apply dot", "instances dot 0 3"), calls(), "nothing written by a refusal");
+    }
+
+    @Test
+    void theInstancesWrittenAtOnceGrowTheBufferAndAllocateNothingAfter() {
+        int count = 5000;
+        int[] words = dotWords(0, 0, count);
+        int dot = state("dot", DOT);
+        dots(dot, -1, 1);
+        batch.beginDraw(dot);
+        batch.putInstances(words, 0, count);
+        batch.putInstances(words, 0, count);
+        batch.endDraw();
+        batch.endView();
+        ByteBuffer bytes = target.uploader.instanceBytes.get(0);
+        assertEquals((2 * count + 1) * DOT.instanceBytes(), bytes.remaining());
+        assertEquals(-1, bytes.getFloat(0), "what was written before the buffer grew is kept");
+        for (int i = 0; i < count; i += 97) {
+            assertEquals(i, bytes.getFloat((1 + i) * DOT.instanceBytes()));
+            assertEquals(i, bytes.getFloat((1 + count + i) * DOT.instanceBytes()));
+        }
+
+        target.uploader.instanceBytes.clear();
+        Allocations.assertNoAllocationPerOperation(operations -> {
+            int state = state("dot", DOT);
+            for (int i = 0; i < operations; ++i) {
+                batch.beginDraw(state);
+                batch.putInstances(words, 0, 4);
+                batch.endDraw();
+            }
+        }, () -> {
+            batch.endView();
+            target.uploader.instanceBytes.clear();
+            target.uploader.instanceUploads.clear();
+            target.uploader.instanceRegionUploads.clear();
+            log.clear();
+        }, 1000);
     }
 }

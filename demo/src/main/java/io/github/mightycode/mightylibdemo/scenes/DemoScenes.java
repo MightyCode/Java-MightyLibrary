@@ -122,7 +122,8 @@ public final class DemoScenes {
                             + "acceptance test replays, then the scene is a sandbox of edited tiles."),
             scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
                     "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
-                            + "a mix like in a game, SVG files, or a world of every renderer for the view culling. "
+                            + "a mix like in a game, SVG files, particles, or a world of every renderer for the "
+                            + "culling. "
                             + "The render time, the draw calls and the draws culled are shown."),
             scene(DevTools2D.class, DevTools2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
                     "The development tools in one world: a command of the scene, a feed of the console, the "
@@ -159,6 +160,16 @@ public final class DemoScenes {
                     .zone("custom", "Custom renderers: stars of a custom shader, with or without the depth test")
                     .zone("defines", "Shader defines: a define of an entry of shaders.json, a global define for "
                             + "every shader"),
+            scene(Particles2D.class, Particles2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
+                    "The 2D particles: effects read from files or built in Java, played once or emitting without end, "
+                            + "lit or added to the dark, stopped by a grid, or left as marks on a ground that "
+                            + "scrolls.")
+                    .zone("ambient", "Ambient: a dust seen in the light alone, embers added to the dark, already "
+                            + "running")
+                    .zone("bursts", "Bursts: an impact at the click, an explosion of debris, a flash and smoke")
+                    .zone("grid", "Grid: drops that splash, balls that bounce, a one-way slab, half cells")
+                    .zone("marks", "Marks: tracks and debris left on a ground that scrolls under a vehicle")
+                    .zone("code", "Code: an effect built in Java, its shape and its behavior written by the demo"),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
             scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,

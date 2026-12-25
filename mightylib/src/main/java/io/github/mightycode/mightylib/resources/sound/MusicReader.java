@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.resources.sound;
 
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.internal.DescriptionFields;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -10,7 +11,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
-import static io.github.mightycode.mightylib.resources.sound.DescriptionFields.*;
+import static io.github.mightycode.mightylib.resources.internal.DescriptionFields.*;
 
 /**
  * Reads the JSON format of the engine for a music (.music):

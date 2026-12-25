@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectLoader;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
@@ -118,7 +120,7 @@ class ScriptDataTest {
         write(folder.resolve("batchs/" + EngineResources.ENGINE_BATCH + ".batch"), "{\"batchs\":[]}");
         resources = new Resources(new Resources.BatchResourcesMethod("start"), 2, sources,
                 List.of(new ScriptDataLoader(() -> service), new BatchLoader(), new SoundLoader(),
-                        new MusicLoader()));
+                        new MusicLoader(), new ParticleEffectLoader()));
         resources.setSoundBuffers(new SoundService(null, null, new SilentSoundDevice(), 1));
         resources.init();
         resources.load();
@@ -293,6 +295,19 @@ class ScriptDataTest {
         resources.unloadBatch("game");
         pumpUntil(() -> true);
         assertFalse(resources.getResource(MusicData.class, "cave").isLoaded());
+    }
+
+    @Test
+    void theParticleEffectsAScriptNamesAreLoadedWithIt() throws Exception {
+        for (String name : List.of("spark", "smoke", "other"))
+            write(folder.resolve("particles/" + name + ".particles"), "{\"emitters\": {\"a\": {\"burst\": 1}}}");
+        script("torch", "local Torch = {}\nTorch.components = {particles = {effect = \"smoke\"}}\n"
+                + "function Torch:hit() self:burst(\"spark\", 0, 0); self:burst(\"absent\", 0, 0) end\nreturn Torch");
+        startAndLoad("torch");
+        pumpUntil(() -> resources.getResource(ParticleEffectData.class, "spark").isLoaded()
+                && resources.getResource(ParticleEffectData.class, "smoke").isLoaded());
+        assertTrue(data("torch").isLoaded(), "a name no effect has is left to the call");
+        assertFalse(resources.getResource(ParticleEffectData.class, "other").isLoaded());
     }
 
     @Test

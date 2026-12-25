@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.graphics.particles.internal.ParticleSystems;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGAnimationRegistry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
@@ -164,6 +165,7 @@ public final class MainLoop {
         MainUtilsAccess.stats().countSVGTextures(engine.stats(), svgTextures.lastFrameRasterized(),
                 svgTextures.lastFramePixels(), svgTextures.lastFrameFallbacks(), svgTextures.pageCount(),
                 svgTextures.gpuBytes());
+        ParticleSystems.of(engine).takeFrame(engine.stats());
         if (windowed) {
             SharedGeometryBuffers sharedGeometry = engine.sharedGeometryBuffers();
             MainUtilsAccess.stats().countSharedGeometry(engine.stats(), sharedGeometry.rangeCount(),

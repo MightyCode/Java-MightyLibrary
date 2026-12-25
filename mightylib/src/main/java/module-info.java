@@ -23,6 +23,7 @@
  * <li>{@link io.github.mightycode.mightylib.graphics.lighting}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.lighting.lights}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.lighting.materials}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.particles}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.path}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.batch}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.cutout}</li>
@@ -44,6 +45,7 @@
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.map.tiled}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.models}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.particles}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.script}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
@@ -111,6 +113,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.graphics.lighting;
     exports io.github.mightycode.mightylib.graphics.lighting.lights;
     exports io.github.mightycode.mightylib.graphics.lighting.materials;
+    exports io.github.mightycode.mightylib.graphics.particles;
     exports io.github.mightycode.mightylib.graphics.path;
     exports io.github.mightycode.mightylib.graphics.renderer;
     exports io.github.mightycode.mightylib.graphics.renderer._2D;
@@ -153,6 +156,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.resources.map;
     exports io.github.mightycode.mightylib.resources.map.tiled;
     exports io.github.mightycode.mightylib.resources.models;
+    exports io.github.mightycode.mightylib.resources.particles;
     exports io.github.mightycode.mightylib.resources.script;
     exports io.github.mightycode.mightylib.resources.sound;
     exports io.github.mightycode.mightylib.resources.sound.decoder;

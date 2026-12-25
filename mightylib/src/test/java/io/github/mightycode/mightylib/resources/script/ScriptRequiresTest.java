@@ -238,4 +238,29 @@ class ScriptRequiresTest {
         assertEquals(List.of(), sets("Door.components = functionsOfDoors.components\n"
                 + "local later = { set = \"after/the/components\" }\n"));
     }
+
+    private static List<String> particles(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).particles.stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void theParticleEffectsNamedByBurstAndByTheComponents() {
+        String torch = "local Torch = {}\n"
+                + "Torch.components = {\n"
+                + "    animation = { set = \"torch\" },\n"
+                + "    particles = { effect = \"smoke\", rate = 2 },\n"
+                + "}\n"
+                + "local other = { effect = \"outside/components\" }\n"
+                + "function Torch:onHit()\n"
+                + "    self:burst(\"sparks\", 0, 0)\n"
+                + "    entities.burst('dust', self:x(), self:y())\n"
+                + "    self:burst(name, 0, 0)\n"
+                + "    self:effect(\"flash\", \"burst\", 0, 0)\n"
+                + "    -- self:burst(\"in/comment\", 0, 0)\n"
+                + "end\n";
+        assertEquals(List.of("smoke:4", "sparks:8", "dust:9"), particles(torch));
+        assertEquals(List.of("torch:3", "flash:11"), sets(torch), "an effect of a clip is no effect of particles");
+        assertEquals(List.of(), particles("Torch.components = { particles = { effect = \"smoke_\" .. kind } }\n"));
+    }
 }

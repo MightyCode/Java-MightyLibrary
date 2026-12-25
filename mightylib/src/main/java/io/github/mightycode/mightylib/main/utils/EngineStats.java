@@ -72,6 +72,12 @@ public final class EngineStats {
         }
 
         @Override
+        public void countParticles(EngineStats stats, int groups, int alive, int drawn, long refused,
+                                   long simulationNanos) {
+            stats.countParticles(groups, alive, drawn, refused, simulationNanos);
+        }
+
+        @Override
         public void countSVGTextures(EngineStats stats, int rasterized, long pixels, int fallbacks, int pages,
                                      long gpuBytes) {
             stats.countSVGTextures(rasterized, pixels, fallbacks, pages, gpuBytes);
@@ -192,6 +198,14 @@ public final class EngineStats {
     private double svgInstanceRebuildsPerFrame;
     private double svgRegionBuildsPerFrame;
     private double svgInstanceRebuildMsPerFrame;
+    private int particleGroups;
+    private int particlesAlive;
+    private long particlesDrawn;
+    private long particlesRefused;
+    private long particleNanos;
+    private double particlesDrawnPerFrame;
+    private long particlesRefusedPerSecond;
+    private double particleSimulationMsPerFrame;
     private int svgAnimationPlayers;
     private int svgAnimationsRunning;
     private long svgAnimationsEvaluated;
@@ -342,6 +356,16 @@ public final class EngineStats {
         sharedGeometryCapacityBytes = capacityBytes;
     }
 
+    // Called by the main loop at the start of each frame: the groups and the particles alive then, what was counted
+    // since the previous one
+    void countParticles(int groups, int alive, int drawn, long refused, long simulationNanos) {
+        particleGroups = groups;
+        particlesAlive = alive;
+        particlesDrawn += drawn;
+        particlesRefused += refused;
+        particleNanos += simulationNanos;
+    }
+
     // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG textures
     void countSVGTextures(int rasterized, long pixels, int fallbacks, int pages, long gpuBytes) {
         svgRasterized += rasterized;
@@ -432,6 +456,10 @@ public final class EngineStats {
         svgRegionBuilds = 0;
         svgAnimationsEvaluatedPerFrame = svgAnimationsEvaluated / frameCount;
         svgAnimationsEvaluated = 0;
+        particlesDrawnPerFrame = particlesDrawn / frameCount;
+        particlesRefusedPerSecond = particlesRefused;
+        particleSimulationMsPerFrame = particleNanos / 1e6 / frameCount;
+        particlesDrawn = particlesRefused = particleNanos = 0;
         svgRasterizedPerFrame = svgRasterized / frameCount;
         svgRasterPixelsPerFrame = svgRasterPixels / frameCount;
         svgFallbacksPerFrame = svgFallbacks / frameCount;
@@ -509,6 +537,9 @@ public final class EngineStats {
                 .put("lightsPerFrame", round(lightsPerFrame)).put("drawnPerFrame", round(lightsDrawnPerFrame))
                 .put("imageCpuMs", round(lightImageCpuMs)).put("placeCpuMs", round(lightPlaceCpuMs))
                 .put("imageGpuMs", round(lightImageGpuMs)));
+        json.put("particles2D", new JSONObject().put("groups", particleGroups).put("alive", particlesAlive)
+                .put("drawnPerFrame", round(particlesDrawnPerFrame)).put("refusedPerSecond", particlesRefusedPerSecond)
+                .put("simulationMsPerFrame", round(particleSimulationMsPerFrame)));
         json.put("svgBuildsPerFrame", round(svgBuildsPerFrame));
         json.put("svgNearestDrawsPerFrame", round(svgNearestDrawsPerFrame));
         json.put("svgCacheBytes", svgCacheBytesRead);

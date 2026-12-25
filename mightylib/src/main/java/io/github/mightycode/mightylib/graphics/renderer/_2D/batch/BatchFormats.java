@@ -136,6 +136,21 @@ public final class BatchFormats {
             .vertex("aShadow", 4, EBatchAttributeType.FLOAT)
             .build();
 
+    /**
+     * Program of the 2D particles (2D/particle/particle2DV.glsl), by instances of a quad centered on (0, 0): the
+     * center of the particle, its size, its turn in radians, the region of the texture it shows (left, right, top,
+     * bottom, as in SPRITE) and its color. An instance is 40 bytes.
+     */
+    public static final BatchFormat PARTICLE = BatchFormat.builder("particle")
+            .vertex("aCorner", 2, EBatchAttributeType.FLOAT)
+            .instance("aCenter", 2, EBatchAttributeType.FLOAT)
+            .instance("aSize", 2, EBatchAttributeType.FLOAT)
+            .instance("aRotation", 1, EBatchAttributeType.FLOAT)
+            .instance("aRegion", 4, EBatchAttributeType.FLOAT)
+            .instance("aColor", 4, EBatchAttributeType.NORMALIZED_UBYTE)
+            .template(new float[]{-0.5f, 0.5f, -0.5f, -0.5f, 0.5f, -0.5f, 0.5f, 0.5f}, new int[]{0, 3, 2, 0, 2, 1})
+            .build();
+
     private BatchFormats() {}
 
     /** The batch programs of the engine (shaders.json of the engine) and their formats, registered by the engine. */
@@ -148,6 +163,7 @@ public final class BatchFormats {
         formats.put(EngineResources.STROKE_2D_BATCH, STROKE);
         formats.put(EngineResources.SVG_2D_BATCH, SVG);
         formats.put(EngineResources.LIGHT_2D, LIGHT);
+        formats.put(EngineResources.PARTICLE_2D, PARTICLE);
         return formats;
     }
 }

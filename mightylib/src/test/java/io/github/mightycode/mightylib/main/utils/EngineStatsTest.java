@@ -30,6 +30,10 @@ class EngineStatsTest {
         MainUtilsAccess.stats().countSVGGeometries(stats, 3, 1, 5000);
         MainUtilsAccess.stats().countSVGGeometries(stats, 1, 0, 7000);
 
+        // The particles: those alive the last ones, what is drawn, refused and simulated added
+        MainUtilsAccess.stats().countParticles(stats, 2, 50, 40, 3, 4 * MS);
+        MainUtilsAccess.stats().countParticles(stats, 3, 60, 50, 1, 2 * MS);
+
         MainUtilsAccess.stats().endSecond(stats, 2, 3, 10 * MS, 6 * MS);
 
         assertEquals(2, stats.getFps());
@@ -50,6 +54,12 @@ class EngineStatsTest {
         assertEquals(2.0, json.getDouble("svgBuildsPerFrame"));
         assertEquals(0.5, json.getDouble("svgNearestDrawsPerFrame"));
         assertEquals(7000, json.getLong("svgCacheBytes"));
+        JSONObject particles = json.getJSONObject("particles2D");
+        assertEquals(3, particles.getInt("groups"));
+        assertEquals(60, particles.getInt("alive"));
+        assertEquals(45.0, particles.getDouble("drawnPerFrame"));
+        assertEquals(4, particles.getLong("refusedPerSecond"));
+        assertEquals(3.0, particles.getDouble("simulationMsPerFrame"));
 
         // The next second starts from zero
         MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
@@ -57,6 +67,8 @@ class EngineStatsTest {
         assertEquals(0, stats.toJson().getLong("bufferUploadBytesPerSecond"));
         assertEquals(0.0, stats.toJson().getDouble("svgBuildsPerFrame"));
         assertEquals(7000, stats.toJson().getLong("svgCacheBytes"));
+        assertEquals(0.0, stats.toJson().getJSONObject("particles2D").getDouble("drawnPerFrame"));
+        assertEquals(60, stats.toJson().getJSONObject("particles2D").getInt("alive"));
     }
 
     // The time of a tick, not of a frame; the state is the one of the last tick

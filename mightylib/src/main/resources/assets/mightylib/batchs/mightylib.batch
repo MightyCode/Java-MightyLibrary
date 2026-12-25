@@ -46,6 +46,7 @@
                 "svg2D",
                 "svg2DBatch",
                 "light2D",
+                "particle2D",
                 "multiColoredShape2D",
                 "coloredText",
                 "postProcessing",

@@ -1,0 +1,19 @@
+{
+    "emitters": {
+        "drop": {
+            "rate": 45, "lifetime": 4, "capacity": 128, "warmUp": 1,
+            "shape": { "type": "rectangle", "width": 520, "height": 4 },
+            "speed": 260, "direction": 90, "gravity": { "x": 0, "y": 200 }, "size": [2, 3], "color": "#8FB8E0",
+            "collision": "die", "then": "splash"
+        },
+        "splash": {
+            "burst": [2, 4], "lifetime": [0.15, 0.35], "speed": [30, 80], "direction": [-150, -30],
+            "gravity": { "x": 0, "y": 400 }, "size": 2, "color": "#B8D8F8", "alpha": [[0, 1], [1, 0]]
+        },
+        "ball": {
+            "rate": 3, "lifetime": 5, "capacity": 32, "shape": { "type": "rectangle", "width": 400, "height": 4 },
+            "speed": [20, 90], "direction": [0, 180], "gravity": { "x": 0, "y": 500 }, "size": 7,
+            "color": "#FFB060", "alpha": [[0, 1], [0.8, 1], [1, 0]], "collision": "bounce", "bounce": 0.7
+        }
+    }
+}

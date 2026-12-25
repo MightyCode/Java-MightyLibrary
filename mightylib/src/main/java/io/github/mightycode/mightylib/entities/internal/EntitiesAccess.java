@@ -15,7 +15,7 @@ import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 public final class EntitiesAccess {
     private EntitiesAccess() {}
 
-    /** The entities a script creates, in the world of the calling entity (spawn, effect). */
+    /** The entities a script creates, in the world of the calling entity (spawn, effect, burst). */
     public interface IScriptSpawns {
         /**
          * An entity of a script at this top left corner (units): its table given as the result of the call at once,
@@ -39,6 +39,17 @@ public final class EntitiesAccess {
          *                                                                  refused
          */
         void effect(IHostCall call, Entity caller, String set, String clip, float x, float y, ScriptTable options);
+
+        /**
+         * A particle effect played once at this point (units) by the particles of the world of the caller, at its
+         * layer and its depth.
+         *
+         * @param options null for none: layer, depth, rotation (degrees), scale, scaleX, scaleY, tint, velocityX,
+         *                velocityY
+         * @throws io.github.mightycode.mightylib.scripting.ScriptException for an effect not loaded or one that emits
+         *                                                                  without end, an option unknown or refused
+         */
+        void burst(Entity caller, String effect, float x, float y, ScriptTable options);
 
         /**
          * The resources the scripts of the world of the entity are read in (its script source, else the engine of

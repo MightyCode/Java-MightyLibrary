@@ -133,7 +133,18 @@ public final class EngineEntityScripting {
                                 .argument("dy", EScriptType.NUMBER).optional("options", EScriptType.TABLE),
                         (entity, call) -> EntitiesAccess.scriptSpawns().effect(call, entity, Name(call, 0),
                                 Name(call, 1), entity.x() + (float) call.number(2),
-                                entity.y() + (float) call.number(3), call.table(4)));
+                                entity.y() + (float) call.number(3), call.table(4)))
+                .entityMethod(Entity.class, "burst", ScriptSignature.of("Plays a particle effect once at this offset "
+                                + "from the top left corner of this entity (units), in its world, at its layer and "
+                                + "its depth; its particles stay when the entity leaves; nothing while its room is "
+                                + "removed or its world cleared; options: layer, depth, rotation (degrees), scale "
+                                + "(or scaleX, scaleY), tint (\"#rrggbb\"), velocityX, velocityY (units per second, "
+                                + "added to the particles)").argument("effect", EScriptType.SYMBOL)
+                                .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
+                                .optional("options", EScriptType.TABLE),
+                        (entity, call) -> EntitiesAccess.scriptSpawns().burst(entity, Name(call, 0),
+                                entity.x() + (float) call.number(1), entity.y() + (float) call.number(2),
+                                call.table(3)));
 
         // Made by the glue of the entities (entity.lua): any value, or no call of Java
         scripting.docOnlyMethod(Entity.class, "isAlive", ScriptSignature.of("False once the entity left its world "
@@ -448,6 +459,7 @@ public final class EngineEntityScripting {
         RegisterRoute(scripting);
         LightDeclaration.Register(scripting);
         FlashDeclaration.Register(scripting);
+        ParticlesDeclaration.Register(scripting);
         SoundDeclaration.Register(scripting);
 
         RegisterCombat(scripting);

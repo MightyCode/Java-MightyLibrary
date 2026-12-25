@@ -358,4 +358,21 @@ class Stress2DGLTest {
     private static long allocatedBy(SceneRunner runner, int count) {
         return Allocations.leastBytes(() -> runner.frames(count), 6);
     }
+
+    // The mode particles: about N alive, every emitter in one call of the batch; gone with the mode
+    @Test
+    void theParticlesAreOneDrawCall(SceneRunner runner) {
+        Stress2D scene = start(runner, 6, 1);
+        assertEquals(2000, scene.objectCount());
+        try (Views.Scope ignored = Views.enter(scene)) {
+            CapturedDrawing drawing = runner.captureDrawing(scene::displayObjects);
+            assertTrue(drawing.drawnPixels() > 20_000, drawing.drawnPixels() + " pixels drawn");
+            assertEquals(1, scene.batch2D().lastFrameDrawCalls(), "draw calls");
+        }
+        JSONObject listed = runner.execute("particles").getData().getJSONArray("particles").getJSONObject(0);
+        assertEquals(2000, listed.getInt("alive"), 200);
+        assertEquals(0, listed.getLong("refused"));
+        runner.key(GLFW_KEY_F, 1).frames(2);
+        assertEquals(0, runner.execute("particles").getData().getJSONArray("particles").length());
+    }
 }

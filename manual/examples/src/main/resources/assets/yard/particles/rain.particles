@@ -1,0 +1,14 @@
+{
+    "emitters": {
+        "drop": {
+            "rate": 40, "lifetime": 5, "warmUp": 2,
+            "shape": { "type": "rectangle", "width": 480, "height": 2 },
+            "speed": 200, "direction": 90, "size": [1, 2], "color": "#8FB8E0",
+            "collision": "die", "then": "splash"
+        },
+        "splash": {
+            "burst": [2, 4], "lifetime": [0.2, 0.4], "speed": [20, 60], "direction": [-150, -30],
+            "gravity": { "x": 0, "y": 300 }, "size": 1, "color": "#C8E0FF", "alpha": [[0, 1], [1, 0]]
+        }
+    }
+}

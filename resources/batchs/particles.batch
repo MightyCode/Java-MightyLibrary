@@ -1,0 +1,16 @@
+{
+    "batchs": [
+        {
+            "type": "ParticleEffectData",
+            "files": [
+                "demoAmbient",
+                "demoImpact",
+                "demoExplosion",
+                "demoRain",
+                "demoTracks",
+                "demoDebris"
+            ],
+            "regex": []
+        }
+    ]
+}

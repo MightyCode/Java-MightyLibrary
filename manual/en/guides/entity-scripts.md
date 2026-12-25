@@ -306,6 +306,11 @@ self:effect("sparks", "burst", 0.5, 0, { scale = 2, flipX = true, speed = 1.5 })
 entities.effect("smoke", "puff", x, y, { attachTo = self })
 ```
 
+**Particles.** `entities.burst(effect, x, y)` and `self:burst(effect, dx, dy)` play a [particle effect](particles.md)
+once, at the layer and the depth of the entity: hundreds of sparks, where an effect plays one clip. The options are
+`layer`, `depth`, `rotation` (degrees), `scale`, `tint`, `velocityX` and `velocityY`. For a smoke that follows the
+entity, declare `particles = { effect = "smoke" }` in its `components`, then `self.particles:stop()` and `start()`.
+
 **An entity of a script.** `self:spawn(script, dx, dy[, props])` creates an entity of another script, placed from the
 top left corner of this one; `entities.spawn(script, x, y[, props])` places it in the world. The ember:
 
@@ -322,9 +327,9 @@ top left corner of this one; `entities.spawn(script, x, y[, props])` places it i
 - It has no identifier of a map: nothing of it is saved (`self.saved` is refused).
 
 **What a script names is loaded with it.** The script of the ember, the set `torch` and its sheet are in no batch: a
-name written as it is in `spawn(...)`, in `effect(...)`, in `sound.play(...)`, `sound.playAt(...)` or `playSound(...)`,
-in `set = ...` or in `sound = { name = ... }` of `components` is read in the text of the script and loaded along with
-it. A script may create itself, or the one that created it. A name that is computed
+name written as it is in `spawn(...)`, in `effect(...)`, in `burst(...)`, in `sound.play(...)`, `sound.playAt(...)` or
+`playSound(...)`, in `set = ...`, in `particles = { effect = ... }` or in `sound = { name = ... }` of `components` is
+read in the text of the script and loaded along with it. A script may create itself, or the one that created it. A name that is computed
 (`self:spawn("mobs/" .. kind, 0, 0)`) is not read: list those scripts in a batch, or the call fails with a message
 that says so.
 

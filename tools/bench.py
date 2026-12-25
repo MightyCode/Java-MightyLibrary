@@ -3,7 +3,8 @@
 
 Usage:
     python tools/bench.py              # both benches, about 1 minute
-    python tools/bench.py --no-gl      # only the batch without OpenGL (DrawBatch2DBenchTest)
+    python tools/bench.py --no-gl      # only the benches without OpenGL (DrawBatch2DBenchTest, ParticlesBenchTest:
+                                       # 20 000 particles, ns per particle)
     python tools/bench.py --isolated   # one JVM per case of the display bench (a JIT profile of one kind of
                                        # renderer, like a scene full of rectangles), about 1 minute more
     python tools/bench.py --repeat 3   # each run 3 times, the median of the runs per case (JIT varies by JVM)
@@ -58,7 +59,7 @@ def main():
     parser.add_argument("--json", action="store_true", help="print the JSON lines")
     args = parser.parse_args()
 
-    runs = [("mightylib", "DrawBatch2DBenchTest")]
+    runs = [("mightylib", "DrawBatch2DBenchTest,ParticlesBenchTest")]
     if not args.no_gl:
         if args.isolated:
             with open(GL_BENCH, encoding="utf-8") as file:

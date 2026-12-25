@@ -38,6 +38,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.scenes.stress.CullingWorld;
+import io.github.mightycode.mightylibdemo.scenes.stress.ParticleLoad;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
@@ -65,7 +66,8 @@ import static org.lwjgl.glfw.GLFW.*;
  * again, the world of the view culling (CullingWorld: five screens by four of every batched renderer, a fixed
  * population, K and J do nothing); or, after F again, N buttons of one SVG style (gui-button in texture, nine-slice) at
  * random places, three widths, one in four disabled, one in five hovered by a group that moves four times a second
- * (svg-buttons). K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
+ * (svg-buttons); or, after F again, about N particles alive, born and ended at the same rate (ParticleLoad).
+ * K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
  * instanced), O sorts the draws by state (DrawSortKeys.layerThenState: the draws of the same state together). In
  * every mode: C turns the view culling of the engine on or off, I reduces its test zone by 200 pixels (what is closer
  * to the edges disappears: nothing may disappear farther), B draws the box of each tested draw (green drawn, red
@@ -95,8 +97,11 @@ public class Stress2D extends Scene {
     private static final int CULLING = 4;
     // Buttons of one SVG style, their states mixed, the hover moving (a GUI of many buttons)
     private static final int SVG_BUTTONS = 5;
-    // Culling last: the modes reached by a number of F (tools/stress.py, Stress2DGLTest) stay where they were
-    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix", "svg", "culling", "svg-buttons"};
+    // Particles born and ended at the same rate (ParticleLoad)
+    private static final int PARTICLES = 6;
+    // New modes last: the modes reached by a number of F (tools/stress.py, Stress2DGLTest) stay where they were
+    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix", "svg", "culling", "svg-buttons",
+            "particles"};
     // The widths of the buttons, their height
     private static final float[] BUTTON_WIDTHS = {64, 96, 128};
     private static final float BUTTON_HEIGHT = 28;
@@ -152,6 +157,8 @@ public class Stress2D extends Scene {
     private CullingWorld world;
     // Where the camera was at the launch: back there when the culling mode is left
     private Vector2f launchCameraPosition;
+    // The load of the mode particles, null in the other modes
+    private ParticleLoad particles;
     private float cameraRotation;
 
     // What the scene changes in the engine, set back at the unload as it was at the launch (the sort key is the one
@@ -187,7 +194,7 @@ public class Stress2D extends Scene {
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ESCAPE goes back to the menu (the batch and the culling as they were)",
                         demoHelp.key(GLFW_KEY_F) + " changes the load: rectangles, the seven vector shapes, a mix "
-                                + "like in a game, SVG files, the world of the culling, SVG buttons",
+                                + "like in a game, SVG files, the world of the culling, SVG buttons, particles",
                         demoHelp.key(GLFW_KEY_K) + " doubles N, " + demoHelp.key(GLFW_KEY_J)
                                 + " halves it (not in the world of the culling)",
                         demoHelp.key(GLFW_KEY_M) + " changes the mode of the 2D batch, " + demoHelp.key(GLFW_KEY_O)
@@ -242,6 +249,12 @@ public class Stress2D extends Scene {
     private void resize(int count) {
         if (mode == SVG_BUTTONS) {
             resizeButtons(count);
+            return;
+        }
+        if (mode == PARTICLES) {
+            if (particles != null)
+                particles.unload();
+            particles = count == 0 ? null : new ParticleLoad(count, area.x, area.y, SEED);
             return;
         }
         while (renderers.size() > count) {
@@ -529,6 +542,8 @@ public class Stress2D extends Scene {
             animation.update();
         if (world != null)
             world.update();
+        if (particles != null)
+            particles.update();
 
         counterTimer -= GameTime.DeltaTime();
         if (counterTimer <= 0) {
@@ -607,7 +622,10 @@ public class Stress2D extends Scene {
                 + (mode == SVG ? "\nSVG geometries of the renderers "
                 + stats.getJSONObject("svgInstances").optInt("ranges") + ", built per frame "
                 + stats.getJSONObject("svgInstances").optDouble("rebuilds") + " in "
-                + stats.getJSONObject("svgInstances").optDouble("rebuildMs") + " ms" : "");
+                + stats.getJSONObject("svgInstances").optDouble("rebuildMs") + " ms" : "")
+                + (mode == PARTICLES && particles != null ? "\nparticles alive " + particles.aliveCount()
+                + ", simulation " + stats.getJSONObject("particles2D").optDouble("simulationMsPerFrame")
+                + " ms per frame" : "");
     }
 
     // The N objects or the world of the culling, without the texts on the screen (Stress2DGLTest compares their
@@ -619,11 +637,17 @@ public class Stress2D extends Scene {
             renderer.display();
         for (Button button : buttons)
             button.display();
+        if (particles != null)
+            particles.display();
     }
 
     // N, or the draws of the world of the culling
     int objectCount() {
-        return world != null ? world.drawCount() : mode == SVG_BUTTONS ? buttons.size() : renderers.size();
+        if (world != null)
+            return world.drawCount();
+        if (mode == PARTICLES)
+            return particles == null ? 0 : particles.count();
+        return mode == SVG_BUTTONS ? buttons.size() : renderers.size();
     }
 
     @Override
@@ -658,6 +682,10 @@ public class Stress2D extends Scene {
         if (world != null) {
             world.unload();
             world = null;
+        }
+        if (particles != null) {
+            particles.unload();
+            particles = null;
         }
         for (Renderer renderer : renderers)
             renderer.unload();

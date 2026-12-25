@@ -1,7 +1,7 @@
 -- Plays a one-shot effect at an offset from itself (AnimationScriptGLTest)
 local Effecter = {}
 
-function Effecter:burst()
+function Effecter:playOnce()
     self:effect("animationScriptTest", "once", 1, 2)
 end
 

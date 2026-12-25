@@ -1,0 +1,13 @@
+{
+    "emitters": {
+        "debris": {
+            "burst": [5, 8], "lifetime": 1, "speed": [20, 110], "spin": [-540, 540], "drag": 2,
+            "texture": "luaanim", "regions": [[3, 16, 5, 5], [8, 16, 5, 5], [3, 22, 5, 5]], "size": [9, 15],
+            "space": "frame", "layer": 1, "then": "mark"
+        },
+        "mark": {
+            "burst": 1, "lifetime": "infinite", "color": "#A0A0A0",
+            "space": "frame", "capacity": 30, "whenFull": "replaceOldest", "layer": -1
+        }
+    }
+}

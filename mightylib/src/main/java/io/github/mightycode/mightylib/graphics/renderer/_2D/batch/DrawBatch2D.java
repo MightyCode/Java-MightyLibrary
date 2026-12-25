@@ -108,6 +108,9 @@ public final class DrawBatch2D {
     // Instances of the formats with instances, in the order of the draws
     private ByteBuffer instances = BufferUtils.createByteBuffer(64 * INSTANCE_BYTES);
     private int instanceBytes;
+    // The buffer of the instances seen as ints (putInstances), and the buffer it was made from
+    private IntBuffer instanceWords;
+    private ByteBuffer instanceWordsOf;
     // The table of the draws of shared geometry: 4 ints per texel, in the order of the draws (never sorted)
     private IntBuffer tableData = BufferUtils.createIntBuffer(1024);
     private int tableValues;
@@ -563,6 +566,46 @@ public final class DrawBatch2D {
         // In memory R, G, B, A: read as 4 normalized bytes
         (drawInstanced ? instances : vertices).putInt(at, LITTLE_ENDIAN ? Integer.reverseBytes(rgba) : rgba);
         slotDone();
+    }
+
+    /**
+     * Whole instances of the draw at once, checked once: {@code count} instances read from {@code data[from]}, one
+     * int per 4 bytes of an instance of the format of the draw, in the order of its attributes (a float by
+     * {@code Float.floatToRawIntBits}, an INT as it is, a NORMALIZED_UBYTE attribute as an int whose bytes are, in
+     * the order of the memory, R, G, B, A: R in the low byte on a little-endian machine). Mixed freely with the
+     * instances written value by value. Allocates nothing once the buffer of the batch is large enough.
+     *
+     * @throws IllegalStateException    outside of a draw, in a draw of a format without instances, or in the middle
+     *                                  of an instance written value by value
+     * @throws IllegalArgumentException when {@code data} does not hold {@code count} instances from {@code from}
+     */
+    public void putInstances(int[] data, int from, int count) {
+        if (!inDraw)
+            throw new IllegalStateException("Instances written outside of beginDraw and endDraw");
+        if (!drawInstanced)
+            throw new IllegalStateException("The batch format " + drawFormat.name() + " has no instances");
+        if (slot != 0)
+            throw new IllegalStateException("Instances written in the middle of an instance of the batch format "
+                    + drawFormat.name() + " (" + drawSlots.length + " values each)");
+        int words = drawStride / Integer.BYTES;
+        if (from < 0 || count < 0 || (long) from + (long) count * words > data.length)
+            throw new IllegalArgumentException(count + " instances of the batch format " + drawFormat.name() + " ("
+                    + words + " ints each) from " + from + " do not fit in an array of " + data.length);
+        if (count == 0)
+            return;
+
+        int bytes = count * drawStride;
+        if (instanceBytes + bytes > instances.capacity())
+            instances = grow(instances, instanceBytes, Math.max(instances.capacity() * 2, instanceBytes + bytes));
+        if (instanceWordsOf != instances) {
+            // The same bytes as ints of the order of the machine, made again when the buffer grows
+            instanceWordsOf = instances;
+            instanceWords = instances.duplicate().order(ByteOrder.nativeOrder()).clear().asIntBuffer();
+        }
+        instanceWords.position(instanceBytes / Integer.BYTES);
+        instanceWords.put(data, from, count * words);
+        instanceBytes += bytes;
+        drawInstanceCount += count;
     }
 
     // The byte of the next value, checked against the kind of the format; room made for its vertex (or instance)

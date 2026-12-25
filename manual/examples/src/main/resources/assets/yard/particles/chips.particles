@@ -1,0 +1,8 @@
+{
+    "emitters": {
+        "chip": {
+            "burst": [6, 10], "lifetime": [0.3, 0.6], "speed": [40, 120], "gravity": { "x": 0, "y": 400 },
+            "size": [2, 4], "spin": [-360, 360], "color": "#B08050"
+        }
+    }
+}

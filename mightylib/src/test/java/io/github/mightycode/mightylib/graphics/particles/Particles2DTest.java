@@ -1,0 +1,709 @@
+package io.github.mightycode.mightylib.graphics.particles;
+
+import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.utils.ManualClock;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.FloatCurve;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.nio.ByteOrder;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The simulation of the particles, without window: rates, births, pause, warm-up, order, full emitters, follow-ups,
+ * spaces, pools reused, new versions of an effect, behaviors of a game, no allocation once stable.
+ */
+@ExtendWith(BareEngineExtension.class)
+class Particles2DTest {
+    private static final float TICK = 1 / 60f;
+
+    private Particles2D particles;
+    private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
+    private final ILogListener listener = logs::add;
+
+    @BeforeEach
+    void setUp() {
+        particles = new Particles2D().setRandom(new Random(7));
+        Logger.AddListener(listener);
+    }
+
+    @AfterEach
+    void tearDown() {
+        Logger.RemoveListener(listener);
+        particles.unload();
+    }
+
+    private static ParticleEffectData one(ParticleEmitter.Builder emitter) {
+        return new ParticleEffectData("test", ParticleEffect.of(emitter.build()));
+    }
+
+    private void run(float seconds, float tick) {
+        for (int i = 0, ticks = Math.round(seconds / tick); i < ticks; ++i)
+            particles.update(tick);
+    }
+
+    // The pool of the emitter of this name
+    private ParticlePool pool(String emitter) {
+        List<ParticlePool> found = particles.pools().stream().filter(pool -> pool.state.name.equals(emitter))
+                .collect(Collectors.toList());
+        assertEquals(1, found.size(), "pools of " + emitter);
+        return found.get(0);
+    }
+
+    private ParticleBuffer buffer(String emitter) {
+        return pool(emitter).buffer;
+    }
+
+    private List<String> errors() {
+        return logs.stream().filter(entry -> entry.level().compareTo(ELogLevel.ERROR) >= 0).map(LogEntry::message)
+                .collect(Collectors.toList());
+    }
+
+    // ---- Births ----
+
+    @Test
+    void theRateIsTheSameWhateverTheTick() {
+        for (float tick : new float[]{1 / 30f, 1 / 60f, 1 / 144f}) {
+            Particles2D own = new Particles2D().setRandom(new Random(1));
+            own.stream(one(ParticleEmitter.builder().rate(50).lifetime(100).capacity(1000)), 0, 0);
+            for (int i = 0, ticks = Math.round(2 / tick); i < ticks; ++i)
+                own.update(tick);
+            assertEquals(100, own.aliveCount(), 1, "at " + Math.round(1 / tick) + " ticks per second");
+        }
+    }
+
+    @Test
+    void theBirthsOfAStepAreSpreadOverTheWayOfTheStream() {
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).lifetime(100)), 0, 0);
+        stream.setPosition(100, 50);
+        particles.update(1);
+        ParticleBuffer buffer = buffer("main");
+        assertEquals(10, buffer.count());
+        for (int i = 0; i < 10; ++i) {
+            assertEquals(10 * (i + 1), buffer.x(i), 1e-3f);
+            assertEquals(5 * (i + 1), buffer.y(i), 1e-3f);
+            // Born sooner in the step, it has lived longer
+            assertEquals(1 - (i + 1) / 10f, buffer.age(i), 1e-4f);
+        }
+        // Not moved: born where it stays
+        particles.update(1);
+        assertEquals(100, buffer.x(19), 1e-3f);
+
+        stream.teleport(500, 0);
+        particles.update(1);
+        assertEquals(500, buffer.x(20), 1e-3f, "no birth on the way of a jump");
+    }
+
+    @Test
+    void aParticleBornDuringAStepHasAlreadyMoved() {
+        particles.stream(one(ParticleEmitter.builder().rate(1).lifetime(100).speed(10).direction(0, 0)), 0, 0);
+        particles.update(0.5f);
+        assertEquals(0, particles.aliveCount());
+        particles.update(1);
+        // Born in the middle of the step: half a second at 10 units per second
+        ParticleBuffer buffer = buffer("main");
+        assertEquals(5, buffer.x(0), 1e-3f);
+        assertEquals(0.5f, buffer.age(0), 1e-4f);
+    }
+
+    @Test
+    void aPauseStopsTheBirthsAndTheMoves() {
+        ManualClock clock = new ManualClock();
+        particles.setClock(clock);
+        assertSame(clock, particles.clock());
+        particles.stream(one(ParticleEmitter.builder().rate(60).lifetime(100).speed(10)), 0, 0);
+        clock.tick(0.5f);
+        particles.update();
+        // The same tick again: nothing more
+        particles.update();
+        assertEquals(30, particles.aliveCount());
+        float x = buffer("main").x(0);
+
+        clock.setPaused(true);
+        for (int i = 0; i < 10; ++i) {
+            clock.tick(0.5f);
+            particles.update();
+        }
+        assertEquals(30, particles.aliveCount());
+        assertEquals(x, buffer("main").x(0));
+
+        clock.setPaused(false);
+        clock.tick(0.5f);
+        particles.update();
+        assertEquals(60, particles.aliveCount());
+        particles.update(0);
+        particles.update(-1);
+        assertEquals(60, particles.aliveCount());
+    }
+
+    @Test
+    void aWarmUpGivesAStreamThatAlreadyRuns() {
+        particles.stream(one(ParticleEmitter.builder().rate(10).warmUp(2).lifetime(100).gravity(0, 10)), 0, 0);
+        ParticleBuffer buffer = buffer("main");
+        assertEquals(20, buffer.count());
+        assertEquals(1.9f, buffer.age(0), 1e-3f);
+        assertEquals(0, buffer.age(19), 1e-3f);
+        // Fallen by steps of a tick: close to half of g t squared
+        assertEquals(0.5f * 10 * 1.9f * 1.9f, buffer.y(0), 0.5f);
+        assertEquals(0, buffer.y(19), 1e-3f);
+        particles.update(0.1f);
+        assertEquals(21, buffer.count(), "the rate goes on from the warm-up");
+    }
+
+    @Test
+    void aWarmUpLeavesOutTheParticlesThatWouldHaveEnded() {
+        particles.stream(one(ParticleEmitter.builder().rate(10).warmUp(2).lifetime(0.45f)), 0, 0);
+        assertEquals(5, particles.aliveCount());
+        // A burst has no warm-up, a start after a stop neither
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).warmUp(2).lifetime(50)), 0, 0);
+        stream.stop();
+        assertFalse(stream.isEmitting());
+        stream.start();
+        assertTrue(stream.isEmitting());
+        assertEquals(5 + 20, particles.aliveCount());
+    }
+
+    @Test
+    void theOldestParticleStaysFirst() {
+        particles.stream(one(ParticleEmitter.builder().rate(200).lifetime(0.2f, 1.5f).capacity(400)), 0, 0);
+        for (int tick = 0; tick < 240; ++tick) {
+            particles.update(TICK);
+            ParticleBuffer buffer = buffer("main");
+            for (int i = 1; i < buffer.count(); ++i)
+                assertTrue(buffer.age(i - 1) >= buffer.age(i), "tick " + tick + ", particle " + i);
+        }
+        assertTrue(particles.aliveCount() > 100);
+    }
+
+    // ---- Full emitters ----
+
+    @Test
+    void aFullEmitterRefusesByDefault() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(10).lifetime(1).capacity(4));
+        particles.burst(effect, 0, 0);
+        assertEquals(4, particles.aliveCount());
+        assertEquals(6, particles.refusedCount());
+        assertEquals(6, pool("main").refused);
+        assertEquals(4, pool("main").peak);
+        run(1.1f, TICK);
+        particles.burst(effect, 0, 0);
+        assertEquals(4, particles.aliveCount());
+    }
+
+    @Test
+    void aFullEmitterCanReplaceItsOldest() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(1).infiniteLifetime().capacity(4)
+                .whenFull(EWhenFull.REPLACE_OLDEST));
+        for (int i = 0; i < 10; ++i) {
+            particles.burst(effect, i, 0);
+            if (i % 3 == 0)
+                particles.update(TICK);
+            ParticleBuffer buffer = buffer("main");
+            assertEquals(Math.min(i + 1, 4), buffer.count());
+            // The newest last, the oldest gone
+            for (int k = 0; k < buffer.count(); ++k)
+                assertEquals(i - buffer.count() + 1 + k, buffer.x(k), "burst " + i + ", particle " + k);
+        }
+        assertEquals(0, particles.refusedCount());
+        run(5, TICK);
+        assertEquals(4, particles.aliveCount(), "marks never end by themselves");
+    }
+
+    // ---- Follow-ups ----
+
+    @Test
+    void aFollowUpStartsWhereAParticleEndsAndInheritsFromIt() {
+        ParticleEffectData effect = new ParticleEffectData("rain", ParticleEffect.builder()
+                .emitter("drop", ParticleEmitter.builder().burst(1).lifetime(0.5f).speed(10).direction(0, 0).size(3)
+                        .rotation(0.5f, 0.5f).scale(FloatCurve.linear(1, 2)).then("splash"))
+                .emitter("splash", ParticleEmitter.builder().burst(2).lifetime(1).layer(-1))
+                .emitter("mist", ParticleEmitter.builder().burst(1).lifetime(1).size(7).then("last"))
+                .emitter("last", ParticleEmitter.builder().burst(1).lifetime(1).size(1))
+                .build());
+        particles.burst(effect, 100, 0, new ParticleOptions().layer(5).depth(2).tint(1, 0, 0, 1));
+        assertEquals(2, particles.aliveCount(), "a follow-up never starts by itself");
+        assertEquals(5, pool("drop").layer);
+
+        run(0.25f, TICK);
+        assertEquals(2, particles.aliveCount());
+        run(0.3f, TICK);
+        ParticleBuffer splash = buffer("splash");
+        assertEquals(2, splash.count());
+        assertEquals(4, pool("splash").layer, "the layer of the game plus its own");
+        assertEquals(2, pool("splash").depth);
+        for (int i = 0; i < 2; ++i) {
+            assertEquals(105, splash.x(i), 0.3f);
+            assertEquals(0.5f, splash.rotation(i), 1e-5f);
+            // The size the drop had when it ended, its scale included
+            assertEquals(6, splash.width(i), 0.3f);
+            assertEquals(6, splash.height(i), 0.3f);
+        }
+        assertEquals(0xFF0000FF, splash.meta[ParticleBuffer.TINT], "the tint of the drop");
+        assertEquals(0, buffer("drop").count());
+
+        // A follow-up that gives its own size keeps it, and has its own follow-up
+        run(0.6f, TICK);
+        assertEquals(1, buffer("last").count());
+        assertEquals(1, buffer("last").width(0));
+    }
+
+    @Test
+    void aFollowUpWaitsForTheNextStepWhateverTheOrderOfTheGroups() {
+        ParticleEffectData effect = new ParticleEffectData("rain", ParticleEffect.builder()
+                .emitter("drop", ParticleEmitter.builder().burst(1).lifetime(0.05f).then("splash"))
+                .emitter("splash", ParticleEmitter.builder().burst(1).lifetime(0.05f)).build());
+        // The second time, the group of the splash is there already, after the one of the drop
+        for (int i = 0; i < 2; ++i) {
+            particles.burst(effect, 0, 0);
+            particles.update(0.1f);
+            assertEquals(1, buffer("splash").count(), "shown once at least, time " + i);
+            assertEquals(0, buffer("splash").age(0));
+            particles.update(0.1f);
+            assertEquals(0, particles.aliveCount());
+        }
+    }
+
+    // ---- Spaces ----
+
+    @Test
+    void theParticlesOfTheWorldStayWhereTheyAreBorn() {
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().burst(1).rate(0).lifetime(100)), 10, 20);
+        stream.setPosition(500, 500);
+        particles.update(TICK);
+        assertEquals(10, buffer("main").x(0));
+        assertEquals(20, buffer("main").y(0));
+        assertNull(pool("main").owner);
+        assertEquals(0, pool("main").offsetX);
+    }
+
+    @Test
+    void theParticlesOfALocalStreamFollowIt() {
+        ParticleEffectData effect = new ParticleEffectData("aura", ParticleEffect.builder()
+                .emitter("glow", ParticleEmitter.builder().burst(1).lifetime(0.5f).space(EParticleSpace.LOCAL)
+                        .then("spark"))
+                .emitter("spark", ParticleEmitter.builder().burst(1).lifetime(100)).build());
+        ParticleStream stream = particles.stream(effect, 10, 20);
+        ParticlePool glow = pool("glow");
+        assertSame(stream, glow.owner);
+        assertEquals(0, glow.buffer.x(0), "counted from its emitter");
+        assertEquals(10, glow.offsetX);
+
+        stream.setPosition(50, 20);
+        particles.update(TICK);
+        assertEquals(50, glow.offsetX);
+        assertEquals(10, glow.previousOffsetX, "drawn between the two");
+        stream.teleport(90, 20);
+        particles.update(TICK);
+        assertEquals(90, glow.offsetX);
+        stream.setLayer(4).setDepth(6);
+        particles.update(TICK);
+        assertEquals(4, glow.layer, "drawn where its emitter is, in depth too");
+        assertEquals(6, glow.depth);
+        assertEquals(1, particles.drawOrder().size());
+        assertEquals(90, glow.previousOffsetX, "a jump is not drawn as a slide");
+
+        // Its follow-up lives in the same space, and another stream has its own particles
+        run(0.6f, TICK);
+        assertSame(stream, pool("spark").owner);
+        ParticleStream other = particles.stream(effect, 0, 0);
+        assertEquals(2, particles.pools().stream().filter(pool -> pool.owner == other || pool.owner == stream)
+                .map(pool -> pool.owner).distinct().count());
+
+        // Closed, it leaves its particles where it is, until they end
+        stream.close();
+        assertTrue(stream.isClosed());
+        stream.start();
+        assertFalse(stream.isEmitting());
+        other.close();
+        int pools = particles.poolCount();
+        run(2, TICK);
+        assertTrue(particles.poolCount() < pools);
+        assertEquals(0, particles.streamCount());
+
+        // In a burst, the same as the world
+        particles.clear();
+        particles.burst(effect, 30, 40);
+        assertNull(pool("glow").owner);
+        assertEquals(30, buffer("glow").x(0));
+    }
+
+    @Test
+    void theParticlesOfAFrameMoveWithIt() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(1).infiniteLifetime()
+                .space(EParticleSpace.FRAME));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> particles.burst(effect, 0, 0)).getMessage()
+                .contains("frame"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> particles.stream(effect, 0, 0)).getMessage()
+                .contains("frame"));
+
+        ParticleFrame2D ground = new ParticleFrame2D().setPosition(30, 0);
+        ParticleOptions options = new ParticleOptions().frame(ground);
+        particles.burst(effect, 100, 5, options);
+        ParticlePool pool = pool("main");
+        assertEquals(70, pool.buffer.x(0), "counted from its frame");
+        assertEquals(30, pool.offsetX);
+
+        ground.setPosition(40, 0);
+        particles.update(TICK);
+        assertEquals(40, pool.offsetX);
+        assertEquals(30, pool.previousOffsetX);
+        assertEquals(70, pool.buffer.x(0));
+        ground.teleport(-200, 0);
+        particles.update(TICK);
+        assertEquals(-200, pool.previousOffsetX);
+
+        // Another frame, other particles; the same frame, the same ones
+        particles.burst(effect, 0, 0, options);
+        assertEquals(1, particles.poolCount());
+        particles.burst(effect, 0, 0, new ParticleOptions().frame(new ParticleFrame2D()));
+        assertEquals(2, particles.poolCount());
+        assertThrows(IllegalArgumentException.class, () -> ground.setPosition(Float.NaN, 0));
+    }
+
+    // ---- Options ----
+
+    @Test
+    void theOptionsTurnScaleTintAndPushAnEffect() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(1).lifetime(100).speed(10).direction(0, 0)
+                .size(2).shape(EmissionShapes.line(4, 0, 4, 0)));
+        float quarter = (float) (Math.PI / 2);
+        particles.burst(effect, 0, 0, new ParticleOptions().rotation(quarter).scale(2, 3).velocity(100, 0)
+                .tint(0, 0.5f, 1, 1));
+        ParticleBuffer buffer = buffer("main");
+        // The shape scaled then turned: (4, 0) becomes (8, 0), then (0, 8)
+        assertEquals(0, buffer.x(0), 1e-4f);
+        assertEquals(8, buffer.y(0), 1e-4f);
+        assertEquals(100, buffer.velocityX(0), 1e-4f);
+        assertEquals(10, buffer.velocityY(0), 1e-4f);
+        assertEquals(4, buffer.width(0));
+        assertEquals(6, buffer.height(0));
+        assertEquals(quarter, buffer.rotation(0), 1e-6f);
+        assertEquals(0xFFFF8000, buffer.meta[ParticleBuffer.TINT]);
+
+        assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().scale(0));
+        assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().depth(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().rotation(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> new ParticleOptions().velocity(Float.NaN, 0));
+    }
+
+    @Test
+    void anEffectIsCheckedBeforeAParticleIsBorn() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(1));
+        assertThrows(NullPointerException.class, () -> particles.burst(null, 0, 0));
+        assertThrows(NullPointerException.class, () -> particles.burst(effect, 0, 0, null));
+        assertThrows(IllegalArgumentException.class, () -> particles.burst(effect, Float.NaN, 0));
+        assertThrows(IllegalArgumentException.class, () -> particles.stream(effect, 0, Float.POSITIVE_INFINITY));
+        ParticleEffectData unread = new ParticleEffectData("unread", "particles/unread.particles");
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> particles.burst(unread, 0, 0)).getMessage()
+                .contains("not loaded"));
+        ParticleEffectData endless = new ParticleEffectData("fire", ParticleEffect.builder()
+                .emitter("spark", ParticleEmitter.builder().burst(5))
+                .emitter("smoke", ParticleEmitter.builder().rate(3)).build());
+        String refusal = assertThrows(IllegalArgumentException.class, () -> particles.burst(endless, 0, 0))
+                .getMessage();
+        assertTrue(refusal.contains("smoke") && refusal.contains("stream"), refusal);
+        assertEquals(0, particles.aliveCount(), "not even its burst");
+        assertEquals(0, particles.poolCount());
+    }
+
+    // ---- Bursts that last, pools reused ----
+
+    @Test
+    void aBurstPlaysTheEmittersThatLastThenForgetsThem() {
+        ParticleEffectData effect = new ParticleEffectData("blast", ParticleEffect.builder()
+                .emitter("spark", ParticleEmitter.builder().burst(3).lifetime(100))
+                .emitter("smoke", ParticleEmitter.builder().burst(2).rate(10).duration(0.5f).lifetime(100)
+                        .space(EParticleSpace.LOCAL))
+                .build());
+        particles.burst(effect, 0, 0);
+        assertEquals(5, particles.aliveCount());
+        assertEquals(1, particles.streamCount());
+        run(0.25f, TICK);
+        assertEquals(1, particles.streamCount());
+        run(0.5f, TICK);
+        assertEquals(0, particles.streamCount());
+        assertEquals(5 + 5, particles.aliveCount(), 1);
+
+        // The next one reuses what the first one left
+        particles.burst(effect, 50, 0);
+        assertEquals(1, particles.streamCount());
+        run(1, TICK);
+        assertEquals(0, particles.streamCount());
+        assertEquals(20, particles.aliveCount(), 2);
+        assertEquals(2, particles.poolCount());
+    }
+
+    @Test
+    void anEmptyPoolGivesItsPlaceBack() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(3).lifetime(0.1f));
+        ParticleOptions options = new ParticleOptions();
+        int most = 0;
+        for (int i = 0; i < 1000; ++i) {
+            // As a game that draws each effect at the depth of its place
+            particles.burst(effect, 0, i, options.depth(i));
+            particles.update(TICK);
+            most = Math.max(most, particles.poolCount());
+        }
+        assertTrue(most <= 80, "pools alive together: " + most);
+        assertTrue(most >= 6);
+        run(2, TICK);
+        assertEquals(0, particles.poolCount());
+        assertEquals(0, particles.aliveCount());
+    }
+
+    @Test
+    void thePoolsAreDrawnByLayerThenDepthThenAge() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(1).lifetime(100));
+        ParticleOptions options = new ParticleOptions();
+        int[][] places = {{2, 0}, {0, 5}, {0, 1}, {2, -1}, {0, 5}, {1, 0}};
+        for (int[] place : places)
+            particles.burst(effect, 0, 0, options.layer(place[0]).depth(place[1]));
+        assertEquals(5, particles.poolCount(), "the same layer and depth: the same pool");
+        assertEquals(List.of("0/1.0", "0/5.0", "1/0.0", "2/-1.0", "2/0.0"), particles.drawOrder().stream()
+                .map(pool -> pool.layer + "/" + pool.depth).collect(Collectors.toList()));
+    }
+
+    // ---- New version of an effect ----
+
+    @Test
+    void aNewVersionOfAnEffectKeepsTheParticlesAlive() {
+        ParticleEffectData data = new ParticleEffectData("fire", ParticleEffect.builder()
+                .emitter("flame", ParticleEmitter.builder().rate(10).lifetime(100).size(2).capacity(64))
+                .emitter("ash", ParticleEmitter.builder().burst(5).lifetime(100)).build());
+        ParticleStream stream = particles.stream(data, 0, 0);
+        run(2, 0.1f);
+        assertEquals(20, buffer("flame").count());
+        assertEquals(5, buffer("ash").count());
+
+        ParticleEffect next = ParticleEffect.builder()
+                .emitter("flame", ParticleEmitter.builder().rate(20).lifetime(100).size(9).capacity(8)
+                        .whenFull(EWhenFull.REPLACE_OLDEST))
+                .emitter("smoke", ParticleEmitter.builder().rate(10).lifetime(100)).build();
+        DataTypeTestAccess.takeReloadedContent(data, new ParticleEffectData("fire", next));
+        particles.update(0.1f);
+
+        ParticleBuffer flame = buffer("flame");
+        // The capacity is the new one: the oldest left; the rate too; what was drawn at birth is kept
+        assertEquals(8, flame.count());
+        assertEquals(2, flame.width(0), "born before");
+        assertEquals(9, flame.width(7), "born after");
+        assertTrue(particles.pools().stream().noneMatch(pool -> pool.state.name.equals("ash")),
+                "an emitter that left its effect loses its particles");
+        assertEquals(1, buffer("smoke").count(), "a new emitter emits at once");
+        assertTrue(stream.isEmitting());
+        run(1, 0.1f);
+        assertEquals(8, flame.count());
+        assertEquals(11, buffer("smoke").count());
+    }
+
+    @Test
+    void aNewVersionMovesAndColorsTheParticlesAlive() {
+        ParticleEmitter.Builder mark = ParticleEmitter.builder().burst(1).infiniteLifetime();
+        ParticleEffectData data = one(mark);
+        particles.burst(data, 0, 0, new ParticleOptions().layer(3));
+        particles.burst(one(ParticleEmitter.builder().burst(1).infiniteLifetime()), 0, 0,
+                new ParticleOptions().layer(4));
+        ParticlePool pool = particles.pools().get(0);
+        DataTypeTestAccess.takeReloadedContent(data, one(ParticleEmitter.builder().burst(1).infiniteLifetime()
+                .layer(2).alpha(FloatCurve.constant(0))));
+        particles.update(TICK);
+        assertEquals(5, pool.layer);
+        assertSame(pool, particles.drawOrder().get(1), "drawn at its new layer");
+        assertEquals(0, alphaOf(pool.buffer, 0), "a constant color is computed again");
+    }
+
+    private static int alphaOf(ParticleBuffer buffer, int index) {
+        int color = buffer.instances[index * ParticleBuffer.INSTANCE_WORDS + ParticleBuffer.INSTANCE_COLOR];
+        return ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN ? color & 0xFF : color >>> 24;
+    }
+
+    @Test
+    void aNewEmitterDoesNotMixTheParticlesThatFollowAStream() {
+        ParticleEmitter.Builder first = ParticleEmitter.builder().burst(1).lifetime(0.15f)
+                .space(EParticleSpace.LOCAL).then("last");
+        ParticleEmitter.Builder last = ParticleEmitter.builder().burst(1).lifetime(100);
+        ParticleEffectData data = new ParticleEffectData("aura",
+                ParticleEffect.builder().emitter("first", first).emitter("last", last).build());
+        ParticleStream stream = particles.stream(data, 0, 0);
+        particles.update(0.1f);
+        // The follow-up is one place further, and starts in the step that reads the new version
+        DataTypeTestAccess.takeReloadedContent(data, new ParticleEffectData("aura", ParticleEffect.builder()
+                .emitter("first", first).emitter("middle", ParticleEmitter.builder().burst(1).lifetime(100))
+                .emitter("last", last).build()));
+        stream.stop();
+        particles.update(0.1f);
+        assertEquals(1, buffer("last").count());
+        assertSame(stream, pool("last").owner);
+        stream.remove();
+        assertEquals(0, particles.aliveCount());
+    }
+
+    @Test
+    void aBurstEndsEvenWhenItsEmitterLosesItsDuration() {
+        ParticleEffectData data = one(ParticleEmitter.builder().rate(10).duration(1).lifetime(0.1f));
+        particles.burst(data, 0, 0);
+        particles.update(0.1f);
+        assertEquals(1, particles.streamCount());
+        DataTypeTestAccess.takeReloadedContent(data, one(ParticleEmitter.builder().rate(10).lifetime(0.1f)));
+        run(0.3f, 0.1f);
+        assertEquals(0, particles.streamCount());
+        assertEquals(0, particles.aliveCount());
+    }
+
+    // ---- Shapes and behaviors of a game ----
+
+    @Test
+    void aShapeThatThrowsStopsItsEmitterAlone() {
+        ParticleEffectData data = new ParticleEffectData("mixed", ParticleEffect.builder()
+                .emitter("bad", ParticleEmitter.builder().burst(3).lifetime(100).shape((random, point) -> {
+                    throw new IllegalStateException("no place");
+                }))
+                .emitter("good", ParticleEmitter.builder().burst(3).lifetime(100)).build());
+        particles.burst(data, 0, 0);
+        particles.update(TICK);
+        assertEquals(1, errors().size(), errors().toString());
+        assertTrue(errors().get(0).contains("bad") && errors().get(0).contains("shape"), errors().get(0));
+        assertEquals(0, buffer("bad").count(), "no particle without place");
+        assertEquals(3, buffer("good").count());
+    }
+
+    @Test
+    void aBehaviorCannotClearTheParticlesItReceives() {
+        ParticleEffectData data = one(ParticleEmitter.builder().burst(2).lifetime(100)
+                .behavior((buffer, seconds) -> particles.clear()));
+        particles.burst(data, 0, 0);
+        particles.update(TICK);
+        assertEquals(1, errors().size(), errors().toString());
+        assertEquals(0, particles.aliveCount(), "reported as any behavior that throws");
+        // Allowed again out of it
+        particles.clear();
+        assertEquals(0, particles.poolCount());
+    }
+
+
+    @Test
+    void aBehaviorOfAGameChangesTheParticles() {
+        IParticleBehavior wind = (buffer, seconds) -> {
+            for (int i = 0; i < buffer.count(); ++i) {
+                if (!buffer.isAlive(i))
+                    continue;
+                buffer.setVelocity(i, buffer.velocityX(i) + 10 * seconds, buffer.velocityY(i));
+                buffer.setSize(i, 1 + buffer.life(i), 1);
+                buffer.setRotation(i, buffer.age(i));
+                buffer.setSpin(i, 0);
+                if (buffer.x(i) > 4)
+                    buffer.kill(i);
+            }
+        };
+        particles.stream(new ParticleEffectData("leaves", ParticleEffect.builder()
+                .emitter("leaf", ParticleEmitter.builder().rate(10).lifetime(10).behavior(wind).then("dust"))
+                .emitter("dust", ParticleEmitter.builder().burst(1).lifetime(100)).build()), 0, 0);
+        run(1, 0.1f);
+        ParticleBuffer leaf = buffer("leaf");
+        assertEquals(10, leaf.count());
+        assertTrue(leaf.velocityX(0) > 5);
+        assertEquals(leaf.age(0), leaf.rotation(0));
+        assertEquals(1 + leaf.age(0) / 10, leaf.width(0), 1e-4f);
+        assertEquals(10, leaf.lifetime(0));
+
+        run(3, 0.1f);
+        assertTrue(buffer("dust").count() > 0, "a particle killed starts the follow-up");
+        for (int i = 0; i < leaf.count(); ++i)
+            assertTrue(leaf.x(i) <= 4 + 1e-3f);
+    }
+
+    @Test
+    void aBehaviorThatThrowsStopsItsEmitterAlone() {
+        IParticleBehavior broken = (buffer, seconds) -> {
+            if (buffer.count() > 3)
+                throw new IllegalStateException("too many");
+        };
+        ParticleEffectData data = new ParticleEffectData("mixed", ParticleEffect.builder()
+                .emitter("bad", ParticleEmitter.builder().rate(10).lifetime(100).behavior(broken))
+                .emitter("good", ParticleEmitter.builder().rate(10).lifetime(100)).build());
+        particles.stream(data, 0, 0);
+        run(2, 0.1f);
+        assertEquals(1, errors().size(), errors().toString());
+        assertTrue(errors().get(0).contains("bad") && errors().get(0).contains("mixed"), errors().get(0));
+        assertEquals(0, buffer("bad").count());
+        assertEquals(20, buffer("good").count());
+        assertTrue(particles.refusedCount() > 0, "its births are refused");
+
+        // The next version of the effect gives it another chance
+        DataTypeTestAccess.takeReloadedContent(data, new ParticleEffectData("mixed", ParticleEffect.builder()
+                .emitter("bad", ParticleEmitter.builder().rate(10).lifetime(100))
+                .emitter("good", ParticleEmitter.builder().rate(10).lifetime(100)).build()));
+        run(1, 0.1f);
+        assertEquals(10, buffer("bad").count());
+    }
+
+    @Test
+    void theColorOfAParticleIsItsGradientTimesItsTint() {
+        particles.burst(one(ParticleEmitter.builder().burst(1).lifetime(1).alpha(FloatCurve.linear(1, 0))), 0, 0,
+                new ParticleOptions().tint(1, 0.5f, 0, 1));
+        ParticleBuffer buffer = buffer("main");
+        int color = buffer.instances[ParticleBuffer.INSTANCE_COLOR];
+        if (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN)
+            color = Integer.reverseBytes(color);
+        assertEquals(0xFF0080FF, color);
+        particles.update(0.5f);
+        color = buffer.instances[ParticleBuffer.INSTANCE_COLOR];
+        if (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN)
+            color = Integer.reverseBytes(color);
+        assertEquals(0x80, color >>> 24, 1);
+
+        buffer.setTint(0, 0, 0, 1, 1);
+        particles.update(0.1f);
+        assertEquals(0xFF0000, buffer.instances[ParticleBuffer.INSTANCE_COLOR] & 0xFFFFFF);
+    }
+
+    // ---- Memory ----
+
+    @Test
+    void nothingIsAllocatedOnceStable() {
+        ParticleEffectData rain = new ParticleEffectData("rain", ParticleEffect.builder()
+                .emitter("drop", ParticleEmitter.builder().burst(2).lifetime(0.2f, 0.4f).speed(5, 10).then("splash"))
+                .emitter("splash", ParticleEmitter.builder().burst(2, 3).lifetime(0.1f, 0.3f)
+                        .alpha(FloatCurve.linear(1, 0)).scale(FloatCurve.linear(1, 2)))
+                .emitter("mist", ParticleEmitter.builder().rate(30).duration(0.2f).lifetime(0.2f)
+                        .shape(EmissionShapes.circle(3)))
+                .build());
+        ParticleEffectData marks = one(ParticleEmitter.builder().burst(1).infiniteLifetime().capacity(32)
+                .whenFull(EWhenFull.REPLACE_OLDEST));
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(100).lifetime(0.5f, 1)
+                .space(EParticleSpace.LOCAL)), 0, 0);
+        ParticleOptions options = new ParticleOptions();
+        int[] tick = {0};
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                int step = tick[0]++;
+                stream.setPosition(step % 50, 0);
+                // A new depth at each call, as a game that sorts its effects by their place
+                particles.burst(rain, step % 7, 0, options.depth(step % 100));
+                particles.burst(marks, step, 0);
+                particles.update(TICK);
+            }
+        }, 2000);
+        assertTrue(particles.aliveCount() > 50);
+        assertEquals(0, errors().size());
+    }
+}

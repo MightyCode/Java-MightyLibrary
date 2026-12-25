@@ -1,0 +1,19 @@
+{
+    "emitters": {
+        "debris": {
+            "burst": 14, "lifetime": [0.5, 0.9], "speed": [120, 280], "direction": [-170, -10],
+            "gravity": { "x": 0, "y": 400 }, "spin": [-720, 720], "rotation": [0, 360],
+            "texture": "luaanim", "regions": [[3, 16, 5, 5], [8, 16, 5, 5], [3, 22, 5, 5]], "size": [10, 16],
+            "layer": 1
+        },
+        "flash": {
+            "burst": 1, "lifetime": 0.12, "size": 120, "color": "#FFF0C0", "alpha": [[0, 0.9], [1, 0]],
+            "shape": { "type": "point" }, "blend": "additive", "layer": 2
+        },
+        "smoke": {
+            "rate": 40, "duration": 0.5, "lifetime": 0.6, "shape": { "type": "circle", "radius": 24 },
+            "speed": [10, 30], "gravity": { "x": 0, "y": -60 }, "animation": "demoSmoke", "clip": "puff",
+            "size": [32, 56]
+        }
+    }
+}

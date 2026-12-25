@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.utils.internal;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
 import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
+import io.github.mightycode.mightylib.graphics.particles.internal.ParticlesAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
@@ -68,6 +69,7 @@ class AccessSlotTest {
         assertNotNull(RendererAccess.material());
         assertNotNull(ResourcesAccess.resources());
         assertNotNull(BatchAccess.drawBatch());
+        assertNotNull(ParticlesAccess.particles());
         assertNotNull(BatchAccess.viewCullBounds());
         assertNotNull(DebugAccess.debugDraw2D());
         assertNotNull(PhysicsAccess.arcadeWorld());

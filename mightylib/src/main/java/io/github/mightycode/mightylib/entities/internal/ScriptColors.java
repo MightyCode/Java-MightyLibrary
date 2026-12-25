@@ -4,14 +4,14 @@ import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 /** The colors of the scripts: "#rrggbb" in sRGB. */
-final class ScriptColors {
+public final class ScriptColors {
     private ScriptColors() {}
 
     /**
      * The sRGB color of "#rrggbb" (two hexadecimal digits by channel).
      * @throws ScriptException for another text: "where: ..."
      */
-    static Color4f Color(String text, String where) {
+    public static Color4f Color(String text, String where) {
         boolean valid = text != null && text.length() == 7 && text.charAt(0) == '#';
         for (int i = 1; valid && i < 7; ++i)
             valid = Character.digit(text.charAt(i), 16) >= 0;

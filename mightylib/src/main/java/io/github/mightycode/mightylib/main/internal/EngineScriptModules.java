@@ -236,6 +236,19 @@ public final class EngineScriptModules {
                                     call.service().symbolName(call.symbol(0)),
                                     call.service().symbolName(call.symbol(1)), (float) call.number(2),
                                     (float) call.number(3), call.table(4));
+                        })
+                .function("burst", ScriptSignature.of("Plays a particle effect once at this point (units), in the "
+                                + "world, at the layer and the depth of the calling entity; nothing while the room "
+                                + "of the calling entity is removed or its world cleared; options: layer, depth, "
+                                + "rotation (degrees), scale (or scaleX, scaleY), tint (\"#rrggbb\"), velocityX, "
+                                + "velocityY (units per second, added to the particles)")
+                                .argument("effect", EScriptType.SYMBOL).argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER).optional("options", EScriptType.TABLE),
+                        call -> {
+                            world(call);
+                            EntitiesAccess.scriptSpawns().burst(ScriptComponent.callingEntity(call),
+                                    call.service().symbolName(call.symbol(0)), (float) call.number(1),
+                                    (float) call.number(2), call.table(3));
                         });
 
         registerPhysics(scripting);
