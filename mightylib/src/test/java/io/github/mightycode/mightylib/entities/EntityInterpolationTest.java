@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
@@ -110,6 +111,25 @@ class EntityInterpolationTest {
         assertEquals(other.x + 1, drawn.x, 1e-4f);
         assertEquals(other.y - 2, drawn.y, 1e-4f);
         assertNotEquals(crate.x(), drawn.x, "between two updates");
+    }
+
+    // An effect on a ground: slides with it, jumps with it
+    @Test
+    void anEffectInAFrameIsDrawnAtOnceWhereItsFrameJumps() {
+        ParticleFrame2D ground = new ParticleFrame2D();
+        Entity mark = new Entity("mark");
+        mark.add(new EffectDrift(0, 0, ground));
+        world.add(mark);
+        tick();
+        ground.setPosition(0, 4);
+        tick();
+        frame(fixed / 2);
+        assertEquals(2f, mark.drawPosition(drawn).y, 1e-4f, "between two updates");
+
+        ground.teleport(0, -100);
+        tick();
+        frame(fixed / 2);
+        assertEquals(-100f, mark.drawPosition(drawn).y, 1e-4f, "no slide across the screen");
     }
 
     @Test

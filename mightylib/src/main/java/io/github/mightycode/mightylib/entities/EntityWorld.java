@@ -422,7 +422,7 @@ public final class EntityWorld {
         Objects.requireNonNull(options, "options");
         Entity creator = options.creator();
         Entity carrier = options.carrier();
-        boolean moves = options.velocityX() != 0 || options.velocityY() != 0;
+        boolean moves = options.velocityX() != 0 || options.velocityY() != 0 || options.frame() != null;
         if (creator != null && creator.world() != this)
             throw new IllegalArgumentException("the creator " + creator + " is not in the world " + name);
         if (carrier != null && carrier.world() != this)
@@ -465,7 +465,7 @@ public final class EntityWorld {
         entity.setDepth(options.depthOr(creator != null ? creator.depth() : 0f));
         entity.add(component);
         if (moves)
-            entity.add(new EffectDrift(options.velocityX(), options.velocityY()));
+            entity.add(new EffectDrift(options.velocityX(), options.velocityY(), options.frame()));
         if (creator != null)
             ScriptSpawns.JoinGroup(entity, creator);
         if (carrier != null)
