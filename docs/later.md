@@ -44,7 +44,7 @@ Dépend du point d'injection (thèmes et langues fournis par le projet et les mo
 - **Tailles automatiques** : unité relative à la résolution virtuelle, ancres et pourcentages, recalcul au redimensionnement.
 - **Padding du texte** : utiliser `Text.setPadding` dans les composants GUI et l'exposer au thème.
 - **Fenêtre des valeurs réglables** (`tweak window`, `TweakPanel`) : couleurs, police et tailles en dur, contrôles dessinés par elle (une fenêtre du moteur n'a pas les actions du projet que lisent `Slider` et `ValueSelector`) ; la passer au thème, et aux composants GUI une fois qu'ils liront la souris sans action du projet (la page web `web/tweaks/` suivra le même thème).
-- **Polices** : gestion des styles (une famille liée logiquement à ses variantes Regular, Bold, Italic, BoldItalic, `setFont(famille, style)` ; le moteur livre déjà les 4 atlas de chaque famille), polices sur plusieurs fichiers (pages, plusieurs tailles), texte net à toutes les tailles (atlas SDF/MSDF, ou atlas généré au lancement depuis le `.ttf`) ; à décider avec l'utilisateur.
+- **Polices** : gestion des styles (une famille liée logiquement à ses variantes Regular, Bold, Italic, BoldItalic, `setFont(famille, style)` ; le moteur livre les 4 atlas de chaque famille), polices sur plusieurs fichiers (pages, plusieurs tailles), texte net à toutes les tailles (atlas SDF/MSDF, ou atlas généré au lancement depuis le `.ttf`) ; à décider avec l'utilisateur.
 - Limites liées (`limites.md`) : « Valeurs réglables et serveur HTTP de debug », « Console, commandes et journal » (thème de la console, traduction des commandes), « Manuel » (descriptions des commandes traduisibles).
 
 ## Succès
