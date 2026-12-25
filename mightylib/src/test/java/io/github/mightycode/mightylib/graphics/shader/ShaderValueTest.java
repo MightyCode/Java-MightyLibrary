@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.shader;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,83 @@ class ShaderValueTest {
         ShaderValue flag = new ShaderValue("flag", Boolean.class, false);
         assertTrue(flag.copyValueFrom(new ShaderValue("flag", Boolean.class, true)));
         assertEquals(true, flag.getObject());
+    }
+
+    // A Float is given and read with its box or without it: the same value, equality and copy
+    @Test
+    void aFloatIsTheSameWithAndWithoutItsBox() {
+        ShaderValue value = new ShaderValue("amount", Float.class, 1f);
+        int version = value.version();
+        value.setFloat(1f);
+        assertEquals(version, value.version(), "the number it holds");
+        value.setFloat(0.5f);
+        assertEquals(version + 1, value.version());
+        assertEquals(0.5f, value.getFloat());
+        assertEquals(0.5f, value.getObject());
+        assertEquals(0.5f, value.getObjectTyped(Float.class));
+
+        ShaderValue boxed = new ShaderValue("amount", Float.class, 0f);
+        assertFalse(value.hasSameValue(boxed));
+        boxed.setObject(0.5f);
+        assertEquals(0.5f, boxed.getFloat());
+        assertTrue(value.hasSameValue(boxed));
+        assertTrue(boxed.hasSameValue(value));
+        assertFalse(value.hasSameValue(new ShaderValue("other", Float.class, 0.5f)));
+
+        // As Float.equals
+        value.setFloat(Float.NaN);
+        boxed.setObject(Float.NaN);
+        assertTrue(value.hasSameValue(boxed));
+        version = value.version();
+        value.setFloat(Float.NaN);
+        assertEquals(version, value.version());
+        value.setFloat(0f);
+        boxed.setFloat(-0f);
+        assertFalse(value.hasSameValue(boxed));
+
+        // Copied by both ways, on its own then
+        value.setFloat(3f);
+        ShaderValue copy = value.copy();
+        assertTrue(boxed.copyValueFrom(value));
+        value.setFloat(4f);
+        assertEquals(3f, copy.getFloat());
+        assertEquals(3f, boxed.getFloat());
+        assertEquals(3f, boxed.getObject());
+    }
+
+    @Test
+    void aFloatValueWithoutNumberHoldsNone() {
+        ShaderValue value = new ShaderValue("amount", Float.class, null);
+        assertNull(value.getObject());
+        assertThrows(IllegalStateException.class, value::getFloat);
+        assertTrue(value.hasSameValue(new ShaderValue("amount", Float.class, null)));
+        assertFalse(value.hasSameValue(new ShaderValue("amount", Float.class, 0f)));
+        assertFalse(value.copyValueFrom(new ShaderValue("amount", Float.class, 0f)), "a copy is used instead");
+        value.setFloat(0f);
+        assertEquals(0f, value.getFloat());
+        value.setObject(null);
+        assertNull(value.getObject());
+        assertThrows(IllegalStateException.class, value::getFloat);
+
+        ShaderValue integer = new ShaderValue("count", Integer.class, 1);
+        assertThrows(IllegalStateException.class, () -> integer.setFloat(1f));
+        assertThrows(IllegalStateException.class, integer::getFloat);
+    }
+
+    // What a program does at each draw of a value that changes: compared with the last one sent, copied, read
+    @Test
+    void aFloatThatChangesAllocatesNothing() {
+        ShaderValue value = new ShaderValue("amount", Float.class, 0f);
+        ShaderValue last = value.copy();
+        float[] sum = new float[1];
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                value.setFloat(i + 0.5f);
+                if (!value.hasSameValue(last) && last.copyValueFrom(value))
+                    sum[0] += last.getFloat();
+            }
+        }, 5000);
+        assertTrue(sum[0] > 0f);
     }
 
     @Test

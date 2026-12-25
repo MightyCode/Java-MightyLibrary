@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.LutStri
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectParameter;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectSurface;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -188,6 +189,10 @@ public final class ScreenEffectsGenCom extends BaseCommand {
             text.append("\n  ").append(effect.name()).append(effect.isEnabled() ? "" : " (off)");
             for (ScreenEffectParameter parameter : effect.parameters())
                 text.append(", ").append(parameter.name()).append(' ').append(Text(parameter));
+            for (ScreenEffectSurface surface : effect.surfaces()) {
+                if (surface.isCreated())
+                    text.append(", surface ").append(surface.width()).append('x').append(surface.height());
+            }
         }
         return text.toString();
     }
@@ -208,8 +213,14 @@ public final class ScreenEffectsGenCom extends BaseCommand {
             JSONObject parameters = new JSONObject();
             for (ScreenEffectParameter parameter : effect.parameters())
                 parameters.put(parameter.name(), value(parameter));
+            JSONArray surfaces = new JSONArray();
+            for (ScreenEffectSurface surface : effect.surfaces()) {
+                if (surface.isCreated())
+                    surfaces.put(new JSONArray().put(surface.width()).put(surface.height()));
+            }
             list.put(new JSONObject().put("name", effect.name()).put("shader", effect.shader())
-                    .put("enabled", effect.isEnabled()).put("parameters", parameters));
+                    .put("enabled", effect.isEnabled()).put("parameters", parameters)
+                    .put("surfaces", surfaces));
         }
         JSONArray presets = new JSONArray();
         for (ScreenEffectPreset preset : effects.presets())

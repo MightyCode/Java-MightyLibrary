@@ -12,6 +12,8 @@ uniform float mlIntensity;
 uniform vec2 mlTexelSize;
 // Index of the pass in its effect, from 0
 uniform int mlPass;
+// Passes of the effect this frame
+uniform int mlPassCount;
 
 #include "utils/colorSpace.glsl"
 
@@ -19,6 +21,14 @@ uniform int mlPass;
 // (whatever the wrapping of the surface of the view)
 vec4 screenIn(vec2 coords) {
     vec4 texel = texture(mlScreen, clamp(coords, 0.5 * mlTexelSize, 1.0 - 0.5 * mlTexelSize));
+    return mlScreenEncoded ? vec4(toSRGB(texel.rgb), texel.a) : texel;
+}
+
+// Another image of the pass (ScreenEffectRoute.addInput, addImage) at these coordinates, read as screenIn reads its
+// own, whatever its size
+vec4 screenAt(sampler2D image, vec2 coords) {
+    vec2 halfTexel = 0.5 / vec2(textureSize(image, 0));
+    vec4 texel = texture(image, clamp(coords, halfTexel, 1.0 - halfTexel));
     return mlScreenEncoded ? vec4(toSRGB(texel.rgb), texel.a) : texel;
 }
 

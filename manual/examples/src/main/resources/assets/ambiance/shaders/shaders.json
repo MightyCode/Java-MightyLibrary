@@ -6,6 +6,13 @@
 				"ambiance/heatHazeF.glsl"
 			],
 			"tags" : ["2D"]
+		},
+		"dream": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"ambiance/dreamF.glsl"
+			],
+			"tags" : ["2D"]
 		}
 	}
 }

@@ -232,6 +232,13 @@
 			],
 			"tags" : ["2D"]
 		},
+		"screenBloom": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/bloomF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"colorShape3D": {
 			"files": [
 				"3D/essential/colorShape3DV.glsl",

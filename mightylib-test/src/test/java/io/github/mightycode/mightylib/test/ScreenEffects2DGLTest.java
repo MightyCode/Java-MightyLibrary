@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BlurEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
@@ -9,10 +11,14 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.LutStri
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectParameter;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectRoute;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectSurface;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ShakeEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.ScreenEffectAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.IClock;
@@ -22,6 +28,7 @@ import io.github.mightycode.mightylib.resources.texture.NeutralLutTextureData;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -33,6 +40,7 @@ import java.awt.image.BufferedImage;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.opengl.GL11.*;
 
 /*
  * The chain of full screen effects read back in the final image (the window has the virtual size: a pixel of the
@@ -113,6 +121,36 @@ class ScreenEffects2DGLTest {
         }
     }
 
+    // Inverts the image into a surface of half its size, and back into the image
+    static final class HalfEffect extends ScreenEffect2D {
+        final ScreenEffectSurface half = surface(0.5f);
+        final int[] viewport = new int[4];
+        // Breaks the rule of the last pass
+        boolean refused;
+
+        HalfEffect() {
+            super("half", EngineResources.SCREEN_INVERT);
+        }
+
+        @Override
+        protected int passes() {
+            return 2;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0 || refused)
+                route.write(half);
+        }
+
+        @Override
+        protected void prepare(int pass) {
+            GLContext context = GLContext.current();
+            viewport[2 * pass] = context.viewportWidth();
+            viewport[2 * pass + 1] = context.viewportHeight();
+        }
+    }
+
     public static final class EffectScene extends Scene {
         ScreenEffects2D effects;
         TextureData noRed;
@@ -171,6 +209,13 @@ class ScreenEffects2DGLTest {
             hud.unload();
             resources().releaseOwnedResource(noRed, "EffectScene");
             resources().releaseOwnedResource(small, "EffectScene");
+        }
+
+        // Run with the surface of the view bound, out of a frame
+        void inSurface(Runnable run) {
+            setVirtualScene();
+            run.run();
+            setAndDisplayRealScene();
         }
 
         int worldPixel(CapturedImage image) {
@@ -661,6 +706,210 @@ class ScreenEffects2DGLTest {
         assertEquals(32, scene.effects.presets().size());
         assertEquals("made8", scene.effects.presets().get(0).name());
         assertEquals("made39", scene.effects.presets().get(31).name());
+        runner.toEmptyScene();
+    }
+
+    // A tick then a frame of the chain, that many times, with the surface of the view bound
+    static void frames(ScreenEffects2D effects, int count) {
+        for (int i = 0; i < count; ++i) {
+            ScreenEffectAccess.effects().update(effects);
+            ScreenEffectAccess.effects().surfaceEnding(effects);
+        }
+    }
+
+    @Test
+    void aRoutedEffectDrawsThroughItsWorkSurface(SceneRunner runner) {
+        Map<String, Integer> before = runner.leakSnapshot();
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        HalfEffect effect = new HalfEffect();
+        scene.effects.add(effect);
+        assertFalse(effect.half.isCreated());
+        scene.applies = 1;
+        runner.frames(2);
+        assertImage(scene, runner.capture(), false, false, "inverted twice");
+        int halfWidth = (scene.width + 1) / 2;
+        int halfHeight = (scene.height + 1) / 2;
+        assertEquals(halfWidth, effect.half.width());
+        assertEquals(halfHeight, effect.half.height());
+        assertArrayEquals(new int[]{halfWidth, halfHeight, scene.width, scene.height}, effect.viewport);
+        assertEquals(3, scene.effects.lastPasses(), "its two passes and the copy back");
+        assertEquals(2, scene.effects.surfaceCount(), "the one of the chain and the one of the effect");
+        JSONObject described = runner.execute("effects").getData();
+        assertEquals("[[" + halfWidth + "," + halfHeight + "]]", described.getJSONArray("effects").getJSONObject(0)
+                .getJSONArray("surfaces").toString());
+
+        // Between two effects, which read and write the image of the chain
+        scene.effects.add(0, new InvertEffect2D()).add(new InvertEffect2D("after"));
+        runner.frames(2);
+        assertImage(scene, runner.capture(), false, false, "in the middle");
+        assertEquals(4, scene.effects.lastPasses());
+
+        // Out of the chain: its surface deleted; in the chain of a view of another size: made at this size
+        assertTrue(scene.effects.remove(effect));
+        assertFalse(effect.half.isCreated());
+        assertEquals(2, scene.effects.surfaceCount());
+        try (Views.Scope ignored = Views.enter(scene)) {
+            FrameBuffer other = new FrameBuffer(new BasicBindableObject(), 101, 40);
+            ScreenEffects2D chain = ScreenEffectAccess.effects().create(scene, other);
+            chain.add(effect);
+            other.bindFrameBuffer();
+            GLContext.setViewport(0, 0, 101, 40);
+            chain.apply();
+            assertEquals(51, effect.half.width());
+            assertEquals(20, effect.half.height());
+            assertTrue(effect.half.isCreated());
+            assertEquals(101, GLContext.current().viewportWidth(), "given back");
+            assertTrue(other.isBound());
+            other.unbindFrameBuffer();
+            ScreenEffectAccess.effects().release(chain);
+            other.unload();
+        }
+        assertFalse(effect.half.isCreated());
+
+        // Released with its scene
+        scene.effects.add(effect);
+        runner.frames(2);
+        assertTrue(effect.half.isCreated());
+        runner.toEmptyScene();
+        assertFalse(effect.half.isCreated());
+        runner.assertNoLeak(before);
+    }
+
+    // Adds the inverted image to what its surface holds, and shows the surface inverted
+    static final class TrailEffect extends ScreenEffect2D {
+        final ScreenEffectSurface trail = surface(1f);
+        FrameBuffer view;
+        int filter;
+        boolean fails;
+
+        TrailEffect() {
+            super("trail", EngineResources.SCREEN_INVERT);
+        }
+
+        @Override
+        protected int passes() {
+            return 2;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0)
+                route.write(trail).setBlendMode(EBlendMode.ADDITIVE);
+        }
+
+        @Override
+        protected void prepare(int pass) {
+            filter = view.getFilter();
+            if (fails)
+                throw new IllegalStateException("trail");
+        }
+    }
+
+    private static int redRead() {
+        int[] pixel = new int[1];
+        glReadPixels(5, 5, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        return pixel[0] & 0xFF;
+    }
+
+    // How much darker the chain makes a grey view
+    private static int darkened(ScreenEffects2D chain) {
+        glClearColor(0.8f, 0.8f, 0.8f, 1f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        int before = redRead();
+        ScreenEffectAccess.effects().surfaceEnding(chain);
+        return before - redRead();
+    }
+
+    @Test
+    void aWorkSurfaceKeepsItsContentAndTheViewItsFilter(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        // The program is loaded
+        scene.effects = scene.enableScreenEffects2D().add(new InvertEffect2D());
+        runner.frames(2);
+        try (Views.Scope ignored = Views.enter(scene)) {
+            // As the surface of a view in a window scaled by a whole number
+            FrameBuffer view = new FrameBuffer(new BasicBindableObject(), 40, 30);
+            view.setFilter(GL_NEAREST);
+            ScreenEffects2D chain = ScreenEffectAccess.effects().create(scene, view);
+            TrailEffect effect = new TrailEffect();
+            effect.view = view;
+            chain.add(effect);
+            view.bindFrameBuffer();
+            GLContext.setViewport(0, 0, 40, 30);
+
+            assertEquals(0, darkened(chain), 2, "nothing in a new surface");
+            int added = darkened(chain);
+            assertTrue(added > 10, "added to the frame before: " + added);
+
+            assertEquals(GL_LINEAR, effect.filter, "read as the other surfaces");
+            assertEquals(GL_NEAREST, view.getFilter(), "given back");
+            effect.fails = true;
+            assertThrows(IllegalStateException.class,
+                    () -> ScreenEffectAccess.effects().surfaceEnding(chain));
+            assertEquals(GL_LINEAR, effect.filter);
+            assertEquals(GL_NEAREST, view.getFilter(), "given back by an effect that throws");
+            assertTrue(view.isBound());
+
+            view.unbindFrameBuffer();
+            ScreenEffectAccess.effects().release(chain);
+            view.unload();
+        }
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void anEffectWhoseRouteIsRefusedIsAnErrorOnce(SceneRunner runner) {
+        runner.engine().expectProblem(ELogLevel.ERROR, "effect half is skipped, the route of its pass 1 is refused");
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        HalfEffect effect = new HalfEffect();
+        effect.refused = true;
+        scene.effects.add(effect).add(new InvertEffect2D());
+        runner.frames(3);
+        assertImage(scene, runner.capture(), true, true, "the other effect alone");
+        assertFalse(effect.half.isCreated());
+
+        effect.refused = false;
+        runner.frames(2);
+        assertTrue(effect.half.isCreated(), "drawn again");
+        runner.toEmptyScene();
+    }
+
+    // As in a released game: the checks of the GL errors build their messages
+    static void withoutGLCheck(Runnable run) {
+        EngineLog log = Views.engine().log();
+        boolean checked = log.isGLErrorCheck();
+        log.setGLErrorCheck(false);
+        try {
+            run.run();
+        } finally {
+            log.setGLErrorCheck(checked);
+        }
+    }
+
+    @Test
+    void aFadeDrawnAtEachFrameAllocatesNothing(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        TestClock clock = new TestClock();
+        ColorVeilEffect2D veil = new ColorVeilEffect2D();
+        scene.effects.setClock(clock).add(new ColorGradingEffect2D()).add(new BlurEffect2D().setRadius(1f)).add(veil);
+        runner.frames(2);
+        scene.effects.transitionTo(new ScreenEffectPreset("night")
+                .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, NO_RED_LUT)
+                .set(BlurEffect2D.NAME, BlurEffect2D.RADIUS, 4f)
+                .set(ColorVeilEffect2D.NAME, ColorVeilEffect2D.AMOUNT, 1f), 100_000f);
+        clock.delta = 0.5f;
+        runner.frames(2);
+        try (Views.Scope ignored = Views.enter(scene)) {
+            scene.inSurface(() -> {
+                withoutGLCheck(() -> Allocations.assertNoAllocationPerOperation(
+                        count -> frames(scene.effects, count), 200));
+                assertEquals(4, scene.effects.lastPasses());
+                assertTrue(scene.effects.isTransitioning() && veil.getAmount() > 0f, "drawn while it fades");
+            });
+        }
         runner.toEmptyScene();
     }
 

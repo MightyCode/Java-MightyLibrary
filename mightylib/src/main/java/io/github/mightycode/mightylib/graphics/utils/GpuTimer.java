@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.graphics.utils;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 
 import java.util.Objects;
 
@@ -9,9 +11,9 @@ import static org.lwjgl.opengl.GL15.GL_QUERY_RESULT;
 import static org.lwjgl.opengl.GL15.GL_QUERY_RESULT_AVAILABLE;
 import static org.lwjgl.opengl.GL15.glBeginQuery;
 import static org.lwjgl.opengl.GL15.glEndQuery;
-import static org.lwjgl.opengl.GL15.glGetQueryObjecti;
+import static org.lwjgl.opengl.GL15.nglGetQueryObjectiv;
 import static org.lwjgl.opengl.GL33.GL_TIME_ELAPSED;
-import static org.lwjgl.opengl.GL33.glGetQueryObjectui64;
+import static org.lwjgl.opengl.GL33.nglGetQueryObjectui64v;
 
 /**
  * The GPU time of a part of a frame (GL_TIME_ELAPSED): the commands sent between begin and end are measured by the
@@ -209,12 +211,21 @@ public final class GpuTimer {
         public boolean available(int query) {
             if (GLContext.currentOrNull() != owner)
                 return false;
-            return glGetQueryObjecti(query, GL_QUERY_RESULT_AVAILABLE) != 0;
+            // By address, on the stack of the thread: read at each frame, no buffer object made
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                long result = stack.ncalloc(Integer.BYTES, 1, Integer.BYTES);
+                nglGetQueryObjectiv(query, GL_QUERY_RESULT_AVAILABLE, result);
+                return MemoryUtil.memGetInt(result) != 0;
+            }
         }
 
         @Override
         public long resultNanos(int query) {
-            return glGetQueryObjectui64(query, GL_QUERY_RESULT);
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                long result = stack.ncalloc(Long.BYTES, 1, Long.BYTES);
+                nglGetQueryObjectui64v(query, GL_QUERY_RESULT, result);
+                return MemoryUtil.memGetLong(result);
+            }
         }
 
         @Override

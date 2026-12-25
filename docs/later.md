@@ -133,7 +133,7 @@ LearnOpenGL (Advanced OpenGL, Advanced Lighting, PBR, articles invités), **apr�
 ### 3. Animation
 - **Squelettique** : os et poids via Assimp, matrices des os au vertex shader, interpolation des clés.
 ### 4. À la demande
-- **HDR + bloom** (tone mapping) ; le bloom sert aussi en 2D (néons, sorts), intégré au post-traitement (`current.md`, « Bloom et scène d'acceptation ») et à la passe finale du gamma.
+- **HDR** : surface de vue en flottants (`RGBA16F`, comme l'image de lumière) et tone mapping, pour qu'une couleur éclairée au-dessus de 1 garde sa force au lieu de saturer (`SRGB8_ALPHA8`). Coût : la fonction de sortie de tous les shaders 2D, le mélange dans les deux modes `GAMMA` et `LINEAR`, la passe finale (gamma, réglages du joueur), les références d'images ; à décider : toutes les scènes ou au choix de la scène. `BloomEffect2D` n'aura qu'à lever la borne de son seuil (`architecture/effets-ecran-2d.md`).
 - **Deferred shading** (G-buffer) : des centaines de lumières.
 - **SSAO**, **parallax mapping**.
 - **PBR** (métal, rugosité, IBL) : gros chantier.

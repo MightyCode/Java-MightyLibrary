@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 
@@ -20,6 +21,8 @@ import java.util.Objects;
  * image at texCoords, screenOut writes the result, mlIntensity is the intensity of the effect) and is linked with
  * the vertex shader framebuffers/postProcessingV.glsl. Its values are parameters it declares in its constructor
  * (number, vector, color, lut), each sent to a uniform: the game changes them, the presets of the chain fade them.
+ * An effect that needs smaller images on its way (a glow, a cheap wide blur) declares work surfaces (surface) and
+ * says where each pass reads and writes (route).
  * An effect is in one chain at a time; it is skipped, at no cost, while it is turned off, while its intensity is 0
  * and while its shader is not loaded. Main thread.
  */
@@ -38,6 +41,13 @@ public abstract class ScreenEffect2D {
     private final List<ScreenEffectParameter> parameters = new ArrayList<>();
     private final List<ScreenEffectParameter> readOnly = Collections.unmodifiableList(parameters);
     private final ScreenEffectParameter intensity;
+    private final List<ScreenEffectSurface> surfaces = new ArrayList<>();
+    private final List<ScreenEffectSurface> readOnlySurfaces = Collections.unmodifiableList(surfaces);
+    // The samplers of the images its routes read besides, one per uniform
+    private final List<RoutedImage> images = new ArrayList<>();
+    private boolean routeReported;
+    // Its passes this frame
+    private int frameCount;
     // The chain it is in, null when in none
     private ScreenEffectList list;
     // Made at the first frame of the effect in a chain, deleted when it leaves it
@@ -47,6 +57,7 @@ public abstract class ScreenEffect2D {
     private final ShaderValue texelSizeValue = new ShaderValue(ShaderUniforms.SCREEN_TEXEL_SIZE, Vector2f.class,
             texelSize);
     private final ShaderValue passValue = new ShaderValue(ShaderUniforms.SCREEN_PASS, Integer.class, 0);
+    private final ShaderValue passCountValue = new ShaderValue(ShaderUniforms.SCREEN_PASS_COUNT, Integer.class, 1);
     private final ShaderValue encodedValue = new ShaderValue(ShaderUniforms.SCREEN_ENCODED, Integer.class, 1);
 
     /**
@@ -171,6 +182,23 @@ public abstract class ScreenEffect2D {
         return pass != null && table.resolveTable(pass.material());
     }
 
+    // ---- Work surfaces ----
+
+    /**
+     * Declares a work surface: this part (above 0, at most 1) of the width and of the height of the view, rounded up.
+     * Called in the constructor of the effect; {@link #route} sends the passes there.
+     */
+    protected final ScreenEffectSurface surface(float scale) {
+        ScreenEffectSurface surface = new ScreenEffectSurface(this, scale);
+        surfaces.add(surface);
+        return surface;
+    }
+
+    /** The work surfaces of the effect in the order it declared them, read only. */
+    public final List<ScreenEffectSurface> surfaces() {
+        return readOnlySurfaces;
+    }
+
     /** The chain the effect is in, null when in none. */
     public final ScreenEffects2D chain() {
         return list == null ? null : list.owner();
@@ -180,7 +208,7 @@ public abstract class ScreenEffect2D {
 
     /**
      * Hook called once per frame before the effect is drawn: the number of passes of its shader this frame, each
-     * reading the result of the previous one (mlPass: its index). 0: skipped this frame. The base returns 1.
+     * reading the result of the previous one (mlPass: its index, mlPassCount: this number). 0: skipped this frame. The base returns 1.
      */
     protected int passes() {
         return 1;
@@ -192,6 +220,14 @@ public abstract class ScreenEffect2D {
      */
     protected boolean linear() {
         return false;
+    }
+
+    /**
+     * Hook called for each pass of the frame (pass: its index, from 0), after passes() and before any is drawn: where
+     * it reads and writes. The base leaves the route as given: each pass reads the result of the previous one and
+     * writes the image of the chain. An effect that routes a pass writes into its work surfaces but for its last one.
+     */
+    protected void route(int pass, ScreenEffectRoute route) {
     }
 
     /**
@@ -256,7 +292,42 @@ public abstract class ScreenEffect2D {
 
     // The passes to draw this frame (its hook), asked once it is ready
     int wantedPasses() {
-        return Math.max(0, passes());
+        frameCount = Math.max(0, passes());
+        return frameCount;
+    }
+
+    // The size of its work surfaces, known in its passes() hook
+    void sizeSurfaces(int width, int height) {
+        for (int i = 0; i < surfaces.size(); ++i)
+            surfaces.get(i).size(width, height);
+    }
+
+    // True when a table of the effect is read on this texture unit
+    boolean hasTableOn(int unit) {
+        for (int i = 0; i < parameters.size(); ++i) {
+            if (parameters.get(i).isTableOn(unit))
+                return true;
+        }
+        return false;
+    }
+
+    // The work surfaces on the card
+    int surfaceCount() {
+        int created = 0;
+        for (int i = 0; i < surfaces.size(); ++i) {
+            if (surfaces.get(i).isCreated())
+                ++created;
+        }
+        return created;
+    }
+
+    // Its passes can't be drawn: skipped, reported once
+    void reportRoute(int pass, String refusal) {
+        if (routeReported)
+            return;
+        routeReported = true;
+        Logger.Error(Logger.CATEGORY_GL, "The screen effect " + name + " is skipped, the route of its pass " + pass
+                + " is refused: " + refusal + " (reported once)");
     }
 
     // True when its program is the one that would be drawn (the fallback program would hide the image)
@@ -266,23 +337,67 @@ public abstract class ScreenEffect2D {
             // Linear values are read from the image and written to it: the card decodes and encodes
             pass.setColorSpace(ERenderColorSpace.LINEAR);
             pass.setBlendMode(EBlendMode.NONE);
-            pass.optional(texelSizeValue).optional(passValue).optional(encodedValue);
+            pass.optional(texelSizeValue).optional(passValue).optional(passCountValue)
+                    .optional(encodedValue);
             for (int i = 0; i < parameters.size(); ++i)
                 parameters.get(i).attach(pass);
         }
         return pass.material().isShaderLoaded();
     }
 
-    // One pass, into the target bound: the whole image read from the source (ready() returned true)
-    void draw(int index, FrameBuffer source) {
+    // One pass, into the target bound: the whole image read from the source (ready() returned true). input: the image
+    // given to the effect, which the route may read besides
+    void draw(int index, FrameBuffer source, FrameBuffer input, ScreenEffectRoute route) {
         for (int i = 0; i < parameters.size(); ++i)
             parameters.get(i).send();
         texelSize.set(1f / source.getWidth(), 1f / source.getHeight());
         passValue.setObject(index);
+        passCountValue.setObject(frameCount);
         encodedValue.setObject(linear() ? 0 : 1);
         prepare(index);
+        pass.setBlendMode(route.blendMode());
         pass.material().setMainTexture(source);
+        bindImages(source, input, route);
         pass.display();
+    }
+
+    private void bindImages(FrameBuffer source, FrameBuffer input, ScreenEffectRoute route) {
+        for (int i = 0; i < route.images(); ++i) {
+            RoutedImage image = image(route.uniform(i));
+            if (image.unit != route.unit(i)) {
+                image.unit = route.unit(i);
+                image.value.setObject(image.unit);
+            }
+            ScreenEffectSurface surface = route.image(i);
+            pass.material().setTextureChannel(surface == null ? input : surface.buffer(), image.unit);
+        }
+        // A unit of another pass holds the image read: a texture left there could be the target of this pass, and
+        // reading a target is undefined even when the shader does not use what it reads
+        for (int i = 0; i < images.size(); ++i) {
+            if (!route.usesUnit(images.get(i).unit))
+                pass.material().setTextureChannel(source, images.get(i).unit);
+        }
+    }
+
+    private RoutedImage image(String uniform) {
+        for (int i = 0; i < images.size(); ++i) {
+            if (images.get(i).value.getName().equals(uniform))
+                return images.get(i);
+        }
+        RoutedImage image = new RoutedImage(uniform);
+        images.add(image);
+        pass.optional(image.value);
+        return image;
+    }
+
+    // A sampler of the shader and the unit it reads
+    private static final class RoutedImage {
+        final ShaderValue value;
+        int unit;
+
+        RoutedImage(String uniform) {
+            value = new ShaderValue(uniform, Integer.class, 0);
+        }
     }
 
     // Out of its chain, or its chain released
@@ -293,5 +408,8 @@ public abstract class ScreenEffect2D {
             for (int i = 0; i < parameters.size(); ++i)
                 parameters.get(i).detach();
         }
+        images.clear();
+        for (int i = 0; i < surfaces.size(); ++i)
+            surfaces.get(i).release();
     }
 }

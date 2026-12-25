@@ -25,6 +25,7 @@ public final class FrameBuffer implements IRenderTextureBindable {
     private final boolean depthStencil;
 
     private int renderTextureId;
+    private int filter;
 
     /** An sRGB target with a depth-stencil buffer (the surface of a view). */
     public FrameBuffer(IGLBindable bindable, int width, int height){
@@ -74,6 +75,7 @@ public final class FrameBuffer implements IRenderTextureBindable {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         else if (minFilter == GL_NEAREST_MIPMAP_LINEAR || minFilter == GL_NEAREST_MIPMAP_NEAREST)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        filter = glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER);
         Logger.CheckOpenGLError("Texture Parameters : " + renderTextureId);
 
         GLContext.currentState().bindTexture(GL_TEXTURE_2D, 0);
@@ -105,7 +107,15 @@ public final class FrameBuffer implements IRenderTextureBindable {
         GLContext.currentState().bindTexture(GL_TEXTURE_2D, renderTextureId);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-        Logger.CheckOpenGLError("Filter of the framebuffer texture : " + renderTextureId);
+        this.filter = filter;
+        // Changed at each frame by the screen effects: no message built when checks are disabled
+        if (Logger.isGLErrorCheck())
+            Logger.CheckOpenGLError("Filter of the framebuffer texture : " + renderTextureId);
+    }
+
+    /** The filter of the texture when it is drawn minified: GL_NEAREST or GL_LINEAR. */
+    public int getFilter() {
+        return filter;
     }
 
     public void bindFrameBuffer(){
@@ -115,13 +125,16 @@ public final class FrameBuffer implements IRenderTextureBindable {
 
         // The batched draws asked before go to the target they were asked for
         owner.bindFramebuffer(fbo);
-        Logger.CheckOpenGLError("Bind FrameBuffer : " + fbo);
+        // Bound several times per frame by the effects: no message built when checks are disabled
+        if (Logger.isGLErrorCheck())
+            Logger.CheckOpenGLError("Bind FrameBuffer : " + fbo);
     }
 
     /** Binds again the target bound before this one: another framebuffer, or the window. */
     public void unbindFrameBuffer(){
         owner.unbindFramebuffer(fbo);
-        Logger.CheckOpenGLError("Unbind FrameBuffer : " + fbo);
+        if (Logger.isGLErrorCheck())
+            Logger.CheckOpenGLError("Unbind FrameBuffer : " + fbo);
     }
 
     /** True while the draws go to this framebuffer. */

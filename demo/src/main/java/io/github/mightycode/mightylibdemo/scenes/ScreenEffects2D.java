@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BloomEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BlurEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
@@ -27,7 +29,9 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.main.TextPlate;
+import io.github.mightycode.mightylibdemo.scenes.screeneffects.BloomZone;
 import org.joml.Vector2f;
 
 import java.util.Locale;
@@ -36,7 +40,7 @@ import java.util.Random;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * The full screen effects over a small landscape: two presets (day and danger) faded from one to the other, each
+ * The full screen effects over a small landscape, and the bloom in the dark (zone bloom): two presets (day and danger) faded from one to the other, each
  * effect turned on or off by its digit, a flash, a shake of the image, and an interface drawn over the result.
  * Check: python tools/scenario.py "scene ScreenEffects2D" wait-loaded "?effects" "input key E" sleep:2 "?effects"
  */
@@ -47,13 +51,19 @@ public class ScreenEffects2D extends Scene {
     private static final int INTERFACE = GLFW_KEY_I;
     private static final float FADE_SECONDS = 1.5f;
 
+    // The rectangles of the zones in the world: {left, top, width, height}
+    private static final float[] LANDSCAPE = {0, 60, 1280, 660};
+    private static final float[] BLOOM = {1760, 90, 900, 500};
+
     private static final ScreenEffectPreset DAY = new ScreenEffectPreset("day")
+            .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 0.6f)
             .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, "demoCold")
             .set(ColorGradingEffect2D.NAME, ScreenEffect2D.INTENSITY, 0.6f)
             .set(VignetteEffect2D.NAME, VignetteEffect2D.RADIUS, 0.9f)
             .set(VignetteEffect2D.NAME, VignetteEffect2D.SOFTNESS, 0.8f)
             .setColor(VignetteEffect2D.NAME, VignetteEffect2D.COLOR, new Color4f(0f, 0f, 0.05f, 0.6f));
     private static final ScreenEffectPreset DANGER = new ScreenEffectPreset("danger")
+            .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 1.2f)
             .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, "demoEmber")
             .set(ColorGradingEffect2D.NAME, ScreenEffect2D.INTENSITY, 1f)
             .set(VignetteEffect2D.NAME, VignetteEffect2D.RADIUS, 0.35f)
@@ -62,6 +72,7 @@ public class ScreenEffects2D extends Scene {
 
     private io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D effects;
     private final ShakeEffect2D shake = new ShakeEffect2D();
+    private final BloomEffect2D bloom = new BloomEffect2D();
     private final VignetteEffect2D vignette = new VignetteEffect2D();
     private final ColorVeilEffect2D veil = new ColorVeilEffect2D();
     private final Random random = new Random(7);
@@ -75,6 +86,8 @@ public class ScreenEffects2D extends Scene {
     private Text status;
     private float statusTimer;
     private DemoHelp demoHelp;
+    private DemoZones zones;
+    private BloomZone bloomZone;
 
     @Override
     protected String[] getInvolvedBatch() {
@@ -84,15 +97,22 @@ public class ScreenEffects2D extends Scene {
     @Override
     public void launch(String[] args) {
         setClearColor(0.45f, 0.65f, 0.85f, 1f);
-        DemoCamera.free(this);
+        zones = DemoZones.of(this, DemoCamera.free(this)).titlesOnPlates();
 
         effects = enableScreenEffects2D();
         effects.setCurve(ETweeningType.Sinusoidal, ETweeningBehaviour.InOut);
-        effects.add(shake).add(new BlurEffect2D().setRadius(6f).setEnabled(false)).add(new ColorGradingEffect2D())
-                .add(vignette).add(new InvertEffect2D().setEnabled(false)).add(veil);
+        effects.add(shake).add(new BlurEffect2D().setRadius(6f).setEnabled(false)).add(bloom)
+                .add(new ColorGradingEffect2D()).add(vignette).add(new InvertEffect2D().setEnabled(false)).add(veil);
         effects.transitionTo(DAY, 0f);
 
         createLandscape();
+        // The landscape as it is drawn: only the lamp of the bloom adds light
+        Lighting2D lighting = enableLighting2D();
+        lighting.setAmbient(new Color4f(1f, 1f, 1f, 1f));
+        bloomZone = new BloomZone(BLOOM);
+        bloomZone.launch(bloom, lighting);
+        zones.place("landscape", LANDSCAPE[0], LANDSCAPE[1], LANDSCAPE[2], LANDSCAPE[3]);
+        zones.place("bloom", BLOOM[0], BLOOM[1], BLOOM[2], BLOOM[3]);
         plate = new TextPlate(screenCamera2D());
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
@@ -100,14 +120,20 @@ public class ScreenEffects2D extends Scene {
                 .setPosition(new Vector2f(640, 20));
 
         demoHelp = DemoHelp.of(this);
-        String[] keys = new String[effects.effects().size() + 5];
+        String[] keys = new String[effects.effects().size() + 8];
         keys[0] = "ESCAPE goes back to the menu";
         keys[1] = demoHelp.key(FADE) + " fades to the other preset";
         keys[2] = demoHelp.key(FLASH) + " plays a flash";
         keys[3] = demoHelp.key(SHAKE) + " shakes the image";
         keys[4] = demoHelp.key(INTERFACE) + " draws the interface over the effects, or under them";
+        keys[5] = demoHelp.key(BloomZone.THRESHOLD_UP) + " / " + demoHelp.key(BloomZone.THRESHOLD_DOWN)
+                + " raise and lower the threshold of the bloom";
+        keys[6] = demoHelp.key(BloomZone.STRENGTH_UP) + " / " + demoHelp.key(BloomZone.STRENGTH_DOWN)
+                + " raise and lower its strength";
+        keys[7] = demoHelp.key(BloomZone.SPREAD_UP) + " / " + demoHelp.key(BloomZone.SPREAD_DOWN)
+                + " raise and lower its spread";
         for (int i = 0; i < effects.effects().size(); ++i)
-            keys[i + 5] = demoHelp.key(GLFW_KEY_1 + i) + " turns the effect " + effects.effects().get(i).name()
+            keys[i + 8] = demoHelp.key(GLFW_KEY_1 + i) + " turns the effect " + effects.effects().get(i).name()
                     + " on or off";
         demoHelp.keys(keys).commands("effects", "effects intensity grading 0.5", "effects preset day 3", "stats",
                 "tweak list screen_effects");
@@ -199,9 +225,12 @@ public class ScreenEffects2D extends Scene {
         vignette.setIntensity(danger ? 0.8f + 0.2f * beat : 1f);
         cart.setPosition(new Vector2f(1100f + 40f * (float) Math.sin(time), 480f));
 
+        bloomZone.update(GameTime.DeltaTime(), keyboard);
+
         statusTimer -= GameTime.DeltaTime();
         if (statusTimer <= 0) {
             statusTimer = 0.25f;
+            bloomZone.refresh();
             status.setText(String.format(Locale.ROOT, "preset %s%s   passes %d   surfaces %d   %.3f ms GPU   "
                             + "interface %s the effects", effects.preset().name(),
                     effects.isTransitioning() ? " (fading)" : "", effects.lastPasses(), effects.surfaceCount(),
@@ -214,6 +243,8 @@ public class ScreenEffects2D extends Scene {
         setVirtualScene();
         clear();
         super.display();
+        bloomZone.display();
+        zones.display();
 
         // What is drawn after apply is out of the effects; without the call, they cover the whole surface
         if (interfaceKept)
@@ -226,6 +257,8 @@ public class ScreenEffects2D extends Scene {
     @Override
     public void unload() {
         super.unload();
+        if (bloomZone != null)
+            bloomZone.unload();
         if (plate != null)
             plate.unload();
         if (status != null)

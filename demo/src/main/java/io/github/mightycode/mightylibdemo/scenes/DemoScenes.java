@@ -170,6 +170,10 @@ public final class DemoScenes {
                     .zone("grid", "Grid: drops that splash, balls that bounce, a one-way slab, half cells")
                     .zone("marks", "Marks: tracks and debris left on a ground that scrolls under a vehicle")
                     .zone("code", "Code: an effect built in Java, its shape and its behavior written by the demo"),
+            scene(Effects2D.class, Effects2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
+                    "Every 2D effect together, played alone: knights that flash, particles, marks on a ground that "
+                            + "scrolls, lights, a chain of full screen effects between two moods. Their numbers go "
+                            + "up to the scale of a game."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
             scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
@@ -248,7 +252,10 @@ public final class DemoScenes {
                     "A rope simulation driven by the mouse."),
             scene(ScreenEffects2D.class, ScreenEffects2D::new, EDemoGroup.SCREEN_EFFECTS_2D, EDemoKind.TESTBED,
                     "The full screen effects of a scene: a grading, a vignette, a blur, a flash and a shake over a "
-                            + "landscape. Two presets fade from one to the other, under an interface left untouched."),
+                            + "landscape. Two presets fade from one to the other, under an interface left untouched.")
+                    .zone("landscape", "Landscape: flat colors, greys, lines of a pixel and a texture under the "
+                            + "whole chain")
+                    .zone("bloom", "Bloom: signs, greys around the threshold, lone pixels and a lamp in the dark"),
             scene(Lighting2D.class, Lighting2D::new, EDemoGroup.LIGHTING_2D, EDemoKind.TESTBED,
                     "The 2D lighting: point lights added into a light image read by the 2D shaders, under an "
                             + "ambient light, stopped by the occluders. Each draw receives all the light, the ambient "

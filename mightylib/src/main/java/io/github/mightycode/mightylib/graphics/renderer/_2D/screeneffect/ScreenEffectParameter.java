@@ -38,7 +38,6 @@ public final class ScreenEffectParameter {
 
     // What the shader reads
     private final ShaderValue value;
-    private float sentNumber = Float.NaN;
 
     // A table: the texture shown, the one it fades from (null: none) and how far the fade is (1: done)
     private String texture;
@@ -51,7 +50,6 @@ public final class ScreenEffectParameter {
     private final int unit;
     private final ShaderValue fromUnitValue;
     private final ShaderValue mixValue;
-    private float sentMix = Float.NaN;
     private final Vector2f sizes = new Vector2f();
     private final ShaderValue sizesValue;
     private final LutSource shown = new LutSource();
@@ -380,6 +378,11 @@ public final class ScreenEffectParameter {
         return true;
     }
 
+    // A table is read on two texture units
+    boolean isTableOn(int textureUnit) {
+        return kind == EScreenEffectParameter.LUT && (textureUnit == unit || textureUnit == unit + 1);
+    }
+
     // The texture of the unit is loaded on the card: until then a draw would read the fallback texture as a table
     private static boolean OnCard(Material material, int unit) {
         IRenderTextureBindable bound = material.getTextureChannel(unit);
@@ -390,18 +393,11 @@ public final class ScreenEffectParameter {
     void send() {
         switch (kind) {
             case NUMBER:
-                if (get(0) != sentNumber) {
-                    sentNumber = get(0);
-                    value.setObject(sentNumber);
-                }
+                value.setFloat(get(0));
                 break;
             case LUT:
                 // A table awaited has no part in the image yet
-                float shownPart = awaited && heldTexture == null ? 0f : getMix();
-                if (shownPart != sentMix) {
-                    sentMix = shownPart;
-                    mixValue.setObject(sentMix);
-                }
+                mixValue.setFloat(awaited && heldTexture == null ? 0f : getMix());
                 break;
             default:
                 Object holder = value.getObject();

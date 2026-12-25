@@ -1,10 +1,13 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BloomEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectParameter;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectRoute;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectSurface;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
@@ -67,6 +70,46 @@ public class AmbianceRoom extends Scene {
     }
     // @end
 
+    // @start region=routed
+    /** Soft focus, as in a dream: the image blurred at a quarter of its size, mixed over the sharp one. */
+    public static final class Dream extends ScreenEffect2D {
+        public static final String NAME = "dream";
+        public static final String AMOUNT = "amount";
+
+        private final ScreenEffectParameter amount = number(AMOUNT, "dreamAmount", 0f, 0f, 1f);
+        // Work surfaces of the effect: the engine makes them, sizes them with the view and frees them
+        private final ScreenEffectSurface small = surface(0.25f);
+        private final ScreenEffectSurface soft = surface(0.25f);
+
+        public Dream() {
+            super(NAME, "dream");
+        }
+
+        @Override
+        protected int passes() {
+            return amount.getNumber() > 0f ? 3 : 0;
+        }
+
+        // Where each pass reads and writes: it reads what the one before it wrote, unless told otherwise, and the
+        // last one writes the image of the chain
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0)
+                route.write(small);
+            else if (pass == 1)
+                route.write(soft);
+            else
+                route.readInput().addImage("dreamSoft", 1, soft);
+        }
+
+        // A blur mixes light
+        @Override
+        protected boolean linear() {
+            return true;
+        }
+    }
+    // @end
+
     // @start region=launch
     private ScreenEffects2D effects;
     private final VignetteEffect2D vignette = new VignetteEffect2D();
@@ -77,9 +120,11 @@ public class AmbianceRoom extends Scene {
     public void launch(String[] args) {
         setClearColor(0.35f, 0.4f, 0.45f);
 
-        // Applied in this order: the heat moves the image, the table grades it, the vignette and the veil cover it
+        // Applied in this order: the heat moves the image, its bright colors glow, the table grades it, the vignette
+        // and the veil cover it
         effects = enableScreenEffects2D();
-        effects.add(new HeatHaze()).add(new ColorGradingEffect2D()).add(vignette).add(veil);
+        effects.add(new HeatHaze()).add(new BloomEffect2D()).add(new Dream()).add(new ColorGradingEffect2D())
+                .add(vignette).add(veil);
         effects.transitionTo(CALM, 0);
 
         createWorld();
@@ -90,6 +135,9 @@ public class AmbianceRoom extends Scene {
         RectangleRenderer wall = rectangle(new Color4f(0.7f, 0.65f, 0.5f, 1f), 200, 100);
         wall.setPosition(new Vector2f(60, 40));
         addDisplayable(wall);
+        RectangleRenderer lamp = rectangle(new Color4f(1f, 1f, 0.8f, 1f), 10, 10);
+        lamp.setPosition(new Vector2f(180, 60));
+        addDisplayable(lamp);
         lifeBar = rectangle(new Color4f(0.2f, 0.9f, 0.3f, 1f), 80, 8);
         lifeBar.setReferenceCamera(screenCamera2D());
         lifeBar.setPosition(new Vector2f(8, 8));
@@ -100,10 +148,14 @@ public class AmbianceRoom extends Scene {
     private static final ScreenEffectPreset CALM = new ScreenEffectPreset("calm")
             .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, EngineResources.NEUTRAL_LUT)
             .set(VignetteEffect2D.NAME, VignetteEffect2D.RADIUS, 1f)
+            .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 0f)
+            .set(Dream.NAME, Dream.AMOUNT, 0f)
             .set(HeatHaze.NAME, HeatHaze.AMPLITUDE, 0f);
     private static final ScreenEffectPreset DANGER = new ScreenEffectPreset("danger")
             .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, "ember")
             .set(VignetteEffect2D.NAME, VignetteEffect2D.RADIUS, 0.5f)
+            .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 1.5f)
+            .set(Dream.NAME, Dream.AMOUNT, 0.4f)
             .set(HeatHaze.NAME, HeatHaze.AMPLITUDE, 2f);
 
     /** The ambiance changes: from the current values to those of the preset, in two seconds. */

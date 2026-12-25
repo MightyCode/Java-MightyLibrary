@@ -63,6 +63,7 @@ public final class EngineResources {
     public static final String SCREEN_GRADING = "screenGrading";
     public static final String SCREEN_BLUR = "screenBlur";
     public static final String SCREEN_SHAKE = "screenShake";
+    public static final String SCREEN_BLOOM = "screenBloom";
     public static final String COLOR_SHAPE_3D = "colorShape3D";
     public static final String TEXTURE_3D = "texture3D";
     public static final String SKYBOX = "skybox";
@@ -75,7 +76,7 @@ public final class EngineResources {
             POINTS_2D, GRID_2D, STROKE_2D, SPRITE_2D, SPRITE_2D_INSTANCED,
             SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH, SVG_2D, SVG_2D_BATCH, LIGHT_2D, PARTICLE_2D,
             MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING, SCREEN_COPY, SCREEN_INVERT,
-            SCREEN_VIGNETTE, SCREEN_VEIL, SCREEN_GRADING, SCREEN_BLUR, SCREEN_SHAKE,
+            SCREEN_VIGNETTE, SCREEN_VEIL, SCREEN_GRADING, SCREEN_BLUR, SCREEN_SHAKE, SCREEN_BLOOM,
             COLOR_SHAPE_3D, TEXTURE_3D, SKYBOX, MULTI_COLORED_LIGHTING_3D, TEXTURE_MULTIPLE_LIGHTS_3D);
 
     // The shaders of the engine, all loaded by its batch

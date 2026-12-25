@@ -33,6 +33,7 @@ call, the chain is applied at the end of the surface, interface included.
 | [[api:ColorGradingEffect2D]] | replaces each color by the one of a table | `lut` |
 | [[api:VignetteEffect2D]] | darkens the edges, or colors them | `radius`, `softness`, `color` |
 | [[api:ColorVeilEffect2D]] | mixes the image to a color; a flash that falls back by itself | `color`, `amount` |
+| [[api:BloomEffect2D]] | makes the bright colors glow around them | `threshold`, `knee`, `strength`, `spread`, `tint` |
 | [[api:BlurEffect2D]] | blurs over a radius in pixels | `radius` |
 | [[api:ShakeEffect2D]] | moves the whole image by a [[api:Shaking2D]] | `offset` |
 | [[api:InvertEffect2D]] | shows the negative | |
@@ -41,6 +42,25 @@ Every effect also has an `intensity`, from 0 to 1. For an option of accessibilit
 player.
 
 The effects work in pixels of the view, at its virtual size: a blur of 4 pixels looks the same in every window.
+
+## Make the lights glow
+
+[[api:BloomEffect2D]] spreads the bright colors of the image around them: a lamp, a magic projectile, a neon sign. Add
+it before the grading, as in the chain above, so that the table also grades the glow. Its values, for the presets or for
+`setThreshold` and the others:
+
+- `threshold`: a color glows when the largest of its red, green and blue goes past it. A pure red glows as a white
+  does. Keep the colors of your backgrounds below it.
+- `knee`: how progressively a color starts to glow above the threshold. At 0 it glows at once, and what crosses the
+  threshold flickers.
+- `strength`: how much of the glow is added. At 0 the effect costs nothing.
+- `spread`: how far the glow goes, from 1 to 6; each step doubles the distance and adds two passes on smaller images.
+  The glow gets wider, not brighter.
+- `tint`: the color the glow is multiplied by.
+
+The bloom reads the image the screen shows, where no color goes above white: a white wall and the sun are the same for
+it. Draw what must glow brighter than the rest of the scene, or lower the light of the scene around it. The
+[2D lighting](lighting-2d.md) counts: a dull object under a strong lamp goes past the threshold.
 
 ## Ambiances
 
@@ -105,6 +125,38 @@ convert the colors for you.
 It is linked with the vertex shader of the engine:
 
 [[example:assets/ambiance/shaders/shaders.json]]
+
+## An effect with work surfaces
+
+A wide blur at the full size of the view is slow. Do it on a smaller image, then mix the result with the sharp one:
+the effect needs surfaces of its own, and each pass says where it reads and where it writes.
+
+[[example:AmbianceRoom#routed]]
+
+[[api:ScreenEffect2D#surface|surface]] declares a surface by its scale, a part of the size of the view. The engine makes
+it before the first pass that writes in it, follows the size of the view and frees it with the chain. It keeps its content
+from a frame to the next one, so an effect can also use what it drew before.
+
+[[api:ScreenEffect2D#route|route]] is asked for each pass, and fills its [[api:ScreenEffectRoute]]:
+
+| Call | What the pass does | Without it |
+|---|---|---|
+| `write(surface)` | writes in this surface | needed for each pass but the last one |
+| `read(surface)` | `screenIn` reads this surface | it reads what the previous pass wrote |
+| `readInput()` | `screenIn` reads the image the effect received | the same |
+| `addImage(uniform, unit, surface)` | its shader reads this surface too | |
+| `addInput(uniform, unit)` | its shader reads the image the effect received too | |
+| `setBlendMode(mode)` | mixes with what the surface holds | it replaces it |
+
+The last pass always writes the image of the chain: do not give it a surface nor a blend mode. A pass cannot read the
+surface it writes in. Give each image added its own texture unit, from 1 and not one of a table of the effect. A route
+that breaks a rule is reported once in the log, and the effect is skipped.
+
+One shader does all the passes: `mlPass` is the number of the pass, `mlPassCount` how many there are, and
+`mlTexelSize` the size of a pixel of the image read. Read an image added by the route with `screenAt`, which converts
+its colors as `screenIn` does:
+
+[[example:assets/ambiance/shaders/ambiance/dreamF.glsl]]
 
 ## Look at it while it runs
 
