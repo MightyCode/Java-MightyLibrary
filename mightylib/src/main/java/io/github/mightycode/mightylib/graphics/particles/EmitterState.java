@@ -27,7 +27,6 @@ final class EmitterState {
     boolean staticScale;
     // A behavior threw: no particle until the next version of the effect
     boolean failed;
-    long refused;
 
     // The images a particle can show: the regions of its texture, or the frames of its clip; their sizes in pixels
     int imageCount = 1;

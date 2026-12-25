@@ -224,7 +224,7 @@ public final class EntityWorld {
      */
     public Particles2D particles() {
         if (particles == null) {
-            particles = new Particles2D();
+            particles = new Particles2D(name);
             if (clock != null)
                 particles.setClock(clock);
             if (physics != null)

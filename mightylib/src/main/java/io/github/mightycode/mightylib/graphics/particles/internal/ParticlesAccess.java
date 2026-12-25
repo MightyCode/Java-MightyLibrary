@@ -1,0 +1,34 @@
+package io.github.mightycode.mightylib.graphics.particles.internal;
+
+import io.github.mightycode.mightylib.graphics.particles.Particles2D;
+import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+
+/** The access of the engine to the package-private members of the particles (AccessSlot). */
+public final class ParticlesAccess {
+    private ParticlesAccess() {}
+
+    /** Told each group of particles, in the order they are drawn. */
+    @FunctionalInterface
+    public interface IGroupVisitor {
+        /**
+         * @param effect   the name of the resource
+         * @param layer    the one it is drawn at, that of its emitter added
+         * @param space    "world", "local" or "frame"
+         * @param capacity the most particles alive together
+         * @param peak     the most it held since its creation
+         * @param refused  not born since its creation, the emitter being full
+         */
+        void group(String effect, String emitter, int layer, float depth, String space, int alive, int capacity,
+                   int peak, long refused);
+    }
+
+    public interface IParticlesAccess {
+        void visitGroups(Particles2D particles, IGroupVisitor visitor);
+    }
+
+    private static final AccessSlot<IParticlesAccess> PARTICLES = new AccessSlot<>(Particles2D.class);
+
+    public static IParticlesAccess particles() { return PARTICLES.get(); }
+
+    public static void setParticles(IParticlesAccess access) { PARTICLES.set(access); }
+}

@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.graphics.particles;
 
+import io.github.mightycode.mightylib.graphics.particles.internal.ParticleSystems;
+import io.github.mightycode.mightylib.graphics.particles.internal.ParticlesAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
@@ -45,6 +47,10 @@ public final class Particles2D implements IUpdatableDisplayable {
     private static final int CONTACT_HALVES = 6;
 
     private final GameTime time;
+    // Those of the engine, null without engine or out of its main thread
+    private final ParticleSystems systems;
+    private String name;
+    private boolean listed;
     private IClock clock;
     private double updatedAt = Double.NaN;
     private final DrawFraction drawFraction = new DrawFraction();
@@ -83,14 +89,42 @@ public final class Particles2D implements IUpdatableDisplayable {
     // For the tests: told each group a pass reaches, in its order, drawn or not (nothing is without window)
     Consumer<ParticlePool> drawProbe;
 
+    static {
+        ParticlesAccess.setParticles(Particles2D::visitGroups);
+    }
+
+    /** {@link #Particles2D(String)} named {@code particles}. */
+    public Particles2D() {
+        this("particles");
+    }
+
     /**
      * Particles that follow the time of the game of the engine of the current thread ({@link #setClock} for another
      * clock); without engine (tests), they have no clock and are updated by {@link #update(float)}.
+     *
+     * @param name what the command {@code particles} calls them, followed by #2, #3... when already taken
      */
-    public Particles2D() {
+    public Particles2D(String name) {
+        Objects.requireNonNull(name, "name");
         Engine engine = Engine.currentOrNull();
         time = engine != null ? engine.time() : null;
         clock = engine != null ? engine.time().game() : null;
+        systems = engine != null && engine.mainThread().isCurrent() ? ParticleSystems.of(engine) : null;
+        this.name = name;
+        list();
+    }
+
+    /** What the command {@code particles} calls these particles. */
+    public String name() {
+        return name;
+    }
+
+    // Listed for the command particles until unloaded, again once they play an effect
+    private void list() {
+        if (systems == null || listed)
+            return;
+        listed = true;
+        name = systems.register(this, name);
     }
 
     /** The clock followed by {@link #update()}; {@code null} without engine. */
@@ -258,6 +292,7 @@ public final class Particles2D implements IUpdatableDisplayable {
     private EffectState effectState(ParticleEffectData data) {
         EffectState state = effects.get(data);
         if (state == null) {
+            list();
             state = new EffectState(data);
             effects.put(data, state);
             effectList.add(state);
@@ -519,8 +554,9 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     private void refuse(ParticlePool pool) {
         ++pool.refused;
-        ++pool.state.refused;
         ++refused;
+        if (systems != null)
+            systems.countRefused();
     }
 
     // A particle of a root emitter, born at a point of the world
@@ -957,6 +993,8 @@ public final class Particles2D implements IUpdatableDisplayable {
                 removePool(i);
         }
         simulationNanos = System.nanoTime() - start;
+        if (systems != null)
+            systems.countStep(simulationNanos);
     }
 
     private void simulate(ParticlePool pool, float seconds) {
@@ -1153,7 +1191,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         drawCursor = low;
         IView view = Views.currentOrNull();
         drawBatch = view == null || view.engine().isHeadless() ? null : view.batch2D();
-        drawCamera = camera != null ? camera : (view != null ? view.camera2D() : null);
+        // Without window, a view may have no camera
+        drawCamera = drawBatch == null ? null : (camera != null ? camera : view.camera2D());
         drawAt = drawFraction();
     }
 
@@ -1219,6 +1258,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         batch.putInstances(buffer.instances, first * INSTANCE_WORDS, count);
         batch.endDraw();
         drawn += count;
+        if (systems != null)
+            systems.countDrawn(count);
     }
 
     // What changes at each frame in the instance of each particle: its center and its turn between its two last
@@ -1283,6 +1324,10 @@ public final class Particles2D implements IUpdatableDisplayable {
         effectList.clear();
         freePools.clear();
         freeStreams.clear();
+        if (listed) {
+            systems.unregister(this);
+            listed = false;
+        }
     }
 
     // ---- Counts ----
@@ -1321,6 +1366,17 @@ public final class Particles2D implements IUpdatableDisplayable {
     /** How long the last step of the simulation took on the processor, in nanoseconds. */
     public long simulationNanos() {
         return simulationNanos;
+    }
+
+    // The groups in their drawing order (ParticlesAccess)
+    private void visitGroups(ParticlesAccess.IGroupVisitor visitor) {
+        for (int i = 0; i < drawOrder.size(); ++i) {
+            ParticlePool pool = drawOrder.get(i);
+            EmitterState state = pool.state;
+            visitor.group(state.effect.data.getDataName(), state.name, pool.layer, pool.depth,
+                    pool.owner != null ? "local" : pool.frame != null ? "frame" : "world", pool.alive(),
+                    state.emitter.capacity(), pool.peak, pool.refused);
+        }
     }
 
     // For the tests and the drawing

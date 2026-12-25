@@ -75,6 +75,10 @@ public final class MainUtilsAccess {
         // in vector while an image waits; the pages of the atlas and the bytes of its textures
         void countSVGTextures(EngineStats stats, int rasterized, long pixels, int fallbacks, int pages, long gpuBytes);
 
+        // At the start of each frame: the groups of 2D particles and the particles alive; those drawn, not born for
+        // want of place and the nanoseconds of the simulation since the last frame
+        void countParticles(EngineStats stats, int groups, int alive, int drawn, long refused, long simulationNanos);
+
         // The shared geometry of the 2D batch: ranges held, bytes used, bytes of its buffers
         void countSharedGeometry(EngineStats stats, int ranges, long usedBytes, long capacityBytes);
     }
