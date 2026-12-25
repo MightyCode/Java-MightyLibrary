@@ -263,25 +263,36 @@ public final class ScreenEffects2D {
             GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight());
             gpuTimer.begin();
 
-            for (int i = 0; i < count; ++i) {
-                FrameBuffer target = surfaceOf(passes.target(i));
-                // The last pass writes into the surface of the view, bound: its depth and its stencil are not touched
-                if (target != surface)
-                    target.bindFrameBuffer();
-                passes.effect(i).draw(passes.index(i), surfaceOf(passes.source(i)));
-                if (target != surface)
-                    target.unbindFrameBuffer();
+            FrameBuffer bound = null;
+            try {
+                for (int i = 0; i < count; ++i) {
+                    FrameBuffer target = surfaceOf(passes.target(i));
+                    // The last pass writes into the surface of the view, bound: its depth and its stencil are not
+                    // touched
+                    if (target != surface) {
+                        target.bindFrameBuffer();
+                        bound = target;
+                    }
+                    passes.effect(i).draw(passes.index(i), surfaceOf(passes.source(i)));
+                    if (bound != null) {
+                        bound.unbindFrameBuffer();
+                        bound = null;
+                    }
+                }
+                if (passes.copies() > 0) {
+                    copy.material().setMainTexture(first);
+                    copy.display();
+                }
+            } finally {
+                // An effect that throws leaves the view its surface bound, its viewport and its scissor
+                if (bound != null)
+                    bound.unbindFrameBuffer();
+                gpuTimer.end();
+                if (scissor)
+                    state.capability(GLStateCache.SCISSOR_TEST, true);
+                GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
             }
-            if (passes.copies() > 0) {
-                copy.material().setMainTexture(first);
-                copy.display();
-            }
-            gpuTimer.end();
             lastPasses = count + passes.copies();
-
-            if (scissor)
-                state.capability(GLStateCache.SCISSOR_TEST, true);
-            GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
             lastNanos = System.nanoTime() - start;
             view.engine().stats().countScreenEffects(lastPasses, lastNanos, gpuTimer.lastNanos());
         } finally {

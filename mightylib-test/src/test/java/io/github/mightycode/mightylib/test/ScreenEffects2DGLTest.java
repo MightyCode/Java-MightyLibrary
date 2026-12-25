@@ -98,6 +98,21 @@ class ScreenEffects2DGLTest {
         }
     }
 
+    // An inversion whose hook throws when asked
+    static final class FailingEffect extends ScreenEffect2D {
+        boolean fails;
+
+        FailingEffect() {
+            super("failing", EngineResources.SCREEN_INVERT);
+        }
+
+        @Override
+        protected void prepare(int pass) {
+            if (fails)
+                throw new UnsupportedOperationException("thrown by the test");
+        }
+    }
+
     public static final class EffectScene extends Scene {
         ScreenEffects2D effects;
         TextureData noRed;
@@ -108,6 +123,8 @@ class ScreenEffects2DGLTest {
         int height;
         // Calls of apply() between the world and the interface
         int applies;
+        // What an effect of the test threw out of apply()
+        UnsupportedOperationException thrown;
 
         @Override
         public void launch(String[] args) {
@@ -136,8 +153,13 @@ class ScreenEffects2DGLTest {
             setVirtualScene();
             clear();
             world.display();
-            for (int i = 0; i < applies; ++i)
-                effects.apply();
+            for (int i = 0; i < applies; ++i) {
+                try {
+                    effects.apply();
+                } catch (UnsupportedOperationException e) {
+                    thrown = e;
+                }
+            }
             hud.display();
             setAndDisplayRealScene();
         }
@@ -572,6 +594,73 @@ class ScreenEffects2DGLTest {
 
         JSONObject stats = runner.execute("stats").getData().getJSONObject("screenEffects2D");
         assertTrue(stats.has("passesPerFrame") && stats.has("cpuMs") && stats.has("gpuMs"));
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aTableIsNotReadBeforeTheCardHasIt(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        scene.effects.add(new ColorGradingEffect2D().setLut(NO_RED_LUT));
+        int[] world = rgb(WORLD, false);
+        // From the first frame on: the image as it is (the effect skipped) or graded, never the fallback texture
+        // read as a table
+        for (int frame = 0; frame < 4; ++frame) {
+            runner.frames(1);
+            int[] got = channels(scene.worldPixel(runner.capture()));
+            assertTrue(Math.abs(got[0] - world[0]) <= 2 || got[0] <= 2, "frame " + frame + ", red: " + got[0]);
+            assertEquals(world[1], got[1], 2, "frame " + frame + ", green");
+            assertEquals(world[2], got[2], 2, "frame " + frame + ", blue");
+        }
+        runner.frames(2);
+        assertRgb(new int[]{0, world[1], world[2]}, scene.worldPixel(runner.capture()), "graded once loaded");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void anEffectThatThrowsLeavesTheViewItsSurface(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        FailingEffect failing = new FailingEffect();
+        // The failing pass draws into a surface of the chain, not into the one of the view
+        scene.effects.add(failing).add(new InvertEffect2D());
+        scene.applies = 1;
+        runner.frames(2);
+        assertImage(scene, runner.capture(), false, false, "inverted twice");
+
+        failing.fails = true;
+        runner.frames(1);
+        assertNotNull(scene.thrown, "thrown out of apply()");
+        // The interface was drawn in the surface of the view, and no surface was left bound at the final pass (an
+        // error in the log otherwise)
+        assertRgb(rgb(INTERFACE, false), scene.hudPixel(runner.capture()), "interface of the failed frame");
+
+        failing.fails = false;
+        runner.frames(2);
+        assertImage(scene, runner.capture(), false, false, "applied again");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void thePresetsAppliedAreKeptOnePerName(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        assertTrue(scene.effects.presets().isEmpty());
+        scene.effects.transitionTo(new ScreenEffectPreset("day"), 0f);
+        scene.effects.transitionTo(new ScreenEffectPreset("night"), 0f);
+        ScreenEffectPreset again = new ScreenEffectPreset("day");
+        scene.effects.transitionTo(again, 0f);
+        assertEquals(2, scene.effects.presets().size());
+        assertEquals("night", scene.effects.presets().get(0).name());
+        assertSame(again, scene.effects.presets().get(1), "the last one applied of a name, at the end");
+        assertThrows(UnsupportedOperationException.class, () -> scene.effects.presets().clear());
+
+        // A preset of a new name each time: the last 32 are kept
+        for (int i = 0; i < 40; ++i)
+            scene.effects.transitionTo(new ScreenEffectPreset("made" + i), 0f);
+        assertEquals(32, scene.effects.presets().size());
+        assertEquals("made8", scene.effects.presets().get(0).name());
+        assertEquals("made39", scene.effects.presets().get(31).name());
         runner.toEmptyScene();
     }
 

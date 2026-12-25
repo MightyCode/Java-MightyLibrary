@@ -126,7 +126,8 @@ public abstract class ScreenEffect2D {
 
     /**
      * Declares a color lookup table ({@link LutStrip}) read on the texture units unit and unit + 1 of the effect
-     * (1 or more): the samplers uniform and uniform + "From" (the table it fades from, the same one without a
+     * (two units a Material takes: Material.setTextureChannel refuses the reserved ones when the effect is first
+     * drawn): the samplers uniform and uniform + "From" (the table it fades from, the same one without a
      * fade), the float uniform + "Mix" (0: the table it fades from, 1: its own) and the vec2 uniform + "Sizes"
      * (the size of each); utils/lut.glsl reads them. texture: the table shown first. Called in the constructor of
      * the effect, which asks {@link #tableReady} in its passes().
