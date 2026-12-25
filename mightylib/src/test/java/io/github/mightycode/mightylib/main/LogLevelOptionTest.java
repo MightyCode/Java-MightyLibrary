@@ -62,6 +62,20 @@ class LogLevelOptionTest {
     }
 
     @Test
+    void theKitLogsTheProblemsOnlyUnlessAskedForMore() {
+        EngineConfig config = new EngineConfig();
+        assertEquals(ELogLevel.WARNING, config.getLogLevel(true));
+        System.setProperty(EngineConfig.LOG_LEVEL_PROPERTY, "gl=debug");
+        assertEquals(ELogLevel.WARNING, config.getLogLevel(true), "no global level in the option");
+        System.setProperty(EngineConfig.LOG_LEVEL_PROPERTY, "debug");
+        assertEquals(ELogLevel.DEBUG, config.getLogLevel(true));
+
+        System.clearProperty(EngineConfig.LOG_LEVEL_PROPERTY);
+        config.setLogLevel(ELogLevel.INFO);
+        assertEquals(ELogLevel.INFO, config.getLogLevel(true), "set by the game");
+    }
+
+    @Test
     void theLogFileIsOnExceptInTheKitUnlessSet() {
         EngineConfig config = new EngineConfig();
         assertTrue(config.isLogFile());
