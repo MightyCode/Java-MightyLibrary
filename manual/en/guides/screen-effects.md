@@ -149,7 +149,8 @@ from a frame to the next one, so an effect can also use what it drew before.
 | `setBlendMode(mode)` | mixes with what the surface holds | it replaces it |
 
 The last pass always writes the image of the chain: do not give it a surface nor a blend mode. A pass cannot read the
-surface it writes in. A route that breaks a rule is reported once in the log, and the effect is skipped.
+surface it writes in. Give each image added its own texture unit, from 1 and not one of a table of the effect. A route
+that breaks a rule is reported once in the log, and the effect is skipped.
 
 One shader does all the passes: `mlPass` is the number of the pass, `mlPassCount` how many there are, and
 `mlTexelSize` the size of a pixel of the image read. Read an image added by the route with `screenAt`, which converts
