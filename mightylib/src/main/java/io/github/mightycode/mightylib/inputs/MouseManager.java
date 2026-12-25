@@ -59,6 +59,8 @@ public class MouseManager {
     private final Vector2f delta = new Vector2f();
     private float lastWindowX = Float.NaN, lastWindowY = Float.NaN;
     private boolean lastWindowSimulated;
+    // The cursor is not where it was at the previous tick, a jump between the real and the simulated one included
+    private boolean moved;
 
     /** For the tests only : a mouse without window, whose positions a subclass provides. */
     protected MouseManager() {
@@ -208,6 +210,7 @@ public class MouseManager {
         float windowX = simulated ? simulatedCursor.x : (float) realX;
         float windowY = simulated ? simulatedCursor.y : (float) realY;
 
+        moved = !Float.isNaN(lastWindowX) && (windowX != lastWindowX || windowY != lastWindowY);
         // No movement when the source changes (real / simulated) : it would be a jump
         if (!Float.isNaN(lastWindowX) && simulated == lastWindowSimulated)
             delta.set(windowX - lastWindowX, windowY - lastWindowY);
@@ -353,6 +356,19 @@ public class MouseManager {
             mouseScroll.set(realScroll).add(pendingScroll);
         realScroll.set(0);
         pendingScroll.set(0);
+    }
+
+    // Whether a button is held, or the cursor or the wheel moved, whatever the focus (InputManager.idleTime)
+    boolean hasInput() {
+        if (blocked)
+            return false;
+        if (moved || mouseScroll.x != 0 || mouseScroll.y != 0)
+            return true;
+        for (boolean held : state) {
+            if (held)
+                return true;
+        }
+        return false;
     }
 
     public void invertCursorState(){

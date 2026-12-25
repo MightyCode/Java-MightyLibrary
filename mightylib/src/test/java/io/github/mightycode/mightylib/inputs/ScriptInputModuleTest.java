@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -24,17 +26,20 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 // The module input of the engine: an action of the project by its full identifier, held after a simulated press,
-// an unknown action refused at the line of the script, nothing allocated by a read
+// an unknown action refused at the line of the script, nothing allocated by a read, the held and idle times
 class ScriptInputModuleTest {
     private static final InputAction JUMP = InputAction.of("game:jump");
 
     private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
     private final ILogListener listener = logs::add;
+    private final AtomicLong now = new AtomicLong();
+    private final GameTime time = MainUtilsAccess.time().create(now::get, 1 / 60f);
     private InputManager manager;
     private LuaScriptService service;
     private IScriptRef helpers;
@@ -90,6 +95,9 @@ class ScriptInputModuleTest {
                 "  loopSecond = function(count) local held = 0 for _ = 1, count do if input.held('game:jump', 1) then "
                         + "held = held + 1 end end return held end,",
                 "  negative = function() local held = input.held('game:jump', -1) return held end,",
+                "  times = function() return input.heldTime('game:jump'), input.heldTime('game:jump', 1), "
+                        + "input.idleTime() end,",
+                "  resetIdle = function() input.resetIdleTime() return true end,",
                 "}").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -146,6 +154,34 @@ class ScriptInputModuleTest {
         manager.updateActionSimulation();
         assertTrue(bool("held"));
         assertFalse(bool("second"));
+    }
+
+    // A tick of the time of the test, then of the inputs
+    private void assertTimes(double held, double heldByPlayer1, double idle) {
+        now.addAndGet(500_000_000);
+        MainUtilsAccess.time().tick(time);
+        manager.updateInputs();
+        IScriptCall call = helpers.function("times").call();
+        assertTrue(call.invoke(3), logs.toString());
+        assertEquals(held, call.number(0));
+        assertEquals(heldByPlayer1, call.number(1));
+        assertEquals(idle, call.number(2));
+    }
+
+    @Test
+    void theHeldAndIdleTimesAreRead() {
+        manager.setPressClock(time.game(), time);
+        assertTimes(0, 0, 0.5);
+        manager.player(1).simulatePress(JUMP, 3);
+        assertTimes(0, 0, 0);
+        manager.player(0).simulatePress(JUMP, Simulation.UNTIL_RELEASE);
+        assertTimes(0.5, 0.5, 0);
+        assertTimes(1, 1, 0);
+        assertTimes(1.5, 0, 0);
+        manager.player(0).simulateRelease(JUMP);
+        assertTimes(0, 0, 0.5);
+        assertTrue(bool("resetIdle"));
+        assertTimes(0, 0, 0.5);
     }
 
     @Test

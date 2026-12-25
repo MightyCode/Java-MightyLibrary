@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 abstract class InputReader implements IInputs {
     final InputManager inputs;
     private final PressMemory presses = new PressMemory();
+    private final HoldTimes holds = new HoldTimes();
 
     InputReader(InputManager inputs) {
         this.inputs = inputs;
@@ -139,6 +140,12 @@ abstract class InputReader implements IInputs {
         return true;
     }
 
+    @Override
+    public float heldTime(InputAction action) {
+        int index = inputs.registry().index(action);
+        return inputs.shownBinding(action) == null ? 0 : holds.get(index);
+    }
+
     static void checkTicks(int ticks) {
         if (ticks < 0)
             throw new IllegalArgumentException("A number of ticks is positive or zero, not " + ticks);
@@ -160,5 +167,14 @@ abstract class InputReader implements IInputs {
 
     void forgetPresses() {
         presses.forgetAll();
+    }
+
+    // The action at the tick that starts, realSeconds after the previous one (InputManager.updateInputs)
+    void updateHold(InputAction action, float realSeconds) {
+        holds.update(inputs.registry().index(action), getState(action), realSeconds);
+    }
+
+    void forgetHolds() {
+        holds.forgetAll();
     }
 }

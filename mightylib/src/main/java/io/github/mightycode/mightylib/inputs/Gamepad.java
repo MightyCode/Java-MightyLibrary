@@ -688,6 +688,19 @@ public final class Gamepad implements IInputDevice {
         return true;
     }
 
+    // Whether a button, a stick, a trigger or a finger acts at this tick (InputManager.idleTime)
+    boolean hasInput() {
+        if (isAnyInputActive())
+            return true;
+        for (int pad = 0; pad < touchpads(); ++pad) {
+            for (int finger = 0; finger < touchpadFingers(pad); ++finger) {
+                if (fingers[pad][finger][0] != 0)
+                    return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Puts a finger down on a touchpad at x, y (0 to 1 from the top left) during a number of ticks from the next one.
      * @throws IllegalArgumentException for a touchpad or finger the pad does not have, or a place outside 0 to 1

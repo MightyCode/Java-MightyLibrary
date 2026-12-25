@@ -187,7 +187,15 @@ public final class EngineScriptModules {
                         call -> call.result(readings(call).inputPressed(action(call))))
                 .function("released", Described(action, "The action ended this tick, for a player or for any device")
                         .returns("released", EScriptType.BOOLEAN),
-                        call -> call.result(readings(call).inputReleased(action(call))));
+                        call -> call.result(readings(call).inputReleased(action(call))))
+                .function("heldTime", Described(action, "Real seconds since the action began to be held, 0 when it is "
+                        + "not (runs in a pause), for a player or for any device").returns("seconds",
+                        EScriptType.NUMBER), call -> call.result(readings(call).heldTime(action(call))))
+                .function("idleTime", ScriptSignature.of("Real seconds since the last input of any device in the "
+                        + "window (key, button, stick, mouse), whoever plays").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result(inputs().idleTime()))
+                .function("resetIdleTime", ScriptSignature.of("Counts idleTime from 0 again (the start of a scene that "
+                        + "waits for the player)"), call -> inputs().resetIdleTime());
 
         scripting.module("entities")
                 .function("find", ScriptSignature.of("The entity of this name in the world of the calling entity, "
