@@ -119,3 +119,27 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/seeded-random`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-25)
+**Fait** : étapes 1 à 7, un commit par étape (deux pour l'étape 6 : démo, manuel), plus un commit pour l'exclusion SpotBugs de `TestEngine.randomSeed` (même raison que ses autres champs : un seul thread).
+
+**Écarts au plan**
+- `resetRandom` du kit s'appelle après la scène vide, pas avec `resetGameTime` : la scène quittée peut encore tirer jusqu'à son remplacement.
+- `SoundService` prend `sounds()` du moteur courant dans son constructeur public (par `EngineRandom.Sounds()`), sans nouveau constructeur : vaut aussi pour un jeu qui remplace le service.
+- Module Lua `random` dans sa propre classe `random/internal/ScriptRandom`, pas dans `EngineScriptModules` (qui le déclare).
+- Le test d'allocation de `math.random` et du module est dans `ScriptRandomModuleTest`, pas dans `ScriptAllocationsTest`.
+- Constructeur `RandomStreams(long)` public : utilisable sans moteur (test, outil).
+
+**Vérifié**
+- Suite complète (`mvn -o -q test`, tests GL compris) sur `465c90c2` : 5 619 tests, 0 échec, 24 ignorés. Le seul commit de code suivant ne touche que `tools/spotbugs-exclude.xml`.
+- `manual.py getting-started`, `manual.py build` (aucun avertissement) et `python -m unittest discover -s tools/tests` (223 tests) sur `329f6166` ; rien n'a changé depuis dans `manual/`, la Javadoc ni `tools/manual.py`.
+- `analyse.py` : aucune alerte restante due à ce sujet.
+- En jeu (`scenario.py`, `Duel2D`) : graine tirée au départ, `random seed 42` redonne deux fois les mêmes graines et états de flux, 0 erreur, 0 avertissement.
+- Non mesuré : la couverture (`coverage.py`) ; plancher laissé à 91.
+
+**À vérifier à la main** (`Duel2D`)
+- La hauteur de départ change à chaque manche, la même pour les deux tanks.
+- Les explosions sont dispersées autour du tank touché.
+- `random seed 42` dans la console juste avant une manche, deux fois : même suite de hauteurs.
+
+**Hors du dépôt** : section « Hasard » ajoutée au `docs/notes-moteur.md` de Dualz (non commitée ; ce fichier avait déjà d'autres modifications en attente).
