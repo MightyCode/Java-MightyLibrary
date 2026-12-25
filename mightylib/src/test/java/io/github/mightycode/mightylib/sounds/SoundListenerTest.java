@@ -435,6 +435,19 @@ class SoundListenerTest {
         assertTrue(sound.isVirtual());
     }
 
+    // It was heard everywhere: no view was read for it yet
+    @Test
+    void aSoundPlacedWhileItFadesStaysInTheMiddle() {
+        ISound sound = service.play(loop(1));
+        bench.tick(TICK);
+        sound.stop(1);
+        sound.setPosition(3, 4);
+        bench.tick(TICK);
+        assertEquals(0, sound.pan());
+        assertEquals(0, bench.device.pans[0]);
+        assertEquals(1, sound.distanceVolume());
+    }
+
     // ---- The end of the scene ----
 
     @Test

@@ -379,7 +379,7 @@ public final class SoundService implements ISoundService {
         sound.order = ++launches;
         sound.owner = currentOwner.get();
         sound.listener = null;
-        sound.gap = 0;
+        sound.side = 0;
         sound.distance = 0;
         sound.distanceVolume = 1;
         sound.pan = 0;
@@ -583,14 +583,15 @@ public final class SoundService implements ISoundService {
             if (sound.target != null)
                 followTarget(sound, sound.target);
             sound.viewWidth = listener.viewWidth;
-            sound.gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
-            sound.distance = SoundPlacement.Distance(sound.gap,
+            float gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
+            sound.side = SoundPlacement.Side(gap, sound.panWidth());
+            sound.distance = SoundPlacement.Distance(gap,
                     SoundPlacement.Gap(listener.gapToY(sound.y), sound.height));
             sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius(), sound.range(),
                     sound.falloff);
         }
         // The setting of the player also counts for a sound whose scene ended
-        sound.pan = SoundPlacement.Pan(sound.gap, sound.panWidth(), panStrength);
+        sound.pan = sound.side * panStrength;
     }
 
     private void followTarget(PlayedSound sound, ITarget2D target) {

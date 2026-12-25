@@ -69,9 +69,9 @@ final class PlayedSound implements ISound {
     ISoundFalloff falloff = ISoundFalloff.LINEAR;
     // Placed: who hears it, null once its scene ended (it stays as its last tick heard it)
     SoundListener listener;
-    // At the last tick, from the listener to the nearest point of the sound; the gap is along x
+    // At the last tick, from the listener to the nearest point of the sound; the side is before the strength of the pan
     float viewWidth;
-    float gap;
+    float side;
     float distance;
     float distanceVolume = 1;
     float pan;
