@@ -69,9 +69,12 @@ public final class VectorHover {
         Camera2D screen = scene.screenCamera2D();
         tooltip = new Text();
         tooltip.setReferenceCamera(screen);
+        // Never shown (nothing is hovered yet): a Text takes the texture of its font with its first characters, the
+        // references of the scene would otherwise depend on the place of the mouse (leakcheck)
         tooltip.setFontSize(18)
                 .setReference(EDirection.LeftUp)
-                .setColor(new Color4f(1, 1, 1, 1));
+                .setColor(new Color4f(1, 1, 1, 1))
+                .setText("Nothing");
         background = Background(screen);
     }
 

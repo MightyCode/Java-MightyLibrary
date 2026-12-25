@@ -20,12 +20,13 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
- * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file and on the shapes (each one
+ * and the SVG files, the tooltip at the mouse (which takes no GL reference), the key of the anti-aliasing on an SVG file and on the shapes (each one
  * given back its own), the key of the unit of the strokes, the robots of the zone elements, the files of the zone
  * instances (a geometry of their own, given back with the scene), the real exports of the zone exports (both modes,
  * the key of the layer); and the box of a moved
@@ -72,6 +73,22 @@ class Vector2DTest {
         assertEquals("GridRenderer", scene.hover().hoveredLabel());
         Vector2f moved = scene.context().getMouseManager().pos();
         assertEquals(moved.x + 18f, scene.hover().tooltipTextPosition().x, EPSILON);
+    }
+
+    // Without it, "leakcheck Vector2D" saw a leak or not with the place of the mouse of the user
+    @Test
+    void theMouseOverADrawingTakesNoGLReference(SceneRunner runner) {
+        // In the corner of the view, over nothing from the first frame of the scene (its first zone starts at 40, 90)
+        runner.mouse(1, 1);
+        Vector2D scene = start(runner);
+        assertNull(scene.hover().hoveredLabel());
+        Map<String, Integer> outside = runner.leakSnapshot();
+
+        // The circle filled with a stroke, in the zone shapes
+        Vector2f circle = scene.camera2D().worldToScreen(40 + 16 + 1.5f * 150, 90 + 56 + 55, new Vector2f());
+        runner.mouse(circle.x, circle.y).frames(3);
+        assertNotNull(scene.hover().hoveredLabel());
+        assertEquals(outside, runner.leakSnapshot());
     }
 
     // A path placed by its left top corner: its rectangle starts at its position
