@@ -47,7 +47,14 @@ final class TextMenuModel {
 
     // The row of the entry in the column, which has no hole for the hidden ones; -1 if it is hidden
     int row(int index) {
-        return visible.get(index) ? visible.get(0, index).cardinality() : -1;
+        if (!visible.get(index))
+            return -1;
+
+        // Counted here: BitSet.get(from, to) would allocate for each row, at each update and display
+        int row = 0;
+        for (int i = visible.nextSetBit(0); i < index; i = visible.nextSetBit(i + 1))
+            ++row;
+        return row;
     }
 
     // Selects an entry; false if it is hidden or disabled (the selection stays)
