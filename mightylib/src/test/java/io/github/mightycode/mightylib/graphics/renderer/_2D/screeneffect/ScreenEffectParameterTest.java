@@ -113,7 +113,7 @@ class ScreenEffectParameterTest {
     }
 
     @Test
-    void aTableShowsATextureAndFadesFromTheNearestOne() {
+    void aTableShowsATextureAndFadesFromTheOneItLeaves() {
         Probe probe = new Probe();
         ScreenEffectParameter table = probe.table;
         assertEquals(EScreenEffectParameter.LUT, table.kind());
@@ -126,17 +126,22 @@ class ScreenEffectParameterTest {
         assertEquals("red", table.getTexture());
         assertEquals("someLut", table.getFromTexture());
         assertEquals(0f, table.getMix());
-        table.fadeMix(0.25f);
-        // Another fade before the middle: from the table it was leaving
+        table.fadeMix(0.25f, false);
+        // A third table before the middle: from the table it was leaving (two tables are mixed, not three)
         table.fadeTo("blue");
         assertEquals("someLut", table.getFromTexture());
         assertEquals("blue", table.getTexture());
         assertEquals(0f, table.getMix());
-        table.fadeMix(0.75f);
+        table.fadeMix(0.75f, false);
         // After the middle: from the one it was reaching
         table.fadeTo("red");
         assertEquals("blue", table.getFromTexture());
-        table.fadeMix(1f);
+        assertEquals(0f, table.getMix());
+        // A curve that goes beyond its end does not end the fade
+        table.fadeMix(1.2f, false);
+        assertEquals(1f, table.getMix());
+        assertEquals("blue", table.getFromTexture());
+        table.fadeMix(1f, true);
         assertNull(table.getFromTexture(), "the fade is over");
         assertEquals(1f, table.getMix());
 
@@ -152,6 +157,38 @@ class ScreenEffectParameterTest {
         assertNull(table.getFromTexture());
         assertEquals(1f, table.getMix());
         assertThrows(NullPointerException.class, () -> table.setTexture(null));
+    }
+
+    @Test
+    void aFadeBetweenTwoTablesTurnsBackFromWhereItIs() {
+        ScreenEffectParameter table = new Probe().table;
+        table.fadeTo("red");
+        table.fadeMix(0.25f, false);
+
+        // Back to the table it was leaving: the same image, the two tables swapped
+        table.fadeTo("someLut");
+        assertEquals("someLut", table.getTexture());
+        assertEquals("red", table.getFromTexture());
+        assertEquals(0.75f, table.getMix(), 1e-6f);
+        table.fadeMix(0f, false);
+        assertEquals(0.75f, table.getMix(), 1e-6f, "the fade starts where the mix was");
+        table.fadeMix(0.5f, false);
+        assertEquals(0.875f, table.getMix(), 1e-6f);
+
+        // Asked again for the table it is reaching: on from where it is
+        table.fadeTo("someLut");
+        assertEquals("red", table.getFromTexture());
+        assertEquals(0.875f, table.getMix(), 1e-6f);
+        table.fadeMix(0.5f, false);
+        assertEquals(0.9375f, table.getMix(), 1e-6f);
+        table.fadeMix(1f, true);
+        assertNull(table.getFromTexture());
+        assertEquals(1f, table.getMix());
+
+        // The next fade starts from 0 again
+        table.fadeTo("red");
+        table.fadeMix(0.5f, false);
+        assertEquals(0.5f, table.getMix(), 1e-6f);
     }
 
     @Test

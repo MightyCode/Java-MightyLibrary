@@ -159,11 +159,15 @@ class ScreenEffectFadeTest {
         fade.update(1f);
         assertEquals(0.25f, probe.table.getMix(), 1e-5f);
 
-        // Back before the middle: from the table it was leaving, nothing to fade
+        // Back to the table it was leaving: the fade turns from where it is, without a jump
         fade.start(list, new ScreenEffectPreset("day").setTexture("probe", "table", "day"), 4f);
         assertEquals("day", probe.table.getTexture());
+        assertEquals("night", probe.table.getFromTexture());
+        assertEquals(0.75f, probe.table.getMix(), 1e-5f);
+        fade.update(2f);
+        assertEquals(0.875f, probe.table.getMix(), 1e-5f);
+        fade.update(2f);
         assertNull(probe.table.getFromTexture());
-        fade.update(4f);
         assertEquals(0, fade.active());
 
         fade.start(list, new ScreenEffectPreset("night").setTexture("probe", "table", "night"), 4f);

@@ -145,7 +145,7 @@ final class ScreenEffectFade {
             float amount = over ? 1f : Tweening.Evaluate(slot.curve, slot.behaviour, slot.elapsed, 0f, 1f,
                     slot.duration);
             if (slot.parameter.kind() == EScreenEffectParameter.LUT)
-                slot.parameter.fadeMix(amount);
+                slot.parameter.fadeMix(amount, over);
             else
                 slot.parameter.fade(slot.start, slot.end, amount);
             if (over)

@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 
+import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.main.Views;
@@ -42,6 +44,10 @@ public final class ScreenEffectParameter {
     private String texture;
     private String fromTexture;
     private float mix = 1f;
+    // Where the fade in progress started (above 0: a fade turned back to the table it was leaving)
+    private float mixStart;
+    // The table shown was not ready at the last draw: the one it leaves is kept, shown alone, until it is
+    private boolean awaited;
     private final int unit;
     private final ShaderValue fromUnitValue;
     private final ShaderValue mixValue;
@@ -192,12 +198,14 @@ public final class ScreenEffectParameter {
     public ScreenEffectParameter setTexture(String texture) {
         check(EScreenEffectParameter.LUT);
         this.texture = Objects.requireNonNull(texture, "texture");
-        fromTexture = null;
-        mix = 1f;
+        endFade();
         return this;
     }
 
-    /** The texture a table fades from, null when it does not fade. */
+    /**
+     * The texture a table fades from, null when it does not fade. Kept after the end of a fade while the table it
+     * fades to is still loading: it is the one shown until then.
+     */
     public String getFromTexture() {
         return heldTexture != null ? null : fromTexture;
     }
@@ -262,26 +270,51 @@ public final class ScreenEffectParameter {
             values[0] = Clamp(values[0], min, max);
     }
 
-    // Starts fading to the table of this texture, from the nearest of the two it is between now
+    /*
+     * Starts fading to the table of this texture. Between two tables, a fade to one of them goes on from where the
+     * mix is (back to the one it was leaving, or on to the one it was reaching); a fade to a third one starts from
+     * the nearest of the two (two tables are mixed, not three).
+     */
     void fadeTo(String target) {
+        if (fromTexture != null && target.equals(fromTexture)) {
+            fromTexture = texture;
+            texture = target;
+            mix = 1f - mix;
+            mixStart = mix;
+            return;
+        }
+        if (fromTexture != null && target.equals(texture)) {
+            mixStart = mix;
+            return;
+        }
+
         if (mix < 0.5f && fromTexture != null)
             texture = fromTexture;
         if (target.equals(texture)) {
-            fromTexture = null;
-            mix = 1f;
+            endFade();
             return;
         }
         fromTexture = texture;
         texture = target;
         mix = 0f;
+        mixStart = 0f;
     }
 
-    void fadeMix(float amount) {
+    // amount: 0 where the fade started, 1 at its table (a curve may go beyond both); over: the last tick of the fade
+    void fadeMix(float amount, boolean over) {
         if (fromTexture == null)
             return;
-        mix = Clamp(amount, 0f, 1f);
-        if (mix >= 1f)
-            fromTexture = null;
+        mix = over ? 1f : Clamp(mixStart + (1f - mixStart) * amount, 0f, 1f);
+        // A table still loading is not shown yet: the one it leaves stays until the draw that finds it ready
+        if (over && !awaited)
+            endFade();
+    }
+
+    private void endFade() {
+        fromTexture = null;
+        mix = 1f;
+        mixStart = 0f;
+        awaited = false;
     }
 
     // ---- Shader (the effect) ----
@@ -298,36 +331,59 @@ public final class ScreenEffectParameter {
     }
 
     /*
-     * A table: true when its texture is loaded and is a strip (reported once per texture otherwise). Its textures
-     * are then on the units of the material. A table it fades from that can't be mixed (not loaded, another size)
-     * is dropped: the fade becomes a switch.
+     * A table: true when its texture is loaded, on the card too, and is a strip (reported once per texture
+     * otherwise). Its textures are then on the units of the material. While the table shown is loading, the one it
+     * leaves is shown alone, even once the fade is over. A table it fades from that can't be mixed (not loaded,
+     * another size) is dropped: the fade becomes a switch.
      */
     boolean resolveTable(Material material) {
         Resources resources = Views.engine().resources();
-        if (!shown.resolve(resources, getTexture(), name)) {
-            // The table it fades to is still loading: the one it leaves is shown until then
+        // On its unit as soon as its data is there: the card loads it from then on
+        boolean shownData = shown.resolve(resources, getTexture(), name);
+        if (shownData)
+            shown.bind(material, unit);
+        if (!shownData || !OnCard(material, unit)) {
             if (getFromTexture() == null || !from.resolve(resources, fromTexture, name))
                 return false;
-            from.bind(material, unit, shown);
             from.bind(material, unit + 1);
+            if (!OnCard(material, unit + 1))
+                return false;
+            // The unit of the table shown reads a table too, whatever its part in the mix (none)
+            if (!shownData)
+                from.bind(material, unit, shown);
+            awaited = true;
             sizes.set(from.size, from.size);
             return true;
         }
 
-        if (getFromTexture() != null && (!from.resolve(resources, fromTexture, name) || from.size != shown.size)) {
-            if (from.size != 0 && from.size != shown.size)
+        awaited = false;
+        if (getFromTexture() != null && mix >= 1f)
+            endFade();
+        if (getFromTexture() != null) {
+            boolean mixable = from.resolve(resources, fromTexture, name) && from.size == shown.size;
+            if (mixable) {
+                from.bind(material, unit + 1);
+                mixable = OnCard(material, unit + 1);
+            } else if (from.size != 0 && from.size != shown.size) {
                 Logger.Warn(Logger.CATEGORY_RESOURCES, "The color lookup tables " + fromTexture + " (" + from.size
                         + ") and " + texture + " (" + shown.size + ") have different sizes: switched without a fade");
-            fromTexture = null;
-            mix = 1f;
+            }
+            if (!mixable)
+                endFade();
         }
 
-        shown.bind(material, unit);
         // Without a fade both units read the same table
         boolean fading = getFromTexture() != null;
-        (fading ? from : shown).bind(material, unit + 1, from);
+        if (!fading)
+            shown.bind(material, unit + 1, from);
         sizes.set(shown.size, fading ? from.size : shown.size);
         return true;
+    }
+
+    // The texture of the unit is loaded on the card: until then a draw would read the fallback texture as a table
+    private static boolean OnCard(Material material, int unit) {
+        IRenderTextureBindable bound = material.getTextureChannel(unit);
+        return !(bound instanceof GLElement) || ((GLElement) bound).isLoaded();
     }
 
     // The value as the shader reads it, before a pass
@@ -340,8 +396,10 @@ public final class ScreenEffectParameter {
                 }
                 break;
             case LUT:
-                if (getMix() != sentMix) {
-                    sentMix = getMix();
+                // A table awaited has no part in the image yet
+                float shownPart = awaited && heldTexture == null ? 0f : getMix();
+                if (shownPart != sentMix) {
+                    sentMix = shownPart;
                     mixValue.setObject(sentMix);
                 }
                 break;
