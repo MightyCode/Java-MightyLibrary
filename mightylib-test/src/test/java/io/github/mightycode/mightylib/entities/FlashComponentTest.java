@@ -135,6 +135,11 @@ class FlashComponentTest {
             assertEquals(1f, sprite.amount);
             assertTrue(entity.remove(flash));
             assertEquals(0f, sprite.amount);
+
+            // No update would end it any more
+            flash.play(WHITE, 0.1f);
+            assertEquals(0f, sprite.amount);
+            assertFalse(flash.isActive());
         });
     }
 

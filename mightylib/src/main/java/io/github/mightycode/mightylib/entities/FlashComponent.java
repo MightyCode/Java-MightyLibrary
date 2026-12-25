@@ -10,7 +10,9 @@ import java.util.List;
  * Flashes its entity (hit, invincible): a {@link SpriteFlash} at the time of the updates of the entity, given to the
  * renderer of each {@link SpriteComponent} and {@link AnimationComponent} of the entity that is {@link IFlashable},
  * the others drawn unchanged. One per entity, added before or after what it flashes; an entity out of the active area
- * keeps its flash as it is. While nothing flashes, a flash the game gives to a renderer itself is left alone.
+ * keeps its flash as it is. While nothing flashes, a flash the game gives to a renderer itself is left alone. Removed
+ * from its entity, it clears its flash and flashes nothing any more; a renderer the game takes back from a component
+ * removed during a flash keeps it until {@link IFlashable#clearFlash}.
  */
 public final class FlashComponent extends EntityComponent {
     private final SpriteFlash flash = new SpriteFlash();
@@ -65,6 +67,9 @@ public final class FlashComponent extends EntityComponent {
     }
 
     private void apply() {
+        // From Entity.remove on (onRemoved may come later): no update would end the flash
+        if (isDetached())
+            flash.stop();
         boolean flashes = flash.amount() > 0f;
         if ((!flashes && !applied) || entity() == null)
             return;
