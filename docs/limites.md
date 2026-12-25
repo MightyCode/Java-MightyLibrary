@@ -25,8 +25,6 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
 - **`minInterval` sur des boucles** : lancées dans le même tick (torches d'une salle), seule la plus forte reste, les autres finissent pour de bon. Contournement : `maxVoices` pour les boucles.
 - **Courbe de volume et largeur du panoramique** : absentes de la description, données par l'appel seul.
-- **Panoramique direct** : un jeu à écran fixe ne peut pas donner gauche ou droite de -1 à 1 ; il passe par une position et un `fullVolumeRadius`. Cible : un panoramique donné par l'appel, sans position.
-- **Hasard à graine** : le tirage des variantes d'un son a un générateur interne qu'un test ne peut pas fixer ; plus largement, le moteur ne fournit pas de générateur à graine, réglable par les tests et rejouable. Cible : un générateur du moteur, lu par le son et par le jeu.
 - **Description ajoutée pendant le jeu** à côté d'un audio de même nom déjà connu : prise au redémarrage.
 - **Variante choisie selon une surface ou un paramètre** : absente ; contournement : le jeu choisit le nom du son.
 - **Variante nommée avec son extension** (`"jump.wav"`, à côté de `jump.sound`) : un mod qui remplace cet audio par un autre format (`jump.ogg`) en change le nom, la variante est alors inconnue. Contournement : nommer l'audio autrement que la description.
@@ -325,7 +323,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Événements de visibilité pour le jeu** (entrée et sortie de l'écran, comme `VisibleOnScreenNotifier2D` de Godot) : logique de jeu plutôt que rendu, à noter si un jeu le demande.
 - **Régions de texture : ce qui reste** (les régions sont limitées dans le shader, `architecture/rendu-lot-2d.md`) : extrusion des régions (pixels du bord dupliqués, au chargement ou par un futur empaqueteur d'atlas, comme TexturePacker ou libGDX `duplicatePadding`) pour les textures à mipmaps (`realistic`), dont les niveaux bas mélangent les régions voisines ; régions pour le texte (`Text` et `FontFile.textureBounds` gardent leur retrait d'un demi-texel, atlas `linear` avec marge entre les glyphes) si un atlas de police sans marge apparaît.
 - **Crochet `Renderer.draw()` appelable de l'extérieur** : il est public (abstrait, redéfini par chaque renderer) et rien n'empêche de l'appeler à la place de `display()` ; appelé seul, il saute le lot, le programme, les valeurs et l'état de rendu, et rien de visible ne se dessine, sans erreur. Seule la Javadoc le dit aujourd'hui. Cible durable : séparer le crochet de l'entrée publique (crochet `protected`, ou un nom qui dit qu'il ne s'appelle pas, comme `drawGeometry`), à décider avec l'API des renderers.
-- **Fond défilant** : pas de composant « texture répétée qui défile » (vitesse, arrondi au pixel) ; la répétition d'une texture dépend de `qualityType` (seul `pixelart` répète) au lieu d'un réglage à part ; contournement : `setTexturePosition` hors de 0 à 1.
 - **Tri par tuile** (y-sort des tuiles avec les sprites) : `TileMapRenderer` écrit une couche en un dessin, une tuile ne passe pas devant ou derrière un sprite selon sa hauteur ; à ajouter si un jeu le demande.
 
 ## Rendu 3D et matériaux (`architecture/rendu-materiaux.md`)
@@ -343,7 +340,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 ## Entrées et manettes (`architecture/entrees.md`)
 **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
 - mettre à jour `gamecontrollerdb.txt` du moteur de temps en temps (SDL_GameControllerDB ; le commit est noté dans `licence.md`), à la main ou par un script de `tools/`.
-- **Durée d'appui et inactivité** : pas de durée depuis laquelle une action est tenue (« tenir pour valider »), ni de temps écoulé depuis la dernière entrée, tous périphériques confondus (retour au menu d'une borne, mode démonstration).
 - **Ensembles d'actions activables** (« jeu », « menu » : un même stick déplace et navigue, `MOVE_*_2D` et `SELECT_UP/DOWN`) au lieu de verrous par composant (`FreeCamera3DComponent.setLookLocked`).
 - Sensibilité du regard réglable (aujourd'hui `LOOK_SENSITIVITY` de `DemoPlugin`), séparable souris/manette, avec inversion verticale (`scale` négatif).
 - Images des boutons selon le modèle (le type `getType()` et l'étiquette `buttonLabel` existent ; reste un jeu d'images et leur choix).
