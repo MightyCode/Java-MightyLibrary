@@ -793,7 +793,7 @@ public final class EngineConfig {
         return randomSeed != null ? OptionalLong.of(randomSeed) : OptionalLong.empty();
     }
 
-    // The launch option alone; not a number: ignored, with a line in the log
+    // The launch option alone; not a number: ignored, said once by the start of the engine
     OptionalLong randomSeedOption() {
         String property = System.getProperty(RANDOM_SEED_PROPERTY);
         if (property == null)
@@ -802,7 +802,6 @@ public final class EngineConfig {
         try {
             return OptionalLong.of(Long.parseLong(property.trim()));
         } catch (NumberFormatException e) {
-            Logger.Warn(Logger.CATEGORY_CONFIG, RANDOM_SEED_PROPERTY + " : not a number ->" + property + "<-, ignored");
             return OptionalLong.empty();
         }
     }

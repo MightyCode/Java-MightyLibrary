@@ -192,6 +192,10 @@ public final class Engine implements IView {
     // The seed is always in the log: a run is replayed by giving it back
     private RandomStreams createRandom() {
         OptionalLong option = config.randomSeedOption();
+        String property = System.getProperty(EngineConfig.RANDOM_SEED_PROPERTY);
+        if (property != null && option.isEmpty())
+            Logger.Warn(Logger.CATEGORY_CONFIG, EngineConfig.RANDOM_SEED_PROPERTY + " : not a number ->" + property
+                    + "<-, ignored");
         OptionalLong asked = option.isPresent() ? option : config.getRandomSeed();
         long seed = asked.isPresent() ? asked.getAsLong() : EngineRandom.DrawSeed();
         String origin = option.isPresent() ? EngineConfig.RANDOM_SEED_PROPERTY
