@@ -93,11 +93,17 @@ Zone `scrolling` de `Sprites2D` (groupe `RENDERING_2D`), pas de scène nouvelle.
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
 
 ## Bilan
-Étapes 1 à 4 faites, un commit chacune (à compléter à la dernière étape).
+Étapes 1 à 7 faites, un commit chacune.
 - **Écarts et précisions** :
   - `RepeatedImageRenderer` : le code des copies est `graphics/renderer/_2D/shape/internal/ImageCopies`, en espace local 1 × 1 mis à l'échelle de la taille ; la zone **se tourne** donc avec ses copies (`setRotationZ`) : pas de limite « zone non tournée » à écrire dans `limites.md`. Seules les copies dans la vue sont dessinées. En plus du plan : référence (`setReferenceDirection`), teinte et flash, comme `RectangleRenderer`.
   - `TileVisibility.LocalBox` est passé dans `BatchGeometry2D.LocalBox` (lu aussi par `ImageCopies`).
   - Sens du décalage : positif = l'image va à droite et en bas, le même pour `setOffset` (pixels de l'image), `Scroll2D` (unités) et le repère des particules.
   - `Scroll2D` avance dans `update()` : l'ajouter à la scène avant ce qui le lit dans son propre `update` (particules, monde d'entités), sinon le repère a un tick de retard sur le fond ; à dire dans le manuel. `drive` et `release` sont `EXPERIMENTAL`, comme les particules. `drive` pose aussitôt le repère au décalage courant (`teleport`).
+  - Démo : l'eau reprend `water1.jpg` sous une seconde entrée (`waterRepeated`, lot `scrolling.batch`), sans nouvelle image. Manuel : page à part (`guides/scrolling-backgrounds.md`, où `"wrap"` est décrit : il n'y a pas de page des textures) ; deux petites images générées pour l'exemple (`licence.md`) ; anglais seulement, la traduction vient en lot avant une version (`docs/manuel.md`).
 - **Vérifié** (tests du système touché, à chaque étape) : `TextureDataLoaderTest`, `TextureWrapGLTest` (paramètres lus sur la carte, rechargement à chaud), `ImageCopiesTest`, tests GL des cartes inchangés (`TileMapSlicesGLTest`, `TileMapAttributesGLTest`, `TileMapBatchGLTest`), `RepeatedImageRendererTest`, `RepeatedImageGLTest` (chaque pixel, chaque mode du lot), `Scroll2DTest`, `Particles2DTest`, tests de garde de l'API.
-- **Reste** : étapes 5 à 7, dont la suite complète, `scenario.py` et `manual.py build`, une fois.
+- **Vérifié à la fin** :
+  - Suite complète (`mvn -o -q test`) sur `4ba0230a` : 5 579 tests, aucun échec, 24 ignorés ; seuls des documents changent après.
+  - `manual.py build` (anglais et français) sur le contenu de `4ba0230a`, tests de `tools/` (223).
+  - `scenario.py` sur `0b92216c` : `Sprites2D` zone `scrolling` et `JavaPlatformer2D` (salle à calque d'image) sans erreur ni avertissement, `leakcheck Sprites2D` sans fuite ; l'image de `JavaPlatformer2D`, dans une autre fenêtre, n'a pas été regardée (tests GL des cartes passés) ; une capture de la zone regardée : copies jointes, coupe nette, région sans ses voisines, traces sur le sol.
+- **Boîtes de Dualz** : note « Fond défilant » ajoutée et ligne « Options de lancement » retirée, non commitées dans le dépôt de Dualz.
+- **À vérifier à la main** : `Sprites2D`, zone `scrolling` (Page Down) : le sol défile sans à-coup ni couture, il est coupé net aux bords, la pierre tournée ne montre pas les tuiles voisines, l'eau n'a pas de couture, les traces restent sur le même point du sol, P arrête tout puis relance ; `JavaPlatformer2D` : le fond répété de la salle est comme avant.
