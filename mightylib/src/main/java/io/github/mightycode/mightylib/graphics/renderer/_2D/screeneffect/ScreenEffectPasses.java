@@ -23,10 +23,10 @@ final class ScreenEffectPasses {
         clear();
         for (int i = 0; i < list.size(); ++i) {
             ScreenEffect2D effect = list.get(i);
-            int passes = effect.wantedPasses();
-            if (passes == 0 || !ready.test(effect))
+            if (!effect.wanted() || !ready.test(effect))
                 continue;
 
+            int passes = effect.wantedPasses();
             for (int pass = 0; pass < passes; ++pass)
                 add(effect, pass);
         }

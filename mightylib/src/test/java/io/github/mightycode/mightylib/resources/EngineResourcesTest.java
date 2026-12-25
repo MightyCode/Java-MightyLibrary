@@ -147,6 +147,7 @@ class EngineResourcesTest {
                 EngineResources.loadedFonts());
         List<String> textures = new ArrayList<>(EngineResources.loadedFonts());
         textures.add(EngineResources.WHITE_TEXTURE);
+        textures.add(EngineResources.NEUTRAL_LUT);
         assertEquals(textures, batchFiles("TextureData"));
         assertEquals(EngineResources.loadedFonts(), batchFiles("FontFace"));
     }

@@ -197,6 +197,27 @@
 			],
 			"tags" : ["2D"]
 		},
+		"screenVignette": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/vignetteF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenVeil": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/veilF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenGrading": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/gradingF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"colorShape3D": {
 			"files": [
 				"3D/essential/colorShape3DV.glsl",

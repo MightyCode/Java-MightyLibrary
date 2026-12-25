@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.texture;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.LutStrip;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -52,6 +53,8 @@ public final class TextureDataLoader extends ResourceLoader {
     public void create(Map<String, DataType> data){
         // Of the engine, without file: textures.json may replace it by declaring the same name
         data.put(EngineResources.WHITE_TEXTURE, new ColorTextureData(0xFFFFFFFF));
+        data.put(EngineResources.NEUTRAL_LUT, new NeutralLutTextureData(EngineResources.NEUTRAL_LUT,
+                LutStrip.NEUTRAL_SIZE));
 
         // Merged by entry: the textures of a higher source are added, or replace those of the same name
         for (JSONObject layer : FileMethods.readJSONObjectLayers(resources().sources(), LIST_TEXTURES))

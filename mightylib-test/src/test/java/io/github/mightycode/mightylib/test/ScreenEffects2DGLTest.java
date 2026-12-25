@@ -1,9 +1,12 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.InvertEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -232,6 +235,76 @@ class ScreenEffects2DGLTest {
         scene.applies = 2;
         runner.frames(3);
         assertImage(scene, runner.capture(), true, false, "applied once");
+        runner.toEmptyScene();
+    }
+
+    private static int[] channels(int rgb) {
+        return new int[]{(rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF};
+    }
+
+    @Test
+    void theNeutralTableChangesNoColor(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        CapturedImage without = runner.capture();
+        scene.effects = scene.enableScreenEffects2D();
+        scene.effects.add(new ColorGradingEffect2D());
+        runner.frames(2);
+        assertEquals(2, scene.effects.lastPasses(), "graded");
+        CapturedImage graded = runner.capture();
+        for (int y = 0; y < without.height(); y += 3) {
+            for (int x = 0; x < without.width(); x += 3) {
+                int[] expected = channels(without.rgb(x, y));
+                int[] got = channels(graded.rgb(x, y));
+                for (int i = 0; i < 3; ++i)
+                    assertTrue(Math.abs(expected[i] - got[i]) <= 1, "pixel " + x + "," + y + ": "
+                            + Integer.toHexString(graded.rgb(x, y)) + " instead of "
+                            + Integer.toHexString(without.rgb(x, y)));
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theVignetteDarkensTheEdgesAndLeavesTheCenter(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        scene.effects.add(new VignetteEffect2D().setRadius(0.5f).setSoftness(0.3f));
+        runner.frames(2);
+        CapturedImage image = runner.capture();
+        assertRgb(rgb(WORLD, false), image.rgb(scene.width / 2 - 3, scene.height / 2), "center");
+        assertRgb(new int[]{0, 0, 0}, image.rgb(1, 1), "top left corner");
+        assertRgb(new int[]{0, 0, 0}, image.rgb(scene.width - 2, scene.height - 2), "bottom right corner");
+        // In the band: between the color and black
+        int band = channels(image.rgb(scene.width / 2 - Math.round(scene.width * 0.325f), scene.height / 2))[2];
+        assertTrue(band > 20 && band < 190, "darkened in the band: " + band);
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theVeilCoversTheImageWithItsColorAndItsFlash(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        scene.effects = scene.enableScreenEffects2D();
+        ColorVeilEffect2D veil = new ColorVeilEffect2D().setColor(new Color4f(1f, 0f, 0f, 1f));
+        scene.effects.add(veil);
+        runner.frames(2);
+        assertEquals(0, scene.effects.lastPasses(), "nothing to cover: skipped");
+
+        veil.setAmount(1f);
+        runner.frames(2);
+        CapturedImage covered = runner.capture();
+        assertRgb(new int[]{255, 0, 0}, scene.worldPixel(covered), "covered, world");
+        assertRgb(new int[]{255, 0, 0}, scene.backgroundPixel(covered), "covered, background");
+
+        veil.setAmount(0.5f);
+        runner.frames(2);
+        int[] world = rgb(WORLD, false);
+        assertRgb(new int[]{(world[0] + 255) / 2, world[1] / 2, world[2] / 2}, scene.worldPixel(runner.capture()),
+                "half covered");
+
+        // A flash that barely fell back: white
+        veil.setAmount(0f).flash(new Color4f(1f, 1f, 1f, 1f), 10_000f);
+        runner.frames(1);
+        assertRgb(new int[]{255, 255, 255}, scene.worldPixel(runner.capture()), "flash");
         runner.toEmptyScene();
     }
 
