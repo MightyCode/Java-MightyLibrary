@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer.internal.TextureUnits;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -65,7 +66,8 @@ public final class ScreenEffectRoute {
 
     /**
      * The pass reads the image given to the effect besides the one it reads: a sampler of its shader (screenAt of
-     * utils/screenEffect.glsl reads it) on this texture unit, one a Material takes (Material.setTextureChannel).
+     * utils/screenEffect.glsl reads it) on this texture unit, one a Material takes (Material.setTextureChannel)
+     * that neither another image of the pass nor a table of the effect uses.
      */
     public ScreenEffectRoute addInput(String uniform, int unit) {
         return add(uniform, unit, null);
@@ -73,7 +75,8 @@ public final class ScreenEffectRoute {
 
     /**
      * The pass reads this work surface of the effect besides the image it reads: a sampler of its shader (screenAt of
-     * utils/screenEffect.glsl reads it) on this texture unit, one a Material takes (Material.setTextureChannel).
+     * utils/screenEffect.glsl reads it) on this texture unit, one a Material takes (Material.setTextureChannel)
+     * that neither another image of the pass nor a table of the effect uses.
      */
     public ScreenEffectRoute addImage(String uniform, int unit, ScreenEffectSurface surface) {
         return add(uniform, unit, Objects.requireNonNull(surface, "surface"));
@@ -177,6 +180,16 @@ public final class ScreenEffectRoute {
                 return "it uses the work surface of another effect";
             if (target != null && images[i] == target)
                 return "it reads the surface it writes";
+            // One texture per unit: the others would be read in its place
+            String unit = TextureUnits.Refusal(units[i]);
+            if (unit != null)
+                return unit;
+            if (effect.hasTableOn(units[i]))
+                return "an image is on the texture unit " + units[i] + " of a table of the effect";
+            for (int j = 0; j < i; ++j) {
+                if (units[j] == units[i])
+                    return "two images are on the texture unit " + units[i];
+            }
         }
         return null;
     }

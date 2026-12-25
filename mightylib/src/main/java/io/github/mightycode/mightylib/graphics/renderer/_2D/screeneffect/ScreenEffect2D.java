@@ -302,6 +302,15 @@ public abstract class ScreenEffect2D {
             surfaces.get(i).size(width, height);
     }
 
+    // True when a table of the effect is read on this texture unit
+    boolean hasTableOn(int unit) {
+        for (int i = 0; i < parameters.size(); ++i) {
+            if (parameters.get(i).isTableOn(unit))
+                return true;
+        }
+        return false;
+    }
+
     // The work surfaces on the card
     int surfaceCount() {
         int created = 0;

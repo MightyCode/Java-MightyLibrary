@@ -378,6 +378,11 @@ public final class ScreenEffectParameter {
         return true;
     }
 
+    // A table is read on two texture units
+    boolean isTableOn(int textureUnit) {
+        return kind == EScreenEffectParameter.LUT && (textureUnit == unit || textureUnit == unit + 1);
+    }
+
     // The texture of the unit is loaded on the card: until then a draw would read the fallback texture as a table
     private static boolean OnCard(Material material, int unit) {
         IRenderTextureBindable bound = material.getTextureChannel(unit);

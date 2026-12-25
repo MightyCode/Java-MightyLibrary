@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -76,6 +78,8 @@ class ScreenEffectPassesTest {
         Free(BiConsumer<Integer, ScreenEffectRoute> routing) {
             super("free", "free");
             this.routing = routing;
+            // On the units 4 and 5
+            lut("table", "table", 4, "table");
         }
 
         @Override
@@ -342,6 +346,15 @@ class ScreenEffectPassesTest {
         assertFalse(passes.route(1).isRouted());
     }
 
+    // The first pass reads an image on each of these units
+    private static void onUnits(int pass, ScreenEffectRoute route, Free free, int... units) {
+        if (pass != 0)
+            return;
+        route.write(free.work);
+        for (int i = 0; i < units.length; ++i)
+            route.addImage("image" + i, units[i], free.other);
+    }
+
     @Test
     void anEffectWhoseRouteIsRefusedIsSkipped() {
         assertRefused((pass, route) -> {
@@ -368,7 +381,14 @@ class ScreenEffectPassesTest {
                         route.write(free[0].work);
                     else
                         route.setBlendMode(EBlendMode.ADDITIVE);
-                });
+                },
+                // Units: the main one, one of the engine, none, those of the table, one for two images
+                (pass, route) -> onUnits(pass, route, free[0], 0),
+                (pass, route) -> onUnits(pass, route, free[0], DrawBatch2D.TABLE_UNIT),
+                (pass, route) -> onUnits(pass, route, free[0], Material.MAX_TEXTURE_CHANNELS + 1),
+                (pass, route) -> onUnits(pass, route, free[0], 4),
+                (pass, route) -> onUnits(pass, route, free[0], 5),
+                (pass, route) -> onUnits(pass, route, free[0], 1, 1));
         ScreenEffectPasses passes = new ScreenEffectPasses();
         for (int i = 0; i < refused.size(); ++i) {
             ScreenEffectList list = new ScreenEffectList(null);
@@ -377,6 +397,11 @@ class ScreenEffectPassesTest {
             assertEquals(0, passes.build(list, effect -> true, WIDTH, HEIGHT), "route " + i);
             assertEquals(0, passes.surfaces());
         }
+
+        ScreenEffectList units = new ScreenEffectList(null);
+        free[0] = new Free((pass, route) -> onUnits(pass, route, free[0], 1, 2, 3, 6));
+        units.add(0, free[0]);
+        assertEquals(2, passes.build(units, effect -> true, WIDTH, HEIGHT), "a unit each");
 
         // From one surface to another, then the image: drawn
         ScreenEffectList list = new ScreenEffectList(null);

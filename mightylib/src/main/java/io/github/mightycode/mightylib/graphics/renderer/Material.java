@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.Light
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
+import io.github.mightycode.mightylib.graphics.renderer.internal.TextureUnits;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderData;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
@@ -283,19 +284,9 @@ public final class Material implements IUniformTarget {
     }
 
     static void checkTextureChannel(int unit) {
-        if (unit <= 0 || unit > MAX_TEXTURE_CHANNELS)
-            throw new IllegalArgumentException("Texture channel " + unit + " out of 1.." + MAX_TEXTURE_CHANNELS
-                    + " (unit 0 is the main texture: setMainTexture)");
-        // Bound by the 2D batch to the table of its draws before the draw calls: a texture there would replace it
-        if (unit == DrawBatch2D.TABLE_UNIT)
-            throw new IllegalArgumentException("Texture channel " + unit
-                    + " is the table of the 2D batch (DrawBatch2D.TABLE_UNIT)");
-        // Bound to the light image of the view for a lit draw
-        if (unit == LightModes.IMAGE_UNIT)
-            throw new IllegalArgumentException("Texture channel " + unit + " is the light image of the 2D lighting");
-        // Bound to the cutout image of the view for a cut draw
-        if (unit == CutoutModes.IMAGE_UNIT)
-            throw new IllegalArgumentException("Texture channel " + unit + " is the cutout image of the view");
+        String refusal = TextureUnits.Refusal(unit);
+        if (refusal != null)
+            throw new IllegalArgumentException(refusal);
     }
 
     // Binds the textures to their units (before the draw)
