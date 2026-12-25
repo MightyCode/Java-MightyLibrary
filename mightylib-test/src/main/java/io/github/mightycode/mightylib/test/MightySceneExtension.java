@@ -168,8 +168,8 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         SceneRunner runner = runner(context);
         // Applied by the ticks of the return to the empty scene: the test starts with nothing held, the schemes with
         // their first players, its game time running at scale 1 (a freeze or a pause left by the previous test would
-        // delay its first ticks)
-        runner.releaseInputs().resetPlayers().resetGameTime().toEmptyScene();
+        // delay its first ticks), without the music it left
+        runner.releaseInputs().resetPlayers().resetGameTime().toEmptyScene().resetMusic();
         // After it: the scene left by the previous test may still draw until it is replaced
         runner.resetRandom();
         if (settings(context).checkLeaks())
@@ -192,7 +192,7 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         AssertionError leak = null;
         try {
             if (!expired)
-                runner.toEmptyScene();
+                runner.toEmptyScene().resetMusic();
             Map<String, Integer> before = context.getStore(NAMESPACE).remove(Map.class, Map.class);
             if (before != null && !testFailed && !expired)
                 runner.assertNoLeak(before);
