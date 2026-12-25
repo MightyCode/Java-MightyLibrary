@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.game;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -21,7 +22,7 @@ class TileVisibilityTest {
 
     private static int[] visible(Matrix4f clip, int columns, int rows) {
         Vector4f box = new Vector4f();
-        assertTrue(TileVisibility.LocalBox(clip, box));
+        assertTrue(BatchGeometry2D.LocalBox(clip, box));
         int[] range = new int[4];
         TileVisibility.Range(box.x, box.z, TILE, 0, TILE, columns, range, 0);
         TileVisibility.Range(box.y, box.w, TILE, 0, TILE, rows, range, 2);
@@ -31,7 +32,7 @@ class TileVisibilityTest {
     @Test
     void theBoxIsTheScreenInTheMap() {
         Vector4f box = new Vector4f();
-        assertTrue(TileVisibility.LocalBox(clip(320, 180, 1, 0, new Matrix4f()), box));
+        assertTrue(BatchGeometry2D.LocalBox(clip(320, 180, 1, 0, new Matrix4f()), box));
         assertEquals(0, box.x, 1e-3f);
         assertEquals(0, box.y, 1e-3f);
         assertEquals(640, box.z, 1e-3f);
@@ -114,8 +115,8 @@ class TileVisibilityTest {
     @Test
     void aPerspectiveOrAFlatScaleIsUnknown() {
         Vector4f box = new Vector4f();
-        assertFalse(TileVisibility.LocalBox(new Matrix4f().perspective(1f, 1.5f, 0.1f, 100f), box));
-        assertFalse(TileVisibility.LocalBox(new Matrix4f().scale(0, 1, 1), box));
+        assertFalse(BatchGeometry2D.LocalBox(new Matrix4f().perspective(1f, 1.5f, 0.1f, 100f), box));
+        assertFalse(BatchGeometry2D.LocalBox(new Matrix4f().scale(0, 1, 1), box));
     }
 
     // A tile wider than its step (the end given): the previous columns reach into the view too
