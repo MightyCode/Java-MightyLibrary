@@ -14,7 +14,6 @@ import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
-import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 /**
  * The light a script declares for its entities ({@code components = { light = { radius = 3, color = "#ffcc88" } }}):
@@ -88,7 +87,7 @@ public final class LightDeclaration {
             SetOffset(component, offset[0], offset[1], "offset");
         }
         if (fields.has("color"))
-            light.setColor(Color(fields.string("color", null), "color"));
+            light.setColor(ScriptColors.Color(fields.string("color", null), "color"));
         Check(() -> light.setIntensity((float) fields.number("intensity", 1)), "intensity");
         Check(() -> light.setAirIntensity((float) fields.number("air", 0)), "air");
         light.setEnabled(fields.bool("enabled", true));
@@ -130,10 +129,10 @@ public final class LightDeclaration {
                         (light, call) -> call.result(light.light().isEnabled()))
                 .function("setColor", ScriptSignature.of("Its color, \"#rrggbb\" in sRGB")
                                 .argument("color", EScriptType.STRING),
-                        (light, call) -> light.light().setColor(Color(call.string(0), "light:setColor")))
+                        (light, call) -> light.light().setColor(ScriptColors.Color(call.string(0), "light:setColor")))
                 .function("color", ScriptSignature.of("Its color, \"#rrggbb\" in sRGB")
                                 .returns("color", EScriptType.STRING),
-                        (light, call) -> call.result(Hex(light.light().getColor())))
+                        (light, call) -> call.result(ScriptColors.Hex(light.light().getColor())))
                 .function("setIntensity", ScriptSignature.of("What its color is multiplied by (0 or more)")
                                 .argument("intensity", EScriptType.NUMBER),
                         (light, call) -> Check(() -> light.light().setIntensity((float) call.number(0)),
@@ -258,28 +257,6 @@ public final class LightDeclaration {
                                 .returns("speed", EScriptType.NUMBER),
                         (light, call) -> call.result((double) Pattern(light, "speed").getCurrentAnimationSpeed()));
         scripting.declarable("light", FIELDS, LightDeclaration::Make);
-    }
-
-    /**
-     * The sRGB color of "#rrggbb" (two hexadecimal digits by channel).
-     * @throws ScriptException for another text: "where: ..."
-     */
-    static Color4f Color(String text, String where) {
-        boolean valid = text != null && text.length() == 7 && text.charAt(0) == '#';
-        for (int i = 1; valid && i < 7; ++i)
-            valid = Character.digit(text.charAt(i), 16) >= 0;
-        if (!valid)
-            throw new ScriptException(where + ": \"#rrggbb\" (hexadecimal digits), got \"" + text + "\"");
-        return new Color4f(text);
-    }
-
-    /** "#rrggbb" of an sRGB color, its channels rounded to 0..255. */
-    static String Hex(Color4f color) {
-        return String.format("#%02x%02x%02x", Channel(color.x), Channel(color.y), Channel(color.z));
-    }
-
-    private static int Channel(float value) {
-        return Math.max(0, Math.min(255, Math.round(value * 255f)));
     }
 
     private static void Offset(Light2DComponent light, IHostCall call) {
