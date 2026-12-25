@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGAtlasPacker;
@@ -14,6 +15,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGText
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
@@ -217,6 +219,38 @@ class SVGTextureGLTest {
             assertColor(0x00_00_80, textureOverlap, "texture overlap");
             assertColor(0x80_00_00, vectorRed, "vector red");
             assertColor(0x80_00_00, textureRed, "texture red");
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // The layers of an image are laid by the program of the sprites: the flash of a sprite drawn before with it (alone)
+    // is not in the image
+    @Test
+    void theFlashOfASpriteIsNotInTheImages(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<Renderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(LAYERS);
+                svg.setX(100);
+                svg.setY(100);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                RectangleRenderer sprite = new RectangleRenderer(EngineResources.TEXTURE_2D);
+                sprite.setMainTextureChannel(EngineResources.WHITE_TEXTURE);
+                sprite.setSizePix(20, 20);
+                sprite.setPosition(new Vector2f(300, 300));
+                sprite.setFlash(new Color4f(0f, 1f, 0f, 1f), 1f);
+                return new ArrayList<>(List.of(svg, sprite));
+            });
+            SVGRenderer svg = (SVGRenderer) renderers.get(0);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+            }
+            untilMadeBy(runner, scene, () -> renderers.forEach(Renderer::display), svg);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing drawing = runner.captureDrawing(0x000000,
+                        () -> renderers.forEach(Renderer::display));
+                assertColor(0x00_FF_00, drawing.image().rgb(310, 310), "the sprite");
+                assertColor(0x00_00_80, drawing.image().rgb(120, 120), "the image");
+            }
             unload(runner, scene, renderers);
         });
     }
