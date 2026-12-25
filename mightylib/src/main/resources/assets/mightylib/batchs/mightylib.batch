@@ -56,6 +56,8 @@
                 "screenVignette",
                 "screenVeil",
                 "screenGrading",
+                "screenBlur",
+                "screenShake",
                 "colorShape3D",
                 "texture3D",
                 "skybox",

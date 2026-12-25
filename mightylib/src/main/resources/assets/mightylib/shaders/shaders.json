@@ -218,6 +218,20 @@
 			],
 			"tags" : ["2D"]
 		},
+		"screenBlur": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/blurF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"screenShake": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/shakeF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"colorShape3D": {
 			"files": [
 				"3D/essential/colorShape3DV.glsl",

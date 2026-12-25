@@ -1,13 +1,20 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 
+import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
+import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -190,6 +197,55 @@ class ScreenEffectParameterTest {
 
         assertEquals(List.of("intensity", "color", "amount", "flash"), names(new ColorVeilEffect2D()));
         assertEquals(List.of("intensity"), names(new InvertEffect2D()));
+    }
+
+    @Test
+    void theBlurTakesTwoPassesUntilItsRadiusIsTooSmall() {
+        BlurEffect2D blur = new BlurEffect2D();
+        assertEquals(List.of("intensity", "radius"), names(blur));
+        assertEquals(2, blur.wantedPasses());
+        assertTrue(blur.linear());
+        assertEquals(BlurEffect2D.MAX_RADIUS, blur.setRadius(1000f).getRadius());
+        blur.setRadius(4f).setIntensity(0.01f);
+        assertEquals(0, blur.wantedPasses(), "a radius of 0.04 pixel");
+        blur.setRadius(0f).setIntensity(1f);
+        assertEquals(0, blur.wantedPasses());
+    }
+
+    @Test
+    void theShakeFollowsItsClockAndPutsTheImageBack() {
+        ShakeEffect2D shake = new ShakeEffect2D();
+        ScreenEffectParameter offset = shake.parameter(ShakeEffect2D.OFFSET);
+        assertEquals(0, shake.wantedPasses(), "nothing moves");
+
+        Vector2fTweening decay = new Vector2fTweening();
+        decay.setTweeningOption(ETweeningOption.Direct)
+                .setTweeningValues(ETweeningType.Linear, ETweeningBehaviour.In)
+                .initTwoValue(1f, new Vector2f(40f, 40f), new Vector2f());
+        shake.play(new Shaking2D(decay, new Random(3)));
+        assertTrue(shake.isShaking());
+        shake.tick(0.1f);
+        float x = offset.get(0);
+        assertTrue(x != 0f && Math.abs(x) <= 40f, "moved: " + x);
+        assertEquals(1, shake.wantedPasses());
+        shake.tick(0f);
+        assertEquals(x, offset.get(0), "a paused clock leaves the image where it is");
+        // An intensity too small to move the image by a pixel
+        shake.setIntensity(0.001f);
+        assertEquals(0, shake.wantedPasses());
+        shake.setIntensity(1f);
+        shake.tick(2f);
+        assertFalse(shake.isShaking());
+        assertEquals(0f, offset.get(0));
+        assertEquals(0, shake.wantedPasses());
+
+        // Put back at once
+        decay.initTwoValue(1f, new Vector2f(40f, 40f), new Vector2f());
+        shake.play(new Shaking2D(decay, new Random(3)));
+        shake.tick(0.1f);
+        shake.stop();
+        assertEquals(0f, offset.get(1));
+        assertFalse(shake.isShaking());
     }
 
     @Test

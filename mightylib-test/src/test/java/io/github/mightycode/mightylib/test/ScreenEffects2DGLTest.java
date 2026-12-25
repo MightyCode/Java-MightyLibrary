@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BlurEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGradingEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.InvertEffect2D;
@@ -9,6 +10,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenE
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectParameter;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ShakeEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
@@ -447,6 +449,70 @@ class ScreenEffects2DGLTest {
         CapturedImage graded = runner.capture();
         assertRgb(channels(scene.worldPixel(without)), scene.worldPixel(graded), "world");
         assertRgb(channels(scene.hudPixel(without)), scene.hudPixel(graded), "interface");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theBlurSpreadsAnEdgeAndLeavesTheFlatParts(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        CapturedImage without = runner.capture();
+        scene.effects = scene.enableScreenEffects2D();
+        scene.effects.add(new BlurEffect2D().setRadius(6f));
+        runner.frames(2);
+        assertEquals(2, scene.effects.lastPasses(), "along x and along y, no copy");
+        CapturedImage blurred = runner.capture();
+        assertRgb(rgb(WORLD, false), scene.worldPixel(blurred), "far from an edge");
+        // The borders of the image are not mixed with its other side
+        assertRgb(rgb(WORLD, false), blurred.rgb(0, scene.height / 2), "left border");
+        // On each side of the edge between the world and the background, about the mean of both
+        int y = 3 * scene.height / 4;
+        int left = channels(blurred.rgb(scene.width / 2 - 1, y))[2];
+        int right = channels(blurred.rgb(scene.width / 2, y))[2];
+        int world = channels(without.rgb(scene.width / 2 - 1, y))[2];
+        int background = channels(without.rgb(scene.width / 2, y))[2];
+        assertTrue(world > left && left > right && right > background,
+                world + " > " + left + " > " + right + " > " + background);
+        // The same distance on each side: centered on the pixels
+        assertEquals(blurred.rgb(scene.width / 4, y), blurred.rgb(scene.width / 4 + 5, y));
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theShakeMovesTheImageByWholePixels(SceneRunner runner) {
+        EffectScene scene = start(runner);
+        CapturedImage without = runner.capture();
+        scene.effects = scene.enableScreenEffects2D();
+        ShakeEffect2D shake = new ShakeEffect2D();
+        scene.effects.add(shake);
+        // No shake in progress: the offset given stays. 7 pixels to the right, 3 downwards
+        shake.parameter(ShakeEffect2D.OFFSET).set(7.2f, 2.9f, 0f, 0f);
+        runner.frames(2);
+        CapturedImage moved = runner.capture();
+        for (int y = 3; y < scene.height; y += 5) {
+            for (int x = 7; x < scene.width; x += 5)
+                assertEquals(without.rgb(x - 7, y - 3), moved.rgb(x, y), "pixel " + x + "," + y);
+        }
+        assertEquals(without.rgb(0, 0), moved.rgb(2, 1), "the edge fills what the move uncovers");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aTableNoBatchAsksForIsReportedAndSkipped(SceneRunner runner) {
+        runner.engine().expectProblem(ELogLevel.WARNING, "lut/unknown.* is unknown");
+        EffectScene scene = start(runner);
+        CapturedImage without = runner.capture();
+        scene.effects = scene.enableScreenEffects2D();
+        ColorGradingEffect2D grading = new ColorGradingEffect2D().setLut(NO_RED_LUT);
+        scene.effects.add(grading);
+        // Fading to a table that can't be shown: the one it leaves stays
+        scene.effects.transitionTo(new ScreenEffectPreset("unknown").setTexture(ColorGradingEffect2D.NAME,
+                ColorGradingEffect2D.LUT, "lut/unknown"), 100f);
+        runner.frames(2);
+        assertRgb(new int[]{0, rgb(WORLD, false)[1], rgb(WORLD, false)[2]}, scene.worldPixel(runner.capture()),
+                "the table it leaves");
+        grading.setLut("lut/unknown");
+        runner.frames(2);
+        assertSameImage(without, runner.capture(), "skipped");
         runner.toEmptyScene();
     }
 

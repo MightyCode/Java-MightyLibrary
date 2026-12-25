@@ -15,9 +15,10 @@ uniform int mlPass;
 
 #include "utils/colorSpace.glsl"
 
-// The image at these coordinates, in the color space of the effect
+// The image at these coordinates, in the color space of the effect; out of the image, the pixel of its nearest edge
+// (whatever the wrapping of the surface of the view)
 vec4 screenIn(vec2 coords) {
-    vec4 texel = texture(mlScreen, coords);
+    vec4 texel = texture(mlScreen, clamp(coords, 0.5 * mlTexelSize, 1.0 - 0.5 * mlTexelSize));
     return mlScreenEncoded ? vec4(toSRGB(texel.rgb), texel.a) : texel;
 }
 

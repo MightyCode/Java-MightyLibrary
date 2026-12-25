@@ -268,8 +268,15 @@ public final class ScreenEffectParameter {
      */
     boolean resolveTable(Material material) {
         Resources resources = Views.engine().resources();
-        if (!shown.resolve(resources, texture, name))
-            return false;
+        if (!shown.resolve(resources, texture, name)) {
+            // The table it fades to is still loading: the one it leaves is shown until then
+            if (fromTexture == null || !from.resolve(resources, fromTexture, name))
+                return false;
+            from.bind(material, unit, shown);
+            from.bind(material, unit + 1);
+            sizes.set(from.size, from.size);
+            return true;
+        }
 
         if (fromTexture != null && (!from.resolve(resources, fromTexture, name) || from.size != shown.size)) {
             if (from.size != 0 && from.size != shown.size)
@@ -318,7 +325,9 @@ public final class ScreenEffectParameter {
         private String resolved;
         private TextureData data;
         private int size;
-        private boolean reported;
+        // The version of the data its size was read from (a reload may change it), -1 when none
+        private int sizedVersion = -1;
+        private boolean notAskedReported;
         private String bound;
         private Material boundTo;
         private int boundUnit;
@@ -328,14 +337,25 @@ public final class ScreenEffectParameter {
                 resolved = texture;
                 data = resources.getResource(TextureData.class, texture);
                 size = 0;
-                reported = false;
+                sizedVersion = -1;
+                notAskedReported = false;
                 if (data == null)
                     report("The texture " + texture + " of the color lookup table " + parameter + " is unknown");
             }
-            if (data == null || !data.isLoaded())
+            if (data == null)
                 return false;
+            if (!data.isLoaded()) {
+                if (!data.isReferenced() && !notAskedReported) {
+                    notAskedReported = true;
+                    report("The texture " + texture + " of the color lookup table " + parameter + " is not loaded, "
+                            + "and no batch asks for it: the effect is skipped until it is");
+                }
+                return false;
+            }
 
-            if (size == 0 && !reported) {
+            if (sizedVersion != data.getVersion()) {
+                sizedVersion = data.getVersion();
+                size = 0;
                 try {
                     size = LutStrip.SizeOf(data.getWidth(), data.getHeight());
                 } catch (ResourceException e) {
@@ -349,7 +369,6 @@ public final class ScreenEffectParameter {
         }
 
         private void report(String message) {
-            reported = true;
             Logger.Warn(Logger.CATEGORY_RESOURCES, message);
         }
 
