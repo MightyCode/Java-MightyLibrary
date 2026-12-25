@@ -19,6 +19,11 @@ public final class InputAnd implements IAction {
         return input1.getState(inputs) && input2.getState(inputs);
     }
 
+    @Override
+    public boolean getOldState(IInputSource inputs) {
+        return input1.getOldState(inputs) && input2.getOldState(inputs);
+    }
+
     // The weakest of the two : 0 if one of them is not used
     @Override
     public float getValue(IInputSource inputs) {
@@ -31,9 +36,10 @@ public final class InputAnd implements IAction {
                 || (input2.getState(inputs) && input1.actionPressed(inputs));
     }
 
+    // Released by one while the other was held until then: both in the same tick are one release
     @Override
     public boolean actionReleased(IInputSource inputs) {
-        return (input1.getState(inputs) && input2.actionReleased(inputs))
-                || (input2.getState(inputs) && input1.actionReleased(inputs));
+        return (input1.actionReleased(inputs) && input2.getOldState(inputs))
+                || (input2.actionReleased(inputs) && input1.getOldState(inputs));
     }
 }

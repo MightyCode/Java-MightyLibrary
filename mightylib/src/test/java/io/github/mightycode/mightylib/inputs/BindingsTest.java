@@ -88,6 +88,43 @@ class BindingsTest {
         assertTrue(held(three, GLFW_KEY_A, GLFW_KEY_B, GLFW_KEY_C));
     }
 
+    // The keys held at each tick, the others released: P where the action is pressed, R where it is released
+    private String edges(IAction binding, int[]... ticks) {
+        inputs.init(new ActionInput[]{new ActionInput(ACTION, binding)});
+        StringBuilder edges = new StringBuilder();
+        for (int[] keys : ticks) {
+            inputs.getKeyboardManager().simulateReleaseAll();
+            for (int key : keys)
+                inputs.getKeyboardManager().simulateKey(key, Simulation.UNTIL_RELEASE);
+            inputs.updateInputs();
+            assertFalse(inputs.inputPressed(ACTION) && inputs.inputReleased(ACTION));
+            edges.append(inputs.inputPressed(ACTION) ? 'P' : inputs.inputReleased(ACTION) ? 'R' : '-');
+        }
+        return edges.toString();
+    }
+
+    // Down with the first and up with the last, whatever moves in the same tick
+    @Test
+    void anyOfThemIsPressedOnce() {
+        int[] none = {}, a = {GLFW_KEY_A}, b = {GLFW_KEY_B}, bc = {GLFW_KEY_B, GLFW_KEY_C};
+        int[] all = {GLFW_KEY_A, GLFW_KEY_B, GLFW_KEY_C};
+        IAction three = any(key(GLFW_KEY_A), key(GLFW_KEY_B), key(GLFW_KEY_C));
+        assertEquals("-P--R", edges(three, none, a, all, b, none));
+        assertEquals("P-R-", edges(three, all, all, none, none), "all in the same tick");
+        assertEquals("P--R", edges(three, a, bc, a, none), "from one to the others");
+    }
+
+    // Down with the last and up with the first, whatever moves in the same tick
+    @Test
+    void allOfThemArePressedOnce() {
+        int[] none = {}, a = {GLFW_KEY_A}, ab = {GLFW_KEY_A, GLFW_KEY_B}, bc = {GLFW_KEY_B, GLFW_KEY_C};
+        int[] all = {GLFW_KEY_A, GLFW_KEY_B, GLFW_KEY_C};
+        IAction three = all(key(GLFW_KEY_A), key(GLFW_KEY_B), key(GLFW_KEY_C));
+        assertEquals("--P-R-", edges(three, a, ab, all, all, ab, none));
+        assertEquals("P-R-", edges(three, all, all, none, none), "all in the same tick");
+        assertEquals("---", edges(three, ab, bc, none), "never together");
+    }
+
     // The keys of the scheme are read by its player only
     @Test
     void onASchemeReadsForItsPlayer() {

@@ -19,16 +19,22 @@ public final class InputOr implements IAction {
         return input1.getState(inputs) || input2.getState(inputs);
     }
 
+    @Override
+    public boolean getOldState(IInputSource inputs) {
+        return input1.getOldState(inputs) || input2.getOldState(inputs);
+    }
+
     // The strongest of the two
     @Override
     public float getValue(IInputSource inputs) {
         return Math.max(input1.getValue(inputs), input2.getValue(inputs));
     }
 
+    // Pressed by one while the other was not held yet: both in the same tick are one press
     @Override
     public boolean actionPressed(IInputSource inputs) {
-        return (!input1.getState(inputs) && input2.actionPressed(inputs))
-                || (!input2.getState(inputs) && input1.actionPressed(inputs));
+        return (input1.actionPressed(inputs) && !input2.getOldState(inputs))
+                || (input2.actionPressed(inputs) && !input1.getOldState(inputs));
     }
 
     @Override
