@@ -111,7 +111,6 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 - **Dossier du joueur par système** (Dualz) : `data/` est créé à côté du jeu ; un jeu installé (Steam, `Program Files`) écrit dans `%APPDATA%`, `~/.local/share` ou `~/Library` ; `setPlayerDataFolder` accepte un chemin absolu mais le jeu doit le calculer. Cible : le moteur le calcule à partir du nom du jeu.
 - **Outils de sortie d'un jeu** (Dualz) : script de paquet par système (`jpackage` : aussi `futur-discussion.md`, « Production et distribution »), modèle de CI pour un jeu tiers (Windows compris), page du manuel « livrer au joueur » (ressources dans le jar, Java intégré, icône, dossier du joueur, licences).
 - **Version du jeu à l'exécution** (Dualz) : version du pom lisible par le jeu (menu, journal, rapport de plantage).
-- **Options de lancement** (Dualz) : analyseur commun vers `EngineConfig` (`--fullscreen`, `--windowed`, `--size`, `--monitor`, `--volume`, `--help`, options déclarées par le jeu) ; chaque jeu écrit aujourd'hui le sien.
 - **Statut `STABLE` du kit de test** (package `io.github.mightycode.mightylib.test`) avant la première version publiée, une fois éprouvé par un vrai jeu.
 - Limites liées (`limites.md`) : « Poms et build » (macOS, générateur de projet), « Kit de test » (macOS, chemin de modules).
 
