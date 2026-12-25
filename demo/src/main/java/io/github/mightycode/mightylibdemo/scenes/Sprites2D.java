@@ -47,7 +47,7 @@ public class Sprites2D extends Scene {
 
     @Override
     protected String[] getInvolvedBatch() {
-        return new String[]{"anim", "knight", "map-assets"};
+        return new String[]{"anim", "knight", "map-assets", "pixelfonts"};
     }
 
     // The atlas is packed on the workers with the resources of the scene, freed by release
