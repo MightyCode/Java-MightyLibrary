@@ -91,6 +91,26 @@ Chaque étape est un commit ; aucune ne se fusionne seule.
 À trancher au début de l'implémentation :
 - surface du résultat après un appel explicite : échange de deux surfaces de même format dans `VirtualSceneRenderer` (aucune copie, une profondeur-stencil de plus) ou copie de retour dans la surface de vue (une passe de plus) ; vérifier la réception de lumière et le stencil de l'interface dans les deux cas.
 
+## Avancement (relais entre discussions)
+Étapes 1 à 3 faites (un commit chacune), tests du système verts sur le commit de l'étape 3 (`ScreenEffectPassesTest`, `ScreenEffectParameterTest`, `ScreenEffectFadeTest`, kit `ScreenEffects2DGLTest`, garde-fous `ApiStatusTest`, `PublicJavadocTest`, `ExtensionFieldsTest`, `EngineShadersGLTest`, `EngineResourcesTest`). Restent les étapes 4 à 6 ; rien n'est écrit dans `docs/` hors de ce plan.
+
+Ce qui est posé (paquet `graphics/renderer/_2D/screeneffect`, `EXPERIMENTAL`, accès `screeneffect/internal/ScreenEffectAccess`) :
+- **Question tranchée** : le résultat revient dans la surface de vue. Passes en va-et-vient entre la surface de vue et une ou deux surfaces de la chaîne (même format, sans profondeur, créées à la première frame active) ; la dernière passe écrit dans la surface de vue liée (profondeur et stencil non touchés) ; une passe unique écrit dans une surface de la chaîne puis est recopiée (shader `screenCopy`). Plan des passes sans GL : `ScreenEffectPasses`.
+- **Passe interne** : `graphics/renderer/internal/FullScreenPass` (reprise par `VirtualSceneRenderer`), shader de sommets `framebuffers/postProcessingV.glsl`.
+- **Chaîne** `ScreenEffects2D` : `add`/`add(index)`/`remove`/`effect(nom)`/`effects()`, `apply()` (appel explicite, une fois par frame, surface liée), `setEnabled`, `setClock` (horloge du jeu par défaut), `transitionTo(réglage, secondes)`, `setCurve`, `isTransitioning`, `preset()`, `lastPasses()`, `surfaceCount()`. Branchée dans `Scene` (`enableScreenEffects2D`, tick avant `update()`, fin de surface avant les vues de debug, `unload`) et `IView.screenEffects2D()`.
+- **Effet** `ScreenEffect2D` (extensible, dans `ExtensibleClasses`) : constructeur `(nom, shader)`, paramètres déclarés dans le constructeur (`number`, `vector`, `color`, `lut` → `ScreenEffectParameter`, uniforme nommé), `intensity` commun (`mlIntensity`), accroches `passes()` (0 = sauté), `linear()` (faux : couleurs encodées sRGB), `prepare(passe)`, `update(secondes)` (au tick), `tableReady(table)`. GLSL commun `utils/screenEffect.glsl` (`screenIn`, `screenOut`, `mlScreen`, `mlTexelSize`, `mlPass`) et `utils/lut.glsl`. Un effet nouveau du moteur : classe `final`, shader dans `shaders.json`, `mightylib.batch` et `EngineResources` (constante et liste `SHADERS`).
+- **Effets du moteur** : `InvertEffect2D`, `VignetteEffect2D`, `ColorVeilEffect2D` (`flash`), `ColorGradingEffect2D` (table `EngineResources.NEUTRAL_LUT`, `NeutralLutTextureData`, `LutStrip`).
+- **Réglages** : `ScreenEffectPreset` (valeurs par nom d'effet et de paramètre), fondu par paramètre `ScreenEffectFade` (sans GL, aucune allocation au tick).
+
+À noter pour les étapes suivantes et les docs :
+- La première passe lit la surface de vue avec son propre filtre (au plus proche en mode `INTEGER`) : un flou échantillonne au centre des texels (`mlTexelSize`), un tremblement décale de pixels entiers.
+- Un nombre changé (fondu compris) est envoyé par un `Float` neuf au dessin : une allocation par paramètre changé et par frame dessinée, rien au tick (à noter dans `limites.md`).
+- Un fondu de table repris en cours repart de la plus proche des deux tables (pas de mélange à trois).
+- L'horloge par défaut est celle du jeu (un flash ou un fondu ne bouge pas en pause), contrairement à `ScreenFade2D` (horloge réelle).
+- Écart possible à discuter en discussion B : deux tables de tailles différentes pourraient être mélangées (chaque table a sa taille dans le shader) ; le plan demande la bascule sans fondu avec un `Warn`, c'est ce qui est fait.
+- Restent pour l'étape 5 : `stats()` et `GpuTimer` (modèle `Lighting2D.render`), commande `DEV` (modèle `LightGenCom`), tweaks, export PNG de la bande neutre (`LutStrip.Neutral`).
+- Script local non versionné : `tools/scripts/testsum.py <motifs>` résume les rapports surefire ; lancer les tests du kit avec `-pl mightylib-test -am -Dsurefire.failIfNoSpecifiedTests=false` (sans `-am`, le kit compile contre un vieux jar).
+
 ## Modèles recommandés
 - Discussion A, étapes 1 à 3 : `claude-fable-5-2`, effort `high` (API publique durable, surfaces et pile de FBO, espaces de couleur, modèle des réglages).
 - Discussion A, étapes 4 à 6 : `claude-sonnet-5-6`, effort `medium` (effets écrits sur une base posée, commande sur le modèle de `light`, démo, manuel, docs).
