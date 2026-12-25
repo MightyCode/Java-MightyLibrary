@@ -15,6 +15,14 @@
                 "enginePixelBold"
             ],
             "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "throwwind",
+                "throwimpact"
+            ],
+            "regex": []
         }
     ]
 }

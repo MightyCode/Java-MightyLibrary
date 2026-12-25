@@ -15,6 +15,7 @@ import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowField;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowHud;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowLevel;
 import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowMenus;
+import io.github.mightycode.mightylibdemo.scenes.throwing.ThrowSounds;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
@@ -51,6 +52,7 @@ public class Throw2D extends Scene {
     private ThrowHud hud;
     private DemoHelp demoHelp;
     private ThrowField field;
+    private ThrowSounds sounds;
     private long seed;
     // The phase of the last tick, and the seconds without input in a phase that waits for the player
     private EThrowPhase waitedIn;
@@ -81,6 +83,7 @@ public class Throw2D extends Scene {
         camera2D().setViewCenter(ThrowField.WIDTH / 2, ThrowField.HEIGHT / 2);
 
         field = new ThrowField(engine().time());
+        sounds = new ThrowSounds(engine().sound(), resources());
         hud = new ThrowHud(screenCamera2D(), WIDTH, HEIGHT);
         RandomStreams random = engine().random();
         IInputManager inputs = context().getInputManager();
@@ -107,6 +110,7 @@ public class Throw2D extends Scene {
         charge();
         waitForThePlayer();
         field.update(level);
+        sounds.update(level, field);
         hud.update(level, seed, idle < WARN_AFTER ? ThrowHud.NO_WARNING : PASS_AFTER - idle);
     }
 
@@ -237,6 +241,8 @@ public class Throw2D extends Scene {
         // The keyboard back to its first player, as the other scenes expect it
         context().getInputManager().players().reset();
         // Left before its launch, or in the middle of it: only what was made
+        if (sounds != null)
+            sounds.stop();
         if (field != null)
             field.unload();
         if (hud != null)
@@ -251,6 +257,10 @@ public class Throw2D extends Scene {
 
     ThrowField field() {
         return field;
+    }
+
+    ThrowSounds sounds() {
+        return sounds;
     }
 
     ThrowMenus menus() {

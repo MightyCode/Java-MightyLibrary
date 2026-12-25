@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.sounds.ESoundState;
+import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -21,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
@@ -427,6 +430,40 @@ class Throw2DTest {
         runner.frames(1);
         assertEquals(0, scene.field().groundScroll().x());
         assertEquals(0, scene.field().dustFrame().x());
+    }
+
+    @Test
+    void theWindIsHeardOnTheSideItBlowsTo(SceneRunner runner) {
+        open(runner);
+        choose(runner, "4 players");
+        assertNull(wind());
+        for (boolean right : new boolean[]{true, false}) {
+            windTo(runner, right);
+            choose(runner, "Light stone");
+            runner.frames(2);
+            assertEquals(ESoundState.PLAYING, wind().state());
+            assertEquals(right, wind().pan() > 0);
+            assertEquals(Math.abs(level.wind()) / ThrowLevel.MAX_WIND, wind().volume(), 1e-5f);
+            press(runner, 10);
+            assertEquals(EThrowPhase.FLIGHT, level.phase());
+            assertEquals(ESoundState.PLAYING, wind().state());
+            until(runner, EThrowPhase.LANDED);
+            runner.frames(40);
+            assertEquals(ESoundState.ENDED, wind().state());
+        }
+
+        // Left while it blows
+        until(runner, EThrowPhase.CHOICE);
+        choose(runner, "Light stone");
+        runner.frames(2);
+        ISound left = wind();
+        assertEquals(ESoundState.PLAYING, left.state());
+        runner.toEmptyScene();
+        assertEquals(ESoundState.ENDED, left.state());
+    }
+
+    private ISound wind() {
+        return scene.sounds().wind();
     }
 
     // Player 2 has a gamepad, player 1 the keyboard; unplugged while it charges, the keyboard takes its place
