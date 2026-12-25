@@ -120,9 +120,16 @@ public final class BloomZone {
     public void update(float seconds, KeyboardManager keyboard) {
         time += seconds;
         moveLamp();
-        bloom.setThreshold(bloom.getThreshold() + 0.05f * Step(keyboard, THRESHOLD_UP, THRESHOLD_DOWN));
-        bloom.setStrength(bloom.getStrength() + 0.25f * Step(keyboard, STRENGTH_UP, STRENGTH_DOWN));
-        bloom.setSpread(bloom.getSpread() + 0.5f * Step(keyboard, SPREAD_UP, SPREAD_DOWN));
+        // Set by a key alone: a value held by the command tweak, written back here, would become the one of the game
+        int threshold = Step(keyboard, THRESHOLD_UP, THRESHOLD_DOWN);
+        if (threshold != 0)
+            bloom.setThreshold(bloom.getThreshold() + 0.05f * threshold);
+        int strength = Step(keyboard, STRENGTH_UP, STRENGTH_DOWN);
+        if (strength != 0)
+            bloom.setStrength(bloom.getStrength() + 0.25f * strength);
+        int spread = Step(keyboard, SPREAD_UP, SPREAD_DOWN);
+        if (spread != 0)
+            bloom.setSpread(bloom.getSpread() + 0.5f * spread);
     }
 
     private static int Step(KeyboardManager keyboard, int up, int down) {
