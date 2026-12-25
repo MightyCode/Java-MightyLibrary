@@ -116,9 +116,10 @@ public interface IInputManager extends IInputs {
     /**
      * Real seconds since the last input of any device in this window, whoever plays: to go back to the title, or to
      * start a demonstration. 0 at a tick where a key, a mouse button or a gamepad button is held, a text is typed, the
-     * wheel or the cursor moves, a stick or a trigger is out of its dead zone, a finger is on a touchpad, or an action
-     * or an axis is simulated. The movement of a gamepad (gyroscope) is not an input. What is typed under the focus
-     * counts, and a blocked manager keeps its time. It goes on from one scene to the next ({@link #resetIdleTime}).
+     * wheel or the cursor moves (over another window too), a stick or a trigger is out of its dead zone, a finger is on
+     * a touchpad, or an action or an axis is simulated. The movement of a gamepad (gyroscope) is not an input. What is
+     * typed under the focus counts, and a blocked manager keeps its time. It goes on from one scene to the next
+     * ({@link #resetIdleTime}).
      */
     float idleTime();
 

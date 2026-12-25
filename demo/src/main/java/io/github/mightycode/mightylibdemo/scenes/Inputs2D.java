@@ -35,10 +35,11 @@ import java.util.TreeMap;
 /**
  * The inputs of the game as a scene sees them, four zones of a fixed interface (DemoZones.screen): each action
  * followed tick by tick (held and for how many ticks, presses and releases with the tick of the last one, value,
- * simulated or not) with the real time of the longest one held and the time without input, the value of each axis, the keys held with their label in the layout of the system and the text
- * typed, and two players who read the same actions (demo:duel_...), each with a half of the keyboard and a gamepad.
- * What a real key, a gamepad or the commands input of the console do to them. No free camera: ZQSD, the arrows, the
- * wheel and the clicks are inputs shown here. R swaps the halves of the keyboard, ESCAPE goes back to the menu.
+ * simulated or not) with the real time of the longest one held and the time without input, the value of each axis, the
+ * keys held with their label in the layout of the system and the text typed, and two players who read the same
+ * actions (demo:duel_...), each with a half of the keyboard and a gamepad. What a real key, a gamepad or the commands
+ * input of the console do to them. No free camera: ZQSD, the arrows, the wheel and the clicks are inputs shown here.
+ * R swaps the halves of the keyboard, ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Inputs2D" wait-loaded "input key hold D" "zone keyboard" "?zone"
  */
 public class Inputs2D extends Scene {
@@ -293,8 +294,8 @@ public class Inputs2D extends Scene {
             axesText.append(String.format(Locale.ROOT, "%s  %.2f", axis, input.getAxis(axis)));
         }
 
-        set(0, "Tick " + tick + "    " + describeTimes(input) + "\n> held for ticks, ↓ presses and ↑ releases @ the tick of the last one, value,"
-                + " sim: simulated");
+        set(0, "Tick " + tick + "    " + describeTimes(input)
+                + "\n> held for ticks, ↓ presses and ↑ releases @ the tick of the last one, value, sim: simulated");
         set(1, String.join("\n", lines.subList(0, split)));
         set(2, String.join("\n", lines.subList(split, lines.size())));
         set(3, axesText.toString());
