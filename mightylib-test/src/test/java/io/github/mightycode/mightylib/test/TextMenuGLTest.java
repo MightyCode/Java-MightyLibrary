@@ -1,0 +1,461 @@
+package io.github.mightycode.mightylib.test;
+
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.TextMenu;
+import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
+import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
+import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.inputs.EInputState;
+import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.inputType.EInputType;
+import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.sounds.ForwardingSoundService;
+import io.github.mightycode.mightylib.sounds.ISoundService;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.glfw.GLFW.*;
+
+/**
+ * A menu of texts driven by the keyboard, the mouse and one player: one entry always selected, its action run once and
+ * last, the clicks beside the rows ignored, the hidden entries without a hole, the sounds and the listener. Inputs
+ * simulated by the runner, the menu updated in their tick.
+ */
+@MightySceneTest(config = TextMenuGLTest.Config.class)
+class TextMenuGLTest {
+    private static final InputAction CLICK = InputAction.of("textmenu:click");
+    private static final InputAction UP = InputAction.of("textmenu:up");
+    private static final InputAction DOWN = InputAction.of("textmenu:down");
+    private static final InputAction ENTER = InputAction.of("textmenu:enter");
+
+    // The center of the first row; rows of 200 x 30, 40 apart
+    private static final float X = 300f, Y = 100f, SPACING = 40f, WIDTH = 200f, HEIGHT = 30f;
+    // No time goes by for the repeat, unless a test says so
+    private static final float NO_TIME = 0f;
+
+    private static final SoundData MOVE = new SoundData("move", "sounds/move.wav");
+    private static final SoundData VALIDATE = new SoundData("validate", "sounds/validate.wav");
+    // What the menu asked to the service of sound since the start of the test
+    private static final List<SoundData> PLAYED = new ArrayList<>();
+
+    private static final class HeardSounds extends ForwardingSoundService {
+        HeardSounds(ISoundService wrapped) {
+            super(wrapped);
+        }
+
+        @Override
+        public void playOnce(SoundData sound, String gainNode, float volume, float pitch) {
+            PLAYED.add(sound);
+        }
+    }
+
+    static final class Config implements Supplier<EngineConfig> {
+        @Override
+        public EngineConfig get() {
+            return new SceneRunnerTest.Config().get().addPlugin(new IPlugin() {
+                @Override
+                public String namespace() {
+                    return "textmenu";
+                }
+
+                @Override
+                public void register(EngineRegistry registry) {
+                    registry.inputs().action(CLICK, new InputSimple(GLFW_MOUSE_BUTTON_1, EInputType.Mouse));
+                    registry.inputs().action(UP, new InputSimple(GLFW_KEY_UP, EInputType.Keyboard));
+                    registry.inputs().action(DOWN, new InputSimple(GLFW_KEY_DOWN, EInputType.Keyboard));
+                    registry.inputs().action(ENTER, new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard));
+                    registry.services().wrap(EngineServices.SOUND, (engine, sound) -> new HeardSounds(sound));
+                }
+            });
+        }
+    }
+
+    private static final class Fixture {
+        final SceneRunner runner;
+        final Scene scene;
+        final TextMenu menu;
+        final TextMenuEntry play, options, quit;
+        // The actions run, in order
+        final List<String> done = new ArrayList<>();
+        boolean unloaded;
+
+        Fixture(SceneRunner runner, Scene scene) {
+            this.runner = runner;
+            this.scene = scene;
+            menu = new TextMenu(scene.context());
+            menu.setPosition(X, Y).setSpacing(SPACING).setRowSize(WIDTH, HEIGHT)
+                    .setupActions(UP, DOWN, ENTER).setClickActions(CLICK)
+                    .setMoveSound(MOVE).setValidateSound(VALIDATE);
+            play = menu.add("Play", () -> done.add("play"));
+            options = menu.add("Options", () -> done.add("options"));
+            quit = menu.add("Quit");
+        }
+
+        void in(Runnable code) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                code.run();
+            }
+        }
+
+        // One tick with the inputs given before, the menu updated in it
+        void update(float seconds) {
+            runner.frames(1);
+            in(() -> menu.update(seconds));
+        }
+
+        void update() {
+            update(NO_TIME);
+        }
+
+        void key(int key) {
+            runner.key(key, 1);
+            update();
+        }
+
+        void mouseOnRow(int row) {
+            runner.mouse(X, Y + SPACING * row);
+            update();
+        }
+
+        void clickOnRow(int row) {
+            runner.click(GLFW_MOUSE_BUTTON_1, X, Y + SPACING * row);
+            update();
+        }
+
+        void unload() {
+            unloaded = true;
+            menu.unload();
+        }
+    }
+
+    // The test with a menu of three entries, the mouse away from it
+    private static void withMenu(SceneRunner runner, Consumer<Fixture> test) {
+        inScene(runner, scene -> {
+            runner.mouse(20f, 400f).frames(2);
+            PLAYED.clear();
+            Fixture fixture;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                fixture = new Fixture(runner, scene);
+            }
+            try {
+                test.accept(fixture);
+            } finally {
+                if (!fixture.unloaded)
+                    fixture.in(fixture::unload);
+            }
+        });
+    }
+
+    @Test
+    void theFirstEntryIsSelectedFromTheStart(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            assertSame(fixture.play, fixture.menu.selected());
+            assertEquals(EGUIState.HOVERED, fixture.play.state(), "before the first update");
+            assertEquals(EGUIState.NORMAL, fixture.options.state());
+            assertEquals(List.of(fixture.play, fixture.options, fixture.quit), fixture.menu.entries());
+
+            fixture.update();
+            assertEquals(EGUIState.HOVERED, fixture.play.state());
+            assertNull(fixture.menu.activated());
+            assertEquals(List.of(), PLAYED, "nothing moved");
+        });
+    }
+
+    @Test
+    void theActionsMoveTheSelectionAndRepeatWhileHeld(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            TextMenu menu = fixture.menu.setKeyRepeat(0.5f, 0.1f);
+            fixture.key(GLFW_KEY_DOWN);
+            assertSame(fixture.options, menu.selected());
+            assertEquals(EGUIState.NORMAL, fixture.play.state());
+            fixture.key(GLFW_KEY_UP);
+            // Released in between, or the second press would be the first one held
+            fixture.update();
+            fixture.key(GLFW_KEY_UP);
+            assertSame(fixture.quit, menu.selected(), "loops");
+
+            menu.setLooping(false);
+            fixture.key(GLFW_KEY_DOWN);
+            assertSame(fixture.quit, menu.selected(), "stops at the end");
+            assertEquals(List.of(MOVE, MOVE, MOVE), PLAYED);
+
+            // Held: a step at the press, one after the delay, one at each interval
+            runner.keyHold(GLFW_KEY_UP);
+            fixture.update(0.1f);
+            assertSame(fixture.options, menu.selected());
+            fixture.update(0.4f);
+            assertSame(fixture.options, menu.selected());
+            fixture.update(0.15f);
+            assertSame(fixture.play, menu.selected());
+            runner.keyRelease(GLFW_KEY_UP);
+            fixture.update(1f);
+            assertSame(fixture.play, menu.selected());
+        });
+    }
+
+    @Test
+    void theActionOfTheEntryRunsOnceWhenValidated(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            runner.keyHold(GLFW_KEY_ENTER);
+            fixture.update();
+            assertEquals(List.of("play"), fixture.done);
+            assertSame(fixture.play, fixture.menu.activated());
+            assertEquals(EGUIState.PRESSED, fixture.play.state());
+            fixture.update();
+            assertEquals(List.of("play"), fixture.done, "held: once");
+            assertNull(fixture.menu.activated());
+            runner.keyRelease(GLFW_KEY_ENTER);
+            fixture.update();
+            assertEquals(List.of(VALIDATE), PLAYED);
+
+            // Without action: read by activated
+            fixture.key(GLFW_KEY_UP);
+            fixture.key(GLFW_KEY_ENTER);
+            assertSame(fixture.quit, fixture.menu.activated());
+            assertEquals(List.of("play"), fixture.done);
+
+            // At the release
+            fixture.menu.setTrigger(EInputState.Released).select(fixture.options);
+            fixture.key(GLFW_KEY_ENTER);
+            assertNull(fixture.menu.activated());
+            fixture.update();
+            assertSame(fixture.options, fixture.menu.activated());
+            assertEquals(List.of("play", "options"), fixture.done);
+            assertThrows(IllegalArgumentException.class, () -> fixture.menu.setTrigger(EInputState.Press));
+        });
+    }
+
+    @Test
+    void anActionCanUnloadTheMenu(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            List<String> order = new ArrayList<>();
+            fixture.menu.onSelectionChanged(entry -> order.add(entry.label()));
+            fixture.options.setAction(() -> {
+                order.add("unload");
+                fixture.unload();
+            });
+            fixture.update();
+            runner.key(GLFW_KEY_DOWN, 1).key(GLFW_KEY_ENTER, 1);
+            fixture.update();
+            assertTrue(fixture.unloaded);
+            assertEquals(List.of("Options", "unload"), order, "the action last");
+            assertEquals(List.of(MOVE, VALIDATE), PLAYED);
+        });
+    }
+
+    @Test
+    void aClickValidatesTheRowUnderTheMouseOnly(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            fixture.clickOnRow(1);
+            assertEquals(List.of("options"), fixture.done);
+            assertSame(fixture.options, fixture.menu.selected());
+
+            // Below the menu, between two rows, beside the column: nothing, the selection stays
+            fixture.clickOnRow(3);
+            runner.click(GLFW_MOUSE_BUTTON_1, X, Y + SPACING * 0.5f);
+            fixture.update();
+            runner.click(GLFW_MOUSE_BUTTON_1, X + WIDTH * 0.5f + 5f, Y + SPACING);
+            fixture.update();
+            assertEquals(List.of("options"), fixture.done);
+            assertSame(fixture.options, fixture.menu.selected());
+            assertEquals(EGUIState.HOVERED, fixture.options.state(), "a click elsewhere does not press it");
+
+            // The mouse left on a row, the keyboard elsewhere: a click takes the row under it
+            fixture.mouseOnRow(0);
+            fixture.key(GLFW_KEY_DOWN);
+            assertSame(fixture.options, fixture.menu.selected());
+            fixture.clickOnRow(0);
+            assertEquals(List.of("options", "play"), fixture.done);
+
+            // A disabled row
+            fixture.options.setEnabled(false);
+            fixture.clickOnRow(1);
+            assertEquals(List.of("options", "play"), fixture.done);
+            assertSame(fixture.play, fixture.menu.selected());
+        });
+    }
+
+    @Test
+    void theMouseAtRestLeavesTheSelectionToTheKeyboard(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            fixture.mouseOnRow(2);
+            assertSame(fixture.quit, fixture.menu.selected());
+            assertEquals(List.of(MOVE), PLAYED);
+
+            fixture.key(GLFW_KEY_UP);
+            fixture.update();
+            assertSame(fixture.options, fixture.menu.selected(), "the mouse did not move");
+            assertEquals(EGUIState.NORMAL, fixture.quit.state(), "a single entry shown selected");
+
+            // Out of the menu: the selection stays
+            runner.mouse(20f, 400f);
+            fixture.update();
+            assertSame(fixture.options, fixture.menu.selected());
+
+            fixture.menu.setMouse(null);
+            fixture.mouseOnRow(0);
+            fixture.clickOnRow(0);
+            assertSame(fixture.options, fixture.menu.selected(), "no mouse");
+            assertEquals(List.of(), fixture.done);
+        });
+    }
+
+    @Test
+    void aHiddenEntryLeavesNoHoleAndADisabledOneIsSkipped(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            // Quit takes the second row
+            fixture.options.setVisible(false);
+            assertFalse(fixture.options.isVisible());
+            fixture.clickOnRow(1);
+            assertSame(fixture.quit, fixture.menu.activated());
+            fixture.clickOnRow(2);
+            assertNull(fixture.menu.activated());
+
+            fixture.options.setVisible(true).setEnabled(false);
+            assertEquals(EGUIState.DISABLED, fixture.options.state());
+            fixture.key(GLFW_KEY_UP);
+            assertSame(fixture.play, fixture.menu.selected());
+            fixture.key(GLFW_KEY_DOWN);
+            assertSame(fixture.quit, fixture.menu.selected());
+            assertFalse(fixture.menu.select(fixture.options));
+
+            // The selected entry disabled by the code: the previous one is shown selected at once
+            fixture.quit.setEnabled(false);
+            assertSame(fixture.play, fixture.menu.selected());
+            assertEquals(EGUIState.HOVERED, fixture.play.state());
+            fixture.play.setVisible(false);
+            assertNull(fixture.menu.selected());
+            fixture.key(GLFW_KEY_ENTER);
+            assertNull(fixture.menu.activated());
+        });
+    }
+
+    @Test
+    void theListenerHearsEveryChangeAndTheSoundsTheMoves(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            List<String> heard = new ArrayList<>();
+            fixture.menu.onSelectionChanged(entry -> heard.add(entry == null ? "none" : entry.label()));
+            fixture.update();
+            assertEquals(List.of(), heard, "not the one the menu opens with");
+
+            fixture.key(GLFW_KEY_DOWN);
+            assertEquals(List.of("Options"), heard);
+            assertEquals(List.of(MOVE), PLAYED);
+
+            // By the code: told at the next update, without a sound
+            assertTrue(fixture.menu.select(fixture.quit));
+            fixture.quit.setLabel("Leave");
+            fixture.update();
+            assertEquals(List.of("Options", "Leave"), heard);
+            fixture.play.setEnabled(false);
+            fixture.options.setEnabled(false);
+            fixture.quit.setEnabled(false);
+            fixture.update();
+            fixture.update();
+            assertEquals(List.of("Options", "Leave", "none"), heard);
+            assertEquals(List.of(MOVE), PLAYED);
+
+            fixture.menu.setMoveSound(null);
+            fixture.play.setEnabled(true);
+            fixture.quit.setEnabled(true);
+            fixture.key(GLFW_KEY_DOWN);
+            assertEquals(List.of(MOVE), PLAYED);
+        });
+    }
+
+    @Test
+    void aMenuReadsTheInputsOfItsPlayer(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            fixture.menu.setInputs(runner.player(1).inputs()).setMouse(null);
+            runner.player(0).press(DOWN, 1);
+            fixture.update();
+            assertSame(fixture.play, fixture.menu.selected(), "another player");
+
+            runner.player(1).press(DOWN, 1);
+            fixture.update();
+            assertSame(fixture.options, fixture.menu.selected());
+            runner.player(1).press(ENTER, 1);
+            fixture.update();
+            assertEquals(List.of("options"), fixture.done);
+        });
+    }
+
+    @Test
+    void theRowsAreAsWideAsTheWidestLabelWithItsDecoration(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            TextMenu menu = fixture.menu.setRowSize(0, 0).setFontSize(20f).setAlignment(ETextAlignment.Left);
+            assertEquals(ETextAlignment.Left, menu.style().textAlign());
+            fixture.mouseOnRow(2);
+
+            // Beside "Play", in the width of "> Options <": on the row, from the left side
+            float width = widthOf(fixture, "> Options <");
+            assertPointed(fixture, X + width - 2f, 0, true);
+            assertPointed(fixture, X + width + 2f, 0, false);
+            assertPointed(fixture, X - 2f, 0, false);
+
+            menu.setAlignment(ETextAlignment.Right);
+            assertPointed(fixture, X - width + 2f, 0, true);
+            assertPointed(fixture, X - width - 2f, 0, false);
+            assertPointed(fixture, X + 2f, 0, false);
+
+            // A shorter label, a style given without decoration, its padding counted
+            fixture.options.setLabel("Opt");
+            ButtonStyle style = new ButtonStyle().setPadding(10, 0, 20, 0);
+            menu.setStyle(style).setAlignment(ETextAlignment.Left);
+            assertEquals(ETextAlignment.Center, style.textAlign(), "a style given keeps its own");
+            float padded = Math.max(widthOf(fixture, "Play"), widthOf(fixture, "Quit")) + 30f;
+            assertPointed(fixture, X + padded - 2f, 0, true);
+            assertPointed(fixture, X + padded + 2f, 0, false);
+            fixture.in(() -> runner.captureDrawing(menu::display));
+        });
+    }
+
+    private static float widthOf(Fixture fixture, String text) {
+        float[] width = new float[1];
+        fixture.in(() -> {
+            Text measured = new Text();
+            measured.setReferenceCamera(Views.current().screenCamera2D());
+            measured.setFontSize(20f);
+            width[0] = measured.measureWidth(text);
+            measured.unload();
+        });
+        return width[0];
+    }
+
+    // The mouse moved there from the last row (selected): whether it selects the first entry
+    private static void assertPointed(Fixture fixture, float x, int row, boolean expected) {
+        fixture.menu.select(fixture.quit);
+        fixture.runner.mouse(20f, 400f);
+        fixture.update();
+        fixture.runner.mouse(x, Y + SPACING * row);
+        fixture.update();
+        assertSame(expected ? fixture.play : fixture.quit, fixture.menu.selected(), "at x = " + x);
+    }
+
+    @Test
+    void anEntryOfAnotherMenuIsRefused(SceneRunner runner) {
+        withMenu(runner, fixture -> fixture.in(() -> {
+            TextMenu other = new TextMenu(fixture.scene.context());
+            TextMenuEntry entry = other.add("Play");
+            try {
+                assertThrows(IllegalArgumentException.class, () -> fixture.menu.select(entry));
+            } finally {
+                other.unload();
+            }
+        }));
+    }
+}

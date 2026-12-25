@@ -51,11 +51,14 @@ public abstract class GUI {
 
     /** Moment of the input that activates the element : Pressed (default) or Released. */
     public final GUI setTrigger(EInputState trigger) {
+        this.trigger = checkTrigger(trigger);
+        return this;
+    }
+
+    static EInputState checkTrigger(EInputState trigger) {
         if (trigger != EInputState.Pressed && trigger != EInputState.Released)
             throw new IllegalArgumentException("A GUI is activated on Pressed or Released, not " + trigger);
-
-        this.trigger = trigger;
-        return this;
+        return trigger;
     }
 
     private boolean enabled = true;
@@ -114,6 +117,16 @@ public abstract class GUI {
         }
 
         state = held ? EGUIState.PRESSED : EGUIState.HOVERED;
+    }
+
+    // The selection changed by the code: shown at once, before the next update
+    void showSelected(boolean selected) {
+        if (!enabled)
+            return;
+        if (!selected)
+            state = EGUIState.NORMAL;
+        else if (state != EGUIState.PRESSED)
+            state = EGUIState.HOVERED;
     }
 
     /** State computed by the last update (NORMAL before the first one, DISABLED as soon as disabled). */
