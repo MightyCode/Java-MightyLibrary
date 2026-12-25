@@ -107,8 +107,8 @@ public final class ButtonStyle {
     }
 
     /**
-     * What is written before and after the label of the button in a state ("> " and " <" while HOVERED); null for both
-     * removes it. Without its own, PRESSED takes the one of HOVERED, the other states have none.
+     * What is written before and after the label of the button in a state ("&gt; " and " &lt;" while HOVERED); null for
+     * both removes it. Without its own, PRESSED takes the one of HOVERED, the other states have none.
      */
     public ButtonStyle setTextDecoration(EGUIState state, String prefix, String suffix) {
         boolean removed = prefix == null && suffix == null;
