@@ -1,0 +1,163 @@
+package io.github.mightycode.mightylib.entities;
+
+import io.github.mightycode.mightylib.graphics.particles.ParticleOptions;
+import io.github.mightycode.mightylib.graphics.particles.ParticleStream;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
+
+import java.util.Objects;
+
+/**
+ * Carries a particle effect with its entity: a stream of the particles of its world ({@link EntityWorld#particles})
+ * that follows the entity at each update, from its middle or an offset. An inactive entity no longer emits; a removed
+ * one neither: its particles end their life where they are, but those placed from the emitter leave with it. The
+ * stream starts once the effect is loaded.
+ */
+public final class ParticleComponent extends EntityComponent {
+    private final ParticleEffectData effect;
+    // null: at the layer and the depth of the entity, followed at each update
+    private final ParticleOptions options;
+    // From the top left corner of the entity, units; centered: the middle of the entity
+    private float offsetX;
+    private float offsetY;
+    private boolean centered = true;
+    private boolean emitting = true;
+    private float rate = 1f;
+    // The world it joined (onAdded), to leave it at onRemoved
+    private EntityWorld world;
+    private ParticleStream stream;
+    // Stopped because its entity is inactive, not by the game
+    private boolean asleep;
+
+    /**
+     * Carries this effect, at the layer and the depth of the entity.
+     *
+     * @throws NullPointerException when the effect is null
+     */
+    public ParticleComponent(ParticleEffectData effect) {
+        this.effect = Objects.requireNonNull(effect, "effect");
+        options = null;
+    }
+
+    /**
+     * Carries this effect, played with these options (read when the stream starts): its own layer and depth, a
+     * tint, a frame.
+     *
+     * @throws NullPointerException when the effect or the options are null
+     */
+    public ParticleComponent(ParticleEffectData effect, ParticleOptions options) {
+        this.effect = Objects.requireNonNull(effect, "effect");
+        this.options = Objects.requireNonNull(options, "options");
+    }
+
+    public ParticleEffectData effect() {
+        return effect;
+    }
+
+    /** The stream that follows the entity; {@code null} out of a world, and until the effect is loaded. */
+    public ParticleStream stream() {
+        return stream;
+    }
+
+    /** Places the emitter at this offset from the top left corner of the entity, in units, instead of its middle. */
+    public ParticleComponent setOffset(float offsetX, float offsetY) {
+        this.offsetX = offsetX;
+        this.offsetY = offsetY;
+        centered = false;
+        return this;
+    }
+
+    /** Places the emitter at the middle of the entity again (the default). */
+    public ParticleComponent centerOnEntity() {
+        centered = true;
+        return this;
+    }
+
+    /** Emits again after a {@link #stop()}: the bursts of the effect are born again. Emits by default. */
+    public ParticleComponent start() {
+        emitting = true;
+        if (stream != null && !asleep)
+            stream.start();
+        return this;
+    }
+
+    /** Stops the births; the particles alive end their life. */
+    public ParticleComponent stop() {
+        emitting = false;
+        if (stream != null)
+            stream.stop();
+        return this;
+    }
+
+    /** Whether the game lets it emit ({@link #start}, {@link #stop}), whatever its entity does. */
+    public boolean isEmitting() {
+        return emitting;
+    }
+
+    /**
+     * Multiplies the rates of the emitters of the effect: 1 by default, 0 for no birth.
+     *
+     * @throws IllegalArgumentException when the scale is negative or not finite
+     */
+    public ParticleComponent setRate(float scale) {
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("a rate scale of 0 or more expected, got " + scale);
+        rate = scale;
+        if (stream != null)
+            stream.setRate(scale);
+        return this;
+    }
+
+    public float rate() {
+        return rate;
+    }
+
+    @Override
+    protected void onAdded(Entity entity) {
+        world = Objects.requireNonNull(entity.world(), "world");
+        world.addParticles(this);
+    }
+
+    @Override
+    protected void onRemoved() {
+        if (world != null) {
+            world.removeParticles(this);
+            world = null;
+        }
+        if (stream != null) {
+            stream.remove();
+            stream = null;
+        }
+        asleep = false;
+    }
+
+    // Called by its world after each update of its entities, active or not: the stream goes where the entity is
+    void follow() {
+        Entity entity = entity();
+        if (entity == null || world == null)
+            return;
+        float x = entity.x() + (centered ? entity.width() * 0.5f : offsetX);
+        float y = entity.y() + (centered ? entity.height() * 0.5f : offsetY);
+        if (stream == null) {
+            if (effect.effect() == null || effect.hasFailed())
+                return;
+            ParticleOptions played = options != null ? options
+                    : new ParticleOptions().layer(entity.layer()).depth(entity.depth());
+            stream = world.particles().stream(effect, x, y, played);
+            stream.setRate(rate);
+            if (!emitting)
+                stream.stop();
+        }
+        stream.setPosition(x, y);
+        if (options == null)
+            stream.setLayer(entity.layer()).setDepth(entity.depth());
+        // Out of the active area: nothing is born until it comes back
+        boolean sleeps = !entity.isActive();
+        if (sleeps != asleep) {
+            asleep = sleeps;
+            if (sleeps)
+                stream.stop();
+            else if (emitting)
+                stream.start();
+        }
+    }
+}

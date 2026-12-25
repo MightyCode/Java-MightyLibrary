@@ -9,9 +9,11 @@ import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
+import io.github.mightycode.mightylib.graphics.particles.Particles2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.DrawFraction;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
@@ -145,8 +147,10 @@ public final class EntityWorld {
     private double updatedAt = Double.NaN;
     // The time of the clock at the last update(seconds) (NaN before, or without clock) and its seconds: the frames are
     // drawn from that update, by hand or not
-    private double drawnFrom = Double.NaN;
-    private float drawnSpan;
+    private final DrawFraction drawFraction = new DrawFraction();
+    // Its particles, made at the first call of particles(), and the components that carry a stream of them
+    private Particles2D particles;
+    private final List<ParticleComponent> particleComponents = new ArrayList<>();
 
     /** A world named {@link #DEFAULT_NAME}. */
     public EntityWorld() {
@@ -205,6 +209,36 @@ public final class EntityWorld {
             registry.unregister(this);
             registry = null;
         }
+        if (particles != null)
+            particles.unload();
+    }
+
+    // Particles
+
+    /**
+     * The particles of this world, made at the first call: simulated at the end of each {@link #update(float)} by
+     * the seconds of the update (so in a world updated by hand too), against the grid of its physics
+     * ({@link #setPhysics}) for the emitters that collide, and drawn with its entities by layer then depth, the
+     * particles after the entities of the same layer and depth, between their two last states as the entities.
+     * Emptied by {@link #clear()}, and by {@link #unregister()} which also gives back what they took to be drawn.
+     */
+    public Particles2D particles() {
+        if (particles == null) {
+            particles = new Particles2D();
+            if (clock != null)
+                particles.setClock(clock);
+            if (physics != null)
+                particles.setGrid(physics.grid(), physics.pixelsPerUnit());
+        }
+        return particles;
+    }
+
+    void addParticles(ParticleComponent component) {
+        particleComponents.add(component);
+    }
+
+    void removeParticles(ParticleComponent component) {
+        particleComponents.remove(component);
     }
 
     // Debug drawing
@@ -482,7 +516,7 @@ public final class EntityWorld {
         }
     }
 
-    /** Removes every entity (see {@link #remove}). */
+    /** Removes every entity (see {@link #remove}), every particle and every stream of {@link #particles()}. */
     public void clear() {
         clearing = true;
         for (int i = nextUpdateAdds.size() - 1; i >= 0; --i)
@@ -496,6 +530,8 @@ public final class EntityWorld {
         passing = wasPassing;
         if (!passing)
             applyChanges();
+        if (particles != null)
+            particles.clear();
     }
 
     // The additions and removals asked, in their order, until none is left (hooks may ask more)
@@ -1143,7 +1179,9 @@ public final class EntityWorld {
     public EntityWorld setClock(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
         updatedAt = Double.NaN;
-        drawnFrom = Double.NaN;
+        drawFraction.reset();
+        if (particles != null)
+            particles.setClock(clock);
         return this;
     }
 
@@ -1156,10 +1194,7 @@ public final class EntityWorld {
      * off ({@code GameTime.isInterpolating}) or without engine.
      */
     public float drawFraction() {
-        if (time == null || clock == null || !time.isInterpolating() || Double.isNaN(drawnFrom) || !(drawnSpan > 0))
-            return 1f;
-        double fraction = (clock.now() - drawnFrom + clock.sinceAdvance()) / drawnSpan;
-        return (float) Math.max(0.0, Math.min(1.0, fraction));
+        return drawFraction.get(time, clock);
     }
 
     /**
@@ -1205,10 +1240,7 @@ public final class EntityWorld {
             int count = entities.size();
             for (int i = 0; i < count; ++i)
                 entities.get(i).keepPreviousPosition();
-            if (clock != null) {
-                drawnFrom = clock.now();
-                drawnSpan = seconds;
-            }
+            drawFraction.updated(clock, seconds);
             for (int i = 0; i < count; ++i) {
                 Entity entity = entities.get(i);
                 if (entity.place() != Entity.ADDED)
@@ -1218,6 +1250,15 @@ public final class EntityWorld {
                 entity.setActive(active);
                 if (active)
                     updateEntity(entity, seconds);
+            }
+            // The streams of the particles go where their entities are now, asleep with the inactive ones
+            for (int i = 0; i < particleComponents.size(); ++i) {
+                ParticleComponent component = particleComponents.get(i);
+                try {
+                    component.follow();
+                } catch (RuntimeException e) {
+                    fail(component.entity(), component + ".update", e);
+                }
             }
         } finally {
             passing = false;
@@ -1233,6 +1274,12 @@ public final class EntityWorld {
             passing = false;
         }
         applyChanges();
+
+        if (particles != null) {
+            if (physics != null && particles.grid() != physics.grid())
+                particles.setGrid(physics.grid(), physics.pixelsPerUnit());
+            particles.update(seconds);
+        }
     }
 
     private void updateEntity(Entity entity, float seconds) {
@@ -1295,14 +1342,23 @@ public final class EntityWorld {
         beginPass("draw");
         try {
             sortDrawOrder();
+            Particles2D drawn = particles;
+            if (drawn != null)
+                drawn.drawBegin(fromLayer, toLayer);
             int count = drawOrder.size();
             for (int i = firstDrawn(fromLayer); i < count; ++i) {
                 Entity entity = drawOrder.get(i);
                 if (toLayer != Integer.MAX_VALUE && entity.layer() >= toLayer)
                     break;
-                if (entity.place() == Entity.ADDED)
-                    drawEntity(entity);
+                if (entity.place() != Entity.ADDED)
+                    continue;
+                // The particles of a lower layer or depth first; at the same ones, after the entities
+                if (drawn != null)
+                    drawn.drawBefore(entity.layer(), entity.depth());
+                drawEntity(entity);
             }
+            if (drawn != null)
+                drawn.drawEnd();
         } finally {
             passing = false;
         }

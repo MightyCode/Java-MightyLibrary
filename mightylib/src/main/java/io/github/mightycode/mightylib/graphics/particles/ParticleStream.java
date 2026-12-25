@@ -33,7 +33,6 @@ public final class ParticleStream {
     boolean closed;
     // Made by a burst for its emitters that last: closed by itself when they are done
     boolean ofBurst;
-    int listIndex = -1;
 
     ParticleStream(Particles2D particles) {
         this.particles = particles;
@@ -113,6 +112,25 @@ public final class ParticleStream {
     }
 
     /**
+     * The layer its next particles are born at (the layers of the emitters are added to it); those alive keep
+     * theirs.
+     */
+    public ParticleStream setLayer(int layer) {
+        options.layer(layer);
+        return this;
+    }
+
+    /**
+     * The depth its next particles are born at; those alive keep theirs.
+     *
+     * @throws IllegalArgumentException when the depth is not finite
+     */
+    public ParticleStream setDepth(float depth) {
+        options.depth(depth);
+        return this;
+    }
+
+    /**
      * Starts to emit again after a {@link #stop()}: the bursts of the emitters are born at once, their durations
      * start again, without warm-up. Does nothing while it emits, or once closed.
      */
@@ -147,9 +165,15 @@ public final class ParticleStream {
     public void close() {
         if (closed)
             return;
+        // Left by the next step of the simulation; its particles end their life
         emitting = false;
         closed = true;
-        particles.closed(this);
+    }
+
+    /** {@link #close()}, and the particles placed from it ({@link EParticleSpace#LOCAL}) are removed at once. */
+    public void remove() {
+        close();
+        particles.removeLocal(this);
     }
 
     public boolean isClosed() {

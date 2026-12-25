@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.function.Consumer;
 
 import static io.github.mightycode.mightylib.graphics.particles.ParticleBuffer.*;
 
@@ -79,6 +80,8 @@ public final class Particles2D implements IUpdatableDisplayable {
     private int drawToLayer;
     private int lastFromLayer = Integer.MAX_VALUE;
     private int drawn;
+    // For the tests: told each group a pass reaches, in its order, drawn or not (nothing is without window)
+    Consumer<ParticlePool> drawProbe;
 
     /**
      * Particles that follow the time of the game of the engine of the current thread ({@link #setClock} for another
@@ -824,9 +827,15 @@ public final class Particles2D implements IUpdatableDisplayable {
         return sharedPool(emitter, stream.options.layer(), stream.options.depth(), Frame(emitter, stream.options));
     }
 
-    void closed(ParticleStream stream) {
-        // Left by the next update; its particles end their life
-        stream.emitting = false;
+    // The particles that follow a stream leave with it
+    void removeLocal(ParticleStream stream) {
+        for (int i = 0; i < stream.runCount; ++i) {
+            ParticlePool pool = stream.runs[i].local;
+            if (pool != null && pool.listed) {
+                pool.buffer.first = 0;
+                pool.buffer.end = 0;
+            }
+        }
     }
 
     // The births of a stream during a step, spread over the step and over the way of the stream
@@ -1113,8 +1122,8 @@ public final class Particles2D implements IUpdatableDisplayable {
     }
 
     /**
-     * Draws the particles whose layer is in [fromLayer, toLayer), by layer, then depth, then age of their group:
-     * what a scene draws between its own draws. Each group of particles is one draw of the 2D batch of the current
+     * Draws the particles whose layer is in [fromLayer, toLayer) ({@link Integer#MAX_VALUE}: every layer from
+     * fromLayer on), by layer, then depth, then age of their group: what a scene draws between its own draws. Each group of particles is one draw of the 2D batch of the current
      * view, culled as a whole; nothing is drawn in an engine without window. Main thread of the engine that draws.
      */
     public void drawLayers(int fromLayer, int toLayer) {
@@ -1156,7 +1165,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         List<ParticlePool> order = drawOrder;
         while (drawCursor < order.size()) {
             ParticlePool pool = order.get(drawCursor);
-            if (pool.layer >= drawToLayer || pool.layer > layer || (pool.layer == layer && pool.depth >= depth))
+            if (beyond(pool.layer) || pool.layer > layer || (pool.layer == layer && pool.depth >= depth))
                 return;
             draw(pool);
             ++drawCursor;
@@ -1166,14 +1175,21 @@ public final class Particles2D implements IUpdatableDisplayable {
     /** Draws what is left of the pass started by {@link #drawBegin}. */
     public void drawEnd() {
         List<ParticlePool> order = drawOrder;
-        while (drawCursor < order.size() && order.get(drawCursor).layer < drawToLayer)
+        while (drawCursor < order.size() && !beyond(order.get(drawCursor).layer))
             draw(order.get(drawCursor++));
         drawBatch = null;
         drawCamera = null;
     }
 
+    // After the layers of the pass
+    private boolean beyond(int layer) {
+        return drawToLayer != Integer.MAX_VALUE && layer >= drawToLayer;
+    }
+
     // One pool, one draw: each particle between its two last states, in the batch of the view
     private void draw(ParticlePool pool) {
+        if (drawProbe != null)
+            drawProbe.accept(pool);
         DrawBatch2D batch = drawBatch;
         ParticleBuffer buffer = pool.buffer;
         int first = buffer.first;
