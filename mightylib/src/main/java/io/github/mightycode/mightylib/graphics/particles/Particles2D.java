@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.main.utils.DrawFraction;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -30,6 +32,10 @@ public final class Particles2D implements IUpdatableDisplayable {
     // The step of a warm-up without engine
     private static final float DEFAULT_STEP = 1 / 60f;
     private static final boolean BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
+    // A particle crosses so many cells of the grid in a step at most: faster, it may cross a wall
+    private static final int MAX_CELLS_PER_STEP = 256;
+    // A particle that touches the grid is placed at 1/64 of its last move from what it touched
+    private static final int CONTACT_HALVES = 6;
 
     private final GameTime time;
     private IClock clock;
@@ -51,6 +57,9 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     private final EmissionPoint point = new EmissionPoint();
     private final float[] color = new float[4];
+    private final int[] box = new int[4];
+    private IArcadeGrid grid;
+    private float pixelsPerUnit = 1f;
     private long refused;
     private long simulationNanos;
 
@@ -91,6 +100,29 @@ public final class Particles2D implements IUpdatableDisplayable {
     public Particles2D setRandom(Random random) {
         this.random = Objects.requireNonNull(random, "random");
         return this;
+    }
+
+    /**
+     * The grid the particles of the emitters that collide read (the one of the physics of the game), at each step:
+     * the center of a particle is stopped by a solid cell, by the boxes of a cell that has some, and by the top of
+     * a one-way cell when it falls onto it. Neither the bodies nor the moving platforms stop a particle.
+     *
+     * @param grid          {@code null} for none: no particle collides
+     * @param pixelsPerUnit how many pixels of the grid make one unit of the world
+     * @return these particles
+     * @throws IllegalArgumentException when {@code pixelsPerUnit} is not above 0 or not finite
+     */
+    public Particles2D setGrid(IArcadeGrid grid, float pixelsPerUnit) {
+        if (!(pixelsPerUnit > 0) || Float.isInfinite(pixelsPerUnit))
+            throw new IllegalArgumentException("pixels per unit above 0 expected, got " + pixelsPerUnit);
+        this.grid = grid;
+        this.pixelsPerUnit = pixelsPerUnit;
+        return this;
+    }
+
+    /** {@code null} without grid. */
+    public IArcadeGrid grid() {
+        return grid;
     }
 
     /**
@@ -540,6 +572,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         data[at + SPIN] = spin;
         buffer.meta[index * INTS + TINT] = tint;
         buffer.meta[index * INTS + IMAGE] = image;
+        buffer.meta[index * INTS + FLAGS] = 0;
 
         // Born during the step, or during a warm-up: it has already lived a little
         while (age > 0) {
@@ -566,9 +599,120 @@ public final class Particles2D implements IUpdatableDisplayable {
         float velocityY = (data[at + VELOCITY_Y] + emitter.gravityY() * seconds) * drag;
         data[at + VELOCITY_X] = velocityX;
         data[at + VELOCITY_Y] = velocityY;
-        data[at + X] += velocityX * seconds;
-        data[at + Y] += velocityY * seconds;
+        if (grid != null && emitter.collision() != EParticleCollision.NONE) {
+            if ((pool.buffer.meta[at / FLOATS * INTS + FLAGS] & STOPPED) == 0)
+                move(pool, at / FLOATS, seconds);
+        } else {
+            data[at + X] += velocityX * seconds;
+            data[at + Y] += velocityY * seconds;
+        }
         data[at + ROTATION] += data[at + SPIN] * seconds;
+    }
+
+    // ---- Grid ----
+
+    // Moves a particle by its speed over a step, a cell at a time at most, one axis then the other: what it
+    // touches tells the side it bounces from
+    private void move(ParticlePool pool, int index, float seconds) {
+        ParticleEmitter emitter = pool.state.emitter;
+        float[] data = pool.buffer.data;
+        int at = index * FLOATS;
+        float scale = pixelsPerUnit;
+        float offsetX = pool.offsetX;
+        float offsetY = pool.offsetY;
+        float x = data[at + X];
+        float y = data[at + Y];
+        float velocityX = data[at + VELOCITY_X];
+        float velocityY = data[at + VELOCITY_Y];
+        float cells = Math.max(Math.abs(velocityX), Math.abs(velocityY)) * seconds * scale / grid.cellSize();
+        int steps = cells <= 1 ? 1 : (int) Math.min(MAX_CELLS_PER_STEP, Math.ceil(cells));
+        float step = seconds / steps;
+        boolean bounces = emitter.collision() == EParticleCollision.BOUNCE;
+        boolean touched = false;
+        for (int i = 0; i < steps && !touched; ++i) {
+            float nextX = x + velocityX * step;
+            if (velocityX != 0 && blocks((nextX + offsetX) * scale, (y + offsetY) * scale, 0, false)) {
+                // Up to what it touches, by halves of the way
+                for (int half = 0; half < CONTACT_HALVES; ++half) {
+                    float middle = (x + nextX) * 0.5f;
+                    if (blocks((middle + offsetX) * scale, (y + offsetY) * scale, 0, false))
+                        nextX = middle;
+                    else
+                        x = middle;
+                }
+                velocityX = -velocityX * emitter.bounce();
+                touched = !bounces;
+            } else {
+                x = nextX;
+            }
+            if (touched)
+                break;
+            float nextY = y + velocityY * step;
+            if (velocityY != 0 && blocks((x + offsetX) * scale, (nextY + offsetY) * scale, (y + offsetY) * scale,
+                    velocityY > 0)) {
+                float fromY = (y + offsetY) * scale;
+                for (int half = 0; half < CONTACT_HALVES; ++half) {
+                    float middle = (y + nextY) * 0.5f;
+                    if (blocks((x + offsetX) * scale, (middle + offsetY) * scale, fromY, velocityY > 0))
+                        nextY = middle;
+                    else
+                        y = middle;
+                }
+                velocityY = -velocityY * emitter.bounce();
+                touched = !bounces;
+            } else {
+                y = nextY;
+            }
+        }
+        data[at + X] = x;
+        data[at + Y] = y;
+        data[at + VELOCITY_X] = velocityX;
+        data[at + VELOCITY_Y] = velocityY;
+        if (!touched)
+            return;
+        if (emitter.collision() == EParticleCollision.DIE) {
+            // Ended at this step, where it touched: its follow-up starts there
+            data[at + LIFE] = 0;
+        } else {
+            data[at + VELOCITY_X] = 0;
+            data[at + VELOCITY_Y] = 0;
+            data[at + SPIN] = 0;
+            pool.buffer.meta[index * INTS + FLAGS] |= STOPPED;
+        }
+    }
+
+    // Whether this point of the grid, in its pixels, stops a particle; a one-way cell only one that falls onto its
+    // top from above
+    private boolean blocks(float x, float y, float fromY, boolean falls) {
+        IArcadeGrid grid = this.grid;
+        int size = grid.cellSize();
+        float localX = x - grid.originX();
+        float localY = y - grid.originY();
+        int column = (int) Math.floor(localX / size);
+        int row = (int) Math.floor(localY / size);
+        EArcadeCell cell = grid.cell(column, row);
+        if (cell == EArcadeCell.EMPTY)
+            return false;
+        float top = 0;
+        if (grid.hasBoxes()) {
+            int count = grid.boxCount(column, row);
+            if (count > 0) {
+                float inX = localX - column * size;
+                float inY = localY - row * size;
+                int[] box = this.box;
+                boolean inside = false;
+                for (int i = 0; i < count && !inside; ++i) {
+                    grid.box(column, row, i, box);
+                    inside = inX >= box[0] && inX < box[0] + box[2] && inY >= box[1] && inY < box[1] + box[3];
+                }
+                if (!inside)
+                    return false;
+                top = box[1];
+            }
+        }
+        if (cell == EArcadeCell.SOLID)
+            return true;
+        return falls && fromY <= grid.originY() + row * size + top;
     }
 
     // What is drawn of a particle is made ready: its size, its color, its frame; its box is counted
@@ -796,11 +940,20 @@ public final class Particles2D implements IUpdatableDisplayable {
         float drag = DragFactor(emitter, seconds);
         int first = buffer.first;
         int end = buffer.end;
+        boolean collides = grid != null && emitter.collision() != EParticleCollision.NONE;
         for (int at = first * FLOATS, stop = end * FLOATS; at < stop; at += FLOATS) {
             float age = data[at + AGE];
             if (age < 0)
                 continue;
             data[at + AGE] = age + seconds;
+            if (collides) {
+                // Its speed, then its way through the grid
+                data[at + PREVIOUS_X] = data[at + X];
+                data[at + PREVIOUS_Y] = data[at + Y];
+                data[at + PREVIOUS_ROTATION] = data[at + ROTATION];
+                advance(pool, at, seconds, drag);
+                continue;
+            }
             float velocityX = (data[at + VELOCITY_X] + gravityX) * drag;
             float velocityY = (data[at + VELOCITY_Y] + gravityY) * drag;
             data[at + VELOCITY_X] = velocityX;

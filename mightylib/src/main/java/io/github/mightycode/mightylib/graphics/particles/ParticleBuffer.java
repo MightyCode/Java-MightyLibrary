@@ -23,10 +23,13 @@ public final class ParticleBuffer {
     static final int SPIN = 12;
     static final int FLOATS = 13;
 
-    // Integers of a particle, in meta: tint (red in the low byte, then green, blue, alpha), image
+    // Integers of a particle, in meta: tint (red in the low byte, then green, blue, alpha), image, flags
     static final int TINT = 0;
     static final int IMAGE = 1;
-    static final int INTS = 2;
+    static final int FLAGS = 2;
+    static final int INTS = 3;
+    // Stopped where it touched the grid: it no longer moves
+    static final int STOPPED = 1;
 
     // Words of the instance of a particle, in instances: the values of the batch format, ready but its center, its
     // rotation and its region
