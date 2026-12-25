@@ -17,6 +17,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   class.
 - [2D lighting and shadows](lighting-2d.md): light a dark room with torches, let the walls stop their light, write a
   light or an occluder of your own.
+- [Particles](particles.md): play rain, smoke, sparks and explosions from files or from the code, let them hit the walls,
+  leave marks on the ground.
 - [Cutout zones](cutout-zones.md): open a wall around an object, the same pixels drawn, solid and in the shadows.
 - [Combat](combat.md): hit and be hit with boxes, once per blow, with a knockback, an invincibility and a hit stop,
   in Java or in Lua.

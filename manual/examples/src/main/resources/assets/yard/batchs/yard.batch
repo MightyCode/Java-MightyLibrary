@@ -1,0 +1,6 @@
+{
+    "batchs": [
+        { "type": "ParticleEffectData", "files": ["rain", "chips"], "regex": [] },
+        { "type": "ScriptData", "files": ["lamp"], "regex": [] }
+    ]
+}

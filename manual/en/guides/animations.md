@@ -210,5 +210,6 @@ the log at the level DEBUG.
 ## See also
 
 - [Entities](entities.md): the world, the hooks and the signals of the entities.
+- [Particles](particles.md): sparks, smoke and debris by the hundreds, where a one-shot effect plays one clip.
 - [Units of the world](world-units.md): the pixels per unit of a texture, used by the points and boxes.
 - [Tiled maps](tiled-maps.md): draw a character between the layers of a room.
