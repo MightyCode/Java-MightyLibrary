@@ -111,3 +111,40 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/throw-acceptance`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A)
+**Fait** : les douze étapes. Scène `Throw2D` (menu, partie de un à quatre joueurs, résultat), ses images, ses sons, ses tests, le rejeu à graine fixe, un guide du manuel en anglais et en français (« From the menu to the result ») avec son exemple testé `StoneThrow`, les documents, la note à Dualz. `Duel2D` et ses tests sont intacts.
+
+**Écarts au plan**
+- Package `scenes/throwing/` au lieu de `scenes/throw/` : `throw` est un mot réservé de Java.
+- Vol du projectile à pas fixe au rythme de l'horloge du jeu (`fixedDeltaTime × ticksMoved`), pas au temps donné par `onUpdate` : le sol (`Scroll2D`) avance ainsi, et le projectile tremblait devant lui.
+- Images créées (`tools/generate_throw_images.py`) : nuages et terre.
+- Toute la discussion sur Opus 5.6 (choix de l'utilisateur).
+
+**Frottements**
+
+| Trouvé | Suite |
+|---|---|
+| `Text.setText` ne disait pas qu'un texte identique ne coûte rien : la scène comparait d'abord | Javadoc, test sans allocation (`TextLayoutGLTest`), comparaison retirée de `ThrowHud` |
+| `heldTime` : la touche qui a validé un menu garde sa durée, et la durée est revenue à 0 au tick du relâchement | Javadoc d'`IInputs`, guide « Hold a button, nobody playing » |
+| `heldTime` et `idleTime` continuent en pause | guides : oublier la charge, `resetIdleTime()` pendant la pause ; aucune API |
+| `onUpdate(seconds)` d'une phase et `Scroll2D` n'avancent pas du même pas | déjà dit par la Javadoc de `Scroll2D` ; rien de changé |
+| Un objet hors `EntityWorld` s'interpole à la main | une entité le fait ; choix de la scène, rien de changé |
+
+Aucun frottement n'a ouvert de choix d'API : aucune signature ne change.
+
+**Vérifié**
+- Suite complète sur `b74b5b4f` (`mvn -T 2 -o -q test`, 6 min) : 5 664 tests, aucun échec, 24 ignorés (21 bancs, 3 générateurs de pages que `manual.py` lance). Dont `Throw2DTest` 21, `Throw2DReplayTest` 3, `ThrowLevelTest` 12, `ThrowSoundsTest` 2, et la fumée des scènes.
+- Tests Python sur `b74b5b4f` : 225, aucun échec.
+- `manual.py build` sur `ccd79baa` : réussi ; les commits suivants ne touchent ni le manuel, ni un exemple, ni `tools/manual.py`.
+- En jeu sur `b74b5b4f` (`scenario.py`) : menu, choix, lancer par une touche tenue simulée, capture en vol lisible ; `leakcheck Throw2D` : no leak ; 0 erreur, 0 avertissement.
+- Pas fait : manette réelle, écoute des sons, `tools/coverage.py` (plancher non relevé), Error Prone et SpotBugs (`tools/analyse.py`).
+
+**À vérifier à la main** (scène `Throw2D`)
+- Menu de départ au clavier et à la manette ; menu du tour qui ne répond qu'au joueur du tour ; entrée du projectile lourd grisée après son lancer.
+- Jauge de force, qui monte puis redescend ; charge annulée par une pause (Échap).
+- Sans rien toucher : indice à 5 s, tour passé à 15 s.
+- Nuages dans le sens du vent ; sol qui défile en vol, sans tremblement du projectile.
+- Vent entendu du côté vers lequel il souffle, impact du côté du projectile.
+- Chiffres nets, record en gras, textes lisibles sur les nuages.
+- « Same wind again » redonne les mêmes vents et le même sol.
