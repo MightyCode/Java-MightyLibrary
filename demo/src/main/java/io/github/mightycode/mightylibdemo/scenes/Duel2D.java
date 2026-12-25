@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.inputs.IInputDevice;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -16,6 +17,7 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.main.SchemeId;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelLevel;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelSeats;
@@ -43,6 +45,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 public class Duel2D extends Scene {
     // The window of 1280 x 720 virtual pixels shows the whole field
     private static final int PPU = 32;
+    // Its own pause: the one of the console, or of a menu, neither lifts it nor is lifted by it
+    private static final Identifier SEAT_LOST = Identifier.of(DemoPlugin.NAMESPACE, "seat_lost");
     private static final float WIDTH = DuelLevel.WIDTH * PPU, HEIGHT = DuelLevel.HEIGHT * PPU;
     private static final float TOP = DuelLevel.TOP * PPU;
     private static final float MARGIN = 24;
@@ -53,8 +57,6 @@ public class Duel2D extends Scene {
 
     private DuelSeats seats;
     private DuelLevel level;
-    // The pause asked by the scene, not the one of the console
-    private boolean paused;
 
     private DemoHelp demoHelp;
     private RectangleRenderer rectangle;
@@ -124,16 +126,12 @@ public class Duel2D extends Scene {
         showTexts(missing);
     }
 
-    // Lifts its own pause only: the one of the command time stays until the console resumes the game
     private void pauseWhile(boolean waiting) {
         Clock game = engine().time().game();
-        if (waiting && !game.isPaused()) {
-            game.pause();
-            paused = true;
-        } else if (!waiting && paused) {
-            game.resume();
-            paused = false;
-        }
+        if (waiting)
+            game.pause(SEAT_LOST);
+        else
+            game.resume(SEAT_LOST);
     }
 
     private void showTexts(int missing) {
@@ -201,9 +199,7 @@ public class Duel2D extends Scene {
         // Left before its launch, or in the middle of it: only what was made
         if (seats != null)
             seats.close();
-        if (paused)
-            engine().time().game().resume();
-        paused = false;
+        engine().time().game().resume(SEAT_LOST);
         if (level != null)
             level.close();
         if (rectangle != null)
