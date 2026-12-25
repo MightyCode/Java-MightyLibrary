@@ -270,6 +270,9 @@ def launch(game, log_path, monitor, strict=False, capture_mouse=False, platform=
     if os.path.exists(PORT_FILE):
         os.remove(PORT_FILE)
     problems_path = problems_file(log_path)
+    # The folder target does not exist in a fresh clone launched without compiling it
+    for path in (PORT_FILE, log_path):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     if os.path.exists(problems_path):
         os.remove(problems_path)
 
