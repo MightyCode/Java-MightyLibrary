@@ -2,6 +2,7 @@
 out vec2 texCoords;
 flat out vec4 texRegion;
 out vec4 vertexColor;
+flat out vec4 flash;
 
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 inTexCoords;
@@ -9,6 +10,8 @@ layout(location = 1) in vec2 inTexCoords;
 layout(location = 2) in vec4 inTexRegion;
 // RGBA8 normalized, an sRGB color like the packed color of colorShape2D
 layout(location = 3) in vec4 inColor;
+// RGBA8 normalized: an sRGB color, its amount in the alpha (utils/flash.glsl), the same for the vertices of a triangle
+layout(location = 4) in vec4 inFlash;
 
 uniform mat4 projection;
 uniform mat4 view;
@@ -19,4 +22,5 @@ void main()
     texCoords = inTexCoords;
     texRegion = inTexRegion;
     vertexColor = inColor;
+    flash = inFlash;
 }

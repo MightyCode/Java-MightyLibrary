@@ -25,10 +25,11 @@ public final class BatchAccess {
         // The table of the states, with the batch started (DrawBatch2D.stateTable)
         BatchStateTable stateTable(DrawBatch2D batch);
 
-        // Triangles of one state at once, limited to a region of the texture (null: no limit) (DrawBatch2D.triangles)
+        // Triangles of one state at once, limited to a region of the texture (null: no limit), with a flash (0: none)
+        // (DrawBatch2D.triangles)
         void triangles(DrawBatch2D batch, int state, int layer, float depth, Matrix4fc model, float[] positions,
                        float[] textures, float[] colors, int vertexCount, int color, int[] triangleIndices,
-                       int indexCount, Vector4fc region);
+                       int indexCount, Vector4fc region, int flash);
 
         // The draws of this state take triangles and vertices of SPRITE (DrawBatch2D.takesTriangles)
         boolean takesTriangles(DrawBatch2D batch, int state);

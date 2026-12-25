@@ -16,12 +16,13 @@ class BatchFormatTest {
             .template(null, new int[]{0, 3, 2, 0, 2, 1})
             .build();
 
-    // The sprite format: position, texture coordinates, region of the texture (4 floats at 16), color at 32
+    // The sprite format: position, texture coordinates, region of the texture (4 floats at 16), color at 32,
+    // flash at 36
     @Test
     void theSpriteFormatIsTheFixedOne() {
         BatchFormat sprite = BatchFormats.SPRITE;
-        assertEquals(36, sprite.vertexBytes());
-        assertEquals(36, DrawBatch2D.VERTEX_BYTES);
+        assertEquals(40, sprite.vertexBytes());
+        assertEquals(40, DrawBatch2D.VERTEX_BYTES);
         assertEquals(0, sprite.instanceBytes());
         assertFalse(sprite.hasInstances());
         assertEquals(16, sprite.attribute("inTexRegion").offset());
@@ -29,23 +30,29 @@ class BatchFormatTest {
         assertEquals(2, sprite.attribute("inTexRegion").location());
         assertEquals(32, sprite.attribute("inColor").offset());
         assertEquals(3, sprite.attribute("inColor").location());
-        // Two floats, two floats, four floats, one color
-        assertEquals(9, sprite.slotsPerVertex());
+        assertEquals(36, sprite.attribute("inFlash").offset());
+        assertEquals(4, sprite.attribute("inFlash").location());
+        assertEquals(EBatchAttributeType.NORMALIZED_UBYTE, sprite.attribute("inFlash").type());
+        // Two floats, two floats, four floats, two colors
+        assertEquals(10, sprite.slotsPerVertex());
         assertTrue(sprite.hasSpriteValues());
     }
 
-    // The instance of a quad: its region at 48 (one per instance), its color at 64
+    // The instance of a quad: its region at 48 (one per instance), its color at 64, its flash at 68
     @Test
     void theInstancedSpriteFormatIsTheFixedOne() {
         BatchFormat instanced = BatchFormats.SPRITE_INSTANCED;
-        assertEquals(68, instanced.instanceBytes());
-        assertEquals(68, DrawBatch2D.INSTANCE_BYTES);
+        assertEquals(72, instanced.instanceBytes());
+        assertEquals(72, DrawBatch2D.INSTANCE_BYTES);
         assertEquals(8, instanced.vertexBytes());
         assertEquals(48, instanced.attribute("aTexRegion").offset());
         assertTrue(instanced.attribute("aTexRegion").perInstance());
         assertEquals(5, instanced.attribute("aTexRegion").location());
         assertEquals(64, instanced.attribute("aColor").offset());
         assertEquals(6, instanced.attribute("aColor").location());
+        assertEquals(68, instanced.attribute("aFlash").offset());
+        assertEquals(7, instanced.attribute("aFlash").location());
+        assertTrue(instanced.attribute("aFlash").perInstance());
         assertEquals(4, instanced.templateVertexCount());
         assertArrayEquals(new int[]{0, 3, 2, 0, 2, 1}, instanced.templateIndices());
     }
@@ -152,6 +159,7 @@ class BatchFormatTest {
     void aMatchingProgramReadsTheFormat() {
         assertNull(BatchFormats.SPRITE.check(List.of(
                 new ShaderAttribute("inColor", 3, ShaderAttribute.GL_FLOAT_VEC4),
+                new ShaderAttribute("inFlash", 4, ShaderAttribute.GL_FLOAT_VEC4),
                 new ShaderAttribute("inTexRegion", 2, ShaderAttribute.GL_FLOAT_VEC4),
                 new ShaderAttribute("aPos", 0, ShaderAttribute.GL_FLOAT_VEC2),
                 new ShaderAttribute("inTexCoords", 1, ShaderAttribute.GL_FLOAT_VEC2))));

@@ -233,7 +233,7 @@ public final class Animation2DRenderer extends MeshRenderer {
         int state = batchState(place);
 
         BatchGeometry2D.WriteTriangles(batch, state, getLayer(), getSortDepth(), modelMatrix(), positions, textures,
-                null, positions.length / 2, batchColor(), INDICES, INDICES.length, texturePosition);
+                null, positions.length / 2, batchColor(), INDICES, INDICES.length, texturePosition, 0);
         return true;
     }
 
