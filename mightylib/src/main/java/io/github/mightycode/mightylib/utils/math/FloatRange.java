@@ -14,7 +14,8 @@ public final class FloatRange {
         if (!Float.isFinite(min) || !Float.isFinite(max))
             throw new IllegalArgumentException("A range needs finite bounds: " + min + ", " + max);
         if (min > max)
-            throw new IllegalArgumentException("The least value of a range is above its greatest: " + min + " > " + max);
+            throw new IllegalArgumentException("The least value of a range is above its greatest: " + min + " > "
+                    + max);
         this.min = min;
         this.max = max;
     }

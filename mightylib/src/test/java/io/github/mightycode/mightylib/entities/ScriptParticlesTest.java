@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The particles of the scripts: self:burst with its options (entities.burst: ParticleScriptTest of the kit), the declarable particles and
-// self.particles, what is refused as an error of the script
+// The particles of the scripts: self:burst with its options (entities.burst: ParticleScriptTest of the kit), the
+// declarable particles and self.particles, what is refused as an error of the script
 @ExtendWith(BareEngineExtension.class)
 class ScriptParticlesTest {
     private static final float TICK = 0.1f;

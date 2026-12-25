@@ -8,7 +8,8 @@ import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 
 /**
  * Particles that never stop, in the dark: a dust seen only where a moving light passes (its emitter receives the light
- * as a sprite), and embers added to what is behind them, bright without light. Both already run at the launch (warm-up).
+ * as a sprite), and embers added to what is behind them, bright without light. Both already run at the launch
+ * (warm-up).
  */
 public final class AmbientZone {
     private final DemoZoneArea area;

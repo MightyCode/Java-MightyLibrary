@@ -1161,8 +1161,8 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     /**
      * Draws the particles whose layer is in [fromLayer, toLayer) ({@link Integer#MAX_VALUE}: every layer from
-     * fromLayer on), by layer, then depth, then age of their group: what a scene draws between its own draws. Each group of particles is one draw of the 2D batch of the current
-     * view, culled as a whole; nothing is drawn in an engine without window. Main thread of the engine that draws.
+     * fromLayer on), by layer, then depth, then age of their group: what a scene draws between its own draws. Each
+     * group of particles is one draw of the 2D batch of the current view, culled as a whole; nothing is drawn in an engine without window. Main thread of the engine that draws.
      */
     public void drawLayers(int fromLayer, int toLayer) {
         drawBegin(fromLayer, toLayer);

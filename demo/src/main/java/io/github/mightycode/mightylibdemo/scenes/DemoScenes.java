@@ -122,7 +122,8 @@ public final class DemoScenes {
                             + "acceptance test replays, then the scene is a sandbox of edited tiles."),
             scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
                     "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
-                            + "a mix like in a game, SVG files, particles, or a world of every renderer for the culling. "
+                            + "a mix like in a game, SVG files, particles, or a world of every renderer for the "
+                            + "culling. "
                             + "The render time, the draw calls and the draws culled are shown."),
             scene(DevTools2D.class, DevTools2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
                     "The development tools in one world: a command of the scene, a feed of the console, the "

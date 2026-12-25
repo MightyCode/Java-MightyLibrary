@@ -158,24 +158,38 @@ Aucune.
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/particles-2d`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
 
-## Avancement (discussion A)
+## Bilan (discussion A)
 
-**Étapes 1 à 7 faites** (un commit chacune sur `feature/particles-2d`, tests du système verts à chaque étape). Reste : étapes 8 à 12 (modèle recommandé : Sonnet 5.6, effort `medium`).
+**Étapes 1 à 12 faites**, un commit par étape sur `feature/particles-2d` (l'étape 12 en deux : relecture du diff, documents). État final : `docs/architecture/particules-2d.md`.
 
-Ce que les étapes 8 à 12 doivent savoir :
-- **API** : `Particles2D` (`burst`, `stream`, `update()`/`update(float)`, `display`, `drawLayers`, `drawBegin`/`drawBefore`/`drawEnd`, `setGrid`, `setCamera`, `setRandom`, `setClock`, `clear`, `unload` ; compteurs `aliveCount`, `poolCount`, `streamCount`, `drawnCount`, `refusedCount`, `simulationNanos`) ; `ParticleStream` (`setPosition`, `teleport`, `setRate`, `setVelocity`, `setLayer`, `setDepth`, `start`, `stop`, `close`, `remove`) ; `ParticleOptions` ; `ParticleFrame2D` (`setPosition`, `teleport`) ; `EntityWorld.particles()` ; `ParticleComponent` (`start`, `stop`, `setRate`, `setOffset`, `stream()`). Les réserves (`ParticlePool`, privées au package) ont `peak`, `refused`, `alive()` et `state.name` pour la commande `particles` de l'étape 9 ; `EmitterState.refused` existe.
-- **Angles** : radians en Java, degrés dans le fichier `.particles` et à donner en degrés en Lua.
-- **Fichier** : `"lifetime": "infinite"`, `"scale"` (multiplie la taille sur la vie), `"spin"`, `"rotation"`, `"drag"`, `"bounce"`, `"duration"` en plus de l'exemple du plan ; émetteurs joués dans l'ordre alphabétique de leurs noms (un objet JSON n'a pas d'ordre).
-- **Chargeur** : `ParticleEffectLoader` est dans les chargeurs obligatoires (`LibraryLoaders.mandatory`), pour que `entities.burst` trouve un effet par son nom sans que le jeu inscrive rien.
-- **Banc** (`python tools/bench.py --no-gl`, machine de l'utilisateur) : 20 000 particules = 0,58 ms de simulation + 0,06 ms d'écriture par frame, sous la cible de 2 ms.
+### Écarts au plan, et raison
+- **Références GL par émetteur, au premier dessin** (plan : par réserve, à sa création) : la simulation reste sans GL, donc testable sans fenêtre, et une réserve recyclée ne prend ni ne rend sa texture à chaque `burst`. Rendues quand la dernière réserve de l'émetteur part, à `clear()` et à `unload()`.
+- **Recyclage d'une réserve après une seconde vide**, pas aussitôt : même raison.
+- **`ParticleEffectLoader` obligatoire** (`LibraryLoaders.mandatory`) : `entities.burst` trouve un effet sans que le jeu inscrive rien.
+- **Une suite (`then`) vit dans le repère de la particule qui la lance**, quel que soit son propre `space` ; elle hérite aussi de la teinte. Un émetteur visé par `then` doit avoir une salve et pas de débit (refus à la construction).
+- **Comportements du jeu non appliqués** pendant le préchauffage ni la part de tick déjà vécue à la naissance : ils reçoivent toute une réserve, pas une particule.
+- **Clip dessiné dans le quad de sa première frame**, origines ignorées (particule centrée).
+- **API en plus** : `ParticleStream.remove`, `setLayer`, `setDepth` ; `Particles2D.drawBegin`/`drawBefore`/`drawEnd` publics (fusion avec un ordre de dessin), `setCamera`, `Particles2D(nom)` ; fichier : `scale`, `spin`, `rotation`, `drag`, `bounce`, `duration`, `"lifetime": "infinite"`.
+- **Émetteurs d'un fichier joués par ordre alphabétique** : un objet JSON n'a pas d'ordre.
+- **Lua** : `self.particles:setRate(facteur)` et `rate()` plutôt qu'un champ `rate` (les sous-objets n'ont que des méthodes) ; pas de repère du jeu.
+- **`stats.particles2D`** : `groups`, `alive`, `drawnPerFrame`, `refusedPerSecond`, `simulationMsPerFrame` (par frame ou par seconde comme les autres compteurs).
+- **Contact avec la grille approché par moitiés** : sans cela, `STOP` arrêtait jusqu'à une case avant le mur.
+- **Plancher de couverture** regardé une fois, à la fin, au lieu de chaque commit de tests.
 
-Écarts au plan, à reprendre dans le « Bilan » :
-- Références GL prises **par émetteur** au premier dessin d'une de ses réserves (un `Material` : programme et texture), rendues quand sa dernière réserve part, à `clear()` et à `unload()`, et non par réserve à sa création : la simulation reste sans GL (tests sans fenêtre), et une réserve créée puis recyclée à chaque `burst` ne prend ni ne rend la texture à chaque fois.
-- Une réserve vide est recyclée après 1 s vide, pas aussitôt (même raison).
-- Une suite (`then`) vit dans le repère de la particule qui la lance (même réserve locale ou même repère du jeu), quel que soit son propre `space`.
-- Le préchauffage et la part de tick déjà vécue par une particule née pendant le pas n'appliquent pas les comportements du jeu (`IParticleBehavior`), seulement vitesse, gravité, frottement et grille.
-- Un clip dont les frames n'ont pas toutes la même taille est dessiné dans le quad de sa première frame ; les origines des frames sont ignorées (particule centrée).
-- `ParticleStream.remove()` ajouté (fermeture qui retire les particules locales : entité retirée) ; `drawBegin`/`drawBefore`/`drawEnd` publics (fusion avec l'ordre des entités, utilisables par un jeu qui trie ses propres dessins) ; `Particles2D.setCamera`.
-- `STOP` et `BOUNCE` placent la particule au contact (6 dichotomies du dernier déplacement), sans quoi elle s'arrêtait jusqu'à une case avant le sol.
-- Plancher de couverture (`tools/coverage_floor.json`) pas encore relevé : à faire une fois, à l'étape 12, avec `python tools/coverage.py`.
-- Pas de test GL d'une particule texturée (régions, clip) : le kit n'a pas de texture de jeu ; à vérifier dans la scène `Particles2D` de la démo (étape 10).
+### Vérifié
+@@CHECK@@
+- `python tools/manual.py build` : construction stricte des deux langues ; `python -m unittest discover -s tools/tests` : 216 tests.
+- En jeu (`scenario.py`, scène `Particles2D`) : cinq zones, régions de texture, clip, rotation, traces et débris au sol vus sur deux captures ; aucun problème au journal ; `leakcheck Particles2D` : aucune fuite.
+- Performance (machine de l'utilisateur) : 20 000 particules en 0,64 ms par frame (cible 2 ms) ; `tools/stress.py --case particles` : 32 000 particules, 0,17 ms de rendu, un appel ; aucune allocation une fois stable.
+
+### À vérifier à la main (scène `Particles2D`, Page Down passe d'une zone à l'autre)
+- `ambient` : la poussière se voit surtout sous la lumière qui passe, les braises restent vives dans le noir.
+- `bursts` : clic gauche = impact sous la souris ; X = explosion (débris, éclair, fumée animée).
+- `grid` : les gouttes éclaboussent sur le sol et la dalle, les balles rebondissent, rien ne traverse.
+- `marks` : les débris passent au-dessus du véhicule, puis dessous une fois au sol ; traces et sol défilent ensemble, sans glisser l'un sur l'autre.
+- `code` : le cœur tourne en se défaisant.
+- Partout : mouvement fluide ; P fige tout, puis reprend sans saut.
+
+### Pour la discussion B
+- `Dualz/docs/notes-moteur.md` et `historia-vision-stone/docs/notes-moteur.md` ont reçu leur note ; non commités (les deux fichiers avaient déjà des changements en attente).
+- `python tools/manual.py affected --base dev` : pages à relire ; `manual/fr/guides/entity-scripts.md` et `animations.md` sont en retard sur l'anglais (bandeau, traduction en lot avant une version).

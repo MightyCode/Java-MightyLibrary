@@ -306,6 +306,11 @@ self:effect("sparks", "burst", 0.5, 0, { scale = 2, flipX = true, speed = 1.5 })
 entities.effect("smoke", "puff", x, y, { attachTo = self })
 ```
 
+**Particles.** `entities.burst(effect, x, y)` and `self:burst(effect, dx, dy)` play a [particle effect](particles.md)
+once, at the layer and the depth of the entity: hundreds of sparks, where an effect plays one clip. The options are
+`layer`, `depth`, `rotation` (degrees), `scale`, `tint`, `velocityX` and `velocityY`. For a smoke that follows the
+entity, declare `particles = { effect = "smoke" }` in its `components`, then `self.particles:stop()` and `start()`.
+
 **An entity of a script.** `self:spawn(script, dx, dy[, props])` creates an entity of another script, placed from the
 top left corner of this one; `entities.spawn(script, x, y[, props])` places it in the world. The ember:
 

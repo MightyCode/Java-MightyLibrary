@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The particles of a scene, in its 2D batch: the pixels of an opaque one, of a transparent one, of an additive one
-// and of a turned one, in every mode of the batch; one draw per group; culled out of the view; nothing kept after unload
-// (the leak check of the kit)
+// and of a turned one, in every mode of the batch; one draw per group; culled out of the view; nothing kept after
+// unload (the leak check of the kit)
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class Particles2DGLTest {
     private static final int SIZE = 40;

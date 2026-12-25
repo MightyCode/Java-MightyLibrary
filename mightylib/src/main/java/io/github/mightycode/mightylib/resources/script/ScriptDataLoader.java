@@ -117,7 +117,8 @@ public final class ScriptDataLoader extends ResourceLoader {
             script.addDependency(required);
         }
         // What the script names to create entities, the sounds, the musics and the particle effects it plays, loaded
-        // along with it (never waited for by it: a script may create itself); a name no resource has is left to the call, which says so at its line
+        // along with it (never waited for by it: a script may create itself); a name no resource has is left to the
+        // call, which says so at its line
         // (a data removed from the registry between the two reads is a name no resource has)
         for (ScriptRequires.Require spawn : parsed.spawns) {
             if (ScriptRequires.Refusal(spawn.name) != null

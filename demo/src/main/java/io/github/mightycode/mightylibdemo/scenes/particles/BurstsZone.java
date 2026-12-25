@@ -34,7 +34,8 @@ public final class BurstsZone {
         this.explosion = explosion;
         area.launch();
         area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 18)
-                .setText("An impact at the left click (on the right: larger and tinted), an explosion of three emitters");
+                .setText("An impact at the left click (on the right: larger and tinted), an explosion of "
+                        + "three emitters");
     }
 
     public void update(float seconds) {

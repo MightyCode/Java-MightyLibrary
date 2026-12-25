@@ -190,8 +190,8 @@ class ScriptDeclarationsTest {
     @Test
     void keysFieldsAndValuesRefusedAtTheLineOfComponents() {
         assertRefused(scripted("unknownkey"), "scripts/declare/unknownkey.lua:2: components.markr: no component of "
-                + "this name can be declared (declarable: body, animation, occluder, cutout, route, light, flash, sound, "
-                + "hitbox, hurtbox, marker, other)");
+                + "this name can be declared (declarable: body, animation, occluder, cutout, route, light, flash, "
+                + "particles, sound, hitbox, hurtbox, marker, other)");
         assertRefused(scripted("unknownfield"), "scripts/declare/unknownfield.lua:3: components.marker.cuont: "
                 + "unknown field (fields: count, scale, on, label, tags, box)");
         assertRefused(scripted("wrongtype"), "scripts/declare/wrongtype.lua:2: components.marker.count: an integer "
