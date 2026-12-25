@@ -31,7 +31,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - `FilteredSource` (`FilteredSourceTest`)
 - commandes `colorspace`/`picture` (`ColorCommandsTest`)
 - `graphics/shader/ShaderService` (`ShaderServiceTest` : fusion de `shaders.json`, prélude trié, defines globaux et d'entrée, unités des `samplers` d'entrée (valeurs invalides ignorées), noms refusés, rechargement, instantané, thread principal)
-- `graphics/text/FontFile` (dont `textureBounds`)
+- `graphics/text/FontFile` (dont `textureBounds`, lissé et au plus proche)
 - `graphics/text/DrawnTexts` (une instance par moteur)/`TextWrap`
 - `graphics/renderer/MeshCpuData` (`MeshCpuDataTest` : copie, plages sales jusqu'à l'envoi ; test GL du kit `MeshUploadGLTest` : envoi différé au `bind` d'un mesh à copie CPU, rien envoyé par le lot)
 - `graphics/game/TileVisibility` (`TileVisibilityTest` : plage visible, tuiles décalées par la référence)
@@ -39,6 +39,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - `TextureRegionsGLTest` (régions de texture : `setTextureRegion` d'une forme vectorielle signalée, frame d'une feuille sans marge, bords sur des centres de pixels, jamais un texel d'une frame voisine, par les animations, les tuiles, `setTextureRegion` et `drawRegion`, en `pixelart` et en `linear`, dans chaque mode)
 - `MeshBatchGLTest`
 - `TextBatchGLTest` (dont un atlas coloré : sans lot = regroupé, ses couleurs exactes en gamma et en linéaire)
+- police pixel art (`PixelFontGLTest` : tailles 32 et 48 = chaque pixel de la taille 16 répété, texte centré de largeur impaire sur les pixels ; `tools/tests/test_pixel_font.py` : atlas du dépôt = ceux de la feuille de glyphes, encre dans les cellules, chiffres d'une largeur, accents placés, erreurs avec leur ligne)
 - `TileMapLayersGLTest` (catégories de calques dans l'ordre de la carte, une catégorie qui ne commence pas au calque 0, tuile changée puis dessinée sans remise à zéro, rien renvoyé sans changement, même changement vu par chaque catégorie, toutes les animations avancent ensemble)
 - `TileMapBatchGLTest` (démo, carte `map` sous la caméra de `Sprites2D`, ses seuls dessins capturés : carte au pixel, caméra zoomée, tournée, hors champ, sous une caméra à PPU 16 = même image ; carte en `None` = carte en `LeftUp` déplacée, tuiles écrites identiques)
 - `TileMapRenderer.setTexturePosition` (rectangle de la tuile inchangé)
@@ -69,7 +70,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - durée d'appui et inactivité (`HeldAndIdleTimeTest` : 0 au tick de l'appui, temps réel en pause, au ralenti et sur un tick long, appui fait en pause, action cachée par le focus ou le blocage et nouvelles liaisons qui repartent de 0, action non liée ou non déclarée, chaque joueur le sien ; `idleTime` remis à 0 par chaque sorte d'entrée (touche, texte, curseur, molette, boutons, stick, gâchette, pavé tactile, action et axe simulés, bouton tenu), pas par un stick dans sa zone morte, un gyroscope ou un axe simulé à 0, saisie sous le focus comptée, gestionnaire bloqué, `simulateReleaseAll`, sans périphérique ; `ScriptInputModuleTest` : les mêmes temps en Lua)
 - `registry/Identifier` (hash sans allocation)
 - `registry/EngineRegistry` (ordre des plugins, collisions, `replace`, espaces, gel, sources de ressources et leur ordre)
-- la source du moteur (`EngineSourcesTest`, `-Dmightylib.resources.engine` ; `EngineResourcesTest` : contenu de la source du moteur, noms de `EngineResources`, polices, lot du moteur qui charge tous ses shaders ; `ResourcesEngineBatchTest` : batch du moteur chargé avant celui du jeu, `Resources.load` sur un thread interrompu : tout chargé, drapeau remis, batchs d'une scène sans effet avec `AllResourcesMethod` ; `ContextManager` : mappings du moteur remplacés par ceux du jeu)
+- la source du moteur (`EngineSourcesTest`, `-Dmightylib.resources.engine` ; `EngineResourcesTest` : contenu de la source du moteur, noms de `EngineResources`, polices (dont mesures entières et accents de la police pixel art, licences), lot du moteur qui charge tous ses shaders ; `ResourcesEngineBatchTest` : batch du moteur chargé avant celui du jeu, `Resources.load` sur un thread interrompu : tout chargé, drapeau remis, batchs d'une scène sans effet avec `AllResourcesMethod` ; `ContextManager` : mappings du moteur remplacés par ceux du jeu)
 - `registry/ServicesSection` (services, enveloppes (clé inconnue, autre contrat), fabriques des gestionnaires de scènes et d'entrées)
 - `services/` (tri `ServiceOrder`, création et phases `ServiceSet`, enveloppes : autour du repli, d'un remplaçant et d'une fabrique imposée, emboîtées, en échec, phases reçues)
 - `LifecycleHooks` (ordre, exception isolée, mode strict)

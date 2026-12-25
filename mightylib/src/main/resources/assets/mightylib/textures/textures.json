@@ -32,6 +32,22 @@
 			"engineMonoBoldItalic": {
 				"file": "engineMonoBoldItalic_0.png",
 				"qualityType": "linear"
+			},
+			"enginePixel": {
+				"file": "enginePixel_0.png",
+				"qualityType": "pixelart"
+			},
+			"enginePixelBold": {
+				"file": "enginePixelBold_0.png",
+				"qualityType": "pixelart"
+			},
+			"enginePixelItalic": {
+				"file": "enginePixelItalic_0.png",
+				"qualityType": "pixelart"
+			},
+			"enginePixelBoldItalic": {
+				"file": "enginePixelBoldItalic_0.png",
+				"qualityType": "pixelart"
 			}
 		}
 	}

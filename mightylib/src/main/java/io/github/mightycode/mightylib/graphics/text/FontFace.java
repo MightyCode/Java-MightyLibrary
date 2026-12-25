@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.text;
 
+import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -22,7 +23,7 @@ public final class FontFace extends SingleSourceDataType {
         name = original.name;
         fontAtlas = original.fontAtlas;
         addDependency(fontAtlas);
-        fontFile = new FontFile(original.path());
+        fontFile = createFile();
     }
 
     @Override
@@ -47,7 +48,13 @@ public final class FontFace extends SingleSourceDataType {
         fontAtlas = resources.getResource(TextureData.class, textureName);
         addDependency(fontAtlas);
 
-        fontFile = new FontFile(path());
+        fontFile = createFile();
+    }
+
+    private FontFile createFile() {
+        FontFile file = new FontFile(path());
+        file.setNearest(fontAtlas.getDefaultAspectTexture() == TextureParameters.PIXEL_ART_PARAMETERS);
+        return file;
     }
 
     // Fallback font (FontLoader.createFallback): no file, the characters are given

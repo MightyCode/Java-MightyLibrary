@@ -1,0 +1,22 @@
+{
+    "batchs": [
+        {
+            "type": "TextureData",
+            "files": [
+                "enginePixelBold",
+                "enginePixelItalic",
+                "enginePixelBoldItalic"
+            ],
+            "regex": []
+        },
+        {
+            "type": "FontFace",
+            "files": [
+                "enginePixelBold",
+                "enginePixelItalic",
+                "enginePixelBoldItalic"
+            ],
+            "regex": []
+        }
+    ]
+}

@@ -101,19 +101,28 @@ public final class EngineResources {
     // Derived from Liberation Mono 2.1.4: the font of the console, EngineConfig.setConsoleFont
     public static final String CONSOLE_FONT = "engineMono";
 
-    // Declared by the engine, but only the two regular ones are loaded by its batch (4 MB of texture each)
+    // Pixel art font derived from Comic Relief (SIL OFL 1.1): drawn at 16 pixels without smoothing, sharp at a font size
+    // of 16 and its multiples
+    public static final String PIXEL_FONT = "enginePixel";
+
+    // Declared by the engine, but only the regular style of each family is loaded by its batch (4 MB of texture for
+    // each style, 0.5 MB for the pixel art ones): a game which uses another style loads it by a batch of its own
     public static final String DEFAULT_FONT_BOLD = "engineSansBold";
     public static final String DEFAULT_FONT_ITALIC = "engineSansItalic";
     public static final String DEFAULT_FONT_BOLD_ITALIC = "engineSansBoldItalic";
     public static final String CONSOLE_FONT_BOLD = "engineMonoBold";
     public static final String CONSOLE_FONT_ITALIC = "engineMonoItalic";
     public static final String CONSOLE_FONT_BOLD_ITALIC = "engineMonoBoldItalic";
+    public static final String PIXEL_FONT_BOLD = "enginePixelBold";
+    public static final String PIXEL_FONT_ITALIC = "enginePixelItalic";
+    public static final String PIXEL_FONT_BOLD_ITALIC = "enginePixelBoldItalic";
 
-    private static final List<String> LOADED_FONTS = List.of(DEFAULT_FONT, CONSOLE_FONT);
+    private static final List<String> LOADED_FONTS = List.of(DEFAULT_FONT, CONSOLE_FONT, PIXEL_FONT);
 
     private static final List<String> FONTS = List.of(
             DEFAULT_FONT, DEFAULT_FONT_BOLD, DEFAULT_FONT_ITALIC, DEFAULT_FONT_BOLD_ITALIC,
-            CONSOLE_FONT, CONSOLE_FONT_BOLD, CONSOLE_FONT_ITALIC, CONSOLE_FONT_BOLD_ITALIC);
+            CONSOLE_FONT, CONSOLE_FONT_BOLD, CONSOLE_FONT_ITALIC, CONSOLE_FONT_BOLD_ITALIC,
+            PIXEL_FONT, PIXEL_FONT_BOLD, PIXEL_FONT_ITALIC, PIXEL_FONT_BOLD_ITALIC);
 
     // The fonts the engine declares (the name of the font is the name of its atlas)
     public static List<String> fonts() {

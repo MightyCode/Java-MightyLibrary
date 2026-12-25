@@ -404,6 +404,7 @@ public final class Text extends MeshRenderer {
 
         Direction.AnchorOffset(this.reference, rectangleSize.x, rectangleSize.y, referenceOffset);
         placeBox();
+        float textTop = onPixel(referenceOffset.y + padding.y);
 
         for (int j = 0; j < lines.length; ++j) {
             switch(this.alignment){
@@ -418,6 +419,8 @@ public final class Text extends MeshRenderer {
                     break;
             }
 
+            float lineLeft = onPixel(referenceOffset.x + lineAlignmentOffset + padding.x);
+
             for (int i = 0; i < lines[j].length(); i++) {
                 char c = lines[j].charAt(i);
 
@@ -431,9 +434,8 @@ public final class Text extends MeshRenderer {
                 fontChar = usedFont().getFontFile().getCharacter(c);
 
                 // Left, right, top, bottom of the character, its pen at the left top
-                TextLayout.CharacterQuad(fontChar, size,
-                        currentCharOffset.x + referenceOffset.x + lineAlignmentOffset + padding.x,
-                        currentCharOffset.y + referenceOffset.y + padding.y, temp);
+                TextLayout.CharacterQuad(fontChar, size, currentCharOffset.x + lineLeft,
+                        currentCharOffset.y + textTop, temp);
 
                 charPositions[charCount * SIZE_COORDINATES] = temp.x;
                 charPositions[charCount * SIZE_COORDINATES + 1] = temp.z;
@@ -473,6 +475,15 @@ public final class Text extends MeshRenderer {
         getMesh().setEbo(indices);
         getMesh().updateVbo(texturePosition, textureIndex);
         getMesh().updateVbo(charPositions, positionIndex);
+    }
+
+    // An atlas read by the nearest texel stays on the pixels of the camera: a line centered on an odd width would start
+    // on half a pixel, where the texel read by each pixel is a matter of rounding (columns doubled or lost)
+    private float onPixel(float offset) {
+        if (!usedFont().getFontFile().isNearest())
+            return offset;
+
+        return Math.round(offset * laidOutPixelsPerUnit) / laidOutPixelsPerUnit;
     }
 
     // Nothing drawn (no font yet, an empty or blank text): the box is the padding alone at its place, not the box of

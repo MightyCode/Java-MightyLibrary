@@ -31,6 +31,22 @@
 		"engineMonoBoldItalic": {
 			"texture": "engineMonoBoldItalic",
 			"info": "engineMonoBoldItalic.fnt"
+		},
+		"enginePixel": {
+			"texture": "enginePixel",
+			"info": "enginePixel.fnt"
+		},
+		"enginePixelBold": {
+			"texture": "enginePixelBold",
+			"info": "enginePixelBold.fnt"
+		},
+		"enginePixelItalic": {
+			"texture": "enginePixelItalic",
+			"info": "enginePixelItalic.fnt"
+		},
+		"enginePixelBoldItalic": {
+			"texture": "enginePixelBoldItalic",
+			"info": "enginePixelBoldItalic.fnt"
 		}
 	}
 }

@@ -12,6 +12,7 @@
             "files": [
                 "engineSans",
                 "engineMono",
+                "enginePixel",
                 "color/ffffffff",
                 "lut/neutral16"
             ],
@@ -21,7 +22,8 @@
             "type": "FontFace",
             "files": [
                 "engineSans",
-                "engineMono"
+                "engineMono",
+                "enginePixel"
             ],
             "regex": []
         },
