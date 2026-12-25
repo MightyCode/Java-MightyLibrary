@@ -158,7 +158,7 @@ NAV = (
                                       "guides/cutout-zones.md", "guides/screen-effects.md",
                                       "guides/combat.md", "guides/animations.md",
                                       "guides/sounds.md", "guides/music.md", "guides/game-time.md",
-                                      "guides/scheduling.md",
+                                      "guides/scheduling.md", "guides/random.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
                                       "guides/svg-drawings.md", "guides/svg-buttons.md",
                                       "guides/text-menus.md",

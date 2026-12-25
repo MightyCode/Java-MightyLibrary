@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 // A frame lasts half a second: a tweening of two seconds ends at the fourth update
@@ -315,9 +317,10 @@ class FloatTweeningTest {
 
     @Test
     void randomStartStaysInsideTheValues() {
+        Random random = new Random(1);
         for (int attempt = 0; attempt < 20; ++attempt) {
             FloatTweening tweening = twoSeconds(ETweeningOption.LoopMirrored);
-            tweening.initRandomTweening();
+            tweening.initRandomTweening(random);
             for (float value : run(tweening, 10)) {
                 assertTrue(value >= -EPS && value <= 10f + EPS, "value " + value);
             }
@@ -328,7 +331,7 @@ class FloatTweeningTest {
     void randomStartIsAvailableForEveryOption() {
         for (ETweeningOption option : ETweeningOption.values()) {
             FloatTweening tweening = twoSeconds(option);
-            assertSame(tweening, tweening.initRandomTweening());
+            assertSame(tweening, tweening.initRandomTweening(new Random(1)));
         }
     }
 

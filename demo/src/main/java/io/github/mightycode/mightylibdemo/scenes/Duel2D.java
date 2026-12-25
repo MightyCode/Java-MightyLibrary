@@ -99,7 +99,8 @@ public class Duel2D extends Scene {
 
         IInputManager inputs = context().getInputManager();
         level = new DuelLevel(phases(EDuelPhase.class),
-                resources().getResource(AnimationSetData.class, DuelLevel.BURSTS), inputs.player(0), inputs.player(1));
+                resources().getResource(AnimationSetData.class, DuelLevel.BURSTS), inputs.player(0), inputs.player(1),
+                engine().random().game(), engine().random().effects());
         level.setPainter(new Painter());
         // Player 0 drives the tank 0: nothing for a player on the keyboard
         level.setHitListener(player -> inputs.getGamepadManager().rumble(player, 0.6f, 1f, 0.3f, 0.2f));

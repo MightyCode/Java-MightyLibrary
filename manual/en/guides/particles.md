@@ -105,7 +105,8 @@ The builders give the same effect as a file. They also take what a file cannot: 
 [[example:Fireflies#scene]]
 
 - An [[api:IEmissionShape]] says where a particle is born and where it goes. Draw from the `Random` it receives alone:
-  [[api:Particles2D#setRandom|setRandom]] with a seed then gives the same picture at each run.
+  the same seed then gives the same picture at each run. It is the stream `effects()` of the engine
+  ([Random draws](random.md)), or the generator given to [[api:Particles2D#setRandom|setRandom]].
 - An [[api:IParticleBehavior]] receives every particle of a group at each step, after the engine moved them. Keep no
   state per particle in it. If it throws, the error is logged once and its emitter stops; the others go on.
 - A scene without entities makes its own [[api:Particles2D]], updates it, draws it and unloads it. To draw your own

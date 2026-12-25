@@ -57,7 +57,7 @@ public class WaveFunctionCollapse2D extends Scene {
         map.addDependency(rule);
         map.setPreloaded();
 
-        waveFunctionCollapseGrid = new WaveFunctionCollapseGrid(rule, map, mapSize);
+        waveFunctionCollapseGrid = new WaveFunctionCollapseGrid(rule, map, mapSize, engine().random().game());
         resources().addPreLoadedResource(map);
 
         waveFunctionCollapseGrid.waveFunctionAlgorithmStep(1);

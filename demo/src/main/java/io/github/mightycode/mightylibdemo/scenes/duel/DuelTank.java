@@ -37,13 +37,13 @@ public final class DuelTank extends Entity {
         left = side * DuelLevel.WIDTH / 2;
         setSize(SIZE, SIZE);
         add(new Hurtbox().setCategories(category));
-        prepare();
+        // In the middle of the field until the first round
+        prepare(DuelLevel.TOP + (DuelLevel.HEIGHT - DuelLevel.TOP - SIZE) / 2);
     }
 
-    // Ready for a round: in the middle of its half, every life, the gun loaded
-    void prepare() {
-        setPosition(left + (DuelLevel.WIDTH / 2 - SIZE) / 2,
-                DuelLevel.TOP + (DuelLevel.HEIGHT - DuelLevel.TOP - SIZE) / 2);
+    // Ready for a round: its top at y, between the sides of its half, every life, the gun loaded
+    void prepare(float y) {
+        setPosition(left + (DuelLevel.WIDTH / 2 - SIZE) / 2, y);
         lives = LIVES;
         reload.reset();
     }

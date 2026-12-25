@@ -41,13 +41,14 @@ public final class CommandsZone {
 
     private final Scene scene;
     private final DemoZoneArea area;
-    private final Random random = new Random();
+    private final Random random;
     private final List<Spawned> shapes = new ArrayList<>();
     private Text text;
 
     /** Built in the init of the scene; rect = {left, top, width, height} in units of the world. */
     public CommandsZone(Scene scene, float[] rect) {
         this.scene = scene;
+        random = scene.engine().random().effects();
         this.area = new DemoZoneArea(rect);
     }
 

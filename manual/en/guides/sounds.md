@@ -126,7 +126,8 @@ several recordings and what is drawn at each launch:
 [[example:step.sound]]
 
 You play its name, `step`, as any sound: the code does not change when a sound gets variants. The same variant is never
-drawn twice in a row.
+drawn twice in a row. The draws come from a stream of their own ([Random draws](random.md)): a sound never changes the
+game.
 
 | Field | Effect |
 |---|---|

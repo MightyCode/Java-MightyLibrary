@@ -35,6 +35,7 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   alone.
 - [Later: actions, sequences and phases](scheduling.md): call something in two seconds, chain the steps of a title, cut
   a scene into phases, wait between two shots.
+- [Random draws](random.md): draw the loot of a chest, replay a run from its seed, save in the middle of it, test it.
 - [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.
 - [Tweak values in game](tweak-values.md): change the fixed values of your game while it runs, and keep the ones you
   found.

@@ -170,6 +170,8 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         // their first players, its game time running at scale 1 (a freeze or a pause left by the previous test would
         // delay its first ticks)
         runner.releaseInputs().resetPlayers().resetGameTime().toEmptyScene();
+        // After it: the scene left by the previous test may still draw until it is replaced
+        runner.resetRandom();
         if (settings(context).checkLeaks())
             context.getStore(NAMESPACE).put(Map.class, runner.leakSnapshot());
         runner.engine().beginTest();

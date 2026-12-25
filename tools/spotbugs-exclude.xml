@@ -35,7 +35,7 @@
     <!-- A TestEngine is driven by the thread that started it only (its Javadoc): its fields are not shared. -->
     <Match>
         <Class name="io.github.mightycode.mightylib.test.TestEngine"/>
-        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_64BIT_PRIMITIVE"/>
     </Match>
     <!-- Flags of an engine written and read on its own thread only: its setup, its loop and its shutdown run on the
          thread that runs it (EngineLoop, or the test thread of a TestEngine). -->

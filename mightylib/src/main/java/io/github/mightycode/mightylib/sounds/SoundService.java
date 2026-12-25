@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.sound.SoundDescription;
@@ -157,13 +158,15 @@ public final class SoundService implements ISoundService {
     private boolean fewVoicesReported;
 
     /**
+     * A service that draws the variants of the sounds from the stream {@code sounds()} of the current engine
+     * ({@code Engine.random()}).
      * @param gainTree the content of the gain tree file, {@code null} for none (every sound keeps a gain of 1)
      * @param device   without voices yet; the service closes it ({@link #terminate}), or this constructor if it fails
      * @param voices   the sounds heard at once at most, 1 at least
      */
     public SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
         this(resources, gainTree, device, voices, SoundService::CurrentOwner, SoundService::GamePaused,
-                SoundService::CameraOf, SoundService::DefaultViewWidth, new Random());
+                SoundService::CameraOf, SoundService::DefaultViewWidth, EngineRandom.Sounds());
     }
 
     // Tests: the owner of the sounds, the pause of the game, the cameras, the view and the draws are those they give

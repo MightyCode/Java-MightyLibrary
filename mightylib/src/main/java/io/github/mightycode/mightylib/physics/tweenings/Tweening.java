@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.tweenings.internal.*;
 import org.apiguardian.api.API;
 
+import java.util.Random;
+
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
@@ -237,17 +239,21 @@ public abstract class Tweening<T> {
     }
 
 
-    public final Tweening<T> initRandomTweening(){
-        elapsed = Math.random() * duration;
+    /**
+     * Starts at a time drawn at random, and in a direction drawn at random when the option has two. The generator is
+     * {@code Engine.random().game()} when the value counts for the game, {@code effects()} when it is only seen.
+     */
+    public final Tweening<T> initRandomTweening(Random random){
+        elapsed = random.nextDouble() * duration;
 
         if (this.option == ETweeningOption.DirectMirrored
                 || this.option == ETweeningOption.LoopMirrored){
-            if (Math.random() >= 0.5){
+            if (random.nextBoolean()){
                 this.mirrored = true;
             }
         } else if (this.option == ETweeningOption.DirectReversed
                 || this.option == ETweeningOption.LoopReversed){
-            if (Math.random() >= 0.5){
+            if (random.nextBoolean()){
                 this.reversed = true;
             }
         }

@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
+import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.ICamera2DFrameHook;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
@@ -109,11 +110,11 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private final ICamera2DFrameHook frameHook = ignored -> placeForFrame();
 
     /**
-     * Follows nothing until a target is given: the camera stays where it is. Its shake draws from a new
-     * {@link Random}.
+     * Follows nothing until a target is given: the camera stays where it is. Its shake draws from
+     * the stream {@code effects()} of the current engine ({@code Engine.random()}).
      */
     public FollowCamera2DComponent(Camera2D camera) {
-        this(camera, new Random());
+        this(camera, EngineRandom.Effects());
     }
 
     /**

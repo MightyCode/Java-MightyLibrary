@@ -95,7 +95,8 @@ height)` in the world of the entity that calls, `physics.bodiesIn(x, y, width, h
 whose body overlaps the area, the caller left out; up to four names of categories, all without them) and
 `physics.fits(x, y, width, height)` (no solid tile in the area) in its physics world, `sound.play(name)` and
 `sound.playAt(name, x, y)` (a sound played once and forgotten, [below](#the-sounds-of-an-entity)), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
-and `camera.position()`, and at the top of the file
+and `camera.position()`, `random.effects(min, max)` (a draw that changes nothing in those of the game, which
+`math.random` takes: [Random draws](random.md#in-a-script)), and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.
 
@@ -631,6 +632,7 @@ A command runs outside of any entity, so it has no `self`: it changes the state 
 - [The time of the game](game-time.md): the module `time`, a pause that stops the scripts and their waits.
 - [2D lighting and shadows](lighting-2d.md): the lights and occluders the scripts declare.
 - [The time of the game](game-time.md#sounds-that-pause-with-the-game): the sounds that pause with the game.
+- [Random draws](random.md#in-a-script): `math.random`, the module `random`, the seed.
 - [Sounds](sounds.md) and [Music](music.md): the descriptions, the voices, the volumes, the layers.
 - [Test your game](../getting-started/test-your-game.md#test-without-a-window): scripts and their animations driven by
   simulated actions, without window.

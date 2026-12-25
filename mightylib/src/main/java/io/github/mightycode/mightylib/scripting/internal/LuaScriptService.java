@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scripting.internal;
 
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
@@ -171,7 +172,7 @@ public final class LuaScriptService implements IScriptService {
      */
     public static LuaScriptService Open(Engine engine) {
         LuaScriptService service = new LuaScriptService(ReadPrelude(engine.resources().sources()),
-                engine.registrations().scriptModules());
+                engine.registrations().scriptModules(), engine.random().game());
         // require("common/effect") is the value of the script resource of this name
         service.setRequire(name -> ScriptData.Require(engine.resources(), name));
         service.setStats(engine.stats());
@@ -204,8 +205,8 @@ public final class LuaScriptService implements IScriptService {
         throw new IllegalStateException(what + " " + path + " is not in the source of the engine");
     }
 
-    // Package-private: the tests give the prelude and the modules themselves
-    LuaScriptService(byte[] prelude, List<HostModule> modules) {
+    // Package-private: the tests give the prelude, the modules and the generator of math.random themselves
+    LuaScriptService(byte[] prelude, List<HostModule> modules, SeededRandom random) {
         this.modules = List.copyOf(modules);
         owner = Thread.currentThread();
         Lua created;
@@ -244,6 +245,15 @@ public final class LuaScriptService implements IScriptService {
             pushHost(created, "exhausted", ScriptSignature.of("True once the budget is used up")
                     .returns("exhausted", EScriptType.BOOLEAN), call -> call.result(isExhausted()), true);
             created.setField(-2, "exhausted");
+            // math.random of the scripts, its arguments read by the prelude
+            pushHost(created, "random_number", ScriptSignature.of("A number from 0 to 1 excluded")
+                    .returns("value", EScriptType.NUMBER), call -> call.result(random.nextDouble()), true);
+            created.setField(-2, "random_number");
+            pushHost(created, "random_integer", ScriptSignature.of("An integer between two others, both included")
+                            .argument("low", EScriptType.INTEGER).argument("high", EScriptType.INTEGER)
+                            .returns("value", EScriptType.INTEGER),
+                    call -> call.result(random.range(call.integer(0), call.integer(1))), true);
+            created.setField(-2, "random_integer");
             // The global require of the scripts, called by them. Its result is a value of a script, which no
             // function of a module can return: the type declared for it is not read
             pushHost(created, "require", ScriptSignature.of("The value of another script")

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.utils;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
+import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import org.joml.Vector2f;
 
 import java.util.Objects;
@@ -18,9 +19,9 @@ public final class Shaking2D {
     private final Vector2f amplitude;
     private final Vector2f value;
 
-    /** A shake drawn from a new {@link Random}: not replayable. */
+    /** A shake drawn from the stream {@code effects()} of the current engine ({@code Engine.random()}). */
     public Shaking2D(Vector2fTweening tweening){
-        this(tweening, new Random());
+        this(tweening, EngineRandom.Effects());
     }
 
     /** A shake drawn from this random, kept and used by each update (a seeded one replays the same offsets). */

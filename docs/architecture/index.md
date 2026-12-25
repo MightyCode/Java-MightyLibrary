@@ -7,6 +7,7 @@
 - `boucle.md` (`main`) : `MainLoop`, boucle d'un thread, ticks, arrêt.
 - `temps.md` (`main/utils`) : `GameTime`, horloges, échelle, pas fixe.
 - `actions-differees.md` (`scheduling`) : planificateur, séquences, phases, recharge, par scène et par entité.
+- `hasard.md` (`random`) : `SeededRandom`, flux nommés du moteur, graine, qui tire où, Lua.
 - `threads.md` (`main`) : thread principal, workers, règles GL.
 - `moteur-et-vue.md` (`main`) : `Engine`, vue courante, moteur du thread.
 - `plugins-registre.md` (`registry`) : `IPlugin`, sections du registre, identifiants.

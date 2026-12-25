@@ -107,6 +107,19 @@ class ProblemsKitTest {
         }
     }
 
+    // Here for @Isolated: the property is the one of the process, its warning would reach the engines of other classes
+    @Test
+    void aSeedThatIsNotANumberIsSaidOnce() {
+        System.setProperty(EngineConfig.RANDOM_SEED_PROPERTY, "lucky");
+        try (TestEngine engine = started()) {
+            assertEquals(1, engine.problems().stream()
+                    .filter(entry -> entry.message().contains(EngineConfig.RANDOM_SEED_PROPERTY)).count());
+            assertEquals(TestEngine.RANDOM_SEED, engine.engine().random().seed());
+        } finally {
+            System.clearProperty(EngineConfig.RANDOM_SEED_PROPERTY);
+        }
+    }
+
     // A threshold of the game quiets a category, it does not hide its warnings from the tests
     @Test
     void aWarningUnderItsThresholdIsStillRecorded() {
