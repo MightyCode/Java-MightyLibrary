@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
 import org.junit.jupiter.api.AfterAll;
@@ -225,6 +226,7 @@ class EngineExtensionTest {
                 game.setScale(0.5f);
                 game.freeze(60f);
                 game.pause();
+                game.pause(Identifier.of("game", "menu"));
                 game.step(5);
             });
             scenes.frames(1);

@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.main.utils;
 
+import io.github.mightycode.mightylib.registry.Identifier;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -9,6 +12,9 @@ class ClockTest {
     private static final long TICK = 20_000_000L;
     private static final float TICK_SECONDS = 0.02f;
     private static final float CAP = 0.08f;
+
+    private static final Identifier MENU = Identifier.of("game", "menu");
+    private static final Identifier PAD_LOST = Identifier.of("game", "pad_lost");
 
     private final Clock game = new Clock(null);
 
@@ -47,6 +53,74 @@ class ClockTest {
         tick();
         assertEquals(TICK_SECONDS, game.delta(), 1e-6);
         assertEquals(0.04, game.now(), 1e-6);
+    }
+
+    // A menu opened over a lost gamepad: the first that lifts its pause does not lift the other
+    @Test
+    void pausesOfDifferentNamesAddUp() {
+        game.pause(PAD_LOST);
+        game.pause(MENU);
+        game.pause();
+        assertEquals(List.of(PAD_LOST, MENU, Clock.DEFAULT_PAUSE), game.pauses());
+
+        game.resume(PAD_LOST);
+        assertFalse(game.isPausedBy(PAD_LOST));
+        assertTrue(game.isPausedBy(MENU));
+        game.resume();
+        assertTrue(game.isPaused());
+        tick();
+        assertFalse(game.advanced());
+
+        game.resume(MENU);
+        assertFalse(game.isPaused());
+        tick();
+        assertTrue(game.advanced());
+    }
+
+    // A pause asked at each tick is one pause; a name that does not pause lifts nothing
+    @Test
+    void aPauseAskedTwiceIsLiftedOnce() {
+        game.pause(MENU);
+        game.pause(MENU);
+        game.resume(PAD_LOST);
+        game.resume();
+        assertEquals(List.of(MENU), game.pauses());
+        game.resume(Identifier.of("game", "menu"));
+        assertFalse(game.isPaused());
+        assertThrows(NullPointerException.class, () -> game.pause(null));
+        assertThrows(NullPointerException.class, () -> game.resume(null));
+    }
+
+    @Test
+    void everyPauseLiftedAtOnceLeavesTheOneOfTheParent() {
+        Clock child = game.child();
+        game.pause(MENU);
+        child.pause();
+        child.pause(PAD_LOST);
+        assertFalse(child.isPausedBy(MENU), "the pause of its parent is not its own");
+        child.resumeAll();
+        assertTrue(child.pauses().isEmpty());
+        assertTrue(child.isPaused());
+        game.resumeAll();
+        assertFalse(child.isPaused());
+    }
+
+    @Test
+    void theStepsLeftStayWhileAPauseIsLeft() {
+        game.pause(MENU);
+        game.pause(PAD_LOST);
+        game.step(3);
+        game.resume(MENU);
+        assertEquals(3, game.stepsLeft());
+        tick();
+        assertTrue(game.advanced());
+        game.resume(PAD_LOST);
+        assertEquals(0, game.stepsLeft());
+
+        game.pause(MENU);
+        game.step(2);
+        game.resumeAll();
+        assertEquals(0, game.stepsLeft());
     }
 
     @Test

@@ -5,12 +5,16 @@ function Keeper:read()
     return time.now(), time.delta(), time.real(), time.scale(), time.isPaused(), time.isFrozen()
 end
 
-function Keeper:pauseGame()
-    time.pause()
+function Keeper:pauseGame(name)
+    time.pause(name)
 end
 
-function Keeper:resumeGame()
-    time.resume()
+function Keeper:resumeGame(name)
+    time.resume(name)
+end
+
+function Keeper:pausedBy(name)
+    return time.isPaused(name)
 end
 
 function Keeper:slow(scale)

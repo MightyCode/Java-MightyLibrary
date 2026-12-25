@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.registry.Identifier;
 
 /**
  * The example of the page about the time of the game: what the update of a scene does with it. A pause menu that keeps
@@ -43,6 +44,19 @@ public final class GameClock {
         // The menu moves in real time: it keeps pulsing in the pause
         if (game.isPaused())
             menuTime += GameTime.RealDeltaTime();
+    }
+    // @end
+
+    // @start region=names
+    private static final Identifier DIALOG = Identifier.of("mygame", "dialog");
+
+    // The dialog pauses the game under its own name: closing the pause menu over it does not lift it
+    public void showDialog(boolean shown) {
+        Clock game = Engine.current().time().game();
+        if (shown)
+            game.pause(DIALOG);
+        else
+            game.resume(DIALOG);
     }
     // @end
 
@@ -91,6 +105,7 @@ public final class GameClock {
     public void unload() {
         Clock game = Engine.current().time().game();
         game.resume();
+        game.resume(DIALOG);
         game.setScale(1f);
         physics.unregister();
         rowPhysics.unregister();

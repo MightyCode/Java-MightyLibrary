@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
@@ -22,6 +23,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.ShakeCamera2DComponent;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.Music;
@@ -428,12 +430,17 @@ public final class EngineScriptModules {
                         + "hit stop); overlapping freezes keep the longest").argument("seconds", EScriptType.NUMBER),
                         EngineScriptModules::freeze)
                 .function("pause", ScriptSignature.of("Pauses the game from the next tick: the worlds, the sounds "
-                        + "that follow it and the rumble stop; the scene and its menu go on"),
-                        call -> time().game().pause())
-                .function("resume", ScriptSignature.of("Resumes the game from the next tick"),
-                        call -> time().game().resume())
-                .function("isPaused", ScriptSignature.of("The game is paused").returns("paused",
-                        EScriptType.BOOLEAN), call -> call.result(time().game().isPaused()))
+                        + "that follow it and the rumble stop; the scene and its menu go on. Pauses of different "
+                        + "names (a full identifier: \"game:dialog\") add up: the game goes on once all are lifted")
+                        .optional("name", EScriptType.SYMBOL),
+                        call -> time().game().pause(pauseName(call, "time.pause")))
+                .function("resume", ScriptSignature.of("Lifts the pause of this name from the next tick, without name "
+                        + "the one of time.pause()").optional("name", EScriptType.SYMBOL),
+                        call -> time().game().resume(pauseName(call, "time.resume")))
+                .function("isPaused", ScriptSignature.of("The game is paused: by the pause of this name, by any without "
+                        + "name").optional("name", EScriptType.SYMBOL).returns("paused", EScriptType.BOOLEAN),
+                        call -> call.result(call.has(0) ? time().game().isPausedBy(pauseName(call, "time.isPaused"))
+                                                        : time().game().isPaused()))
                 .function("isFrozen", ScriptSignature.of("The game is frozen (time.freeze)").returns("frozen",
                         EScriptType.BOOLEAN), call -> call.result(time().game().isFrozen()));
     }
@@ -443,6 +450,18 @@ public final class EngineScriptModules {
         if (engine == null)
             throw new ScriptException("time: no engine here");
         return engine.time();
+    }
+
+    // The optional first argument, the pause without name when left out
+    private static Identifier pauseName(IHostCall call, String function) {
+        if (!call.has(0))
+            return Clock.DEFAULT_PAUSE;
+        String name = call.service().symbolName(call.symbol(0));
+        try {
+            return Identifier.parse(name);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException(function + ": the name ->" + name + "<- is not an identifier (\"game:dialog\")");
+        }
     }
 
     private static void setScale(IHostCall call) {

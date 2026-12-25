@@ -44,7 +44,7 @@ class TimeGenComTest {
     @AfterEach
     void tearDown() {
         Clock game = time.game();
-        game.resume();
+        game.resumeAll();
         game.setScale(1);
         while (game.isFrozen())
             tick();
@@ -80,11 +80,30 @@ class TimeGenComTest {
         tick();
         assertEquals(0f, time.deltaTime());
         assertTrue(time.realDeltaTime() > 0);
-        assertTrue(run("time").getMessage().contains(", paused"));
+        CommandResult state = run("time");
+        assertTrue(state.getMessage().contains(", paused by mightylib:console,"), state.getMessage());
+        assertEquals("[\"mightylib:console\"]", state.getData().getJSONArray("pauses").toString());
 
         assertEquals("Game resumed", run("time resume").getMessage());
         tick();
         assertTrue(time.deltaTime() > 0);
+    }
+
+    // The pause of the game (its menu) and the one of the console: each lifts its own, unless all is asked
+    @Test
+    void resumesItsOwnPauseUnlessAllAreAsked() {
+        Clock game = time.game();
+        game.pause();
+        run("time pause");
+        game.resume();
+        assertTrue(game.isPaused());
+
+        game.pause();
+        assertEquals("Still paused by mightylib:default (time resume all lifts every pause)",
+                run("time resume").getMessage());
+        assertTrue(game.isPaused());
+        assertEquals("Game resumed", run("time resume all").getMessage());
+        assertFalse(game.isPaused());
     }
 
     @Test

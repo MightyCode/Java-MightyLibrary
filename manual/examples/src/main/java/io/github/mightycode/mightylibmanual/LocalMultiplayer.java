@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
@@ -143,7 +144,8 @@ public final class LocalMultiplayer {
         // @end
 
         // @start region=lost
-        private boolean paused;
+        // Its own pause: the one of a menu opened meanwhile stays
+        private static final Identifier DEVICE_LOST = Identifier.of("paddles", "device_lost");
 
         @Override
         public void update() {
@@ -154,13 +156,10 @@ public final class LocalMultiplayer {
 
             // A device lost during the match: the game waits, not this method
             Clock game = engine().time().game();
-            if (started && !complete && !game.isPaused()) {
-                game.pause();
-                paused = true;
-            } else if (complete && paused) {
-                game.resume();
-                paused = false;
-            }
+            if (started && !complete)
+                game.pause(DEVICE_LOST);
+            else
+                game.resume(DEVICE_LOST);
 
             if (started) {
                 for (Paddle paddle : paddles)
@@ -173,8 +172,7 @@ public final class LocalMultiplayer {
         @Override
         public void unload() {
             super.unload();
-            if (paused)
-                engine().time().game().resume();
+            engine().time().game().resume(DEVICE_LOST);
             if (players != null) {
                 // The keys to their first player, then a player for each gamepad without one
                 players.reset();

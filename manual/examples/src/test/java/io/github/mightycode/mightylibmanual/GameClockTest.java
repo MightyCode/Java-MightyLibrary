@@ -1,10 +1,12 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The example of the page about the time of the game: the worlds stop in the pause while the menu moves, a hit stops
@@ -29,6 +31,15 @@ class GameClockTest {
             assertTrue(engine.supply(clock::menuTime) > 0);
             engine.step();
             engine.run(() -> clock.update(true));
+
+            // The menu opened then closed over a dialog: the game waits for the end of the dialog
+            Clock game = engine.engine().time().game();
+            engine.run(() -> clock.showDialog(true));
+            engine.run(game::pause);
+            engine.run(game::resume);
+            assertTrue(engine.supply(game::isPaused));
+            engine.run(() -> clock.showDialog(false));
+            assertFalse(engine.supply(game::isPaused));
 
             // A hit stop of 80 ms: about 5 ticks of 1 / 60 s without step
             engine.run(clock::onHit);

@@ -246,6 +246,23 @@ class Duel2DTest {
         assertTrue(runner.execute("time resume").isSuccess());
     }
 
+    // The console pauses a duel already paused by a gamepad lost: neither lifts the pause of the other
+    @Test
+    void theConsoleDoesNotLiftThePauseOfALostGamepad(SceneRunner runner) {
+        open(runner);
+        Gamepad gamepad = plug(runner);
+        fire(runner, gamepad);
+        fire(runner, GLFW_KEY_ENTER);
+        until(runner, EDuelPhase.FIGHT);
+        unplug(runner, gamepad);
+        assertTrue(runner.execute("time pause").isSuccess());
+        assertTrue(runner.execute("time resume").isSuccess());
+        runner.frames(2);
+        assertTrue(game(runner).isPaused());
+        fire(runner, GLFW_KEY_SPACE);
+        assertFalse(game(runner).isPaused());
+    }
+
     @Test
     void theInputsAndTheTimeAreGivenBack(SceneRunner runner) {
         open(runner);

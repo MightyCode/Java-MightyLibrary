@@ -33,6 +33,21 @@ The scene itself is never paused: it holds the menu. What must move in the pause
 [[api:GameTime#RealDeltaTime()|GameTime.RealDeltaTime()]] and [[api:GameTime#RealTime()|RealTime()]]. The text
 menus, the scroll lists, the free camera and the console of the engine already do.
 
+### Several pauses at once
+
+A dialog stops the game, the player opens the pause menu over it, then closes the menu: the game must wait for the end
+of the dialog. Give each reason to stop its own name, an [[api:Identifier]]:
+
+[[example:GameClock#names]]
+
+- The clock is paused while one name is left: [[api:Clock#resume(Identifier)|resume(name)]] lifts that pause only.
+- Pausing twice under the same name is one pause: it can be asked at each tick.
+- `pause()` and `resume()` without name are one more pause, enough for a game with a single menu.
+- [[api:Clock#isPaused()|isPaused()]] says whether the clock is stopped, whoever asked it;
+  [[api:Clock#isPausedBy(Identifier)|isPausedBy(name)]] whether this name holds it, and
+  [[api:Clock#pauses()|pauses()]] lists the names, to find the one that was forgotten.
+- Lift the pauses of a scene in its `unload()`: the clock belongs to the engine, the next scene would start stopped.
+
 ## Sounds that pause with the game
 
 The music goes on under the pause menu; the footsteps and the machines of the level stop. Mark the nodes of the gain
@@ -105,6 +120,7 @@ The module `time` reads and drives the time of the game of the engine of the scr
 | `time.now()`, `time.delta()` | the time of the game and its last delta, seconds |
 | `time.real()` | the real time, seconds |
 | `time.pause()`, `time.resume()`, `time.isPaused()` | the pause, from the next tick |
+| `time.pause("mygame:dialog")`, `time.resume(…)`, `time.isPaused(…)` | a pause under its own name |
 | `time.setScale(x)`, `time.scale()` | the speed of the game |
 | `time.freeze(seconds)`, `time.isFrozen()` | a hit stop, in real seconds |
 
@@ -114,8 +130,9 @@ The `dt` given to `update(dt)` is the delta of the clock of the world of the ent
 
 | Command | Effect |
 |---|---|
-| `time` | the real time, the time of the game, its scale, pause and freeze |
-| `time pause`, `time resume` | pauses the game, the console and the free camera go on |
+| `time` | the real time, the time of the game, its scale, who pauses it, its freeze |
+| `time pause`, `time resume` | the pause of the console: the console and the free camera go on |
+| `time resume all` | lifts the pauses of the game too |
 | `time step 3` | while paused, moves the game by three ticks, then pauses again |
 | `time scale 0.5` | half speed |
 | `time freeze 0.5` | a freeze of half a second |

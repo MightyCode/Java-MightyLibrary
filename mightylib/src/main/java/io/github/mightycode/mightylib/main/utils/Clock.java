@@ -1,8 +1,11 @@
 package io.github.mightycode.mightylib.main.utils;
 
+import io.github.mightycode.mightylib.registry.Identifier;
+
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * A clock that can be paused, slowed down, sped up or frozen: the time of the game of an engine
@@ -11,6 +14,9 @@ import java.util.List;
  * applies from the next one. Used on the thread of its engine.
  */
 public final class Clock implements IClock {
+    /** The pause of {@link #pause()} and {@link #resume()}, which give no name. */
+    public static final Identifier DEFAULT_PAUSE = Identifier.of(Identifier.ENGINE_NAMESPACE, "default");
+
     private static final double NANO_TO_SEC = 1_000_000_000.0;
     private static final double MAX_FREEZE_SECONDS = 24 * 3600;
 
@@ -20,7 +26,8 @@ public final class Clock implements IClock {
     // Moved with this clock; a child nobody uses any more is forgotten
     private final List<WeakReference<Clock>> children = new ArrayList<>();
 
-    private boolean paused;
+    // The pauses asked and not lifted, in their order: paused while one is left. A list: rarely more than two
+    private final List<Identifier> pauses = new ArrayList<>(2);
     private float scale = 1;
 
     // Real time left to the freeze, in nanoseconds
@@ -57,7 +64,7 @@ public final class Clock implements IClock {
 
     @Override
     public boolean isPaused() {
-        return paused || (parent != null && parent.isPaused());
+        return !pauses.isEmpty() || (parent != null && parent.isPaused());
     }
 
     @Override
@@ -67,7 +74,7 @@ public final class Clock implements IClock {
 
     @Override
     public float sinceAdvance() {
-        if (paused || freezeLeft > 0)
+        if (!pauses.isEmpty() || freezeLeft > 0)
             return 0;
 
         double base = parent == null ? frameSeconds : parent.sinceAdvance();
@@ -79,15 +86,50 @@ public final class Clock implements IClock {
         return (float) (freezeLeft / NANO_TO_SEC);
     }
 
-    /** Pauses this clock (and its children) from the next tick, until {@link #resume()}. */
+    /** Pauses this clock (and its children) from the next tick, until {@link #resume()}: {@link #DEFAULT_PAUSE}. */
     public void pause() {
-        paused = true;
+        pause(DEFAULT_PAUSE);
     }
 
-    /** Resumes this clock from the next tick (it still follows the pause of its parent). */
+    /**
+     * Pauses this clock (and its children) from the next tick, until {@link #resume(Identifier)} with the same name. The
+     * pauses of different names add up (a menu over a lost gamepad): the clock moves again once all are lifted. A name
+     * that already pauses it changes nothing.
+     */
+    public void pause(Identifier name) {
+        if (!isPausedBy(name))
+            pauses.add(name);
+    }
+
+    /**
+     * Lifts the pause of {@link #pause()} from the next tick. The clock stays paused while a pause of another name is
+     * left, or while its parent is paused.
+     */
     public void resume() {
-        paused = false;
+        resume(DEFAULT_PAUSE);
+    }
+
+    /** Lifts the pause of this name only, from the next tick; nothing when it does not pause this clock. */
+    public void resume(Identifier name) {
+        pauses.remove(Objects.requireNonNull(name, "name"));
+        if (pauses.isEmpty())
+            stepsLeft = 0;
+    }
+
+    /** Lifts every pause of this clock itself, whoever asked them (it still follows the pause of its parent). */
+    public void resumeAll() {
+        pauses.clear();
         stepsLeft = 0;
+    }
+
+    /** Whether the pause of this name holds this clock itself (not its parent). */
+    public boolean isPausedBy(Identifier name) {
+        return pauses.contains(Objects.requireNonNull(name, "name"));
+    }
+
+    /** The names that pause this clock itself, in the order they were asked: a copy, empty when it is not paused. */
+    public List<Identifier> pauses() {
+        return List.copyOf(pauses);
     }
 
     /**
@@ -98,7 +140,7 @@ public final class Clock implements IClock {
      * @throws IllegalArgumentException when ticks is not positive
      */
     public void step(int ticks) {
-        if (!paused)
+        if (pauses.isEmpty())
             throw new IllegalStateException("A clock steps only while paused");
         if (ticks <= 0)
             throw new IllegalArgumentException("Steps a positive number of ticks: " + ticks);
@@ -160,7 +202,7 @@ public final class Clock implements IClock {
         realNanos = Math.max(0, realNanos);
         double base = parent == null ? Math.min(realNanos / NANO_TO_SEC, maxSeconds) : parent.delta;
         double moved;
-        if (paused) {
+        if (!pauses.isEmpty()) {
             moved = 0;
             if (stepsLeft > 0) {
                 --stepsLeft;

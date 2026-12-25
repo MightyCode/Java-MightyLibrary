@@ -56,8 +56,8 @@ player, or somebody else with another device, presses the button again. The same
 
 - Read the arrivals in `update()`: it is called in a pause, unlike the [phases and the scheduler](scheduling.md) of the
   scene and the worlds of entities.
-- Resume only the pause you asked: another one, of your menu or of the command `time pause`, is not yours to lift. The
-  clock has one pause for everybody, so a menu that can open meanwhile needs a rule of your own.
+- The pause has [its own name](game-time.md#several-pauses-at-once): a menu opened meanwhile, or the command
+  `time pause`, neither lifts it nor is lifted by it.
 
 ## Leaving the screen
 
