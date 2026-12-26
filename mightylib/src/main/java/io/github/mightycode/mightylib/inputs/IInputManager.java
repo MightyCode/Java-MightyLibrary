@@ -54,7 +54,7 @@ public interface IInputManager extends IInputs {
 
     /**
      * The focus: while an owner holds it (the console is typing in this window, a text field), the scene sees neither
-     * the keyboard, nor the mouse, nor any action, except the actions of the engine (namespace mightylib).
+     * the keyboard, nor the mouse, nor any action, except those of {@link EngineActions}.
      */
     InputFocus focus();
 

@@ -26,7 +26,7 @@ public final class TestInputs {
     }
 
     // A manager whose keyboard only has simulated keys (gamepads can be null)
-    static InputManager KeyboardManager(GamepadManager gamepads, InputRegistry registry) {
+    public static InputManager KeyboardManager(GamepadManager gamepads, InputRegistry registry) {
         return new InputManager(new KeyboardManager(), null, new InputPlayers(registry, gamepads), registry);
     }
 

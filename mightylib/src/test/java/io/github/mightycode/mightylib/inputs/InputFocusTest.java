@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
-import io.github.mightycode.mightylib.registry.Identifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -12,8 +11,8 @@ import static org.lwjgl.glfw.GLFW.*;
 // While an owner holds the focus, the game sees no action but those of the engine (no keyboard nor mouse here)
 class InputFocusTest {
     private static final InputAction GAME = InputAction.of("test_input_focus:game_action");
-    private static final InputAction ENGINE = InputAction.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "test_input_focus"));
-    private static final InputRegistry REGISTRY = TestInputs.Registry(GAME, ENGINE);
+    private static final InputAction ENGINE = EngineActions.TOGGLE_CONSOLE;
+    private static final InputRegistry REGISTRY = TestInputs.Registry(GAME, ENGINE, MenuActions.UP);
 
     private FakeGamepadSource source;
     private GamepadManager gamepads;
@@ -32,6 +31,7 @@ class InputFocusTest {
         inputManager.init(new ActionInput[]{
                 new ActionInput(GAME, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
                 new ActionInput(ENGINE, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
+                new ActionInput(MenuActions.UP, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
         });
         focus = inputManager.focus();
 
@@ -65,6 +65,20 @@ class InputFocusTest {
 
         focus.release("owner");
         assertTrue(inputManager.getState(GAME));
+    }
+
+    // They are of the namespace of the engine, but for the menus of the game
+    @Test
+    void theActionsOfTheMenusAreHiddenAsThoseOfTheGame() {
+        assertTrue(inputManager.getState(MenuActions.UP));
+        focus.request("owner");
+        assertFalse(inputManager.getState(MenuActions.UP));
+        assertFalse(inputManager.inputPressed(MenuActions.UP));
+
+        focus.release("owner");
+        assertTrue(inputManager.getState(MenuActions.UP));
+        inputManager.setBlocked(true);
+        assertFalse(inputManager.getState(MenuActions.UP));
     }
 
     @Test
