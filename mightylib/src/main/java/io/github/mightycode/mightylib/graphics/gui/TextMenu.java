@@ -177,6 +177,19 @@ public final class TextMenu {
         return this;
     }
 
+    /**
+     * An inactive menu reads no input and shows no entry selected, but keeps its selection for its return: a menu
+     * under another one. Active by default. What is held when it becomes active does nothing in it until its release.
+     */
+    public TextMenu setActive(boolean active) {
+        group.setActive(active);
+        return this;
+    }
+
+    public boolean isActive() {
+        return group.isActive();
+    }
+
     // ---- Sounds and listener ----
 
     /**
@@ -282,13 +295,35 @@ public final class TextMenu {
         return style;
     }
 
+    /**
+     * From the center of the first row shown to the center of the last one, in units of the camera, 0 with one row: to
+     * place the menu in the middle of something.
+     */
+    public float height() {
+        float spaces = 0;
+        int rows = 0;
+        for (TextMenuEntry entry : entries) {
+            if (!entry.isVisible())
+                continue;
+            if (rows > 0)
+                spaces += entry.spaceBefore();
+            ++rows;
+        }
+        return rows < 2 ? 0 : (rows - 1) * step() + spaces;
+    }
+
+    // Between two rows, with an entry at least
+    private float step() {
+        return spacing > 0 ? spacing : entries.get(0).button().text().lineHeight() * DEFAULT_SPACING;
+    }
+
     // The rectangles of the rows shown, from the position, the font and the style of now: these can change at any time
     // (a font loaded, a style shared), so it is done at each update and display, without allocation
     private void layout() {
         if (entries.isEmpty())
             return;
 
-        float step = spacing > 0 ? spacing : entries.get(0).button().text().lineHeight() * DEFAULT_SPACING;
+        float step = step();
         float height = rowHeight > 0 ? rowHeight : step;
         float width = rowWidth > 0 ? rowWidth : widestRow();
         float left = columnLeft(width);

@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 import java.util.Objects;
 
@@ -73,6 +74,10 @@ public abstract class Screen implements IView {
     private GUIGroup group;
 
     private Camera2D mainCamera, screenCamera;
+    // Null: nothing between the screen and what is below
+    private Color4f veilColor;
+    // Made at the launch, or when a color is first given after it
+    private ScreenVeil veil;
     // Made at the first use
     private DrawBatch2D batch2D;
     private DebugDraw2D debugDraw;
@@ -223,6 +228,26 @@ public abstract class Screen implements IView {
 
     public final boolean isHidingBelow() { return hidesBelow; }
 
+    /**
+     * The color drawn between the screen and what is below, over the whole virtual screen (copied): (0, 0, 0, 0.6)
+     * darkens the scene. Null for none, the default.
+     */
+    public final Screen setVeil(Color4f color) {
+        veilColor = color == null ? null : color.copy();
+        makeVeil();
+        return this;
+    }
+
+    // Before the display: its GL element is waited for with those of launch
+    private void makeVeil() {
+        if (veilColor == null || veil != null || !launched || !isOpen())
+            return;
+
+        try (Running ignored = new Running(this)) {
+            veil = new ScreenVeil(host().createCamera(false));
+        }
+    }
+
     /** Whether {@link #back} closes it: true by default; false for a question that must be answered. */
     public final Screen setClosesOnBack(boolean closesOnBack) {
         this.closesOnBack = closesOnBack;
@@ -317,6 +342,7 @@ public abstract class Screen implements IView {
             launched = true;
             mainCamera = host().createCamera(true);
             screenCamera = host().createCamera(false);
+            makeVeil();
             try (Running ignored = new Running(this)) {
                 launch();
                 // Covered while it was loading
@@ -361,6 +387,8 @@ public abstract class Screen implements IView {
         try (Running ignored = new Running(this)) {
             mainCamera.prepareFrame();
             screenCamera.prepareFrame();
+            if (veil != null && veilColor != null)
+                veil.display(veilColor, 1);
             display();
             if (group != null)
                 group.display();
@@ -414,6 +442,8 @@ public abstract class Screen implements IView {
             if (launched)
                 unload();
         } finally {
+            if (veil != null)
+                veil.unload();
             if (debugDraw != null)
                 DebugAccess.debugDraw2D().delete(debugDraw);
             if (batches != null) {
