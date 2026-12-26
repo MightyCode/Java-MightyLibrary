@@ -338,6 +338,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **`TextMenu`** : une colonne verticale seulement (une rangée, une grille ou une entrée à valeur se font par un `GUIGroup`), sans sous-menu.
 - **Groupe plus grand que l'écran** : ni `GUIGroup` ni `TextMenu` ne défilent ou ne se coupent ; seule `ScrollList` défile (avec l'écran d'options tout fait, `current.md`).
 - **`GUIGroup` et ses composants non exposés à Lua** : un script ne construit pas d'écran.
+- **Saisie écrite par un jeu dans un `GUIGroup`** : seul `TextField` dit au groupe quelle touche a fini sa saisie (Haut, Bas, Tab) ; un élément du jeu qui prend l'`InputFocus` ne peut que choisir le suivant lui-même (`GUIGroup.select`), sans la recherche par la géométrie : une accroche de `GUI` si un jeu le demande.
 
 ## Entrées et manettes (`architecture/entrees.md`)
 **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
