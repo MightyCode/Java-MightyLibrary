@@ -4,28 +4,53 @@ name: CI
 on: push
 
 jobs:
+  # The tests of the engine, in parts of about the same time that run at once, each on its runner: the slowest one is
+  # the time of the CI, and a class that draws a lot is worth moving to another part. Every test is in one part:
+  # - engine: the library and the test kit;
+  # - demo: the demo without Stress2DGLTest;
+  # - examples: Stress2DGLTest (thousands of objects drawn by the processor), the examples of the manual, the lesson
   test:
+    strategy:
+      # The other parts tell what they found
+      fail-fast: false
+      matrix:
+        part: [engine, demo, examples]
     # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
     # of runner generates that series again in the same commit (tools/references.py --from-ci)
     runs-on: ubuntu-24.04
-    # A run takes about 15 minutes: a test engine that never ends its loading fails every next test after its wait,
-    # without limit for hours
-    timeout-minutes: 40
+    # A part takes less than 10 minutes: a test engine that never ends its loading fails every next test after its
+    # wait, without limit for hours
+    timeout-minutes: 30
+    env:
+      # mightylib.test.requireGL: a test with GL fails without GL instead of being skipped.
+      # mightylib.test.requireDemoAssets: the smoke test of Scene3D fails without the pack instead of being skipped.
+      # mightylib.test.requireReferences: an image test fails without the series of the driver instead of being skipped
+      REQUIRED: >-
+        -Dmightylib.test.requireGL=true -Dmightylib.test.requireDemoAssets=true
+        -Dmightylib.test.requireReferences=true
+      # llvmpipe compiles its shaders for the processor of the runner (vector width, FMA, AVX-512): the same instructions
+      # on every runner, SSE 4.1 only, vectors of 128 bits (GLContextTest prints "llvmpipe (..., 128 bits)"). Intel and
+      # AMD still round a few pixels differently: one series linux-mesa-llvmpipe for both (RendererKey), the view that
+      # differs has its tolerance with its reason (ReferenceImagesGLTest)
+      GALLIUM_OVERRIDE_CPU_CAPS: sse4.1
+      LP_NATIVE_VECTOR_WIDTH: 128
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-          cache: maven
-          # A cache of its own: with the key of the poms alone, the job manual saved it first, without the plugins of
-          # the tests nor of the coverage, downloaded again at each run (failed on an HTTP 429 of Maven Central). This
-          # file is in the key: the goals and profiles of the Maven command are here
-          cache-dependency-path: |
-            **/pom.xml
-            .github/workflows/ci.yml
+      # A cache for each part: shared, the first part to end would save it without the plugins of the others, downloaded
+      # again at each run (failed on an HTTP 429 of Maven Central). This file is in the key: the goals and profiles of
+      # the Maven commands are here
+      - name: Cache of Maven
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ matrix.part }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
+          restore-keys: maven-${{ matrix.part }}-
       # The tests tagged gl open a hidden window: a virtual screen (Xvfb) and the OpenGL of Mesa (llvmpipe, 3.3 core
-      # and more). mightylib.test.requireGL: a test with GL fails without GL instead of being skipped
+      # and more)
       - name: Virtual screen and Mesa
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
       # The runners have Intel or AMD processors: in the log, to explain a view that differs on one maker only
@@ -34,31 +59,39 @@ jobs:
       # The demonstration pack (out of git, models/backpack of Scene3D): downloaded from its release, checked against
       # the sha256 of its manifest, kept in the cache while the manifest does not change
       - name: Cache of the demonstration pack
+        if: matrix.part == 'demo'
         uses: actions/cache@v4
         with:
           path: resources/models/backpack
           key: demo-assets-${{ hashFiles('tools/demo_assets.json') }}
       - name: Demonstration pack
+        if: matrix.part == 'demo'
         run: python3 tools/demo_assets.py
-      # verify: the demo is compiled and tested against the jar of the library, as another project would use it.
-      # Profile coverage: JaCoCo records every test of the three modules, the module coverage aggregates them
-      # mightylib.test.requireDemoAssets: the smoke test of Scene3D fails without the pack instead of being skipped.
-      # mightylib.test.requireReferences: an image test fails without the series of the driver instead of being skipped
-      # llvmpipe compiles its shaders for the processor of the runner (vector width, FMA, AVX-512): the same instructions
-      # on every runner, SSE 4.1 only, vectors of 128 bits (GLContextTest prints "llvmpipe (..., 128 bits)"). Intel and
-      # AMD still round a few pixels differently: one series linux-mesa-llvmpipe for both (RendererKey), the view that
-      # differs has its tolerance with its reason (ReferenceImagesGLTest)
-      - name: Compile, test and package
-        env:
-          GALLIUM_OVERRIDE_CPU_CAPS: sse4.1
-          LP_NATIVE_VECTOR_WIDTH: 128
-        run: >-
-          xvfb-run -a mvn -B -P coverage verify -Dmightylib.test.requireGL=true -Dmightylib.test.requireDemoAssets=true
-          -Dmightylib.test.requireReferences=true
+
+      # Profile coverage: JaCoCo records the tests of the library, of the kit and of the demo (job coverage)
+      - name: Library and test kit
+        if: matrix.part == 'engine'
+        run: xvfb-run -a mvn -B -P coverage verify -pl mightylib,mightylib-test -am $REQUIRED
+      # The library and the kit built without their tests, installed in the local Maven repository of the runner: the
+      # demo and the examples are compiled and tested against their jars, as another project would use them
+      - name: Engine installed
+        if: matrix.part != 'engine'
+        run: mvn -B install -DskipTests
+      - name: Demo
+        if: matrix.part == 'demo'
+        run: xvfb-run -a mvn -B -P coverage verify -pl demo '-Dtest=*Test,!Stress2DGLTest' $REQUIRED
+      - name: Stress scene of the demo
+        if: matrix.part == 'examples'
+        run: xvfb-run -a mvn -B -P coverage verify -pl demo -Dtest=Stress2DGLTest $REQUIRED
+      - name: Examples of the manual
+        if: matrix.part == 'examples'
+        run: xvfb-run -a mvn -B verify -pl manual/examples $REQUIRED
       # The game of the getting started lesson (manual/getting-started), built as its reader does: the engine
       # installed in the local Maven repository, then the game verified against it (its test with the kit, GL required)
       - name: Game of the getting started lesson
+        if: matrix.part == 'examples'
         run: xvfb-run -a python3 tools/manual.py getting-started --require-gl
+
       # The images of the failed comparisons (actual, expected, diff) of the demo and of the kit, per module and key
       # (<module>/target/references/<key>/): read them, or take the actual ones as the new series with
       # tools/references.py --from-ci [--module demo|kit]. The wildcard keeps the module in the paths of the artifact
@@ -66,16 +99,52 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: references
+          name: references-${{ matrix.part }}
           path: '*/target/references/'
           if-no-files-found: ignore
+      # What the tests of this part ran, under a name of its own: two parts test the demo
+      - name: Execution data named after the part
+        run: for data in */target/jacoco.exec; do mv "$data" "${data%.exec}-${{ matrix.part }}.exec"; done
+      - name: Execution data
+        uses: actions/upload-artifact@v4
+        with:
+          name: execution-${{ matrix.part }}
+          path: '*/target/jacoco-*.exec'
+          if-no-files-found: error
+          retention-days: 1
+
+  # The coverage of the engine by the tests of every part: the execution data put back in the modules, the classes
+  # compiled again (JaCoCo knows a class by its bytes: same sources, same JDK), then the module coverage aggregates them.
+  # Created once the parts are over: wait for the whole run before a merge, not for the checks shown
+  coverage:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Cache of Maven
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-coverage-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
+          restore-keys: maven-coverage-
+      - name: Execution data of the parts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: execution-*
+          merge-multiple: true
+      - name: Report
+        run: mvn -B -P coverage verify -DskipTests -pl coverage -am
       # The coverage per package in the summary of the job, then the floor of the lines (tools/coverage_floor.json,
       # raised by hand in the commit that adds tests)
       - name: Coverage summary
         run: python3 tools/coverage.py --no-run --markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Coverage floor
         run: python3 tools/coverage.py --no-run --check
-      # The HTML report of the engine's coverage (python tools/coverage.py --from-ci), even when a test failed
+      # The HTML report of the engine's coverage (python tools/coverage.py --from-ci), even under the floor
       - name: Coverage report
         if: always()
         uses: actions/upload-artifact@v4
