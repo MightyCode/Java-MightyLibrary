@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -85,6 +86,11 @@ class GUIListTest {
         @Override
         public boolean GUIMouseSelected() {
             return hovered;
+        }
+
+        @Override
+        public void bounds(Vector4f destination) {
+            destination.zero();
         }
 
         @Override

@@ -1,15 +1,22 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
-import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.inputs.EInputState;
-import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.IInputs;
+import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Vector4f;
 
 /**
- * An element of interface selected by the mouse, the keyboard or a gamepad: update computes its state (EGUIState) and
- * its activation at each tick, read by state() and isActivated(). Hooks: GUIMouseSelected, mouseDisableIt, display and
- * unload. The camera it is drawn with is referenceCamera().
+ * An element of interface selected by the mouse, the keyboard or a gamepad, in a group (GUIGroup) or alone (update):
+ * each tick computes its state (EGUIState) and its activation, read by state() and isActivated(). An element of the
+ * game extends it: GUIMouseSelected, bounds, display and unload are its own; navigate, tick, validated, holdsMouse and
+ * interrupted do nothing unless it needs them. The camera it is drawn with is referenceCamera().
  */
 public abstract class GUI {
     private final Camera2D referenceCamera;
@@ -28,6 +35,13 @@ public abstract class GUI {
     protected final Camera2D referenceCamera() {
         return referenceCamera;
     }
+
+    // The group that has the element, told when it can no longer be selected; null for none
+    private GUIGroup group;
+
+    GUIGroup group() { return group; }
+
+    void setGroup(GUIGroup group) { this.group = group; }
 
     public final void forceSelect(boolean state){
         this.forceSelect = state;
@@ -62,21 +76,18 @@ public abstract class GUI {
     }
 
     private boolean enabled = true;
+    private boolean visible = true;
     private EGUIState state = EGUIState.NORMAL;
     private boolean activated;
 
     /**
-     * A disabled element is never hovered nor activated, and a GUIList skips it; its state is DISABLED at once.
+     * A disabled element is never hovered nor activated, and its group skips it; its state is DISABLED at once.
      * Enabled again, it is NORMAL until the next update.
      */
     public final GUI setEnabled(boolean enabled) {
+        boolean wasUsable = isUsable();
         this.enabled = enabled;
-        activated = false;
-        if (!enabled)
-            state = EGUIState.DISABLED;
-        else if (state == EGUIState.DISABLED)
-            state = EGUIState.NORMAL;
-
+        usableChanged(wasUsable);
         return this;
     }
 
@@ -84,19 +95,78 @@ public abstract class GUI {
         return enabled;
     }
 
-    // Under the mouse, or selected (keyboard, gamepad) and not forced unselected; never when disabled
-    boolean isSelectedNow() {
-        return enabled && (GUIMouseSelected() || forceSelected()) && !forceUnselected();
+    /** A hidden element is neither drawn by its group, nor selected, nor activated; visible by default. */
+    public final GUI setVisible(boolean visible) {
+        boolean wasUsable = isUsable();
+        this.visible = visible;
+        usableChanged(wasUsable);
+        return this;
     }
 
+    public final boolean isVisible() {
+        return visible;
+    }
+
+    // Visible and enabled: it can be selected
+    final boolean isUsable() {
+        return enabled && visible;
+    }
+
+    private void usableChanged(boolean wasUsable) {
+        activated = false;
+        if (!enabled)
+            state = EGUIState.DISABLED;
+        else if (!visible || state == EGUIState.DISABLED)
+            state = EGUIState.NORMAL;
+
+        if (wasUsable && !isUsable())
+            interrupted();
+        if (group != null && wasUsable != isUsable())
+            group.usableChanged();
+    }
+
+    // Under the mouse, or selected (keyboard, gamepad) and not forced unselected; never when disabled or hidden
+    boolean isSelectedNow() {
+        return isUsable() && !forceUnselected() && (forceSelected() || GUIMouseSelected());
+    }
+
+    // What an element updated by itself reads, made at its first update
+    private GUITick aloneTick;
+
     /**
-     * Computes the state and the activation of this tick from the mouse, the selection and the actions: once a tick,
-     * before display (a GUIList does it for its elements, with its activation actions). PRESSED while one of the
-     * actions is held during the selection, wherever the press began (a click held elsewhere then moved over it shows
-     * it pressed); activated at the tick one of them is in the trigger state. The inputs are those of the window or of
-     * one player.
+     * Updates an element that is in no group, once a tick before display: computes its state and its activation from
+     * the mouse, the selection and the actions, then lets it work (tick, validated). PRESSED while one of the actions
+     * is held during the selection, wherever the press began (a click held elsewhere then moved over it shows it
+     * pressed); activated at the tick one of them is in the trigger state. The inputs are those of the window or of
+     * one player, the mouse the one of the current view.
      */
     public final void update(IInputs inputs, InputAction... actionIds) {
+        refresh(inputs, actionIds);
+        if (!isUsable())
+            return;
+
+        if (aloneTick == null)
+            aloneTick = new GUITick();
+        boolean validated = activated;
+        aloneTick.setAlone(this, inputs, CurrentMouse(), actionIds, CurrentSeconds());
+        tick(aloneTick);
+        if (validated)
+            validated();
+    }
+
+    private static MouseManager CurrentMouse() {
+        IView view = Views.currentOrNull();
+        WindowContext context = view == null ? null : view.context();
+        return context == null ? null : context.getMouseManager();
+    }
+
+    private static float CurrentSeconds() {
+        Engine engine = Engine.currentOrNull();
+        return engine == null ? 0 : engine.time().realDeltaTime();
+    }
+
+    // The state and the activation of this tick
+    final void refresh(IInputs inputs, InputAction... actionIds) {
         activated = false;
         if (!enabled) {
             state = EGUIState.DISABLED;
@@ -129,6 +199,13 @@ public abstract class GUI {
             state = EGUIState.HOVERED;
     }
 
+    // Neither selected nor activated: its group stopped or left it
+    void clearSelection() {
+        activated = false;
+        forceSelect(false);
+        showSelected(false);
+    }
+
     /** State computed by the last update (NORMAL before the first one, DISABLED as soon as disabled). */
     public final EGUIState state() {
         return state;
@@ -139,15 +216,59 @@ public abstract class GUI {
         return activated;
     }
 
-    // Hook: the mouse is over the element (in the coordinates of referenceCamera())
+    /** Hook: whether the mouse of its window is over the element, in the coordinates of referenceCamera(). */
     public abstract boolean GUIMouseSelected();
 
-    // Hook: draws the element, selected or not
+    /**
+     * Hook: writes the rectangle of the element, left, top, right and bottom (x, y, z, w) in units of its camera, y
+     * downwards. A group finds the neighbors of an element by them.
+     */
+    public abstract void bounds(Vector4f destination);
+
+    /** Hook: draws the element, selected or not. */
     public abstract void display();
 
     // Hook: true when the mouse takes the selection away from the keyboard and gamepad (it moved over another place)
     public abstract boolean mouseDisableIt();
 
-    // Hook: releases the renderers of the element
+    /** Hook: releases the renderers of the element. */
     public abstract void unload();
+
+    /**
+     * Hook: a direction (Left, Right, Up or Down) is given to the selected element before it moves the selection, at
+     * the press then at each repeat while it is held. True when the element took it (a slider changes its value): the
+     * selection stays; false by default.
+     */
+    public boolean navigate(EDirection direction) {
+        return false;
+    }
+
+    /**
+     * Hook: the work of the element at each update, visible and enabled, after its state is computed: a drag, the
+     * wheel, a typed text. Nothing by default.
+     */
+    public void tick(GUITick tick) {
+        // Nothing for an element whose state is enough
+    }
+
+    /** Hook: the element was just validated (isActivated), at the very end of the update; nothing by default. */
+    public void validated() {
+        // Nothing: the scene reads isActivated
+    }
+
+    /**
+     * Hook: whether the element follows the mouse (a drag), which then selects and clicks no other one of its group;
+     * false by default.
+     */
+    public boolean holdsMouse() {
+        return false;
+    }
+
+    /**
+     * Hook: the element can no longer be used (disabled, hidden, its group inactive, or removed from it), maybe in the
+     * middle of a drag or of a text to stop here; nothing by default.
+     */
+    public void interrupted() {
+        // Nothing to stop
+    }
 }

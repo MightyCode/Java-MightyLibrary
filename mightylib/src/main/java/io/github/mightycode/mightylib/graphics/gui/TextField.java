@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -163,6 +164,11 @@ public final class TextField extends GUI {
         // Hidden by the focus of another owner: not over the field then
         MouseManager mouse = context.getMouseManager();
         return !mouse.isCaptured() && isInside(referenceCamera().transformPosition(mouse.pos()));
+    }
+
+    @Override
+    public void bounds(Vector4f destination) {
+        destination.set(x, y, x + width, y + height);
     }
 
     @Override

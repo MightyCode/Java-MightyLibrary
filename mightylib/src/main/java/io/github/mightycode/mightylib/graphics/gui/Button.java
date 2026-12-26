@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 import java.util.Objects;
 
@@ -154,6 +155,11 @@ public final class Button extends GUI {
     public boolean GUIMouseSelected() {
         Vector2f mouse = referenceCamera().transformPosition(context.getMouseManager().pos());
         return Contains(x, y, width, height, mouse.x, mouse.y);
+    }
+
+    @Override
+    public void bounds(Vector4f destination) {
+        destination.set(x, y, x + width, y + height);
     }
 
     static boolean Contains(float x, float y, float width, float height, float px, float py) {
