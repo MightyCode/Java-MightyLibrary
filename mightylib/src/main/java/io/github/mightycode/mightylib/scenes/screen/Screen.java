@@ -73,8 +73,7 @@ public abstract class Screen implements IView {
     // Those loaded for it, null before: unloaded with it, whatever getInvolvedBatch would answer then
     private String[] batches;
     private boolean launched;
-    // The GL elements that waited before it, with how many asked for them; then, once launched, those it waits for
-    private Map<Object, Integer> waitingBefore;
+    // The GL elements its launch asked for and that are not sent yet; null before it
     private Set<Object> awaited;
     // System.nanoTime of its opening
     private long loadingStart;
@@ -83,6 +82,7 @@ public abstract class Screen implements IView {
     private boolean ready;
     private boolean covered;
     private boolean pausesGame = true;
+    private boolean showsCursor = true;
     private boolean hidesBelow;
     private boolean closesOnBack = true;
 
@@ -249,6 +249,20 @@ public abstract class Screen implements IView {
     public final boolean isPausingGame() { return pausesGame; }
 
     /**
+     * Whether the cursor of the mouse is shown while the screen is on top, even in a game that hides it
+     * ({@link io.github.mightycode.mightylib.inputs.MouseManager#setCursor}): true by default. The game finds it as it
+     * left it once the screens are closed. It can change while it is open.
+     */
+    public final Screen setShowsCursor(boolean showsCursor) {
+        this.showsCursor = showsCursor;
+        if (isOpen())
+            stack.refreshCursor();
+        return this;
+    }
+
+    public final boolean isShowingCursor() { return showsCursor; }
+
+    /**
      * Whether the screens below are not drawn while it is open (options over a pause): false by default. The scene
      * always is.
      */
@@ -385,15 +399,14 @@ public abstract class Screen implements IView {
 
     boolean isClosed() { return state == EState.LEAVING || state == EState.CLOSED; }
 
-    // Its loading, at each tick until it is ready. Without batch it waits for no resource, and never for the GL elements
-    // of the others: a pause opens at once whatever the scene is loading
+    // Its loading, at each tick until it is ready: its batches, then the GL elements its launch asked for. Never what
+    // the others load: without batch, a pause opens at once whatever the scene is loading
     void advance() {
         if (ready)
             return;
 
         if (batches == null) {
             loadingStart = System.nanoTime();
-            waitingBefore = host().waitingElements();
             try (Running ignored = new Running(this)) {
                 batches = getInvolvedBatch().clone();
             }
@@ -401,12 +414,13 @@ public abstract class Screen implements IView {
                 host().loadBatch(batch);
         }
         if (!launched) {
-            if (batches.length > 0 && !host().areResourcesLoaded()) {
+            if (!areItsBatchesReady()) {
                 warnIfLoadingIsLong();
                 return;
             }
 
             launched = true;
+            Map<Object, Integer> waitingBefore = host().waitingElements();
             mainCamera = host().createCamera(true);
             screenCamera = host().createCamera(false);
             makeVeil();
@@ -415,6 +429,8 @@ public abstract class Screen implements IView {
                 // Covered while it was loading
                 if (covered)
                     onCovered();
+            } finally {
+                awaited = elementsAskedSince(waitingBefore);
             }
         }
         ready = areItsElementsLoaded();
@@ -424,19 +440,27 @@ public abstract class Screen implements IView {
             warnIfLoadingIsLong();
     }
 
-    // Those asked for since its opening: new ones, or one more reference to one that already waited
-    private boolean areItsElementsLoaded() {
-        Map<Object, Integer> waiting = host().waitingElements();
-        if (awaited == null) {
-            awaited = new HashSet<>();
-            waiting.forEach((element, references) -> {
-                if (references > waitingBefore.getOrDefault(element, 0))
-                    awaited.add(element);
-            });
-            waitingBefore = null;
-        } else {
-            awaited.retainAll(waiting.keySet());
+    private boolean areItsBatchesReady() {
+        for (String batch : batches) {
+            if (!host().isBatchReady(batch))
+                return false;
         }
+        return true;
+    }
+
+    // New ones, or one more reference to one that already waited
+    private Set<Object> elementsAskedSince(Map<Object, Integer> before) {
+        Set<Object> asked = new HashSet<>();
+        host().waitingElements().forEach((element, references) -> {
+            if (references > before.getOrDefault(element, 0))
+                asked.add(element);
+        });
+        return asked;
+    }
+
+    private boolean areItsElementsLoaded() {
+        if (!awaited.isEmpty())
+            awaited.retainAll(host().waitingElements().keySet());
         return awaited.isEmpty();
     }
 
@@ -445,7 +469,7 @@ public abstract class Screen implements IView {
         if (!loadingWarned && System.nanoTime() - loadingStart > LOADING_WARNING_NANOS) {
             loadingWarned = true;
             Logger.Warn(Logger.CATEGORY_SCENES, this + " is open and still waits for "
-                    + (launched ? "GL elements: " + awaited : "the resources being loaded"));
+                    + (launched ? "GL elements: " + awaited : "its batches: " + String.join(", ", batches)));
         }
     }
 

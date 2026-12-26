@@ -240,4 +240,79 @@ class ResourcesBatchTest extends ResourcesTestBase {
         assertEquals(before[1] + 2, done[1]);
         assertTrue(a.isLoaded() && b.isLoaded());
     }
+
+    // Main loop until the batch is ready; what else loads may not be
+    private void pumpUntilReady(String batchName) throws InterruptedException {
+        long end = System.currentTimeMillis() + PUMP_TIMEOUT_MILLISECONDS;
+        while (!resources.isBatchReady(batchName)) {
+            if (System.currentTimeMillis() > end)
+                fail(batchName + " still not ready after " + PUMP_TIMEOUT_MILLISECONDS + " ms");
+
+            frame();
+            Thread.sleep(1);
+        }
+    }
+
+    @Test
+    void aBatchIsReadyWhateverElseLoads() throws Exception {
+        FakeData slow = fake(THREAD_CONTEXT, "slow");
+        // Far longer than the test: stopped by the unload
+        slow.preloadMilliseconds = 60_000;
+        FakeData menu = fake(THREAD_CONTEXT, "menu"), font = fake(MAIN_CONTEXT, "font");
+        menu.dependencyToAdd = font;
+        batch("stream", "slow");
+        batch("screen", "menu");
+        start();
+        assertFalse(resources.isBatchReady("screen"), "not loaded");
+
+        resources.loadBatch("stream");
+        resources.loadBatch("screen");
+        assertFalse(resources.isBatchReady("screen"));
+        pumpUntilReady("screen");
+        assertTrue(menu.isLoaded() && font.isLoaded());
+        assertFalse(resources.finishedCurrentLoading());
+        assertFalse(resources.isBatchReady("stream"));
+
+        resources.unloadBatch("stream");
+        resources.unloadBatch("screen");
+        pump();
+        assertFalse(resources.isBatchReady("screen"));
+        assertConsistent();
+    }
+
+    // The links of a data are loaded after it, the last one here by a long read
+    @Test
+    void aBatchIsReadyOnceItsLooseLinksAre() throws Exception {
+        FakeData script = fake(THREAD_CONTEXT, "script"), module = fake(THREAD_CONTEXT, "module");
+        FakeData created = fake(THREAD_CONTEXT, "created"), broken = fake(THREAD_CONTEXT, "broken");
+        script.looseToAdd = new FakeData[]{module, broken};
+        module.looseToAdd = new FakeData[]{created, script};
+        created.preloadMilliseconds = 100;
+        broken.failLoad = true;
+        batch("screen", "script");
+        start();
+
+        resources.loadBatch("screen");
+        pumpUntilReady("screen");
+        assertTrue(script.isLoaded() && module.isLoaded() && created.isLoaded());
+        assertTrue(broken.failed, "nothing more to wait for");
+    }
+
+    @Test
+    void aPreloadedBatchIsNotReadyUntilItIsLoaded() throws Exception {
+        FakeData room = fake(THREAD_CONTEXT, "room");
+        batch("next", "room");
+        start();
+        resources.preloadBatch("next");
+        long end = System.currentTimeMillis() + PUMP_TIMEOUT_MILLISECONDS;
+        while (!room.isLoaded() && System.currentTimeMillis() < end) {
+            frame();
+            Thread.sleep(1);
+        }
+        assertTrue(room.isLoaded());
+        assertFalse(resources.isBatchReady("next"), "nothing keeps it for the one that asks");
+
+        resources.loadBatch("next");
+        assertTrue(resources.isBatchReady("next"), "everything is there already");
+    }
 }

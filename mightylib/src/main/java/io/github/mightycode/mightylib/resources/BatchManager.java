@@ -112,6 +112,16 @@ class BatchManager {
         });
     }
 
+    // See Resources.isBatchReady. Its loads list the same data (refresh)
+    boolean isReady(String batchName) {
+        List<BatchLoad> loads = loadedBatches.get(batchName);
+        if (loads == null)
+            return false;
+
+        BatchLoad load = loads.get(loads.size() - 1);
+        return resources.dependencies().allSettled(load.listed) && load.glElements.isReady();
+    }
+
     private static String batchOf(String reference) {
         return reference.startsWith(Resources.PRELOAD_REFERENCE_PREFIX)
                 ? reference.substring(Resources.PRELOAD_REFERENCE_PREFIX.length()) : reference;

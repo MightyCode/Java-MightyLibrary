@@ -342,8 +342,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Groupe plus grand que l'écran** : ni `GUIGroup` ni `TextMenu` ne défilent ou ne se coupent ; seule `ScrollList` défile (avec l'écran d'options tout fait, `current.md`).
 - **Transitions d'un écran** (`ecrans.md`) : un voile et un glissement ; pas de fondu d'un écran entier (il demande de le dessiner dans une image à part), ni de volet pour un changement de salle (`ScreenFade2D` fait le fondu) : si un jeu le demande.
 - **Pas d'écran dans une sous-fenêtre** : la pile est celle d'une `Scene` ; une `WindowView` n'en a pas.
-- **Écran en attente de ses lots** : il attend que tout chargement en cours soit fini, celui d'une scène qui charge en continu compris (`Resources.finishedCurrentLoading` est global) ; une pause garde donc ses images dans un lot de la scène. Cible : l'attente des seuls lots de l'écran.
-- **Curseur caché par le jeu** : un écran ne le montre pas ; un jeu qui le cache (`MouseManager.setCursor`) le montre dans le `launch` de ses écrans et le cache dans leur `unload` ou se contente des touches. Cible : la pile le montre et le rend, comme la console, si un jeu le demande.
 - **`GUIGroup`, ses composants et les écrans (`Scene.screens()`) non exposés à Lua** : un script ne construit ni n'ouvre d'écran.
 - **Saisie écrite par un jeu dans un `GUIGroup`** : seul `TextField` dit au groupe quelle touche a fini sa saisie (Haut, Bas, Tab) ; un élément du jeu qui prend l'`InputFocus` ne peut que choisir le suivant lui-même (`GUIGroup.select`), sans la recherche par la géométrie : une accroche de `GUI` si un jeu le demande.
 

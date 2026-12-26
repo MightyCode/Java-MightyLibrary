@@ -362,4 +362,24 @@ class ResourcesGLElementsTest extends ResourcesTestBase {
         pump();
         assertConsistent();
     }
+
+    @Test
+    void aBatchIsReadyOnceWhatItDrawsIsOnTheCard() throws Exception {
+        FakeData menu = fake(THREAD_CONTEXT, "menu"), icon = fake(THREAD_CONTEXT, "icon");
+        FakeData other = fake(THREAD_CONTEXT, "other");
+        menu.dependencyToAdd = icon;
+        batch("screen", "menu");
+        batch("scene", "other");
+        start();
+        resources.loadBatch("scene");
+        resources.loadBatch("screen");
+        pump();
+        assertTrue(other.isLoaded());
+        assertFalse(resources.isBatchReady("screen"));
+        GLElementTestAccess.markLoaded(sink.elements.get("menu"));
+        assertFalse(resources.isBatchReady("screen"), "its picture is not on the card");
+        GLElementTestAccess.markLoaded(sink.elements.get("icon"));
+        assertTrue(resources.isBatchReady("screen"));
+        assertFalse(resources.isBatchReady("scene"));
+    }
 }
