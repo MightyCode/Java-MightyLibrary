@@ -43,6 +43,10 @@ class Color4fTest {
         assertThrows(IllegalArgumentException.class, () -> new Color4f(""));
         assertThrows(IllegalArgumentException.class, () -> new Color4f("#GG0000"));
         assertThrows(IllegalArgumentException.class, () -> new Color4f("#12345678A"));
+        assertThrows(IllegalArgumentException.class, () -> new Color4f("0FF0000"), "without #");
+        assertThrows(IllegalArgumentException.class, () -> new Color4f("#+1-1+1"), "signs are not digits");
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> new Color4f("#GG0000"));
+        assertTrue(refused.getMessage().contains("#GG0000"), "the text is named: " + refused.getMessage());
     }
 
     @Test

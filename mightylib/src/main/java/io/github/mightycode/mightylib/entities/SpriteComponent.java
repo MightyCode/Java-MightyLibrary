@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.graphics.renderer.ITintable;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
@@ -107,17 +108,16 @@ public final class SpriteComponent extends EntityComponent {
 
     /**
      * The color of the renderer, components from 0 to 1, its texture kept: changed in place once set (nothing
-     * allocated). A textured rectangle, whose program has no color, takes it as its tint
-     * ({@code RectangleRenderer.setTint}): white draws the texture unchanged. Else the {@code Color4f} the renderer
-     * holds is the one given to its {@code setColorMode}: give each renderer its own (a copy), or every renderer that
-     * shares it changes too.
+     * allocated). A renderer that draws a texture or a file ({@link ITintable}: a textured rectangle, an SVG) takes
+     * it as its tint: white draws it unchanged. Else the {@code Color4f} the renderer holds is the one given to its
+     * {@code setColorMode}: give each renderer its own (a copy), or every renderer that shares it changes too.
      */
     public SpriteComponent setColor(float red, float green, float blue, float alpha) {
-        if (renderer instanceof RectangleRenderer && !ReadsColor((RectangleRenderer) renderer)) {
+        if (renderer instanceof ITintable && !DrawsColor(renderer)) {
             if (tint == null)
                 tint = new Color4f();
             tint.set(red, green, blue, alpha);
-            ((RectangleRenderer) renderer).setTint(tint);
+            ((ITintable) renderer).setTint(tint);
             return this;
         }
 
@@ -137,9 +137,12 @@ public final class SpriteComponent extends EntityComponent {
         return this;
     }
 
-    // Whether the program of the rectangle has the uniform color; while it loads, a rectangle with a texture is taken
-    // for one of a program of texture
-    private static boolean ReadsColor(RectangleRenderer rectangle) {
+    // Whether it is a rectangle of color: its program has the uniform color; while it loads, a rectangle with a texture
+    // is taken for one of a program of texture
+    private static boolean DrawsColor(Renderer renderer) {
+        if (!(renderer instanceof RectangleRenderer))
+            return false;
+        RectangleRenderer rectangle = (RectangleRenderer) renderer;
         if (rectangle.material().isShaderLoaded())
             return rectangle.getShader().location(ShaderUniforms.COLOR) != -1;
         return !rectangle.isTextureEnabled();

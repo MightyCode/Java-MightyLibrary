@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -639,7 +640,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     private void runWaits() {
         int index = 0;
         while (index < waitCount && !disabled) {
-            if (waitArmed[index] >= ticks || waitDeadlines[index] > clock) {
+            if (waitArmed[index] >= ticks || !Durations.IsOver(waitDeadlines[index] - clock)) {
                 ++index;
                 continue;
             }

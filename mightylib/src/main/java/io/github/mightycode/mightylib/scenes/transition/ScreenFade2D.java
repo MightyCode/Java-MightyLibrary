@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.apiguardian.api.API;
 import org.joml.Vector2f;
@@ -173,7 +174,7 @@ public final class ScreenFade2D {
     // True once the step is over
     private boolean advance(float seconds) {
         elapsed += seconds;
-        return elapsed >= duration;
+        return Durations.IsOver(duration - elapsed);
     }
 
     // Progress of the step through the curve, kept from 0 to 1 (an elastic curve goes beyond)

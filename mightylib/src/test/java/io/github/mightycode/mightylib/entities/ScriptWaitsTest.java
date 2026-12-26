@@ -176,4 +176,16 @@ class ScriptWaitsTest {
                 world.update(TICK);
         }, 500);
     }
+
+    // 50 ticks of 0.02f are 0.99999998 seconds
+    @Test
+    void aRoundTimeEndsAtItsLastTick() {
+        Entity waiter = waiter();
+        call(waiter, "wait", 1.0);
+        for (int i = 0; i < 49; ++i)
+            world.update(0.02f);
+        assertEquals(0, count(waiter));
+        world.update(0.02f);
+        assertEquals(1, count(waiter));
+    }
 }

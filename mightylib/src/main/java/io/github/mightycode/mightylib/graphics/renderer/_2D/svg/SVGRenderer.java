@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
+import io.github.mightycode.mightylib.graphics.renderer.ITintable;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
@@ -99,7 +100,7 @@ import java.util.function.Supplier;
  * rendering, within a budget of pixels per frame ({@code EngineConfig.setSVGTextureRasterBudget}); until it is made,
  * the renderer draws in vector.
  */
-public final class SVGRenderer extends Renderer {
+public final class SVGRenderer extends Renderer implements ITintable {
     private static final Vector4f REFERENCE_RANGE = new Vector4f(0, 0, 1, 1);
     // A smaller size draws nothing
     private static final float SMALLEST_SIZE = 1e-6f;
@@ -115,6 +116,8 @@ public final class SVGRenderer extends Renderer {
     private int currentColor;
     private boolean currentColorSet;
     private float opacity = 1f;
+    private final Color4f tint = new Color4f(1f, 1f, 1f, 1f);
+    private boolean tinted;
     private boolean antialiasing = true;
 
     // The draw being made: its geometry, the transformation from the root of the file to the space of the model, the
@@ -211,7 +214,8 @@ public final class SVGRenderer extends Renderer {
     // The material of the page drawn with instead of its own (RendererAccess), null in vector
     private Material pageMaterial;
     private final Color4f quadTint = new Color4f(1f, 1f, 1f, 1f);
-    private float quadTintOpacity = -1f;
+    // Whether it holds the opacity and the tint of now, in the color space of the last draw
+    private boolean quadTintCurrent;
     private boolean quadTintLinear;
     // The quad drawn alone, made at its first draw
     private Mesh quadMesh;
@@ -366,11 +370,30 @@ public final class SVGRenderer extends Renderer {
         if (!(opacity >= 0f && opacity <= 1f))
             throw new IllegalArgumentException("The opacity of an SVG renderer is from 0 to 1, not " + opacity);
         this.opacity = opacity;
+        quadTintCurrent = false;
         return this;
     }
 
     public float getOpacity() {
         return opacity;
+    }
+
+    /**
+     * Multiplies every color of the file, gradients included, by this color (sRGB, copied; white: unchanged), over the
+     * tints of its elements ({@link SVGElementState#setTint}); its alpha with the opacity. The image of the texture
+     * mode is not made again.
+     */
+    @Override
+    public SVGRenderer setTint(Color4f color) {
+        tint.set(color);
+        tinted = tint.x != 1f || tint.y != 1f || tint.z != 1f || tint.w != 1f;
+        quadTintCurrent = false;
+        return this;
+    }
+
+    /** See {@link #setTint}: not to be modified. */
+    public Color4f getTint() {
+        return tint;
     }
 
     /** Smooth edges (a fringe of one pixel), true by default; false: sharp edges. */
@@ -1172,7 +1195,7 @@ public final class SVGRenderer extends Renderer {
      * The color of a part (0xRRGGBBAA): its paint (the color of a handle that replaces it; the color of this renderer
      * for currentColor when given; white for a gradient drawn by its row, the shader multiplies its ramp by it; else
      * its average color), its alpha multiplied by the opacities of the file and of this renderer, then by the tints
-     * and opacities of the handles
+     * and opacities of the handles and by the tint of this renderer
      */
     private int color(SVGGeometry.Element shape, int element, int kind, int gradient) {
         boolean stroke = SVGGeometry.PaintsStroke(kind);
@@ -1182,11 +1205,16 @@ public final class SVGRenderer extends Renderer {
                 : shape.color(kind);
         float alpha = (rgba & 0xFF) / 255f * shape.opacity(kind) * opacity
                 * (states == null ? 1f : states.kindAlpha(element, stroke));
-        if (states == null)
+        if (states == null && !tinted)
             return (rgba & 0xFFFFFF00) | Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f);
-        return Pack(((rgba >>> 24) & 0xFF) / 255f * states.factor(element, 0),
-                ((rgba >>> 16) & 0xFF) / 255f * states.factor(element, 1),
-                ((rgba >>> 8) & 0xFF) / 255f * states.factor(element, 2), alpha * states.factor(element, 3));
+        return Pack(((rgba >>> 24) & 0xFF) / 255f * tint.x * factor(element, 0),
+                ((rgba >>> 16) & 0xFF) / 255f * tint.y * factor(element, 1),
+                ((rgba >>> 8) & 0xFF) / 255f * tint.z * factor(element, 2), alpha * tint.w * factor(element, 3));
+    }
+
+    // The factor of a channel by the handles of an element
+    private float factor(int element, int channel) {
+        return states == null ? 1f : states.factor(element, channel);
     }
 
     /*
@@ -1485,18 +1513,18 @@ public final class SVGRenderer extends Renderer {
         textures.request(ownImage, ownSource());
     }
 
-    // The tint of the quad: the opacity of this renderer, premultiplied, in the color space of the draw
+    // The tint of the quad: the tint of this renderer and its opacity, premultiplied, in the color space of the draw
     private void updateQuadTint() {
         boolean linear = colorsLinear();
-        if (quadTintOpacity == opacity && quadTintLinear == linear)
+        if (quadTintCurrent && quadTintLinear == linear)
             return;
-        quadTintOpacity = opacity;
+        quadTintCurrent = true;
         quadTintLinear = linear;
-        float rgb = SVGColors.Premultiplied(1f, opacity, linear);
-        quadTint.setR(rgb);
-        quadTint.setG(rgb);
-        quadTint.setB(rgb);
-        quadTint.setA(opacity);
+        float alpha = opacity * tint.w;
+        quadTint.setR(SVGColors.Premultiplied(tint.x, alpha, linear));
+        quadTint.setG(SVGColors.Premultiplied(tint.y, alpha, linear));
+        quadTint.setB(SVGColors.Premultiplied(tint.z, alpha, linear));
+        quadTint.setA(alpha);
         setTintColor(quadTint);
     }
 

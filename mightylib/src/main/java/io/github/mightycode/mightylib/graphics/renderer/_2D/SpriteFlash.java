@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer.IFlashable;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 import java.util.Objects;
@@ -14,9 +15,6 @@ import java.util.Objects;
  * A new flash replaces the one going on.
  */
 public final class SpriteFlash {
-    // Rounding of the times added at each tick: a flash of 6 ticks ends at the 6th
-    private static final double ROUNDING = 1e-5;
-
     private final Color4f color = new Color4f(1f, 1f, 1f, 1f);
     private boolean active;
     // Seconds since the flash started
@@ -95,7 +93,7 @@ public final class SpriteFlash {
             return;
 
         elapsed += seconds;
-        if (elapsed >= duration - ROUNDING)
+        if (Durations.IsOver(duration - elapsed))
             active = false;
     }
 
@@ -109,7 +107,7 @@ public final class SpriteFlash {
         if (!active)
             return 0f;
         if (period > 0)
-            return (elapsed + ROUNDING) % period < period / 2 ? 1f : 0f;
+            return (elapsed + Durations.ROUNDING) % period < period / 2 ? 1f : 0f;
         if (curveType == null)
             return 1f;
 

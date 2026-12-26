@@ -130,8 +130,10 @@ class SVGTextureGLTest {
             SVGRenderer svg = new SVGRenderer(files[i]);
             svg.setX(40 + i * 120);
             svg.setY(60 + (i % 2) * 80);
+            if (i == 0)
+                svg.setTint(new Color4f(1f, 0.7f, 1f, 1f));
             if (i == 2)
-                svg.setCurrentColor(new Color4f(1f, 0.3f, 0.6f, 1f));
+                svg.setCurrentColor(new Color4f(1f, 0.3f, 0.6f, 1f)).setTint(new Color4f(0.5f, 1f, 1f, 0.8f));
             if (i == 3) {
                 svg.setOpacity(0.6f);
                 svg.setRotationZ(0.3f);

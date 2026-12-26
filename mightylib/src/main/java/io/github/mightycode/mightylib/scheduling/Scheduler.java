@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scheduling;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
 import io.github.mightycode.mightylib.scheduling.internal.SchedulingAccess;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -234,11 +235,9 @@ public final class Scheduler {
     }
 
     private void callDue() {
-        ScheduledAction next = timed.peek();
-        // An action asked during this update comes after all those due (its time is not before the current one and its
-        // rank is higher): the first one met ends the calls
-        while (next != null && next.deadline() <= time && next.askedAt() < updates) {
-            timed.poll();
+        ScheduledAction next = nextDue();
+        while (next != null) {
+            timed.remove(next);
             if (next.kind() == ScheduledAction.EKind.EVERY)
                 callRepeated(next);
             else {
@@ -246,8 +245,30 @@ public final class Scheduler {
                 next.call();
             }
             called();
-            next = timed.peek();
+            next = nextDue();
         }
+    }
+
+    // The next action to call in this update, null when none is left
+    private ScheduledAction nextDue() {
+        ScheduledAction first = timed.peek();
+        if (first == null || !isDue(first))
+            return null;
+        if (first.askedAt() < updates)
+            return first;
+        // Asked during this update, for now: it waits for the next one, but those due by the rounding of the ticks
+        // (their time is just after the current one) are behind it
+        ScheduledAction next = null;
+        for (ScheduledAction action : timed) {
+            if (action.askedAt() < updates && isDue(action)
+                    && (next == null || BY_DEADLINE.compare(action, next) < 0))
+                next = action;
+        }
+        return next;
+    }
+
+    private boolean isDue(ScheduledAction action) {
+        return Durations.IsOver(action.deadline() - time);
     }
 
     // In the queue again before its call, which may cancel it; forgotten when it throws
