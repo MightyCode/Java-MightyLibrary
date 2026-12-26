@@ -300,7 +300,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Salle quittée** : les particules n'ont pas de groupe ; une marque à vie infinie d'une salle retirée reste jusqu'à `clear()` ou à son remplacement.
 - **Lua** : ni repère du jeu, ni forme, ni comportement ; un flux sans entité ne se fait qu'en Java.
 - **Effets non chargés dans la commande** : `particles burst` refuse un effet qu'aucun lot n'a chargé.
-- **Réglage global de densité** (accessibilité, performance) : à revoir avec « Options et menus du jeu ».
+- **Réglage global de densité** (accessibilité, performance) : à revoir avec les options déclarées (`current.md`).
 - **Marques très nombreuses** (des dizaines de milliers) : les graver dans une texture.
 - **Simulation sur GPU** (`futur-discussion.md`), éditeur visuel d'effets.
 
@@ -334,10 +334,8 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## GUI (`architecture/gui.md`)
 
-- **État « focus »** distinct du survol, navigation Tab entre éléments : avec « Options et menus du jeu » (`later.md`).
 - **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
 - **`TextMenu`** : une colonne verticale seulement ; pas de rangée, de sous-menu, ni d'entrée à valeur changée par gauche et droite (volume, langue) ; ni défilement ni coupe si la colonne dépasse l'écran.
-- **Sélection de `GUIList` effacée par la souris** qui bouge hors d'un élément (`TextMenu` garde la sienne) : jusqu'au focus par composant (« Options et menus du jeu », `later.md`).
 
 ## Entrées et manettes (`architecture/entrees.md`)
 **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
@@ -349,7 +347,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - Courbes de vibration décrites en ressource (intensité au fil du temps, à la Unreal), jouées par une poignée.
 - Gâchettes adaptatives de la DualSense (`SDL_SendGamepadEffect`).
 - Gyroscope avancé : espace du joueur ou du monde, lissage, calibrage, compensation de la dérive (aujourd'hui `AxisGamepadGyro` brut).
-- Facteur des vibrations par joueur, et sa sauvegarde (avec « Options et menus du jeu », `later.md`).
 - Combinaison des vibrations de plusieurs moteurs d'un processus sur une même manette (aujourd'hui le dernier qui écrit gagne).
 - Retour de force des volants (`SDL_Haptic`).
 - Exposition des vibrations, capteurs et étiquettes aux scripts Lua (avec le point Lua).
@@ -364,7 +361,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 ## Console, commandes et journal (`architecture/console.md`, `commandes.md`, `journal.md`)
 - **Overlay de debug** (stats, scène, entrées) à côté de la console. S'appuie sur thème, tailles et langues.
 - **Compteurs `stats` injectables** par les plugins (nom, unité, remise à zéro), aujourd'hui fixés par le moteur.
-- **Console** : thème (couleurs, hauteur de l'overlay, taille du texte ; la palette de `ConsoleColors` y passera) ; suggestions affichées sous la saisie en plus du Tab bash ; annuler/refaire (Ctrl+Z/Y) dans la saisie, recherche dans le journal (Ctrl+F), menu clic droit, sélection rectangulaire ; mémoriser l'état de `console logs` et `console data` avec les réglages du joueur (`later.md`, « Options et menus du jeu ») ; filtres par source et autres types exposés par commande (le modèle d'ensemble de types cachés existe, cf. Journal à grande échelle).
+- **Console** : thème (couleurs, hauteur de l'overlay, taille du texte ; la palette de `ConsoleColors` y passera) ; suggestions affichées sous la saisie en plus du Tab bash ; annuler/refaire (Ctrl+Z/Y) dans la saisie, recherche dans le journal (Ctrl+F), menu clic droit, sélection rectangulaire ; filtres par source et autres types exposés par commande (le modèle d'ensemble de types cachés existe, cf. Journal à grande échelle).
 - **Commandes, suite** :
   - complétion dans `mighty.py` à partir du JSON de `help <cmd>`, et documentation des commandes générée depuis les schémas ;
   - conditions de multijoueur (commande réservée à l'hôte) : le mécanisme `requires(CommandCondition.hidden|check)` existe, les conditions viendront avec le réseau (permissions par joueur, `futur-discussion.md`) ;

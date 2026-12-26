@@ -16,25 +16,11 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
 - **Fichier de réglages d'effets plein écran** : les ambiances d'une scène dans une ressource rechargée à chaud, lue par la même API publique (`ScreenEffectPreset`, `architecture/effets-ecran-2d.md`) ; modèle : `ParticleEffectData`.
 
-## Options et menus du jeu
-Historia : menu Options (affichage, son, touches, accessibilité), menu pause par-dessus le jeu. Existent : `ConfigData` et `PlayerData`, actions et axes, manettes, étiquettes des touches, GUI (boutons, listes, sliders, sélecteurs, champs), modes d'affichage.
-- Écran d'options générique, extensible par le jeu ; réglages d'affichage et de son persistants :
-  - **Réglages d'affichage du joueur** : `DisplaySettings` ↔ une `ConfigData` (couche du joueur), menu d'options (modes, résolutions de `MonitorInfo.getVideoModes`, écran), position fenêtrée réglable ; écrans branchés/débranchés en cours de jeu (`glfwSetMonitorCallback` : une fenêtre dont l'écran disparaît revient sur le principal, aujourd'hui son `MonitorInfo` garde un handle invalide).
-- Réassignation des touches et sauvegarde des liaisons (« Entrées : remappage et manettes », juste après).
-- Navigation au clavier et à la manette dans les menus :
-  - **Focus de la bibliothèque GUI** : `InputFocus` (pile de détenteurs par fenêtre) est la base ; reste la navigation Tab, le focus par composant (un seul `TextField` est prévu : avec plusieurs, un clic sur un champ pendant que l'autre a le focus doit passer de l'un à l'autre sans perdre le clic, aujourd'hui l'ordre de mise à jour décide), le focus au clavier et à la manette (aujourd'hui `Menu2D` code sa navigation champ → liste → Quit, parce que `GUIList` ne sait pas déléguer les flèches à un composant qui en a l'usage, comme `ScrollList` ou un curseur de texte), `ScrollList` qui devienne un `GUI`.
-- Thème visuel des composants, dont un thème pixel art (« Thème, tailles automatiques et langues »).
-- **Transitions et pile de scènes** : fondus, volets ; pause par-dessus le jeu sans le décharger.
-- **Pause à la perte de focus** (Dualz) : le focus de la fenêtre n'a pas d'API publique (`ContextManager.hasFocusedWindow` est interne). Manette débranchée : le jeu l'écrit (modèle `Duel2D`) ; une aide toute faite avec l'écran d'arrivée (`limites.md`, « Entrées et manettes »).
-- **Case à cocher** (Dualz) : absente des composants publics (celle de `TweakPanel` est interne).
-- **Crédits et logo** (Dualz) : aide pour un écran de crédits (licences à citer : musiques, bibliothèques), écran de logo du moteur.
-- Limites liées (`limites.md`) : « Entrées et manettes » (ensembles d'actions « jeu » et « menu », facteur des vibrations par joueur), « Console, commandes et journal » (état de la console gardé avec les réglages du joueur).
-
 ## Entrées : remappage et manettes
-- Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; scène prefab de changement des touches.
+- Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; page de changement des touches de l'écran d'options.
 - **Liaisons des actions du jeu par lettre de la disposition** : la console reconnaît ses raccourcis par `KeyEvent.letter()` ; les liaisons du jeu (`ActionInput`, `ActionId`) restent par position physique : à faire évoluer avec le remappage (lettre de la disposition ou position, au choix de l'action), l'étiquette montrée au joueur venant de `KeyboardManager.keyLabel`.
 - Remappage manette sauvegardé avec le clavier (`Gamepad.parseButton`/`buttonName`).
-- Limites liées (`limites.md`) : « Entrées et manettes » (images des boutons, le reste des manettes). Les liaisons se sauvegardent **par schéma** (`InputScheme` : chaque moitié d'un clavier partagé, le clavier et la souris), celles des manettes à part (un schéma ne les concerne pas), jamais par joueur : échanger les côtés ne les touche pas.
+- Limites liées (`limites.md`) : « Entrées et manettes » (images des boutons, ensembles d'actions « jeu » et « menu », le reste des manettes). Les liaisons se sauvegardent **par schéma** (`InputScheme` : chaque moitié d'un clavier partagé, le clavier et la souris), celles des manettes à part (un schéma ne les concerne pas), jamais par joueur : échanger les côtés ne les touche pas.
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
