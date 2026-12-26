@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
 import org.joml.Vector4i;
@@ -24,8 +25,10 @@ public final class Animation {
     // Null: the first clip of the set
     private String clipName;
 
-    // Seconds of the clip spent in the current step
-    private float elapsedTime;
+    // Seconds of the clip spent in the current step; a little under 0 when the step was entered at the rounding of the
+    // ticks before its start (Durations): the frame shown is always that of the time reached, plus this rounding. A
+    // double: the sums of a float are out of this rounding after some thousands of ticks
+    private double elapsedTime;
     private float speed;
     private float timeScale;
 
@@ -223,13 +226,19 @@ public final class Animation {
     public void update(float seconds){
         AnimationClip played = clip();
         sendPendingEntry(played);
-        float clipSeconds = seconds * speed * timeScale;
+        float rate = speed * timeScale;
+        float clipSeconds = seconds * rate;
         if (clipSeconds < 0) {
             if (!animationFinished || !finishedAtStart)
-                retreat(played, -clipSeconds, true);
+                retreat(played, -clipSeconds, Rounding(rate));
         } else if (clipSeconds > 0 && (!animationFinished || finishedAtStart)) {
-            advance(played, clipSeconds, true);
+            advance(played, clipSeconds, Rounding(rate));
         }
+    }
+
+    // The rounding of the ticks in seconds of the clip: a clip slowed down makes ticks as short
+    private static float Rounding(float rate) {
+        return (float) Durations.ROUNDING * Math.min(1f, Math.abs(rate));
     }
 
     private void sendPendingEntry(AnimationClip played) {
@@ -239,21 +248,21 @@ public final class Animation {
         }
     }
 
-    // Moves by this time of the clip; the frame times are > 0 (refused at loading otherwise): the loop ends
-    private void advance(AnimationClip played, float clipSeconds, boolean events) {
+    // Moves by this time of the clip, a frame being over when only the rounding is left of it; the frame times are > 0
+    // (refused at loading otherwise): the loop ends
+    private void advance(AnimationClip played, float clipSeconds, float rounding) {
         if (animationFinished && finishedAtStart)
             animationFinished = false;
         elapsedTime += clipSeconds;
         int stepCount = played.stepCount();
         int length = played.turnLength();
-        while (!animationFinished && elapsedTime >= played.frame(currentFrame).duration()) {
+        while (!animationFinished && played.frame(currentFrame).duration() - elapsedTime <= rounding) {
             if (stepCount >= 0 && turn * length + step + 1 >= stepCount) {
                 // The end: kept on the last frame, at its end
                 elapsedTime = played.frame(currentFrame).duration();
                 animationFinished = true;
                 finishedAtStart = false;
-                if (events)
-                    sendEnd();
+                sendEnd();
                 return;
             }
 
@@ -265,29 +274,29 @@ public final class Animation {
                     ++turn;
             }
             currentFrame = played.turnFrame(step);
-            if (events)
-                sendEvents(played);
+            sendEvents(played);
         }
     }
 
     // Moves back by this time of the clip (> 0): the frames entered going back send their events, in that order; a
-    // clip that ends stops at the start of its first frame (reached exactly: the end, as the end of the last frame)
-    private void retreat(AnimationClip played, float clipSeconds, boolean events) {
+    // clip that ends stops at the start of its first frame (reached, to the rounding: the end, as the end of the last
+    // frame)
+    private void retreat(AnimationClip played, float clipSeconds, float rounding) {
         animationFinished = false;
         elapsedTime -= clipSeconds;
         int length = played.turnLength();
         boolean looping = played.stepCount() < 0;
-        while (elapsedTime <= 0) {
+        while (elapsedTime <= rounding) {
             if (!looping && turn == 0 && step == 0) {
                 // The start: the end of a play backwards
                 elapsedTime = 0;
                 animationFinished = true;
                 finishedAtStart = true;
-                if (events)
-                    sendEnd();
+                sendEnd();
                 return;
             }
-            if (elapsedTime == 0)
+            // At the start of a frame, that frame is still the one shown, as going forwards
+            if (elapsedTime >= -rounding)
                 return;
 
             // The time before the start of a frame goes on from the end of the previous one
@@ -298,8 +307,7 @@ public final class Animation {
             }
             currentFrame = played.turnFrame(step);
             elapsedTime += played.frame(currentFrame).duration();
-            if (events)
-                sendEvents(played);
+            sendEvents(played);
         }
     }
 
@@ -449,7 +457,7 @@ public final class Animation {
     public float progress(){
         AnimationClip played = clip();
         double time = (double) turn * played.turnDuration() + played.turnStart(step) + elapsedTime;
-        return (float) Math.min(1.0, time / played.playDuration());
+        return (float) Math.max(0.0, Math.min(1.0, time / played.playDuration()));
     }
 
     /** {@link #setProgress(float, boolean)} without events. */
@@ -473,7 +481,7 @@ public final class Animation {
         double target = (double) bounded * played.playDuration();
         double current = (double) turn * played.turnDuration() + played.turnStart(step) + elapsedTime;
         if (events && target > current && !animationFinished) {
-            advance(played, (float) (target - current), true);
+            advance(played, (float) (target - current), (float) Durations.ROUNDING);
             return;
         }
 
@@ -495,21 +503,22 @@ public final class Animation {
         }
 
         double turnDuration = played.turnDuration();
-        int newTurn = (int) Math.floor(time / turnDuration);
+        // To the rounding, as an update: the progress read on a frame shows that frame again
+        double turnsBefore = Math.floor((time + Durations.ROUNDING) / turnDuration);
+        int newTurn = (int) turnsBefore;
         if (played.isLooping())
             newTurn = 0;
         else
             newTurn = Math.max(0, Math.min(newTurn, (played.stepCount() - 1) / length));
-        double inTurn = time - (played.isLooping() ? Math.floor(time / turnDuration) * turnDuration
-                : newTurn * turnDuration);
+        double inTurn = time - (played.isLooping() ? turnsBefore : newTurn) * turnDuration;
         int newStep = 0;
-        while (newStep + 1 < length && played.turnStart(newStep + 1) <= inTurn)
+        while (newStep + 1 < length && played.turnStart(newStep + 1) <= inTurn + Durations.ROUNDING)
             ++newStep;
 
         turn = newTurn;
         step = newStep;
         currentFrame = played.turnFrame(step);
-        elapsedTime = (float) Math.max(0.0, inTurn - played.turnStart(step));
+        elapsedTime = Math.max(0.0, inTurn - played.turnStart(step));
         animationFinished = false;
     }
 

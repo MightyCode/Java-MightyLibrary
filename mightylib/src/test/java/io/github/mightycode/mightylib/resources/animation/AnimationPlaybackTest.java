@@ -11,6 +11,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -64,6 +66,15 @@ class AnimationPlaybackTest {
         return clip.append("]}").toString();
     }
 
+    // Four frames of 0.1, 0.2, 0.1 and 0.6 s
+    private static String tenths(String name, int repeat) {
+        return "\"" + name + "\": {\"repeat\": " + repeat + ", \"frames\": ["
+                + "{\"rect\": [0, 8, 8, 8], \"duration\": 0.1, \"events\": [\"e0\"]},"
+                + "{\"rect\": [8, 8, 8, 8], \"duration\": 0.2, \"events\": [\"e1\"]},"
+                + "{\"rect\": [16, 8, 8, 8], \"duration\": 0.1, \"events\": [\"e2\"]},"
+                + "{\"rect\": [24, 8, 8, 8], \"duration\": 0.6, \"events\": [\"e3\"]}]}";
+    }
+
     @BeforeEach
     void setUp() throws IOException, InterruptedException {
         resources = AnimationResources.create(folder, String.join(",",
@@ -73,7 +84,8 @@ class AnimationPlaybackTest {
                 three("pingpongLoop", "pingpong", 0),
                 frames("oneForward", "forward", 1, 1), frames("oneReverse", "reverse", 1, 1),
                 frames("onePingpong", "pingpong", 1, 1), frames("onePingpongLoop", "pingpong", 0, 1),
-                frames("twoPingpong", "pingpong", 1, 2))).load();
+                frames("twoPingpong", "pingpong", 1, 2),
+                tenths("tenths", 2), tenths("tenthsOnce", 1), tenths("tenthsLoop", 0))).load();
     }
 
     private Animation play(String clip) {
@@ -445,5 +457,87 @@ class AnimationPlaybackTest {
                 backwards.lateUpdate();
             }
         }, 2000);
+    }
+
+    // ---- Frames of a whole number of ticks ----
+
+    // The tick of the engine: a whole number of nanoseconds, as a float
+    private static float delta(int tps) {
+        return (float) (Math.round(1e9 / tps) / 1e9);
+    }
+
+    // The ticks at which the events come, "event@tick"
+    private List<String> eventTicks(Animation animation, int ticks, float delta) {
+        List<String> found = new ArrayList<>();
+        for (int tick = 1; tick <= ticks; ++tick) {
+            heard.clear();
+            animation.update(delta);
+            for (String event : heard)
+                found.add(event + "@" + tick);
+        }
+        return found;
+    }
+
+    // Tenths of a second to the ticks of this rate
+    private static String at(String event, int tenths, int tps) {
+        return event + "@" + tenths * tps / 10;
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void aFrameOfAWholeNumberOfTicksEndsAtItsLastTick(int tps) {
+        assertEquals(List.of("e0@1", at("e1", 1, tps), at("e2", 3, tps), at("e3", 4, tps), at("e0", 10, tps),
+                at("e1", 11, tps), at("e2", 13, tps), at("e3", 14, tps), at("end", 20, tps)),
+                eventTicks(play("tenths"), 3 * tps, delta(tps)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void aLoopKeepsItsTicks(int tps) {
+        Animation animation = play("tenthsLoop");
+        eventTicks(animation, 60 * tps, delta(tps));
+        assertEquals(List.of(at("e1", 1, tps), at("e2", 3, tps), at("e3", 4, tps), at("e0", 10, tps)),
+                eventTicks(animation, tps, delta(tps)));
+    }
+
+    // The frame shown is that of the time reached, forwards and backwards: a frame is left backwards one tick after its
+    // start is reached, the start of the clip is its end
+    @ParameterizedTest
+    @ValueSource(ints = {20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void backwardsToo(int tps) {
+        Animation animation = play("tenthsOnce");
+        animation.show(-1);
+        animation.setAnimationSpeed(-1f);
+        List<String> found = eventTicks(animation, 2 * tps, delta(tps));
+        assertEquals(List.of("e2@" + (6 * tps / 10 + 1), "e1@" + (7 * tps / 10 + 1), "e0@" + (9 * tps / 10 + 1),
+                "end@" + tps), found);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void aPlayOfAGivenTimeEndsAtItsLastTick(int tps) {
+        for (float seconds : new float[]{0.5f, 1f, 4f, 30f}) {
+            Animation animation = play("tenthsOnce");
+            animation.playFor(seconds);
+            int ticks = Math.round(seconds * tps);
+            for (int i = 1; i < ticks; ++i)
+                animation.update(delta(tps));
+            assertFalse(animation.isAnimationFinished(), seconds + " s, one tick before");
+            animation.update(delta(tps));
+            assertTrue(animation.isAnimationFinished(), seconds + " s");
+        }
+    }
+
+    @Test
+    void theProgressGivenBackShowsTheSameFrame() {
+        Animation animation = play("tenths");
+        for (int tick = 1; tick < 100; ++tick) {
+            animation.update(delta(50));
+            float progress = animation.progress();
+            assertTrue(progress >= 0);
+            int frame = animation.getCurrentFrame();
+            animation.setProgress(progress);
+            assertEquals(frame, animation.getCurrentFrame(), "at tick " + tick);
+        }
     }
 }
