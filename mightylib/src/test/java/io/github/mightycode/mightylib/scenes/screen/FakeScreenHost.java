@@ -9,17 +9,21 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-// The scene of a stack without window nor engine: its resources are loaded when the test says so
+// The scene of a stack without window nor engine: its batches are ready when the test says so
 final class FakeScreenHost implements IScreenHost {
     final IInputManager inputs;
     final Clock clock;
     final Identifier pause;
     // Loaded and not unloaded, in the order they were asked
     final List<String> batches = new ArrayList<>();
-    boolean resourcesLoaded = true, focused = true;
+    // Asked and still loading
+    final Set<String> loading = new HashSet<>();
+    boolean focused = true, cursorShown;
     final Map<Object, Integer> waiting = new HashMap<>();
     // Those that nobody held any more at some point
     final List<String> dropped = new ArrayList<>();
@@ -71,10 +75,13 @@ final class FakeScreenHost implements IScreenHost {
     }
 
     @Override
-    public boolean areResourcesLoaded() { return resourcesLoaded; }
+    public boolean isBatchReady(String batch) { return batches.contains(batch) && !loading.contains(batch); }
 
     @Override
     public Map<Object, Integer> waitingElements() { return Map.copyOf(waiting); }
+
+    @Override
+    public void showCursor(boolean shown) { cursorShown = shown; }
 
     @Override
     public Camera2D createCamera(boolean inUnits) { return null; }

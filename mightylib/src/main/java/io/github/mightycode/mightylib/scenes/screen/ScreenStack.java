@@ -79,6 +79,8 @@ public final class ScreenStack {
     private Screen top;
     // The name of the pause held, null while the stack holds none
     private Identifier heldPause;
+    // The cursor is shown for the screen on top
+    private boolean cursorShown;
     // The scene is left: nothing is opened any more
     private boolean left;
 
@@ -414,6 +416,16 @@ public final class ScreenStack {
                 Screen.Layers().hideHeld(host.inputs());
         }
         refreshPause();
+        refreshCursor();
+    }
+
+    // The one that reads the mouse decides
+    void refreshCursor() {
+        boolean wanted = top != null && top.isShowingCursor();
+        if (wanted != cursorShown) {
+            cursorShown = wanted;
+            host.showCursor(wanted);
+        }
     }
 
     // One pause for the whole stack, held while an open screen asks for it. Never the one of someone else

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scenes.screen;
 
 import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.Clock;
@@ -69,7 +70,7 @@ final class SceneHost implements IScreenHost {
     public void unloadBatch(String batch) { scene.engine().resources().unloadBatch(batch); }
 
     @Override
-    public boolean areResourcesLoaded() { return scene.engine().resources().finishedCurrentLoading(); }
+    public boolean isBatchReady(String batch) { return scene.engine().resources().isBatchReady(batch); }
 
     @Override
     public Map<Object, Integer> waitingElements() {
@@ -77,6 +78,15 @@ final class SceneHost implements IScreenHost {
         for (GLElement element : scene.engine().glResources().elementsToLoad())
             waiting.put(element, element.getNumberUrgentReference());
         return waiting;
+    }
+
+    @Override
+    public void showCursor(boolean shown) {
+        MouseManager mouse = scene.context().getMouseManager();
+        if (shown)
+            mouse.requestCursor(this);
+        else
+            mouse.releaseCursor(this);
     }
 
     @Override

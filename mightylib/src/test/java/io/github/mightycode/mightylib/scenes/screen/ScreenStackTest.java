@@ -322,7 +322,7 @@ class ScreenStackTest {
 
     @Test
     void theBatchesAreHeldFromTheOpeningToTheClosing() {
-        host.resourcesLoaded = false;
+        host.loading.addAll(List.of("menu", "icons", "scene"));
         Recorded a = new Recorded("a");
         a.needed = new String[]{"menu", "icons"};
         stack.open(a);
@@ -334,12 +334,18 @@ class ScreenStackTest {
         assertFalse(a.isLaunched());
         assertEvents();
 
-        host.resourcesLoaded = true;
+        host.loading.remove("menu");
+        stack.update();
+        assertFalse(a.isLaunched(), "all its batches");
+
+        // Whatever the scene still loads, and asked for meanwhile
+        host.loading.remove("icons");
+        host.waiting.put("tree", 1);
         a.on("launch", () -> host.waiting.put("icon", 1));
         stack.update();
         assertEvents("a.launch");
         assertEquals(0, a.updates, "its GL elements wait");
-        host.waiting.clear();
+        host.waiting.remove("icon");
         stack.update();
         assertEquals(1, a.updates);
 
@@ -352,7 +358,7 @@ class ScreenStackTest {
 
     @Test
     void withoutBatchItOpensAtOnceWhateverTheSceneLoads() {
-        host.resourcesLoaded = false;
+        host.loading.add("scene");
         opened("a");
         assertEvents("a.launch");
     }
@@ -378,8 +384,33 @@ class ScreenStackTest {
     }
 
     @Test
+    void theScreenOnTopShowsTheCursor() {
+        Recorded a = opened("a");
+        assertTrue(host.cursorShown);
+
+        // A question answered with the keys only
+        Recorded b = new Recorded("b");
+        b.setShowsCursor(false);
+        stack.open(b);
+        stack.update();
+        assertFalse(host.cursorShown);
+        b.setShowsCursor(true);
+        assertTrue(host.cursorShown);
+        a.setShowsCursor(false);
+        assertTrue(host.cursorShown, "a is not on top");
+
+        b.close();
+        stack.update();
+        assertFalse(host.cursorShown);
+        a.setShowsCursor(true);
+        assertTrue(host.cursorShown);
+        leaveScene();
+        assertFalse(host.cursorShown, "as the game wants it again");
+    }
+
+    @Test
     void goingBackClosesAScreenThatStillLoads() {
-        host.resourcesLoaded = false;
+        host.loading.add("menu");
         Recorded a = new Recorded("a");
         a.needed = new String[]{"menu"};
         stack.open(a);
@@ -421,7 +452,7 @@ class ScreenStackTest {
 
     @Test
     void closedDuringItsLoadingItIsNeverLaunched() {
-        host.resourcesLoaded = false;
+        host.loading.add("menu");
         Recorded a = new Recorded("a");
         a.needed = new String[]{"menu"};
         stack.open(a);
@@ -435,14 +466,14 @@ class ScreenStackTest {
 
     @Test
     void coveredDuringItsLoadingItIsToldAtItsLaunch() {
-        host.resourcesLoaded = false;
+        host.loading.add("menu");
         Recorded a = new Recorded("a");
         a.needed = new String[]{"menu"};
         stack.open(a);
         stack.open(new Recorded("b"));
         stack.update();
         assertEvents("b.launch");
-        host.resourcesLoaded = true;
+        host.loading.clear();
         stack.update();
         assertEvents("a.launch", "a.covered");
     }

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MenuActions;
+import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
@@ -197,5 +198,26 @@ class PauseScreenGLTest {
         runner.frames(2);
         assertTrue(scene.context().isFocused());
         assertTrue(scene.screens().isEmpty());
+    }
+
+    // A game that hides the cursor finds it hidden again, the console open meanwhile or not
+    @Test
+    void aPauseShowsTheCursor(SceneRunner runner) {
+        Stage stage = started(runner);
+        MouseManager mouse = stage.context().getMouseManager();
+        long window = stage.context().getWindow().getInfo().getWindowId();
+        mouse.setCursor(false);
+        assertFalse(mouse.isCursorShown());
+
+        Screen pause = stage.screens().openPause();
+        runner.frames(1);
+        assertTrue(mouse.isCursorShown());
+        assertEquals(GLFW_CURSOR_NORMAL, glfwGetInputMode(window, GLFW_CURSOR));
+
+        pause.close();
+        runner.frames(1);
+        assertFalse(mouse.isCursorShown());
+        if (!MouseManager.isCaptureDisabled())
+            assertEquals(GLFW_CURSOR_DISABLED, glfwGetInputMode(window, GLFW_CURSOR));
     }
 }

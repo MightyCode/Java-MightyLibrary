@@ -35,11 +35,14 @@ interface IScreenHost {
 
     void unloadBatch(String batch);
 
-    // No resource is being loaded
-    boolean areResourcesLoaded();
+    // Everything of this batch is read and on the card, whatever else is loading
+    boolean isBatchReady(String batch);
 
     // The GL elements that wait to be sent, whoever asked for them, each with how many ask for it now
     Map<Object, Integer> waitingElements();
+
+    // The cursor of the window is shown for the screens, or is as the game wants it
+    void showCursor(boolean shown);
 
     // A camera of the window at the origin: in units of the game, or in pixels of the virtual screen
     Camera2D createCamera(boolean inUnits);
