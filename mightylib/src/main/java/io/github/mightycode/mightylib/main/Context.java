@@ -70,11 +70,7 @@ public final class Context implements IView {
      * its own window. False once they went to another program, or minimized the window. Main thread.
      */
     public boolean isFocused() {
-        for (WindowContext window : getWindows()) {
-            if (window.isFocused())
-                return true;
-        }
-        return engine.contexts().isConsoleFocused();
+        return windows.any(WindowContext::isFocused) || engine.contexts().isConsoleFocused();
     }
 
     // The windows of the context in the order they were opened, the main window first
