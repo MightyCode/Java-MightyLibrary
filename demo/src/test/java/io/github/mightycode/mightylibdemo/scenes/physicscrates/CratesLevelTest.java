@@ -407,10 +407,16 @@ class CratesLevelTest {
     void aTickAllocatesNothing() {
         start();
         int[] step = new int[1];
-        // The script then the sandbox without command: the platforms, the stone and the camera keep moving
+        List<ArcadeRouteMover> movers = level.movers;
+        // The script then the sandbox without command: the platforms, the stone and the camera keep moving. The points
+        // reached are forgotten at each tick, as by a game that reads them: kept, their lists would still grow (up to
+        // 256 points) during the measured passes
         Allocations.assertNoAllocationPerOperation(count -> {
-            for (int i = 0; i < count; ++i)
+            for (int i = 0; i < count; ++i) {
                 tick(step[0]++);
+                for (int m = 0; m < movers.size(); ++m)
+                    movers.get(m).clearReached();
+            }
         }, 500);
     }
 }
