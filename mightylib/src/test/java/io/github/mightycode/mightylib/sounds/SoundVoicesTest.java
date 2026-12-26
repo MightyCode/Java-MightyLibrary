@@ -249,6 +249,72 @@ class SoundVoicesTest {
     }
 
     @Test
+    void aNodeThePlayerMutesNeedsNoVoice() {
+        ISound sound = service.play(loop(1));
+        service.setNodeVolume(PLAIN, 0);
+        // A gain of the game on its way up changes nothing to it
+        service.changeGain(PLAIN, 0);
+        service.changeGain(PLAIN, 1, 10);
+        service.playOnce(bench.data(SHORT), PLAIN, 1);
+        bench.tick(0.25f);
+        assertVirtual(sound);
+        assertEquals(0, service.getUsedVoices());
+        assertEquals(1, service.getVirtualSounds(), "the short one is not played");
+
+        service.setNodeVolume(PLAIN, 0.5f);
+        service.changeGain(PLAIN, 1);
+        bench.tick(0.25f);
+        assertHeard(sound);
+        assertEquals(0.5f, sound.finalVolume());
+        assertEquals(0.25f, sound.playedSeconds());
+    }
+
+    @Test
+    void theMasterVolumeCountsForEverySound() {
+        ISound free = service.play(loop(1));
+        bench.tick(TICK);
+        service.setMasterVolume(0.25f);
+        assertEquals(0.25f, free.finalVolume());
+        bench.tick(TICK);
+        assertHeard(free);
+
+        service.setMasterVolume(0);
+        service.playOnce(bench.data(SHORT), PLAIN, 1);
+        bench.tick(TICK);
+        assertVirtual(free);
+        assertEquals(1, service.getVirtualSounds());
+
+        service.setMasterVolume(1);
+        bench.tick(TICK);
+        assertHeard(free);
+    }
+
+    @Test
+    void theSoundsGoOnInSilenceWithoutFocus() {
+        ISound sound = service.play(loop(1));
+        bench.focused = false;
+        bench.tick(0.25f);
+        assertHeard(sound);
+
+        service.setMutedWithoutFocus(true);
+        bench.tick(0.25f);
+        assertVirtual(sound);
+        assertEquals(0, sound.finalVolume());
+
+        bench.focused = true;
+        bench.tick(0.25f);
+        assertHeard(sound);
+        assertEquals(0.5f, sound.playedSeconds());
+
+        bench.focused = false;
+        bench.tick(0.25f);
+        assertVirtual(sound);
+        service.setMutedWithoutFocus(false);
+        bench.tick(0.25f);
+        assertHeard(sound);
+    }
+
+    @Test
     void aSoundThatAlwaysPlaysKeepsItsVoice() {
         SoundSettings always = loop(0.1f).priority(ESoundPriority.ALWAYS);
         List<ISound> first = bench.play(2, always);

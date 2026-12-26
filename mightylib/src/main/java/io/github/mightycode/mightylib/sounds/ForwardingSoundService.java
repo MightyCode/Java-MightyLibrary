@@ -145,6 +145,24 @@ public abstract class ForwardingSoundService implements ISoundService {
     }
 
     @Override
+    public boolean setNodeVolume(String name, float volume) { return wrapped.setNodeVolume(name, volume); }
+
+    @Override
+    public float getNodeVolume(String name) { return wrapped.getNodeVolume(name); }
+
+    @Override
+    public void setMasterVolume(float volume) { wrapped.setMasterVolume(volume); }
+
+    @Override
+    public float getMasterVolume() { return wrapped.getMasterVolume(); }
+
+    @Override
+    public void setMutedWithoutFocus(boolean muted) { wrapped.setMutedWithoutFocus(muted); }
+
+    @Override
+    public boolean isMutedWithoutFocus() { return wrapped.isMutedWithoutFocus(); }
+
+    @Override
     public boolean setNodeFollowsGameTime(String name, boolean follows) {
         return wrapped.setNodeFollowsGameTime(name, follows);
     }

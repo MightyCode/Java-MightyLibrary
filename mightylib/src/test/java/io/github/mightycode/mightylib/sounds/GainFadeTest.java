@@ -66,6 +66,45 @@ class GainFadeTest {
         assertEquals(0.5f, bench.device.volumes[0], 1e-5f);
     }
 
+    // The fade of the game goes on under the volume of the player, which changes on the way
+    @Test
+    void theVolumeOfThePlayerMultipliesTheFadeOfTheGame() {
+        assertTrue(service.setNodeVolume(PLAIN, 0.5f));
+        assertGain(0.5f, PLAIN);
+        assertEquals(1, valueOf(PLAIN), "the gain of the game");
+        assertTrue(service.changeGain(PLAIN, 0, 1));
+        bench.tick(0.5f);
+        assertGain(0.25f, PLAIN);
+
+        assertTrue(service.setNodeVolume(PLAIN, 0.8f));
+        assertGain(0.4f, PLAIN);
+        bench.tick(0.25f);
+        assertGain(0.2f, PLAIN);
+
+        // Back up from the gain of the game, not from what is heard: the volume of the player is not lost
+        assertTrue(service.changeGain(PLAIN, 1));
+        assertGain(0.8f, PLAIN);
+        assertEquals(0.8f, service.getNodeVolume(PLAIN));
+
+        service.setNodeVolume(PARENT, 0.5f);
+        assertGain(0.7f * 0.7f * 0.5f, CHILD);
+        assertEquals(1, service.getNodeVolume(CHILD));
+    }
+
+    @Test
+    void theVolumeOfThePlayerIsKeptFromZeroToOne() {
+        assertTrue(service.setNodeVolume(PLAIN, 3));
+        assertEquals(1, service.getNodeVolume(PLAIN));
+        assertTrue(service.setNodeVolume(PLAIN, -1));
+        assertEquals(0, service.getNodeVolume(PLAIN));
+        assertFalse(service.setNodeVolume("absent", 0.5f));
+        assertEquals(1, service.getNodeVolume("absent"));
+        assertThrows(IllegalArgumentException.class, () -> service.setNodeVolume(PLAIN, Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> service.setMasterVolume(Float.NaN));
+        service.setMasterVolume(2);
+        assertEquals(1, service.getMasterVolume());
+    }
+
     @Test
     void anotherChangeStartsFromTheGainHeard() {
         service.changeGain(PLAIN, 0, 1);

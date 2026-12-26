@@ -139,6 +139,8 @@ public final class SoundsGenCom extends BaseCommand {
         data.put("silent", service.isSilent());
         data.put("listener", listener);
         data.put("panStrength", round(service.getPanStrength()));
+        data.put("masterVolume", round(service.getMasterVolume()));
+        data.put("mutedWithoutFocus", service.isMutedWithoutFocus());
         data.put("draw", service.isDebugDrawEnabled());
         data.put("sounds", sounds);
         data.put("groups", groups);
@@ -152,7 +154,8 @@ public final class SoundsGenCom extends BaseCommand {
                 + (cpuMs < 0 ? "tick not measured" : String.format(Locale.ROOT, "%.3f ms of CPU per tick", cpuMs))
                 + "; listener at "
                 + text(point) + " (" + follows + "), pan strength "
-                + format(service.getPanStrength()) + message, data);
+                + format(service.getPanStrength()) + ", master volume " + format(service.getMasterVolume())
+                + (service.isMutedWithoutFocus() ? ", muted without focus" : "") + message, data);
     }
 
     // The sounds that play as one: a voice each, all or none
@@ -237,18 +240,21 @@ public final class SoundsGenCom extends BaseCommand {
         StringBuilder message = new StringBuilder();
         for (KeyTreeNode<String, Float> node : manager.getGainNodes()) {
             Float value = node.getValue();
+            float volume = manager.getNodeVolume(node.getKey());
             float total = manager.getNodeGain(node.getKey());
 
             JSONObject json = new JSONObject();
             json.put("node", node.getKey());
             json.put("parent", node.parent() == null ? JSONObject.NULL : node.parent().getKey());
             json.put("value", value == null ? JSONObject.NULL : round(value));
+            json.put("volume", round(volume));
             json.put("total", round(total));
             nodes.put(json);
 
             message.append("\n").append(node.getKey())
                     .append(node.parent() == null ? "" : " (in " + node.parent().getKey() + ")")
                     .append(": ").append(value == null ? "-" : format(value))
+                    .append(volume == 1 ? "" : " x " + format(volume) + " (player)")
                     .append(" -> ").append(format(total));
         }
 

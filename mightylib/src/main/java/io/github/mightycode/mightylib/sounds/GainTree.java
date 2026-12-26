@@ -7,16 +7,21 @@ import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
-// The gains of the sound services: each node multiplies the gain of its sources and of its children
+// The gains of the sound services: each node multiplies the gain of its sources and of its children. It has two values,
+// multiplied: the gain of the game, which fades, and the volume of the player
 final class GainTree {
     // The node of the effects, when the project has one
     private static final String EFFECTS = "sfx";
 
     private final KeyTree<String, Float> tree = new KeyTree<>();
+    // Of the player, by node: those that are not 1 only
+    private final Map<String, Float> volumes = new HashMap<>();
     // Of a sound that names none; null without node
     private final String defaultNode;
     // Another one at each change: the gain of a node kept by its reader is still right
@@ -63,7 +68,7 @@ final class GainTree {
         return tree.nodes();
     }
 
-    // Product of the values of the node and its ancestors (1 for an unknown node)
+    // Product of the two values of the node and of its ancestors (1 for an unknown node)
     float gain(String name) {
         float gain = 1.0f;
         KeyTreeNode<String, Float> node = tree.getNode(name);
@@ -71,6 +76,7 @@ final class GainTree {
         while (node != null) {
             if (node.getValue() != null)
                 gain *= heard(node);
+            gain *= volume(node.getKey());
 
             node = node.parent();
         }
@@ -78,15 +84,39 @@ final class GainTree {
         return gain;
     }
 
-    // The node or one of its ancestors is at 0 and stays there: one that leaves 0 in a fade is heard at the next tick
+    // The node or one of its ancestors is at 0 and stays there: one that leaves 0 in a fade is heard at the next tick,
+    // unless the player muted it
     boolean isSilent(String name) {
         for (KeyTreeNode<String, Float> node = tree.getNode(name); node != null; node = node.parent()) {
-            if (node.getValue() != null && node.getValue() == 0 && heard(node) == 0)
+            if (volume(node.getKey()) == 0 || (node.getValue() != null && node.getValue() == 0 && heard(node) == 0))
                 return true;
         }
         return false;
     }
 
+    // The player's, 1 unless set
+    float volume(String name) {
+        return volumes.isEmpty() ? 1 : volumes.getOrDefault(name, 1f);
+    }
+
+    // Clamped to [0, 1]; false if the node is unknown
+    boolean setVolume(String name, float volume) {
+        if (Float.isNaN(volume))
+            throw new IllegalArgumentException("The volume of the node " + name + " is not a number");
+        if (!has(name))
+            return false;
+        float clamped = Math.min(1, Math.max(0, volume));
+        if (clamped == volume(name))
+            return true;
+        if (clamped == 1)
+            volumes.remove(name);
+        else
+            volumes.put(name, clamped);
+        ++version;
+        return true;
+    }
+
+    // The value of the game, on its way when it fades
     private float heard(KeyTreeNode<String, Float> node) {
         Fade fade = fades.isEmpty() ? null : fadeOf(node);
         return fade == null ? node.getValue() : fade.value();
@@ -115,7 +145,7 @@ final class GainTree {
         return false;
     }
 
-    // Clamped to [0, 1], reached in this time from the value heard now, in place of the fade under way; false if the
+    // Clamped to [0, 1], reached in this time from the value of the game now, in place of the fade under way; false if the
     // node is unknown or nothing changes
     boolean change(String name, float value, float seconds) {
         // Kept, it would be sent to the voices at each tick

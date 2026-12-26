@@ -59,6 +59,8 @@ final class SoundBench implements AutoCloseable {
     final Map<Object, Camera2D> cameras = new HashMap<>();
     // The time of the game is paused now: the next tick sees it (tick sets it too)
     boolean gamePaused;
+    // A window has the focus
+    boolean focused = true;
     // The WARNING and ERROR lines of the sound
     final List<LogEntry> problems = new CopyOnWriteArrayList<>();
     private final ILogListener listener = entry -> {
@@ -90,7 +92,7 @@ final class SoundBench implements AutoCloseable {
         resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
                 List.of(loader, new MusicLoader()));
         service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused,
-                cameras::get, () -> VIEW_WIDTH, new Random(SEED));
+                () -> focused, cameras::get, () -> VIEW_WIDTH, new Random(SEED));
         music = new MusicService(service, resources);
         resources.setSoundBuffers(service);
         resources.init();

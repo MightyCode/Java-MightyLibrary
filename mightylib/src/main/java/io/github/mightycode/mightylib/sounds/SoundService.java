@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -99,6 +100,8 @@ public final class SoundService implements ISoundService {
     private final Supplier<Object> currentOwner;
     // The time of the game is paused now, before the tick that follows the pause
     private final BooleanSupplier gamePausedNow;
+    // A window of the engine has the focus now
+    private final BooleanSupplier focusedNow;
     // The 2D camera of an owner of sounds, null while it has none
     private final Function<Object, Camera2D> cameraOf;
     // The width of the view, in units, for a listener that had no camera yet
@@ -122,6 +125,10 @@ public final class SoundService implements ISoundService {
     // One per owner of placed sounds, or asked for by the game; forgotten with its owner
     private final List<SoundListener> listeners = new ArrayList<>();
     private float panStrength = DEFAULT_PAN_STRENGTH;
+    private float masterVolume = 1;
+    private boolean mutedWithoutFocus;
+    // Read once by tick
+    private boolean focused = true;
     // What a target gives
     private final Vector2f read = new Vector2f();
     private boolean debugDrawEnabled;
@@ -166,18 +173,19 @@ public final class SoundService implements ISoundService {
      */
     public SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices) {
         this(resources, gainTree, device, voices, SoundService::CurrentOwner, SoundService::GamePaused,
-                SoundService::CameraOf, SoundService::DefaultViewWidth, EngineRandom.Sounds());
+                SoundService::Focused, SoundService::CameraOf, SoundService::DefaultViewWidth, EngineRandom.Sounds());
     }
 
-    // Tests: the owner of the sounds, the pause of the game, the cameras, the view and the draws are those they give
+    // Tests: the owner of the sounds, the pause of the game, the focus, the cameras, the view and the draws are those they give
     SoundService(Resources resources, JSONObject gainTree, ISoundDevice device, int voices,
-                 Supplier<Object> currentOwner, BooleanSupplier gamePausedNow, Function<Object, Camera2D> cameraOf,
-                 DoubleSupplier defaultViewWidth, Random random) {
+                 Supplier<Object> currentOwner, BooleanSupplier gamePausedNow, BooleanSupplier focusedNow,
+                 Function<Object, Camera2D> cameraOf, DoubleSupplier defaultViewWidth, Random random) {
         draw = new SoundDraw(random);
         this.resources = resources;
         this.device = device;
         this.currentOwner = currentOwner;
         this.gamePausedNow = gamePausedNow;
+        this.focusedNow = focusedNow;
         this.cameraOf = cameraOf;
         this.defaultViewWidth = defaultViewWidth;
 
@@ -213,6 +221,12 @@ public final class SoundService implements ISoundService {
     private static boolean GamePaused() {
         Engine engine = Engine.currentOrNull();
         return engine != null && engine.time().game().isPaused();
+    }
+
+    // Without window, nothing takes the focus
+    private static boolean Focused() {
+        Engine engine = Engine.currentOrNull();
+        return engine == null || engine.isHeadless() || MainAccess.engine().hasFocusedWindow(engine);
     }
 
     private static Camera2D CameraOf(Object owner) {
@@ -290,7 +304,7 @@ public final class SoundService implements ISoundService {
             return false;
         }
         String node = nodeOr(gainNode, DescriptionOf(sound));
-        return volume != 0 && (node == null || !gainTree.isSilent(node));
+        return volume != 0 && output() != 0 && (node == null || !gainTree.isSilent(node));
     }
 
     // ---- The values a launch does not give: those of the description of the sound, null for none, else the default ----
@@ -659,6 +673,7 @@ public final class SoundService implements ISoundService {
         lastTick = now;
         ++ticks;
         clock += seconds;
+        focused = !mutedWithoutFocus || focusedNow.getAsBoolean();
 
         gainTree.advance(seconds, gamePaused ? followsGame : NO_NODE);
         device.update(seconds);
@@ -851,11 +866,19 @@ public final class SoundService implements ISoundService {
 
     // What the listener hears of the sound: computed here only, and just below for a sound of a group
     float volumeOf(PlayedSound sound) {
-        return sound.playedVolume() * sound.nodeGain(gainTree) * sound.distanceVolume * sound.fade;
+        return output() * sound.playedVolume() * sound.nodeGain(gainTree) * sound.distanceVolume * sound.fade;
     }
 
     float volumeOf(PlayedGroup group, int index) {
-        return group.volume(index) * group.nodeGain(gainTree);
+        return output() * group.volume(index) * group.nodeGain(gainTree);
+    }
+
+    // At the last tick; true while the focus changes nothing. Read by the tests
+    boolean isFocused() { return focused; }
+
+    // The volume of the whole engine
+    private float output() {
+        return mutedWithoutFocus && !focused ? 0 : masterVolume;
     }
 
     // ---- The time between two starts of a sound ----
@@ -1626,6 +1649,29 @@ public final class SoundService implements ISoundService {
     public boolean changeGain(String name, float value, float seconds) {
         return gainTree.change(name, value, seconds);
     }
+
+    @Override
+    public boolean setNodeVolume(String name, float volume) { return gainTree.setVolume(name, volume); }
+
+    @Override
+    public float getNodeVolume(String name) { return gainTree.volume(name); }
+
+    @Override
+    public void setMasterVolume(float volume) {
+        if (Float.isNaN(volume))
+            throw new IllegalArgumentException("The master volume is not a number");
+        masterVolume = Math.min(1, Math.max(0, volume));
+    }
+
+    @Override
+    public float getMasterVolume() { return masterVolume; }
+
+    // The focus is read at the next tick
+    @Override
+    public void setMutedWithoutFocus(boolean muted) { mutedWithoutFocus = muted; }
+
+    @Override
+    public boolean isMutedWithoutFocus() { return mutedWithoutFocus; }
 
     // ---- Buffers of the sounds ----
 
