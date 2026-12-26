@@ -186,9 +186,13 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
 
     /** The rounding resolved now: ON, or AUTO with a camera that rounds its view. */
     public boolean isPixelSnapped() {
+        return IsPixelSnapped(pixelSnap, getCamera());
+    }
+
+    /** The rounding of a renderer drawn with this camera. */
+    static boolean IsPixelSnapped(EPixelSnap pixelSnap, Camera camera) {
         if (pixelSnap != EPixelSnap.AUTO)
             return pixelSnap == EPixelSnap.ON;
-        Camera camera = getCamera();
         return camera instanceof Camera2D && ((Camera2D) camera).isPixelSnapped();
     }
 
@@ -254,7 +258,11 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
      * of whole pixels gives a whole number whatever the rounding of its texture coordinates.
      */
     static double CopyPixels(int textureSize, float low, float high) {
-        double size = Math.abs((double) high - low) * textureSize;
+        return WholePixels(Math.abs((double) high - low) * textureSize);
+    }
+
+    /** A size in pixels, brought back to the whole number it is up to the errors of its computation. */
+    static double WholePixels(double size) {
         double whole = Math.rint(size);
         return Math.abs(size - whole) < 1e-3 ? whole : size;
     }

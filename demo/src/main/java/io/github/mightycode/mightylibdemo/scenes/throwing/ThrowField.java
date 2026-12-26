@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.particles.ParticleEmitter;
 import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
 import io.github.mightycode.mightylib.graphics.particles.ParticleOptions;
 import io.github.mightycode.mightylib.graphics.particles.Particles2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.GaugeRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RepeatedImageRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Scroll2D;
@@ -14,6 +15,7 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
 /**
@@ -30,7 +32,7 @@ public final class ThrowField {
     private static final float THROWER_X = 4, GROUND_Y = 19;
     // The place of the projectile on the screen from which the ground goes by
     private static final float FOLLOWED_X = WIDTH * 2 / 3;
-    private static final float GAUGE_WIDTH = 4;
+    private static final float GAUGE_WIDTH = 4, GAUGE_HEIGHT = 0.5f;
 
     // From the farthest one: its top, its pace for the wind, its scale, its opacity. The image is 32 pixels high.
     // Light enough for the texts to be read over them
@@ -51,6 +53,8 @@ public final class ThrowField {
     private final Scroll2D ground;
     private final RepeatedImageRenderer earth;
     private final RectangleRenderer rectangle;
+    // The strength of the throw being charged
+    private final GaugeRenderer strength;
 
     private final Particles2D particles = new Particles2D("throw");
     private final ParticleOptions dustOptions = new ParticleOptions().frame(onGround);
@@ -77,6 +81,8 @@ public final class ThrowField {
         earth = repeated("throwEarth").setImageScale(2).setScroll(ground).setPosition(0, GROUND_Y)
                 .setSize(WIDTH, HEIGHT - GROUND_Y);
         rectangle = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        strength = new GaugeRenderer(EngineResources.COLOR_SHAPE_2D).setSize(GAUGE_WIDTH, GAUGE_HEIGHT)
+                .setReferenceDirection(EDirection.Up);
     }
 
     private static RepeatedImageRenderer repeated(String texture) {
@@ -143,8 +149,8 @@ public final class ThrowField {
         Color4f color = COLORS[level.player()];
         fill(screenX(-0.4f), GROUND_Y - 1.5f, 0.8f, 1.5f, color);
         if (level.isCharging()) {
-            fill(screenX(-GAUGE_WIDTH / 2), GROUND_Y - 3.5f, GAUGE_WIDTH, 0.5f, SHADE);
-            fill(screenX(-GAUGE_WIDTH / 2), GROUND_Y - 3.5f, GAUGE_WIDTH * level.strength(), 0.5f, color);
+            strength.setPosition(screenX(0), GROUND_Y - 3.5f).setColors(color, SHADE).setValue(level.strength());
+            strength.display();
         }
         float side = level.isHeavy() ? 0.8f : 0.5f;
         float part = time.isInterpolating() ? time.tickFraction() : 1;
@@ -173,6 +179,7 @@ public final class ThrowField {
         earth.unload();
         ground.unload();
         rectangle.unload();
+        strength.unload();
     }
 
     // Read by the tests
@@ -188,6 +195,11 @@ public final class ThrowField {
 
     public ParticleFrame2D dustFrame() {
         return onGround;
+    }
+
+    /** The gauge over the thrower, as it was last drawn. */
+    public GaugeRenderer strengthGauge() {
+        return strength;
     }
 
     public int dustCount() {

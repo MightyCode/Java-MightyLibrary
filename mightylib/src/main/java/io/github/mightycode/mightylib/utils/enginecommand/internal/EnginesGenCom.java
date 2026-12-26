@@ -15,7 +15,8 @@ public final class EnginesGenCom extends BaseCommand {
 
     public EnginesGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The engines of the process (name, project, thread, state, windows, sound, debug port, player folder)");
+                "The engines of the process (name, project, version, thread, state, windows, sound, debug port, player "
+                        + "folder)");
     }
 
     @Override

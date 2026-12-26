@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
+import io.github.mightycode.mightylib.main.internal.BuildVersions;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
@@ -387,6 +388,12 @@ public final class Engine implements IView {
     }
 
     public EngineConfig config() { return config; }
+
+    /**
+     * The version of the game, from its pom or from {@link EngineConfig#setProjectVersion}; never null, see
+     * {@link ProjectVersion#isKnown}. Readable from any thread.
+     */
+    public ProjectVersion projectVersion() { return config.getProjectVersion(); }
 
     public ContextManager contexts() { return contexts; }
 
@@ -819,21 +826,30 @@ public final class Engine implements IView {
         ECommandLevel maxAccess = config.getMaxCommandAccess();
 
         // From the first line: the console and the debug server clients see the whole output
+        Engine streamsCapturer = this;
         if (access != null || config.getMode() == EEngineMode.DEBUG) {
             consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
             // One console of the process receives the standard streams: the first one that asks; the others show the
             // messages of their engine only
-            Engine capturer = EngineProcess.claimStandardStreams(this);
-            capturesStandardStreams = capturer == this;
+            streamsCapturer = EngineProcess.claimStandardStreams(this);
+            capturesStandardStreams = streamsCapturer == this;
             if (capturesStandardStreams)
                 LogCapture.install(consoleLog);
             log.addListener(consoleLogListener);
-            if (!capturesStandardStreams)
-                Logger.Info(Logger.CATEGORY_ENGINE, "The standard streams are captured by the console of the engine "
-                        + capturer.name() + ": the console of " + name() + " shows the messages of its log only");
         }
 
+        Logger.Info(Logger.CATEGORY_ENGINE, header());
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
+        // After the header, which stays the first line of the log
+        if (streamsCapturer != this)
+            Logger.Info(Logger.CATEGORY_ENGINE, "The standard streams are captured by the console of the engine "
+                    + streamsCapturer.name() + ": the console of " + name() + " shows the messages of its log only");
+        String versionProblem = config.projectVersionProblem();
+        if (versionProblem != null)
+            Logger.Warn(Logger.CATEGORY_CONFIG, versionProblem);
+        String engineVersionProblem = BuildVersions.Engine().problem();
+        if (engineVersionProblem != null)
+            Logger.Warn(Logger.CATEGORY_CONFIG, engineVersionProblem);
         random = createRandom();
         // Debug mode: the values tweaked by a previous run are back before any scene reads them
         if (config.getMode() == EEngineMode.DEBUG)
@@ -1208,11 +1224,25 @@ public final class Engine implements IView {
             context.displayWindows();
     }
 
+    // What runs, on the first line of the log: the one asked first in a report of a bug
+    private String header() {
+        String engineVersion = BuildVersions.Engine().version();
+        return Versioned(config.getProjectName(), projectVersion())
+                + ", " + Versioned("MightyLibrary", engineVersion == null ? ProjectVersion.unknown()
+                        : ProjectVersion.of(engineVersion))
+                + ", Java " + System.getProperty("java.version") + ", " + System.getProperty("os.name");
+    }
+
+    private static String Versioned(String name, ProjectVersion version) {
+        return name + (version.isKnown() ? " " + version.full() : " (version unknown)");
+    }
+
     // What the command engines shows of this engine, read from any thread of the process
     JSONObject describe() {
         JSONObject json = new JSONObject();
         json.put("name", name());
         json.put("project", config.getProjectName());
+        json.put("version", projectVersion().full());
         Thread thread = mainThread.thread();
         json.put("thread", thread == null ? JSONObject.NULL : thread.getName());
         json.put("state", lifecycleState);

@@ -19,7 +19,7 @@ its first entry when it opens: it would else keep the last choice.
 - **Forget the charge in a pause.** This time is the real one: it would grow under the pause menu. If your game pauses,
   put `charging` back to `false` when it does, or the strength jumps at the end of the pause.
 
-The gauge to draw is `strength`, from 0 to 1.
+The gauge to draw is `strength`, from 0 to 1: a [[api:GaugeRenderer]] takes it as it is (see [Gauges](gauges.md)).
 
 ## A hint for a player who does nothing
 

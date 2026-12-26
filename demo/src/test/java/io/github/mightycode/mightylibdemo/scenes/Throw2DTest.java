@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.GaugeRenderer;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.InputScheme;
@@ -10,6 +11,7 @@ import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.throwing.EThrowPhase;
@@ -255,6 +257,33 @@ class Throw2DTest {
         runner.keyRelease(GLFW_KEY_SPACE).frames(2);
         assertEquals(EThrowPhase.FLIGHT, level.phase());
         assertEquals(held, level.strength(), 0.02f);
+    }
+
+    // The gauge drawn over the thrower: the strength of the level while it goes up and down, the color of the player
+    @Test
+    void theGaugeShowsTheStrengthInTheColorOfThePlayer(SceneRunner runner) {
+        open(runner);
+        choose(runner, "2 players");
+        GaugeRenderer gauge = scene.field().strengthGauge();
+        choose(runner, "Light stone");
+        runner.keyHold(GLFW_KEY_SPACE).frames(ticks(runner, Throw2D.FULL * 0.8f));
+        assertTrue(level.isCharging());
+        float up = gauge.getValue();
+        assertEquals(level.strength(), up);
+        assertEquals(0.8f, up, 0.05f);
+        Color4f first = gauge.getFilledColor().copy();
+        runner.frames(ticks(runner, Throw2D.FULL * 0.8f));
+        assertEquals(level.strength(), gauge.getValue());
+        assertEquals(0.4f, gauge.getValue(), 0.05f, "it comes down");
+        runner.keyRelease(GLFW_KEY_SPACE);
+
+        until(runner, EThrowPhase.CHOICE);
+        assertEquals(1, level.player());
+        choose(runner, "Light stone");
+        runner.keyHold(GLFW_KEY_SPACE).frames(5);
+        assertTrue(level.isCharging());
+        assertNotEquals(first, gauge.getFilledColor());
+        runner.keyRelease(GLFW_KEY_SPACE);
     }
 
     // The key that validated the menu of the turn, still down for a while: nothing charges before another press

@@ -8,6 +8,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.sprites.AsepriteZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.FlashZone;
+import io.github.mightycode.mightylibdemo.scenes.sprites.GaugesZone;
 import io.github.mightycode.mightylibdemo.scenes.sprites.ScrollingZone;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
@@ -134,6 +135,24 @@ class Sprites2DTest {
         until(runner, () -> zone.printCount() == 15, 400, "the most prints");
         runner.frames(40);
         assertEquals(15, zone.printCount(), "the oldest replaced");
+    }
+
+    // The value of the gauges goes to 1, comes back to 0; FREEZE stops it, then lets it go on
+    @Test
+    void theValueOfTheZoneGaugesComesAndGoes(SceneRunner runner) {
+        runner.start("Sprites2D").untilLoaded();
+        assertTrue(runner.execute("zone gauges").isSuccess());
+        GaugesZone zone = assertInstanceOf(Sprites2D.class, runner.scene()).gauges();
+        runner.frames(2);
+        until(runner, () -> zone.value() == 1, 400, "full");
+        until(runner, () -> zone.value() < 0.5f, 200, "it comes down");
+
+        runner.key(GaugesZone.FREEZE, 1).frames(2);
+        float frozen = zone.value();
+        runner.frames(20);
+        assertEquals(frozen, zone.value());
+        runner.key(GaugesZone.FREEZE, 1).frames(2);
+        until(runner, () -> zone.value() == 0, 200, "empty");
     }
 
     // FLASH starts the four flashes, each ending after its duration: the hits first, then the fade, then the blinks
