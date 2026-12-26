@@ -99,6 +99,9 @@ class GamepadGenComTest {
         assertFalse(run("gamepad rumble resume").getData().getBoolean("rumblePaused"));
         assertEquals(0.5, run("gamepad rumble scale 0.5").getData().getDouble("scale"), 1e-6);
         assertEquals(0.5f, manager.getRumbleScale(), 1e-6f);
+        assertEquals(0.25, run("gamepad rumble scale 0.25 1").getData().getDouble("scale"), 1e-6);
+        assertEquals(0.25f, manager.getRumbleScale(1), 1e-6f);
+        assertEquals(0.5f, manager.getRumbleScale(), 1e-6f);
     }
 
     @Test

@@ -22,7 +22,7 @@ import java.util.Objects;
 
 /**
  * The configurations: every configs/**.json of the sources, named after their path in the folder without the
- * extension ("configs/mightylib/display.json" is "mightylib/display"). Each source that has the file is a layer.
+ * extension ("configs/game/balance.json" is "game/balance"). Each source that has the file is a layer.
  */
 public final class ConfigDataLoader extends ResourceLoader {
     public static final String FOLDER = "configs";

@@ -18,10 +18,12 @@ import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.InputsSection;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.registry.OptionsSection;
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.LibraryLoaders;
@@ -37,6 +39,7 @@ import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.MusicService;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.SilentSoundDevice;
+import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ListGeneralCommand;
@@ -56,7 +59,7 @@ import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * The content of the engine, registered like the one of any plugin, before them: mandatory loaders, general commands,
- * actions of the console with their keys, services (shaders, sound, scripts, console).
+ * actions of the console with their keys, options of the player, services (shaders, sound, scripts, console).
  * A later plugin replaces an entry with replace.
  */
 final class EnginePlugin implements IPlugin {
@@ -125,7 +128,8 @@ final class EnginePlugin implements IPlugin {
             registry.shaders().batchFormat(format.getKey(), format.getValue());
 
         // No fallback: it can't fail
-        registry.services().register(EngineServices.COLORS, engine -> new ColorService(engine.config().getColorSpace(), engine.resources()));
+        registry.services().register(EngineServices.COLORS, engine -> new ColorService(engine.config().getColorSpace()));
+        RegisterOptions(registry.options());
 
         registry.services().register(EngineServices.SOUND,
                         engine -> new SoundService(engine.resources(), GainTree(engine), OpenALSoundDevice.Open(),
@@ -161,6 +165,25 @@ final class EnginePlugin implements IPlugin {
     // No script: fallback of the Lua service, forced by -Dmightylib.scripting=off
     static IServiceFactory<IScriptService> NoScripts(String reason) {
         return engine -> new NoScriptService(reason);
+    }
+
+    // Each effect works without window: no gamepads there
+    private static void RegisterOptions(OptionsSection options) {
+        options.register(EngineOptionKeys.GAMMA, (engine, gamma) ->
+                        engine.colors().setPicture(engine.colors().picture().withGamma(gamma)))
+                .register(EngineOptionKeys.BRIGHTNESS, (engine, brightness) ->
+                        engine.colors().setPicture(engine.colors().picture().withBrightness(brightness)))
+                .register(EngineOptionKeys.CONTRAST, (engine, contrast) ->
+                        engine.colors().setPicture(engine.colors().picture().withContrast(contrast)))
+                .register(EngineOptionKeys.MASTER_VOLUME, (engine, volume) ->
+                        engine.sound().setMasterVolume(SoundOptions.gainOf(volume)))
+                .register(EngineOptionKeys.PAN_STRENGTH, (engine, strength) -> engine.sound().setPanStrength(strength))
+                .register(EngineOptionKeys.MUTED_WITHOUT_FOCUS, (engine, muted) ->
+                        engine.sound().setMutedWithoutFocus(muted))
+                .register(EngineOptionKeys.RUMBLE, (engine, scale) -> {
+                    if (!engine.isHeadless())
+                        engine.contexts().getGamepadManager().setRumbleScale(scale);
+                });
     }
 
     // Previous is Shift and Tab, which presses Next too: a menu reads it first

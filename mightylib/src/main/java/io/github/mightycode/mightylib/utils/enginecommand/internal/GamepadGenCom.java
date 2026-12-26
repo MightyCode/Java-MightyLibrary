@@ -141,12 +141,17 @@ public final class GamepadGenCom extends BaseCommand {
                                             new JSONObject().put("autoAssign", manager().isAutoAssign()));
                                 })))
                 .then(literal("rumble", "The rumble of every gamepad")
-                        .then(literal("scale", "Scale of every rumble, 0 to 1 (the setting of the player)")
-                                .then(argument("scale", decimal(0, 1), "The scale").executes(context -> {
-                                    manager().setRumbleScale(context.<Double>get("scale").floatValue());
-                                    return CommandResult.ok("Rumble scale " + manager().getRumbleScale(),
-                                            new JSONObject().put("scale", manager().getRumbleScale()));
-                                })))
+                        .then(literal("scale", "Scale of the rumbles, 0 to 1, until the end (the option"
+                                + " mightylib:gamepads.rumble is kept)")
+                                .then(argument("scale", decimal(0, 1), "The scale")
+                                        .executes("Of every rumble", context -> {
+                                            manager().setRumbleScale(context.<Double>get("scale").floatValue());
+                                            return CommandResult.ok("Rumble scale " + manager().getRumbleScale(),
+                                                    new JSONObject().put("scale", manager().getRumbleScale()));
+                                        })
+                                        .then(argument("player", integer(0, Integer.MAX_VALUE), "A player, from 0")
+                                                .executes("Of one player, times the one of every rumble",
+                                                        GamepadGenCom::scalePlayer))))
                         .then(literal("pause", "Every pad silent, the time of the effects stopped (pause of the game)")
                                 .executes(context -> {
                                     manager().pauseRumble();
@@ -297,6 +302,14 @@ public final class GamepadGenCom extends BaseCommand {
     private static Option fade() {
         return Option.of("fade", "Linear fade to 0 over the last seconds of the effect")
                 .value("seconds", decimal(0, 3600));
+    }
+
+    private static CommandResult scalePlayer(CommandContext context) {
+        int player = context.get("player");
+        manager().setRumbleScale(player, context.<Double>get("scale").floatValue());
+        float scale = manager().getRumbleScale(player);
+        return CommandResult.ok("Rumble scale of the player " + player + ": " + scale,
+                new JSONObject().put("player", player).put("scale", scale));
     }
 
     private static CommandResult rumble(CommandContext context, boolean triggers) {

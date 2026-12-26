@@ -16,7 +16,8 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The color service of an engine without window: created from the configuration, or replaced by a plugin
+// The color service of an engine without window: created with the mode of the configuration, or replaced by a
+// plugin
 public class ColorServiceEngineTest {
     private Engine engine;
     private Views.Scope scope;

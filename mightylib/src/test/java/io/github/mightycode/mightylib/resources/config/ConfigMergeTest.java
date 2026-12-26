@@ -38,6 +38,6 @@ class ConfigMergeTest {
 
     @Test
     void pathOfAConfiguration() {
-        assertEquals("configs/mightylib/display.json", ConfigData.PathOf("mightylib/display"));
+        assertEquals("configs/game/balance.json", ConfigData.PathOf("game/balance"));
     }
 }

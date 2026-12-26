@@ -148,6 +148,29 @@ class GamepadRumbleTest {
         assertEquals(1, manager.getRumbleScale());
     }
 
+    // One player wants less rumble than the other, on any pad; the scale of every rumble counts too
+    @Test
+    void aPlayerHasTheirOwnScale() {
+        Gamepad first = virtualGamepad();
+        Gamepad second = virtualGamepad();
+        assertEquals(1, second.getPlayer());
+        manager.setRumbleScale(1, 0.5f);
+        first.rumble(0.8f, 0, 10);
+        second.rumble(0.8f, 0, 10);
+        tick();
+        assertEquals(0.8f, first.getRumbleLow(), EPSILON);
+        assertEquals(0.4f, second.getRumbleLow(), EPSILON);
+        manager.setRumbleScale(0.5f);
+        tick();
+        assertEquals(0.4f, first.getRumbleLow(), EPSILON);
+        assertEquals(0.2f, second.getRumbleLow(), EPSILON);
+
+        assertEquals(0.5f, manager.getRumbleScale(1));
+        assertEquals(1, manager.getRumbleScale(0));
+        assertThrows(IllegalArgumentException.class, () -> manager.setRumbleScale(-1, 0.5f));
+        assertThrows(IllegalArgumentException.class, () -> manager.setRumbleScale(0, 2f));
+    }
+
     @Test
     void invalidEffectsAreRefused() {
         Gamepad gamepad = virtualGamepad();
