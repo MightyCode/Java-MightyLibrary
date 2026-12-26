@@ -5,7 +5,6 @@ import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.Simulation;
-import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.inputs.TestInputs;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;

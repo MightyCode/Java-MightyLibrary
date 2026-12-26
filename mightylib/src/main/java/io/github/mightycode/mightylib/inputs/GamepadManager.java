@@ -596,7 +596,9 @@ public final class GamepadManager {
     /**
      * Whether the gamepad of this player was disconnected (unplugged, out of battery) and none was given to them since:
      * a game pauses while it is true ({@code ScreenStack.openPause}). It ends when the gamepad comes back, when the
-     * player takes another one, or with {@link #forgetLostGamepad}. {@link #unassignPlayer} is not a loss.
+     * player takes another one, or with {@link #forgetLostGamepad}. Without automatic assignment
+     * ({@link #setAutoAssign}), a gamepad that comes back has no player: it ends when the game calls
+     * {@link #assignPlayer}. {@link #unassignPlayer} is not a loss.
      * @throws IllegalArgumentException for a negative player
      */
     public boolean isGamepadLost(int player) {
@@ -606,7 +608,8 @@ public final class GamepadManager {
 
     /**
      * The player goes on without the gamepad they lost, on the keyboard for example: {@link #isGamepadLost} is false
-     * until they lose another one. Their place stays free: the gamepad takes it back if it returns.
+     * until they lose another one. Their place stays free: the gamepad takes it back if it returns, with the
+     * automatic assignment ({@link #setAutoAssign}).
      * @throws IllegalArgumentException for a negative player
      */
     public void forgetLostGamepad(int player) {

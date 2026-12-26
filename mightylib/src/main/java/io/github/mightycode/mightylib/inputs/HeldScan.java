@@ -1,7 +1,8 @@
 package io.github.mightycode.mightylib.inputs;
 
 // What the bindings of the menus read while the inputs to hide are looked for (InputManager.hideHeld): the keyboard,
-// the mouse and one gamepad, which note what is read held. A binding replaced by a game is followed as the others
+// the mouse and one gamepad, which note what is read held. A binding replaced by a game is followed as the others,
+// except through the actions it reads itself (actions()): those are read as usual, their gamepad is not noted
 final class HeldScan implements IInputSource {
     private final InputManager inputs;
     private final HeldGamepads held;
