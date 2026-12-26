@@ -35,25 +35,32 @@ public final class Color4f extends Vector4f {
         );
     }
 
+    /**
+     * The color of "#rrggbb" (opaque) or "#rrggbbaa", two hexadecimal digits by component, in either case.
+     *
+     * @throws IllegalArgumentException for another text
+     */
     public Color4f(String hexCode) {
         super();
-        fromHex(hexCode);
+        if ((hexCode.length() != 7 && hexCode.length() != 9) || hexCode.charAt(0) != '#')
+            throw notHex(hexCode);
+        x = component(hexCode, 1);
+        y = component(hexCode, 3);
+        z = component(hexCode, 5);
+        w = hexCode.length() == 9 ? component(hexCode, 7) : 1.0f;
     }
 
-    private void fromHex(String hexCode) {
-        if (hexCode.length() != 7 && hexCode.length() != 9) {
-            throw new IllegalArgumentException("Invalid hex color code: " + hexCode);
-        }
+    // Digit by digit: Integer.parseInt also takes a sign ("+1")
+    private static float component(String hexCode, int at) {
+        int high = Character.digit(hexCode.charAt(at), 16);
+        int low = Character.digit(hexCode.charAt(at + 1), 16);
+        if (high < 0 || low < 0)
+            throw notHex(hexCode);
+        return (high * 16 + low) / 255f;
+    }
 
-        x = Integer.parseInt(hexCode.substring(1, 3), 16) / 255f;
-        y = Integer.parseInt(hexCode.substring(3, 5), 16) / 255f;
-        z = Integer.parseInt(hexCode.substring(5, 7), 16) / 255f;
-
-        if (hexCode.length() == 9) {
-            w = Integer.parseInt(hexCode.substring(7, 9), 16) / 255f;
-        } else {
-            w = 1.0f;
-        }
+    private static IllegalArgumentException notHex(String hexCode) {
+        return new IllegalArgumentException("Expected #rrggbb or #rrggbbaa, got ->" + hexCode + "<-");
     }
 
     public float getR() {

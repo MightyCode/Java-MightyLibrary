@@ -60,18 +60,14 @@ final class TiledFormat {
         }
     }
 
-    // #AARRGGBB or #RRGGBB (opaque) as 0xAARRGGBB
+    // #AARRGGBB or #RRGGBB (opaque) as 0xAARRGGBB: the alpha first, unlike the colors of the engine (Color4f)
     static int color(String value, String file, String what) {
         String hex = value.startsWith("#") ? value.substring(1) : value;
-        try {
-            if (hex.length() == 6)
-                return 0xFF000000 | Integer.parseInt(hex, 16);
-            if (hex.length() == 8)
-                return (int) Long.parseLong(hex, 16);
-        } catch (NumberFormatException e) {
-            // reported below
-        }
-        throw error(file, what + ": color " + value + " is not #AARRGGBB");
+        // The digits only: a parse of a number also takes a sign
+        if ((hex.length() != 6 && hex.length() != 8) || !hex.chars().allMatch(c -> Character.digit(c, 16) >= 0))
+            throw error(file, what + ": color " + value + " is not #AARRGGBB");
+        int color = Integer.parseUnsignedInt(hex, 16);
+        return hex.length() == 6 ? 0xFF000000 | color : color;
     }
 
     // x0, y0, x1, y1... of an array of {x, y}

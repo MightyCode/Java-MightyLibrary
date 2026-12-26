@@ -12,12 +12,15 @@ public final class ScriptColors {
      * @throws ScriptException for another text: "where: ..."
      */
     public static Color4f Color(String text, String where) {
-        boolean valid = text != null && text.length() == 7 && text.charAt(0) == '#';
-        for (int i = 1; valid && i < 7; ++i)
-            valid = Character.digit(text.charAt(i), 16) >= 0;
-        if (!valid)
-            throw new ScriptException(where + ": \"#rrggbb\" (hexadecimal digits), got \"" + text + "\"");
-        return new Color4f(text);
+        // Without alpha: "#rrggbbaa" is refused
+        if (text != null && text.length() == 7) {
+            try {
+                return new Color4f(text);
+            } catch (IllegalArgumentException e) {
+                // Reported below, as the other texts
+            }
+        }
+        throw new ScriptException(where + ": \"#rrggbb\" (hexadecimal digits), got \"" + text + "\"");
     }
 
     /** "#rrggbb" of an sRGB color, its channels rounded to 0..255. */

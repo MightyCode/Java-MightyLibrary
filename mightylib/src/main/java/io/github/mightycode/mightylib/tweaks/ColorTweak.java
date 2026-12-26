@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.tweaks;
 
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
@@ -108,19 +109,11 @@ public final class ColorTweak extends Tweak<ColorTweak> {
 
     @Override
     TweakValue parse(String text) {
-        if (text.startsWith("#"))
-            return parseHex(text);
+        if (text.startsWith("#")) {
+            Color4f color = new Color4f(text);
+            return TweakValue.OfFloats(color.x, color.y, color.z, color.w);
+        }
         float[] values = TweakFormat.ParseFloats(text, 3, 4, "r g b [a] or #rrggbb[aa]");
         return TweakValue.OfFloats(values[0], values[1], values[2], values.length == 4 ? values[3] : 1);
-    }
-
-    private static TweakValue parseHex(String text) {
-        String digits = text.substring(1);
-        if ((digits.length() != 6 && digits.length() != 8) || !digits.matches("[0-9a-fA-F]+"))
-            throw new IllegalArgumentException("Expected #rrggbb or #rrggbbaa, got ->" + text + "<-");
-        float[] channels = {0, 0, 0, 1};
-        for (int i = 0; i < digits.length() / 2; ++i)
-            channels[i] = Integer.parseInt(digits.substring(2 * i, 2 * i + 2), 16) / 255f;
-        return TweakValue.OfFloats(channels[0], channels[1], channels[2], channels[3]);
     }
 }
