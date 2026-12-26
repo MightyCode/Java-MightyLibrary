@@ -130,3 +130,26 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/gauge-game-version`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les cinq étapes, un commit chacune, sur `feature/gauge-game-version` : `GaugeRenderer`, démo de la jauge, version du jeu et du moteur à l'exécution, en-tête du journal, manuel et documents. Note laissée dans `Dualz/docs/notes-moteur.md` (sections « Interface du duel » et « Version »), **non commitée** dans ce projet.
+
+### Écarts au plan
+- Pas de `GaugeRendererTest` sans GL : un renderer ne se construit pas sans vue. La valeur bornée, `NaN` et les couleurs copiées sont testés dans `GaugeGLTest`, la région retournée dans `GaugeCutTest`.
+- Deux fonctions de `RepeatedImageRenderer` (alignement sur les pixels) sont partagées avec la jauge, visibles dans leur package seulement.
+- Le WARNING d'une version absente ou non remplacée s'écrit juste après « Start program », pour que l'en-tête reste la première ligne ; la version y est alors écrite `(version unknown)`.
+- Étapes 3 à 5 faites avec Opus 5.6 au lieu de Sonnet 5.6.
+
+### Vérifié (sur `62352203`)
+- Suite Java complète, lancée en trois parties à la fois (moteur et kit de test, démo, exemples du manuel) : aucun échec.
+- `python tools/manual.py build` (juste avant ce commit, `manual/` inchangé depuis), `python tools/manual.py getting-started` et les tests de `tools/tests` : sans erreur.
+- `package` sans les tests : le jar complet de la démo contient `game.properties` et `engine.properties`, à la version du pom.
+- `scenario.py`, démo lancée en modules : première ligne du journal `Java-MightyLibrary 1.1-SNAPSHOT, MightyLibrary 1.1-SNAPSHOT, Java 23, Windows 11`, même version par `engines`, aucune fuite dans `Sprites2D`, 0 erreur et 0 warning.
+- Captures : zone `gauges` (bords nets, pas de trou, radial qui part du haut), jauge de `Throw2D` à la couleur du joueur 1, version `1.1` en bas à droite du menu.
+
+### À vérifier à la main
+- Démo lancée depuis IntelliJ après « Reload All Maven Projects » : la première ligne du journal montre la version du pom, sans WARNING.
+- `Throw2D` : la jauge monte puis redescend tant que la touche est tenue, et prend la couleur du joueur 2 à son tour.
+- Barre de l'écran de chargement au premier chargement d'une scène lourde.
+- Zone `gauges` de `Sprites2D` en mouvement (`H` fige la valeur).
