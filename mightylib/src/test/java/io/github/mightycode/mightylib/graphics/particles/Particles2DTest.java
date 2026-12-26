@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Scroll2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
+import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.ByteOrder;
 import java.util.List;
@@ -760,5 +763,60 @@ class Particles2DTest {
         }, 2000);
         assertTrue(particles.aliveCount() > 50);
         assertEquals(0, errors().size());
+    }
+
+    // ---- Durations of a whole number of ticks ----
+
+    // The tick of the engine: a whole number of nanoseconds, as a float
+    private static float delta(int tps) {
+        return (float) (Math.round(1e9 / tps) / 1e9);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void aParticleEndsAtTheLastTickOfItsLife(int tps) {
+        particles.burst(one(ParticleEmitter.builder().burst(3).lifetime(1)), 0, 0);
+        for (int i = 1; i < tps; ++i)
+            particles.update(delta(tps));
+        assertEquals(3, particles.aliveCount());
+        particles.update(delta(tps));
+        assertEquals(0, particles.aliveCount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void anEmitterEndsAtTheLastTickOfItsDurationAllItsParticlesBorn(int tps) {
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(30).duration(1).lifetime(100));
+        particles.burst(effect, 0, 0);
+        ParticleStream stream = particles.stream(effect, 0, 0);
+        for (int i = 1; i < tps; ++i)
+            particles.update(delta(tps));
+        assertTrue(stream.isEmitting());
+        assertEquals(2, particles.streamCount());
+        particles.update(delta(tps));
+        assertFalse(stream.isEmitting());
+        assertEquals(1, particles.streamCount(), "the burst is over");
+        assertEquals(60, particles.aliveCount());
+        particles.update(delta(tps));
+        assertEquals(60, particles.aliveCount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void theClipOfAParticleChangesItsFrameAtTheTick(int tps) {
+        AnimationClip.Builder clip = AnimationClip.builder("tenths").frame(0, 0, 8, 8, 0.1f).frame(8, 0, 8, 8, 0.2f)
+                .frame(16, 0, 8, 8, 0.7f);
+        EmitterState.ClipSteps loop = new EmitterState.ClipSteps(null);
+        loop.read(clip.build(), 0);
+        EmitterState.ClipSteps once = new EmitterState.ClipSteps(null);
+        once.read(clip.repeat(1).build(), 0);
+        float age = 0;
+        for (int tick = 1; tick <= 2 * tps; ++tick) {
+            age += delta(tps);
+            int inTurn = tick % tps * 10;
+            int expected = inTurn < tps ? 0 : inTurn < 3 * tps ? 1 : 2;
+            assertEquals(expected, loop.image(age), "loop, tick " + tick);
+            assertEquals(tick < tps ? expected : 2, once.image(age), "once, tick " + tick);
+        }
     }
 }

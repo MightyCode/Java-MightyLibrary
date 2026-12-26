@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.graphics.particles;
 
+import io.github.mightycode.mightylib.utils.internal.Durations;
+
 /**
  * An effect that emits continuously ({@link Particles2D#stream}): the game moves it, changes its rate, stops and
  * starts it, and closes it when it no longer needs it. Main thread of the engine.
@@ -11,9 +13,14 @@ public final class ParticleStream {
         // The part of a particle not born yet
         float pending;
         // Seconds it has emitted for since its start
-        float elapsed;
+        double elapsed;
         // The particles that follow this stream (local space)
         ParticlePool local;
+
+        // Whether it has emitted for the whole duration of its emitter
+        boolean isOver() {
+            return Durations.IsOver(state.emitter.duration() - elapsed);
+        }
     }
 
     final Particles2D particles;
@@ -152,8 +159,7 @@ public final class ParticleStream {
         if (!emitting || closed)
             return false;
         for (int i = 0; i < runCount; ++i) {
-            ParticleEmitter emitter = runs[i].state.emitter;
-            if (emitter.rate() > 0 && runs[i].elapsed < emitter.duration())
+            if (runs[i].state.emitter.rate() > 0 && !runs[i].isOver())
                 return true;
         }
         return false;

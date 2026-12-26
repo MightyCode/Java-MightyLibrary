@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import org.joml.Vector4i;
 
 import java.util.ArrayList;
@@ -83,8 +84,9 @@ final class EmitterState {
             playDuration = clip.playDuration();
         }
 
-        // The image a particle of this age shows
-        int image(float age) {
+        // The image a particle of this age shows, to the rounding of the ticks (Durations)
+        int image(float particleAge) {
+            float age = particleAge + (float) Durations.ROUNDING;
             float[] ends = stepEnds;
             float turn = ends[ends.length - 1];
             if (!loops && age >= playDuration)
