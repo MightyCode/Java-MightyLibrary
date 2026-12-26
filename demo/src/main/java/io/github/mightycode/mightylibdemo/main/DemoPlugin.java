@@ -134,9 +134,10 @@ public class DemoPlugin implements IPlugin {
                 call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
         // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the component counter
         PlatformerScripting.Register(registry);
-        // The enemies of the scripts of LuaPlatformer2D, and what its sword strikes that the enemy does not
+        // The options opened by the zone screens of GUIWidgets2D
         registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
                 "Widgets in a screen that hides those below; nothing it changes is kept");
+        // The enemies of the scripts of LuaPlatformer2D, and what its sword strikes that the enemy does not
         registry.physics().category(ENEMY);
         registry.physics().category(PROP);
         // The tanks of Duel2D
