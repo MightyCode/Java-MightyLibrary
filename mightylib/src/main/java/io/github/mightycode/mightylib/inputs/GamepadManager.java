@@ -687,8 +687,9 @@ public final class GamepadManager {
             return gamepad != null && gamepad.getButton(button);
         }
 
-        for (Gamepad gamepad : connected) {
-            if (gamepad.getButton(button))
+        // By index: no iterator per reading
+        for (int i = 0; i < connected.size(); ++i) {
+            if (connected.get(i).getButton(button))
                 return true;
         }
 
@@ -703,7 +704,8 @@ public final class GamepadManager {
 
         // Pressed only if no other gamepad already held it
         boolean pressed = false;
-        for (Gamepad gamepad : connected) {
+        for (int i = 0; i < connected.size(); ++i) {
+            Gamepad gamepad = connected.get(i);
             if (gamepad.buttonPressed(button))
                 pressed = true;
             else if (gamepad.getButton(button))
