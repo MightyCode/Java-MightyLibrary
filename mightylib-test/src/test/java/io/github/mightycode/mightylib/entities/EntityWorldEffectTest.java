@@ -24,9 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The one-shot effect of a world in an engine without window (no renderer, no GL): made from Java, gone at the end of
- * its clip, out of the active area too; its options (layer, depth, mirror, speed, velocity, frame,
- * followed entity, creator and its group); what it refuses before anything is made; the options a script gives in a
- * table.
+ * its clip, out of the active area too; its options (layer, depth, mirror, speed, velocity, frame, followed entity,
+ * creator and its group); what it refuses before anything is made; the options a script gives in a table.
  */
 class EntityWorldEffectTest {
     private static final float EPSILON = 1e-4f;

@@ -28,8 +28,8 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     private static final String EFFECT_OPTION_NAMES = "scale, scaleX, scaleY, flipX, flipY, layer, depth, speed, "
             + "velocityX, velocityY, attachTo";
     private static final String BURST_OPTIONS = "burst: options.";
-    private static final String BURST_OPTION_NAMES = "layer, depth, rotation, scale, scaleX, scaleY, tint, clip, region, "
-            + "velocityX, velocityY";
+    private static final String BURST_OPTION_NAMES = "layer, depth, rotation, scale, scaleX, scaleY, tint, clip, "
+            + "region, velocityX, velocityY";
 
     @Override
     public void spawn(IHostCall call, Entity caller, String script, float x, float y, ScriptTable props) {

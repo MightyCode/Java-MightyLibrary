@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The files taken for icons; a wrong icon file is a failure of the data (one line, the default icon stays), not a stack trace
+// The files taken for icons; a wrong icon file is a failure of the data (one line, the default icon stays), not a stack
+// trace
 class IconLoaderTest {
     @TempDir
     Path folder;

@@ -4,8 +4,8 @@ import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
 
 /**
  * The options of a one-shot effect ({@link EntityWorld#effect}): the size and the mirrors of its frames, its place in
- * the drawing order, the speed of its clip, and whether it moves, goes with a ground or follows an entity. Read at each call: one instance
- * can serve many effects.
+ * the drawing order, the speed of its clip, and whether it moves, goes with a ground or follows an entity. Read at
+ * each call: one instance can serve many effects.
  */
 public final class EffectOptions {
     // The options of an effect made without any

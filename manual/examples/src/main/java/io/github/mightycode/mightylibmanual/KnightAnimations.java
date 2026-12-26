@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * The example of the page about animations: the knight exported from Aseprite (assets/knight/animations), its clips
  * chosen by a state machine, the events of its frames heard by a listener or by an entity, the box of its sword, the
- * flash of what it hurts.
+ * flash and the shake of what it hurts.
  */
 public final class KnightAnimations {
     /** The settings of the game: its files in its jar. */

@@ -159,8 +159,8 @@ public final class SpriteComponent extends EntityComponent {
         renderer.display();
     }
 
-    // The drawn corner of the entity plus the offset and its shake, rounded to the pixel of the camera of the renderer when it rounds
-    // its view: after the interpolation, never before
+    // The drawn corner of the entity plus the offset and its shake, rounded to the pixel of the camera of the renderer
+    // when it rounds its view: after the interpolation, never before
     static Vector2f DrawnPlace(Renderer renderer, Entity entity, float offsetX, float offsetY, Vector2f out) {
         entity.drawPosition(out).add(offsetX + entity.shakeX(), offsetY + entity.shakeY());
         Camera camera = renderer.getCamera();
