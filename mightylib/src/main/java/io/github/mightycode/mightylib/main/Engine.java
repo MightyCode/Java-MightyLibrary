@@ -32,6 +32,8 @@ import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.internal.OptionsAccess;
 import io.github.mightycode.mightylib.random.RandomStreams;
 import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -428,6 +430,21 @@ public final class Engine implements IView {
             throw new IllegalStateException("No screen registry: the engine is not started");
 
         return registrations.screens();
+    }
+
+    // The values of the options of the player (null before the start)
+    private volatile EngineOptions options;
+
+    /**
+     * The options of the player, with the values kept from the last run: read before the window is open.
+     * @throws IllegalStateException before the start
+     */
+    public EngineOptions options() {
+        EngineOptions current = options;
+        if (current == null)
+            throw new IllegalStateException("No options: the engine is not started");
+
+        return current;
     }
 
     public GLResources glResources() { return glResources; }
@@ -882,6 +899,8 @@ public final class Engine implements IView {
             Logger.LogException("The registration of the plugins failed", e);
             return ListError.PLUGIN_REGISTRATION_FAIL;
         }
+        // Before the window and the services, which may read them
+        options = OptionsAccess.options().create(this, registrations.options(), playerData);
         // Before the shaders and the resources, which read their files in it
         try {
             // The player's configurations (configs/ of its data folder) win over every other source

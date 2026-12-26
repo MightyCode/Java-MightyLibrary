@@ -1,0 +1,243 @@
+package io.github.mightycode.mightylib.options;
+
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.options.internal.OptionsAccess;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.IdentifierNames;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * The values of the options of an engine (Engine.options): the ones the player changed, read from the folder of the
+ * player before the window is open, and the defaults of the others. A change is kept at once: options/player and
+ * options/machine hold a file by namespace, with the values that differ from their default only. The values are read
+ * from any thread, changed on the main thread.
+ */
+public final class EngineOptions {
+    static {
+        OptionsAccess.setOptions(new Access());
+    }
+
+    // An option of the engine and its value
+    private static final class State<T> {
+        final Option<T> option;
+        final OptionFile file;
+        // Boxed once: read without allocation nor lock
+        volatile T value;
+
+        State(Option<T> option, OptionFile file) {
+            this.option = option;
+            this.file = file;
+            value = option.defaultValue();
+        }
+
+        String key() { return option.identifier().path(); }
+    }
+
+    private final Engine engine;
+    // Fixed once built: read without lock
+    private final Map<Identifier, State<?>> states = new LinkedHashMap<>();
+    private final List<Option<?>> options;
+    private final AtomicInteger version = new AtomicInteger();
+
+    private EngineOptions(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData) {
+        this.engine = engine;
+        Map<String, OptionFile> files = new HashMap<>();
+        List<Option<?>> list = new ArrayList<>(declarations.size());
+        for (OptionDeclaration<?> declaration : declarations) {
+            Option<?> option = declaration.option();
+            OptionFile file = files.computeIfAbsent(option.scope().folder + option.identifier().namespace(),
+                    key -> new OptionFile(playerData, option.scope(), option.identifier().namespace()));
+            State<?> state = new State<>(option, file);
+            Read(state);
+            states.put(option.identifier(), state);
+            list.add(option);
+        }
+        options = List.copyOf(list);
+    }
+
+    // The value of the file; one that is not allowed leaves the default, and stays in the file until the next change
+    private static <T> void Read(State<T> state) {
+        Object json = state.file.get(state.key());
+        if (json == null)
+            return;
+
+        OptionType<T> type = state.option.type();
+        try {
+            T read = type.read(json);
+            T allowed = read.equals(state.option.defaultValue()) ? read : type.constrain(read);
+            if (allowed != null)
+                state.value = allowed;
+            else
+                Logger.Info(Logger.CATEGORY_CONFIG, "The option " + state.option + " is kept at " + json
+                        + ", absent from its choices now: " + type.format(state.option.defaultValue()) + " used");
+        } catch (RuntimeException e) {
+            // The type may be one of the game
+            Logger.Warn(Logger.CATEGORY_CONFIG, "The value of the option " + state.option + " in " + state.file.path()
+                    + " is refused (" + e.getMessage() + "): " + type.format(state.option.defaultValue()) + " used");
+        }
+    }
+
+    // ---- Values ----
+
+    /**
+     * The value of the option now. Any thread, no allocation.
+     * @throws IllegalArgumentException if no plugin registered it
+     */
+    public <T> T get(Option<T> option) {
+        return state(option).value;
+    }
+
+    /**
+     * Changes the option and keeps the value for the next runs: the nearest value allowed (bounds, step). Main thread.
+     * @throws IllegalArgumentException if no plugin registered the option, or the value is not one of its choices
+     */
+    public <T> void set(Option<T> option, T value) {
+        checkMainThread();
+        State<T> state = state(option);
+        Objects.requireNonNull(value, "value");
+        T allowed = value.equals(state.option.defaultValue()) ? value : state.option.type().constrain(value);
+        if (allowed == null)
+            throw new IllegalArgumentException("The option " + option + " does not allow " + value + ": "
+                    + state.option.type().allowed());
+        change(state, allowed);
+    }
+
+    /**
+     * Gives the option its default back and forgets the value of the player: the default of a next version of the game
+     * is then followed. Main thread.
+     */
+    public void reset(Option<?> option) {
+        checkMainThread();
+        resetState(state(option));
+    }
+
+    /**
+     * {@link #reset} on the options of a page. Main thread.
+     * @throws IllegalArgumentException if no option is in this page
+     */
+    public void resetPage(String page) {
+        checkMainThread();
+        for (Option<?> option : page(page))
+            resetState(state(option));
+    }
+
+    /** {@link #reset} on every option. Main thread. */
+    public void resetAll() {
+        checkMainThread();
+        for (State<?> state : states.values())
+            resetState(state);
+    }
+
+    private <T> void resetState(State<T> state) {
+        change(state, state.option.defaultValue());
+    }
+
+    private <T> void change(State<T> state, T value) {
+        boolean changed = !value.equals(state.value);
+        boolean isDefault = value.equals(state.option.defaultValue());
+        // The default is not written; another value is, also over one that was refused
+        if (isDefault || changed)
+            state.file.set(state.key(), isDefault ? null : state.option.type().write(value));
+        if (!changed)
+            return;
+
+        state.value = value;
+        version.incrementAndGet();
+    }
+
+    /** The option has its default value. Any thread. */
+    public boolean isDefault(Option<?> option) {
+        State<?> state = state(option);
+        return state.value.equals(state.option.defaultValue());
+    }
+
+    /** A number that changes with any value: what shows the options reads them again when it moves. Any thread. */
+    public int version() { return version.get(); }
+
+    // ---- Options ----
+
+    /** Every option, in the order of the registrations. */
+    public List<Option<?>> list() { return options; }
+
+    /** The pages, in the order of their first option. */
+    public List<String> pages() {
+        LinkedHashSet<String> pages = new LinkedHashSet<>();
+        for (Option<?> option : options)
+            pages.add(option.page());
+        return List.copyOf(pages);
+    }
+
+    /**
+     * The options of a page, in the order of the registrations.
+     * @throws IllegalArgumentException if no option is in this page
+     */
+    public List<Option<?>> page(String page) {
+        List<Option<?>> result = new ArrayList<>();
+        for (Option<?> option : options) {
+            if (option.page().equals(page))
+                result.add(option);
+        }
+        if (result.isEmpty())
+            throw new IllegalArgumentException("No option in the page " + page + ", one of " + pages());
+        return result;
+    }
+
+    /**
+     * The option as this engine registered it, with the default, the bounds and the texts the plugins gave it.
+     * @throws IllegalArgumentException if no plugin registered it
+     */
+    public <T> Option<T> registered(Option<T> option) {
+        return state(option).option;
+    }
+
+    /** The options matching a name ("game:volume", or "volume" alone), sorted. One = found, several = ambiguous. */
+    public List<Option<?>> match(String name) {
+        List<Option<?>> result = new ArrayList<>();
+        for (Identifier identifier : IdentifierNames.Match(states.keySet(), name))
+            result.add(states.get(identifier).option);
+        return result;
+    }
+
+    /** The names to type: the path alone, the full identifier when another namespace has the same path; sorted. */
+    public List<String> completions() {
+        return IdentifierNames.Completions(states.keySet());
+    }
+
+    private <T> State<T> state(Option<T> option) {
+        State<?> state = states.get(option.identifier());
+        if (state == null)
+            throw new IllegalArgumentException("No option " + option
+                    + ": a plugin registers it in IPlugin.register (registry.options())");
+        if (state.option.type().valueClass() != option.type().valueClass())
+            throw new IllegalArgumentException("The values of the option " + option + " are "
+                    + state.option.type().valueClass().getSimpleName() + ", not "
+                    + option.type().valueClass().getSimpleName());
+
+        @SuppressWarnings("unchecked") // Same class of values
+        State<T> same = (State<T>) state;
+        return same;
+    }
+
+    private void checkMainThread() {
+        if (!engine.mainThread().isCurrent())
+            throw new IllegalStateException("The options change on the main thread of their engine");
+    }
+
+    // The engine, by OptionsAccess
+    private static final class Access implements OptionsAccess.IOptionsAccess {
+        @Override
+        public EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData) {
+            return new EngineOptions(engine, declarations, playerData);
+        }
+    }
+}

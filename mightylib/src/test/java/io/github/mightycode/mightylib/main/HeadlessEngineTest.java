@@ -6,9 +6,11 @@ import io.github.mightycode.mightylib.main.internal.BuildVersions;
 import io.github.mightycode.mightylib.main.internal.BuildVersionsTestAccess;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
+import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.registry.OptionsSection;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FakeLoader;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
@@ -757,5 +759,53 @@ class HeadlessEngineTest {
         engine = null;
 
         assertEquals("{}", Files.readString(player.resolve("saves/last.json")));
+    }
+
+    private static final Option<Integer> LIVES = Option.integer("options:lives", 3, 1, 9);
+
+    // A plugin that only declares options
+    private static IPlugin options(Consumer<OptionsSection> register) {
+        return new IPlugin() {
+            @Override
+            public String namespace() {
+                return "options";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                register.accept(registry.options());
+            }
+        };
+    }
+
+    @Test
+    void theOptionsComeBackAtTheNextStart(@TempDir Path resources, @TempDir Path player) {
+        Consumer<EngineConfig> withLives = config -> config.setPlayerDataFolder(player.toString())
+                .addPlugin(options(section -> section.register(LIVES)));
+        EngineConfig config = new EngineConfig();
+        withLives.accept(config);
+        Engine first = HeadlessEngineTestAccess.start(config, resources, true);
+        assertEquals(3, first.options().get(LIVES));
+        first.options().set(LIVES, 5);
+        assertEquals(ListError.NO_ERROR, HeadlessEngineTestAccess.shutdown(first));
+
+        assertEquals(5, start(resources, withLives).options().get(LIVES));
+        assertThrows(IllegalStateException.class, () -> new Engine(new EngineConfig()).options());
+    }
+
+    @Test
+    void twoEnginesHaveTheirOwnOptions(@TempDir Path resources, @TempDir Path player, @TempDir Path otherPlayer) {
+        Engine other = HeadlessEngineTestAccess.start(new EngineConfig().setPlayerDataFolder(otherPlayer.toString())
+                .addPlugin(options(section -> section.register(LIVES))), resources, true);
+        try {
+            Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString())
+                    .addPlugin(options(section -> section.register(LIVES))));
+            started.options().set(LIVES, 5);
+            other.options().set(LIVES, 7);
+            assertEquals(5, started.options().get(LIVES));
+            assertEquals(7, other.options().get(LIVES));
+        } finally {
+            HeadlessEngineTestAccess.shutdown(other);
+        }
     }
 }
