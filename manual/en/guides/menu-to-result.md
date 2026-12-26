@@ -16,8 +16,9 @@ its first entry when it opens: it would else keep the last choice.
 - **Wait for a press of this phase.** The key that validated *Play* is still down when the player starts to aim, and
   [[api:IInputs#heldTime|heldTime]] goes on counting from there. `charging` begins with an `inputPressed`.
 - **Keep the strength while the key is down.** At the tick of the release, the time held is 0 again.
-- **Forget the charge in a pause.** This time is the real one: it would grow under the pause menu. If your game pauses,
-  put `charging` back to `false` when it does, or the strength jumps at the end of the pause.
+- **Forget the charge in a pause.** This time is the real one: it would grow under a pause menu drawn by the scene, and
+  the strength would jump at the end of the pause. Under a [screen](screens.md) it starts again from 0, but a key released
+  meanwhile is never seen released. If your game pauses, put `charging` back to `false`.
 
 The gauge to draw is `strength`, from 0 to 1: a [[api:GaugeRenderer]] takes it as it is (see [Gauges](gauges.md)).
 

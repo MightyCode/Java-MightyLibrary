@@ -1,5 +1,5 @@
 ---
-translation_of: 523dfa0ef2cc
+translation_of: b77315aae769
 ---
 
 # Du menu au résultat
@@ -21,10 +21,12 @@ sur sa première entrée quand il s'ouvre, sinon il garderait le dernier choix.
 - **Attendez un appui de cette phase.** La touche qui a validé *Play* est encore enfoncée quand le joueur commence à
   viser, et [[api:IInputs#heldTime|heldTime]] continue de compter depuis là. `charging` commence par un `inputPressed`.
 - **Gardez la force tant que la touche est tenue.** Au tick du relâchement, la durée est déjà revenue à 0.
-- **Oubliez la charge pendant une pause.** Cette durée est réelle : elle grandirait sous le menu de pause. Si votre jeu a
-  une pause, remettez `charging` à `false` quand elle commence, sinon la force saute à la reprise.
+- **Oubliez la charge pendant une pause.** Cette durée est réelle : elle grandirait sous un menu de pause dessiné par la
+  scène, et la force sauterait à la reprise. Sous un [écran](screens.md) elle repart de 0, mais une touche
+  relâchée entre-temps n'est jamais vue relâchée. Si votre jeu a une pause, remettez `charging` à `false`.
 
-La jauge à dessiner est `strength`, de 0 à 1.
+La jauge à dessiner est `strength`, de 0 à 1 : une [[api:GaugeRenderer]] la prend telle quelle (voir
+[Jauges](gauges.md)).
 
 ## Un indice pour le joueur qui ne fait rien
 
