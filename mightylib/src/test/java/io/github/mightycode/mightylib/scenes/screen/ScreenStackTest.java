@@ -1,0 +1,421 @@
+package io.github.mightycode.mightylib.scenes.screen;
+
+import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.inputs.TestInputs;
+import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.scenes.screen.internal.ScreensAccess;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The stack of the screens of a scene, without window: the order of the hooks, the inputs, the pause and the batches
+class ScreenStackTest {
+    private static final InputAction JUMP = InputAction.of("test_screen_stack:jump");
+
+    private final List<String> events = new ArrayList<>();
+    private InputManager inputs;
+    private FakeScreenHost host;
+    private ScreenStack stack;
+
+    // Writes its hooks but its updates; does what the test gives it in one of them
+    private class Recorded extends Screen {
+        final String name;
+        String[] needed = {};
+        String hook;
+        Runnable inHook;
+        int updates;
+        boolean jumps;
+
+        Recorded(String name) {
+            this.name = name;
+        }
+
+        Recorded on(String hook, Runnable does) {
+            this.hook = hook;
+            inHook = does;
+            return this;
+        }
+
+        private void record(String called) {
+            assertSame(this, Views.current(), "its code runs as the current view");
+            events.add(name + "." + called);
+            if (called.equals(hook))
+                inHook.run();
+        }
+
+        @Override
+        protected String[] getInvolvedBatch() { return needed; }
+
+        @Override
+        protected void launch() { record("launch"); }
+
+        @Override
+        protected void update() {
+            ++updates;
+            jumps = inputs.getState(JUMP);
+            if ("update".equals(hook))
+                inHook.run();
+        }
+
+        @Override
+        protected void unload() { record("unload"); }
+
+        @Override
+        protected void onCovered() { record("covered"); }
+
+        @Override
+        protected void onUncovered() { record("uncovered"); }
+
+        @Override
+        public String toString() { return name; }
+    }
+
+    @BeforeEach
+    void setUp() {
+        inputs = TestInputs.Manager(TestInputs.Registry(JUMP));
+        inputs.init(new ActionInput[]{new ActionInput(JUMP, new InputGamepadButton(Gamepad.BUTTON_SOUTH))});
+        host = new FakeScreenHost(inputs);
+        stack = new ScreenStack(host);
+    }
+
+    private Recorded opened(String name) {
+        Recorded screen = stack.open(new Recorded(name));
+        stack.update();
+        return screen;
+    }
+
+    private void assertEvents(String... expected) {
+        assertEquals(List.of(expected), events);
+        events.clear();
+    }
+
+    private void leaveScene() {
+        ScreensAccess.stack().close(stack);
+    }
+
+    @Test
+    void theChangesAreAppliedInTheirOrderAfterTheUpdate() {
+        Recorded a = stack.open(new Recorded("a"));
+        Recorded b = stack.open(new Recorded("b"));
+        assertTrue(stack.isEmpty(), "asked only");
+        assertFalse(a.isOpen());
+        assertEvents();
+
+        stack.update();
+        assertEvents("a.launch", "a.covered", "b.launch");
+        assertEquals(List.of(a, b), stack.screens());
+        assertSame(b, stack.top());
+        assertEquals(0, b.updates, "opened after the update of the tick");
+
+        stack.update();
+        assertEquals(1, b.updates);
+        assertEquals(0, a.updates, "covered");
+
+        stack.close(b);
+        assertTrue(b.isOpen(), "asked only");
+        stack.update();
+        assertEquals(2, b.updates, "updated until it closes");
+        assertEvents("b.unload", "a.uncovered");
+        assertSame(a, stack.top());
+        stack.update();
+        assertEquals(1, a.updates);
+
+        a.close();
+        stack.update();
+        assertEvents("a.unload");
+        assertTrue(stack.isEmpty());
+        assertNull(stack.top());
+        assertFalse(a.isOpen());
+    }
+
+    @Test
+    void aScreenOfTheMiddleClosesWithoutTheOthers() {
+        Recorded a = opened("a"), b = opened("b"), c = opened("c");
+        events.clear();
+        stack.close(b);
+        stack.update();
+        assertEvents("b.unload");
+        assertEquals(List.of(a, c), stack.screens());
+
+        stack.close(c);
+        stack.update();
+        assertEvents("c.unload", "a.uncovered");
+    }
+
+    @Test
+    void closingAllGoesFromTheTopAndUncoversNone() {
+        opened("a");
+        opened("b");
+        events.clear();
+        // Asked before: opened, then closed in the same tick
+        stack.open(new Recorded("c"));
+        stack.closeAll();
+        stack.update();
+        assertEvents("b.covered", "c.launch", "c.unload", "b.unload", "a.unload");
+        assertTrue(stack.isEmpty());
+
+        stack.closeAll();
+        stack.update();
+        assertEvents();
+    }
+
+    @Test
+    void whatAHookAsksIsAppliedInTheSameTickAfterTheOthers() {
+        Recorded confirmation = new Recorded("confirmation");
+        stack.open(new Recorded("a").on("launch", () -> stack.open(confirmation)));
+        stack.open(new Recorded("b"));
+        stack.update();
+        assertEvents("a.launch", "a.covered", "b.launch", "b.covered", "confirmation.launch");
+        assertSame(confirmation, stack.top());
+
+        // From its update: after it
+        confirmation.on("update", stack::closeAll);
+        stack.update();
+        assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    void hooksThatNeverEndAreStopped() {
+        class Endless extends Screen {
+            @Override
+            protected void launch() {
+                close();
+                stack().open(new Endless());
+            }
+        }
+        stack.open(new Endless());
+        assertThrows(IllegalStateException.class, stack::update);
+        leaveScene();
+        assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    void aScreenOpensOnce() {
+        Recorded a = new Recorded("a");
+        assertThrows(IllegalStateException.class, a::close, "of no stack yet");
+        assertThrows(IllegalArgumentException.class, () -> stack.close(a));
+        stack.open(a);
+        assertThrows(IllegalStateException.class, () -> stack.open(a), "asked already");
+        stack.update();
+        assertThrows(IllegalStateException.class, () -> stack.open(a), "open");
+        assertThrows(IllegalStateException.class, () -> new ScreenStack(host).open(a), "in another stack");
+
+        // Closed twice in a tick by two answers of the game: once
+        stack.close(a);
+        stack.close(a);
+        stack.update();
+        a.close();
+        stack.update();
+        assertEvents("a.launch", "a.unload");
+        assertThrows(IllegalStateException.class, () -> stack.open(a), "closed");
+    }
+
+    @Test
+    void theScreenOnTopAloneReadsTheInputs() {
+        Recorded a = opened("a"), b = opened("b");
+        inputs.simulatePress(JUMP, Simulation.UNTIL_RELEASE);
+        inputs.updateInputs();
+        stack.update();
+        assertTrue(b.jumps);
+        assertFalse(inputs.getState(JUMP), "the scene");
+
+        stack.close(b);
+        stack.update();
+        stack.update();
+        assertTrue(a.jumps);
+        stack.close(a);
+        stack.update();
+        assertTrue(inputs.getState(JUMP), "given back, held");
+        assertFalse(inputs.inputPressed(JUMP));
+    }
+
+    @Test
+    void aReaderIsGivenBackWhenAHookThrows() {
+        Recorded a = opened("a");
+        a.on("update", () -> { throw new IllegalArgumentException("hook"); });
+        assertThrows(IllegalArgumentException.class, stack::update);
+        inputs.simulatePress(JUMP, 1);
+        inputs.updateInputs();
+        assertFalse(inputs.getState(JUMP));
+        assertNull(Views.currentOrNull());
+    }
+
+    @Test
+    void thePauseIsHeldWhileAScreenAsksForIt() {
+        Recorded shop = new Recorded("shop");
+        shop.setPausesGame(false);
+        stack.open(shop);
+        stack.update();
+        assertFalse(host.clock.isPaused());
+
+        Recorded a = opened("a"), b = opened("b");
+        assertEquals(List.of(host.pause), host.clock.pauses(), "one pause for all");
+        stack.close(a);
+        stack.update();
+        assertTrue(host.clock.isPaused(), "b asks for it");
+        b.setPausesGame(false);
+        assertFalse(host.clock.isPaused(), "at once");
+        shop.setPausesGame(true);
+        assertTrue(host.clock.isPaused(), "covered, it asks for it too");
+        stack.closeAll();
+        stack.update();
+        assertFalse(host.clock.isPaused());
+    }
+
+    @Test
+    void thePauseOfSomeoneElseIsNeverLifted() {
+        Identifier other = Identifier.parse("test_screen_stack:gamepad_lost");
+        host.clock.pause(other);
+        opened("a");
+        stack.closeAll();
+        stack.update();
+        assertEquals(List.of(other), host.clock.pauses());
+    }
+
+    // The clock of the game is the one of the engine
+    @Test
+    void twoContextsPauseApart() {
+        FakeScreenHost second = new FakeScreenHost(TestInputs.Manager(TestInputs.Registry()), host.clock, "second");
+        ScreenStack others = new ScreenStack(second);
+        opened("a");
+        others.open(new Recorded("b"));
+        others.update();
+        stack.closeAll();
+        stack.update();
+        assertTrue(host.clock.isPausedBy(second.pause));
+        others.closeAll();
+        others.update();
+        assertFalse(host.clock.isPaused());
+    }
+
+    @Test
+    void theNameOfThePauseIsThatOfTheContext() {
+        assertEquals("mightylib:screens/main", SceneHost.PauseName("Main", true).toString());
+        assertEquals("mightylib:screens/map_2", SceneHost.PauseName("map_2", false).toString());
+        // Another name for each other context, valid whatever its text
+        assertNotEquals(SceneHost.PauseName("Main", true), SceneHost.PauseName("main", false));
+        assertNotEquals(SceneHost.PauseName("Été 1", false), SceneHost.PauseName("été 1", false));
+        assertNotEquals(SceneHost.PauseName("a b", false), SceneHost.PauseName("a_b", false));
+    }
+
+    @Test
+    void theBatchesAreHeldFromTheOpeningToTheClosing() {
+        host.resourcesLoaded = false;
+        Recorded a = new Recorded("a");
+        a.needed = new String[]{"menu", "icons"};
+        stack.open(a);
+        stack.update();
+        assertEquals(List.of("menu", "icons"), host.batches);
+        assertSame(a, stack.top(), "it has the inputs already");
+        assertTrue(host.clock.isPaused());
+        stack.update();
+        assertFalse(a.isLaunched());
+        assertEvents();
+
+        host.resourcesLoaded = true;
+        host.elementsLoaded = false;
+        stack.update();
+        assertEvents("a.launch");
+        assertEquals(0, a.updates, "its GL elements wait");
+        host.elementsLoaded = true;
+        stack.update();
+        assertEquals(1, a.updates);
+
+        // Whatever it answers now
+        a.needed = new String[0];
+        a.close();
+        stack.update();
+        assertEquals(List.of(), host.batches);
+    }
+
+    @Test
+    void withoutBatchItOpensAtOnceWhateverTheSceneLoads() {
+        host.resourcesLoaded = false;
+        opened("a");
+        assertEvents("a.launch");
+    }
+
+    @Test
+    void closedDuringItsLoadingItIsNeverLaunched() {
+        host.resourcesLoaded = false;
+        Recorded a = new Recorded("a");
+        a.needed = new String[]{"menu"};
+        stack.open(a);
+        stack.update();
+        a.close();
+        stack.update();
+        assertEvents();
+        assertEquals(List.of(), host.batches);
+        assertFalse(host.clock.isPaused());
+    }
+
+    @Test
+    void coveredDuringItsLoadingItIsToldAtItsLaunch() {
+        host.resourcesLoaded = false;
+        Recorded a = new Recorded("a");
+        a.needed = new String[]{"menu"};
+        stack.open(a);
+        stack.open(new Recorded("b"));
+        stack.update();
+        assertEvents("b.launch");
+        host.resourcesLoaded = true;
+        stack.update();
+        assertEvents("a.launch", "a.covered");
+    }
+
+    @Test
+    void aSceneLeftClosesItsScreensAndOpensNoOther() {
+        Recorded a = opened("a");
+        opened("b").on("unload", () -> stack.open(new Recorded("d")));
+        Recorded c = stack.open(new Recorded("c"));
+        events.clear();
+        leaveScene();
+        assertEvents("b.unload", "a.unload");
+        assertTrue(stack.isEmpty());
+        assertFalse(host.clock.isPaused());
+        assertThrows(IllegalStateException.class, () -> stack.open(c), "dropped");
+        a.close();
+
+        Recorded late = stack.open(new Recorded("late"));
+        stack.closeAll();
+        stack.update();
+        assertEvents();
+        assertFalse(late.isOpen());
+
+        // The same scene set again
+        ScreensAccess.stack().reopen(stack);
+        opened("e");
+        assertEvents("e.launch");
+    }
+
+    @Test
+    void aHookThatThrowsKeepsNothingHeld() {
+        Recorded a = new Recorded("a");
+        a.needed = new String[]{"menu"};
+        a.on("unload", () -> { throw new IllegalArgumentException("a"); });
+        stack.open(a);
+        opened("b").on("unload", () -> { throw new IllegalArgumentException("b"); });
+        events.clear();
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, this::leaveScene);
+        assertEquals("b", thrown.getMessage());
+        assertEquals("a", thrown.getSuppressed()[0].getMessage());
+        assertEvents("b.unload", "a.unload");
+        assertEquals(List.of(), host.batches);
+        assertFalse(host.clock.isPaused());
+        assertTrue(stack.isEmpty());
+        inputs.simulatePress(JUMP, 1);
+        inputs.updateInputs();
+        assertTrue(inputs.inputPressed(JUMP), "given back to the scene");
+    }
+}

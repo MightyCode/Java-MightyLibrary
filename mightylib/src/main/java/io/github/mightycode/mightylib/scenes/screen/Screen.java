@@ -1,0 +1,231 @@
+package io.github.mightycode.mightylib.scenes.screen;
+
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+
+/**
+ * A screen over a scene: a pause, a confirmation, an inventory. Open it with the stack of the scene
+ * (Scene.screens().open); on top, it alone reads the inputs, and the game is paused while it is open unless
+ * {@link #setPausesGame} says otherwise.
+ *
+ * <p>Extend it and override its hooks: getInvolvedBatch, launch (create the objects), update, display and unload. They
+ * run with the screen as the current view. A screen opens once: make another one to open it again.
+ */
+public abstract class Screen implements IView {
+    private enum EState { NEW, ASKED, OPEN, CLOSED }
+
+    private static final String[] NO_BATCH = new String[0];
+
+    static InputsAccess.ILayers Layers() { return InputsAccess.layers(); }
+
+    // The code of the screen: it is the current view, and reads the inputs as the layer it is
+    private static final class Running implements AutoCloseable {
+        private final Screen screen;
+        private final Views.Scope view;
+        private final Object previousReader;
+
+        Running(Screen screen) {
+            this.screen = screen;
+            view = Views.enter(screen);
+            previousReader = Layers().setReader(screen.host().inputs(), screen);
+        }
+
+        @Override
+        public void close() {
+            Layers().setReader(screen.host().inputs(), previousReader);
+            view.close();
+        }
+    }
+
+    // Null until it is opened; kept once closed: a task of the main thread it posted may still run
+    private ScreenStack stack;
+    private EState state = EState.NEW;
+    // Those loaded for it, null before: unloaded with it, whatever getInvolvedBatch would answer then
+    private String[] batches;
+    private boolean launched;
+    // Its resources and its GL elements are there: updated and drawn
+    private boolean ready;
+    private boolean covered;
+    private boolean pausesGame = true;
+
+    // ---- IView ----
+
+    private IScreenHost host() {
+        if (stack == null)
+            throw new IllegalStateException(this + " is not open yet");
+
+        return stack.host();
+    }
+
+    /** The engine of the scene, from the call to ScreenStack.open. */
+    @Override
+    public final Engine engine() { return host().view().engine(); }
+
+    /** The window of the scene, from the call to ScreenStack.open. */
+    @Override
+    public final WindowContext context() { return host().view().context(); }
+
+    @Override
+    public final Camera2D camera2D() {
+        throw new IllegalStateException("The cameras of " + this + " exist from launch() on");
+    }
+
+    @Override
+    public final Camera3D camera3D() {
+        throw new IllegalStateException("A screen draws in 2D, it has no 3D camera");
+    }
+
+    // ---- State ----
+
+    /** The stack that opens it: to open a confirmation over it. Null before it is opened. */
+    public final ScreenStack stack() { return stack; }
+
+    /** Whether it is open, on top or not, loaded or not; false while its opening or after its closing. */
+    public final boolean isOpen() { return state == EState.OPEN; }
+
+    /** Whether its launch was called: its resources are loaded and its cameras exist. */
+    public final boolean isLaunched() { return launched; }
+
+    /** Closes it at the end of the tick (ScreenStack.close). */
+    public final void close() {
+        host();
+        stack.close(this);
+    }
+
+    /**
+     * Whether the time of the game is paused while the screen is open, on top or not: true by default. It can change
+     * while it is open.
+     */
+    public final Screen setPausesGame(boolean pausesGame) {
+        this.pausesGame = pausesGame;
+        if (isOpen())
+            stack.refreshPause();
+        return this;
+    }
+
+    public final boolean isPausingGame() { return pausesGame; }
+
+    @Override
+    public String toString() { return "screen " + getClass().getSimpleName(); }
+
+    // ---- Hooks ----
+
+    /**
+     * Hook called when the screen opens, before launch: the batches (resources/batch files) it needs, kept loaded until
+     * it closes; the scene may hold the same ones. None by default. While they load, the screen has the inputs and
+     * pauses the game but is not drawn.
+     */
+    protected String[] getInvolvedBatch() { return NO_BATCH; }
+
+    /** Hook called once its batches are loaded: create the renderers and the elements of interface here. */
+    protected void launch() {}
+
+    /** Hook called at each tick while the screen is on top, once it is loaded; it reads the inputs. */
+    protected void update() {}
+
+    /**
+     * Hook called when the screen closes, or when its scene is left, only if launch was called: release what launch
+     * created.
+     */
+    protected void unload() {}
+
+    /** Hook called when another screen opens over it: it is no longer updated. */
+    protected void onCovered() {}
+
+    /** Hook called when the screens over it are closed: it is on top again. */
+    protected void onUncovered() {}
+
+    // ---- Run by the stack ----
+
+    void ask(ScreenStack asking) {
+        if (state != EState.NEW)
+            throw new IllegalStateException(this + " was already opened: make another one to open it again");
+
+        stack = asking;
+        state = EState.ASKED;
+    }
+
+    // Asked, and never opened: the scene is left
+    void abandon() { state = EState.CLOSED; }
+
+    void opened() { state = EState.OPEN; }
+
+    void closed() { state = EState.CLOSED; }
+
+    boolean isClosed() { return state == EState.CLOSED; }
+
+    // Its loading, at each tick until it is ready. Without batch it waits for no resource: a pause opens at once
+    // whatever the scene is loading
+    void advance() {
+        if (ready)
+            return;
+
+        if (batches == null) {
+            try (Running ignored = new Running(this)) {
+                batches = getInvolvedBatch().clone();
+            }
+            for (String batch : batches)
+                host().loadBatch(batch);
+        }
+        if (!launched) {
+            if (batches.length > 0 && !host().areResourcesLoaded())
+                return;
+
+            launched = true;
+            try (Running ignored = new Running(this)) {
+                launch();
+                // Covered while it was loading
+                if (covered)
+                    onCovered();
+            }
+        }
+        ready = host().areElementsLoaded();
+    }
+
+    void updateByStack() {
+        if (!ready)
+            return;
+
+        try (Running ignored = new Running(this)) {
+            update();
+        }
+    }
+
+    void cover() {
+        covered = true;
+        if (launched) {
+            try (Running ignored = new Running(this)) {
+                onCovered();
+            }
+        }
+    }
+
+    void uncover() {
+        covered = false;
+        if (launched) {
+            try (Running ignored = new Running(this)) {
+                onUncovered();
+            }
+        }
+    }
+
+    // It is closed: what it holds is given back, even when its unload throws
+    void release() {
+        try (Running ignored = new Running(this)) {
+            host().closeWindowsOf(this);
+            if (launched)
+                unload();
+        } finally {
+            if (batches != null) {
+                for (String batch : batches)
+                    host().unloadBatch(batch);
+                batches = NO_BATCH;
+            }
+        }
+    }
+}
