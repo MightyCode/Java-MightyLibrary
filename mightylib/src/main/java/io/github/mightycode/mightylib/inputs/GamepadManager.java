@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -69,6 +70,8 @@ public final class GamepadManager {
     private final Gamepad[] gamepads;
     // Gamepad of each player, null if free
     private final List<Gamepad> players;
+    // Whose gamepad left while they had it, until one is given to them
+    private final BitSet lostPlayers = new BitSet();
     private final Queue<ConnectionEvent> pendingEvents;
 
     private final List<Gamepad> connected;
@@ -524,8 +527,10 @@ public final class GamepadManager {
         connected.remove(gamepad);
 
         int player = gamepad.getPlayer();
-        if (player != Gamepad.NO_PLAYER && player < players.size() && players.get(player) == gamepad)
+        if (player != Gamepad.NO_PLAYER && player < players.size() && players.get(player) == gamepad) {
             players.set(player, null);
+            lostPlayers.set(player);
+        }
 
         Logger.Info(Logger.CATEGORY_INPUT, "Gamepad disconnected : " + gamepad);
     }
@@ -567,6 +572,7 @@ public final class GamepadManager {
 
         players.set(player, gamepad);
         gamepad.player = player;
+        lostPlayers.clear(player);
         showPlayer(gamepad);
     }
 
@@ -583,6 +589,61 @@ public final class GamepadManager {
 
         gamepad.player = Gamepad.NO_PLAYER;
         showPlayer(gamepad);
+    }
+
+    // ---- Lost gamepads ----
+
+    /**
+     * Whether the gamepad of this player was disconnected (unplugged, out of battery) and none was given to them since:
+     * a game pauses while it is true ({@code ScreenStack.openPause}). It ends when the gamepad comes back, when the
+     * player takes another one, or with {@link #forgetLostGamepad}. {@link #unassignPlayer} is not a loss.
+     * @throws IllegalArgumentException for a negative player
+     */
+    public boolean isGamepadLost(int player) {
+        CheckPlayer(player);
+        return lostPlayers.get(player);
+    }
+
+    /**
+     * The player goes on without the gamepad they lost, on the keyboard for example: {@link #isGamepadLost} is false
+     * until they lose another one. Their place stays free: the gamepad takes it back if it returns.
+     * @throws IllegalArgumentException for a negative player
+     */
+    public void forgetLostGamepad(int player) {
+        CheckPlayer(player);
+        lostPlayers.clear(player);
+    }
+
+    /**
+     * Moves the gamepads to the players 0, 1, 2... in the order they have, without a hole: when the players change
+     * between two games. What was lost is forgotten, and a gamepad that returns takes the lowest free place rather than
+     * its former one. The schemes of the keyboard keep their players.
+     */
+    public void compactPlayers() {
+        int count = 0;
+        for (int player = 0; player < players.size(); ++player) {
+            Gamepad gamepad = players.get(player);
+            if (gamepad == null)
+                continue;
+            players.set(count, gamepad);
+            if (gamepad.player != count) {
+                gamepad.player = count;
+                showPlayer(gamepad);
+            }
+            ++count;
+        }
+        players.subList(count, players.size()).clear();
+
+        lostPlayers.clear();
+        for (Gamepad gamepad : gamepads) {
+            if (!gamepad.isConnected())
+                gamepad.player = Gamepad.NO_PLAYER;
+        }
+    }
+
+    private static void CheckPlayer(int player) {
+        if (player < 0)
+            throw new IllegalArgumentException("A player is numbered from 0, not " + player);
     }
 
     // Gamepad of a player, null if none is connected for it

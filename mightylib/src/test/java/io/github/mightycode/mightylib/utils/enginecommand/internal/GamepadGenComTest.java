@@ -82,6 +82,18 @@ class GamepadGenComTest {
     }
 
     @Test
+    void listSaysWhoLostTheirGamepad() {
+        connect("ps5");
+        int id = connect("ps5");
+        assertTrue(run("gamepad").getData().getJSONArray("lostPlayers").isEmpty());
+        run("gamepad disconnect " + id);
+        manager.updateInputs();
+        CommandResult result = run("gamepad");
+        assertEquals("[1]", result.getData().getJSONArray("lostPlayers").toString());
+        assertTrue(result.getMessage().contains("lost their gamepad: player 1"), result.getMessage());
+    }
+
+    @Test
     void rumbleGivesItsHandleAndPlaysFromTheNextTick() {
         int id = connect("xbox_one");
         JSONObject data = run("gamepad " + id + " rumble --fade 0.5 0.3 1 2").getData();
