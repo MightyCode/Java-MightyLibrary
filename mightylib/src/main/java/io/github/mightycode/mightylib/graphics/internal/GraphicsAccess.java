@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** The access of the engine to the package-private members of the package graphics (AccessSlot). */
@@ -28,6 +29,9 @@ public final class GraphicsAccess {
 
         // The share group of the engine's windows, null without window (commands gl and stats)
         GLShareGroup shareGroup(GLResources glResources);
+
+        // Whether a scene is loading (or none is there yet): what is asked otherwise comes late, a line says it
+        void setSceneLoading(GLResources glResources, BooleanSupplier sceneLoading);
     }
 
     private static final AccessSlot<IGLResourcesAccess> GL_RESOURCES = new AccessSlot<>(GLResources.class);

@@ -274,8 +274,10 @@ public final class DebugDraw2D {
         float worldPixel = worldPerPixel(world, size);
         float screenPixel = worldPerPixel(screen, size);
         Resources resources = view.engine().resources();
-        FontFace font = resources.usable(FontFace.class,
-                resources.getResourceOrFallback(FontFace.class, view.engine().config().getDefaultFont()));
+        FontFace asked = resources.getResourceOrFallback(FontFace.class, view.engine().config().getDefaultFont());
+        FontFace font = resources.usable(FontFace.class, asked);
+        // Its texts wait for it, the fallback font only shows a failure
+        boolean fontLoading = !asked.isLoaded() && !asked.hasFailed();
         String atlas = font.getTexture().getDataName();
         if (!atlas.equals(textTexture)) {
             textMaterial.setMainTexture(atlas);
@@ -291,7 +293,8 @@ public final class DebugDraw2D {
                     drawCircle(batch, i, camera);
                     break;
                 case DebugDrawQueue.TEXT:
-                    drawText(batch, i, camera, font, pixel);
+                    if (!fontLoading)
+                        drawText(batch, i, camera, font, pixel);
                     break;
                 default:
                     drawLines(batch, i, camera, pixel);

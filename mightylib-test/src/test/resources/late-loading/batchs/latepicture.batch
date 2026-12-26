@@ -1,0 +1,7 @@
+{
+    "batchs" : [
+        { "type" : "TextureData", "files" : [ "latePicture" ], "regex" : [] },
+        { "type" : "ShaderData", "files" : [ "lateShape2D" ], "regex" : [] },
+        { "type" : "FontFace", "files" : [ "engineSansBold" ], "regex" : [] }
+    ]
+}

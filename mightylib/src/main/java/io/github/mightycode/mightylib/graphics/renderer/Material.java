@@ -30,8 +30,8 @@ import org.apiguardian.api.API;
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
- * How things are drawn, shared by the renderers that draw them alike: the program (its fallback while it loads or
- * when it failed), the values of uniforms common to its renderers, the textures (main texture on unit 0, channels on
+ * How things are drawn, shared by the renderers that draw them alike: the program (its fallback when it failed;
+ * nothing is drawn while the program or the main texture loads), the values of uniforms common to its renderers, the textures (main texture on unit 0, channels on
  * units 1 to MAX_TEXTURE_CHANNELS) and the OpenGL state (RenderState: depth, culling, blend, color space).
  * <p>
  * A renderer created with a shader name has a material of its own. The material of a renderer is shared only
@@ -57,7 +57,7 @@ public final class Material implements IUniformTarget {
     // False when the name asked is unknown: shader is the program of the fallback data
     private final boolean shaderKnown;
     private final boolean in2D;
-    // Drawn with while shader is not linked, cached at the first use (see getShader)
+    // Drawn with when shader failed, cached at the first use (see getShader)
     private Shader fallbackShader;
     private ShaderSink sink;
     private ShaderSink fallbackSink;
@@ -107,7 +107,7 @@ public final class Material implements IUniformTarget {
     private boolean batchReadsFlash;
 
     /**
-     * Takes the program of the shader (the fallback one while it loads or when it failed); the tag of the shader
+     * Takes the program of the shader (the fallback one when it failed or is unknown); the tag of the shader
      * chooses the default depth state (2D: neither test nor write).
      */
     public Material(String shaderName) {
@@ -124,7 +124,32 @@ public final class Material implements IUniformTarget {
 
     // ---- Program ----
 
-    /** The program if linked, otherwise the fallback one (failed or still loading), always linked. */
+    // The version of the material found drawable with everything loaded: what it holds stays loaded, one int read
+    private int drawableVersion = -1;
+
+    /**
+     * False while the program or the main texture is on its way: its draws are then skipped (what loads is not drawn).
+     * True when one failed: its fallback shows it. A channel does not count: a pass over the whole screen that waits
+     * for a table is still drawn.
+     */
+    boolean isDrawable() {
+        if (drawableVersion == version)
+            return true;
+        if (shader.isPending())
+            return false;
+
+        boolean loaded = shader.isLoaded();
+        if (mainTexture instanceof GLElement) {
+            if (((GLElement) mainTexture).isPending())
+                return false;
+            loaded &= ((GLElement) mainTexture).isLoaded();
+        }
+        if (loaded)
+            drawableVersion = version;
+        return true;
+    }
+
+    /** The program if linked, otherwise the fallback one (failed, or still loading and then not drawn), always linked. */
     public Shader getShader() {
         if (shader.isLoaded())
             return shader;
@@ -136,8 +161,8 @@ public final class Material implements IUniformTarget {
     }
 
     /**
-     * True when the program of the shader asked is the one drawn: false while it loads, when it failed or when its
-     * name is unknown (the fallback program is drawn instead).
+     * True when the program of the shader asked is the one drawn: false while it loads (nothing is drawn), when it
+     * failed or when its name is unknown (the fallback program is drawn instead).
      */
     public boolean isShaderLoaded() {
         return shaderKnown && shader.isLoaded();
@@ -488,12 +513,12 @@ public final class Material implements IUniformTarget {
 
     /**
      * The id of the part of this material in the 2D batches of the table (its batch program, textures, state and
-     * values), -1 when its draws can't be batched now: its program is not loaded, its shader has no batch equivalent
+     * values), -1 when its draws can't be batched now: its program or main texture is not loaded, its shader has no batch equivalent
      * ("batch" in shaders.json), or the batch program is not loaded yet. Built again when the version, the program
      * or the table generation changes, otherwise an int read (asked at each batched draw). Main thread.
      */
     int batchPart(BatchStateTable table) {
-        if (!shader.isLoaded())
+        if (!shader.isLoaded() || !isDrawable())
             return -1;
         if (batchShader == null || !batchShader.isLoaded())
             return -1;

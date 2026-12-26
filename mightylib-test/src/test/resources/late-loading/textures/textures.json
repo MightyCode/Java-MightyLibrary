@@ -1,0 +1,8 @@
+{
+	"textures" : {
+		"late" : {
+			"lateSprite" : { "file" : "lateSprite.png", "qualityType" : "pixelart" },
+			"latePicture" : { "file" : "latePicture.png", "qualityType" : "pixelart" }
+		}
+	}
+}

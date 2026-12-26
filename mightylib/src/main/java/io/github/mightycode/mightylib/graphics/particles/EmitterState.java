@@ -124,6 +124,12 @@ final class EmitterState {
         return effect.data.animationSet(index);
     }
 
+    // Its set of animations is still read: neither its clips nor its texture are known, its particles are not drawn
+    boolean isImageLoading() {
+        AnimationSetData set = animationSet();
+        return set != null && !set.isLoaded() && !set.hasFailed();
+    }
+
     // The versions of what the images are read from, -2 while nothing is loaded
     private int imagesVersion() {
         TextureData texture = texture();

@@ -131,10 +131,28 @@ public abstract class GLElement implements LoadingElement {
         return failed;
     }
 
+    /**
+     * Still on its way: neither loaded, nor failed (itself or one of its data). What it draws is not drawn meanwhile;
+     * the fallback only shows a failure.
+     */
+    public final boolean isPending() {
+        return !loaded && !blockedByFailure();
+    }
+
     // One of its data was reloaded: it is tried again
     void clearFailure() {
         failed = false;
         loadStarted = false;
+    }
+
+    // Made from a data read from a file: a batch or an owner can hold it before it is drawn
+    boolean isMadeFromSource() {
+        for (DataType data : resourceDependencies) {
+            if (data.hasSource())
+                return true;
+        }
+
+        return false;
     }
 
     // True when this element was made from the data (it is tried again when the data is reloaded)

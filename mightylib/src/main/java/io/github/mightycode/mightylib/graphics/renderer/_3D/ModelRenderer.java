@@ -247,8 +247,12 @@ public final class ModelRenderer extends Renderer {
         return true;
     }
 
+    // The model or its program still on its way: nothing is drawn, the fallback cube only shows a failure
     @Override
     public void display() {
+        if (!requestedModel.isLoaded() && !requestedModel.hasFailed())
+            return;
+
         rebuildIfChanged();
 
         if (shown.sent == 0)
@@ -266,6 +270,9 @@ public final class ModelRenderer extends Renderer {
                 && hasUniform(SHININESS_UNIFORM);
 
         for (int i = 0; i < shown.sent; ++i) {
+            if (shown.diffuseTextures[i].isPending())
+                continue;
+
             shown.diffuseTextures[i].bindRenderTexture(DIFFUSE_UNIT);
             if (bindSpecular)
                 shown.specularTextures[i].bindRenderTexture(SPECULAR_UNIT);

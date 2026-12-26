@@ -1376,6 +1376,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         if (batch == null || drawCamera == null || count == 0)
             return;
         EmitterState state = pool.state;
+        if (state.isImageLoading())
+            return;
         ParticleDraw draw = (ParticleDraw) state.drawData;
         if (draw == null) {
             draw = new ParticleDraw();

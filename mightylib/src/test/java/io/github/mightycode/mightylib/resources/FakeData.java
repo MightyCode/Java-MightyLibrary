@@ -170,6 +170,11 @@ public class FakeData extends DataType {
         System.err.println("--FakeData " + getDataName() + ": " + message);
     }
 
+    // As if its loading had failed, for the tests without Resources
+    public void markFailed() {
+        failed = true;
+    }
+
     int referenceCount() {
         return references.size();
     }

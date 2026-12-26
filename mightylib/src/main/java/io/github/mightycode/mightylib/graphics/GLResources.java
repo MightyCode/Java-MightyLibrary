@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -14,6 +15,7 @@ import static org.lwjgl.opengl.GL11.glFlush;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -59,6 +62,11 @@ public final class GLResources {
     // The share group of the engine's windows, null without window (set by the engine; none without engine)
     private Supplier<GLShareGroup> shareGroup = () -> null;
     private final GLObjectCounts objects = new GLObjectCounts(() -> shareGroup.get());
+
+    // True while a scene loads or none is there (set by the engine, always without engine), see reportLate
+    private BooleanSupplier sceneLoading = () -> true;
+    // The elements already reported by reportLate
+    private final Set<String> reportedLate = new HashSet<>();
 
     /** The OpenGL objects alive in the windows of the engine, by kind (0 without window). Main thread. */
     public GLObjectCounts objects() {
@@ -164,7 +172,7 @@ public final class GLResources {
      * before anything is drawn (fallbacks). Its dependencies must already be loaded.
      */
     public <T extends GLElement> T addElementAndLoadNow(Class<T> type, T element, String name) {
-        T registered = addElementOrReturnIfPresent(type, element, name);
+        T registered = addElementOrReturnIfPresent(type, element, name, true);
         if (registered.isLoaded())
             return registered;
 
@@ -212,7 +220,9 @@ public final class GLResources {
      * Either way an urgent reference is added: call releaseResource once the element isn't used anymore.
      */
     public <T extends GLElement> T addElementOrReturnIfPresent(Class<T> type, T added, String name) {
-        return addElementOrReturnIfPresent(type, added, name, true);
+        T element = addElementOrReturnIfPresent(type, added, name, true);
+        reportLate(element);
+        return element;
     }
 
     // urgent false: only preloaded, loaded after the urgent elements and not waited by a loading screen
@@ -286,11 +296,16 @@ public final class GLResources {
 
         @Override
         public GLShareGroup shareGroup(GLResources glResources) { return glResources.shareGroup.get(); }
+
+        @Override
+        public void setSceneLoading(GLResources glResources, BooleanSupplier sceneLoading) {
+            glResources.sceneLoading = sceneLoading;
+        }
     }
 
     private final IGLElementSink elementSink = new IGLElementSink() {
         @Override
-        public GLElement acquire(DataType data, boolean urgent) { return GLResources.this.acquire(data, urgent); }
+        public GLElement acquire(DataType data, boolean urgent) { return acquireElement(data, urgent); }
 
         @Override
         public void release(GLElement element, boolean urgent) { GLResources.this.release(element, urgent); }
@@ -375,6 +390,26 @@ public final class GLResources {
 
     // Add a reference to the GL element of the data (created the first time); null if the data has none
     public GLElement acquire(DataType data, boolean urgent) {
+        GLElement element = acquireElement(data, urgent);
+        if (urgent && element != null)
+            reportLate(element);
+        return element;
+    }
+
+    // An element asked to be drawn while the game runs and that nothing sent in advance: not drawn in its first
+    // frames. Not for what the batches and the owners hold (elementSink), which is the way to avoid it
+    private void reportLate(GLElement element) {
+        if (element.isLoaded() || !element.isMadeFromSource() || sceneLoading.getAsBoolean()
+                || !Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
+            return;
+
+        String name = element.toString();
+        if (reportedLate.add(name))
+            Logger.Debug(Logger.CATEGORY_GL, name + " asked while the scene runs and not on the card yet: not drawn "
+                    + "until it is; hold it before by a batch of the scene or Resources.reference");
+    }
+
+    private GLElement acquireElement(DataType data, boolean urgent) {
         Class<? extends GLElement> type = data.glElementType();
         if (type == null)
             return null;

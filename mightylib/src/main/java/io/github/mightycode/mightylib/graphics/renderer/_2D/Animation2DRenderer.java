@@ -30,6 +30,8 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
     private final Vector2f referencePosition;
     private Animator animator;
     private String currentTextureName;
+    // The set was loading when the frame was read: the one of the fallback, never drawn
+    private boolean waitingForSet;
     private final int positionIndex;
     private final int textureIndex;
     private final int regionIndex;
@@ -93,6 +95,7 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
 
     // The texture of the usable animation: it changes when the animation changes, or is loaded after its fallback
     private void updateTextureChannel() {
+        waitingForSet = animator.getCurrentAnimation().isSetLoading();
         String textureName = animator.getCurrentAnimation().set().textureName();
         if (!textureName.equals(currentTextureName)) {
             currentTextureName = textureName;
@@ -100,6 +103,19 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
         }
     }
 
+
+    // Nothing while the set loads; its frame is read here when it ends loading without an update (a paused scene)
+    @Override
+    public void display() {
+        if (waitingForSet) {
+            if (animator.getCurrentAnimation().isSetLoading())
+                return;
+            updateTextureChannel();
+            updateInfoForFrame();
+        }
+
+        super.display();
+    }
 
     /** Advances the animation by the duration of the last tick of the engine of the current thread. */
     public void update(){

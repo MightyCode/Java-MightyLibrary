@@ -100,6 +100,10 @@ public final class Text extends MeshRenderer {
         else
             followCameraUnit();
 
+        // Laid out and measured with the fallback font meanwhile, not drawn with it: it only shows a failure
+        if (!font.isLoaded() && !font.hasFailed())
+            return;
+
         if (charPositions != null && charPositions.length >= SIZE_COORDINATES)
             Engine.current().drawnTexts().record(text, charPositions[0] + position().x, charPositions[1] + position().y,
                     rectangleSize.x - padding.x - padding.z, rectangleSize.y - padding.y - padding.w, fontSize);

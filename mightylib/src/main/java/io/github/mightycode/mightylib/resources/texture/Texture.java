@@ -18,8 +18,8 @@ import static org.lwjgl.opengl.GL13.*;
 import static org.lwjgl.opengl.GL21.GL_SRGB8_ALPHA8;
 
 /**
- * The OpenGL texture of a TextureData, sent in strips for a big one, sent again when its data is reloaded, replaced
- * by the fallback texture while it loads or when it failed. A subclass for another data (a layered texture) redefines
+ * The OpenGL texture of a TextureData, sent in strips for a big one, sent again when its data is reloaded, transparent
+ * while it loads, replaced by the fallback texture when it failed. A subclass for another data (a layered texture) redefines
  * the hooks fallbackDataType, getWidth and getHeight, and if needed load, reload and unload (calling super).
  */
 public class Texture extends GLElement implements IGLBindable, IRenderTextureBindable {
@@ -91,7 +91,7 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
             // Called for each draw: avoid building the message when checks are disabled
             if (Logger.isGLErrorCheck())
                 Logger.CheckOpenGLError("Bind texture : " + data.getDataName() + " , texture id : " + textureId + " , texture type : " + textureType);
-        // Failed or still loading: the fallback texture instead
+        // Failed: the fallback texture instead; still loading: a transparent one
         } else {
             GLContext.currentState().bindTexture(GL_TEXTURE_2D, getFallbackId());
         }
@@ -167,7 +167,7 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
     }
 
     /**
-     * The data type whose fallback element is bound while this texture is not loaded (see GLResources.fallback):
+     * The data type whose fallback element is bound when this texture failed (see GLResources.fallback):
      * the type of its data by default. A texture made from a data owned by another one (the picture a data builds)
      * gives the type of the owner, to show the fallback of the owner.
      */
@@ -175,11 +175,14 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
         return data != null ? data.getClass() : TextureData.class;
     }
 
-    // Texture of the fallback of its data type (the checkerboard for TextureData), transparent until it is sent itself
+    // Failed: the texture of the fallback of its data type (the checkerboard for TextureData), transparent until that
+    // one is sent. Still loading: transparent
     private int getFallbackId() {
-        GLElement element = glResources().fallback(fallbackDataType());
-        if (element instanceof Texture && element != this && element.isLoaded())
-            return ((Texture) element).textureId;
+        if (!isPending()) {
+            GLElement element = glResources().fallback(fallbackDataType());
+            if (element instanceof Texture && element != this && element.isLoaded())
+                return ((Texture) element).textureId;
+        }
 
         return placeholders().placeholderId();
     }
@@ -221,6 +224,8 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
                 qualityType = data.defaultAspectTexture;
                 textureType = data.defaultTextureType;
 
+                // Made with the first texture of the engine, not by the scene that first draws one still loading
+                placeholders().placeholderId();
                 textureId = GenDeleteResources.GenTexture();
                 uploadedRows = 0;
                 uploadedVersion = data.getVersion();
