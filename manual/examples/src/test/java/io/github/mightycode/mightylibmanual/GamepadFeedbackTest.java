@@ -46,7 +46,7 @@ class GamepadFeedbackTest {
     void thePromptNamesTheButtonOfTheModel() {
         assertEquals("Press A to jump", GamepadFeedback.jumpPrompt(connect(EGamepadType.XBOX_ONE)));
         assertEquals("Press B to jump", GamepadFeedback.jumpPrompt(connect(EGamepadType.SWITCH_PRO)));
-        assertEquals("Press CROSS to jump", GamepadFeedback.jumpPrompt(connect(EGamepadType.PS5)));
+        assertEquals("Press Cross to jump", GamepadFeedback.jumpPrompt(connect(EGamepadType.PS5)));
     }
 
     @Test

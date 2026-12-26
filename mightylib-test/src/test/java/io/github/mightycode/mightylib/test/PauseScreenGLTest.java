@@ -2,11 +2,14 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.inputs.KeyboardManager;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +24,34 @@ class PauseScreenGLTest {
     private static final class Stage extends Scene {
         @Override
         public void launch(String[] args) { screens().setPauseScreen(Pause::new).setPausesOnFocusLost(true); }
+
+        @Override
+        public void display() {
+            setVirtualScene();
+            clear();
+            setAndDisplayRealScene();
+        }
+    }
+
+    // Space validates in the menus and jumps here
+    private static final class Game extends Scene {
+        boolean jumpHeld, jumpSeen;
+
+        @Override
+        public void launch(String[] args) {
+            screens().setPauseScreen(() -> new MenuScreen().add("Resume")
+                    .add("Again", this::leave));
+        }
+
+        void leave() { sceneManager().setNewScene(new Game(), new String[0]); }
+
+        @Override
+        public void update() {
+            super.update();
+            KeyboardManager keyboard = inputs().getKeyboardManager();
+            jumpHeld = keyboard.getKeyState(GLFW_KEY_SPACE);
+            jumpSeen |= jumpHeld || keyboard.keyReleased(GLFW_KEY_SPACE) || inputs().getState(MenuActions.VALIDATE);
+        }
 
         @Override
         public void display() {
@@ -64,6 +95,70 @@ class PauseScreenGLTest {
             gamepad.simulateButton(Gamepad.BUTTON_START, 1);
             runner.frames(2);
             assertTrue(scene.screens().isEmpty());
+        } finally {
+            gamepads.disconnectVirtual(gamepad);
+            runner.frames(1);
+        }
+    }
+
+    @Test
+    void theKeyThatResumesDoesNotJump(SceneRunner runner) {
+        runner.start(Game::new).untilLoaded().frames(2);
+        Game scene = (Game) runner.scene();
+        assertInstanceOf(MenuScreen.class, scene.screens().openPause());
+        runner.frames(2).keyHold(GLFW_KEY_SPACE).frames(3);
+        assertTrue(scene.screens().isEmpty());
+        runner.frames(3).keyRelease(GLFW_KEY_SPACE).frames(2);
+        assertFalse(scene.jumpSeen);
+        runner.keyHold(GLFW_KEY_SPACE).frames(2);
+        assertTrue(scene.jumpHeld);
+        runner.keyRelease(GLFW_KEY_SPACE).frames(1);
+    }
+
+    @Test
+    void theKeyThatChangesTheSceneDoesNotJump(SceneRunner runner) {
+        runner.start(Game::new).untilLoaded().frames(2);
+        Scene first = runner.scene();
+        first.screens().openPause();
+        runner.frames(2).key(GLFW_KEY_DOWN, 1).frames(2).keyHold(GLFW_KEY_SPACE).frames(2).untilLoaded().frames(3);
+        Game next = (Game) runner.scene();
+        assertNotSame(first, next);
+        runner.keyRelease(GLFW_KEY_SPACE).frames(2);
+        assertFalse(next.jumpSeen);
+        runner.keyHold(GLFW_KEY_SPACE).frames(2);
+        assertTrue(next.jumpHeld);
+        runner.keyRelease(GLFW_KEY_SPACE).frames(1);
+    }
+
+    // The same without any screen: the scene is left by the press itself
+    @Test
+    void aSceneLeftByAPressGivesNoneToTheNext(SceneRunner runner) {
+        runner.start(Game::new).untilLoaded().frames(2);
+        Game first = (Game) runner.scene();
+        runner.keyHold(GLFW_KEY_SPACE).frames(2);
+        assertTrue(first.jumpHeld);
+        first.leave();
+        runner.frames(2).untilLoaded().frames(3);
+        Game next = (Game) runner.scene();
+        assertNotSame(first, next);
+        assertFalse(next.jumpSeen);
+        runner.keyRelease(GLFW_KEY_SPACE).frames(1);
+    }
+
+    @Test
+    void theCodeOpensAPauseWithItsMessage(SceneRunner runner) {
+        Stage scene = started(runner);
+        MenuScreen lost = scene.screens().openPause(new MenuScreen().setMessage("Gamepad unplugged").add("Resume"));
+        runner.frames(2);
+        assertSame(lost, scene.screens().top());
+        assertEquals("Gamepad unplugged", lost.message());
+        GamepadManager gamepads = scene.inputs().getGamepadManager();
+        Gamepad gamepad = gamepads.connectVirtual();
+        try {
+            runner.frames(1);
+            gamepad.simulateButton(Gamepad.BUTTON_START, 1);
+            runner.frames(2);
+            assertTrue(scene.screens().isEmpty(), "Start closes it as the pause of the scene");
         } finally {
             gamepads.disconnectVirtual(gamepad);
             runner.frames(1);

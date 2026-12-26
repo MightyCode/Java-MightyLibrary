@@ -194,6 +194,123 @@ class GamepadManagerTest {
         assertEquals(2, manager.getGamepad(1).getPlayer());
     }
 
+    private void plug(int... ids) {
+        for (int id : ids)
+            source.plug(id, true);
+        manager.updateInputs();
+    }
+
+    private void unplug(int id) {
+        source.unplug(id);
+        manager.updateInputs();
+    }
+
+    @Test
+    void aGamepadLostIsKnownUntilThePlayerHasOne() {
+        manager.init();
+        plug(0, 1);
+        assertFalse(manager.isGamepadLost(0));
+        assertFalse(manager.isGamepadLost(7), "never had one");
+
+        unplug(1);
+        assertTrue(manager.isGamepadLost(1));
+        assertFalse(manager.isGamepadLost(0));
+        manager.updateInputs();
+        assertTrue(manager.isGamepadLost(1), "a state, not the signal of a tick");
+        plug(1);
+        assertFalse(manager.isGamepadLost(1), "the same one is back");
+
+        unplug(1);
+        plug(2);
+        assertSame(manager.getGamepad(2), manager.getPlayerGamepad(1));
+        assertFalse(manager.isGamepadLost(1), "another one");
+        assertThrows(IllegalArgumentException.class, () -> manager.isGamepadLost(-1));
+        assertThrows(IllegalArgumentException.class, () -> manager.forgetLostGamepad(-1));
+    }
+
+    @Test
+    void whatIsNotALoss() {
+        manager.init();
+        manager.setAutoAssign(false);
+        plug(0, 1);
+        unplug(0);
+        assertFalse(manager.isGamepadLost(0), "of nobody");
+
+        manager.assignPlayer(manager.getGamepad(1), 0);
+        manager.unassignPlayer(manager.getGamepad(1));
+        assertFalse(manager.isGamepadLost(0));
+        unplug(1);
+        assertFalse(manager.isGamepadLost(0));
+    }
+
+    // Without automatic assignment, the one that comes back has no player until the game gives it
+    @Test
+    void withoutAutoAssignAGamepadStaysLost() {
+        manager.init();
+        plug(0);
+        manager.setAutoAssign(false);
+        unplug(0);
+        plug(0);
+        assertTrue(manager.isGamepadLost(0));
+        manager.assignPlayer(manager.getGamepad(0), 0);
+        assertFalse(manager.isGamepadLost(0));
+    }
+
+    @Test
+    void aLossIsForgottenOnDemand() {
+        manager.init();
+        plug(0);
+        unplug(0);
+        manager.forgetLostGamepad(0);
+        assertFalse(manager.isGamepadLost(0));
+        plug(0);
+        assertSame(manager.getGamepad(0), manager.getPlayerGamepad(0), "its place was kept");
+        unplug(0);
+        assertTrue(manager.isGamepadLost(0));
+    }
+
+    @Test
+    void aVirtualGamepadIsLostAsAnotherOne() {
+        manager.init();
+        Gamepad gamepad = manager.connectVirtual();
+        manager.updateInputs();
+        manager.disconnectVirtual(gamepad);
+        assertFalse(manager.isGamepadLost(0));
+        manager.updateInputs();
+        assertTrue(manager.isGamepadLost(0));
+    }
+
+    @Test
+    void thePlayersAreCompacted() {
+        manager.init();
+        plug(0, 1, 2, 3);
+        manager.assignPlayer(manager.getGamepad(3), 5);
+        unplug(0);
+        unplug(2);
+        source.playerIndices.clear();
+        manager.compactPlayers();
+        assertSame(manager.getGamepad(1), manager.getPlayerGamepad(0));
+        assertSame(manager.getGamepad(3), manager.getPlayerGamepad(1));
+        assertEquals(1, manager.getGamepad(3).getPlayer());
+        assertEquals(2, manager.getPlayerSlots());
+        assertEquals(java.util.List.of("1:0", "3:1"), source.playerIndices, "the light of each player");
+        assertFalse(manager.isGamepadLost(0) || manager.isGamepadLost(2));
+
+        // The former player of the first one is taken, the one of the other is not one any more
+        plug(2);
+        assertEquals(2, manager.getGamepad(2).getPlayer());
+        source.playerIndices.clear();
+        manager.compactPlayers();
+        assertTrue(source.playerIndices.isEmpty(), "nothing moves");
+
+        // The place of a gamepad that left is not kept for it
+        unplug(1);
+        unplug(2);
+        manager.compactPlayers();
+        plug(2);
+        assertEquals(1, manager.getGamepad(2).getPlayer());
+    }
+
     @Test
     void autoAssignTurnedOffKeepsThePlayers() {
         manager.init();

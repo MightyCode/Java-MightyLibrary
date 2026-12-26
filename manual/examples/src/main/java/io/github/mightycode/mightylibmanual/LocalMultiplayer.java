@@ -174,9 +174,10 @@ public final class LocalMultiplayer {
             super.unload();
             engine().time().game().resume(DEVICE_LOST);
             if (players != null) {
-                // The keys to their first player, then a player for each gamepad without one
+                // The keys to their first player, a player for each gamepad without one, then the places from 0
                 players.reset();
                 players.gamepads().setAutoAssign(true);
+                players.gamepads().compactPlayers();
             }
         }
         // @end

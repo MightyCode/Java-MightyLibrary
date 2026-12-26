@@ -28,6 +28,10 @@ public final class InputsAccess {
         // This owner of the focus, a field of the layer on top, gives it up when another layer comes on top. The other
         // owners (the console) keep it
         void endFocusWithLayer(IInputManager inputs, Object owner);
+
+        // A layer closed, or the scene changes: what validates, goes back, pauses or clicks (MenuActions) and is still
+        // held reads released until it is, and the presses remembered are forgotten
+        void hideHeld(IInputManager inputs);
     }
 
     private static final AccessSlot<ILayers> LAYERS = new AccessSlot<>(InputManager.class);

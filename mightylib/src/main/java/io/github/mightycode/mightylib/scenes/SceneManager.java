@@ -4,6 +4,7 @@ package io.github.mightycode.mightylib.scenes;
 import io.github.mightycode.mightylib.main.EEngineMode;
 import io.github.mightycode.mightylib.inputs.EngineActions;
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.Engine;
@@ -107,6 +108,8 @@ public final class SceneManager implements ISceneManager {
             previousScene.unloadByManager();
             // Before its batches go; those its unload launched too
             sound.stopSoundsOf(previousScene);
+            // The button that validates "Play" does not act in the game
+            InputsAccess.layers().hideHeld(context.getMainWindow().getInputManager());
         }
 
         // Assign the new scene

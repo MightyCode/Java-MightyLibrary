@@ -27,13 +27,22 @@ To open the pause as well when the player goes to another program:
 Coming back closes nothing: the player resumes when they are ready. A second window of the game, or the console in its
 own window, does not count as another program.
 
+The game opens the pause too: `screens().openPause()` opens the one of the scene as the player would, and does nothing
+when a screen is open already. Given a screen, [[api:ScreenStack#openPause(T)|openPause(screen)]] opens that one, to say
+what happened, and Start closes it as well:
+
+[[example:PauseMenu#unplugged]]
+
+Call it from `update()`. [Gamepads](gamepads.md#players) tells more about a lost gamepad.
+
 ## What the scene does meanwhile
 
 Its `update()` is still called, and it is still drawn. It has nothing to test, because two things change for it:
 
 - **It sees no input**, neither a key nor the mouse nor a gamepad, and the typing in one of its text fields ends. The
-  press that closes a screen is forgotten too: the Space that validates *Resume* is not a jump. A direction still held
-  is seen at once.
+  press that closes a screen is forgotten too, and the button that validates, goes back or pauses is read released
+  until the player lets it go: the Space that validates *Resume* neither jumps nor starts to shoot. Everything else is
+  seen at once: a direction still held, or the shot under another finger. The same holds from a scene to the next one.
 - **The time of the game is paused**, so its worlds, its scheduler and whatever reads that time stop:
 
 [[example:PauseMenu#update]]
@@ -88,7 +97,9 @@ place, without touching your scenes:
 
 [[example:PauseMenu#replace]]
 
-In the console, `screen` lists what is open, `screen open options` and `screen close` drive the stack.
+In the console, `screen` lists what is open, with the title and the message of a `MenuScreen`; `screen open options` and
+`screen close` drive the stack. A test reads them with [[api:MenuScreen#title|title()]] and
+[[api:MenuScreen#message|message()]].
 
 ## See also
 

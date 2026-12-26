@@ -582,6 +582,85 @@ class ScreenStackTest {
         assertTrue(stack.isEmpty());
     }
 
+    // The button that closes a screen: hidden from the screen below and from the scene until it is released
+    @Test
+    void theButtonThatClosesIsReadReleased() {
+        opened("below");
+        opened("above");
+        inputs.simulatePress(MenuActions.BACK, Simulation.UNTIL_RELEASE);
+        inputs.simulatePress(JUMP, Simulation.UNTIL_RELEASE);
+        inputs.updateInputs();
+        stack.update();
+        assertEquals("below", stack.top().toString());
+        for (int i = 0; i < 3; ++i) {
+            inputs.updateInputs();
+            stack.update();
+        }
+        Recorded below = (Recorded) stack.top();
+        assertNotNull(below, "held, it does not close the one below");
+        assertTrue(below.jumps, "another action goes on");
+
+        inputs.simulateRelease(MenuActions.BACK);
+        inputs.updateInputs();
+        stack.update();
+        press(MenuActions.BACK);
+        assertTrue(stack.isEmpty());
+    }
+
+    // An opening hides nothing: what is held is read held by the screen
+    @Test
+    void anOpeningKeepsWhatIsHeld() {
+        inputs.simulatePress(MenuActions.PAUSE, Simulation.UNTIL_RELEASE);
+        inputs.updateInputs();
+        boolean[] held = {false};
+        stack.open(new Recorded("options").on("update", () -> held[0] = inputs.getState(MenuActions.PAUSE)));
+        stack.update();
+        inputs.updateInputs();
+        stack.update();
+        assertTrue(held[0]);
+    }
+
+    @Test
+    void theCodeOpensThePauseOfTheScene() {
+        assertNull(stack.openPause(), "the scene has none");
+        stack.setPauseScreen(() -> new Recorded("pause"));
+        Screen pause = stack.openPause();
+        assertEquals("pause", pause.toString());
+        assertNull(stack.openPause(), "asked already");
+        assertFalse(pause.isOpen(), "at the end of the tick");
+        stack.update();
+        assertSame(pause, stack.top());
+        assertNull(stack.openPause(), "open already");
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty());
+
+        opened("inventory");
+        assertNull(stack.openPause());
+        leaveScene();
+        assertNull(stack.openPause(), "the scene is left");
+    }
+
+    @Test
+    void theCodeOpensAPauseOfItsOwn() {
+        Recorded unplugged = new Recorded("unplugged");
+        assertSame(unplugged, stack.openPause(unplugged));
+        stack.update();
+        assertSame(unplugged, stack.top());
+        assertTrue(host.clock.isPaused());
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty(), "closed as the pause of the scene, which has none here");
+
+        // Over another screen, which is not a pause
+        Recorded inventory = opened("inventory");
+        stack.openPause(new Recorded("unplugged"));
+        stack.update();
+        press(MenuActions.PAUSE);
+        assertSame(inventory, stack.top());
+        press(MenuActions.PAUSE);
+        assertSame(inventory, stack.top());
+        assertThrows(IllegalStateException.class, () -> stack.openPause(unplugged));
+    }
+
     @Test
     void theFocusLostOpensThePauseOnlyWhenAsked() {
         stack.setPauseScreen(() -> new Recorded("pause"));

@@ -339,8 +339,8 @@ public abstract class Screen implements IView {
     protected void update() {}
 
     /**
-     * Hook called when the player goes back ({@link MenuActions#BACK}: Escape, the east button; also Start for the pause
-     * screen of the scene) while the screen is on top: closes it, unless {@link #setClosesOnBack} says otherwise.
+     * Hook called when the player goes back ({@link MenuActions#BACK}: Escape, the east button; also Start for a pause,
+     * {@link ScreenStack#openPause}) while the screen is on top: closes it, unless {@link #setClosesOnBack} says otherwise.
      * Override it to ask for a confirmation. Not called while the screen loads: going back then closes it.
      */
     protected void back() {
@@ -475,10 +475,15 @@ public abstract class Screen implements IView {
         return true;
     }
 
+    // Opened as a pause (ScreenStack.openPause): the action that opens it goes back from it too
+    private boolean pauseScreen;
+
+    void setPauseScreen() { pauseScreen = true; }
+
     // Not seen yet, it would hold the inputs without a way out: going back closes it, without its code, not launched
     private void updateWhileLoading() {
         if (closesOnBack && (drivers().inputPressed(MenuActions.BACK)
-                || stack.isPause(this) && drivers().inputPressed(MenuActions.PAUSE)))
+                || pauseScreen && drivers().inputPressed(MenuActions.PAUSE)))
             close();
     }
 
@@ -496,7 +501,7 @@ public abstract class Screen implements IView {
                 DebugAccess.debugDraw2D().updateStarted(debugDraw);
             // Read before the group, which may take or give back the inputs. The same key may be both actions: the group
             // then goes back once, or not at all when an element of it uses the key
-            boolean pauseAgain = stack.isPause(this) && drivers().inputPressed(MenuActions.PAUSE)
+            boolean pauseAgain = pauseScreen && drivers().inputPressed(MenuActions.PAUSE)
                     && !drivers().inputPressed(MenuActions.BACK);
             if (pauseAgain)
                 back();

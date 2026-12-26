@@ -78,6 +78,9 @@ public final class MenuScreen extends Screen {
         return this;
     }
 
+    /** The text at the top, empty for none. */
+    public String title() { return title; }
+
     /**
      * The text between the title and the entries, wrapped to the screen; empty for none. It can change while the
      * screen is open.
@@ -88,6 +91,9 @@ public final class MenuScreen extends Screen {
             messageText.setText(message);
         return this;
     }
+
+    /** The text between the title and the entries as it was given, not wrapped; empty for none. */
+    public String message() { return message; }
 
     /** An entry that only closes the screen: resume, cancel. */
     public MenuScreen add(String label) {

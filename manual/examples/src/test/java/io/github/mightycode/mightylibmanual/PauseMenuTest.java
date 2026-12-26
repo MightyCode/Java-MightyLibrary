@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -55,6 +57,25 @@ class PauseMenuTest {
         assertEquals(2, scene.screens().screens().size());
         key(runner, GLFW_KEY_ENTER);
         assertTrue(scene.isLeft());
+        assertTrue(scene.screens().isEmpty());
+    }
+
+    @Test
+    void aGamepadUnpluggedPausesOnce(SceneRunner runner) {
+        PauseMenu scene = start(runner);
+        GamepadManager gamepads = runner.inputs().getGamepadManager();
+        Gamepad gamepad = gamepads.connectVirtual();
+        runner.frames(1);
+        // Under the pause of the player: said once it closes
+        key(runner, GLFW_KEY_ESCAPE);
+        gamepads.disconnectVirtual(gamepad);
+        runner.frames(2);
+        assertEquals("Pause", ((MenuScreen) scene.screens().top()).title());
+        key(runner, GLFW_KEY_ESCAPE);
+        runner.frames(2);
+        assertEquals("Gamepad unplugged", ((MenuScreen) scene.screens().top()).title());
+        key(runner, GLFW_KEY_ENTER);
+        runner.frames(3);
         assertTrue(scene.screens().isEmpty());
     }
 

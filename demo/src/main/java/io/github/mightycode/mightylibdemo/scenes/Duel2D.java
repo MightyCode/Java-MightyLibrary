@@ -8,8 +8,6 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.IInputDevice;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
-import io.github.mightycode.mightylib.main.utils.Clock;
-import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -17,13 +15,13 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
-import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.main.SchemeId;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelLevel;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelSeats;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelShell;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelTank;
 import io.github.mightycode.mightylibdemo.scenes.duel.EDuelPhase;
+import io.github.mightycode.mightylibdemo.scenes.duel.SeatLostScreen;
 import org.joml.Vector2f;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
@@ -37,16 +35,15 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 /**
  * A duel of two tanks on one screen, the sample of the bricks of a game in Java: two players read the same actions, each
  * with the device they joined with (a half of the keyboard or a gamepad, {@link DuelSeats}); the phases of the scene ask
- * what comes later to their scheduler, and the impacts are effects of the world ({@link DuelLevel}). A device lost
- * during a round pauses the time of the game until a free one takes the seat. A fixed camera: the whole field is seen.
+ * what comes later to their scheduler, and the impacts are effects of the world ({@link DuelLevel}). A gamepad lost
+ * during a round opens a pause with its message ({@link SeatLostScreen}) until a free device takes the seat. A fixed
+ * camera: the whole field is seen.
  * Check: python tools/scenario.py "scene Duel2D" wait-loaded "gamepad connect" "gamepad connect"
  * "gamepad 16 button SOUTH" "gamepad 17 button SOUTH" sleep:4 "gamepad 16 hold SOUTH" sleep:2 "?entities list"
  */
 public class Duel2D extends Scene {
     // The window of 1280 x 720 virtual pixels shows the whole field
     private static final int PPU = 32;
-    // Its own pause: the one of the console, or of a menu, neither lifts it nor is lifted by it
-    private static final Identifier SEAT_LOST = Identifier.of(DemoPlugin.NAMESPACE, "seat_lost");
     private static final float WIDTH = DuelLevel.WIDTH * PPU, HEIGHT = DuelLevel.HEIGHT * PPU;
     private static final float TOP = DuelLevel.TOP * PPU;
     private static final float MARGIN = 24;
@@ -76,10 +73,11 @@ public class Duel2D extends Scene {
                         "Left half: " + keysOf(SchemeId.DUEL_LEFT) + " (the last one fires)",
                         "Right half: " + keysOf(SchemeId.DUEL_RIGHT) + " (the last one fires)",
                         "Gamepad: left stick or DPAD, SOUTH fires",
-                        "Unplugging a gamepad pauses the duel until a free device fires",
+                        "Unplugging a gamepad pauses the duel until a free device fires; going back plays on without",
                         demoHelp.key(GLFW_KEY_ESCAPE) + " goes back to the menu")
                 .commands("gamepad connect (a virtual gamepad, its id is given)",
                         "gamepad 16 button SOUTH",
+                        "gamepad connect --type ps5 (its fire is named after its model)",
                         "gamepad disconnect 16",
                         "input players",
                         "scheduler",
@@ -116,23 +114,17 @@ public class Duel2D extends Scene {
             return;
         }
 
-        // Called in a pause too, unlike the phases and the world: a device can take a seat back
+        // Reads nothing under a screen: the one of a lost gamepad does it then
         seats.join();
         int missing = seats.missing();
         if (missing == InputPlayers.NO_PLAYER)
             level.start();
-        pauseWhile(missing != InputPlayers.NO_PLAYER && !phases(EDuelPhase.class).is(EDuelPhase.WAITING));
+        // It stays lost until somebody plays or goes back: another screen open now delays the pause, no more
+        if (seats.isGamepadLost() && !phases(EDuelPhase.class).is(EDuelPhase.WAITING) && screens().isEmpty())
+            screens().openPause(new SeatLostScreen(seats));
         level.update();
 
         showTexts(missing);
-    }
-
-    private void pauseWhile(boolean waiting) {
-        Clock game = engine().time().game();
-        if (waiting)
-            game.pause(SEAT_LOST);
-        else
-            game.resume(SEAT_LOST);
     }
 
     private void showTexts(int missing) {
@@ -146,7 +138,10 @@ public class Duel2D extends Scene {
     private String describe(IInputDevice device) {
         if (device == null)
             return "no device";
-        return device instanceof Gamepad ? ((Gamepad) device).getName() : keysOf(device);
+        if (!(device instanceof Gamepad))
+            return keysOf(device);
+        Gamepad gamepad = (Gamepad) device;
+        return gamepad.getName() + "\n" + gamepad.buttonText(Gamepad.BUTTON_SOUTH) + " fires";
     }
 
     // The keys of a half of the keyboard, the fire at the end
@@ -200,7 +195,6 @@ public class Duel2D extends Scene {
         // Left before its launch, or in the middle of it: only what was made
         if (seats != null)
             seats.close();
-        engine().time().game().resume(SEAT_LOST);
         if (level != null)
             level.close();
         if (rectangle != null)

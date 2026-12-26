@@ -373,21 +373,26 @@ public final class GamepadGenCom extends BaseCommand {
             gamepads.put(describe(gamepad));
 
         JSONArray players = new JSONArray();
+        JSONArray lost = new JSONArray();
         for (int player = 0; player < manager.getPlayerSlots(); ++player) {
             Gamepad gamepad = manager.getPlayerGamepad(player);
             players.put(gamepad == null ? JSONObject.NULL : gamepad.getId());
+            if (manager.isGamepadLost(player))
+                lost.put(player);
         }
 
         JSONObject data = new JSONObject()
                 .put("gamepads", gamepads)
                 .put("players", players)
+                .put("lostPlayers", lost)
                 .put("autoAssign", manager.isAutoAssign())
                 .put("rumbleScale", manager.getRumbleScale())
                 .put("rumblePaused", manager.isRumblePaused())
                 .put("source", source(manager));
 
         return CommandResult.ok(manager.getConnectedGamepads().size() + " connected gamepad(s) (read through "
-                + source(manager) + "), state of the current tick", data);
+                + source(manager) + "), state of the current tick"
+                + (lost.isEmpty() ? "" : "; lost their gamepad: player " + lost.join(", ")), data);
     }
 
     // sdl, glfw or none
