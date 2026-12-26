@@ -11,8 +11,8 @@ import java.util.Map;
 
 /**
  * The data held one by one by named owners (Resources.reference, preload, release, releaseAll), beside the batches:
- * one reference per owner, data and urgency, with the GL elements of what the data draws. Main thread only (Resources posts the
- * calls).
+ * one reference per owner, data and urgency, with the GL elements of what the data draws. Main thread only (Resources
+ * posts the calls).
  */
 final class OwnerReferences {
     // Never the name of a batch: a batch reference is its name, or its name after the preload prefix

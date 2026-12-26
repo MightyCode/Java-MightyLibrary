@@ -64,7 +64,8 @@ one by one, beside the batches of your scenes, and [[api:Resources#release|relea
 [[api:ScreenFade2D#play|play]] fades to the color, runs its action once, at the tick the screen is covered, then fades
 back. Change the room in that action: the player never sees the old room vanish nor the new one appear. While
 [[api:ScreenFade2D#holdWhile|holdWhile]] is true the screen stays covered: wait there for the map of the new room, which
-the preloader has usually loaded already. Enter the room only once its map is loaded: if your room is made from its map
+the preloader has usually loaded already. Enter the room only once its map is loaded and what it
+draws is on the GPU: if your room is made from its map
 when entered, keep the change pending until [[api:MapWorldPreloader#isReady|isReady]].
 
 The fade draws a rectangle of the whole virtual screen on the screen camera, where you call

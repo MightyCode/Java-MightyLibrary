@@ -7,8 +7,8 @@ import java.util.ArrayList;
 /**
  * A scene displayed while another one loads (Scene.createLoadingScene, or the default loading scene of the game).
  * It is launched and updated at once, without loading scene itself, and displayed only once the loading lasts longer
- * than its delay: the last image of the previous scene stays until then. Its hooks are the ones of Scene; it lasts until the
- * resources of the loaded scene and the elements added with addElementToLoad are loaded.
+ * than its delay: the last image of the previous scene stays until then. Its hooks are the ones of Scene; it lasts
+ * until the resources of the loaded scene and the elements added with addElementToLoad are loaded.
  */
 public abstract class TemplateSceneLoading extends Scene {
     private final ArrayList<LoadingElement> elementToLoad;

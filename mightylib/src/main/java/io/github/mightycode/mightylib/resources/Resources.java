@@ -895,8 +895,9 @@ public final class Resources {
 
     /**
      * The owner wants this data now: it is loaded with what it depends on, the GL elements of what it draws
-     * sent during the loading (a loading screen waits for them), and kept until release or releaseAll by the same owner. Taking it twice holds
-     * it once. An unknown name is an error, and nothing is held. Posted to the main thread from another thread.
+     * sent during the loading (a loading screen waits for them), and kept until release or releaseAll by the same
+     * owner. Taking it twice holds it once. An unknown name is an error, and nothing is held. Posted to the main thread
+     * from another thread.
      * @param owner any name (a scene, a system), distinct from the other owners
      */
     public void reference(Class<? extends DataType> type, String name, String owner) {

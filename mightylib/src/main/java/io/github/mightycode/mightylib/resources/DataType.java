@@ -19,8 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * workers only run initWithFile and internLoad on a data that Resources does not touch meanwhile.
  * A new type extends SingleSourceDataType (one file), MultiSourceDataType (several files) or this class (no file),
  * with its ResourceLoader. Hooks: internLoad, internUnload, internCancelPreload, the GL element (glElementType,
- * glElementName, createGLElement, drawsDependency), the memory estimates and the hot reload (createReloadCopy, swapContent,
- * reloadFailed). The other methods are final.
+ * glElementName, createGLElement, drawsDependency), the memory estimates and the hot reload (createReloadCopy,
+ * swapContent, reloadFailed). The other methods are final.
  */
 public abstract class DataType extends UUID implements LoadingElement {
 

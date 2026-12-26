@@ -11,7 +11,7 @@ leaks, even when the player leaves it before it finishes loading.
 new MyScene()            in the code that asks for the scene
 getInvolvedBatch()       the batches the scene needs (args() is known)
 init(args)               ┐
-   ... loading ...       │ the loading scene is displayed
+   ... loading ...       │ the last image of the previous scene, then the loading scene
 launch(args)             ┘
 update(), postUpdate()   at each tick    ┐
 display()                at each frame   ┘ until the scene is left
@@ -37,6 +37,18 @@ missing ones on its workers. When you go from one scene to the next, it loads th
 removes the references of the old one: a resource both scenes use, such as the font of your interface, stays loaded
 and is never read twice.
 
+A resource held is ready to be drawn: with it, the engine sends to the GPU what it draws, the texture of a set of
+animations, the glyphs of a font. List the set in your batch, not its texture. The same goes for a resource your code
+holds by its name with [[api:Resources#reference|reference]] or [[api:Resources#preload|preload]].
+
+What is not held goes to the GPU when something first draws it. Nothing is drawn in its place until it is there, so it
+misses its first images: hold what appears in the middle of the game. A line of the log at `DEBUG` (category `gl`) names
+each one that comes late. The checkerboard and the other fallbacks only show a resource that failed.
+
+A small game can skip the batches: with [[api:Resources.AllResourcesMethod]], the default of
+[[api:EngineConfig#setResourcesLoadingMethod]], everything is read at the start and what your game draws is sent to the
+GPU before the first scene.
+
 ## init: declare what the batches do not
 
 [[example:SceneLifeCycle#init]]
@@ -50,8 +62,8 @@ virtual scene: `init` only declares. Here it adds a texture made by the code wit
 [[example:SceneLifeCycle#launch]]
 
 [[api:Scene#launch(String[])|launch]] runs once every resource of the batches and of `init` is loaded: you can read them, and `camera2D()` and
-the virtual scene exist. Create your renderers, texts and objects here. The loading scene stays on screen until the
-GL objects you created are sent to the GPU, so the first frame of your scene is complete. Neither `init` nor `launch`
+the virtual scene exist. Create your renderers, texts and objects here. The scene is displayed once the
+GL objects you created are sent to the GPU, so its first frame is complete. Neither `init` nor `launch`
 needs `super`.
 
 The file of the batch configures the scene; change it and the scene changes, without touching the code:
@@ -102,9 +114,24 @@ unload keeps its GL objects and its reference on the texture: the engine counts 
 [[api:Resources#deleteResource|deleteResource]] removes the texture of `init`. Its GL texture is freed when its last
 user lets it go, here the squares, already unloaded.
 
+## What the player sees while a scene loads
+
+The last image of the previous scene stays in the window until the new scene is ready: a short loading goes straight
+from one to the other, without a flash between them. The loading scene is displayed only when the loading lasts, then
+long enough to be seen:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| [[api:EngineConfig#setLoadingScreenDelay]] | 0.25 s | how long the last image stays before the loading scene is displayed; 0 displays it at once |
+| [[api:EngineConfig#setLoadingScreenMinimumTime]] | 0.3 s | how long the loading scene stays at least, even if the new scene is ready |
+
+A loading scene can set its own times, with the same methods of [[api:TemplateSceneLoading]]. It is updated from the
+start of the loading, displayed or not. Without loading scene (`createLoadingScene` returns `null`), the last image
+stays for the whole loading. At the start of the game there is no last image: the window has the color of its borders.
+
 ## A scene left while it loads
 
-The player can leave a scene while its loading scene is still on screen. Then `launch` was never called, so
+The player can leave a scene while it still loads. Then `launch` was never called, so
 `unload` is not called either: the engine only calls `release`. That is why what `init` creates goes to `release`
 and never to `unload`, and why `release` must not touch the objects of `launch`: they do not exist.
 

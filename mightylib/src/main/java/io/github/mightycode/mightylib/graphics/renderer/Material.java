@@ -31,8 +31,9 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
  * How things are drawn, shared by the renderers that draw them alike: the program (its fallback when it failed;
- * nothing is drawn while the program or the main texture loads), the values of uniforms common to its renderers, the textures (main texture on unit 0, channels on
- * units 1 to MAX_TEXTURE_CHANNELS) and the OpenGL state (RenderState: depth, culling, blend, color space).
+ * nothing is drawn while the program or the main texture loads), the values of uniforms common to its renderers, the
+ * textures (main texture on unit 0, channels on units 1 to MAX_TEXTURE_CHANNELS) and the OpenGL state (RenderState:
+ * depth, culling, blend, color space).
  * <p>
  * A renderer created with a shader name has a material of its own. The material of a renderer is shared only
  * explicitly (Renderer.setMaterial, a constructor that takes a Material): changing a shared material changes all its
@@ -513,9 +514,9 @@ public final class Material implements IUniformTarget {
 
     /**
      * The id of the part of this material in the 2D batches of the table (its batch program, textures, state and
-     * values), -1 when its draws can't be batched now: its program or main texture is not loaded, its shader has no batch equivalent
-     * ("batch" in shaders.json), or the batch program is not loaded yet. Built again when the version, the program
-     * or the table generation changes, otherwise an int read (asked at each batched draw). Main thread.
+     * values), -1 when its draws can't be batched now: its program or main texture is not loaded, its shader has no
+     * batch equivalent ("batch" in shaders.json), or the batch program is not loaded yet. Built again when the version,
+     * the program or the table generation changes, otherwise an int read (asked at each batched draw). Main thread.
      */
     int batchPart(BatchStateTable table) {
         if (!shader.isLoaded() || !isDrawable())

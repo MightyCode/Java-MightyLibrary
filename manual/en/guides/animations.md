@@ -31,8 +31,8 @@ renderer (the feet of the character, usually). A frame also carries named *point
 origin, and *events*. The file is read by the reader of its extension, so a game can add its own format.
 
 Load a set like any other resource, by its name (the file name without its extension):
-`resources().getResource(AnimationSetData.class, "knight")`. While it loads, the animator plays a fallback clip, so a
-scene never waits for it. A set changed on disk is reloaded in place: a clip that keeps its name keeps its frame.
+`resources().getResource(AnimationSetData.class, "knight")`. While it loads, the animator plays a fallback clip
+and its renderer draws nothing, so a scene never waits for it; a batch that lists the set holds its texture too. A set changed on disk is reloaded in place: a clip that keeps its name keeps its frame.
 
 ### Export from Aseprite
 

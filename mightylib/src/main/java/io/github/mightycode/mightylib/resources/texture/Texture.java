@@ -19,8 +19,8 @@ import static org.lwjgl.opengl.GL21.GL_SRGB8_ALPHA8;
 
 /**
  * The OpenGL texture of a TextureData, sent in strips for a big one, sent again when its data is reloaded, transparent
- * while it loads, replaced by the fallback texture when it failed. A subclass for another data (a layered texture) redefines
- * the hooks fallbackDataType, getWidth and getHeight, and if needed load, reload and unload (calling super).
+ * while it loads, replaced by the fallback texture when it failed. A subclass for another data (a layered texture)
+ * redefines the hooks fallbackDataType, getWidth and getHeight, and if needed load, reload and unload (calling super).
  */
 public class Texture extends GLElement implements IGLBindable, IRenderTextureBindable {
     // 2D textures bigger than this are sent in several steps, by strips of rows, so a frame never waits for a whole texture

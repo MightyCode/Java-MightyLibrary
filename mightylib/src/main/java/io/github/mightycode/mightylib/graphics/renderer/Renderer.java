@@ -352,7 +352,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     /**
      * Hook called by the scene at each frame: applies the render state, uses the program, then updateShader and
-     * draw; nothing while the program or the main texture loads. A subclass rather redefines those; it may check a condition or prepare its geometry, then call super.
+     * draw; nothing while the program or the main texture loads. A subclass rather redefines those; it may check a
+     * condition or prepare its geometry, then call super.
      */
     @Override
     public void display(){

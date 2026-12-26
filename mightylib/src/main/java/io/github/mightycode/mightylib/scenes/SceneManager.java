@@ -15,9 +15,9 @@ import io.github.mightycode.mightylib.utils.Logger;
 import java.util.function.Supplier;
 
 /**
- * The scene manager of the engine (SceneManager::new as ISceneManagerFactory): changes the scene of a context, keeps the
- * last image of the previous one while the next one loads, then its loading scene if that lasts, and runs the commands
- * of the engine in the main context.
+ * The scene manager of the engine (SceneManager::new as ISceneManagerFactory): changes the scene of a context, keeps
+ * the last image of the previous one while the next one loads, then its loading scene if that lasts, and runs the
+ * commands of the engine in the main context.
  */
 public final class SceneManager implements ISceneManager {
     private final SceneManagerInterface sceneInterface;
@@ -188,7 +188,8 @@ public final class SceneManager implements ISceneManager {
         return context;
     }
 
-    // The current scene is unloaded, with the last image of the previous one if it was still loading; the resources are freed by the engine at its end
+    // The current scene is unloaded, with the last image of the previous one if it was still loading; the resources are
+    // freed by the engine at its end
     @Override
     public void unload(){
         Logger.Info(Logger.CATEGORY_SCENES, "Unload SceneManager");

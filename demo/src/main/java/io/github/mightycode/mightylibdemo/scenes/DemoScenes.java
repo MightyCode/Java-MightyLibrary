@@ -256,8 +256,8 @@ public final class DemoScenes {
                             + "created on demand")
                     .zone("loading", "Loading in game: six big generated textures sent to the GPU by strips while a "
                             + "square keeps turning")
-                    .zone("preload", "Preload: the batches of the next scene loaded in advance, its loading screen "
-                            + "then short"),
+                    .zone("preload", "Preload: the batches of the next scene loaded in advance, no loading screen "
+                            + "then"),
             scene(RopeSimulation2D.class, RopeSimulation2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "A rope simulation driven by the mouse."),
             scene(ScreenEffects2D.class, ScreenEffects2D::new, EDemoGroup.SCREEN_EFFECTS_2D, EDemoKind.TESTBED,

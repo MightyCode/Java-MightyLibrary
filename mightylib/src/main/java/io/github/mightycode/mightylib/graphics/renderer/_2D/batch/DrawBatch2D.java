@@ -1145,8 +1145,8 @@ public final class DrawBatch2D {
     /**
      * The state of draws of this material seen through this camera, in the color mode of the material and the
      * current view, receiving the 2D lighting of the view as asked: -1 when the material can't be batched now (its
-     * shader, its texture or the batch shader still loading, or a shader without batch equivalent, "batch" in shaders.json).
-     * Valid until the next barrier: asked again after.
+     * shader, its texture or the batch shader still loading, or a shader without batch equivalent, "batch" in
+     * shaders.json). Valid until the next barrier: asked again after.
      */
     public int state(Material material, Camera camera, ELightReception2D reception) {
         Objects.requireNonNull(material, "material");
