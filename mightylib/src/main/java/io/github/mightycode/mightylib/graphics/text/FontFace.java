@@ -45,6 +45,8 @@ public final class FontFace extends SingleSourceDataType {
         // A texture of colors, as textures.json declares it (srgb by default): the coverage of the characters is in
         // its alpha, never decoded, and a colored atlas is read like a sprite (textureIn), alone or batched
         fontAtlas = resources.getResource(TextureData.class, textureName);
+        if (fontAtlas == null)
+            throw new IllegalArgumentException("The font " + fontFaceName + " names an unknown texture: " + textureName);
 
         fontFile = createFile();
     }

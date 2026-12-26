@@ -161,6 +161,16 @@ class DrawnDependenciesTest {
         }
     }
 
+    @Test
+    void aFontOfAnUnknownTextureNamesBoth() throws IOException {
+        write("textures/fonts/fonts.json", "{\"fonts\":{\"title\":{\"texture\":\"tilte\",\"info\":\"title.fnt\"}}}");
+        Resources other = new Resources(new Resources.BatchResourcesMethod("unused"), 2,
+                ResourceSources.builder().add(ResourceSources.GAME_OWNER, new FolderSource(TestFiles.path("tiled")))
+                        .add("test", new FolderSource(folder)).build(), List.of(new TextureDataLoader(), new FontLoader()));
+        String message = assertThrows(IllegalArgumentException.class, other::init).getMessage();
+        assertTrue(message.contains("title") && message.contains("tilte"), message);
+    }
+
     // Through the script it creates, which creates it, and the module it requires
     @Test
     void aScriptHoldsWhatTheScriptsItReachesDraw() throws Exception {
