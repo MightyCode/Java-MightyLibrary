@@ -35,15 +35,26 @@ A binding has no player: the action read by the game reads any pad, the same act
 [[api:GamepadManager]] gives each connected pad the lowest free player. A pad that comes back takes its slot and its
 player again. The player LED of the pads that have one (Switch, PlayStation 3) shows the player.
 
+A player whose pad is unplugged or out of battery has *lost* it:
+[[api:GamepadManager#isGamepadLost(int)|isGamepadLost(player)]] is true until they have a pad again, theirs or another.
+Read it to pause the game; if the player goes on with the keyboard, say it with
+[[api:GamepadManager#forgetLostGamepad(int)|forgetLostGamepad(player)]]:
+
+[[example:PauseMenu#unplugged]]
+
 Two players on one screen, a "press a button to join" screen, a pad unplugged during a match:
 [Several players on one screen](local-multiplayer.md).
 
 ## The label of a button
 
-[[api:Gamepad#buttonLabel(int)]] gives what is printed on a button of this pad, and [[api:Gamepad#getType]] its model:
-show the right image or letter in your prompts.
+[[api:Gamepad#buttonText(int)]] names a button as the player knows it on their pad, in English: "A" or "Cross", but also
+"Menu", "Options" or "+" for `BUTTON_START`. [[api:Gamepad#axisText(int)]] does it for the triggers and the sticks: "RT",
+"R2", "ZR". Neither is ever empty: a pad that is not known gives the usual name.
 
 [[example:GamepadFeedback#prompt]]
+
+To show an image, or to translate the names, choose by [[api:Gamepad#buttonLabel(int)]], what is printed on a face
+button, and [[api:Gamepad#getType]], the model.
 
 ## Rumble
 

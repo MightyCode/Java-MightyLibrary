@@ -59,6 +59,10 @@ player, or somebody else with another device, presses the button again. The same
 - The pause has [its own name](game-time.md#several-pauses-at-once): a menu opened meanwhile, or the command
   `time pause`, neither lifts it nor is lifted by it.
 
+Without a screen to join, when the gamepads take their players on their own, ask
+[[api:GamepadManager#isGamepadLost(int)|isGamepadLost(player)]] instead: it is true until this player has a pad again.
+See [Gamepads](gamepads.md#players).
+
 ## Leaving the screen
 
 The players belong to the engine, not to the scene. Give the devices back in `unload()`:
@@ -66,8 +70,11 @@ The players belong to the engine, not to the scene. Give the devices back in `un
 [[example:LocalMultiplayer#close]]
 
 [[api:InputPlayers#reset|reset()]] gives the schemes back to their first player, and
-[[api:GamepadManager#setAutoAssign|setAutoAssign(true)]] gives the lowest free player to each pad that has none. To keep
-the players for the next scene, the match after the lobby, give them back when the match is over instead.
+[[api:GamepadManager#setAutoAssign|setAutoAssign(true)]] gives the lowest free player to each pad that has none.
+[[api:GamepadManager#compactPlayers|compactPlayers()]] then closes the holes: if the first player left with their pad,
+the second one becomes the first, and drives a menu that reads player 0.
+
+To keep the players for the next scene, the match after the lobby, give them back when the match is over instead.
 
 ## Make the right pad rumble
 

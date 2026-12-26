@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.inputs.EGamepadBackend;
-import io.github.mightycode.mightylib.inputs.EGamepadButtonLabel;
 import io.github.mightycode.mightylib.inputs.EGyroAxis;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
@@ -63,10 +62,9 @@ public final class GamepadFeedback {
     // @end
 
     // @start region=prompt
-    // "Press A to jump" on an Xbox pad, "Press B to jump" on a Nintendo pad, "Press CROSS to jump" on a PlayStation pad
+    // "Press A to jump" on an Xbox pad, "Press B to jump" on a Nintendo pad, "Press Cross to jump" on a PlayStation pad
     static String jumpPrompt(Gamepad gamepad) {
-        EGamepadButtonLabel label = gamepad.buttonLabel(Gamepad.BUTTON_SOUTH);
-        return "Press " + label + " to jump";
+        return "Press " + gamepad.buttonText(Gamepad.BUTTON_SOUTH) + " to jump";
     }
     // @end
 
