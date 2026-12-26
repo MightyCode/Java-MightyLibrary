@@ -196,6 +196,23 @@ class ScreenGroupGLTest {
         assertTrue(scene.elements.field.hasFocus());
     }
 
+    // The game lost the focus of the system while the player typed: the pause has the keys, not the field under it
+    @Test
+    void aScreenEndsTheTypingUnderIt(SceneRunner runner) {
+        Stage scene = started(runner);
+        click(runner, FIELD_Y + HEIGHT / 2);
+        assertTrue(scene.elements.field.hasFocus());
+        Screen screen = scene.screens().open(new Screen() {});
+        runner.frames(2);
+        assertFalse(scene.elements.field.hasFocus());
+        runner.text("ab").frames(1);
+        assertEquals("", scene.elements.field.getText());
+        scene.elements.field.requestFocus();
+        assertFalse(scene.elements.field.hasFocus(), "asked by the scene under a screen");
+        key(runner, GLFW_KEY_ESCAPE);
+        assertFalse(screen.isOpen());
+    }
+
     @Test
     void theTypingOfAScreenClosedGivesTheInputsBack(SceneRunner runner) {
         Stage scene = started(runner);

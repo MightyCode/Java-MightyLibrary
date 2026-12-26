@@ -41,6 +41,12 @@ public final class InputManager implements IInputManager {
             public boolean isReaderOnTop(IInputManager inputs) {
                 return !(inputs instanceof InputManager) || ((InputManager) inputs).isReaderOnTop();
             }
+
+            @Override
+            public void endFocusWithLayer(IInputManager inputs, Object owner) {
+                if (inputs instanceof InputManager)
+                    ((InputManager) inputs).endFocusWithLayer(owner);
+            }
         });
     }
 
@@ -212,12 +218,23 @@ public final class InputManager implements IInputManager {
     private Object topLayer;
     // The layer whose code runs
     private Object reader;
+    // The owners of the focus that belong to the layer on top
+    private final List<Object> layerOwners = new ArrayList<>();
 
     Object setReader(Object layer) {
         Object previous = reader;
         reader = layer;
         refreshCapture();
         return previous;
+    }
+
+    void endFocusWithLayer(Object owner) {
+        for (int i = layerOwners.size() - 1; i >= 0; --i) {
+            if (!focus.isRequested(layerOwners.get(i)))
+                layerOwners.remove(i);
+        }
+        if (focus.isRequested(owner) && !layerOwners.contains(owner))
+            layerOwners.add(owner);
     }
 
     // Unlike a change of the focus, nothing of before is kept: the press that closes a menu is not a jump remembered
@@ -227,6 +244,9 @@ public final class InputManager implements IInputManager {
             return;
 
         topLayer = layer;
+        for (int i = 0; i < layerOwners.size(); ++i)
+            focus.release(layerOwners.get(i));
+        layerOwners.clear();
         refreshCapture();
         edgesDropped = true;
         if (keyManager != null)

@@ -135,11 +135,21 @@ public final class TextField extends GUI {
 
     public boolean hasFocus() { return focus().isCurrent(this); }
 
-    /** Starts the typing, as a click does, and selects the field in its group; nothing if it is hidden or disabled. */
+    /**
+     * Starts the typing, as a click does, and selects the field in its group; nothing if it is hidden, disabled or under
+     * a screen. A screen that opens or closes ends it.
+     */
     public void requestFocus() {
-        if (isUsable())
-            focus().request(this);
+        if (!isUsable() || !isReaderOnTop())
+            return;
+
+        focus().request(this);
+        endFocusWithLayer();
     }
+
+    private boolean isReaderOnTop() { return InputsAccess.layers().isReaderOnTop(context.getInputManager()); }
+
+    private void endFocusWithLayer() { InputsAccess.layers().endFocusWithLayer(context.getInputManager(), this); }
 
     public void releaseFocus() { focus().release(this); }
 
@@ -181,9 +191,8 @@ public final class TextField extends GUI {
         tick.typedText = keyboard.getRawTypedText();
         tick.keys = keyboard.getRawKeyEvents();
         tick.clipboard = clipboard;
-        // Under a screen, no click starts the typing; the one that ends it still counts
-        boolean clickable = withMouse
-                && (hasFocus() || InputsAccess.layers().isReaderOnTop(context.getInputManager()));
+        // Under a screen, no click starts the typing
+        boolean clickable = withMouse && isReaderOnTop();
         tick.mousePressed = clickable && mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
         tick.mouseHeld = clickable && mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
         tick.shift = keyboard.getRawKeyState(GLFW_KEY_LEFT_SHIFT) || keyboard.getRawKeyState(GLFW_KEY_RIGHT_SHIFT);
@@ -198,6 +207,9 @@ public final class TextField extends GUI {
         tick.nanoTime = System.nanoTime();
 
         model.update(focus(), tick);
+        // A click may have started the typing
+        if (tick.mousePressed)
+            endFocusWithLayer();
     }
 
     @Override

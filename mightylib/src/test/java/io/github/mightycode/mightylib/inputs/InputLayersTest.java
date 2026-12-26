@@ -251,4 +251,22 @@ class InputLayersTest {
         tick();
         assertFalse(as(screen, () -> inputs.getState(JUMP)));
     }
+
+    // A field typed in, unlike the console
+    @Test
+    void theFocusOfALayerEndsWithIt() {
+        Object field = new Object(), console = new Object();
+        inputs.focus().request(field);
+        InputsAccess.layers().endFocusWithLayer(inputs, field);
+        inputs.focus().request(console);
+        open(screen);
+        assertFalse(inputs.focus().isRequested(field));
+        assertTrue(inputs.focus().isCurrent(console));
+
+        inputs.focus().release(console);
+        inputs.focus().request(field);
+        InputsAccess.layers().endFocusWithLayer(inputs, field);
+        open(SCENE);
+        assertFalse(inputs.focus().isHeld());
+    }
 }

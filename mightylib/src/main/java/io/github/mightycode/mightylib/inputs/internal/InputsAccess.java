@@ -24,6 +24,10 @@ public final class InputsAccess {
         // Whether the code that runs is that of the layer on top, whatever the focus: what reads the raw values of the
         // devices without holding the focus asks it first
         boolean isReaderOnTop(IInputManager inputs);
+
+        // This owner of the focus, a field of the layer on top, gives it up when another layer comes on top. The other
+        // owners (the console) keep it
+        void endFocusWithLayer(IInputManager inputs, Object owner);
     }
 
     private static final AccessSlot<ILayers> LAYERS = new AccessSlot<>(InputManager.class);
