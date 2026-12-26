@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scenes.screen;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.inputs.TestInputs;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
@@ -83,7 +84,7 @@ class ScreenStackTest {
 
     @BeforeEach
     void setUp() {
-        inputs = TestInputs.Manager(TestInputs.Registry(JUMP));
+        inputs = TestInputs.Manager(TestInputs.Registry(JUMP, MenuActions.BACK));
         inputs.init(new ActionInput[]{new ActionInput(JUMP, new InputGamepadButton(Gamepad.BUTTON_SOUTH))});
         host = new FakeScreenHost(inputs);
         stack = new ScreenStack(host);
@@ -286,7 +287,7 @@ class ScreenStackTest {
     // The clock of the game is the one of the engine
     @Test
     void twoContextsPauseApart() {
-        FakeScreenHost second = new FakeScreenHost(TestInputs.Manager(TestInputs.Registry()), host.clock, "second");
+        FakeScreenHost second = new FakeScreenHost(TestInputs.Manager(TestInputs.Registry(MenuActions.BACK)), host.clock, "second");
         ScreenStack others = new ScreenStack(second);
         opened("a");
         others.open(new Recorded("b"));

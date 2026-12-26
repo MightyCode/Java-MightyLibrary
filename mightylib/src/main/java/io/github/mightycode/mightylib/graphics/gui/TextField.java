@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.InputFocus;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.inputs.text.IClipboard;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -180,8 +181,11 @@ public final class TextField extends GUI {
         tick.typedText = keyboard.getRawTypedText();
         tick.keys = keyboard.getRawKeyEvents();
         tick.clipboard = clipboard;
-        tick.mousePressed = withMouse && mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
-        tick.mouseHeld = withMouse && mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
+        // Under a screen, no click starts the typing; the one that ends it still counts
+        boolean clickable = withMouse
+                && (hasFocus() || InputsAccess.layers().isReaderOnTop(context.getInputManager()));
+        tick.mousePressed = clickable && mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
+        tick.mouseHeld = clickable && mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
         tick.shift = keyboard.getRawKeyState(GLFW_KEY_LEFT_SHIFT) || keyboard.getRawKeyState(GLFW_KEY_RIGHT_SHIFT);
         // Read for a click or a drag only
         if (tick.mousePressed || tick.mouseHeld) {

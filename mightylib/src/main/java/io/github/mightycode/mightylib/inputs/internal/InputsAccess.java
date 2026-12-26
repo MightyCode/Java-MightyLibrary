@@ -20,6 +20,10 @@ public final class InputsAccess {
 
         // The layer whose code runs from now on; returns the previous one, to give back in a finally block
         Object setReader(IInputManager inputs, Object layer);
+
+        // Whether the code that runs is that of the layer on top, whatever the focus: what reads the raw values of the
+        // devices without holding the focus asks it first
+        boolean isReaderOnTop(IInputManager inputs);
     }
 
     private static final AccessSlot<ILayers> LAYERS = new AccessSlot<>(InputManager.class);

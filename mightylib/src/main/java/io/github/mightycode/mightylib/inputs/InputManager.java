@@ -36,6 +36,11 @@ public final class InputManager implements IInputManager {
             public Object setReader(IInputManager inputs, Object layer) {
                 return inputs instanceof InputManager ? ((InputManager) inputs).setReader(layer) : null;
             }
+
+            @Override
+            public boolean isReaderOnTop(IInputManager inputs) {
+                return !(inputs instanceof InputManager) || ((InputManager) inputs).isReaderOnTop();
+            }
         });
     }
 
@@ -237,7 +242,9 @@ public final class InputManager implements IInputManager {
     }
 
     // The code that runs reads neither the devices nor the actions of the game
-    private boolean isCaptured() { return focus.isHeld() || topLayer != reader; }
+    private boolean isCaptured() { return focus.isHeld() || !isReaderOnTop(); }
+
+    private boolean isReaderOnTop() { return topLayer == reader; }
 
     private void refreshCapture() {
         boolean captured = isCaptured();

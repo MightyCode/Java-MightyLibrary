@@ -141,6 +141,8 @@ class InputLayersTest {
         tick();
         inputs.focus().request("console");
         assertFalse(as(screen, () -> inputs.getState(JUMP)));
+        assertTrue(as(screen, () -> InputsAccess.layers().isReaderOnTop(inputs)));
+        assertFalse(InputsAccess.layers().isReaderOnTop(inputs));
         assertFalse(inputs.getState(JUMP));
 
         inputs.focus().release("console");

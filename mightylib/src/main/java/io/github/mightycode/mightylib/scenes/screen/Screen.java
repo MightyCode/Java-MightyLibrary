@@ -7,6 +7,9 @@ import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.inputs.IInputs;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
@@ -14,6 +17,8 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+
+import java.util.Objects;
 
 /**
  * A screen over a scene: a pause, a confirmation, an inventory. Open it with the stack of the scene
@@ -60,6 +65,12 @@ public abstract class Screen implements IView {
     private boolean covered;
     private boolean pausesGame = true;
     private boolean hidesBelow;
+    private boolean closesOnBack = true;
+
+    // Null: those of the window
+    private IInputs inputs;
+    // Made when it is first asked for
+    private GUIGroup group;
 
     private Camera2D mainCamera, screenCamera;
     // Made at the first use
@@ -133,6 +144,44 @@ public abstract class Screen implements IView {
         throw new IllegalStateException("A screen draws in 2D, it has no 3D camera");
     }
 
+    // ---- Interface ----
+
+    /**
+     * The elements of interface of the screen: updated before update, drawn over display and unloaded by the screen.
+     * Its selection is kept while another screen covers it. Its back action is {@link #back}. Exists from launch() on.
+     */
+    public final GUIGroup group() {
+        if (!launched)
+            throw new IllegalStateException("The group of " + this + " exists from launch() on");
+
+        if (group == null) {
+            try (Running ignored = new Running(this)) {
+                group = new GUIGroup(context()).onBack(this::back);
+                if (inputs != null)
+                    group.setInputs(inputs);
+                // Inactive first: made active, it looks at what is held (the press that opened the screen)
+                group.setActive(false);
+                group.setActive(!covered && isOpen());
+            }
+        }
+        return group;
+    }
+
+    /**
+     * Who drives the screen: everyone by default, or one player (scene.inputs().player(1)). It is for its group and for
+     * the action that goes back; the mouse still selects ({@link GUIGroup#setMouse}). Give it before the opening, or in
+     * launch.
+     */
+    public final Screen setInputs(IInputs inputs) {
+        this.inputs = Objects.requireNonNull(inputs, "inputs");
+        if (group != null)
+            group.setInputs(inputs);
+        return this;
+    }
+
+    // Those it was given, else those of the window
+    final IInputs drivers() { return inputs != null ? inputs : host().inputs(); }
+
     // ---- State ----
 
     /** The stack that opens it: to open a confirmation over it. Null before it is opened. */
@@ -174,6 +223,14 @@ public abstract class Screen implements IView {
 
     public final boolean isHidingBelow() { return hidesBelow; }
 
+    /** Whether {@link #back} closes it: true by default; false for a question that must be answered. */
+    public final Screen setClosesOnBack(boolean closesOnBack) {
+        this.closesOnBack = closesOnBack;
+        return this;
+    }
+
+    public final boolean isClosingOnBack() { return closesOnBack; }
+
     @Override
     public String toString() { return "screen " + getClass().getSimpleName(); }
 
@@ -189,18 +246,29 @@ public abstract class Screen implements IView {
     /** Hook called once its batches are loaded: create the renderers and the elements of interface here. */
     protected void launch() {}
 
-    /** Hook called at each tick while the screen is on top, once it is loaded; it reads the inputs. */
+    /**
+     * Hook called at each tick while the screen is on top, once it is loaded, after its group; it reads the inputs.
+     */
     protected void update() {}
 
     /**
+     * Hook called when the player goes back ({@link MenuActions#BACK}: Escape, the east button) while the screen is on
+     * top: closes it, unless {@link #setClosesOnBack} says otherwise. Override it to ask for a confirmation.
+     */
+    protected void back() {
+        if (closesOnBack)
+            close();
+    }
+
+    /**
      * Hook called at each frame once it is loaded, covered or not: draw over the scene and the screens below, on the
-     * virtual surface of the scene, without clearing it.
+     * virtual surface of the scene, without clearing it. The group is drawn over it.
      */
     protected void display() {}
 
     /**
      * Hook called when the screen closes, or when its scene is left, only if launch was called: release what launch
-     * created.
+     * created; the group and its elements already are.
      */
     protected void unload() {}
 
@@ -267,6 +335,10 @@ public abstract class Screen implements IView {
             // The drawings of one frame asked by the previous tick are replaced by those of this one
             if (debugDraw != null)
                 DebugAccess.debugDraw2D().updateStarted(debugDraw);
+            if (group != null)
+                group.update();
+            else if (drivers().inputPressed(MenuActions.BACK))
+                back();
             update();
         }
     }
@@ -284,6 +356,8 @@ public abstract class Screen implements IView {
             mainCamera.prepareFrame();
             screenCamera.prepareFrame();
             display();
+            if (group != null)
+                group.display();
             // Sent before the next screen draws; a rectangle it limited its draws to is not for the others
             GLContext.FlushCurrentDraws(GLContext.CAUSE_SCISSOR);
             GLContext.currentState().disableScissor();
@@ -306,6 +380,8 @@ public abstract class Screen implements IView {
         covered = true;
         if (launched) {
             try (Running ignored = new Running(this)) {
+                if (group != null)
+                    group.setActive(false);
                 onCovered();
             }
         }
@@ -315,6 +391,9 @@ public abstract class Screen implements IView {
         covered = false;
         if (launched) {
             try (Running ignored = new Running(this)) {
+                // It has the inputs again: the group sees what is held
+                if (group != null)
+                    group.setActive(true);
                 onUncovered();
             }
         }
@@ -324,6 +403,8 @@ public abstract class Screen implements IView {
     void release() {
         try (Running ignored = new Running(this)) {
             host().closeWindowsOf(this);
+            if (group != null)
+                group.unload();
             if (launched)
                 unload();
         } finally {
