@@ -387,6 +387,12 @@ public final class Engine implements IView {
 
     public EngineConfig config() { return config; }
 
+    /**
+     * The version of the game, from its pom or from {@link EngineConfig#setProjectVersion}; never null, see
+     * {@link ProjectVersion#isKnown}. Readable from any thread.
+     */
+    public ProjectVersion projectVersion() { return config.getProjectVersion(); }
+
     public ContextManager contexts() { return contexts; }
 
     public Resources resources() { return resources; }
@@ -832,6 +838,9 @@ public final class Engine implements IView {
                         + capturer.name() + ": the console of " + name() + " shows the messages of its log only");
         }
 
+        String versionProblem = config.projectVersionProblem();
+        if (versionProblem != null)
+            Logger.Warn(Logger.CATEGORY_CONFIG, versionProblem);
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
         random = createRandom();
         // Debug mode: the values tweaked by a previous run are back before any scene reads them

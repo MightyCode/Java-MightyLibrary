@@ -433,6 +433,24 @@
     </profiles>
 
     <build>
+        <!-- The version of the game at run time: @project.version@ replaced in this one file (engine.projectVersion());
+             every other resource is copied as it is. A game that declares its own resources replaces these two and
+             writes them again. -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>META-INF/mightylib/game.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <excludes>
+                    <exclude>META-INF/mightylib/game.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

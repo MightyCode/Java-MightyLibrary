@@ -121,6 +121,23 @@
     </dependencies>
 
     <build>
+        <!-- The version of the engine at run time: @project.version@ replaced in this one file (BuildVersions); every
+             other resource is copied as it is -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>META-INF/mightylib/engine.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <excludes>
+                    <exclude>META-INF/mightylib/engine.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <!-- A multi-release jar: the classes of src/main/java16 (Unix sockets of the Discord presence, Java 16) go to
                  META-INF/versions/16, chosen by a JVM 16 or later over their Java 11 version of src/main/java (same

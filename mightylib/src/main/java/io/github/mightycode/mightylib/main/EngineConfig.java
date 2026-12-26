@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.inputs.EGamepadBackend;
 import io.github.mightycode.mightylib.inputs.text.CommandLineEditor;
+import io.github.mightycode.mightylib.main.internal.BuildVersions;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -56,6 +57,8 @@ public final class EngineConfig {
     private float pixelsPerUnit = 1f;
 
     private String projectName = "MightyLibrary";
+    // Null: the version the build wrote
+    private ProjectVersion projectVersion;
     // Null: the project name
     private String name;
     private int fps = 60;
@@ -185,6 +188,16 @@ public final class EngineConfig {
 
     public EngineConfig setProjectName(String projectName) {
         this.projectName = projectName;
+        return this;
+    }
+
+    /**
+     * The version of the game, instead of the one its build wrote in {@code META-INF/mightylib/game.properties}; null
+     * (the default) reads that file.
+     * @throws IllegalArgumentException when blank
+     */
+    public EngineConfig setProjectVersion(String version) {
+        projectVersion = version == null ? null : ProjectVersion.of(version);
         return this;
     }
 
@@ -714,6 +727,23 @@ public final class EngineConfig {
     public EScaleMode getScaleMode() { return scaleMode; }
     public float getPixelsPerUnit() { return pixelsPerUnit; }
     public String getProjectName() { return projectName; }
+
+    /**
+     * The version of the game: the one given by {@link #setProjectVersion}, else the one its build wrote in
+     * {@code META-INF/mightylib/game.properties}, else unknown ({@link ProjectVersion#isKnown}); never null.
+     */
+    public ProjectVersion getProjectVersion() {
+        if (projectVersion != null)
+            return projectVersion;
+        String version = BuildVersions.Game().version();
+        return version == null ? ProjectVersion.unknown() : ProjectVersion.of(version);
+    }
+
+    // What the file of the version of the game has wrong, null when nothing or when the game gives its version itself
+    String projectVersionProblem() {
+        return projectVersion != null ? null : BuildVersions.Game().problem();
+    }
+
     // The name asked: the one given by setName, else the project name
     public String getName() { return name != null ? name : projectName; }
     // SCREEN_RATE (0): the refresh rate of the screen of the main window
