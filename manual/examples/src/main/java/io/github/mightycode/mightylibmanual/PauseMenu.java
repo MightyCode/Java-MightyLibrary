@@ -66,16 +66,7 @@ public class PauseMenu extends Scene {
     @Override
     public void launch(String[] args) {
         screens().setPauseScreen(this::pause);
-        // @end
-        // @start region=focus
-        screens().setPausesOnFocusLost(true);
-        // @end
-        setClearColor(0.2f, 0.4f, 0.5f);
-        walker = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
-        walker.setReferenceCamera(screenCamera2D());
-        walker.setColorMode(new Color4f(1, 0.9f, 0.4f, 1));
-        walker.setSizePix(30, 30);
-        // @start region=pause
+        createLevel();
     }
 
     private Screen pause() {
@@ -85,6 +76,17 @@ public class PauseMenu extends Scene {
                 .addKeepingOpen("Leave", () -> screens().open(confirmation()));
     }
     // @end
+
+    private void createLevel() {
+        // @start region=focus
+        screens().setPausesOnFocusLost(true);
+        // @end
+        setClearColor(0.2f, 0.4f, 0.5f);
+        walker = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        walker.setReferenceCamera(screenCamera2D());
+        walker.setColorMode(new Color4f(1, 0.9f, 0.4f, 1));
+        walker.setSizePix(30, 30);
+    }
 
     // @start region=confirmation
     private Screen confirmation() {

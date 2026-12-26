@@ -8,7 +8,7 @@ reads the inputs, the scene and the screens below wait.
 
 [[example:PauseMenu#pause]]
 
-[[api:ScreenStack#setPauseScreen(Supplier)|setPauseScreen]] takes what makes the pause. The scene reads no key for it:
+[[api:ScreenStack#setPauseScreen(Supplier<? extends Screen>)|setPauseScreen]] takes what makes the pause. The scene reads no key for it:
 Escape or the Start button of a gamepad ([[api:MenuActions#PAUSE]]) opens it when no screen is open, and closes it. The
 time of the game is paused in between.
 
