@@ -363,6 +363,22 @@ class SceneTransitionGLTest {
         secondsShowing(runner, inverse, GREEN);
     }
 
+    // Its shader is in no batch: its program never comes. The window showed nothing of the scene, nothing is kept, and
+    // the program does not hold back the next scene
+    @Test
+    void aFinalPassThatNeverCameDoesNotHoldTheNextScene(SceneRunner runner) {
+        displayed(runner, () -> {
+            ColorScene scene = scene(RED, false);
+            scene.setFinalPassShader("lateFinalPass");
+            return scene;
+        });
+        int borders = shown(runner);
+        assertNotEquals(RED, borders);
+
+        make(runner, () -> new ColorScene(GREEN, false, () -> null));
+        assertTrue(secondsShowing(runner, borders, GREEN) < DELAY);
+    }
+
     @Test
     void aNegativeTimeIsRefused(SceneRunner runner) {
         EngineConfig config = new EngineConfig();

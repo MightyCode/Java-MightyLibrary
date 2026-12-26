@@ -112,6 +112,13 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
             super.display();
     }
 
+    /**
+     * The last display showed its image: false while the shader of the final pass is on its way or when it failed.
+     */
+    public boolean isImageShown() {
+        return (otherPass != null ? otherPass : this).material().isShaderLoaded();
+    }
+
     // The shader drawing the final pass now
     public String finalPassShader() {
         return otherPass != null ? otherShader : EngineResources.POST_PROCESSING;

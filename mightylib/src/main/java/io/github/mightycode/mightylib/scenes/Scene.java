@@ -644,9 +644,10 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     }
 
     // The scene is left: the image the window shows becomes the last one, with the surface it was drawn on. Nothing if
-    // the last display did not go through the surface. Not private: also called on the loading scene, by its own type
+    // the last display did not go through the surface, or if its final pass was not ready: kept, its program still
+    // awaited would hold back the next scene. Not private: also called on the loading scene, by its own type
     final void giveSurface(LastImage lastImage) {
-        if (!surfaceShown)
+        if (!surfaceShown || !scRenderer.isImageShown())
             return;
 
         lastImage.keep(scRenderer);
