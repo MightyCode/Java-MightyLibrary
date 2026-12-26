@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -225,5 +227,18 @@ class ScreenEffectFadeTest {
         Allocations.assertNoAllocationPerOperation(i -> fade.update(0.001f), 20_000);
         assertEquals(4, fade.active());
         assertTrue(probe.number.getNumber() > 0f);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void aFadeOfAWholeNumberOfTicksEndsAtItsLastTick(int tps) {
+        float delta = (float) (Math.round(1e9 / tps) / 1e9);
+        fade.start(list, new ScreenEffectPreset("night").set("probe", "number", 10f), 1f);
+        for (int i = 1; i < tps; ++i)
+            fade.update(delta);
+        assertEquals(1, fade.active());
+        fade.update(delta);
+        assertEquals(0, fade.active());
+        assertEquals(10f, probe.number.getNumber());
     }
 }

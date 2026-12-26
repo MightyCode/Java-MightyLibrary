@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 
 /*
  * The rumble effects of one gamepad, combined by the engine: several at once, each motor at the strongest effect.
@@ -28,7 +29,7 @@ final class GamepadRumble {
     private final float[] second = new float[MAX_EFFECTS];
     private final float[] durations = new float[MAX_EFFECTS];
     private final float[] fades = new float[MAX_EFFECTS];
-    private final float[] elapsed = new float[MAX_EFFECTS];
+    private final double[] elapsed = new double[MAX_EFFECTS];
     // Added since the last advance: its time starts at the next one
     private final boolean[] fresh = new boolean[MAX_EFFECTS];
     private int nextHandle = 1;
@@ -112,7 +113,7 @@ final class GamepadRumble {
                 continue;
             }
             elapsed[i] += seconds;
-            if (elapsed[i] >= durations[i])
+            if (Durations.IsOver(durations[i] - elapsed[i]))
                 handles[i] = 0;
         }
     }
@@ -125,7 +126,7 @@ final class GamepadRumble {
         for (int i = 0; i < MAX_EFFECTS; ++i) {
             if (handles[i] == 0)
                 continue;
-            float remaining = durations[i] - elapsed[i];
+            float remaining = (float) (durations[i] - elapsed[i]);
             float factor = fades[i] > 0 && remaining < fades[i] ? remaining / fades[i] : 1;
             int base = onTriggers[i] ? LEFT_TRIGGER : LOW;
             result[base] = Math.max(result[base], first[i] * factor);

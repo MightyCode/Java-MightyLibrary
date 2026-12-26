@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.utils.internal.Durations;
+
 /**
  * Repeats an action while its key is held, like the keyboard of the system does for typing: a step at the press,
  * then after a delay one step at each interval. No GL, no clock: the caller gives the time of the tick.
@@ -67,7 +69,7 @@ public final class KeyRepeat {
 
         int steps = 0;
         timer -= seconds;
-        while (timer <= 0) {
+        while (Durations.IsOver(timer)) {
             ++steps;
             timer += interval;
         }

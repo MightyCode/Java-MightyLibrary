@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.inputs;
 import io.github.mightycode.mightylib.Allocations;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -349,5 +351,20 @@ class GamepadRumbleTest {
                 manager.updateRumble(0.016f, true);
             }
         }, gamepad::stopRumble, 4000);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void anEffectOfAWholeNumberOfTicksEndsAtItsLastTick(int tps) {
+        float delta = (float) (Math.round(1e9 / tps) / 1e9);
+        GamepadRumble rumble = new GamepadRumble();
+        int handle = rumble.add(false, 1, 1, 1, 0);
+        // Its time starts at the tick after the one it is asked in
+        rumble.advance(delta);
+        for (int i = 1; i < tps; ++i)
+            rumble.advance(delta);
+        assertTrue(rumble.isPlaying(handle));
+        rumble.advance(delta);
+        assertFalse(rumble.isPlaying(handle));
     }
 }

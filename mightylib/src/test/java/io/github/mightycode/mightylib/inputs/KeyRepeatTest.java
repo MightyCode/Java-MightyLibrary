@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.inputs;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -88,5 +90,16 @@ class KeyRepeatTest {
     void refusesAnIntervalOfZero() {
         assertThrows(IllegalArgumentException.class, () -> new KeyRepeat(0.5f, 0f));
         assertThrows(IllegalArgumentException.class, () -> new KeyRepeat(-1f, 0.1f));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void aDelayOfAWholeNumberOfTicksEndsAtItsLastTick(int tps) {
+        float delta = (float) (Math.round(1e9 / tps) / 1e9);
+        KeyRepeat repeat = new KeyRepeat(1f, 0.1f);
+        repeat.update(true, true, delta);
+        for (int i = 1; i < tps; ++i)
+            assertEquals(0, repeat.update(false, true, delta), "tick " + i);
+        assertEquals(1, repeat.update(false, true, delta));
     }
 }

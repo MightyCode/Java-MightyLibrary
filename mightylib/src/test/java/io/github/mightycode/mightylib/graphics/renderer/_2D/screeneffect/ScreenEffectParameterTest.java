@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -322,6 +324,20 @@ class ScreenEffectParameterTest {
         assertEquals(1f, flash.get(3));
         assertEquals(0f, flash.get(0));
         veil.flash(new Color4f(1f, 1f, 1f, 1f), 0f);
+        assertFalse(veil.isFlashing());
+        assertEquals(0, veil.wantedPasses());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
+    void aFlashOfAWholeNumberOfTicksEndsAtItsLastTick(int tps) {
+        float delta = (float) (Math.round(1e9 / tps) / 1e9);
+        ColorVeilEffect2D veil = new ColorVeilEffect2D();
+        veil.flash(new Color4f(1f, 1f, 1f, 1f), 1f);
+        for (int i = 1; i < tps; ++i)
+            veil.tick(delta);
+        assertTrue(veil.isFlashing());
+        veil.tick(delta);
         assertFalse(veil.isFlashing());
         assertEquals(0, veil.wantedPasses());
     }
