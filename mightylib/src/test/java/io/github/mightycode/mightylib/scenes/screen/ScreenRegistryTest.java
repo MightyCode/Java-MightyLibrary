@@ -73,6 +73,16 @@ class ScreenRegistryTest {
     }
 
     @Test
+    void theTextsOfAMenuAreRead() {
+        MenuScreen menu = new MenuScreen();
+        assertEquals("", menu.title());
+        assertEquals("", menu.message());
+        menu.setTitle("Pause").setMessage("Gamepad unplugged");
+        assertEquals("Pause", menu.title());
+        assertEquals("Gamepad unplugged", menu.message());
+    }
+
+    @Test
     void thePauseIsOneOfThem() {
         assertThrows(IllegalArgumentException.class, () -> stack.setPauseScreen(Identifier.parse("game:unknown")));
         stack.setPauseScreen(OPTIONS).setPausesOnFocusLost(true);

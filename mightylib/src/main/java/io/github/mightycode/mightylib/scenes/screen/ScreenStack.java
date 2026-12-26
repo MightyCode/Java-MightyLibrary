@@ -84,8 +84,6 @@ public final class ScreenStack {
 
     // The pause of the scene, null without
     private Supplier<? extends Screen> pauseScreen;
-    // The last one it gave, open or not
-    private Screen pause;
     private boolean pausesOnFocusLost;
     // At the previous tick; false until the first one of the scene: a focus lost while it loads opens nothing
     private boolean hadFocus;
@@ -177,8 +175,29 @@ public final class ScreenStack {
 
     public boolean isPausingOnFocusLost() { return pausesOnFocusLost; }
 
+    /**
+     * Opens the pause of the scene ({@link #setPauseScreen}) as the player would, at the end of the tick, and returns
+     * it; null, and nothing is opened, when the scene has none or when a screen is open or asked already.
+     */
+    public Screen openPause() {
+        if (left || pauseScreen == null || top != null || isOpeningAsked())
+            return null;
+        return openPause(Objects.requireNonNull(pauseScreen.get(), "The factory of the pause screen gave null"));
+    }
+
+    /**
+     * Opens a pause of its own, with the message of what happened (a gamepad unplugged): as {@link #open(Screen)}, and
+     * {@link MenuActions#PAUSE} (Start) goes back from it as from the pause of the scene.
+     * @throws IllegalStateException if it was opened before
+     */
+    public <T extends Screen> T openPause(T screen) {
+        open(screen);
+        screen.setPauseScreen();
+        return screen;
+    }
+
     // Before the changes of the tick are applied; read as the scene, which is on top when no screen is open
-    private void openPause() {
+    private void updatePause() {
         boolean focusLost = false;
         if (pausesOnFocusLost) {
             boolean focused = host.isFocused();
@@ -188,8 +207,8 @@ public final class ScreenStack {
 
         if (pauseScreen == null || top != null)
             return;
-        if ((focusLost || host.inputs().inputPressed(MenuActions.PAUSE)) && !isOpeningAsked())
-            pause = open(Objects.requireNonNull(pauseScreen.get(), "The factory of the pause screen gave null"));
+        if (focusLost || host.inputs().inputPressed(MenuActions.PAUSE))
+            openPause();
     }
 
     private boolean isOpeningAsked() {
@@ -199,8 +218,6 @@ public final class ScreenStack {
         }
         return false;
     }
-
-    boolean isPause(Screen screen) { return screen == pause; }
 
     // ---- State ----
 
@@ -235,7 +252,7 @@ public final class ScreenStack {
                 moveTransitions(host.realSeconds());
             if (top != null)
                 top.updateByStack();
-            openPause();
+            updatePause();
             applyRequests();
         } finally {
             unloadBatches();
@@ -322,8 +339,6 @@ public final class ScreenStack {
 
     private void remove(Screen screen) {
         open.remove(screen);
-        if (screen == pause)
-            pause = null;
         screen.closed();
     }
 

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.scenes.screen.ScreenRegistry;
 import io.github.mightycode.mightylib.scenes.screen.ScreenStack;
@@ -129,6 +130,8 @@ public final class ScreenGenCom extends BaseCommand {
             Screen screen = open.get(i);
             list.put(json(screen));
             message.append("\n").append(name(screen));
+            if (screen instanceof MenuScreen && !((MenuScreen) screen).title().isEmpty())
+                message.append(" \"").append(((MenuScreen) screen).title()).append("\"");
             if (!screen.isLaunched())
                 message.append(", loading");
             if (screen.isPausingGame())
@@ -144,12 +147,15 @@ public final class ScreenGenCom extends BaseCommand {
     }
 
     private static JSONObject json(Screen screen) {
-        return new JSONObject()
+        JSONObject json = new JSONObject()
                 .put("id", screen.identifier() == null ? JSONObject.NULL : screen.identifier().toString())
                 .put("class", screen.getClass().getName())
                 .put("launched", screen.isLaunched())
                 .put("pausesGame", screen.isPausingGame())
                 .put("hidesBelow", screen.isHidingBelow())
                 .put("closesOnBack", screen.isClosingOnBack());
+        if (screen instanceof MenuScreen)
+            json.put("title", ((MenuScreen) screen).title()).put("message", ((MenuScreen) screen).message());
+        return json;
     }
 }

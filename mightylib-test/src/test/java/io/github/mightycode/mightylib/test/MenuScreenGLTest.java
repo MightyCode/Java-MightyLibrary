@@ -6,7 +6,9 @@ import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -106,6 +108,18 @@ class MenuScreenGLTest {
         key(runner, GLFW_KEY_ENTER);
         assertTrue(scene.screens().isEmpty(), "Yes");
         assertEquals(List.of("restart, 1 open", "quit"), scene.done);
+    }
+
+    @Test
+    void theCommandGivesItsTexts(SceneRunner runner) {
+        Stage scene = started(runner);
+        scene.screens().open(scene.pause().setTitle("Pause").setMessage("Gamepad unplugged"));
+        runner.frames(2);
+        CommandResult result = runner.execute("screen");
+        assertTrue(result.getMessage().contains("MenuScreen \"Pause\""), result.getMessage());
+        JSONObject screen = ((JSONObject) result.getData()).getJSONArray("screens").getJSONObject(0);
+        assertEquals("Pause", screen.getString("title"));
+        assertEquals("Gamepad unplugged", screen.getString("message"));
     }
 
     @Test
