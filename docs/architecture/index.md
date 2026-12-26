@@ -3,7 +3,7 @@
 État présent du moteur, un fichier par système (packages de `mightylib`). Lire le seul fichier du système touché ; ses limites : même nom dans `../limites.md`. Un document cité sans dossier dans ces fichiers (`limites.md`, `manuel.md`, `debug-tools.md`…) est celui de `docs/`.
 
 - `structure.md` (poms, modules) : poms, modules Maven et Java, arbre des packages.
-- `demarrage.md` (`main`) : `EngineConfig`, setup du cœur puis de la fenêtre.
+- `demarrage.md` (`main`) : `EngineConfig`, setup du cœur puis de la fenêtre, version du jeu.
 - `boucle.md` (`main`) : `MainLoop`, boucle d'un thread, ticks, arrêt.
 - `temps.md` (`main/utils`) : `GameTime`, horloges, échelle, pas fixe.
 - `actions-differees.md` (`scheduling`) : planificateur, séquences, phases, recharge, par scène et par entité.
@@ -26,7 +26,7 @@
 - `rendu-svg.md` (`graphics/renderer/_2D/svg`) : dessin des SVG, dégradés.
 - `rendu-materiaux.md` (`graphics/renderer`, `graphics/shader`) : `Mesh`, uniforms, shaders, GLSL, `Material`, cache d'état GL.
 - `rendu-couleur.md` (`graphics/color`) : gamma, espaces de couleur, passe finale.
-- `rendu-formes-2d.md` (`graphics/renderer/_2D/shape`) : sprites, formes vectorielles, tirets, images répétées et défilement.
+- `rendu-formes-2d.md` (`graphics/renderer/_2D/shape`) : sprites, formes vectorielles, tirets, images répétées et défilement, jauges.
 - `rendu-lot-2d.md` (`graphics/renderer/_2D/batch`) : `DrawBatch2D`, ordre, régions, culling.
 - `particules-2d.md` (`graphics/particles`, `resources/particles`) : effets et émetteurs, fichier `.particles`, simulation, réserves, repères, grille, dessin.
 - `eclairage-2d.md` (`graphics/renderer/_2D/light`) : image de lumière, lumières, réception par dessin, lumière dans l'air, ombres et occultants.

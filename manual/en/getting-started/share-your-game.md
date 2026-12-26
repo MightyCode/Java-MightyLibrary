@@ -9,6 +9,47 @@ Before you share the game, remove the console: in `Main.createConfig`, replace `
 `EEngineMode.RELEASE`, or remove the call to `setMode` (`RELEASE` is the default). See
 [the console page](debug-console.md#turn-it-on).
 
+## The version of your game
+
+The version is the `<version>` of your pom: `1.0-SNAPSHOT` while you develop, where `-SNAPSHOT` means "not finished yet".
+For the version you share, remove the suffix (`1.0`), then go on with the next one (`1.1-SNAPSHOT`).
+
+The game reads it with [[api:Engine#projectVersion|engine().projectVersion()]], a [[api:ProjectVersion]]:
+
+- [[api:ProjectVersion#release|release()]] is the text for the player, without `-SNAPSHOT`: put it in a corner of the title
+  screen;
+- [[api:ProjectVersion#full|full()]] is the whole text, for a save or a report of a bug.
+
+The first line of the log gives it too, with the versions of the engine and of Java: ask for this line when a player
+reports a problem.
+
+If the log warns that the version "was not replaced by the build", your IDE copied `game.properties` without its version:
+reload the Maven projects (*Reload All Maven Projects* in IntelliJ), then build again.
+
+A pom that does not have `mightylib-game-parent` as its parent, or that declares its own `<resources>`, needs these two
+in its `<build>`. Only this file is changed by the build, the others are copied as they are:
+
+```xml
+<resources>
+    <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+            <include>META-INF/mightylib/game.properties</include>
+        </includes>
+    </resource>
+    <resource>
+        <directory>src/main/resources</directory>
+        <excludes>
+            <exclude>META-INF/mightylib/game.properties</exclude>
+        </excludes>
+    </resource>
+</resources>
+```
+
+A game built without Maven gives its version itself, with
+[[api:EngineConfig#setProjectVersion|setProjectVersion]].
+
 ## Build the jar
 
 ```bash

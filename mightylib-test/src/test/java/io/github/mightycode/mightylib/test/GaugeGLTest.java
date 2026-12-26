@@ -204,7 +204,7 @@ class GaugeGLTest {
                     assertEquals(1, gauge.setValue(3).getValue());
                     assertEquals(0, gauge.setValue(-0.5f).getValue());
                     assertEquals(1, gauge.setValue(Float.POSITIVE_INFINITY).getValue());
-                    assertThrows(IllegalArgumentException.class, () -> gauge.setValue(0f / 0f));
+                    assertThrows(IllegalArgumentException.class, () -> gauge.setValue(Float.NaN));
                     assertEquals(1, gauge.getValue(), "unchanged");
 
                     Color4f color = new Color4f(1, 0, 0, 1);

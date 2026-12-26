@@ -16,6 +16,8 @@ coin-collector/
     │   └── com/example/coins/
     │       ├── Main.java
     │       └── CoinScene.java
+    ├── main/resources/META-INF/mightylib/
+    │   └── game.properties
     └── test/java/com/example/coins/
         └── CoinSceneTest.java
 ```
@@ -33,6 +35,15 @@ The parent `mightylib-game-parent` does the work that every game needs, so your 
 
 The empty `relativePath` tells Maven to take the parent from your local repository, where `mvn install` put it.
 The version of the parent is the version of the engine; the version of `mightylib` comes from it.
+
+### `game.properties`
+
+[[example:getting-started/src/main/resources/META-INF/mightylib/game.properties]]
+
+This single line, copied as it is, tells the game its own version: when it builds the game, the parent writes the
+`<version>` of your pom in place of `@project.version@`. The version is then written in one place, the pom. The first line
+of the log shows it, and [[api:Engine#projectVersion|engine().projectVersion()]] gives it to your scenes
+(see [The version of your game](share-your-game.md#the-version-of-your-game)).
 
 ### `module-info.java`
 

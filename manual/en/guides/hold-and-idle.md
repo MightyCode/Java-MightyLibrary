@@ -6,7 +6,8 @@ must not be made by accident, and how long nobody has touched anything, to go ba
 ## Hold to confirm
 
 [[api:IInputs#heldTime|heldTime(action)]] gives the seconds since the action started to be held: 0 at the tick of the
-press, and 0 again as soon as it is released. The same reading fills the gauge:
+press, and 0 again as soon as it is released. The same reading fills the
+[gauge](gauges.md):
 
 [[example:HoldAndIdle#hold]]
 

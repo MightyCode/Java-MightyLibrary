@@ -5,3 +5,9 @@
 La démo se lance sur le classpath (`-cp`, jar `jar-with-dependencies`) ou comme module (`--module-path … --add-modules ALL-MODULE-PATH --module io.github.mightycode.mightylibdemo/…Main`, `scenario.py --modulepath`) : les natives LWJGL sont des modules (`org.lwjgl.natives`, `org.lwjgl.glfw.natives`…) que rien ne requiert, `ALL-MODULE-PATH` (ou un `--add-modules` de chacun) les résout.
 
 Réglages du temps dans `EngineConfig` : `setTps` (pas fixe, fixé au setup), `setFps` (`SCREEN_RATE` : la fréquence de l'écran, `boucle.md`), `setMaxGameDelta`, `setInterpolation` (vrai par défaut : ce qui bouge est dessiné entre ses deux derniers états, `temps.md`).
+
+**Version du jeu** (`ProjectVersion`, `Engine.projectVersion()`) : `EngineConfig.setProjectVersion`, sinon le fichier `META-INF/mightylib/game.properties` du jeu (`version=@project.version@`, filtré par `game-parent` : `structure.md`), sinon inconnue (`isKnown()` faux, textes `unknown`, jamais `null`). `full()` = le texte entier, `release()` = sans `-SNAPSHOT`.
+- Lecture par `main/internal/BuildVersions`, une fois par processus, par le chargeur de classes du moteur ; `META-INF/mightylib` n'est pas un package : lisible aussi sur le chemin de modules. Version du moteur par le même chemin (`engine.properties`), interne.
+- Fichier absent : seul l'en-tête du journal le dit. Fichier non filtré, vide ou illisible, ou plusieurs fichiers de versions différentes (le premier gagne) : WARNING `config` écrit par `setupCore`, sauf si le jeu donne sa version lui-même.
+- **En-tête du journal** : un INFO `engine` juste avant « Start program » : `Dualz 1.6.0-SNAPSHOT, MightyLibrary 1.1-SNAPSHOT, Java 21.0.9, Windows 11` (`(version unknown)` sans version).
+- Tests : `ProjectVersionTest`, `BuildVersionsTest`, `HeadlessEngineTest` (en-tête), `DemoVersionTest` (filtrage par `game-parent`).
