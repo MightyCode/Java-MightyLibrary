@@ -81,7 +81,8 @@ read by one player takes [[api:GUIGroup#setInputs|setInputs]] and [[api:GUIGroup
 [a text menu](text-menus.md#one-menu-per-player).
 
 A screen under another one should not answer to the same keys: [[api:GUIGroup#setActive|setActive(false)]] makes the
-group read nothing and show nothing selected, and it finds its selection again when it is back.
+group read nothing and show nothing selected, and it finds its selection again when it is back. The press that opened or
+closed a screen does nothing in the group it activates, until it is released.
 
 ## An element of your own
 
