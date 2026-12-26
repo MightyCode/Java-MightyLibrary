@@ -9,4 +9,9 @@ public final class GLElementTestAccess {
         element.setName(name);
         return element;
     }
+
+    // As if it was sent to the card
+    public static void markLoaded(GLElement element) {
+        element.loadByResource(-1);
+    }
 }

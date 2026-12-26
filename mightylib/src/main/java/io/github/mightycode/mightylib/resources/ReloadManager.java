@@ -128,6 +128,7 @@ class ReloadManager {
         for (DataType dependency : data.acquiredDependencies)
             DependencyGraph.addDependent(dependency, data);
         resources.dependencies().swapLoose(data, copy);
+        GLElementHold.changed(data);
 
         data.reloadCopy = null;
         resources.dependencies().release(copy);

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.internal;
 
+import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
@@ -16,6 +17,9 @@ public final class ResourcesAccess {
 
         // Where the batches hold the GL elements of their data (GLResources); null: nothing is sent to the card
         void setGLElementSink(Resources resources, IGLElementSink sink);
+
+        // Main thread: the owner holds the data, loaded and on the card with everything it draws (or its fallback)
+        boolean isReady(Resources resources, DataType data, String owner);
     }
 
     private static final AccessSlot<IResourcesAccess> RESOURCES = new AccessSlot<>(Resources.class);

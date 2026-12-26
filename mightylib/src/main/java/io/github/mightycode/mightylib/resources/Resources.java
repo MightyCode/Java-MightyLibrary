@@ -186,6 +186,11 @@ public final class Resources {
 
         @Override
         public void setGLElementSink(Resources resources, IGLElementSink sink) { resources.setGLElementSink(sink); }
+
+        @Override
+        public boolean isReady(Resources resources, DataType data, String owner) {
+            return resources.owners.isReady(owner, data);
+        }
     }
 
     IGLElementSink glElementSink() {
@@ -487,6 +492,8 @@ public final class Resources {
             data.reloadWanted = false;
             data.urgent = false;
             data.discard();
+            if (!shuttingDown)
+                GLElementHold.changed(data);
             // Waited for as a member of a loose closure: never loaded now, what waited looks again
             dependencies.wakeLooseWaiters(data);
 
@@ -585,6 +592,8 @@ public final class Resources {
         dependencies.stopWaiting(data);
         dependencies.release(data);
         data.discard();
+        // What it would have drawn no longer holds a loading screen
+        GLElementHold.changed(data);
         dependencies.wakeLooseWaiters(data);
 
         List<DataType> waiters = new ArrayList<>(data.waiters);
@@ -656,6 +665,7 @@ public final class Resources {
             fail(data, (preload ? "preload" : "load") + " threw " + result.error);
         } else if (preload) {
             data.setPreloaded();
+            GLElementHold.changed(data);
         } else if (result.success) {
             DataType loaded = data.reloadOf != null && isWanted(data) ? data.reloadOf : data;
             if (loaded != data) {
@@ -879,8 +889,8 @@ public final class Resources {
     // ---- Data held one by one by an owner (see OwnerReferences) ----
 
     /**
-     * The owner wants this data now: it is loaded with what it depends on, its GL element sent during the loading
-     * (a loading screen waits for it), and kept until release or releaseAll by the same owner. Taking it twice holds
+     * The owner wants this data now: it is loaded with what it depends on, the GL elements of what it draws
+     * sent during the loading (a loading screen waits for them), and kept until release or releaseAll by the same owner. Taking it twice holds
      * it once. An unknown name is an error, and nothing is held. Posted to the main thread from another thread.
      * @param owner any name (a scene, a system), distinct from the other owners
      */

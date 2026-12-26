@@ -49,15 +49,13 @@ class LateLoadingGLTest {
     }
 
     // The same drawing alone and in the batch, before its resource is there then once it is
-    private static void assertDrawnOnceLoaded(SceneRunner runner, Scene scene, Renderer renderer, String batch,
-                                              Runnable afterLoading) {
+    private static void assertDrawnOnceLoaded(SceneRunner runner, Scene scene, Renderer renderer, String batch) {
         for (EBatch2DMode mode : MODES)
             assertEquals(0, draw(runner, scene, renderer, mode).drawnPixels(), "nothing while it loads, " + mode);
 
         run(scene, () -> Views.engine().resources().loadBatch(batch));
         runner.engine().loadUntilDone();
         runner.frames(3);
-        run(scene, afterLoading);
         for (EBatch2DMode mode : MODES) {
             CapturedDrawing drawing = draw(runner, scene, renderer, mode);
             assertTrue(drawing.drawnPixels() > 0, "drawn once loaded, " + mode);
@@ -112,7 +110,7 @@ class LateLoadingGLTest {
                     place(made);
                     return made;
                 });
-                assertDrawnOnceLoaded(runner, scene, rectangle, BATCH, () -> {});
+                assertDrawnOnceLoaded(runner, scene, rectangle, BATCH);
             }
         });
     }
@@ -126,7 +124,7 @@ class LateLoadingGLTest {
                 place(made);
                 return made;
             });
-            assertDrawnOnceLoaded(runner, scene, rectangle, BATCH, () -> {});
+            assertDrawnOnceLoaded(runner, scene, rectangle, BATCH);
         });
     }
 
@@ -141,15 +139,8 @@ class LateLoadingGLTest {
                 return made;
             });
             assertTrue(text.size().x > 0 && text.size().y > 0);
-            assertDrawnOnceLoaded(runner, scene, text, BATCH, () -> askTexture(runner, scene, text));
+            assertDrawnOnceLoaded(runner, scene, text, BATCH);
         });
-    }
-
-    // The texture of a font or of a set is asked by the first display that knows it: sent by the next frames
-    private static void askTexture(SceneRunner runner, Scene scene, Renderer renderer) {
-        renderer.display();
-        scene.batch2D().flush();
-        runner.engine().loadUntilDone();
     }
 
     // Without an update after the loading (a paused scene): the display reads the frame itself
@@ -165,7 +156,7 @@ class LateLoadingGLTest {
                 made.setPosition(new Vector2f(100, 80));
                 return made;
             });
-            assertDrawnOnceLoaded(runner, scene, animation, "lateset", () -> askTexture(runner, scene, animation));
+            assertDrawnOnceLoaded(runner, scene, animation, "lateset");
         });
     }
 
