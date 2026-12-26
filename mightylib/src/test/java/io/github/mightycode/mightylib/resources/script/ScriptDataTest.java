@@ -629,6 +629,12 @@ class ScriptDataTest {
         assertTrue(data("chain/a").isLoaded());
         assertTrue(data("chain/b").isLoaded());
         assertTrue(data("chain/c").isLoaded());
+
+        // The cycle through the require keeps nothing either
+        resources.unloadBatch("game");
+        pumpUntil(() -> true);
+        for (String name : List.of("pickups/coin", "pickups/drops", "chain/a", "chain/b", "chain/c"))
+            assertFalse(data(name).isLoaded(), name);
     }
 
     // A script that creates is not run again when what it creates is reloaded, and keeps it loaded across its own

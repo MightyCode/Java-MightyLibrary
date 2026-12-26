@@ -6,7 +6,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Resource without file nor GL: counts its loads and unloads and records any inconsistency
- * (loaded twice, unloaded while not loaded, loaded before a dependency, loaded on a wrong thread).
+ * (loaded twice, unloaded while not loaded, loaded before a dependency or while one is unloaded, loaded on a wrong
+ * thread, read again over what a previous read left).
  */
 public class FakeData extends DataType {
     // Shared with the reload copies: counted for the data, whatever the instance
@@ -16,9 +17,13 @@ public class FakeData extends DataType {
     final AtomicInteger errors;
 
     private volatile boolean live;
+    // What a read keeps in the data, from its first line: given back by an unload or a cancelled preload
+    private volatile boolean readKept;
 
     // Read in the preload step, set by the test (on the data, read by its reload copies)
     volatile int preloadMilliseconds;
+    // Time of the load step, its dependencies used all along
+    volatile int loadMilliseconds;
     volatile boolean failLoad;
     // Thrown by the preload step when set
     volatile RuntimeException preloadThrows;
@@ -116,6 +121,9 @@ public class FakeData extends DataType {
 
     void preloadStep() {
         preloadThread = Thread.currentThread();
+        if (readKept)
+            error("read again over what the previous read left");
+        readKept = true;
         readContent = preloads.incrementAndGet();
         if (settings.preloadThrows != null)
             throw settings.preloadThrows;
@@ -148,10 +156,14 @@ public class FakeData extends DataType {
         if (live)
             error("loaded twice");
 
-        // A failed dependency is replaced by its fallback
-        for (DataType dependency : getDependencies()) {
-            if (!dependency.isLoaded() && !dependency.failed)
-                error("loaded before its dependency " + dependency.getDataName());
+        checkDependencies("loaded before its dependency ");
+        if (settings.loadMilliseconds > 0) {
+            try {
+                Thread.sleep(settings.loadMilliseconds);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            checkDependencies("still loading, unloaded its dependency ");
         }
 
         if (mainThread != null && Thread.currentThread() != mainThread)
@@ -166,8 +178,22 @@ public class FakeData extends DataType {
         return true;
     }
 
+    // A failed dependency is replaced by its fallback
+    private void checkDependencies(String problem) {
+        for (DataType dependency : getDependencies()) {
+            if (!dependency.isLoaded() && !dependency.failed)
+                error(problem + dependency.getDataName());
+        }
+    }
+
+    @Override
+    protected void internCancelPreload() {
+        readKept = false;
+    }
+
     @Override
     protected void internUnload() {
+        readKept = false;
         if (!live)
             error("unloaded while not loaded");
 

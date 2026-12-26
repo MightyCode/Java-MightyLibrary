@@ -498,9 +498,8 @@ public final class Resources {
         if (data.reloadOf != null)
             return data.reloadOf.reloadCopy == data && isWanted(data.reloadOf);
 
-        // Loose references alone keep nothing: one of them must come from a data wanted otherwise
-        return !shuttingDown && !data.deleteWanted && data.isReferenced()
-                && (data.looseReferences == 0 || dependencies.isRooted(data));
+        // The references of other data alone keep nothing: one of them must come from a data wanted otherwise
+        return !shuttingDown && !data.deleteWanted && data.isReferenced() && dependencies.isRooted(data);
     }
 
     void update(DataType data) {
@@ -512,30 +511,11 @@ public final class Resources {
         }
 
         if (!isWanted(data)) {
-            dependencies.stopWaiting(data);
-            dependencies.release(data);
-            data.failed = false;
-            data.reloadWanted = false;
-            data.urgent = false;
-            data.discard();
-            if (!shuttingDown)
-                GLElementHold.changed(data);
-            // Waited for as a member of a loose closure: never loaded now, what waited looks again
-            dependencies.wakeLooseWaiters(data);
-
-            // The new version being read is not needed either
-            DataType copy = data.reloadCopy;
-            if (copy != null) {
-                data.reloadCopy = null;
-                update(copy);
-                reloads.copyEnded();
-            }
-            reloads.forget(data);
-
-            if (data.deleteWanted) {
-                Map<String, DataType> map = resources.get(data.getClass());
-                if (map != null && map.remove(data.getDataName(), data))
-                    pathIndex.registryChanged(data.getClass());
+            if (shuttingDown) {
+                unload(data);
+            } else {
+                for (DataType member : dependencies.unloadedTogether(data))
+                    unload(member);
             }
             return;
         }
@@ -567,6 +547,9 @@ public final class Resources {
         }
 
         dependencies.acquire(data);
+        // Immediate data in a cycle: the update of a dependency came back to this one, and went further
+        if (!data.isPreLoaded() || data.jobRunning || data.isLoaded())
+            return;
 
         for (DataType dependency : data.getDependencies()) {
             // A failed dependency with a fallback is replaced by it (Resources.usable): the data can be loaded
@@ -588,6 +571,35 @@ public final class Resources {
         } else {
             dependencies.stopWaiting(data);
             startStep(data, false);
+        }
+    }
+
+    // No longer wanted, and no step of it runs: back to the initial state, its dependencies released
+    private void unload(DataType data) {
+        dependencies.stopWaiting(data);
+        dependencies.release(data);
+        data.failed = false;
+        data.reloadWanted = false;
+        data.urgent = false;
+        data.discard();
+        if (!shuttingDown)
+            GLElementHold.changed(data);
+        // Waited for as a member of a loose closure: never loaded now, what waited looks again
+        dependencies.wakeLooseWaiters(data);
+
+        // The new version being read is not needed either
+        DataType copy = data.reloadCopy;
+        if (copy != null) {
+            data.reloadCopy = null;
+            update(copy);
+            reloads.copyEnded();
+        }
+        reloads.forget(data);
+
+        if (data.deleteWanted) {
+            Map<String, DataType> map = resources.get(data.getClass());
+            if (map != null && map.remove(data.getDataName(), data))
+                pathIndex.registryChanged(data.getClass());
         }
     }
 
@@ -658,10 +670,12 @@ public final class Resources {
 
         Runnable work = () -> {
             try {
-                if (preload)
+                if (preload) {
+                    data.beginRead();
                     stepLoader.read(data);
-                else
+                } else {
                     result.success = data.runLoad();
+                }
             } catch (Throwable e) {
                 result.error = e;
             }
@@ -681,7 +695,9 @@ public final class Resources {
         data.jobRunning = false;
 
         if (result.error instanceof CancellationException) {
-            // Stopped by the loader: nothing to keep, update discards the data or starts it again
+            // Stopped by the loader: nothing to keep of a read, update discards the data or starts it again
+            if (preload)
+                data.discard();
             scheduler.stepCancelled();
         } else if (result.error instanceof ResourceException) {
             // Expected (the data is wrong, not the code): one line, no stack trace
@@ -709,6 +725,12 @@ public final class Resources {
             fail(data, "load returned false");
         }
 
+        stepEnded(data);
+    }
+
+    // The step of the data ended, or was skipped
+    void stepEnded(DataType data) {
+        dependencies.wakePutOff();
         // Wanted state may have changed meanwhile: unloaded if no longer referenced, next step otherwise
         requestUpdate(data);
     }
@@ -734,6 +756,7 @@ public final class Resources {
                 && !reference.startsWith(LOOSE_REFERENCE_PREFIX))
             makeUrgent(data);
 
+        dependencies.wakePutOff();
         requestUpdate(data);
     }
 

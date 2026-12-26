@@ -127,6 +127,28 @@ class ResourcesCancellationTest extends ResourcesTestBase {
         assertConsistent();
     }
 
+    // Stopped in the middle of its read, then wanted again before its end is known: the new read starts from nothing
+    @Test
+    void aReadStoppedThenWantedAgainStartsFromNothing() throws Exception {
+        FakeData slow = fake(THREAD_CONTEXT, "slow");
+        slow.preloadMilliseconds = 300;
+        batch("level", "slow");
+        start();
+
+        resources.loadBatch("level");
+        long end = System.currentTimeMillis() + 5000;
+        while (slow.preloads.get() == 0 && System.currentTimeMillis() < end)
+            frame();
+        resources.unloadBatch("level");
+        frame();
+        slow.preloadMilliseconds = 0;
+        resources.loadBatch("level");
+        pump();
+
+        assertTrue(slow.isLoaded());
+        assertConsistent();
+    }
+
     // Batch loaded then unloaded while the slow preload is still running in a worker
     @Test
     void unloadDuringPreloadEndsUnloaded() throws Exception {

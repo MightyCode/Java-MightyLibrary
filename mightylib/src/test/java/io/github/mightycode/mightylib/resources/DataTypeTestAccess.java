@@ -12,6 +12,12 @@ public final class DataTypeTestAccess {
         data.loadDone(true);
     }
 
+    // Read, then no longer wanted before its load
+    public static void cancelPreload(DataType data) {
+        data.setPreloaded();
+        data.discard();
+    }
+
     public static DataType reloadCopy(DataType data) {
         return data.createReloadCopy();
     }

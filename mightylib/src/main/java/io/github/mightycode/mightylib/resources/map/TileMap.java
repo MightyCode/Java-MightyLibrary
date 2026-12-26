@@ -581,6 +581,13 @@ public final class TileMap extends SingleSourceDataType {
                     + ": the tiles are not drawn at the size of the grid of its objects and zones");
     }
 
+    // A map made by the code has no file to be read again from: it keeps what the code gave
+    @Override
+    protected void internCancelPreload() {
+        if (validPath())
+            internUnload();
+    }
+
     @Override
     public void internUnload() {
         layers = null;

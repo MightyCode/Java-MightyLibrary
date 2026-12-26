@@ -202,9 +202,31 @@ public final class TextureDataAtlas extends TextureData {
         return texturesPosition.get(name);
     }
 
+    @Override
+    protected void internCancelPreload() {
+        super.internCancelPreload();
+        forgetReadTextures();
+    }
+
+    @Override
+    public void internUnload() {
+        super.internUnload();
+        atlas = null;
+        forgetReadTextures();
+    }
+
+    // The next read names them again; an atlas made by the code has only what the code gave
+    private void forgetReadTextures() {
+        if (validPath())
+            clearTextures();
+    }
+
     public void clear() {
         unload();
+        clearTextures();
+    }
 
+    private void clearTextures() {
         textures.clear();
         texturesMap.clear();
         texturesPosition.clear();

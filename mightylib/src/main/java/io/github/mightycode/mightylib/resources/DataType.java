@@ -34,6 +34,9 @@ public abstract class DataType extends UUID implements LoadingElement {
     // Step where data are read from disk and dependencies are listed
     private volatile boolean correctlyPreLoaded;
 
+    // From the first line of a read until the content is discarded: a read that failed or stopped may have kept some
+    private volatile boolean readBegun;
+
     // When dependencies are loaded, this data can be loaded and well computed
     private volatile boolean correctlyLoaded;
 
@@ -66,14 +69,14 @@ public abstract class DataType extends UUID implements LoadingElement {
     final List<DataType> waiters = new ArrayList<>();
     // Dependencies this data references (see DependencyGraph.acquire), released with the data
     final List<DataType> acquiredDependencies = new ArrayList<>();
-    // The loose dependencies this data references (DependencyGraph.acquire), released with the data; on the other
-    // side, the data that hold such a reference on this one, their count among its references, and the data waiting
-    // for this one as a member of the loose closure of one of their dependencies (woken, never failed by it)
+    // The loose dependencies this data references (DependencyGraph.acquire), released with the data
     final List<DataType> acquiredLoose = new ArrayList<>();
-    final List<DataType> looseHolders = new ArrayList<>();
-    int looseReferences;
+    // The data that reference this one in either way, reload copies included: once for each reference
+    final List<DataType> holders = new ArrayList<>();
+    // The data waiting for this one as a member of the loose closure of one of their dependencies (woken, never failed
+    // by it)
     final List<DataType> looseWaiters = new ArrayList<>();
-    // The last walk of the loose links that met this data, and the last search of a way back (DependencyGraph)
+    // The last walk of the loose links that met this data, and the last search by any link (DependencyGraph)
     int walk;
     int reach;
     // Loaded data that depend on this one, told when its content changes (copies are not listed)
@@ -277,6 +280,11 @@ public abstract class DataType extends UUID implements LoadingElement {
         return internLoad();
     }
 
+    // Just before the read, on its thread
+    final void beginRead() {
+        readBegun = true;
+    }
+
     // On failure the data stays preloaded: Resources discards it (internCancelPreload)
     final void loadDone(boolean success) {
         if (success) {
@@ -427,18 +435,23 @@ public abstract class DataType extends UUID implements LoadingElement {
         nextVersion();
     }
 
-    // Back to the initial state, whether the data was loaded or only preloaded
+    // Back to the initial state, whether the data was loaded, only preloaded, or its read stopped in the middle
     final void discard() {
         if (correctlyLoaded)
             internUnload();
-        else if (correctlyPreLoaded)
+        else if (correctlyPreLoaded || readBegun)
             internCancelPreload();
 
+        readBegun = false;
         correctlyPreLoaded = false;
         correctlyLoaded = false;
     }
 
-    // Hook: preloaded but no longer wanted before being loaded: release what initWithFile kept (decoded files, owned resources)
+    /**
+     * Hook called on the main thread when what was read is not loaded (no longer wanted, a load that failed), or when
+     * the read itself failed or was cancelled, maybe in the middle: release what initWithFile kept (decoded files,
+     * owned resources) and empty what it adds to, so that the next read starts from nothing. Does nothing by default.
+     */
     protected void internCancelPreload() {}
 
     // Compute again a loaded data (its content changed)
@@ -461,6 +474,7 @@ public abstract class DataType extends UUID implements LoadingElement {
             return;
 
         internUnload();
+        readBegun = false;
         correctlyPreLoaded = false;
         correctlyLoaded = false;
     }

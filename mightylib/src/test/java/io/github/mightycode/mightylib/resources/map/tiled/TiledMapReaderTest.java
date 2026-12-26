@@ -52,6 +52,42 @@ class TiledMapReaderTest {
         return map;
     }
 
+    // Read, no longer wanted before its load, then read again: the tile sets of the first read are not kept
+    @ParameterizedTest
+    @CsvSource({"room", "embedded"})
+    void aMapReadAgainAfterACancelledPreloadHasItsTileSetsOnce(String name) {
+        TileMap map = read(name);
+        int tileSets = map.tileSetAtlas().getNumberTileset();
+        int width = map.mapWidth();
+        assertTrue(tileSets > 0);
+
+        DataTypeTestAccess.cancelPreload(map);
+        assertEquals(0, map.tileSetAtlas().getNumberTileset());
+        assertEquals(0, map.mapWidth());
+        assertTrue(map.layers().isEmpty());
+
+        read(name);
+        assertEquals(tileSets, map.tileSetAtlas().getNumberTileset());
+        assertEquals(width, map.mapWidth());
+    }
+
+    // The same for a tile set: nothing of the previous version of its file stays
+    @Test
+    void aTileSetGivesBackWhatItsReadSet() {
+        TileSet tileSet = new TileSet("set", "set.tsj");
+        tileSet.addAnimation(1, new TileSet.TileAnimation(1, 2));
+        tileSet.setTileParameters(true, true);
+
+        DataTypeTestAccess.cancelPreload(tileSet);
+        assertTrue(tileSet.getAnimations().isEmpty());
+        assertFalse(tileSet.usesRotation() || tileSet.usesFlip());
+
+        tileSet.addAnimation(1, new TileSet.TileAnimation(1, 2));
+        DataTypeTestAccess.markLoaded(tileSet);
+        DataTypeTestAccess.cancelPreload(tileSet);
+        assertTrue(tileSet.getAnimations().isEmpty(), "unloaded");
+    }
+
     @Test
     void layersInTheirOrder() {
         List<LogEntry> problems = TiledTestResources.problemsOf(() -> read("room"));
