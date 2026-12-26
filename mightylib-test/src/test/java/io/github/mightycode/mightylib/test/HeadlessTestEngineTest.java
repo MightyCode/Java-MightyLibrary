@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.text.FontFace;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
@@ -7,7 +8,10 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.TileSet;
+import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -29,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -52,6 +57,7 @@ class HeadlessTestEngineTest {
 
         @Override
         public void register(EngineRegistry registry) {
+            registry.resources().add(new TileSetLoader());
             registry.commands().register(new BaseCommand(Identifier.of("kitgame", "time"), ECommandLevel.USER,
                     "Answers the time of the game") {
                 @Override
@@ -88,6 +94,43 @@ class HeadlessTestEngineTest {
             assertNotNull(engine.glElementRequests());
             assertTrue(KitEngineAccess.isStrictResources(engine.engine()));
         }
+    }
+
+    // AllResourcesMethod: what the game draws is asked before its first scene, once each. Not the resources of the
+    // engine out of its batch, nor an image that only tiles are made of
+    @Test
+    void whatTheGameDrawsIsAskedAtTheStart(@TempDir Path game) throws IOException {
+        image(game.resolve("textures/kit_drawn.png"));
+        image(game.resolve("textures/kit_tiles.png"));
+        image(game.resolve("textures/kit_both.png"));
+        write(game.resolve("textures/textures.json"), "{\"textures\": {"
+                + "\"kit_drawn\": {\"file\": \"kit_drawn.png\", \"qualityType\": \"realistic\"},"
+                + "\"kit_both\": {\"file\": \"kit_both.png\", \"qualityType\": \"realistic\"},"
+                + "\"kit_tiles\": {\"file\": \"kit_tiles.png\", \"qualityType\": \"realistic\"}}}");
+        for (String tiles : new String[]{"kit_tiles", "kit_both"})
+            write(game.resolve("tilesets/" + tiles + ".tileset"), "texture " + tiles + "\ntilesize 2 2\n");
+        write(game.resolve("animations/kit_sprite.anim"), "{\"texture\": \"kit_both\", \"clips\": {\"still\": {"
+                + "\"frames\": [{\"rect\": [0, 0, 2, 2], \"duration\": 1}]}}}");
+
+        try (TestEngine engine = MightyTest.headless(config(game)).start()) {
+            Map<DataType, Integer> requests = engine.glElementRequests();
+            assertEquals(1, requests.get(texture(engine, "kit_drawn")));
+            assertTrue(texture(engine, "kit_tiles").isLoaded());
+            assertTrue(engine.resources().isExistingResource(TileSet.class, "kit_tiles"));
+            assertNull(requests.get(texture(engine, "kit_tiles")), "only read by its tile set");
+            assertEquals(1, requests.get(texture(engine, "kit_both")), "drawn by a set of animations too");
+            assertNotNull(engine.resources().getResource(FontFace.class, "engineSansBold"));
+            assertNull(requests.get(engine.resources().getResource(FontFace.class, "engineSansBold")));
+        }
+    }
+
+    private static TextureData texture(TestEngine engine, String name) {
+        return engine.resources().getResource(TextureData.class, name);
+    }
+
+    private static void write(Path file, String text) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.write(file, text.getBytes(StandardCharsets.UTF_8));
     }
 
     @Test

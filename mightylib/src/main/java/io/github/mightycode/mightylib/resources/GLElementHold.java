@@ -1,14 +1,20 @@
 package io.github.mightycode.mightylib.resources;
 
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
+import io.github.mightycode.mightylib.resources.source.IResourceSource;
+import io.github.mightycode.mightylib.resources.source.ResourceSources;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * The GL elements a load of a batch or an owner holds: those of its data (the roots) and of everything drawn with
@@ -45,6 +51,45 @@ final class GLElementHold {
         // Two by data: itself and most often one it draws
         reached = new IdentityHashMap<>(Math.max(4, roots.size() * 2));
         follow(new ArrayDeque<>(roots));
+    }
+
+    /**
+     * What a game draws, whatever its scenes (AllResourcesMethod): every data with a file of its own (not the
+     * engine's, whose batch holds what every game draws), with what they draw. A data the others only read (an image
+     * placed in atlases) is left out. Urgent. Taken once everything is loaded: the dependencies are known.
+     */
+    static GLElementHold ofTheGame(Resources resources) {
+        Set<DataType> drawnByAnother = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<DataType> readByAnother = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<DataType> ofTheGame = new ArrayList<>();
+        resources.forEachRegistered((type, data) -> {
+            for (List<DataType> dependencies : List.of(data.getDependencies(), data.getLooseDependencies())) {
+                for (DataType dependency : dependencies)
+                    (data.drawsDependency(dependency) ? drawnByAnother : readByAnother).add(dependency);
+            }
+            if (!resources.isFallback(data) && isOfTheGame(resources.sources(), data))
+                ofTheGame.add(data);
+        });
+        ofTheGame.removeIf(data -> readByAnother.contains(data) && !drawnByAnother.contains(data));
+
+        return new GLElementHold(resources, ofTheGame, true);
+    }
+
+    // One of its files at least is served by another source than the engine's; not a data made by the code
+    private static boolean isOfTheGame(ResourceSources sources, DataType data) {
+        for (String path : data.sourcePaths()) {
+            Optional<IResourceSource> source;
+            try {
+                source = sources.resolve(path);
+            } catch (IllegalArgumentException e) {
+                // Not a logical path (generated data)
+                continue;
+            }
+            if (source.isPresent() && !sources.owner(source.get()).equals(Identifier.ENGINE_NAMESPACE))
+                return true;
+        }
+
+        return false;
     }
 
     // Takes what is met from these data and not taken yet, each data followed once by walk (cycles)
@@ -106,7 +151,9 @@ final class GLElementHold {
 
         // Taken before the others are given back: what is still drawn never leaves the card
         ++walk;
-        follow(new ArrayDeque<>(roots));
+        ArrayDeque<DataType> kept = new ArrayDeque<>(roots);
+        kept.removeIf(root -> root.deleteWanted);
+        follow(kept);
         Iterator<Map.Entry<DataType, Reached>> iterator = reached.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<DataType, Reached> entry = iterator.next();

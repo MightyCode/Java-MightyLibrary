@@ -48,7 +48,9 @@ public final class Resources {
         LoadingMethod() {}
     }
     /**
-     * Every resource loaded at the start.
+     * Every resource read at the start, and what the game draws sent to the card then: nothing is loaded while it is
+     * played. For a small game; a larger one, which can't keep everything in memory, loads by batch
+     * ({@link BatchResourcesMethod}).
      */
     public static final class AllResourcesMethod extends LoadingMethod{}
     /**
@@ -378,6 +380,9 @@ public final class Resources {
     private void finishLoading() {
         if (glElementSink != null)
             glElementSink.fallbackDataLoaded(fallbacks.all());
+        // Held for good, as the data are; the loading screen of the first scene waits for it
+        if (loadingMethod instanceof AllResourcesMethod)
+            GLElementHold.ofTheGame(this);
         firstLoadDone = true;
     }
 
