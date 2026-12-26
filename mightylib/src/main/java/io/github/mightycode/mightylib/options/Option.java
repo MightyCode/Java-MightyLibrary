@@ -72,9 +72,9 @@ public final class Option<T> {
     }
 
     /**
-     * One of the texts of a list that depends on the machine. The function is called at the start of the engine, before
-     * its window is open, then each time the list is needed, on the main thread. The default is always allowed: put it
-     * in the list for the player to see it.
+     * One of the texts of a list that depends on the machine. The function is called at the start of the engine, once
+     * its window is open (it may list the screens), then each time the list is needed, on the main thread. The default
+     * is always allowed: put it in the list for the player to see it.
      */
     public static Option<String> choice(String identifier, String defaultValue, Supplier<List<String>> choices) {
         return of(Identifier.parse(identifier), ChoiceType.OfFunction(choices), defaultValue);

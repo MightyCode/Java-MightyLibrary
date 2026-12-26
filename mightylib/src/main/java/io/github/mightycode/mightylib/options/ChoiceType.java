@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 /**
  * One value of a list ({@link Option#choice}): the constants of an enum, or texts. Each choice has an identifier,
  * written in the file: the name of the constant in lower case, or the text itself. A list given by a function depends
- * on the machine: it is read again at each call, and a value kept that is no more in it gives the default without being
+ * on the machine: a value kept that is not in it when the engine starts gives the default for this run, without being
  * forgotten.
  */
 public final class ChoiceType<T> implements OptionType<T> {

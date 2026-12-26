@@ -50,8 +50,10 @@ class EngineOptionsTest {
         List<OptionDeclaration<?>> declarations = new ArrayList<>();
         for (Option<?> option : options)
             declarations.add(new OptionDeclaration<>(option, null, option.identifier().namespace()));
-        return OptionsAccess.options().create(Engine.current(), declarations,
+        EngineOptions created = OptionsAccess.options().create(Engine.current(), declarations,
                 PlayerDataTestAccess.withExecutor(folder, workers), true);
+        OptionsAccess.options().applyEffects(created);
+        return created;
     }
 
     private void write(String path, String content) throws IOException {
@@ -217,6 +219,42 @@ class EngineOptionsTest {
         // The default is not in the list: allowed all the same
         back.set(screen, "auto");
         assertTrue(back.isDefault(screen));
+    }
+
+    // The values are read before the window, the screens are known after it: the list is asked for at the first effects
+    @Test
+    void theChoicesOfTheMachineAreAskedOnceTheWindowIsOpen() throws IOException {
+        write(MACHINE_FILE, "{\"screen\": \"two\", \"device\": \"gone\"}");
+        List<String> known = new ArrayList<>();
+        Option<String> screen = Option.choice("game:screen", "auto", () -> {
+            if (known.isEmpty())
+                throw new IllegalStateException("No window yet");
+            return known;
+        }).scope(EOptionScope.MACHINE);
+        Option<String> device = Option.choice("game:device", "auto", () -> known).scope(EOptionScope.MACHINE);
+        List<String> seen = new ArrayList<>();
+        EngineOptions options = OptionsAccess.options().create(Engine.current(), List.of(
+                new OptionDeclaration<>(screen, (engine, value) -> seen.add(value), "game"),
+                new OptionDeclaration<>(device, (engine, value) -> seen.add(value), "game")),
+                PlayerDataTestAccess.withExecutor(folder, workers), true);
+        assertEquals("two", options.get(screen));
+
+        known.addAll(List.of("one", "two"));
+        OptionsAccess.options().applyEffects(options);
+        assertEquals(List.of("two", "auto"), seen);
+        assertEquals("two", options.get(screen));
+        assertTrue(options.isDefault(device));
+        assertEquals("gone", read(MACHINE_FILE).getString("device"));
+    }
+
+    @Test
+    void aListOfTheMachineThatFailsGivesTheDefault() throws IOException {
+        write(MACHINE_FILE, "{\"screen\": \"two\"}");
+        Option<String> screen = Option.choice("game:screen", "auto", () -> {
+            throw new IllegalStateException("No list");
+        }).scope(EOptionScope.MACHINE);
+        assertEquals("auto", start(List.of(screen)).get(screen));
+        assertEquals("two", read(MACHINE_FILE).getString("screen"));
     }
 
     @Test

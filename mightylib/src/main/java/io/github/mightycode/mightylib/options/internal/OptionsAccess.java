@@ -18,7 +18,8 @@ public final class OptionsAccess {
         EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
                              boolean strict);
 
-        // The first call of the effects, in the order of the registrations
+        // The values kept are checked against the choices of the machine, then the first call of the effects, in the
+        // order of the registrations. Once the window is open
         void applyEffects(EngineOptions options);
     }
 

@@ -35,6 +35,8 @@ public final class EngineOptions {
         private final IOptionEffect<? super T> effect;
         // The effect had its first call (start of the engine): the next ones follow the changes
         boolean started;
+        // Read from the file but not looked for yet in the choices of the machine (CheckChoice)
+        boolean unchecked;
         // The effect runs: it can't change its own option
         private boolean applying;
         // Boxed once: read without allocation nor lock
@@ -102,17 +104,48 @@ public final class EngineOptions {
         OptionType<T> type = state.option.type();
         try {
             T read = type.read(json);
-            T allowed = read.equals(state.option.defaultValue()) ? read : type.constrain(read);
-            if (allowed != null)
-                state.value = allowed;
-            else
-                Logger.Info(Logger.CATEGORY_CONFIG, "The option " + state.option + " is kept at " + json
-                        + ", absent from its choices now: " + type.format(state.option.defaultValue()) + " used");
+            // The screens and the devices are not known before the window: checked before the first effects
+            if (type instanceof ChoiceType && ((ChoiceType<T>) type).isDynamic()) {
+                state.value = read;
+                state.unchecked = true;
+            } else {
+                Allow(state, read);
+            }
         } catch (RuntimeException e) {
-            // The type may be one of the game
-            Logger.Warn(Logger.CATEGORY_CONFIG, "The value of the option " + state.option + " in " + state.file.path()
-                    + " is refused (" + e.getMessage() + "): " + type.format(state.option.defaultValue()) + " used");
+            Refuse(state, e);
         }
+    }
+
+    private static <T> void Allow(State<T> state, T read) {
+        T defaultValue = state.option.defaultValue();
+        T allowed = read.equals(defaultValue) ? read : state.option.type().constrain(read);
+        state.value = allowed == null ? defaultValue : allowed;
+        if (allowed == null)
+            Logger.Info(Logger.CATEGORY_CONFIG, "The option " + state.option + " is kept at "
+                    + state.file.get(state.key()) + ", absent from its choices now: "
+                    + state.option.type().format(defaultValue) + " used");
+    }
+
+    // The type, or the function of the choices, may be one of the game
+    private static <T> void Refuse(State<T> state, RuntimeException e) {
+        state.value = state.option.defaultValue();
+        Logger.Warn(Logger.CATEGORY_CONFIG, "The value of the option " + state.option + " in " + state.file.path()
+                + " is refused (" + e.getMessage() + "): " + state.option.type().format(state.value) + " used");
+    }
+
+    // The value of the file against the choices of the machine, once its window is open
+    private <T> void checkChoice(State<T> state) {
+        if (!state.unchecked)
+            return;
+        state.unchecked = false;
+        T read = state.value;
+        try {
+            Allow(state, read);
+        } catch (RuntimeException e) {
+            Refuse(state, e);
+        }
+        if (!read.equals(state.value))
+            version.incrementAndGet();
     }
 
     // ---- Values ----
@@ -183,6 +216,7 @@ public final class EngineOptions {
             return;
 
         state.value = value;
+        state.unchecked = false;
         version.incrementAndGet();
         // Before the first call of the effects, only the value changes: that call reads it
         if (state.started)
@@ -288,6 +322,9 @@ public final class EngineOptions {
 
         @Override
         public void applyEffects(EngineOptions options) {
+            // All of them first: an effect may read another option
+            for (State<?> state : options.states.values())
+                options.checkChoice(state);
             for (State<?> state : options.states.values())
                 options.applyEffect(state);
         }
