@@ -8,6 +8,6 @@ Réglages du temps dans `EngineConfig` : `setTps` (pas fixe, fixé au setup), `s
 
 **Version du jeu** (`ProjectVersion`, `Engine.projectVersion()`) : `EngineConfig.setProjectVersion`, sinon le fichier `META-INF/mightylib/game.properties` du jeu (`version=@project.version@`, filtré par `game-parent` : `structure.md`), sinon inconnue (`isKnown()` faux, textes `unknown`, jamais `null`). `full()` = le texte entier, `release()` = sans `-SNAPSHOT`.
 - Lecture par `main/internal/BuildVersions`, une fois par processus, par le chargeur de classes du moteur ; `META-INF/mightylib` n'est pas un package : lisible aussi sur le chemin de modules. Version du moteur par le même chemin (`engine.properties`), interne.
-- Fichier absent : seul l'en-tête du journal le dit. Fichier non filtré, vide ou illisible, ou plusieurs fichiers de versions différentes (le premier gagne) : WARNING `config` écrit par `setupCore`, sauf si le jeu donne sa version lui-même.
+- Fichier absent : seul l'en-tête du journal le dit. Fichier non filtré, vide ou illisible, ou plusieurs fichiers de versions différentes (le premier gagne) : WARNING `config` écrit par `setupCore` après l'en-tête, sauf si le jeu donne sa version lui-même ; de même pour `engine.properties`.
 - **En-tête du journal** : un INFO `engine` juste avant « Start program » : `Dualz 1.6.0-SNAPSHOT, MightyLibrary 1.1-SNAPSHOT, Java 21.0.9, Windows 11` (`(version unknown)` sans version).
 - Tests : `ProjectVersionTest`, `BuildVersionsTest`, `HeadlessEngineTest` (en-tête), `DemoVersionTest` (filtrage par `game-parent`).
