@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.registry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatchAttributeType;
+import io.github.mightycode.mightylib.options.Option;
+import io.github.mightycode.mightylib.options.OptionDeclaration;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FakeLoader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
@@ -177,6 +179,69 @@ class EngineRegistryTest {
                 plugin("mod", registry -> registry.screens().replace(pause, Pause.class, () -> null, "Nothing there")))));
     }
 
+    private static OptionDeclaration<?> onlyOption(Registrations registrations) {
+        assertEquals(1, registrations.options().size());
+        return registrations.options().get(0);
+    }
+
+    @Test
+    void anOptionIsRegisteredOnceInItsNamespace() {
+        Option<Boolean> subtitles = Option.toggle("game:subtitles", true);
+        IPlugin game = plugin("game", registry -> registry.options().register(subtitles, (engine, value) -> {}));
+
+        OptionDeclaration<?> declaration = onlyOption(EngineRegistry.Collect(EMPTY_ENGINE, List.of(game)));
+        assertSame(subtitles, declaration.option());
+        assertNotNull(declaration.effect());
+        assertEquals("game", declaration.plugin());
+
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(game, plugin("mod", registry -> registry.options().register(subtitles)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(plugin("game", registry -> registry.options().register(subtitles).register(subtitles)))));
+    }
+
+    // The replacement keeps the effect unless it gives its own, and the class of the values
+    @Test
+    void aLaterPluginReplacesAnOption() {
+        Option<Float> volume = Option.range("game:volume", 1f, 0f, 1f, 0f);
+        IPlugin game = plugin("game", registry -> registry.options().register(volume, (engine, value) -> {}));
+        Option<Float> louder = Option.range("game:volume", 1f, 0f, 2f, 0f);
+
+        Registrations kept = EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(game, plugin("mod", registry -> registry.options().replace(louder))));
+        assertSame(louder, onlyOption(kept).option());
+        assertEquals("mod", onlyOption(kept).plugin());
+        assertSame(onlyOption(EngineRegistry.Collect(EMPTY_ENGINE, List.of(game))).effect().getClass(),
+                onlyOption(kept).effect().getClass());
+
+        Registrations changed = EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(game, plugin("mod", registry -> registry.options().replace(louder, (engine, value) -> {}))));
+        assertNotSame(onlyOption(kept).effect().getClass(), onlyOption(changed).effect().getClass());
+
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
+                plugin("mod", registry -> registry.options().replace(Option.toggle("game:volume", true))))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(plugin("mod", registry -> registry.options().replace(volume)))));
+    }
+
+    @Test
+    void theLastPluginGivesTheDefaultOfAnOption() {
+        Option<Float> volume = Option.range("game:volume", 1f, 0f, 1f, 0f);
+        IPlugin game = plugin("game", registry -> registry.options().register(volume));
+
+        OptionDeclaration<?> declaration = onlyOption(EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
+                plugin("first", registry -> registry.options().defaultValue(volume, 0.5f)),
+                plugin("second", registry -> registry.options().defaultValue(volume, 0.25f)))));
+        assertEquals(0.25f, declaration.option().defaultValue());
+        assertEquals("game", declaration.plugin());
+        assertEquals(1f, volume.defaultValue());
+
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
+                plugin("mod", registry -> registry.options().defaultValue(volume, 3f)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(plugin("mod", registry -> registry.options().defaultValue(volume, 0.5f)))));
+    }
+
     // The formats of the batch programs: by shader name, a collision names both plugins, a later plugin replaces
     @Test
     void batchFormatsByShaderName() {
@@ -263,6 +328,7 @@ class EngineRegistryTest {
         assertTrue(registrations.isFrozen());
         assertThrows(IllegalStateException.class, () -> kept[0].resources());
         assertThrows(IllegalStateException.class, () -> kept[0].commands());
+        assertThrows(IllegalStateException.class, () -> kept[0].options());
         assertThrows(IllegalStateException.class, () -> kept[0].scripting());
         assertThrows(UnsupportedOperationException.class, () -> registrations.loaders().add(new FakeLoader()));
     }
