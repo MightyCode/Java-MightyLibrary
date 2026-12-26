@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Scroll2D;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
@@ -22,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The one-shot effect of a world in an engine without window (no renderer, no GL): made from Java, gone at the end of
- * its clip, out of the active area too; its options (layer, depth, mirror, speed, velocity, followed entity, creator and its group); what it
- * refuses before anything is made; the options a script gives in a table.
+ * its clip, out of the active area too; its options (layer, depth, mirror, speed, velocity, frame, followed entity,
+ * creator and its group); what it refuses before anything is made; the options a script gives in a table.
  */
 class EntityWorldEffectTest {
     private static final float EPSILON = 1e-4f;
@@ -181,6 +183,42 @@ class EntityWorldEffectTest {
         });
     }
 
+    // Placed on a ground: at its speed of the moment, still when it stops, its own velocity relative to it
+    @Test
+    void anEffectInAFrameGoesWithTheGround() {
+        withSet((engine, data) -> {
+            EntityWorld world = new EntityWorld();
+            try {
+                ParticleFrame2D ground = new ParticleFrame2D();
+                Scroll2D scroll = new Scroll2D().setOffset(0, 100).drive(ground);
+                EffectOptions onGround = new EffectOptions().frame(ground);
+                Entity mark = world.effect(data, "once", 1, 2, onGround);
+                Entity rolling = world.effect(data, "once", 1, 2,
+                        new EffectOptions().frame(ground).velocity(10, 0));
+                world.update(0.1f);
+                assertEquals(2, mark.y(), EPSILON, "where the frame is when it is made does not matter");
+
+                ground.setPosition(0, 105);
+                world.update(0.1f);
+                assertEquals(1, mark.x(), EPSILON);
+                assertEquals(7, mark.y(), EPSILON);
+                assertEquals(3, rolling.x(), EPSILON);
+                assertEquals(7, rolling.y(), EPSILON);
+                Entity late = world.effect(data, "once", 1, 2, onGround);
+
+                // The ground wraps around: what lies on it goes with it
+                scroll.setOffset(0, 5);
+                world.update(0.1f);
+                assertEquals(-93, mark.y(), EPSILON);
+                assertEquals(-98, late.y(), EPSILON, "from the frame at its own start");
+                world.update(0.1f);
+                assertEquals(-93, mark.y(), EPSILON, "the ground stopped");
+            } finally {
+                world.clear();
+            }
+        });
+    }
+
     @Test
     void anEffectOfACreatorIsInItsGroupAtItsLayerAndIsNotMadeWhileThisGroupLeaves() {
         withSet((engine, data) -> {
@@ -233,6 +271,8 @@ class EntityWorldEffectTest {
                         new EffectOptions().attachTo(elsewhere)));
                 assertThrows(IllegalArgumentException.class, () -> world.effect(data, "once", 0, 0,
                         new EffectOptions().attachTo(here).velocity(1, 0)));
+                assertThrows(IllegalArgumentException.class, () -> world.effect(data, "once", 0, 0,
+                        new EffectOptions().attachTo(here).frame(new ParticleFrame2D())));
                 assertThrows(NullPointerException.class, () -> world.effect(data, "once", 0, 0, null));
                 assertEquals(1, world.size(), "nothing made");
             } finally {

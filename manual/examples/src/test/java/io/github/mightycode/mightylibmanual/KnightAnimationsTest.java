@@ -77,7 +77,7 @@ class KnightAnimationsTest {
         assertEquals(0, far.hurts);
     }
 
-    // The flash of what is hurt ends at its time
+    // The flash and the shake of what is hurt end at their time
     @Test
     void theHeroFlashesWhenItIsHurt() {
         EntityWorld world = new EntityWorld();
@@ -90,6 +90,9 @@ class KnightAnimationsTest {
         assertTrue(hero.isFlashing());
         world.update(TICK);
         assertFalse(hero.isFlashing());
+        assertTrue(hero.isShaking());
+        world.update(0.25f);
+        assertFalse(hero.isShaking());
 
         hero.protect(0.5f);
         world.update(0.4f);

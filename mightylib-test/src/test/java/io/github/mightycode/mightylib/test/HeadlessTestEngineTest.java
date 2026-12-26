@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -88,15 +89,29 @@ class HeadlessTestEngineTest {
         }
     }
 
-    // The lines "--Reference ..." of the kit stay printed when a game raises its global threshold (tools/references.py)
+    @Test
+    void theIconOfTheGameIsAPngOfItsFolderIcon(@TempDir Path game) throws IOException {
+        image(game.resolve("icon/icon.png"));
+        image(game.resolve("textures/other.png"));
+        try (TestEngine engine = MightyTest.headless(config(game)).start().loadUntilDone()) {
+            Icon icon = engine.resources().getResource(Icon.class, "icon");
+            assertTrue(icon.isLoaded());
+            assertEquals(2, icon.getWidth());
+            assertFalse(engine.resources().isExistingResource(Icon.class, "other"));
+        }
+    }
+
+    // The problems only by default. The lines "--Reference ..." of the kit stay printed whatever the global threshold
+    // (tools/references.py)
     @Test
     void theCategoryOfTheKitStaysAtInfoUnlessTheGameSetsIt(@TempDir Path game) {
-        try (TestEngine engine = MightyTest.headless(config(game).setLogLevel(ELogLevel.WARNING)).start()) {
-            assertEquals(ELogLevel.WARNING, engine.engine().log().getLevel());
+        try (TestEngine engine = MightyTest.headless(config(game).setLogLevel(ELogLevel.ERROR)).start()) {
+            assertEquals(ELogLevel.ERROR, engine.engine().log().getLevel());
             assertEquals(ELogLevel.INFO, engine.engine().log().getLevel(TestEngine.LOG_CATEGORY));
         }
         try (TestEngine engine = MightyTest.headless(config(game).setLogLevel(TestEngine.LOG_CATEGORY, ELogLevel.ERROR))
                 .start()) {
+            assertEquals(ELogLevel.WARNING, engine.engine().log().getLevel(), "the default of the kit");
             assertEquals(ELogLevel.ERROR, engine.engine().log().getLevel(TestEngine.LOG_CATEGORY));
         }
     }

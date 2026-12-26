@@ -58,6 +58,22 @@ changes at once: the particles alive keep what was drawn at their birth.
 Without texture, a particle is a square of its color. The particles receive the [2D light](lighting-2d.md) as your
 sprites do.
 
+## One effect, several images
+
+The pieces of a broken object differ only by their image. Write one effect, and choose the image when you play it, with
+the [[api:ParticleOptions]]:
+
+- [[api:ParticleOptions#clip|clip("wheel")]] plays this clip of the set of animations of the emitter instead of its
+  own;
+- [[api:ParticleOptions#region|region(2)]] gives every particle the third region of the emitter, instead of one drawn at
+  random.
+
+[[example:ScrapPieces#burst]]
+
+An emitter without this clip or this region keeps its image, and a `then` without image keeps the one of the particle it
+follows: the wheel lands as a wheel. When no emitter has it, `burst` and `stream` throw an
+`IllegalArgumentException`.
+
 ## Hit the walls
 
 With a `collision`, the center of a particle is stopped by the solid cells of the grid of your
@@ -121,6 +137,9 @@ An effect made by the code finds the textures its emitters name once it is added
 The particles of one emitter that share a layer, a depth and a frame are one *group*: simulated together, drawn at
 once, from the oldest to the newest. A sprite is before or after the whole group, never between two of its particles.
 At the same layer and depth, the particles are drawn after the entities.
+
+The images chosen by the options do not split a group: its `capacity` is shared by all of them, so count the pieces
+of every image together.
 
 The memory of a group is its `capacity`, twice that with `replaceOldest`, taken at its first particle. Once the group
 is empty, the next groups of its emitter use it again; it is given back when the particles are unloaded. A full emitter

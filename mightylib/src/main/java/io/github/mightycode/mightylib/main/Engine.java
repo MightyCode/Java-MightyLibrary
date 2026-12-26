@@ -791,7 +791,7 @@ public final class Engine implements IView {
         // The thresholds of this engine; after the listeners of problems: reading the option -Dmightylib.logs.level
         // reports its invalid items
         log.resetLevels();
-        log.setLevel(config.getLogLevel());
+        log.setLevel(config.getLogLevel(underTest));
         for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
             log.setLevel(category.getKey(), category.getValue());
         // Under the thresholds of the game

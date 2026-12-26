@@ -82,7 +82,11 @@ public class TextMenuExample extends Scene {
         resume = menu.add("Continue", this::resume).setEnabled(false);
         menu.add("Options", this::showOptions);
         sound = menu.add("Sound: on", this::switchSound).setVisible(false);
-        menu.add("Quit", () -> context().requestClose());
+        TextMenuEntry quit = menu.add("Quit", () -> context().requestClose());
+        // @end
+
+        // @start region=space
+        quit.setSpaceBefore(20);
         // @end
 
         // @start region=sounds

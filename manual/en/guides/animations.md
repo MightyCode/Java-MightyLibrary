@@ -153,6 +153,16 @@ Without entities, hold a [[api:SpriteFlash]]: update it at each tick, then give 
 [[api:SpriteFlash#applyTo|applyTo]]. Its [[api:SpriteFlash#setCurve|setCurve]] makes the flash fade instead of ending
 at once, and [[api:SpriteFlash#amount|amount]] lets you drive something else with it, such as the color of a text.
 
+## Shake
+
+A hit shakes too. In an entity world, a [[api:ShakeComponent]] draws the sprites and the animations of its entity at
+their place plus an offset drawn at random at each tick, as the hero above when it is hurt.
+[[api:ShakeComponent#shake(float,float,float)|shake(seconds, x, y)]] goes from these amplitudes, in units, down to 0;
+for another curve, give it a [[api:Shaking2D]]. Only the drawing moves: the entity, its body, its boxes and the points
+of its animation stay where they are, so a shake never changes a collision. What you draw yourself with the entity
+reads [[api:ShakeComponent#offset|offset]]. In Lua, an entity declares `shake = {}` in its components, then calls
+`self.shake:play(0.3, 0.125)`.
+
 ## The state machine
 
 [[api:AnimationStateMachine]] keeps the rules out of your update: each state plays a clip (by default the clip of its
@@ -186,6 +196,10 @@ at the end of its clip: a puff of smoke or a spark that plays once.
 
 [[example:KnightAnimations#entity]]
 
+This one gives the component a renderer: it needs a window. For entities that also run without one, in a server or in
+a quick test, [[api:AnimationComponent#of|AnimationComponent.of(animator)]] makes the choice: drawn in an engine with
+windows (call it in the code of a launched scene), without drawing otherwise, with the same frames, events and ends.
+
 For a clip that plays once, the world makes the entity for you:
 [[api:EntityWorld#effect(AnimationSetData,String,float,float)|effect]]
 plays a clip that ends at a point of the world, the origin of its frames at that point, then removes the entity and
@@ -193,6 +207,10 @@ frees its drawing. It returns the entity, and an [[api:EffectOptions]] changes w
 goes:
 
 [[example:OneShotEffects#effect]]
+
+The [[api:EffectOptions#frame|frame]] of the options is the one that carries the
+[marks left by particles](particles.md): moved by a [[api:Scroll2D]] ([[api:Scroll2D#drive|drive]]), it takes the
+explosions along with the ground, whatever its speed at each tick. `velocity` is for an effect that keeps its own speed.
 
 `createdBy(entity)` puts the effect in the group of an entity, at its layer and depth: it leaves with the room. An
 effect plays to its end out of the [active area](entities.md) too. For the point where a shell lands, take the contact

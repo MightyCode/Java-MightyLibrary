@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -41,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * sound across the scenes goes on, and is a leak while nothing stops it. The placed sounds of a scene are heard from
  * the center of its camera.
  */
-@MightySceneTest(config = SceneSoundsGLTest.Config.class)
+@MightySceneTest(config = SceneSoundsGLTest.Config.class, sources = "src/test/resources/scene-sounds")
 class SceneSoundsGLTest {
     static final class Config implements Supplier<EngineConfig> {
         @Override
@@ -192,6 +193,34 @@ class SceneSoundsGLTest {
         runner.toEmptyScene();
         assertEquals(List.of(), engine.sound().getGroups(), "waited for");
         engine.resources().deleteResource(MusicData.class, "wind");
+    }
+
+    // A music of the files of the game, launched and never stopped
+    static final class FileMusicScene extends Scene {
+        @Override
+        public void launch(String[] args) {
+            engine().music().play("silence");
+        }
+    }
+
+    // The music left by a test is stopped by the kit: neither a leak nor heard by the next test (both orders)
+    private static void leavesItsMusic(SceneRunner runner) {
+        Engine engine = runner.engine().engine();
+        assertNull(engine.music().current(), "the music of the other test");
+        assertEquals(List.of(), engine.sound().getGroups());
+        runner.start(FileMusicScene::new).untilLoaded().frames(3);
+        assertEquals("silence", engine.music().current());
+        assertEquals(1, engine.sound().getGroups().size());
+    }
+
+    @Test
+    void theMusicLeftByATestIsNotALeak(SceneRunner runner) {
+        leavesItsMusic(runner);
+    }
+
+    @Test
+    void theMusicLeftByATestIsNotHeardInTheNext(SceneRunner runner) {
+        leavesItsMusic(runner);
     }
 
     static final class PlacedScene extends Scene {

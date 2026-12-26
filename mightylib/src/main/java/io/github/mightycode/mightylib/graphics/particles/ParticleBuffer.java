@@ -30,6 +30,8 @@ public final class ParticleBuffer {
     static final int INTS = 3;
     // Stopped where it touched the grid: it no longer moves
     static final int STOPPED = 1;
+    // The clip it plays, among those of its emitter (EmitterState.clips): the flags above this bit
+    static final int CLIP_SHIFT = 8;
 
     // Words of the instance of a particle, in instances: the values of the batch format, ready but its center, its
     // rotation and its region

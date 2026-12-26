@@ -219,7 +219,8 @@ public final class Particles2D implements IUpdatableDisplayable {
      *
      * @throws IllegalArgumentException when the effect is not loaded, when the position is not finite, when an
      *                                  emitter emits without end (an effect for {@link #stream}), or when an
-     *                                  emitter is placed in a frame and the options give none
+     *                                  emitter is placed in a frame and the options give none, or when no
+     *                                  emitter has the clip or the region of the options
      */
     public void burst(ParticleEffectData effect, float x, float y, ParticleOptions options) {
         EffectState state = check(effect, x, y, options, false);
@@ -268,7 +269,8 @@ public final class Particles2D implements IUpdatableDisplayable {
      * duration), after their warm-up. The options are copied. Everything is checked before a particle is born.
      *
      * @throws IllegalArgumentException when the effect is not loaded, when the position is not finite, or when an
-     *                                  emitter is placed in a frame and the options give none
+     *                                  emitter is placed in a frame and the options give none, or when no
+     *                                  emitter has the clip or the region of the options
      */
     public ParticleStream stream(ParticleEffectData effect, float x, float y, ParticleOptions options) {
         return stream(effect, x, y, options, 1f);
@@ -306,7 +308,28 @@ public final class Particles2D implements IUpdatableDisplayable {
         if (state.hasFrameSpace && options.frame() == null)
             throw new IllegalArgumentException("the particle effect '" + effect.getDataName() + "' places particles "
                     + "in a frame: give one with the options");
+        checkImage(state, options);
         return state;
+    }
+
+    // The clip or the region of the options is one of an emitter at least: a name badly written is not silent
+    private static void checkImage(EffectState state, ParticleOptions options) {
+        if (options.clip() == null && options.region() < 0)
+            return;
+        boolean clip = options.clip() == null;
+        boolean region = options.region() < 0;
+        for (int i = 0; i < state.emitters.length; ++i) {
+            if (state.effect.isFollowUp(i))
+                continue;
+            clip = clip || state.emitters[i].canPlay(options.clip());
+            region = region || options.region() < state.emitters[i].image.regionCount();
+        }
+        if (!clip)
+            throw new IllegalArgumentException("no emitter of the particle effect '" + state.data.getDataName()
+                    + "' has a set of animations with the clip '" + options.clip() + "'");
+        if (!region)
+            throw new IllegalArgumentException("no emitter of the particle effect '" + state.data.getDataName()
+                    + "' has a region " + options.region());
     }
 
     // A shape or a behavior is called in the middle of a birth or of a step
@@ -636,8 +659,10 @@ public final class Particles2D implements IUpdatableDisplayable {
             x -= pool.frame.x();
             y -= pool.frame.y();
         }
+        EmitterState state = pool.state;
+        int region = options.region() < state.image.regionCount() ? options.region() : -1;
         if (!init(pool, index, x, y, options.rotation(), options.scaleX(), options.scaleY(), options.tint(),
-                options.velocityX(), options.velocityY(), age, step, -1, -1, -1))
+                options.velocityX(), options.velocityY(), age, step, -1, -1, region, state.clipIndex(options.clip())))
             giveBack(pool.buffer);
     }
 
@@ -651,7 +676,7 @@ public final class Particles2D implements IUpdatableDisplayable {
     // of its emitter threw
     private boolean init(ParticlePool pool, int index, float x, float y, float turn, float scaleX, float scaleY,
                          int tint, float addedX, float addedY, float age, float step, float width, float height,
-                         int image) {
+                         int image, int clip) {
         EmitterState state = pool.state;
         ParticleEmitter emitter = state.emitter;
         Random random = this.random;
@@ -677,10 +702,12 @@ public final class Particles2D implements IUpdatableDisplayable {
         }
         float speed = emitter.speed().pick(random);
         float life = emitter.lifetime() == null ? Float.POSITIVE_INFINITY : emitter.lifetime().pick(random);
-        if (image < 0)
-            image = state.imageCount > 1 && !state.playsClip ? random.nextInt(state.imageCount) : 0;
+        if (state.playsClip)
+            image = state.clips[clip].firstImage;
+        else if (image < 0)
+            image = state.imageCount > 1 ? random.nextInt(state.imageCount) : 0;
         else
-            image = state.playsClip ? 0 : image % state.imageCount;
+            image %= state.imageCount;
         if (width < 0 || emitter.size() != null) {
             width = emitter.size() != null ? emitter.size().pick(random) : state.imageWidths[image];
             height = width * state.imageHeights[image] / state.imageWidths[image];
@@ -708,7 +735,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         data[at + SPIN] = spin;
         buffer.meta[index * INTS + TINT] = tint;
         buffer.meta[index * INTS + IMAGE] = image;
-        buffer.meta[index * INTS + FLAGS] = 0;
+        buffer.meta[index * INTS + FLAGS] = clip << CLIP_SHIFT;
 
         // Born during the step, or during a warm-up: it has already lived a little
         while (age > 0) {
@@ -882,7 +909,8 @@ public final class Particles2D implements IUpdatableDisplayable {
             instances[word + INSTANCE_COLOR] = BIG_ENDIAN ? Integer.reverseBytes(rgba) : rgba;
         }
         if (state.playsClip)
-            buffer.meta[index * INTS + IMAGE] = state.clipFrame(age);
+            buffer.meta[index * INTS + IMAGE] = state.clips[buffer.meta[index * INTS + FLAGS] >>> CLIP_SHIFT]
+                    .image(age);
 
         // Half the sum of its sides: at least half its diagonal, whatever its turn
         float margin = (Math.abs(width) + Math.abs(height)) * 0.5f;
@@ -1211,12 +1239,15 @@ public final class Particles2D implements IUpdatableDisplayable {
         float height = Float.intBitsToFloat(buffer.instances[index * INSTANCE_WORDS + 3]);
         int tint = buffer.meta[index * INTS + TINT];
         int image = buffer.meta[index * INTS + IMAGE];
+        // The clip chosen by the options goes on in a follow-up that draws the same image
+        int clip = next.image == state.image
+                ? next.clipIndex(state.clips[buffer.meta[index * INTS + FLAGS] >>> CLIP_SHIFT].name) : 0;
         int count = Math.round(next.emitter.burst().pick(random));
         for (int k = 0; k < count; ++k) {
             int place = place(target);
             if (place < 0)
                 return;
-            if (!init(target, place, x, y, rotation, 1, 1, tint, 0, 0, 0, 0, width, height, image))
+            if (!init(target, place, x, y, rotation, 1, 1, tint, 0, 0, 0, 0, width, height, image, clip))
                 giveBack(target.buffer);
         }
     }

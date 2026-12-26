@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
@@ -32,15 +33,19 @@ class OneShotEffectsTest {
                 Entity tank = new Entity("tank").setBox(10, 10, 2, 2);
                 world.add(tank);
 
-                OneShotEffects.shellLands(world, effects, tank, 11, 10);
-                assertEquals(5, world.size());
+                ParticleFrame2D ground = new ParticleFrame2D();
+                OneShotEffects.shellLands(world, effects, tank, ground, 11, 10);
+                assertEquals(6, world.size());
                 assertEquals(3, world.entities().get(2).layer());
                 Entity rising = world.entities().get(3);
                 Entity following = world.entities().get(4);
+                Entity onGround = world.entities().get(5);
                 tank.setPosition(20, 10);
+                ground.setPosition(0, 3);
                 world.update(0.25f);
                 assertEquals(9.5f, rising.y(), 1e-4f);
                 assertEquals(21, following.x(), 1e-4f);
+                assertEquals(13, onGround.y(), 1e-4f);
 
                 world.update(0.3f);
                 assertEquals(1, world.size(), "only the tank is left");

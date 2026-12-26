@@ -261,7 +261,10 @@ public final class TextMenu {
         return this;
     }
 
-    /** The space between the centers of two rows, in units of the camera; 0: one line and a half, the default. */
+    /**
+     * The space between the centers of two rows, in units of the camera; 0: one line and a half, the default. An
+     * entry can add its own above it ({@link TextMenuEntry#setSpaceBefore}).
+     */
     public TextMenu setSpacing(float spacing) {
         this.spacing = Math.max(0, spacing);
         return this;
@@ -324,10 +327,15 @@ public final class TextMenu {
         float width = rowWidth > 0 ? rowWidth : widestRow();
         float left = columnLeft(width);
 
+        // Of the entries shown, but the first: its row is at the position of the menu
+        float spaces = 0;
         for (TextMenuEntry entry : entries) {
             int row = model.row(entry.index());
-            if (row >= 0)
-                entry.button().setPosition(left, y + row * step - height * 0.5f).setSize(width, height);
+            if (row < 0)
+                continue;
+            if (row > 0)
+                spaces += entry.spaceBefore();
+            entry.button().setPosition(left, y + row * step + spaces - height * 0.5f).setSize(width, height);
         }
     }
 

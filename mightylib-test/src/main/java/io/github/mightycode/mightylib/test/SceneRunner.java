@@ -112,7 +112,8 @@ public final class SceneRunner {
     /**
      * Back to the empty scene, loaded: what the previous scene held is released, the GPU objects whose deletion waits
      * for frames the GPU may still draw (places of SVG images) deleted too, the musics that stop in a fade ended (10
-     * seconds of the engine at most). A music the scene did not stop goes on: its resources are still referenced.
+     * seconds of the engine at most). A music the scene did not stop goes on, its resources still referenced
+     * ({@link #resetMusic}).
      */
     public SceneRunner toEmptyScene() {
         start(EmptyTestScene::new).untilLoaded();
@@ -366,6 +367,21 @@ public final class SceneRunner {
     public SceneRunner resetRandom() {
         engine.resetRandom();
         return this;
+    }
+
+    /**
+     * Stops the music at once, its resources released: the one a scene leaves to the next is not a leak of this scene
+     * and never plays in the next test. Called by the scene extension before and after each test, on the empty scene.
+     */
+    public SceneRunner resetMusic() {
+        engine.enter();
+        try {
+            engine.engine().music().stop(0);
+            engine.step();
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /**

@@ -100,7 +100,8 @@ public final class EngineConfig {
     private int consoleHistorySize = CommandLineEditor.DEFAULT_HISTORY_SIZE;
     private boolean consoleLogsShown = true;
     private boolean consoleDataShown;
-    private ELogLevel logLevel = Logger.DEFAULT_LEVEL;
+    // Null when not set: the default depends on the engine, see getLogLevel(boolean)
+    private ELogLevel logLevel;
     private final Map<String, ELogLevel> categoryLogLevels = new LinkedHashMap<>();
     private String parsedLogLevelProperty;
     private LogLevels parsedLogLevels;
@@ -246,7 +247,10 @@ public final class EngineConfig {
         return this;
     }
 
-    // Name of an Icon resource, null for none
+    /**
+     * The icon of the main window, by its name in the resources: {@code "icon"} for {@code icon/icon.png}; null (by
+     * default) for the one of the system. It must be loaded when the engine starts.
+     */
     public EngineConfig setIconName(String iconName) {
         this.iconName = iconName;
         return this;
@@ -543,10 +547,10 @@ public final class EngineConfig {
     }
 
     /**
-     * Global threshold of the {@link Logger} channel ({@link Logger#DEFAULT_LEVEL} by default): the messages under it
-     * are dropped, in the categories without a threshold of their own. Applied when the engine starts, the command
-     * "log level" changes it. The option -Dmightylib.logs.level=&lt;level&gt;[,&lt;category&gt;=&lt;level&gt;...]
-     * overrides it (info,resources=debug).
+     * Global threshold of the {@link Logger} channel ({@link Logger#DEFAULT_LEVEL} by default, WARNING in a test
+     * engine of the kit unless set here): the messages under it are dropped, in the categories without a threshold of
+     * their own. Applied when the engine starts, the command "log level" changes it. The option
+     * -Dmightylib.logs.level=&lt;level&gt;[,&lt;category&gt;=&lt;level&gt;...] overrides it (info,resources=debug).
      */
     public EngineConfig setLogLevel(ELogLevel level) {
         this.logLevel = Objects.requireNonNull(level, "level");
@@ -869,8 +873,18 @@ public final class EngineConfig {
 
     // The global threshold of the launch option wins
     public ELogLevel getLogLevel() {
+        return getLogLevel(false);
+    }
+
+    // A test engine of the kit logs its problems only unless the configuration or the launch option asks for more: the
+    // line of a failed test is not lost among those of the engine
+    ELogLevel getLogLevel(boolean underTest) {
         LogLevels option = logLevelOption();
-        return option == null || option.global() == null ? logLevel : option.global();
+        if (option != null && option.global() != null)
+            return option.global();
+        if (logLevel != null)
+            return logLevel;
+        return underTest ? ELogLevel.WARNING : Logger.DEFAULT_LEVEL;
     }
 
     // The configured category thresholds, then the ones of the launch option over them

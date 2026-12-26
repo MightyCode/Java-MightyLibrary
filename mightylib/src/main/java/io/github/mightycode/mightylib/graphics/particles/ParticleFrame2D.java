@@ -1,9 +1,9 @@
 package io.github.mightycode.mightylib.graphics.particles;
 
 /**
- * A frame the game moves, which carries the particles of the emitters placed in {@link EParticleSpace#FRAME}: the
- * ground that scrolls under the marks left on it. A translation only. Given with the options of an effect; one
- * frame can carry many effects.
+ * A frame the game moves, which carries the particles of the emitters placed in {@link EParticleSpace#FRAME} and the
+ * one-shot effects of a world ({@code EffectOptions.frame}): the ground that scrolls under the marks left on it. A
+ * translation only. Given with the options of an effect; one frame can carry many effects.
  */
 public final class ParticleFrame2D {
     private float x;
@@ -43,7 +43,11 @@ public final class ParticleFrame2D {
         return y;
     }
 
-    int jumps() {
+    /**
+     * How many times the frame was moved at once ({@link #teleport}): what follows it by its own means jumps with it
+     * when this number changes.
+     */
+    public int jumps() {
         return jumps;
     }
 }

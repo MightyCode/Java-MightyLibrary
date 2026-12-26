@@ -3,9 +3,7 @@ package io.github.mightycode.mightylib.graphics.particles;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.resources.EngineResources;
-import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
-import org.joml.Vector4i;
 
 import java.util.Objects;
 
@@ -60,11 +58,8 @@ final class ParticleDraw {
         int count = state.imageCount;
         if (regions.length != count * 4)
             regions = new int[count * 4];
-        ParticleEmitter emitter = state.image;
-        AnimationSetData set = state.animationSet();
-        AnimationClip clip = state.playsClip && set != null && set.isLoaded() ? set.clip(emitter.clip()) : null;
-        boolean cut = texture != null && width > 0 && height > 0
-                && (clip != null ? clip.frameCount() == count : emitter.regionCount() == count);
+        int[] places = state.imagePlaces;
+        boolean cut = texture != null && width > 0 && height > 0 && places != null;
         for (int i = 0; i < count; ++i) {
             int at = i * 4;
             if (!cut) {
@@ -74,26 +69,12 @@ final class ParticleDraw {
                 regions[at + 3] = WHOLE_RIGHT;
                 continue;
             }
-            int x;
-            int y;
-            int regionWidth;
-            int regionHeight;
-            if (clip != null) {
-                Vector4i frame = clip.frame(i).getFramePositionReference();
-                x = frame.x;
-                y = frame.y;
-                regionWidth = frame.z;
-                regionHeight = frame.w;
-            } else {
-                x = emitter.regionX(i);
-                y = emitter.regionY(i);
-                regionWidth = emitter.regionWidth(i);
-                regionHeight = emitter.regionHeight(i);
-            }
+            int x = places[at];
+            int y = places[at + 1];
             regions[at] = Float.floatToRawIntBits(x / (float) width);
-            regions[at + 1] = Float.floatToRawIntBits((x + regionWidth) / (float) width);
+            regions[at + 1] = Float.floatToRawIntBits((x + places[at + 2]) / (float) width);
             regions[at + 2] = Float.floatToRawIntBits(y / (float) height);
-            regions[at + 3] = Float.floatToRawIntBits((y + regionHeight) / (float) height);
+            regions[at + 3] = Float.floatToRawIntBits((y + places[at + 3]) / (float) height);
         }
     }
 }

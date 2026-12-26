@@ -51,6 +51,11 @@ engine brings the libraries its API uses with it: JOML for the vectors, GLFW for
 `createConfig` is a method of its own because the test of the next page uses the same settings. The `DEBUG` mode
 comes back on the page about the console.
 
+To give your window an icon, put a PNG image in a folder named `icon` of your resources
+(`src/main/resources/assets/coins/icon/icon.png`, or `resources/icon/icon.png` beside your jar), 32 x 32 pixels for
+example, and add its name without extension to the settings:
+[[api:EngineConfig#setIconName|setIconName("icon")]]. Windows icons (`.ico`) are not read: export yours as a PNG.
+
 ## A scene
 
 A scene is what the engine runs and draws: a menu, a level, a game over screen. You extend [[api:Scene]] and

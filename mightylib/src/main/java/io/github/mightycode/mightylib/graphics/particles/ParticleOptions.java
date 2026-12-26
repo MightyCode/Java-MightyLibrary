@@ -4,8 +4,8 @@ import org.joml.Vector4f;
 
 /**
  * The options of an effect played by {@link Particles2D#burst} or {@link Particles2D#stream}: its place in the
- * drawing order, its turn, its size, its tint, the speed added to its particles and the frame that carries them.
- * Read at each call: one instance can serve many effects.
+ * drawing order, its turn, its size, its tint, the image of its particles, the speed added to them and the frame that
+ * carries them. Read at each call: one instance can serve many effects.
  */
 public final class ParticleOptions {
     // The options of an effect played without any
@@ -20,6 +20,8 @@ public final class ParticleOptions {
     private float velocityX;
     private float velocityY;
     private ParticleFrame2D frame;
+    private String clip;
+    private int region = -1;
 
     /** The layer the layers of the emitters are added to; 0 by default. */
     public ParticleOptions layer(int layer) {
@@ -110,6 +112,32 @@ public final class ParticleOptions {
         return this;
     }
 
+    /**
+     * The clip the particles play instead of the one of their emitter: one effect for many images, each burst choosing
+     * its own. Each emitter with a set of animations that has this clip plays it, the others keep their image; a
+     * follow-up without image of its own keeps the clip of the particle it follows.
+     *
+     * @param name {@code null} (by default) for the clip of the emitter
+     */
+    public ParticleOptions clip(String name) {
+        clip = name;
+        return this;
+    }
+
+    /**
+     * The region all the particles draw instead of one drawn at random for each: its index, from 0, in the regions of
+     * their emitter. An emitter without this region keeps its image.
+     *
+     * @param index -1 (by default) for a region drawn at random
+     * @throws IllegalArgumentException when the index is below -1
+     */
+    public ParticleOptions region(int index) {
+        if (index < -1)
+            throw new IllegalArgumentException("the index of a region, or -1, expected, got " + index);
+        region = index;
+        return this;
+    }
+
     int layer() { return layer; }
     float depth() { return depth; }
     float rotation() { return rotation; }
@@ -119,6 +147,8 @@ public final class ParticleOptions {
     float velocityX() { return velocityX; }
     float velocityY() { return velocityY; }
     ParticleFrame2D frame() { return frame; }
+    String clip() { return clip; }
+    int region() { return region; }
 
     void copy(ParticleOptions other) {
         layer = other.layer;
@@ -130,5 +160,7 @@ public final class ParticleOptions {
         velocityX = other.velocityX;
         velocityY = other.velocityY;
         frame = other.frame;
+        clip = other.clip;
+        region = other.region;
     }
 }

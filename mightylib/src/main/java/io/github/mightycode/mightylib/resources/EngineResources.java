@@ -105,8 +105,9 @@ public final class EngineResources {
     // of 16 and its multiples
     public static final String PIXEL_FONT = "enginePixel";
 
-    // Declared by the engine, but only the regular style of each family is loaded by its batch (4 MB of texture for
-    // each style, 0.5 MB for the pixel art ones): a game which uses another style loads it by a batch of its own
+    // Declared by the engine, ready with every resource loaded at the start (AllResourcesMethod, the default). By
+    // batches, the one of the engine loads the regular style of each family alone (4 MB of texture for each style,
+    // 0.5 MB for the pixel art ones): a game which uses another style loads it by a batch of its own
     public static final String DEFAULT_FONT_BOLD = "engineSansBold";
     public static final String DEFAULT_FONT_ITALIC = "engineSansItalic";
     public static final String DEFAULT_FONT_BOLD_ITALIC = "engineSansBoldItalic";

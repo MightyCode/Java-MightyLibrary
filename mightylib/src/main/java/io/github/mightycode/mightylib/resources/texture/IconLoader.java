@@ -12,9 +12,13 @@ import java.io.IOException;
 import java.util.Map;
 
 /**
- * Loads the icons of the resources (Icon).
+ * Loads the icons of the resources ({@link Icon}): the {@code .png} files placed directly in a folder named
+ * {@code icon}, and the {@code .ico} files of any folder. An icon has the name of its file without extension. The
+ * format of Windows icons is not read: a {@code .ico} file must hold an image, a PNG for example.
  */
 public final class IconLoader extends ResourceLoader {
+    // The other PNG images are textures
+    private static final String PNG_FOLDER = "icon";
 
     @Override
     public Class<? extends DataType> getType() {
@@ -40,9 +44,15 @@ public final class IconLoader extends ResourceLoader {
     public String filterFile(String path) {
         String ending = getFileExtension(path);
 
-        if (ending != null && ending.equals(".ico")) return getFileName(path);
+        if (ending != null && (ending.equals(".ico") || ending.equals(".png") && isInIconFolder(path)))
+            return getFileName(path);
 
         return null;
+    }
+
+    private static boolean isInIconFolder(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash >= 0 && path.substring(path.lastIndexOf('/', slash - 1) + 1, slash).equals(PNG_FOLDER);
     }
 
     @Override
@@ -63,7 +73,8 @@ public final class IconLoader extends ResourceLoader {
 
         // No reader for this format
         if (image == null)
-            throw new ResourceException("unsupported image format: " + icon.path());
+            throw new ResourceException("unsupported image format: " + icon.path() + (icon.path().endsWith(".ico")
+                    ? " (the format of Windows icons is not read: give a PNG in a folder " + PNG_FOLDER + ")" : ""));
 
         icon.setBufferedImage(image);
     }

@@ -1,6 +1,10 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.game.TileMapRenderer;
+import io.github.mightycode.mightylib.graphics.particles.ParticleEffect;
+import io.github.mightycode.mightylib.graphics.particles.ParticleEmitter;
+import io.github.mightycode.mightylib.graphics.particles.ParticleOptions;
+import io.github.mightycode.mightylib.graphics.particles.Particles2D;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
@@ -11,6 +15,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
@@ -19,6 +24,7 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
+import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.math.geometry.EFlip;
@@ -167,6 +173,60 @@ class TextureRegionsGLTest {
                 } finally {
                     renderers.forEach(Renderer::unload);
                     Views.engine().resources().deleteResource(data);
+                }
+            }
+        });
+    }
+
+    // Particles: the image chosen by the options of each burst, a clip of the set or a region of the texture
+    @Test
+    void theParticlesDrawTheImageOfTheirOptions(SceneRunner runner) {
+        inScene(runner, scene -> {
+            AnimationSetData set = new AnimationSetData("regionParticles", null).setContent("regionsPixel", List.of(
+                    AnimationClip.builder("corner").frame(0, 0, FRAME_WIDTH, FRAME_HEIGHT, 1f).build(),
+                    AnimationClip.builder("center").frame(FRAME_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT, 1f)
+                            .build()));
+            set.setPreloaded();
+            ParticleEffectData clips = new ParticleEffectData("clipParticles", ParticleEffect.of(
+                    ParticleEmitter.builder().burst(1).lifetime(1000).size(FRAME_WIDTH * SCALE)
+                            .animation("regionParticles", "corner").build()));
+            ParticleEffectData regions = new ParticleEffectData("regionEffect", ParticleEffect.of(
+                    ParticleEmitter.builder().burst(1).lifetime(1000).size(FRAME_WIDTH * SCALE)
+                            .texture("regionsPixel").region(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+                            .region(FRAME_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT).build()));
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Resources resources = Views.engine().resources();
+                resources.addPreLoadedResource(set);
+                resources.addResourceAndSetUp(ParticleEffectData.class, clips);
+                resources.addResourceAndSetUp(ParticleEffectData.class, regions);
+            }
+            runner.engine().loadUntilDone();
+
+            Particles2D particles;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                particles = new Particles2D();
+                particles.burst(clips, 50, 100);
+                particles.burst(clips, 100, 100, new ParticleOptions().clip("center"));
+                particles.burst(regions, 150, 100, new ParticleOptions().region(0));
+                particles.burst(regions, 200, 100, new ParticleOptions().region(1));
+                new Capture(runner).draw(particles::display);
+            }
+            runner.frames(8);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedImage image = new Capture(runner).draw(particles::display).image();
+                particles.unload();
+                Resources resources = Views.engine().resources();
+                resources.deleteResource(clips);
+                resources.deleteResource(regions);
+                resources.deleteResource(set);
+                for (int x : new int[]{50, 150}) {
+                    assertTrue(blue(image.rgb(x, 100)) > 200, "the corner at " + x + ": "
+                            + Integer.toHexString(image.rgb(x, 100)));
+                }
+                for (int x : new int[]{100, 200}) {
+                    assertTrue(green(image.rgb(x, 100)) > 200 && blue(image.rgb(x, 100)) < 50, "the center at " + x
+                            + ": " + Integer.toHexString(image.rgb(x, 100)));
+                    assertTrue(red(image.rgb(x - SCALE, 100)) > 200, "its border");
                 }
             }
         });

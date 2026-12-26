@@ -47,6 +47,9 @@ the same pixel of the ground.
 Add the scroll to the scene, and update your particles after `super.update()`: updated before the scroll, the marks would
 be a tick late on the ground.
 
+The [one-shot effects](animations.md#with-entities) of a world of entities, such as an explosion on the ground, take the
+same frame: `new EffectOptions().frame(frame)`.
+
 ## Pixel art
 
 When the camera rounds its view to the pixel, the offset is rounded to the pixel of the image too, so that the ground

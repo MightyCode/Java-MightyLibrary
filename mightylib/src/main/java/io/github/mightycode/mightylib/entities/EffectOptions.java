@@ -1,9 +1,11 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
+
 /**
  * The options of a one-shot effect ({@link EntityWorld#effect}): the size and the mirrors of its frames, its place in
- * the drawing order, the speed of its clip, and whether it moves or follows an entity. Read at each call: one instance
- * can serve many effects.
+ * the drawing order, the speed of its clip, and whether it moves, goes with a ground or follows an entity. Read at
+ * each call: one instance can serve many effects.
  */
 public final class EffectOptions {
     // The options of an effect made without any
@@ -20,6 +22,7 @@ public final class EffectOptions {
     private float speed = 1f;
     private float velocityX;
     private float velocityY;
+    private ParticleFrame2D frame;
     private Entity carrier;
     private Entity creator;
 
@@ -89,8 +92,8 @@ public final class EffectOptions {
     }
 
     /**
-     * Moves the effect at this velocity, units per second of the clock of its world; (0, 0) by default. An effect
-     * either moves or follows an entity ({@link #attachTo}).
+     * Moves the effect at this velocity, units per second of the clock of its world; (0, 0) by default. In a frame
+     * ({@link #frame}), relative to it. An effect either moves or follows an entity ({@link #attachTo}).
      *
      * @throws IllegalArgumentException when the velocity is not finite
      */
@@ -99,6 +102,18 @@ public final class EffectOptions {
             throw new IllegalArgumentException("a finite velocity expected, got " + x + ", " + y);
         velocityX = x;
         velocityY = y;
+        return this;
+    }
+
+    /**
+     * The effect goes with this frame, from the point it is made at: an explosion on a ground that speeds up, stops or
+     * wraps around ({@code Scroll2D.drive} moves the frame), as the particles of the same frame. Read at each update
+     * of the world: move the frame before it. An effect goes with a frame or follows an entity ({@link #attachTo}).
+     *
+     * @param frame null for none
+     */
+    public EffectOptions frame(ParticleFrame2D frame) {
+        this.frame = frame;
         return this;
     }
 
@@ -131,6 +146,7 @@ public final class EffectOptions {
     float speed() { return speed; }
     float velocityX() { return velocityX; }
     float velocityY() { return velocityY; }
+    ParticleFrame2D frame() { return frame; }
     Entity carrier() { return carrier; }
     Entity creator() { return creator; }
 

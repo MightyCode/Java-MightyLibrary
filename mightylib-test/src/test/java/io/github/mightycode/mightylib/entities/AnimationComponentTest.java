@@ -88,6 +88,16 @@ class AnimationComponentTest {
     }
 
     @Test
+    void anAnimationOfAGameHasNoRendererWithoutWindow() {
+        withSet(data -> {
+            Animator animator = new Animator(data);
+            AnimationComponent animation = AnimationComponent.of(animator);
+            assertNull(animation.renderer());
+            assertSame(animator, animation.animator());
+        });
+    }
+
+    @Test
     void theFramesEventsAndEndWithoutRenderer() {
         withSet(data -> {
             EntityWorld world = new EntityWorld();

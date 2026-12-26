@@ -64,6 +64,13 @@ under the menu, a vibration.
 [[api:TextMenu#setSpacing|setSpacing]] the distance to the next one. With
 [[api:TextMenu#setAlignment|setAlignment]] on the left or on the right, the position is that side of the column.
 
+To set an entry apart, *Quit* under the modes of the game for example, give it a space above it:
+
+[[example:TextMenuExample#space]]
+
+[[api:TextMenuEntry#setSpaceBefore|setSpaceBefore]] is added to the distance between the rows; the space above the
+first entry shown is ignored, so the menu stays at its position when you hide the entries before it.
+
 The mouse selects a row anywhere in the width of the column, not only on its letters, so a short label is as easy to
 click as a long one. The column is as wide as its widest label; [[api:TextMenu#setRowSize|setRowSize]] gives another
 size.
