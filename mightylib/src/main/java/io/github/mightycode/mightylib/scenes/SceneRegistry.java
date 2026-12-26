@@ -1,14 +1,11 @@
 package io.github.mightycode.mightylib.scenes;
 
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.utils.internal.IdentifierNames;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -119,26 +116,8 @@ public final class SceneRegistry {
      */
     public List<Entry> match(String name) {
         List<Entry> result = new ArrayList<>();
-        if (name == null)
-            return result;
-
-        if (name.indexOf(':') >= 0) {
-            try {
-                Entry entry = entries.get(Identifier.parse(name.toLowerCase(Locale.ROOT)));
-                if (entry != null)
-                    result.add(entry);
-            } catch (IllegalArgumentException e) {
-                // Not a valid identifier : nothing matches
-            }
-            return result;
-        }
-
-        for (Entry entry : entries.values()) {
-            if (entry.identifier.path().equalsIgnoreCase(name))
-                result.add(entry);
-        }
-
-        result.sort(Comparator.comparing(Entry::identifier));
+        for (Identifier identifier : IdentifierNames.Match(entries.keySet(), name))
+            result.add(entries.get(identifier));
         return result;
     }
 
@@ -160,15 +139,6 @@ public final class SceneRegistry {
 
     // The names to type: the path alone, the full identifier when another namespace has the same path; sorted
     public List<String> completions() {
-        Map<String, Integer> pathCount = new HashMap<>();
-        for (Identifier identifier : entries.keySet())
-            pathCount.merge(identifier.path(), 1, Integer::sum);
-
-        List<String> names = new ArrayList<>();
-        for (Identifier identifier : entries.keySet())
-            names.add(pathCount.get(identifier.path()) > 1 ? identifier.toString() : identifier.path());
-
-        Collections.sort(names);
-        return names;
+        return IdentifierNames.Completions(entries.keySet());
     }
 }

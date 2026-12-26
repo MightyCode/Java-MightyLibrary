@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.screen.internal.ScreensAccess;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -469,7 +470,7 @@ class ScreenStackTest {
         press(MenuActions.PAUSE, MenuActions.BACK);
         assertTrue(stack.isEmpty());
 
-        stack.setPauseScreen(null);
+        stack.removePauseScreen();
         press(MenuActions.PAUSE);
         assertTrue(stack.isEmpty());
     }
@@ -553,6 +554,140 @@ class ScreenStackTest {
         host.focused = false;
         stack.update();
         assertTrue(stack.isEmpty());
+    }
+
+    // Steps of a tenth of a second (FakeScreenHost)
+    private Recorded sliding(String name, float seconds) {
+        Recorded screen = new Recorded(name);
+        screen.setSlide(EDirection.Left, seconds);
+        stack.open(screen);
+        stack.update();
+        return screen;
+    }
+
+    private static void assertShown(boolean shown, ScreenStack stack) {
+        assertEquals(shown, ScreensAccess.stack().isDrawn(stack));
+    }
+
+    @Test
+    void aScreenThatSlidesIsUnloadedOnceItIsOut() {
+        Recorded below = opened("below");
+        Recorded sliding = sliding("sliding", 0.2f);
+        events.clear();
+        assertSame(sliding, stack.top(), "at once");
+        stack.update();
+        stack.update();
+        stack.update();
+
+        sliding.close();
+        stack.update();
+        assertSame(below, stack.top(), "at once");
+        assertFalse(sliding.isOpen());
+        assertEvents("below.uncovered");
+        int updates = sliding.updates;
+        stack.update();
+        assertEvents();
+        sliding.close();
+        stack.update();
+        assertEvents("sliding.unload");
+        assertEquals(updates, sliding.updates);
+        stack.update();
+        assertEvents();
+        assertThrows(IllegalStateException.class, () -> stack.open(sliding));
+    }
+
+    @Test
+    void thePauseEndsBeforeTheSlide() {
+        Recorded sliding = sliding("sliding", 1f);
+        for (int i = 0; i < 10; ++i)
+            stack.update();
+        assertTrue(host.clock.isPaused());
+        sliding.close();
+        stack.update();
+        assertFalse(host.clock.isPaused());
+        assertTrue(stack.isEmpty());
+        assertShown(true, stack);
+        leaveScene();
+        assertShown(false, stack);
+        assertEvents("sliding.launch", "sliding.unload");
+    }
+
+    // Three tenths of a second on the way in: as much on the way out
+    @Test
+    void closedWhileItComesItGoesBackFromThere() {
+        Recorded sliding = sliding("sliding", 1f);
+        for (int i = 0; i < 2; ++i)
+            stack.update();
+        sliding.close();
+        stack.update();
+        for (int i = 0; i < 2; ++i) {
+            stack.update();
+            assertShown(true, stack);
+        }
+        stack.update();
+        stack.update();
+        assertShown(false, stack);
+    }
+
+    @Test
+    void closeAllLetsEachOneGoAway() {
+        sliding("a", 0.1f);
+        sliding("b", 0.3f);
+        for (int i = 0; i < 4; ++i)
+            stack.update();
+        events.clear();
+        stack.closeAll();
+        stack.update();
+        assertEvents();
+        stack.update();
+        assertEvents("a.unload");
+        stack.update();
+        stack.update();
+        stack.update();
+        assertEvents("b.unload");
+    }
+
+    // Launched, its GL elements not there yet: it was never drawn
+    @Test
+    void aScreenClosedWhileItLoadsHasNothingToShow() {
+        host.elementsLoaded = false;
+        Recorded sliding = sliding("sliding", 1f);
+        sliding.close();
+        stack.update();
+        assertEvents("sliding.launch", "sliding.unload");
+    }
+
+    @Test
+    void aTransitionIsChecked() {
+        Screen screen = new Recorded("a");
+        assertThrows(IllegalArgumentException.class, () -> screen.setSlide(EDirection.None, 1));
+        assertThrows(IllegalArgumentException.class, () -> screen.setSlide(EDirection.Up, -1));
+        assertThrows(IllegalArgumentException.class, () -> screen.setVeil(null, Float.NaN));
+        assertDoesNotThrow(() -> screen.setSlide(null, 0));
+    }
+
+    @Test
+    void theStepsOfATransition() {
+        ScreenTransition transition = new ScreenTransition();
+        transition.open(1f, 0.5f);
+        assertEquals(0, transition.veil(1));
+        assertEquals(0, transition.slide(1));
+        transition.move(0.25f, 1f, 0.5f);
+        assertEquals(0.25f, transition.veil(1), 1e-6f);
+        assertEquals(0.125f, transition.veil(0.5f), 1e-6f, "a frame between two ticks");
+        assertEquals(0.875f, transition.slide(1), 1e-6f, "half the time: slowing down");
+        assertFalse(transition.isOver());
+        transition.move(0.75f, 1f, 0.5f);
+        assertEquals(1, transition.veil(1));
+        assertEquals(1, transition.slide(1));
+        assertTrue(transition.isOver());
+
+        // Without slide, only the veil is waited for
+        transition.leave(1f, 0f);
+        assertEquals(0, transition.slide(0));
+        assertFalse(transition.isOver());
+        transition.move(1f, 1f, 0f);
+        assertTrue(transition.isOver());
     }
 
     @Test

@@ -16,7 +16,15 @@ interface IScreenHost {
     // The time of the game, common to all the contexts of the engine: the name of the pause carries the context
     Clock clock();
 
+    // The real time of the last tick, whatever the pause
+    float realSeconds();
+
+    // Where the frame drawn now is between the two last ticks
+    float tickFraction();
+
     Identifier pauseName();
+
+    ScreenRegistry registry();
 
     // The person is still in the windows of the scene
     boolean isFocused();

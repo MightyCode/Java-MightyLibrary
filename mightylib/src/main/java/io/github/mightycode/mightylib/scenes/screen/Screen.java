@@ -15,9 +15,13 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.Direction;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Vector2f;
 
 import java.util.Objects;
 
@@ -30,7 +34,7 @@ import java.util.Objects;
  * run with the screen as the current view. A screen opens once: make another one to open it again.
  */
 public abstract class Screen implements IView {
-    private enum EState { NEW, ASKED, OPEN, CLOSED }
+    private enum EState { NEW, ASKED, OPEN, LEAVING, CLOSED }
 
     private static final String[] NO_BATCH = new String[0];
 
@@ -55,6 +59,8 @@ public abstract class Screen implements IView {
         }
     }
 
+    // Null: opened by the code, not by its name
+    private Identifier identifier;
     // Null until it is opened; kept once closed: a task of the main thread it posted may still run
     private ScreenStack stack;
     private EState state = EState.NEW;
@@ -76,6 +82,14 @@ public abstract class Screen implements IView {
     private Camera2D mainCamera, screenCamera;
     // Null: nothing between the screen and what is below
     private Color4f veilColor;
+    private float veilSeconds;
+    // The way from its place to the edge it slides from: a unit vector, y downwards; null for no slide
+    private Vector2f slideWay;
+    private float slideSeconds;
+    private final ScreenTransition transition = new ScreenTransition();
+    // The cameras are drawn away from their place
+    private boolean offset;
+    private final Vector2f center = new Vector2f();
     // Made at the launch, or when a color is first given after it
     private ScreenVeil veil;
     // Made at the first use
@@ -192,6 +206,11 @@ public abstract class Screen implements IView {
     /** The stack that opens it: to open a confirmation over it. Null before it is opened. */
     public final ScreenStack stack() { return stack; }
 
+    /** The one it was opened by ({@link ScreenStack#open(Identifier)}); null when the code made it. */
+    public final Identifier identifier() { return identifier; }
+
+    final void setIdentifier(Identifier identifier) { this.identifier = identifier; }
+
     /** Whether it is open, on top or not, loaded or not; false while its opening or after its closing. */
     public final boolean isOpen() { return state == EState.OPEN; }
 
@@ -230,13 +249,44 @@ public abstract class Screen implements IView {
 
     /**
      * The color drawn between the screen and what is below, over the whole virtual screen (copied): (0, 0, 0, 0.6)
-     * darkens the scene. Null for none, the default.
+     * darkens the scene. Null for none, the default. At once: see the other setVeil for a fade.
      */
-    public final Screen setVeil(Color4f color) {
+    public final Screen setVeil(Color4f color) { return setVeil(color, 0); }
+
+    /**
+     * A veil that comes and goes in this time, in real seconds: the inputs and the pause change at once, a screen that
+     * closes is drawn until its veil is gone. It covers the whole virtual screen, a slide does not move it.
+     */
+    public final Screen setVeil(Color4f color, float seconds) {
+        CheckSeconds(seconds);
         veilColor = color == null ? null : color.copy();
+        veilSeconds = seconds;
         makeVeil();
         return this;
     }
+
+    /**
+     * Makes the screen come from this edge or corner when it opens, and go back to it when it closes, in this time in
+     * real seconds; null for no slide, the default. It is only drawn so: the inputs and the pause change at once, a
+     * screen that closes is no longer updated, and is unloaded once it is out.
+     */
+    public final Screen setSlide(EDirection from, float seconds) {
+        CheckSeconds(seconds);
+        if (from == EDirection.None || from == EDirection.Undef)
+            throw new IllegalArgumentException("A screen slides from an edge or a corner, not from " + from);
+
+        slideWay = from == null ? null : Direction.DirectionToNormalizedVector(from);
+        slideSeconds = from == null ? 0 : seconds;
+        return this;
+    }
+
+    private static void CheckSeconds(float seconds) {
+        if (!(seconds >= 0))
+            throw new IllegalArgumentException("A transition of " + seconds + " seconds");
+    }
+
+    // Without color, nothing to wait for
+    private float veilSeconds() { return veilColor == null ? 0 : veilSeconds; }
 
     // Before the display: its GL element is waited for with those of launch
     private void makeVeil() {
@@ -292,7 +342,7 @@ public abstract class Screen implements IView {
     protected void display() {}
 
     /**
-     * Hook called when the screen closes, or when its scene is left, only if launch was called: release what launch
+     * Hook called when the screen closes, once its slide and its veil are over, or when its scene is left, only if launch was called: release what launch
      * created; the group and its elements already are.
      */
     protected void unload() {}
@@ -320,7 +370,7 @@ public abstract class Screen implements IView {
 
     void closed() { state = EState.CLOSED; }
 
-    boolean isClosed() { return state == EState.CLOSED; }
+    boolean isClosed() { return state == EState.LEAVING || state == EState.CLOSED; }
 
     // Its loading, at each tick until it is ready. Without batch it waits for no resource: a pause opens at once
     // whatever the scene is loading
@@ -351,6 +401,34 @@ public abstract class Screen implements IView {
             }
         }
         ready = host().areElementsLoaded();
+        if (ready)
+            transition.open(veilSeconds(), slideSeconds);
+    }
+
+    // Once a tick. False once it is closed and out: nothing is left to draw
+    boolean moveTransition(float seconds) {
+        if (ready)
+            transition.move(seconds, veilSeconds(), slideSeconds);
+        return state != EState.LEAVING || !transition.isOver();
+    }
+
+    // It is closed: true when it is still to be drawn, going away, and released only then
+    boolean leave() {
+        if (!ready)
+            return false;
+
+        transition.leave(veilSeconds(), slideSeconds);
+        if (transition.isOver())
+            return false;
+
+        state = EState.LEAVING;
+        try (Running ignored = new Running(this)) {
+            host().closeWindowsOf(this);
+            // An element may hold the focus of the inputs
+            if (group != null)
+                group.setActive(false);
+        }
+        return true;
     }
 
     void updateByStack() {
@@ -377,25 +455,51 @@ public abstract class Screen implements IView {
 
     boolean isReady() { return ready; }
 
-    // Not while it loads: the ones below stay seen until it is there
-    boolean hidesNow() { return hidesBelow && ready; }
+    // Not while it loads, comes or goes: the ones below stay seen until it is there
+    boolean hidesNow() { return hidesBelow && ready && isOpen() && transition.isOver(); }
 
     void displayByStack() {
         if (!ready)
             return;
 
         try (Running ignored = new Running(this)) {
-            mainCamera.prepareFrame();
-            screenCamera.prepareFrame();
+            float fraction = host().tickFraction();
+            placeCameras(1 - transition.slide(fraction));
             if (veil != null && veilColor != null)
-                veil.display(veilColor, 1);
-            display();
-            if (group != null)
-                group.display();
+                veil.display(veilColor, transition.veil(fraction));
+            // Out already, its veil still going away
+            if (transition.slide(fraction) > 0) {
+                display();
+                if (group != null)
+                    group.display();
+            }
             // Sent before the next screen draws; a rectangle it limited its draws to is not for the others
             GLContext.FlushCurrentDraws(GLContext.CAUSE_SCISSOR);
             GLContext.currentState().disableScissor();
         }
+    }
+
+    // Drawn away from their place by this part of the screen; it stays until the next frame: the mouse, which goes
+    // through the camera, follows
+    private void placeCameras(float away) {
+        if (offset) {
+            mainCamera.clearDrawnPosition();
+            screenCamera.clearDrawnPosition();
+        }
+        mainCamera.prepareFrame();
+        screenCamera.prepareFrame();
+        offset = slideWay != null && away > 0;
+        if (offset) {
+            moveAway(mainCamera, away);
+            moveAway(screenCamera, away);
+        }
+    }
+
+    // The view goes the other way for the screen to go this way
+    private void moveAway(Camera2D camera, float part) {
+        camera.getDrawnViewCenter(center);
+        camera.setDrawnViewCenter(center.x - slideWay.x * part * camera.getViewWidth(),
+                center.y - slideWay.y * part * camera.getViewHeight());
     }
 
     void endFrame() {
@@ -435,6 +539,7 @@ public abstract class Screen implements IView {
 
     // It is closed: what it holds is given back, even when its unload throws
     void release() {
+        state = EState.CLOSED;
         try (Running ignored = new Running(this)) {
             host().closeWindowsOf(this);
             if (group != null)

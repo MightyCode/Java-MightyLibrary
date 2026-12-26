@@ -31,6 +31,15 @@ final class SceneHost implements IScreenHost {
     public Clock clock() { return scene.engine().time().game(); }
 
     @Override
+    public float realSeconds() { return scene.engine().time().realDeltaTime(); }
+
+    @Override
+    public float tickFraction() { return scene.engine().time().tickFraction(); }
+
+    @Override
+    public ScreenRegistry registry() { return scene.engine().screens(); }
+
+    @Override
     public Identifier pauseName() {
         Context context = scene.context().getContext();
         return PauseName(context.getName(), context.isMain());

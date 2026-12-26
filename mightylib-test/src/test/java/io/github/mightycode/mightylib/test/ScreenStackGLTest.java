@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -161,6 +163,65 @@ class ScreenStackGLTest {
         scene.screens().closeAll();
         runner.frames(1);
         assertEquals(0, runner.execute("problems").getData().optInt("errors"));
+    }
+
+    // The first column of this color on the middle row of the squares, -1 for none
+    private static int leftOf(CapturedImage image, int rgb) {
+        for (int x = 0; x < image.width(); ++x) {
+            if ((image.rgb(x, 120) & 0xFFFFFF) == rgb)
+                return x;
+        }
+        return -1;
+    }
+
+    // From the right edge, over a veil that comes in the same time and stays in place
+    @Test
+    void aScreenSlidesInAndOut(SceneRunner runner) {
+        Stage scene = started(runner, true);
+        Square screen = new Square(GREEN, 100, 100);
+        screen.setSlide(EDirection.Right, 1).setVeil(new Color4f(0, 0, 0, 1), 1);
+        scene.screens().open(screen);
+        runner.frames(1);
+        assertEquals(-1, leftOf(runner.capture(), GREEN));
+
+        runner.frames(30);
+        CapturedImage middle = runner.capture();
+        int left = leftOf(middle, GREEN);
+        // Slowing down: an eighth of the way is left at half the time
+        assertEquals(100 + middle.width() / 8f, left, middle.width() * 0.02f);
+        int red = middle.rgb(5, 5) >> 16 & 0xFF;
+        assertTrue(red > 60 && red < 200, "half the veil: " + red);
+        // The mouse goes through the camera: it finds the elements where they are drawn
+        assertEquals(100, screen.screenCamera2D().screenToWorld(left, 120, new Vector2f()).x, 1.5f);
+
+        runner.frames(40);
+        assertEquals(100, leftOf(runner.capture(), GREEN));
+        assertEquals(0, runner.capture().rgb(5, 5) & 0xFFFFFF);
+        assertFalse(screen.screenCamera2D().isDrawnPosition());
+
+        screen.close();
+        runner.frames(31);
+        assertFalse(screen.unloaded);
+        assertTrue(leftOf(runner.capture(), GREEN) > 100);
+        runner.frames(40);
+        assertTrue(screen.unloaded);
+        assertColors(runner.capture(), RED, RED, RED, RED);
+    }
+
+    @Test
+    void theScreensBelowAreHiddenOnceTheOtherIsThere(SceneRunner runner) {
+        Stage scene = started(runner, true);
+        opened(runner, scene, new Square(GREEN, 100, 100));
+        Square above = new Square(BLUE, 160, 100);
+        above.setHidesBelow(true).setSlide(EDirection.Down, 0.5f);
+        scene.screens().open(above);
+        runner.frames(5);
+        assertColors(runner.capture(), GREEN, RED, RED, RED);
+        runner.frames(40);
+        assertColors(runner.capture(), RED, RED, BLUE, RED);
+        above.close();
+        runner.frames(5);
+        assertEquals(GREEN, runner.capture().rgb(120, 120) & 0xFFFFFF);
     }
 
     @Test

@@ -67,6 +67,8 @@ public final class ScreenStack {
     private final IScreenHost host;
     // The open ones, from the bottom to the top
     private final List<Screen> open = new ArrayList<>();
+    // Those and the closed ones that are still going away, each at its place
+    private final List<Screen> shown = new ArrayList<>();
     private final Queue<Request> requests = new ArrayDeque<>();
     private Screen top;
     // The name of the pause held, null while the stack holds none
@@ -106,6 +108,13 @@ public final class ScreenStack {
     }
 
     /**
+     * Opens the screen registered under this identifier (EngineRegistry.screens), as {@link #open(Screen)}, and
+     * returns it.
+     * @throws IllegalArgumentException if none is registered
+     */
+    public Screen open(Identifier identifier) { return open(host.registry().require(identifier).create()); }
+
+    /**
      * Closes the screen at the end of the tick, on top or not; the ones over it stay. Nothing if it is closed already.
      * @throws IllegalArgumentException if it was not opened by this stack
      */
@@ -128,11 +137,25 @@ public final class ScreenStack {
     /**
      * The pause of the scene: a new screen of the factory is opened when the player asks for it
      * ({@link MenuActions#PAUSE}: Escape, Start) and no screen is open, and the same action goes back from it
-     * ({@link Screen#back}). The scene reads no key for it. Null (the default) for none.
+     * ({@link Screen#back}). The scene reads no key for it. None by default ({@link #removePauseScreen}).
      */
     public ScreenStack setPauseScreen(Supplier<? extends Screen> factory) {
-        pauseScreen = factory;
+        pauseScreen = Objects.requireNonNull(factory, "factory");
         return this;
+    }
+
+    /** The scene opens no pause by itself any more; the one that is open stays. */
+    public ScreenStack removePauseScreen() {
+        pauseScreen = null;
+        return this;
+    }
+
+    /**
+     * The registered screen that is the pause of the scene ({@link #setPauseScreen(Supplier)}): a mod replaces it.
+     * @throws IllegalArgumentException if none is registered under this identifier
+     */
+    public ScreenStack setPauseScreen(Identifier identifier) {
+        return setPauseScreen(host.registry().require(identifier)::create);
     }
 
     /**
@@ -201,10 +224,22 @@ public final class ScreenStack {
         // By index: a hook only asks for changes, the list does not move
         for (int i = 0; i < open.size(); ++i)
             open.get(i).advance();
+        if (!shown.isEmpty())
+            moveTransitions(host.realSeconds());
         if (top != null)
             top.updateByStack();
         openPause();
         applyRequests();
+    }
+
+    private void moveTransitions(float seconds) {
+        for (int i = shown.size() - 1; i >= 0; --i) {
+            Screen screen = shown.get(i);
+            if (!screen.moveTransition(seconds)) {
+                shown.remove(i);
+                screen.release();
+            }
+        }
     }
 
     // What a hook asks meanwhile is applied in the same pass, after what was asked before
@@ -220,7 +255,7 @@ public final class ScreenStack {
             if (request.opens)
                 applyOpening(request.screen);
             else if (request.screen == null)
-                applyClosingOfAll();
+                applyClosingOfAll(false);
             else if (request.screen.isOpen())
                 applyClosing(request.screen);
         }
@@ -230,6 +265,7 @@ public final class ScreenStack {
     private void applyOpening(Screen screen) {
         Screen covered = top;
         open.add(screen);
+        shown.add(screen);
         screen.opened();
         topChanged();
         if (covered != null)
@@ -243,20 +279,26 @@ public final class ScreenStack {
         remove(screen);
         topChanged();
         try {
-            screen.release();
+            if (!screen.leave())
+                release(screen);
         } finally {
             if (wasTop && top != null)
                 top.uncover();
         }
     }
 
-    // None is uncovered: those below close too
-    private void applyClosingOfAll() {
-        List<Screen> closing = List.copyOf(open);
-        for (Screen screen : closing)
-            remove(screen);
+    // None is uncovered: those below close too. At once: without going away, those that already are included
+    private void applyClosingOfAll(boolean atOnce) {
+        List<Screen> closing = List.copyOf(atOnce ? shown : open);
+        while (!open.isEmpty())
+            remove(open.get(open.size() - 1));
         topChanged();
-        ReleaseAll(closing);
+        releaseAll(closing, atOnce);
+    }
+
+    private void release(Screen screen) {
+        shown.remove(screen);
+        screen.release();
     }
 
     private void remove(Screen screen) {
@@ -267,11 +309,13 @@ public final class ScreenStack {
     }
 
     // From the top. One that throws does not keep the others from giving back what they hold
-    private static void ReleaseAll(List<Screen> screens) {
+    private void releaseAll(List<Screen> screens, boolean atOnce) {
         RuntimeException first = null;
         for (int i = screens.size() - 1; i >= 0; --i) {
             try {
-                screens.get(i).release();
+                Screen screen = screens.get(i);
+                if (atOnce || !screen.leave())
+                    release(screen);
             } catch (RuntimeException e) {
                 if (first == null)
                     first = e;
@@ -290,8 +334,8 @@ public final class ScreenStack {
                 request.screen.abandon();
         }
         requests.clear();
-        if (!open.isEmpty())
-            applyClosingOfAll();
+        if (!shown.isEmpty())
+            applyClosingOfAll(true);
         // Asked by the unload of a screen
         requests.clear();
     }
@@ -300,29 +344,29 @@ public final class ScreenStack {
 
     // The first one drawn: those below are hidden by it
     private int firstDrawn() {
-        for (int i = open.size() - 1; i > 0; --i) {
-            if (open.get(i).hidesNow())
+        for (int i = shown.size() - 1; i > 0; --i) {
+            if (shown.get(i).hidesNow())
                 return i;
         }
         return 0;
     }
 
     private boolean isDrawn() {
-        for (int i = firstDrawn(); i < open.size(); ++i) {
-            if (open.get(i).isReady())
+        for (int i = firstDrawn(); i < shown.size(); ++i) {
+            if (shown.get(i).isReady())
                 return true;
         }
         return false;
     }
 
     private void display() {
-        for (int i = firstDrawn(); i < open.size(); ++i)
-            open.get(i).displayByStack();
+        for (int i = firstDrawn(); i < shown.size(); ++i)
+            shown.get(i).displayByStack();
     }
 
     private void endFrame() {
-        for (int i = 0; i < open.size(); ++i)
-            open.get(i).endFrame();
+        for (int i = 0; i < shown.size(); ++i)
+            shown.get(i).endFrame();
     }
 
     private void topChanged() {

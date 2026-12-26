@@ -18,6 +18,8 @@ final class FakeScreenHost implements IScreenHost {
     // Loaded and not unloaded, in the order they were asked
     final List<String> batches = new ArrayList<>();
     boolean resourcesLoaded = true, elementsLoaded = true, focused = true;
+    float realSeconds = 0.1f;
+    ScreenRegistry registry = new ScreenRegistry();
 
     FakeScreenHost(IInputManager inputs) {
         this(inputs, MainUtilsAccess.time().create(() -> 0L, 1 / 60f).game(), "main");
@@ -37,6 +39,15 @@ final class FakeScreenHost implements IScreenHost {
 
     @Override
     public Clock clock() { return clock; }
+
+    @Override
+    public float realSeconds() { return realSeconds; }
+
+    @Override
+    public float tickFraction() { return 1; }
+
+    @Override
+    public ScreenRegistry registry() { return registry; }
 
     @Override
     public Identifier pauseName() { return pause; }

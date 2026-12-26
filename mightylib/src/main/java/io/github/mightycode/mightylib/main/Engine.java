@@ -50,6 +50,7 @@ import io.github.mightycode.mightylib.resources.texture.TextureUploader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scenes.screen.ScreenRegistry;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scripting.IScriptService;
@@ -416,6 +417,17 @@ public final class Engine implements IView {
             throw new IllegalStateException("No scene registry: the engine is not started");
 
         return registrations.scenes();
+    }
+
+    /**
+     * The screens registered by the plugins, by name.
+     * @throws IllegalStateException before the start
+     */
+    public ScreenRegistry screens() {
+        if (registrations == null)
+            throw new IllegalStateException("No screen registry: the engine is not started");
+
+        return registrations.screens();
     }
 
     public GLResources glResources() { return glResources; }
