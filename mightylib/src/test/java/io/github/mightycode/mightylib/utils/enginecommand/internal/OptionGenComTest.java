@@ -108,6 +108,19 @@ class OptionGenComTest {
         assertEquals("en", options.get(LANGUAGE));
     }
 
+    // Any text is read for a list that depends on the machine: the absent ones are refused before the change
+    @Test
+    void refusesAChoiceTheMachineDoesNotHave() {
+        Option<String> screen = Option.choice("game:screen", "auto", () -> List.of("one", "two"));
+        options = OptionsAccess.options().create(Engine.current(), List.of(new OptionDeclaration<>(screen, null, "game")),
+                PlayerDataTestAccess.withExecutor(folder, new ManualExecutor()), true);
+        ok("option set screen two");
+        assertTrue(refused("option set screen three").contains("one, two"));
+        assertEquals("two", options.get(screen));
+        ok("option set screen auto");
+        assertTrue(options.isDefault(screen));
+    }
+
     @Test
     void completesTheNamesAndTheValues() {
         assertTrue(commands.complete("option ").getCandidates().containsAll(List.of("list", "get", "set", "reset")));

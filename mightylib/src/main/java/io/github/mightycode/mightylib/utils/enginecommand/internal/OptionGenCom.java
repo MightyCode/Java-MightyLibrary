@@ -95,14 +95,13 @@ public final class OptionGenCom extends BaseCommand {
         try {
             value = option.type().parse(text);
         } catch (IllegalArgumentException e) {
+            value = null;
+        }
+        // A list that depends on the machine reads any text. Checked before the change, whose effect may fail too
+        if (value == null || (!value.equals(option.defaultValue()) && option.type().constrain(value) == null))
             return CommandResult.error("The option " + option + " refuses ->" + text + "<-: " + option.type().allowed()
                     + " expected");
-        }
-        try {
-            options.get().set(option, value);
-        } catch (IllegalArgumentException e) {
-            return CommandResult.error(e.getMessage());
-        }
+        options.get().set(option, value);
         return CommandResult.ok(line(option), json(option));
     }
 
