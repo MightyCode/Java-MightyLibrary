@@ -67,6 +67,8 @@ that rests while another screen is over it. What you draw besides goes in `displ
 - Going back (Escape, the east button) calls [[api:Screen#back|back()]], which closes the screen. Override it to ask for a
   confirmation, or call [[api:Screen#setClosesOnBack|setClosesOnBack(false)]] for a question that must be answered.
 - [[api:Screen#setHidesBelow|setHidesBelow(true)]] hides the screens below, not the scene: options over a pause.
+- The cursor of the mouse is shown while the screen is on top, even in a game that hides it, and hidden again after.
+  Call [[api:Screen#setShowsCursor|setShowsCursor(false)]] for a dialog that only reads keys.
 - [[api:Screen#setInputs|setInputs]] gives the screen to [one player](local-multiplayer.md). Everyone drives it
   otherwise.
 - The screens still open when the scene is left are closed with it.
@@ -75,8 +77,8 @@ that rests while another screen is over it. What you draw besides goes in `displ
 
 Override [[api:Screen#getInvolvedBatch|getInvolvedBatch()]] to name the batches the screen needs. They are held from its
 opening to its closing, and the scene may hold the same ones. While they load, the screen has the inputs and pauses the
-game, but nothing of it is drawn; going back closes it. A pause must open at once: keep its images in a batch of the
-scene.
+game, but nothing of it is drawn; going back closes it. It waits for its own batches only, whatever the scene is loading
+at that moment. A pause should open at once: keep its images in a batch of the scene.
 
 ## Veil and slide
 
