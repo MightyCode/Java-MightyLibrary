@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
 import io.github.mightycode.mightylib.graphics.renderer.IFlashable;
+import io.github.mightycode.mightylib.graphics.renderer.ITintable;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
@@ -36,7 +37,7 @@ import java.util.Objects;
  * Placed by its position, its reference and its size like a {@link RectangleRenderer} (its scale is its size), turned
  * with its copies. Only the copies in view are drawn, as one draw; nothing is allocated by a draw in the 2D batch.
  */
-public final class RepeatedImageRenderer extends MeshRenderer implements IFlashable {
+public final class RepeatedImageRenderer extends MeshRenderer implements IFlashable, ITintable {
     private static final Vector4fc WHOLE_TEXTURE = new Vector4f(0f, 1f, 0f, 1f);
     // Added before the rounding: an offset that falls on a half pixel, up to the errors of its computation, always goes
     // to the same side
@@ -197,6 +198,7 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
     }
 
     /** Multiplies the image by this color (sRGB, copied; white: unchanged). */
+    @Override
     public RepeatedImageRenderer setTint(Color4f color) {
         setTintColor(color);
         return this;

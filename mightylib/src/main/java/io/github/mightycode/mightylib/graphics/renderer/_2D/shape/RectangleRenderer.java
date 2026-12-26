@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
 import io.github.mightycode.mightylib.graphics.renderer.IFlashable;
+import io.github.mightycode.mightylib.graphics.renderer.ITintable;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.RectangularFace;
 import io.github.mightycode.mightylib.graphics.renderer.RendererUtils;
@@ -13,7 +14,7 @@ import org.joml.Vector2f;
  * Draws a rectangle, colored or textured, of a size around a reference point: sprites, and the base of the other
  * rectangular renderers.
  */
-public class RectangleRenderer extends Shape2DRenderer implements IFlashable {
+public class RectangleRenderer extends Shape2DRenderer implements IFlashable, ITintable {
     private final RectangularFace face;
 
     public RectangleRenderer(String shaderName) {
@@ -67,6 +68,7 @@ public class RectangleRenderer extends Shape2DRenderer implements IFlashable {
      * Multiplies the texture by this color (sRGB, copied; white: unchanged). Read by programs of texture (texture2D);
      * a rectangle of color ignores it: its color is setColorMode.
      */
+    @Override
     public RectangleRenderer setTint(Color4f color) {
         setTintColor(color);
         return this;

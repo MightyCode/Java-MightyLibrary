@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
@@ -386,6 +387,43 @@ class SVGRendererGLTest {
                 assertThrows(IllegalArgumentException.class, () -> svg.setOpacity(1.5f));
                 assertThrows(IllegalArgumentException.class, () -> svg.setOpacity(Float.NaN));
                 svg.setCurrentColor(null).setOpacity(1f);
+            }
+            unload(scene, List.of(svg));
+        });
+    }
+
+    // Over the color of the file, that of currentColor and the tint of a handle, by the color of an entity too
+    @Test
+    void theTintMultipliesEveryColorOfTheFile(SceneRunner runner) {
+        inScene(runner, scene -> {
+            Vector2i screen = screen(scene);
+            SVGRenderer svg = ready(runner, scene, () -> {
+                SVGRenderer tint = new SVGRenderer(TINT);
+                tint.setReferenceDirection(EDirection.None);
+                tint.setX(screen.x / 2f);
+                tint.setY(screen.y / 2f);
+                tint.setSize(80, 80);
+                return tint;
+            }, SVGRenderer::prepare);
+            requestBatchProgram(runner, scene, List.of(svg));
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.OFF, EBatch2DMode.ORPHAN}) {
+                    Views.engine().setBatch2DMode(mode);
+                    svg.setCurrentColor(null).setTint(new Color4f(1f, 0.6f, 1f, 1f));
+                    assertEquals(0x009900, center(capture.draw(svg::display)), mode + ": the color of the file");
+
+                    svg.setCurrentColor(new Color4f(1f, 1f, 1f, 1f));
+                    new SpriteComponent(svg).setColor(0.2f, 0.4f, 0.6f, 1f);
+                    assertEquals(new Color4f(0.2f, 0.4f, 0.6f, 1f), svg.getTint());
+                    assertEquals(0x336699, center(capture.draw(svg::display)), mode + ": the color of the entity");
+
+                    svg.setTint(new Color4f(1f, 1f, 1f, 0f));
+                    assertEquals(0, capture.draw(svg::display).drawnPixels(), mode + ": transparent");
+                    svg.setTint(new Color4f(1f, 1f, 1f, 1f));
+                    assertEquals(0xFFFFFF, center(capture.draw(svg::display)), mode + ": white, unchanged");
+                }
             }
             unload(scene, List.of(svg));
         });

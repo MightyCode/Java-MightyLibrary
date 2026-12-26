@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer.RectangularFace;
 import io.github.mightycode.mightylib.graphics.renderer.IFlashable;
+import io.github.mightycode.mightylib.graphics.renderer.ITintable;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -26,7 +27,7 @@ import org.joml.Vector4i;
 /**
  * Draws the current frame of an animation on a rectangle, the origin of the frame at its position.
  */
-public final class Animation2DRenderer extends MeshRenderer implements IFlashable {
+public final class Animation2DRenderer extends MeshRenderer implements IFlashable, ITintable {
     private static final int[] INDICES = RectangularFace.IndicesForSquare();
 
     private final Vector2f referencePosition;
@@ -372,6 +373,7 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
      * break the batch: a poisoned character. A white flash is {@link #setFlash}. Read by programs of texture
      * (texture2D); others ignore it.
      */
+    @Override
     public Animation2DRenderer setTint(Color4f color) {
         setTintColor(color);
         return this;
