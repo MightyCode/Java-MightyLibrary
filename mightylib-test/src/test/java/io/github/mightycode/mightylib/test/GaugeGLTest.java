@@ -4,8 +4,10 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EGaugeFill;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.GaugeRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -84,7 +86,43 @@ class GaugeGLTest {
                     // A color given as to another renderer does not replace those of the parts
                     gauge.setColorMode(WHITE);
                     check(runner, gauge, 40, 20, (x, y) -> 0xFF0000);
+                    gauge.updateShaderValue(ShaderUniforms.COLOR, WHITE);
+                    check(runner, gauge.setValue(0.5f), 40, 20, (x, y) -> x < 20 ? 0xFF0000 : 0xFF);
                 } finally {
+                    gauge.unload();
+                }
+            }
+        });
+    }
+
+    // AUTO: the pixel is that of the view, zoom included, 40 x 20 of them whatever the size in units
+    @Test
+    void theBorderIsOnThePixelOfTheZoomedCamera(SceneRunner runner) {
+        inScene(runner, scene -> {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Camera2D camera = scene.camera2D();
+                Vector2f position = camera.getCamPosCopy();
+                Vector2f zoomBefore = camera.getZoomLevel();
+                EPixelSnap snapBefore = camera.getPixelSnap();
+                GaugeRenderer gauge = colored();
+                try {
+                    camera.setPixelSnap(EPixelSnap.ON);
+                    assertTrue(gauge.isPixelSnapped());
+                    for (float zoom : new float[]{1, 2, 4}) {
+                        camera.setZoomLevel(zoom);
+                        camera.setPos(new Vector2f(0, 0));
+                        gauge.setPosition(LEFT / zoom, TOP / zoom).setSize(40 / zoom, 20 / zoom);
+                        // 0.28 * 40 = 11.2 pixels, 0.28 * 20 = 5.6
+                        check(runner, gauge.setFill(EGaugeFill.LEFT_TO_RIGHT).setValue(0.28f), 40, 20,
+                                (x, y) -> x < 11 ? 0xFF0000 : 0xFF);
+                        check(runner, gauge.setFill(EGaugeFill.TOP_TO_BOTTOM), 40, 20,
+                                (x, y) -> y < 6 ? 0xFF0000 : 0xFF);
+                        check(runner, gauge.setValue(0.0001f), 40, 20, (x, y) -> y < 1 ? 0xFF0000 : 0xFF);
+                    }
+                } finally {
+                    camera.setZoomLevel(zoomBefore);
+                    camera.setPos(position);
+                    camera.setPixelSnap(snapBefore);
                     gauge.unload();
                 }
             }
@@ -174,6 +212,9 @@ class GaugeGLTest {
                     // 0.29 * 16 = 4.64 pixels of the image: 5 of them, 10 on the screen
                     check(runner, gauge.setValue(0.29f), 32, 64,
                             (x, y) -> x < 10 ? image.rgb(16 + x / 2, 32 + y / 2) : 0);
+                    // 0.29 * 32 = 9.28 pixels of the image: 9 of them, 18 on the screen
+                    check(runner, gauge.setFill(EGaugeFill.TOP_TO_BOTTOM), 32, 64,
+                            (x, y) -> y < 18 ? image.rgb(16 + x / 2, 32 + y / 2) : 0);
                     check(runner, gauge.setFill(EGaugeFill.CLOCKWISE), 32, 64, (x, y) -> {
                         double turn = turn((x + 0.5) / 32, (y + 0.5) / 64, EGaugeFill.CLOCKWISE);
                         if (Math.abs(turn - 0.29) < 0.02)

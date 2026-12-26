@@ -58,8 +58,9 @@ At each tick:
 ## Pixel art
 
 When the camera rounds its view to the pixel, the border between the two parts is rounded too: to the pixel of the image,
-or to that of the camera for a gauge of color. The gauge then looks full only at 1 and empty only at 0: a player who has
-one point of life left still sees a pixel of it. [[api:GaugeRenderer#setPixelSnap|setPixelSnap]] forces the rounding or
+or to that of the camera, with its zoom, for a gauge of color. Each part then keeps at least one pixel between 0 and 1: a
+player who has one point of life left still sees a pixel of it. An image drawn smaller than its size may lose this pixel
+on the screen. [[api:GaugeRenderer#setPixelSnap|setPixelSnap]] forces the rounding or
 turns it off (see [Pixel-perfect display](pixel-perfect-display.md)). Around the center nothing is rounded.
 
 ## See also

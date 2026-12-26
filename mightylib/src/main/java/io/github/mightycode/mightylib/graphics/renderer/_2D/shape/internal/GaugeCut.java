@@ -12,8 +12,8 @@ import java.util.Arrays;
 
 /**
  * A rectangle cut in two parts by a value, the filled one and the rest, in its own coordinates (0..1 from its left top
- * corner): each part is a convex polygon drawn as a fan from its first point, turning the way of the quads of the
- * engine. The two parts have the same points along the cut: neither a hole nor an overlap. Written in a batch, or in
+ * corner): each part is a polygon drawn as a fan from its first point, turning the way of the quads of the engine.
+ * The two parts have the same points along the cut: neither a hole nor an overlap. Written in a batch, or in
  * the mesh of a renderer drawn alone. One per renderer, nothing allocated by a draw.
  */
 public final class GaugeCut {

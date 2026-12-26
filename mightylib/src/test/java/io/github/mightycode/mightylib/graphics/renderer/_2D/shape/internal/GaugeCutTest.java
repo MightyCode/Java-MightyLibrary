@@ -34,14 +34,20 @@ class GaugeCutTest {
         return area;
     }
 
+    // In one of the triangles of the fan: a radial part of more than half a turn is not convex
     private static boolean contains(GaugeCut cut, int part, double x, double y) {
-        for (int i = 0; i < cut.count(part); ++i) {
-            int next = (i + 1) % cut.count(part);
-            double sideX = cut.x(part, next) - cut.x(part, i), sideY = cut.y(part, next) - cut.y(part, i);
-            if ((x - cut.x(part, i)) * sideY - (y - cut.y(part, i)) * sideX < 0)
-                return false;
+        for (int i = 2; i < cut.count(part); ++i) {
+            if (isInside(cut, part, 0, i - 1, x, y) && isInside(cut, part, i - 1, i, x, y)
+                    && isInside(cut, part, i, 0, x, y))
+                return true;
         }
-        return cut.count(part) > 0;
+        return false;
+    }
+
+    // On the inner side of the side that goes from a point of the part to another
+    private static boolean isInside(GaugeCut cut, int part, int from, int to, double x, double y) {
+        double sideX = cut.x(part, to) - cut.x(part, from), sideY = cut.y(part, to) - cut.y(part, from);
+        return (x - cut.x(part, from)) * sideY - (y - cut.y(part, from)) * sideX >= 0;
     }
 
     private static boolean hasPoint(GaugeCut cut, int part, float x, float y) {
@@ -92,7 +98,7 @@ class GaugeCutTest {
         GaugeCut cut = cut(fill, 0.25f);
         assertTrue(contains(cut, FILLED, x, y));
         assertFalse(contains(cut, REST, x, y));
-        assertTrue(contains(cut, REST, 1 - x, 1 - y) || GaugeCut.IsRadial(fill));
+        assertTrue(contains(cut, REST, 1 - x, 1 - y));
         assertFalse(contains(cut, FILLED, 1 - x, 1 - y));
     }
 

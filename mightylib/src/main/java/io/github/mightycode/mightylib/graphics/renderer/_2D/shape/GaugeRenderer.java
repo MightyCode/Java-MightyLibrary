@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batch
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.GaugeCut;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
@@ -29,7 +30,7 @@ import java.util.Objects;
  * GaugeRenderer life = new GaugeRenderer(EngineResources.COLOR_SHAPE_2D);
  * life.setPosition(16, 16).setSizePix(100, 8);
  * life.setColors(ColorList.Red(), ColorList.Black());
- * life.setValue(hitPoints / maxHitPoints);
+ * life.setValue(hitPoints / (float) maxHitPoints);
  * </pre>
  * Drawn in color by a program of color, or with an image by a program of texture ({@code EngineResources.TEXTURE_2D}):
  * the main texture or a region of it (an atlas), stretched on the whole rectangle, whose parts are multiplied by their
@@ -170,8 +171,9 @@ public final class GaugeRenderer extends MeshRenderer implements IFlashable {
 
     /**
      * Whether the border between the two parts is rounded to the pixel, that of the image or, without image, that of
-     * the camera: AUTO, the default, when the camera of the renderer rounds its view. Rounded, the gauge is full only
-     * at 1 and empty only at 0. A radial fill is never rounded.
+     * the camera: AUTO, the default, when the camera of the renderer rounds its view. Rounded, each part keeps at
+     * least one of these pixels between 0 and 1 (not seen for sure when an image is drawn smaller than its size). A
+     * radial fill, or a gauge of less than two pixels, is never rounded.
      */
     public GaugeRenderer setPixelSnap(EPixelSnap pixelSnap) {
         this.pixelSnap = Objects.requireNonNull(pixelSnap, "pixel snap");
@@ -222,7 +224,8 @@ public final class GaugeRenderer extends MeshRenderer implements IFlashable {
 
         this.part = part;
         partColor.set(color);
-        partColorValue.markChanged();
+        // Not only marked as changed: updateShaderValue may have put another color in it
+        partColorValue.setObject(partColor);
         setTintColor(color);
         super.display();
     }
@@ -233,15 +236,22 @@ public final class GaugeRenderer extends MeshRenderer implements IFlashable {
         return GaugeCut.Snapped(value, axisPixels());
     }
 
-    // The pixels along the axis of the fill: those of the image shown, else those of the camera
+    // The pixels along the axis of the fill: those of the image shown, else those of the camera, with its zoom
     private double axisPixels() {
         boolean vertical = GaugeCut.IsVertical(fill);
         IRenderTextureBindable image = getMainTexture();
         if (image == null)
             return RepeatedImageRenderer.WholePixels((double) (vertical ? scale().y : scale().x)
-                    * cameraPixelsPerUnit());
+                    * cameraPixelsPerUnit() * cameraZoom(vertical));
         return vertical ? RepeatedImageRenderer.CopyPixels(image.getHeight(), region.z, region.w)
                 : RepeatedImageRenderer.CopyPixels(image.getWidth(), region.x, region.y);
+    }
+
+    private float cameraZoom(boolean vertical) {
+        if (!(getCamera() instanceof Camera2D))
+            return 1f;
+        Camera2D camera = (Camera2D) getCamera();
+        return vertical ? camera.getZoomLevelY() : camera.getZoomLevelX();
     }
 
     @Override
