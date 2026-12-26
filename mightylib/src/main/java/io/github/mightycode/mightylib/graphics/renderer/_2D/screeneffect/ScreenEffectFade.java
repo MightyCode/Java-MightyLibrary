@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +21,7 @@ final class ScreenEffectFade {
         private ScreenEffectParameter parameter;
         private final float[] start = new float[4];
         private final float[] end = new float[4];
-        private float elapsed;
+        private double elapsed;
         private float duration;
         private ETweeningType curve;
         private ETweeningBehaviour behaviour;
@@ -141,9 +142,9 @@ final class ScreenEffectFade {
         for (int i = active - 1; i >= 0; --i) {
             Slot slot = slots.get(i);
             slot.elapsed += seconds;
-            boolean over = slot.elapsed >= slot.duration;
-            float amount = over ? 1f : Tweening.Evaluate(slot.curve, slot.behaviour, slot.elapsed, 0f, 1f,
-                    slot.duration);
+            boolean over = Durations.IsOver(slot.duration - slot.elapsed);
+            float amount = over ? 1f : Tweening.Evaluate(slot.curve, slot.behaviour, (float) slot.elapsed, 0f,
+                    1f, slot.duration);
             if (slot.parameter.kind() == EScreenEffectParameter.LUT)
                 slot.parameter.fadeMix(amount, over);
             else

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 /**
@@ -23,7 +24,7 @@ public final class ColorVeilEffect2D extends ScreenEffect2D {
     private final ScreenEffectParameter flash = color(FLASH, "mlVeilFlash", new Color4f(1f, 1f, 1f, 0f));
     // The flash in progress: its duration, what is left of it and its amount at the start
     private float flashSeconds;
-    private float flashLeft;
+    private double flashLeft;
     private float flashStart;
 
     public ColorVeilEffect2D() {
@@ -62,7 +63,7 @@ public final class ColorVeilEffect2D extends ScreenEffect2D {
      */
     public ColorVeilEffect2D flash(Color4f color, float seconds) {
         if (!(seconds > 0f)) {
-            flashLeft = 0f;
+            flashLeft = 0;
             flash.set(color.getR(), color.getG(), color.getB(), 0f);
             return this;
         }
@@ -75,16 +76,18 @@ public final class ColorVeilEffect2D extends ScreenEffect2D {
 
     /** True while a flash is falling back. */
     public boolean isFlashing() {
-        return flashLeft > 0f;
+        return flashLeft > 0;
     }
 
     @Override
     protected void update(float seconds) {
-        if (flashLeft <= 0f)
+        if (flashLeft <= 0)
             return;
 
-        flashLeft = Math.max(0f, flashLeft - seconds);
-        flash.set(flash.get(0), flash.get(1), flash.get(2), flashStart * flashLeft / flashSeconds);
+        flashLeft -= seconds;
+        if (Durations.IsOver(flashLeft))
+            flashLeft = 0;
+        flash.set(flash.get(0), flash.get(1), flash.get(2), (float) (flashStart * flashLeft / flashSeconds));
     }
 
     @Override

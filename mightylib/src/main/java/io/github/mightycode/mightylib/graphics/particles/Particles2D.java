@@ -18,6 +18,7 @@ import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -41,6 +42,8 @@ public final class Particles2D implements IUpdatableDisplayable {
     private static final float RECYCLE_AFTER = 1f;
     // The step of a warm-up without engine
     private static final float DEFAULT_STEP = 1 / 60f;
+    // Part of a particle under which the last one of a duration misses only by the rounding of the sums of its ticks
+    private static final float BIRTH_ROUNDING = 1e-3f;
     private static final boolean BIG_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN;
     // A particle crosses so many cells of the grid in a step at most: faster, it may cross a wall
     private static final int MAX_CELLS_PER_STEP = 256;
@@ -742,7 +745,7 @@ public final class Particles2D implements IUpdatableDisplayable {
             float seconds = Math.min(age, step);
             age -= seconds;
             data[at + AGE] += seconds;
-            if (data[at + AGE] >= life)
+            if (Durations.IsOver(life - data[at + AGE]))
                 return false;
             advance(pool, at, seconds, DragFactor(emitter, seconds));
             // Died on the grid before the end of the warm-up: its follow-up would have started then
@@ -997,27 +1000,29 @@ public final class Particles2D implements IUpdatableDisplayable {
                 continue;
             ParticleStream.Run run = stream.runs[i];
             ParticleEmitter emitter = run.state.emitter;
-            float left = emitter.duration() - run.elapsed;
-            if (emitter.rate() == 0 || left <= 0)
+            if (emitter.rate() == 0 || run.isOver())
                 continue;
             // A burst always ends: its emitter lost its duration in a new version of the effect
             if (stream.ofBurst && emitter.duration() == Float.POSITIVE_INFINITY)
                 continue;
-            float span = Math.min(seconds, left);
+            double left = emitter.duration() - run.elapsed;
+            run.elapsed += seconds;
+            // Its last step goes to its end: every particle of its duration is born
+            boolean ends = run.isOver();
+            float span = ends ? (float) left : seconds;
             float added = emitter.rate() * stream.rate() * span;
             float before = run.pending;
             float total = before + added;
-            int count = (int) total;
-            run.pending = total - count;
+            int count = (int) (ends ? total + BIRTH_ROUNDING : total);
+            run.pending = Math.max(0, total - count);
             for (int k = 0; k < count; ++k) {
                 // When, in the step, the births so far reach one more particle
-                float moment = (k + 1 - before) / added * span / seconds;
+                float moment = Math.min(1, (k + 1 - before) / added * span / seconds);
                 float age = seconds * (1 - moment);
                 born(poolOf(stream, run), fromX + (toX - fromX) * moment, fromY + (toY - fromY) * moment,
                         stream.options, age, age);
             }
-            run.elapsed += seconds;
-            lasts |= run.elapsed < emitter.duration();
+            lasts |= !ends;
         }
         stream.previousX = toX;
         stream.previousY = toY;
@@ -1189,7 +1194,7 @@ public final class Particles2D implements IUpdatableDisplayable {
             float age = data[at + AGE];
             if (age < 0)
                 continue;
-            if (age >= data[at + LIFE]) {
+            if (Durations.IsOver(data[at + LIFE] - age)) {
                 if (follows)
                     follow(pool, index);
                 data[at + AGE] = ENDED;
