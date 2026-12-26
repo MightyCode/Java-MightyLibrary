@@ -32,7 +32,6 @@ final class ExtensibleClasses {
             // Commands and GUI
             "io.github.mightycode.mightylib.utils.enginecommand.BaseCommand",
             "io.github.mightycode.mightylib.graphics.gui.GUI",
-            "io.github.mightycode.mightylib.graphics.gui.ValueSelector",
             // Open to the projects, EXPERIMENTAL
             "io.github.mightycode.mightylib.physics.tweenings.Tweening",
             "io.github.mightycode.mightylib.entities.Entity",

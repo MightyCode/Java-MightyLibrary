@@ -23,6 +23,9 @@ public final class Button extends GUI {
     private final Text text;
     private final Color4f textColor = new Color4f(0f, 0f, 0f, 1f);
 
+    // Drawn instead of the icon of the style, at its place and its size (the box of a CheckBox); null for none
+    private IGUIDrawable ownIcon;
+
     private float x, y, width, height;
     private String label = "";
     // What the text was made of, to make it again only when it changes
@@ -116,6 +119,14 @@ public final class Button extends GUI {
         return this;
     }
 
+    void setOwnIcon(IGUIDrawable icon) {
+        ownIcon = icon;
+    }
+
+    private IGUIDrawable icon() {
+        return ownIcon == null ? style.icon() : ownIcon;
+    }
+
     /** The top left corner, in units of the camera of the button. */
     public Button setPosition(float x, float y) {
         this.x = x;
@@ -178,7 +189,7 @@ public final class Button extends GUI {
         float left = x + style.paddingLeft(), top = y + style.paddingTop();
         float contentWidth = Math.max(0, width - style.paddingLeft() - style.paddingRight());
         float contentHeight = Math.max(0, height - style.paddingTop() - style.paddingBottom());
-        IGUIDrawable icon = style.icon();
+        IGUIDrawable icon = icon();
         boolean alone = icon != null && style.iconPlace() == EIconPlace.ALONE;
         if (icon != null) {
             float iconWidth = Math.min(style.iconWidth(), contentWidth);
@@ -191,7 +202,7 @@ public final class Button extends GUI {
             return;
 
         alignText();
-        textAnchor(layout, style, x, y, width, height);
+        textAnchor(layout, style, icon != null, x, y, width, height);
         if (!layout.equals(textAnchor)) {
             textAnchor.set(layout);
             text.setPosition(textAnchor);
@@ -204,10 +215,11 @@ public final class Button extends GUI {
 
     // The point of the text (textReference) in the content after the icon at its left (if any): the middle of its left
     // or right side, or its center
-    static void textAnchor(Vector2f into, ButtonStyle style, float x, float y, float width, float height) {
+    static void textAnchor(Vector2f into, ButtonStyle style, boolean hasIcon, float x, float y, float width,
+                           float height) {
         float left = x + style.paddingLeft();
         float right = x + width - style.paddingRight();
-        if (style.icon() != null && style.iconPlace() == EIconPlace.LEFT)
+        if (hasIcon && style.iconPlace() == EIconPlace.LEFT)
             left += style.iconWidth() + style.iconGap();
         float top = y + style.paddingTop(), bottom = y + height - style.paddingBottom();
         right = Math.max(left, right);

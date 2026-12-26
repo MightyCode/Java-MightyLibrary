@@ -4,7 +4,10 @@ import io.github.mightycode.mightylib.algorithms.astar.AStar;
 import io.github.mightycode.mightylib.algorithms.dijkstra.Dijkstra;
 import io.github.mightycode.mightylib.algorithms.graph.Graph;
 import io.github.mightycode.mightylib.algorithms.graph.Node;
-import io.github.mightycode.mightylib.graphics.gui.StrSelector;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -37,6 +40,7 @@ public final class PathsZone {
     private static final String DIJKSTRA = "Dijkstra";
     private static final String ASTAR = "A*";
     private static final float SELECTOR_WIDTH = 330f;
+    private static final float SELECTOR_HEIGHT = 58f;
 
     private static final Color4f PATH = new Color4f(0.95f, 0.8f, 0.2f, 1f);
     private static final Color4f START = new Color4f(0.2f, 0.85f, 0.35f, 1f);
@@ -55,7 +59,10 @@ public final class PathsZone {
     private final List<Vector2f> path = new ArrayList<>();
 
     private Text result;
-    private StrSelector selector;
+    private ButtonStyle selectorStyle, arrowStyle;
+    private ValueSelector<String> selector;
+    // The selector changed at this tick
+    private boolean algorithmChanged;
 
     // rect = {left, top, width, height} in units of the world
     public PathsZone(Scene scene, float[] rect) {
@@ -71,11 +78,16 @@ public final class PathsZone {
         area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Shortest path: Dijkstra or A*");
         result = area.text(DemoZoneArea.MARGIN, 48, 20).setColor(PATH);
 
-        // A selector is always drawn on the screen camera: fixed in the top right corner of the window
+        // The selector is drawn with the screen camera: fixed in the top right corner of the window
         Vector2i window = scene.context().getWindow().getInfo().getVirtualSizeRef();
-        selector = new StrSelector(new String[]{DIJKSTRA, ASTAR}, scene.context(),
-                new Vector2f(window.x - DemoZoneArea.MARGIN - SELECTOR_WIDTH, DemoZoneArea.MARGIN), SELECTOR_WIDTH);
-        selector.init(ActionId.LEFT_CLICK);
+        selectorStyle = new ButtonStyle().setBackground(new ColorDrawable(new Color4f(1f)));
+        arrowStyle = ButtonStyle.textOnly().setTextColor(EGUIState.HOVERED, new Color4f(0.5f))
+                .setTextColor(EGUIState.PRESSED, new Color4f(0.5f));
+        selector = new ValueSelector<>(scene.context(), selectorStyle, arrowStyle, List.of(DIJKSTRA, ASTAR),
+                String::valueOf, scene.screenCamera2D());
+        selector.setPosition(window.x - DemoZoneArea.MARGIN - SELECTOR_WIDTH, DemoZoneArea.MARGIN)
+                .setSize(SELECTOR_WIDTH, SELECTOR_HEIGHT).setFontSize(24)
+                .onChange(algorithm -> algorithmChanged = true);
 
         // A few walls to make the path bend
         for (int y = 3; y < ROWS - 2; ++y)
@@ -107,12 +119,13 @@ public final class PathsZone {
 
     /** The mouse in the world: walls, start and end on the cell under it. */
     public void update(IInputManager input, Vector2f mouse) {
-        selector.update();
-        boolean changed = selector.isUpdated();
+        algorithmChanged = false;
+        selector.update(input, ActionId.LEFT_CLICK);
+        boolean changed = algorithmChanged;
 
         Vector2i cell = grid.cellAt(mouse.x, mouse.y);
         // A click on the selector is its own, not one of the cell under it
-        boolean press = input.inputPressed(ActionId.LEFT_CLICK) && !changed;
+        boolean press = input.inputPressed(ActionId.LEFT_CLICK) && !selectorClicked();
         if (cell != null && press && input.getState(ActionId.SHIFT)) {
             // The start moves, never on the end, and its cell becomes free
             press = false;
@@ -136,7 +149,7 @@ public final class PathsZone {
 
     /** true when the last update took the left click on the selector: the other grids leave it. */
     public boolean selectorClicked() {
-        return selector.isUpdated();
+        return selector.isActivated();
     }
 
     public void display() {
@@ -153,6 +166,8 @@ public final class PathsZone {
         painter.unload();
         if (selector != null) {
             selector.unload();
+            selectorStyle.unload();
+            arrowStyle.unload();
             selector = null;
         }
     }

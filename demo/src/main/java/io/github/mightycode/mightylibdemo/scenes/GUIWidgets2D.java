@@ -2,10 +2,10 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.EIconPlace;
 import io.github.mightycode.mightylib.graphics.gui.EOrientation;
-import io.github.mightycode.mightylib.graphics.gui.EnumSelector;
 import io.github.mightycode.mightylib.graphics.gui.GUIList;
 import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
 import io.github.mightycode.mightylib.graphics.gui.ScrollList;
@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.graphics.gui.TextField;
 import io.github.mightycode.mightylib.graphics.gui.TextMenu;
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
 import io.github.mightycode.mightylib.graphics.gui.TextureDrawable;
+import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
@@ -48,7 +49,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * GUI widgets, the zones of a fixed interface (DemoZones.screen). widgets: the square goes back and forth with the
- * tweening type chosen in the EnumSelector; the horizontal slider sets its size, the vertical slider the amplitude of
+ * tweening type chosen in the ValueSelector; the horizontal slider sets its size, the vertical slider the amplitude of
  * the shake that Enter starts (Shaking2D driven by a Vector2fTweening going from the amplitude to zero). textfield: a
  * TextField and the focus of the window. Click the field to type (Ctrl+A/C/X/V, arrows, Home/End, mouse selection);
  * Escape, Enter, Up, Down or a click elsewhere give the focus back. While the field has it, the scene sees no key
@@ -77,7 +78,8 @@ public class GUIWidgets2D extends Scene {
 
     private static final Color4f TEXT_COLOR = new Color4f(1, 1, 1, 1);
 
-    private EnumSelector<ETweeningType> typeSelector;
+    private ButtonStyle selectorStyle, arrowStyle;
+    private ValueSelector<ETweeningType> typeSelector;
     private SliderStyle sliderStyle;
     private Slider sizeSlider;
     private Slider amplitudeSlider;
@@ -156,8 +158,12 @@ public class GUIWidgets2D extends Scene {
     }
 
     private void launchWidgets() {
-        typeSelector = new EnumSelector<>(ETweeningType.values(), context(), new Vector2f(40, 80), 360);
-        typeSelector.init(ActionId.LEFT_CLICK);
+        selectorStyle = new ButtonStyle().setBackground(new ColorDrawable(new Color4f(0.85f, 0.87f, 0.92f, 1f))
+                .setColor(EGUIState.HOVERED, new Color4f(1f)).setColor(EGUIState.PRESSED, new Color4f(1f)));
+        arrowStyle = ButtonStyle.textOnly().setTextColor(EGUIState.HOVERED, new Color4f(0.5f))
+                .setTextColor(EGUIState.PRESSED, new Color4f(0.5f));
+        typeSelector = new ValueSelector<>(context(), selectorStyle, arrowStyle, List.of(ETweeningType.values()))
+                .setPosition(40, 80).setSize(360, 56).setFontSize(24).onChange(type -> startTravel());
 
         sliderStyle = new SliderStyle();
         sizeSlider = new Slider(context(), sliderStyle, EOrientation.HORIZONTAL, 20, 200)
@@ -316,12 +322,9 @@ public class GUIWidgets2D extends Scene {
 
         IInputManager input = context().getInputManager();
 
-        typeSelector.update();
+        typeSelector.update(input, ActionId.LEFT_CLICK);
         sizeSlider.update(input, ActionId.LEFT_CLICK);
         amplitudeSlider.update(input, ActionId.LEFT_CLICK);
-
-        if (typeSelector.isUpdated())
-            startTravel();
 
         travel.update();
         if (shaking != null) {
@@ -462,6 +465,8 @@ public class GUIWidgets2D extends Scene {
             return;
 
         typeSelector.unload();
+        selectorStyle.unload();
+        arrowStyle.unload();
         sizeSlider.unload();
         amplitudeSlider.unload();
         sliderStyle.unload();

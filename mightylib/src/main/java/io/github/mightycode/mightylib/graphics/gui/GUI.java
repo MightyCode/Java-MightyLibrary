@@ -199,6 +199,11 @@ public abstract class GUI {
             state = EGUIState.HOVERED;
     }
 
+    // An element drawn as a part of another one: in the state it is given
+    void showState(EGUIState state) {
+        this.state = state;
+    }
+
     // Neither selected nor activated: its group stopped or left it
     void clearSelection() {
         activated = false;

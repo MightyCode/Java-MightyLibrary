@@ -1,188 +1,290 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
-import io.github.mightycode.mightylib.graphics.text.Text;
-import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
-import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
- * Left / right selector over an array of values, shown by name. Subclasses give the name of a value.
+ * One value among several, shown by its name between two arrows: a language, a resolution. Left and Right (in a
+ * GUIGroup) and a click on an arrow choose the neighbor value; a validation, or a click between the arrows, the next
+ * one. Its rectangle is given by its top left corner and its size, in units of its camera (virtual pixels of the
+ * screen by default). Its styles are shared, never copied (ButtonStyle).
  */
-public abstract class ValueSelector<T> {
-    private final T[] values;
+public final class ValueSelector<T> extends GUI {
+    // An arrow is as wide as high, at most this part of the selector
+    private static final float LARGEST_ARROW = 0.3f;
 
-    private boolean updated;
+    private final WindowContext context;
+    private List<T> values;
     private int selected;
-    private boolean canLoop;
+    private boolean canLoop = true;
+    private Function<? super T, String> names;
+    private Consumer<? super T> changeListener;
 
-    private final Text typeSelectedName;
-    private final RectangleRenderer background;
-    private final Button chooseLeft, chooseRight;
-    // The style of the arrows, unloaded with the selector
-    private final ButtonStyle leftStyle, rightStyle;
+    private float x, y, width, height;
+    // The background and the name, on the whole rectangle, and the two arrows over it
+    private final Button name, left, right;
 
-    private final IInputManager inputManager;
+    // -1 the left arrow, 1 the right one, 0 none: under the mouse, and the one the click held began on
+    private int arrowOver, arrowPressed;
+    private boolean clickHeld;
+    private final Vector2f cursor = new Vector2f();
 
-    private InputAction clickActionId;
+    /** A selector drawn with the screen camera of the current view, its values shown by String.valueOf. */
+    public ValueSelector(WindowContext context, ButtonStyle style, ButtonStyle arrowStyle, List<T> values) {
+        this(context, style, arrowStyle, values, String::valueOf, Views.current().screenCamera2D());
+    }
 
-    /** Selector at the top right of the window (default position). */
-    protected ValueSelector(T[] values, WindowContext context){
-        this(values, context, DefaultPosition(context), DefaultWidth(context));
+    /** A selector drawn with the screen camera of the current view, its values shown by the names this gives. */
+    public ValueSelector(WindowContext context, ButtonStyle style, ButtonStyle arrowStyle, List<T> values,
+                         Function<? super T, String> names) {
+        this(context, style, arrowStyle, values, names, Views.current().screenCamera2D());
     }
 
     /**
-     * @param position top left corner of the selector, in virtual window pixels
-     * @param width width of the selector in pixels (the height is 8% of the window height)
+     * A selector drawn with this camera: its rectangle in its units.
+     * @param style      the background and the name
+     * @param arrowStyle the two arrows
+     * @param values     copied, without null; the first one is selected
+     * @throws IllegalArgumentException without value
      */
-    protected ValueSelector(T[] values, WindowContext context, Vector2f position, float width){
-        this.values = values;
-        this.inputManager = context.getInputManager();
-        float height = context.getWindow().getInfo().getVirtualSizeCopy().y * 0.08f;
-        float textY = position.y + height * 0.125f;
-
-        // Drawn with the screen camera of the view, like its buttons (GUI)
-        Camera2D screen = Views.current().screenCamera2D();
-        typeSelectedName = new Text();
-        typeSelectedName.setReferenceCamera(screen);
-        typeSelectedName.setColor(ColorList.Blue())
-                .setAlignment(ETextAlignment.Center)
-                .setReference(EDirection.Up)
-                .setPosition(new Vector2f(position.x + width * 0.515f, textY))
-                .setFontSize(20);
-
-        // The arrows: buttons of the height of the selector, 30 % of its width, centered at 21 % and 82 % of it; gray
-        // when selected, the right one lighter
-        leftStyle = ButtonStyle.textOnly().setTextColor(EGUIState.HOVERED, new Color4f(0.5f))
-                .setTextColor(EGUIState.PRESSED, new Color4f(0.5f));
-        rightStyle = ButtonStyle.textOnly().setTextColor(EGUIState.HOVERED, new Color4f(0.8f))
-                .setTextColor(EGUIState.PRESSED, new Color4f(0.8f));
-        float arrowWidth = width * 0.3f;
-        chooseLeft = new Button(context, leftStyle, screen);
-        chooseLeft.setPosition(position.x + width * 0.21f - arrowWidth * 0.5f, position.y)
-                .setSize(arrowWidth, height).setText("<-").text().setFontSize(30);
-        chooseRight = new Button(context, rightStyle, screen);
-        chooseRight.setPosition(position.x + width * 0.82f - arrowWidth * 0.5f, position.y)
-                .setSize(arrowWidth, height).setText("->").text().setFontSize(30);
-
-        background = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
-        background.setReferenceCamera(screen);
-        background.setColorMode(ColorList.White());
-        background.setPosition(new Vector2f(position));
-        background.setSizePix(width, height);
-
-        canLoop = true;
-
-        updated = false;
-
-        setSelected(0);
+    public ValueSelector(WindowContext context, ButtonStyle style, ButtonStyle arrowStyle, List<T> values,
+                         Function<? super T, String> names, Camera2D camera) {
+        super(camera);
+        this.context = Objects.requireNonNull(context, "context");
+        this.names = Objects.requireNonNull(names, "names");
+        this.values = Checked(values);
+        name = new Button(context, style, camera);
+        left = new Button(context, arrowStyle, camera).setText("<");
+        right = new Button(context, arrowStyle, camera).setText(">");
+        showName();
     }
 
-    private static Vector2f DefaultPosition(WindowContext context) {
-        return new Vector2f(context.getWindow().getInfo().getVirtualSizeCopy().x * 0.835f, 0f);
+    private static <V> List<V> Checked(List<V> values) {
+        if (values.isEmpty())
+            throw new IllegalArgumentException("A selector needs a value");
+        return List.copyOf(values);
     }
 
-    private static float DefaultWidth(WindowContext context) {
-        return context.getWindow().getInfo().getVirtualSizeCopy().x * 0.165f;
-    }
-
-    public final void init(InputAction clickActionId){
-        this.clickActionId = clickActionId;
-    }
-
-    /** Reads the mouse and the click action (init): an arrow clicked chooses the neighbour value. */
-    public final void update()
-    {
-        if (clickActionId == null)
-            return;
-
-        chooseLeft.update(inputManager, clickActionId);
-        chooseRight.update(inputManager, clickActionId);
-        if (chooseLeft.isActivated()){
-            setSelected(selected - 1);
-            updated = true;
-        } else if (chooseRight.isActivated()){
-            setSelected(selected + 1);
-            updated = true;
-        }
-    }
-
-    public final boolean isUpdated(){
-        return updated;
-    }
-
-    public final void display(){
-        updated = false;
-        background.display();
-        chooseLeft.display();
-        chooseRight.display();
-        typeSelectedName.display();
-    }
-
-    // Looping (the default): past the last value comes the first, before the first the last; otherwise kept at the ends
-    public final ValueSelector<T> setCanLoop(boolean canLoop){
-        this.canLoop = canLoop;
-
-        return setIndex(selected);
-    }
-
-    public final ValueSelector<T> setIndex(int i){
-        setSelected(i);
-
+    /** The top left corner, in units of the camera of the selector. */
+    public ValueSelector<T> setPosition(float x, float y) {
+        this.x = x;
+        this.y = y;
+        layout();
         return this;
     }
 
-    private void setSelected(int i){
-        this.selected = i;
-
-        if (selected < 0){
-            if (canLoop)
-                selected = size() - 1;
-            else
-                selected = 0;
-        } else if (selected >= size()){
-            if (canLoop)
-                selected = 0;
-            else
-                selected = size() - 1;
-        }
-
-        typeSelectedName.setText(getSelectedName());
+    /** The size of the whole selector, its arrows included, in units of its camera (negative values are taken as 0). */
+    public ValueSelector<T> setSize(float width, float height) {
+        this.width = Math.max(0, width);
+        this.height = Math.max(0, height);
+        layout();
+        return this;
     }
 
-    public final int size() {
-        return values.length;
+    private void layout() {
+        float arrow = Math.min(height, width * LARGEST_ARROW);
+        name.setPosition(x, y).setSize(width, height);
+        left.setPosition(x, y).setSize(arrow, height);
+        right.setPosition(x + width - arrow, y).setSize(arrow, height);
     }
 
-    public final T getSelected(){
-        return values[selected];
+    /** The font of the name and of the arrows. */
+    public ValueSelector<T> setFont(String fontName) {
+        name.text().setFont(fontName);
+        left.text().setFont(fontName);
+        right.text().setFont(fontName);
+        return this;
     }
 
-    public final String getSelectedName(){
-        return nameOf(values[selected]);
+    /** The size of the name and of the arrows, in pixels of font (Text.setFontSize). */
+    public ValueSelector<T> setFontSize(float size) {
+        name.text().setFontSize(size);
+        left.text().setFontSize(size);
+        right.text().setFontSize(size);
+        return this;
     }
 
-    // Hook: the text shown for a value
-    protected abstract String nameOf(T value);
+    // ---- Values ----
 
-    public final T[] getValues(){
+    public T getSelected() {
+        return values.get(selected);
+    }
+
+    /** The text shown for the selected value. */
+    public String getSelectedName() {
+        return name.label();
+    }
+
+    /** The values, in their order; unmodifiable. */
+    public List<T> getValues() {
         return values;
     }
 
-    public final void unload(){
-        background.unload();
-        chooseLeft.unload();
-        chooseRight.unload();
-        leftStyle.unload();
-        rightStyle.unload();
-        typeSelectedName.unload();
+    /** Selects a value without telling onChange; false if it is not one of them (the selection stays). */
+    public boolean select(T value) {
+        int index = values.indexOf(value);
+        if (index < 0)
+            return false;
+
+        selected = index;
+        showName();
+        return true;
+    }
+
+    /**
+     * Replaces the values, without telling onChange: the selected one stays if it is still there (equals), else the
+     * first one is.
+     * @throws IllegalArgumentException without value
+     */
+    public ValueSelector<T> setValues(List<T> values) {
+        List<T> checked = Checked(values);
+        T before = getSelected();
+        this.values = checked;
+        selected = Math.max(0, checked.indexOf(before));
+        showName();
+        return this;
+    }
+
+    /** What gives the text of a value, read again at once: after a change of language, too. */
+    public ValueSelector<T> setNames(Function<? super T, String> names) {
+        this.names = Objects.requireNonNull(names, "names");
+        showName();
+        return this;
+    }
+
+    /** Whether the first value comes after the last one, and back; true by default. */
+    public ValueSelector<T> setCanLoop(boolean canLoop) {
+        this.canLoop = canLoop;
+        return this;
+    }
+
+    /** Told the value each time the player changes it, not by select nor setValues; one listener, null for none. */
+    public ValueSelector<T> onChange(Consumer<? super T> listener) {
+        changeListener = listener;
+        return this;
+    }
+
+    private void showName() {
+        name.setText(String.valueOf(names.apply(values.get(selected))));
+    }
+
+    private boolean canStep(int way) {
+        return canLoop ? values.size() > 1 : selected + way >= 0 && selected + way < values.size();
+    }
+
+    // Chosen by the player: the next value (1) or the previous one (-1)
+    private void step(int way) {
+        if (!canStep(way))
+            return;
+
+        selected = Math.floorMod(selected + way, values.size());
+        showName();
+        if (changeListener != null)
+            changeListener.accept(getSelected());
+    }
+
+    // ---- Inputs ----
+
+    /** Left and Right choose the neighbor value, and never leave the selector. */
+    @Override
+    public boolean navigate(EDirection direction) {
+        if (direction != EDirection.Left && direction != EDirection.Right)
+            return false;
+
+        step(direction == EDirection.Left ? -1 : 1);
+        return true;
+    }
+
+    /** The arrows under the mouse. */
+    @Override
+    public void tick(GUITick tick) {
+        boolean held = tick.isClickHeld();
+        boolean clicked = tick.isClicked();
+        arrowOver = state() == EGUIState.NORMAL || !tick.isMouseOver() ? 0 : arrowAt(tick);
+        if (clicked)
+            arrowPressed = arrowOver;
+        // Kept at the tick of the release: it validates the selector with the trigger Released
+        else if (!held && !clickHeld)
+            arrowPressed = 0;
+        clickHeld = held;
+
+        // Last: the listener can do anything
+        if (clicked && arrowPressed != 0)
+            step(arrowPressed);
+    }
+
+    private int arrowAt(GUITick tick) {
+        referenceCamera().screenToWorld(tick.mouse().posX(), tick.mouse().posY(), cursor);
+        if (cursor.x <= left.getX() + left.getWidth())
+            return -1;
+        return cursor.x >= right.getX() ? 1 : 0;
+    }
+
+    /** The next value, unless the click was on an arrow. */
+    @Override
+    public void validated() {
+        if (arrowPressed == 0)
+            step(1);
+    }
+
+    @Override
+    public void interrupted() {
+        arrowPressed = 0;
+        clickHeld = false;
+    }
+
+    /** True when the mouse is in the rectangle of the selector. */
+    @Override
+    public boolean GUIMouseSelected() {
+        Vector2f mouse = referenceCamera().transformPosition(context.getMouseManager().pos());
+        return Button.Contains(x, y, width, height, mouse.x, mouse.y);
+    }
+
+    @Override
+    public void bounds(Vector4f destination) {
+        destination.set(x, y, x + width, y + height);
+    }
+
+    @Override
+    public boolean mouseDisableIt() {
+        return true;
+    }
+
+    // ---- Drawing ----
+
+    @Override
+    public void display() {
+        name.showState(state());
+        name.display();
+        displayArrow(left, -1);
+        displayArrow(right, 1);
+    }
+
+    // An arrow is lit on its own; one that leads nowhere is shown disabled
+    private void displayArrow(Button arrow, int way) {
+        EGUIState state = state();
+        if (!canStep(way))
+            state = EGUIState.DISABLED;
+        else if (state != EGUIState.DISABLED && arrowOver != way)
+            state = EGUIState.NORMAL;
+        arrow.showState(state);
+        arrow.display();
+    }
+
+    /** Unloads the texts; the styles stay (their owner unloads them). */
+    @Override
+    public void unload() {
+        name.unload();
+        left.unload();
+        right.unload();
     }
 }

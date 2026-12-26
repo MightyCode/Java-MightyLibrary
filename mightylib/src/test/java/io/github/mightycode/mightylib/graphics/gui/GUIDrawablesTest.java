@@ -193,19 +193,19 @@ class GUIDrawablesTest {
         Vector2f center = new Vector2f();
         // Padding of 4 on each side
         ButtonStyle style = new ButtonStyle();
-        Button.textAnchor(center, style, 10, 20, 100, 40);
+        Button.textAnchor(center, style, style.icon() != null, 10, 20, 100, 40);
         assertEquals(new Vector2f(60, 40), center);
 
         // An icon of 16 at the left, 4 before the text
         style.setIcon(new ColorDrawable(new Color4f(1f)));
-        Button.textAnchor(center, style, 10, 20, 100, 40);
+        Button.textAnchor(center, style, style.icon() != null, 10, 20, 100, 40);
         assertEquals(new Vector2f(70, 40), center);
         style.setIconPlace(EIconPlace.ALONE);
-        Button.textAnchor(center, style, 10, 20, 100, 40);
+        Button.textAnchor(center, style, style.icon() != null, 10, 20, 100, 40);
         assertEquals(new Vector2f(60, 40), center);
 
         // Smaller than its padding: at the start of the content, never past it
-        Button.textAnchor(center, new ButtonStyle(), 10, 20, 6, 4);
+        Button.textAnchor(center, new ButtonStyle(), false, 10, 20, 6, 4);
         assertEquals(new Vector2f(14, 24), center);
     }
 
@@ -217,21 +217,21 @@ class GUIDrawablesTest {
         assertEquals(EDirection.None, Button.textReference(ETextAlignment.Center));
 
         style.setTextAlign(ETextAlignment.Left);
-        Button.textAnchor(anchor, style, 10, 20, 100, 40);
+        Button.textAnchor(anchor, style, style.icon() != null, 10, 20, 100, 40);
         assertEquals(new Vector2f(15, 40), anchor);
         assertEquals(EDirection.Left, Button.textReference(ETextAlignment.Left));
 
         style.setTextAlign(ETextAlignment.Right);
-        Button.textAnchor(anchor, style, 10, 20, 100, 40);
+        Button.textAnchor(anchor, style, style.icon() != null, 10, 20, 100, 40);
         assertEquals(new Vector2f(103, 40), anchor);
         assertEquals(EDirection.Right, Button.textReference(ETextAlignment.Right));
 
         // After the icon at its left, never past the content
         style.setIcon(new ColorDrawable(RED)).setTextAlign(ETextAlignment.Left);
-        Button.textAnchor(anchor, style, 10, 20, 100, 40);
+        Button.textAnchor(anchor, style, style.icon() != null, 10, 20, 100, 40);
         assertEquals(new Vector2f(35, 40), anchor);
         style.setTextAlign(ETextAlignment.Right);
-        Button.textAnchor(anchor, style, 10, 20, 20, 40);
+        Button.textAnchor(anchor, style, style.icon() != null, 10, 20, 20, 40);
         assertEquals(new Vector2f(35, 40), anchor);
     }
 
