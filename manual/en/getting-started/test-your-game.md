@@ -17,6 +17,9 @@ tests. It starts the engine with the settings that `config` gives (here those of
 - `start(CoinScene::new)` changes to your scene, and `untilLoaded()` waits until it is launched;
 - `key(GLFW_KEY_RIGHT, 10)` holds the right arrow during the next 10 ticks, and `frames(10)` runs 10 ticks and
   frames of the game;
+- `ticks(600)` runs 600 ticks without drawing anything: for the long waits of a test that checks rules. A machine
+  without graphics card, such as the one of a continuous integration, draws each pixel with its processor, and a whole
+  game drawn there takes minutes. Call `frames(1)` before you look at what is on the screen;
 - `scene()` is the current scene, here your `CoinScene`.
 
 The time of the game is driven by the test, not by the clock of the machine: each tick lasts the same, so the test

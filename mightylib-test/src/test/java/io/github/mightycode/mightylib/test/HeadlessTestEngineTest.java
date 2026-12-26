@@ -35,6 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -185,6 +186,24 @@ class HeadlessTestEngineTest {
             assertEquals(0.5f + 2 * TICK, engine.time(), 1e-5);
             assertEquals(engine.time(), GameTime.RealTime(), 1e-5);
             assertEquals(TICK, GameTime.FixedDeltaTime(), 1e-6);
+        }
+    }
+
+    // The time and the game move as with step; the tasks of the main thread, run by the frames, wait for one
+    @Test
+    void ticksMoveTheGameWithoutAnyFrame(@TempDir Path game) {
+        try (TestEngine engine = MightyTest.headless(config(game)).start()) {
+            AtomicInteger tasks = new AtomicInteger();
+            engine.run(() -> engine.engine().mainThread().execute(tasks::incrementAndGet));
+            engine.ticks(3);
+            assertEquals(3 * TICK, engine.time(), 1e-6);
+            assertEquals(engine.time(), GameTime.RealTime(), 1e-6);
+            assertEquals(TICK, GameTime.DeltaTime(), 1e-6);
+            assertEquals(0, tasks.get());
+
+            engine.frames(1);
+            assertEquals(3 * TICK, engine.time(), 1e-6);
+            assertEquals(1, tasks.get());
         }
     }
 
