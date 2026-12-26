@@ -43,7 +43,7 @@ public final class InputGamepadAxis implements IAction {
     // Without player, the axis farthest from 0 among the gamepads decides
     @Override
     public boolean getState(IInputSource inputs) {
-        return beyond(inputs.gamepadAxis(axis));
+        return inputs.isGamepadAxisBeyond(axis, direction, threshold);
     }
 
     // How far the axis is pushed in the direction, from 0 to 1, without threshold (the dead zone already applies)

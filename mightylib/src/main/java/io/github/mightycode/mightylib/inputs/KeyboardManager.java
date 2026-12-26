@@ -91,10 +91,12 @@ public final class KeyboardManager {
     }
 
     public boolean getKeyState(int keyID){
+        if (heldBack.isNoting())
+            return heldBack.note(keyID, getRawKeyState(keyID));
         if (hidden())
             return false;
 
-        return getRawKeyState(keyID);
+        return getRawKeyState(keyID) && !isHeldBack(keyID);
     }
 
     // Text typed during this tick, empty if none : the way to read text (text fields, terminal)
@@ -127,6 +129,13 @@ public final class KeyboardManager {
     public boolean isCaptured() { return captured; }
 
     void setRawRead(boolean rawRead) { this.rawRead = rawRead; }
+
+    // The keys that read released until they are, the raw reads excepted (InputManager.hideHeld)
+    private final HeldBack heldBack = new HeldBack(KEYS);
+
+    HeldBack heldBack() { return heldBack; }
+
+    private boolean isHeldBack(int keyID) { return !rawRead && heldBack.hides(keyID); }
 
     private boolean hidden() { return captured && !rawRead; }
 
@@ -199,7 +208,7 @@ public final class KeyboardManager {
         if (hidden() || edgesDropped)
             return false;
 
-        return (state[keyID] && !oldState[keyID]);
+        return state[keyID] && !oldState[keyID] && !isHeldBack(keyID);
     }
 
     /**
@@ -212,7 +221,7 @@ public final class KeyboardManager {
         if (hidden() || edgesDropped)
             return false;
 
-        return (!state[keyID] && oldState[keyID]);
+        return !state[keyID] && oldState[keyID] && !isHeldBack(keyID);
     }
 
     // A blocked keyboard (the window waits for a modal window) sees no key and no text
@@ -247,6 +256,7 @@ public final class KeyboardManager {
             }
             oldSimulated[key] = simulated;
         }
+        heldBack.update(oldState);
 
         keyEvents = blocked ? Collections.emptyList() : Collections.unmodifiableList(events);
     }

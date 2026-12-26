@@ -40,31 +40,31 @@ abstract class OwnerReader extends InputReader {
         @Override
         public boolean gamepadButton(int button) {
             Gamepad gamepad = gamepad();
-            return gamepad != null && gamepad.getButton(button);
+            return gamepad != null && inputs.heldGamepads().button(gamepad, button);
         }
 
         @Override
         public boolean gamepadButtonPressed(int button) {
             Gamepad gamepad = gamepad();
-            return gamepad != null && gamepad.buttonPressed(button);
+            return gamepad != null && inputs.heldGamepads().pressed(gamepad, button);
         }
 
         @Override
         public boolean gamepadButtonReleased(int button) {
             Gamepad gamepad = gamepad();
-            return gamepad != null && gamepad.buttonReleased(button);
+            return gamepad != null && inputs.heldGamepads().released(gamepad, button);
         }
 
         @Override
         public float gamepadAxis(int axis) {
             Gamepad gamepad = gamepad();
-            return gamepad == null ? 0 : gamepad.getAxis(axis);
+            return gamepad == null ? 0 : inputs.heldGamepads().axis(gamepad, axis);
         }
 
         @Override
         public float gamepadOldAxis(int axis) {
             Gamepad gamepad = gamepad();
-            return gamepad == null ? 0 : gamepad.getOldAxis(axis);
+            return gamepad == null ? 0 : inputs.heldGamepads().oldAxis(gamepad, axis);
         }
 
         @Override

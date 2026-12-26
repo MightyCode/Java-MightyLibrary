@@ -41,6 +41,7 @@ public final class GamepadManager {
     /** Slots of the real gamepads (ids 0 to REAL_SLOTS - 1); the virtual ones come after. */
     public static final int REAL_SLOTS = 16;
     public static final int VIRTUAL_SLOTS = 8;
+    static final int SLOTS = REAL_SLOTS + VIRTUAL_SLOTS;
 
     // A virtual gamepad has one touchpad of two fingers
     private static final int[] VIRTUAL_TOUCHPAD = {2, 0};
@@ -131,7 +132,7 @@ public final class GamepadManager {
     GamepadManager(IGamepadSource source) {
         this.source = source;
 
-        gamepads = new Gamepad[REAL_SLOTS + VIRTUAL_SLOTS];
+        gamepads = new Gamepad[SLOTS];
         for (int id = 0; id < gamepads.length; ++id)
             gamepads[id] = new Gamepad(id, id >= REAL_SLOTS);
 
@@ -699,9 +700,14 @@ public final class GamepadManager {
             return gamepad != null && gamepad.getButton(button);
         }
 
+        return getButton(button, HeldGamepads.NONE);
+    }
+
+    // Any gamepad, without what is held back in the window that reads
+    boolean getButton(int button, HeldGamepads held) {
         // By index: no iterator per reading
         for (int i = 0; i < connected.size(); ++i) {
-            if (connected.get(i).getButton(button))
+            if (held.button(connected.get(i), button))
                 return true;
         }
 
@@ -714,13 +720,17 @@ public final class GamepadManager {
             return gamepad != null && gamepad.buttonPressed(button);
         }
 
+        return buttonPressed(button, HeldGamepads.NONE);
+    }
+
+    boolean buttonPressed(int button, HeldGamepads held) {
         // Pressed only if no other gamepad already held it
         boolean pressed = false;
         for (int i = 0; i < connected.size(); ++i) {
             Gamepad gamepad = connected.get(i);
-            if (gamepad.buttonPressed(button))
+            if (held.pressed(gamepad, button))
                 pressed = true;
-            else if (gamepad.getButton(button))
+            else if (held.button(gamepad, button))
                 return false;
         }
 
@@ -733,14 +743,18 @@ public final class GamepadManager {
             return gamepad != null && gamepad.buttonReleased(button);
         }
 
+        return buttonReleased(button, HeldGamepads.NONE);
+    }
+
+    boolean buttonReleased(int button, HeldGamepads held) {
         // Released by the last gamepad that held it (a disconnected one releases everything)
         boolean released = false;
         for (Gamepad gamepad : gamepads) {
             if (!isUpdated(gamepad))
                 continue;
-            if (gamepad.getButton(button))
+            if (held.button(gamepad, button))
                 return false;
-            if (gamepad.buttonReleased(button))
+            if (held.released(gamepad, button))
                 released = true;
         }
 
@@ -749,27 +763,32 @@ public final class GamepadManager {
 
     // Value of the axis, for ANY_PLAYER the one farthest from 0
     public float getAxis(int axis, int player) {
-        return axisValue(axis, player, false);
+        if (player != ANY_PLAYER) {
+            Gamepad gamepad = getPlayerGamepad(player);
+            return gamepad == null ? 0 : gamepad.getAxis(axis);
+        }
+        return getAxis(axis, HeldGamepads.NONE);
     }
 
     // Value of the axis at the previous tick, for ANY_PLAYER the one farthest from 0
     public float getOldAxis(int axis, int player) {
-        return axisValue(axis, player, true);
-    }
-
-    private float axisValue(int axis, int player, boolean old) {
         if (player != ANY_PLAYER) {
             Gamepad gamepad = getPlayerGamepad(player);
-            if (gamepad == null)
-                return 0;
-            return old ? gamepad.getOldAxis(axis) : gamepad.getAxis(axis);
+            return gamepad == null ? 0 : gamepad.getOldAxis(axis);
         }
+        return getOldAxis(axis, HeldGamepads.NONE);
+    }
 
+    float getAxis(int axis, HeldGamepads held) { return axisValue(axis, held, false); }
+
+    float getOldAxis(int axis, HeldGamepads held) { return axisValue(axis, held, true); }
+
+    private float axisValue(int axis, HeldGamepads held, boolean old) {
         float result = 0;
         for (Gamepad gamepad : gamepads) {
             if (!isUpdated(gamepad))
                 continue;
-            float value = old ? gamepad.getOldAxis(axis) : gamepad.getAxis(axis);
+            float value = old ? held.oldAxis(gamepad, axis) : held.axis(gamepad, axis);
             if (Math.abs(value) > Math.abs(result))
                 result = value;
         }
@@ -778,7 +797,7 @@ public final class GamepadManager {
     }
 
     // State computed for the current tick : connected, or released by its disconnection
-    private static boolean isUpdated(Gamepad gamepad) {
+    static boolean isUpdated(Gamepad gamepad) {
         return gamepad.isConnected() || gamepad.disconnectedThisTick();
     }
 

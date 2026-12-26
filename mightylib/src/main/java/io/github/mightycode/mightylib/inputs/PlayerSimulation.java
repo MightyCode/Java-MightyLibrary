@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.inputs;
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 // The simulated actions and axes of one player in a window (commands, scripts, tests), by InputRegistry.index
 final class PlayerSimulation {
@@ -12,6 +14,30 @@ final class PlayerSimulation {
     final InputSimulation axes = new InputSimulation();
     private final Map<Integer, Float> pendingAxisValues = new HashMap<>();
     private final Map<Integer, Float> axisValues = new HashMap<>();
+
+    // The actions that read released until they are (InputManager.hideHeld)
+    private final Set<Integer> heldBack = new HashSet<>();
+
+    boolean isHeld(int action) { return actions.getState(action) && !hides(action); }
+
+    boolean isPressed(int action) { return actions.pressed(action) && !hides(action); }
+
+    boolean isReleased(int action) { return actions.released(action) && !hides(action); }
+
+    private boolean hides(int action) { return !heldBack.isEmpty() && heldBack.contains(action); }
+
+    void hideHeld(int action) {
+        if (actions.getState(action))
+            heldBack.add(action);
+    }
+
+    void updateActions() {
+        actions.update();
+        // Released at the previous tick already: its release was hidden too
+        if (!heldBack.isEmpty())
+            heldBack.removeIf(action -> !actions.released(action)
+                    && (!actions.getState(action) || actions.pressed(action)));
+    }
 
     void pressAxis(int index, float value, int ticks) {
         axes.press(index, ticks);

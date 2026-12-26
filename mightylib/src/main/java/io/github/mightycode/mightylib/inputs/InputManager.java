@@ -47,6 +47,12 @@ public final class InputManager implements IInputManager {
                 if (inputs instanceof InputManager)
                     ((InputManager) inputs).endFocusWithLayer(owner);
             }
+
+            @Override
+            public void hideHeld(IInputManager inputs) {
+                if (inputs instanceof InputManager)
+                    ((InputManager) inputs).hideHeld();
+            }
         });
     }
 
@@ -238,7 +244,7 @@ public final class InputManager implements IInputManager {
     }
 
     // Unlike a change of the focus, nothing of before is kept: the press that closes a menu is not a jump remembered
-    // for the scene. A key still held is read held.
+    // for the scene. A key still held is read held, except the ones that closed it (hideHeld).
     void setTopLayer(Object layer) {
         if (topLayer == layer)
             return;
@@ -258,6 +264,66 @@ public final class InputManager implements IInputManager {
         for (PlayerInputs player : playerInputs) {
             player.forgetPresses();
             player.forgetHolds();
+        }
+    }
+
+    /*
+     * What validates, goes back or pauses, still held when a screen closes or when the scene changes: the same button
+     * may be an action of what comes next (fire), so it reads released there, for every action, until it is. The
+     * directions held go on. By device: the button of another gamepad is seen. The raw reads and the engine actions
+     * hide nothing.
+     */
+    private static final InputAction[] LEAVING_ACTIONS =
+            {MenuActions.VALIDATE, MenuActions.BACK, MenuActions.PAUSE, MenuActions.CLICK};
+    private final HeldGamepads heldGamepads = new HeldGamepads(GamepadManager.SLOTS);
+    private final HeldScan heldScan = new HeldScan(this, heldGamepads);
+    // An engine action is being read
+    private boolean rawRead;
+
+    // The gamepads as the bindings read them
+    HeldGamepads heldGamepads() { return rawRead ? HeldGamepads.NONE : heldGamepads; }
+
+    void hideHeld() {
+        for (InputAction action : LEAVING_ACTIONS) {
+            ActionInput binding = actionConfigurations.get(action);
+            // Not bound, or not declared (a registry without the plugin of the engine)
+            if (binding == null)
+                continue;
+
+            hideHeld(binding, null);
+            if (players.gamepads() != null) {
+                for (Gamepad gamepad : players.gamepads().getConnectedGamepads())
+                    hideHeld(binding, gamepad);
+            }
+            for (PlayerInputs player : playerInputs)
+                player.simulation().hideHeld(registry.index(action));
+        }
+        // One of the same button, made just before
+        everyone.forgetPresses();
+        for (PlayerInputs player : playerInputs)
+            player.forgetPresses();
+    }
+
+    // Read again without what is hidden so far until it is released: two of its keys may be held
+    private void hideHeld(ActionInput binding, Gamepad gamepad) {
+        boolean added = true;
+        while (added) {
+            heldGamepads.startNotes();
+            if (keyManager != null)
+                keyManager.heldBack().startNotes();
+            if (mouseManager != null)
+                mouseManager.heldBack().startNotes();
+
+            boolean held = false;
+            try {
+                held = binding.getState(heldScan.of(gamepad));
+            } finally {
+                added = heldGamepads.endNotes(held);
+                if (keyManager != null)
+                    added |= keyManager.heldBack().endNotes(held);
+                if (mouseManager != null)
+                    added |= mouseManager.heldBack().endNotes(held);
+            }
         }
     }
 
@@ -295,9 +361,9 @@ public final class InputManager implements IInputManager {
 
     boolean isBound(InputAxis axis) { return axisConfigurations.containsKey(axis); }
 
-    // An engine action read while the others are hidden: the keyboard and the mouse answer for it
+    // An engine action read whatever is hidden: the devices answer for it
     boolean beginRead(InputAction action) {
-        boolean raw = isCaptured() && EngineActions.isSeenUnderFocus(action);
+        boolean raw = EngineActions.isSeenUnderFocus(action);
         if (raw)
             setRawRead(true);
         return raw;
@@ -309,10 +375,13 @@ public final class InputManager implements IInputManager {
     }
 
     private void setRawRead(boolean rawRead) {
+        this.rawRead = rawRead;
         if (keyManager != null)
             keyManager.setRawRead(rawRead);
-        if (mouseManager != null)
-            mouseManager.setCaptured(!rawRead);
+        if (mouseManager != null) {
+            mouseManager.setRawRead(rawRead);
+            mouseManager.setCaptured(!rawRead && isCaptured());
+        }
     }
 
     // ---- Readings ----
@@ -569,6 +638,9 @@ public final class InputManager implements IInputManager {
             keyManager.updateInputs();
         if (mouseManager != null)
             mouseManager.updateInputs();
+        // Those of the engine, updated before its windows
+        if (players.gamepads() != null)
+            heldGamepads.update(players.gamepads());
         updateActionSimulation();
         updateAxisSimulation();
         GameTime time = time();
@@ -599,6 +671,6 @@ public final class InputManager implements IInputManager {
     // Package-private for the tests (no keyboard nor mouse there)
     void updateActionSimulation(){
         for (int i = 0; i < playerInputs.size(); ++i)
-            playerInputs.get(i).simulation().actions.update();
+            playerInputs.get(i).simulation().updateActions();
     }
 }

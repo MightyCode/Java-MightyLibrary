@@ -25,13 +25,13 @@ final class PlayerInputs extends OwnerReader implements IPlayerInputs {
     }
 
     @Override
-    boolean isSimulatedHeld(int action) { return simulation.actions.getState(action); }
+    boolean isSimulatedHeld(int action) { return simulation.isHeld(action); }
 
     @Override
-    boolean isSimulatedPressed(int action) { return simulation.actions.pressed(action); }
+    boolean isSimulatedPressed(int action) { return simulation.isPressed(action); }
 
     @Override
-    boolean isSimulatedReleased(int action) { return simulation.actions.released(action); }
+    boolean isSimulatedReleased(int action) { return simulation.isReleased(action); }
 
     @Override
     boolean isAxisSimulated(int axis) { return simulation.axes.getState(axis); }

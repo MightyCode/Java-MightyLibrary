@@ -26,6 +26,14 @@ public interface IInputSource {
      */
     float gamepadAxis(int axis);
 
+    /**
+     * Whether the axis is pushed at least to the threshold in a direction (1: right, down, a trigger; -1: left, up).
+     * An axis used as a button asks this rather than its value: the threshold says when it is released.
+     */
+    default boolean isGamepadAxisBeyond(int axis, int direction, float threshold) {
+        return gamepadAxis(axis) * direction >= threshold;
+    }
+
     /** Same as {@link #gamepadAxis} at the previous tick. */
     float gamepadOldAxis(int axis);
 

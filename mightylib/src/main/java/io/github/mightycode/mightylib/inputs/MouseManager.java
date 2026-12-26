@@ -113,14 +113,18 @@ public class MouseManager {
 
     public boolean getButton(int buttonId){
         if(!captured && buttonId >= 0 && buttonId < MOUSE_BUTTONS){
-            return state[buttonId];
+            return state[buttonId] && !isHeldBack(buttonId);
         }
         return false;
     }
 
     // The button now: the real one (GLFW) or a simulated one (simulateButton), hidden by the capture
     public boolean getState(int buttonId){
-        return !captured && isButton(buttonId) && (realButton(buttonId) || buttonSimulation.getState(buttonId));
+        // The one of the tick, whose release is told: the real one may be released since
+        if (heldBack.isNoting())
+            return heldBack.note(buttonId, getRawButton(buttonId));
+        return !captured && isButton(buttonId) && !isHeldBack(buttonId)
+                && (realButton(buttonId) || buttonSimulation.getState(buttonId));
     }
 
     // The button of the real mouse now (GLFW), whatever the capture; never pressed when the real devices are ignored
@@ -141,11 +145,11 @@ public class MouseManager {
     }
 
     public boolean buttonPressed(int buttonID){
-        return !captured && !edgesDropped && state[buttonID] && !oldState[buttonID];
+        return !captured && !edgesDropped && state[buttonID] && !oldState[buttonID] && !isHeldBack(buttonID);
     }
 
     public boolean buttonReleased(int buttonID){
-        return !captured && !edgesDropped && !state[buttonID] && oldState[buttonID];
+        return !captured && !edgesDropped && !state[buttonID] && oldState[buttonID] && !isHeldBack(buttonID);
     }
 
     // ---- Focus (IInputManager.focus()): an owner (the console, a text field) owns the mouse, the game sees no
@@ -156,6 +160,17 @@ public class MouseManager {
     private boolean edgesDropped;
 
     void setCaptured(boolean captured) { this.captured = captured; }
+
+    // The buttons that read released until they are, the raw reads and the engine actions excepted
+    // (InputManager.hideHeld)
+    private final HeldBack heldBack = new HeldBack(MOUSE_BUTTONS);
+    private boolean rawRead;
+
+    HeldBack heldBack() { return heldBack; }
+
+    void setRawRead(boolean rawRead) { this.rawRead = rawRead; }
+
+    private boolean isHeldBack(int buttonId) { return !rawRead && heldBack.hides(buttonId); }
 
     void dropEdges() {
         edgesDropped = true;
@@ -348,6 +363,7 @@ public class MouseManager {
             // the capture ends is not pressed again
             state[key] = !blocked && (realButton(key) || buttonSimulation.getState(key));
         }
+        heldBack.update(oldState);
 
         // The real scroll read since the previous tick, then the simulated one
         if (blocked)

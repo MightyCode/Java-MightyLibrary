@@ -391,8 +391,12 @@ public final class ScreenStack {
     private void topChanged() {
         Screen now = open.isEmpty() ? null : open.get(open.size() - 1);
         if (now != top) {
+            boolean closed = top != null && !open.contains(top);
             top = now;
             Screen.Layers().setTop(host.inputs(), now);
+            // The button that closes is not one of the scene, nor of the screen below
+            if (closed)
+                Screen.Layers().hideHeld(host.inputs());
         }
         refreshPause();
     }

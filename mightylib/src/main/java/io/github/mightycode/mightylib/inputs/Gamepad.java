@@ -421,6 +421,9 @@ public final class Gamepad implements IInputDevice {
         return !buttons[button] && oldButtons[button];
     }
 
+    // Held at the previous tick
+    boolean oldButton(int button) { return oldButtons[button]; }
+
     public float getAxis(int axis) {
         return axes[checkAxis(axis)];
     }
