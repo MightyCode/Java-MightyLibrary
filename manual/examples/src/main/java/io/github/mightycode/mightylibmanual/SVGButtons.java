@@ -3,11 +3,8 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
-import io.github.mightycode.mightylib.graphics.gui.GUIList;
+import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
 import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
-import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.inputType.EInputType;
-import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -15,23 +12,18 @@ import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
-import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
-
 /**
  * The example of the guide SVG buttons: buttons drawn from one SVG file (assets/buttons/svg/menu-button.svg), a group
  * per state shown by an SVGDrawable, every button in nine-slice by the rectangle "slice" of the file (the corners kept
- * on the wide one too); one of them disabled. A click activates the button under the mouse.
+ * on the wide one too); one of them disabled. The mouse, the arrows and Enter, or a gamepad select and validate them.
  */
 public class SVGButtons extends Scene {
-    /** The action of a click (left button of the mouse). */
-    public static final InputAction CLICK = InputAction.of("buttons:click");
-
-    /** The settings of the game: its files in its jar, the click. */
+    /** The settings of the game: its files in its jar. */
     public static EngineConfig config() {
         return new EngineConfig().addPlugin(new ButtonsPlugin());
     }
 
-    // The files of the game in its jar (src/main/resources/assets/buttons/), the loader of the SVG files, the click
+    // The files of the game in its jar (src/main/resources/assets/buttons/), the loader of the SVG files
     private static final class ButtonsPlugin implements IPlugin {
         @Override
         public String namespace() {
@@ -42,12 +34,11 @@ public class SVGButtons extends Scene {
         public void register(EngineRegistry registry) {
             // The SVG files are read by an optional loader
             registry.resources().add(new SVGDataLoader()).classpath();
-            registry.inputs().action(CLICK, new InputSimple(GLFW_MOUSE_BUTTON_1, EInputType.Mouse));
         }
     }
 
     private ButtonStyle style;
-    private GUIList buttons;
+    private GUIGroup buttons;
     private int clicks;
 
     // The SVG file loaded before the launch
@@ -68,13 +59,12 @@ public class SVGButtons extends Scene {
         // @end
 
         // @start region=buttons
-        buttons = new GUIList(context().getInputManager(), context().getMouseManager());
-        buttons.setupActivationActions(CLICK);
-        buttons.put(0, button("Play", 40, 40, 160, 40));
-        // Never hovered nor activated: drawn by the group "disabled"
-        buttons.put(1, button("Locked", 220, 40, 160, 40).setEnabled(false));
+        buttons = new GUIGroup(context());
+        buttons.add(button("Play", 40, 40, 160, 40));
+        // Never selected nor activated: drawn by the group "disabled"
+        buttons.add(button("Locked", 220, 40, 160, 40)).setEnabled(false);
         // Corners of the size of the file, edges stretched: the rectangle "slice" of the file
-        buttons.put(2, button("A wide button", 40, 100, 340, 56));
+        buttons.add(button("A wide button", 40, 100, 340, 56));
         // @end
     }
 
@@ -89,16 +79,16 @@ public class SVGButtons extends Scene {
     @Override
     public void update() {
         super.update();
-        // The states of the buttons (hovered, pressed, disabled) and the one activated at this tick
+        // The states of the buttons (selected, pressed, disabled) and the one validated at this tick
         buttons.update();
-        if (buttons.getActivated() != null)
+        if (buttons.activated() != null)
             ++clicks;
     }
     // @end
 
-    /** The buttons, by id: 0 Play, 1 Locked, 2 the wide one. */
-    public Button button(int id) {
-        return (Button) buttons.get(id);
+    /** The buttons, in their order: 0 Play, 1 Locked, 2 the wide one. */
+    public Button button(int index) {
+        return (Button) buttons.elements().get(index);
     }
 
     /** The activations seen since the launch. */

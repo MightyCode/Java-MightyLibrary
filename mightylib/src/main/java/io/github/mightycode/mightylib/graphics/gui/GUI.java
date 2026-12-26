@@ -52,7 +52,7 @@ public abstract class GUI {
 
     private boolean forceUnselect;
 
-    public final void forceUnselect(boolean state){
+    final void forceUnselect(boolean state){
         this.forceSelect = true;
         this.forceUnselect = state;
     }
@@ -237,9 +237,6 @@ public abstract class GUI {
 
     /** Hook: draws the element, selected or not. */
     public abstract void display();
-
-    // Hook: true when the mouse takes the selection away from the keyboard and gamepad (it moved over another place)
-    public abstract boolean mouseDisableIt();
 
     /** Hook: releases the renderers of the element. */
     public abstract void unload();

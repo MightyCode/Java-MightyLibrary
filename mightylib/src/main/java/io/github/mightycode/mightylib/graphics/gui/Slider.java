@@ -250,11 +250,6 @@ public final class Slider extends GUI {
         destination.set(x, y, x + width, y + height);
     }
 
-    @Override
-    public boolean mouseDisableIt() {
-        return true;
-    }
-
     // ---- Drawing ----
 
     private float length() {

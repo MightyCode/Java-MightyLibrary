@@ -1,8 +1,6 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyRepeat;
@@ -25,7 +23,7 @@ import java.util.List;
  * so the number of items does not matter.
  *
  * <p>One row is selected as long as there is an item: by the keyboard, by the mouse moving over a row, or by
- * setSelected. The list scrolls to keep it shown. The row under the mouse is getHovered() ; a keyboard move or new
+ * setSelected. The list scrolls to keep it shown. The row under the mouse is getHovered(); a keyboard move or new
  * items hide the hover until the mouse moves again. The rows are Buttons of a row style (setRowStyle): by default a
  * text on a faintly darkened band while hovered.
  *
@@ -362,11 +360,6 @@ public final class ScrollList extends GUI {
     @Override
     public void bounds(Vector4f destination) {
         destination.set(x, y, x + width, y + height);
-    }
-
-    @Override
-    public boolean mouseDisableIt() {
-        return true;
     }
 
     // ---- Drawing ----

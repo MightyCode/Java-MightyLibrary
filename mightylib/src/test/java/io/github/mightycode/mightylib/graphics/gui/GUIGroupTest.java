@@ -102,11 +102,6 @@ class GUIGroupTest {
         }
 
         @Override
-        public boolean mouseDisableIt() {
-            return true;
-        }
-
-        @Override
         public void unload() {
             log.add(name + " unloaded");
         }

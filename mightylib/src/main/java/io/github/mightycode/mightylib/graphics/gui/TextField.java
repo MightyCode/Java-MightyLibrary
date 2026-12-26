@@ -201,11 +201,6 @@ public final class TextField extends GUI {
         destination.set(x, y, x + width, y + height);
     }
 
-    @Override
-    public boolean mouseDisableIt() {
-        return true;
-    }
-
     // Updated by itself, the field has no state
     private boolean isShownSelected() {
         return group() == null ? isSelectedNow() : state() == EGUIState.HOVERED || state() == EGUIState.PRESSED;

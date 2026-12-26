@@ -239,11 +239,6 @@ public final class Button extends GUI {
     }
 
     /** The mouse moving over another place takes the selection away from the keyboard and the gamepad. */
-    @Override
-    public boolean mouseDisableIt() {
-        return true;
-    }
-
     /** Unloads the text; the style stays (its owner unloads it). */
     @Override
     public void unload() {

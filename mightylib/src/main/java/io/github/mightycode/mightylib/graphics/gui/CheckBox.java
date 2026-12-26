@@ -104,11 +104,6 @@ public final class CheckBox extends GUI {
     }
 
     @Override
-    public boolean mouseDisableIt() {
-        return true;
-    }
-
-    @Override
     public void display() {
         button.showState(state());
         button.display();
