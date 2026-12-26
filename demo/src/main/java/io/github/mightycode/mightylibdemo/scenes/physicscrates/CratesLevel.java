@@ -63,6 +63,8 @@ public final class CratesLevel {
     private final float tickSeconds;
     private final ArcadeWorld2D world;
     private final ArrayArcadeGrid grid;
+    // Every platform on a route, then those of the room of routes only
+    final List<ArcadeRouteMover> movers = new ArrayList<>();
     private final List<ArcadeRouteMover> routes = new ArrayList<>();
     private final List<ArcadeBody> crushed = new ArrayList<>();
 
@@ -161,6 +163,7 @@ public final class CratesLevel {
         mover.follower().setSpeed(speed).setAcceleration(acceleration);
         mover.attach();
         mover.follower().start();
+        movers.add(mover);
         routes.add(mover);
         crate(route.pointX(0) - 0.5f, route.pointY(0) - 1);
         return mover;
@@ -197,6 +200,7 @@ public final class CratesLevel {
         mover.follower().setSpeed(1.5f * length / half).setAcceleration(4.5f * length / (half * half));
         mover.attach();
         mover.follower().start();
+        movers.add(mover);
         return mover;
     }
 
