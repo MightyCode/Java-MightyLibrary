@@ -21,6 +21,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
+
 /**
  * The elements of a screen of interface, one of them always selected as long as one is visible and enabled. The mouse
  * moving over an element selects it and keeps it on leaving; the directions of the keyboard or of a gamepad go to the
@@ -443,7 +447,7 @@ public final class GUIGroup {
         // First the one that types: a click elsewhere takes the focus from it before another field takes it
         GUI typing = focusHolder();
         if (typing != null)
-            typing.tick(tick.of(typing));
+            leave(typing);
         if (!isStopped())
             moveByActions(seconds);
         if (isStopped())
@@ -510,6 +514,29 @@ public final class GUIGroup {
                 return element;
         }
         return null;
+    }
+
+    // The typing of a field: the key that ends it is hidden from the actions, so it moves the selection here
+    private void leave(GUI typing) {
+        typing.tick(tick.of(typing));
+        if (!(typing instanceof TextField) || typing != selected)
+            return;
+
+        TextField field = (TextField) typing;
+        switch (field.getLeftWith()) {
+            case GLFW_KEY_UP:
+                move(DirectionIndex(EDirection.Up), true);
+                break;
+            case GLFW_KEY_DOWN:
+                move(DirectionIndex(EDirection.Down), true);
+                break;
+            case GLFW_KEY_TAB:
+                moveInOrder(field.isLeftBackward() ? -1 : 1);
+                break;
+            default:
+                // Escape, Enter, a click elsewhere, or still typing: the field stays selected
+                break;
+        }
     }
 
     private void moveByActions(float seconds) {
@@ -628,7 +655,7 @@ public final class GUIGroup {
             if (elements.get(index).isVisible() && elements.get(index).GUIMouseSelected())
                 under = elements.get(index);
         }
-        if (under == null || !under.isEnabled())
+        if (under == null || !under.isUsable())
             return;
         if (under != selected && (moved || isClicked(under)))
             setSelected(index);

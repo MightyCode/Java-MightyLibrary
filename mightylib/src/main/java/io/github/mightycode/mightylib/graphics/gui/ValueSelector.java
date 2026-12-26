@@ -33,9 +33,9 @@ public final class ValueSelector<T> extends GUI {
     // The background and the name, on the whole rectangle, and the two arrows over it
     private final Button name, left, right;
 
-    // -1 the left arrow, 1 the right one, 0 none: under the mouse, and the one the click held began on
-    private int arrowOver, arrowPressed;
-    private boolean clickHeld;
+    // The arrow under the mouse, and the one a click began on: -1 the left one, 1 the right one, 0 none
+    private int arrowOver;
+    private final ClickTarget arrowClicked = new ClickTarget();
     private final Vector2f cursor = new Vector2f();
 
     /** A selector drawn with the screen camera of the current view, its values shown by String.valueOf. */
@@ -207,19 +207,10 @@ public final class ValueSelector<T> extends GUI {
     /** The arrows under the mouse. */
     @Override
     public void tick(GUITick tick) {
-        boolean held = tick.isClickHeld();
-        boolean clicked = tick.isClicked();
         arrowOver = state() == EGUIState.NORMAL || !tick.isMouseOver() ? 0 : arrowAt(tick);
-        if (clicked)
-            arrowPressed = arrowOver;
-        // Kept at the tick of the release: it validates the selector with the trigger Released
-        else if (!held && !clickHeld)
-            arrowPressed = 0;
-        clickHeld = held;
-
         // Last: the listener can do anything
-        if (clicked && arrowPressed != 0)
-            step(arrowPressed);
+        if (arrowClicked.update(tick, arrowOver) && arrowOver != 0)
+            step(arrowOver);
     }
 
     private int arrowAt(GUITick tick) {
@@ -232,14 +223,14 @@ public final class ValueSelector<T> extends GUI {
     /** The next value, unless the click was on an arrow. */
     @Override
     public void validated() {
-        if (arrowPressed == 0)
+        if (arrowClicked.target() == 0)
             step(1);
     }
 
     @Override
     public void interrupted() {
-        arrowPressed = 0;
-        clickHeld = false;
+        arrowOver = 0;
+        arrowClicked.clear();
     }
 
     /** True when the mouse is in the rectangle of the selector. */

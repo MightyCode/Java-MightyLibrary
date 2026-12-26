@@ -17,19 +17,24 @@ import org.joml.Vector4f;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * One line of text typed by the player. It takes the focus of its window when clicked (the scene then sees no
- * input: InputFocus) and gives it back on a click elsewhere, Escape, Enter, Up or Down. Edits with the keys of the
- * console command line (cursor, selection, words, Ctrl+A/C/X/V) and a hint is shown while it is empty.
- * The scene calls update() once per tick, then reads isChanged(), isSubmitted() and getLeftWith().
+ * A one-line text field. A click in it, or a validation in a group (GUIGroup), starts the typing: it takes the focus of
+ * the inputs of its window, so that the scene reads no key (IInputManager.focus: InputFocus). A click elsewhere,
+ * Escape and Enter give it back; Up, Down, Tab and Shift+Tab too, and select another element of the group. Edits with
+ * the keys of the console command line (cursor, selection, words, Ctrl+A/C/X/V) and a hint is shown while it is empty.
+ * Without group, the scene calls update() once per tick; it then reads isChanged(), isSubmitted() and getLeftWith().
  */
 public final class TextField extends GUI {
     private static final float PADDING = 8f;
     private static final long CURSOR_BLINK_NANOSECONDS = 500_000_000L;
 
-    // Background: focused (typing), selected (under the mouse or forced by a GUIList or a scene), or neither
+    // Background: focused (typing), selected (under the mouse or in its group), or neither
     private static final Color4f FOCUSED_COLOR = new Color4f(0.2f, 0.24f, 0.36f, 1f);
     private static final Color4f SELECTED_COLOR = new Color4f(0.17f, 0.18f, 0.26f, 1f);
     private static final Color4f IDLE_COLOR = new Color4f(0.12f, 0.12f, 0.16f, 1f);
+
+    // The text of a disabled field is as gray as the hint
+    private static final Color4f TEXT_COLOR = new Color4f(1f, 1f, 1f, 1f);
+    private static final Color4f HINT_COLOR = new Color4f(0.55f, 0.55f, 0.6f, 1f);
 
     private final WindowContext context;
     private final float x, y, width, height;
@@ -65,10 +70,10 @@ public final class TextField extends GUI {
                 .setFontSize(fontSize)
                 .setReference(EDirection.LeftUp)
                 .setAlignment(ETextAlignment.Left)
-                .setColor(new Color4f(1f, 1f, 1f, 1f));
+                .setColor(TEXT_COLOR);
 
         hint = text.createCopy();
-        hint.setColor(new Color4f(0.55f, 0.55f, 0.6f, 1f));
+        hint.setColor(HINT_COLOR);
 
         model = new TextFieldModel(this, text::measureWidth);
         model.setAvailableWidth(width - 2 * PADDING);
@@ -119,12 +124,15 @@ public final class TextField extends GUI {
     /** True at the tick Enter was pressed in the field. */
     public boolean isSubmitted() { return model.isSubmitted(); }
 
-    /** The key that gave the focus back at this tick (Escape, Enter, Up, Down: GLFW_KEY_...), -1 if none. */
+    /** The key that gave the focus back at this tick (Escape, Enter, Up, Down, Tab: GLFW_KEY_...), -1 if none. */
     public int getLeftWith() { return model.getLeftWith(); }
+
+    /** True when that key was held with Shift: Tab then goes to the previous element. */
+    public boolean isLeftBackward() { return model.isLeftBackward(); }
 
     public boolean hasFocus() { return focus().isCurrent(this); }
 
-    /** For the scene that activates the field by the keyboard (a GUIList). */
+    /** Starts the typing, as a click does. */
     public void requestFocus() { focus().request(this); }
 
     public void releaseFocus() { focus().release(this); }
@@ -140,7 +148,29 @@ public final class TextField extends GUI {
         return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
     }
 
+    /** Reads the keyboard and the mouse of the window: once a tick, for a field that is in no group. */
     public void update() {
+        read(true);
+    }
+
+    /** The typing, and the click that starts it. */
+    @Override
+    public void tick(GUITick tick) {
+        read(tick.mouse() != null);
+    }
+
+    /** Starts the typing. */
+    @Override
+    public void validated() {
+        requestFocus();
+    }
+
+    @Override
+    public void interrupted() {
+        releaseFocus();
+    }
+
+    private void read(boolean withMouse) {
         MouseManager mouse = context.getMouseManager();
         KeyboardManager keyboard = context.getKeyboardManager();
         Vector2f cursorPosition = mouse();
@@ -148,8 +178,8 @@ public final class TextField extends GUI {
         tick.typedText = keyboard.getRawTypedText();
         tick.keys = keyboard.getRawKeyEvents();
         tick.clipboard = clipboard;
-        tick.mousePressed = mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
-        tick.mouseHeld = mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
+        tick.mousePressed = withMouse && mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
+        tick.mouseHeld = withMouse && mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
         tick.shift = keyboard.getRawKeyState(GLFW_KEY_LEFT_SHIFT) || keyboard.getRawKeyState(GLFW_KEY_RIGHT_SHIFT);
         tick.mouseInside = isInside(cursorPosition);
         tick.mouseX = cursorPosition.x - x - PADDING;
@@ -176,10 +206,15 @@ public final class TextField extends GUI {
         return true;
     }
 
+    // Updated by itself, the field has no state
+    private boolean isShownSelected() {
+        return group() == null ? isSelectedNow() : state() == EGUIState.HOVERED || state() == EGUIState.PRESSED;
+    }
+
     @Override
     public void display() {
         boolean focused = hasFocus();
-        Color4f color = focused ? FOCUSED_COLOR : isSelectedNow() ? SELECTED_COLOR : IDLE_COLOR;
+        Color4f color = focused ? FOCUSED_COLOR : isShownSelected() ? SELECTED_COLOR : IDLE_COLOR;
         if (color != backgroundColor) {
             backgroundColor = color;
             background.setColorMode(color);
@@ -206,6 +241,7 @@ public final class TextField extends GUI {
             }
 
             text.setText(content.substring(start, end));
+            text.setColor(isEnabled() ? TEXT_COLOR : HINT_COLOR);
             text.setPosition(drawPosition.set(textX, textY));
             text.display();
         }

@@ -107,12 +107,17 @@ public abstract class GUI {
         return visible;
     }
 
-    // Visible and enabled: it can be selected
+    // Visible, enabled and not empty: it can be selected
     final boolean isUsable() {
-        return enabled && visible;
+        return enabled && visible && hasContent();
     }
 
-    private void usableChanged(boolean wasUsable) {
+    // False for an element that has nothing to select now (an empty list): told by usableChanged when it changes
+    boolean hasContent() {
+        return true;
+    }
+
+    final void usableChanged(boolean wasUsable) {
         activated = false;
         if (!enabled)
             state = EGUIState.DISABLED;
