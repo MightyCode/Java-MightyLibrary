@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
+import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -236,8 +237,9 @@ public final class ValueSelector<T> extends GUI {
     /** True when the mouse is in the rectangle of the selector. */
     @Override
     public boolean GUIMouseSelected() {
-        Vector2f mouse = referenceCamera().transformPosition(context.getMouseManager().pos());
-        return Button.Contains(x, y, width, height, mouse.x, mouse.y);
+        MouseManager mouse = context.getMouseManager();
+        referenceCamera().screenToWorld(mouse.posX(), mouse.posY(), cursor);
+        return Button.Contains(x, y, width, height, cursor.x, cursor.y);
     }
 
     @Override

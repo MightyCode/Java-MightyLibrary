@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -33,6 +34,8 @@ public final class Button extends GUI {
     // The point the text was placed at last, to move it only when it changes
     private final Vector2f textAnchor = new Vector2f(Float.NaN, Float.NaN);
     private final Vector2f layout = new Vector2f();
+    // Reused to place the mouse
+    private final Vector2f cursor = new Vector2f();
 
     /** A button drawn with the screen camera of the current view. */
     public Button(WindowContext context, ButtonStyle style) {
@@ -164,8 +167,9 @@ public final class Button extends GUI {
     /** True when the mouse is in the rectangle of the button. */
     @Override
     public boolean GUIMouseSelected() {
-        Vector2f mouse = referenceCamera().transformPosition(context.getMouseManager().pos());
-        return Contains(x, y, width, height, mouse.x, mouse.y);
+        MouseManager mouse = context.getMouseManager();
+        referenceCamera().screenToWorld(mouse.posX(), mouse.posY(), cursor);
+        return Contains(x, y, width, height, cursor.x, cursor.y);
     }
 
     @Override
@@ -238,7 +242,6 @@ public final class Button extends GUI {
         into.set(anchorX, (top + Math.max(top, bottom)) * 0.5f);
     }
 
-    /** The mouse moving over another place takes the selection away from the keyboard and the gamepad. */
     /** Unloads the text; the style stays (its owner unloads it). */
     @Override
     public void unload() {

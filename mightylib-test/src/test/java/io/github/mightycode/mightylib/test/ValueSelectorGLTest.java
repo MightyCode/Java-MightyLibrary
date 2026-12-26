@@ -1,12 +1,15 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.graphics.gui.TextField;
 import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.junit.jupiter.api.Test;
@@ -82,6 +85,38 @@ class ValueSelectorGLTest {
                     fixture.style.unload();
                     fixture.arrows.unload();
                 }
+            }
+        });
+    }
+
+    @Test
+    void aSelectorDisabledByItsListenerChangesOnce(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            fixture.selector.onChange(value -> {
+                fixture.heard.add(value);
+                fixture.selector.setEnabled(false);
+            });
+            fixture.click(RIGHT_ARROW);
+            assertEquals(List.of("medium"), fixture.heard);
+        });
+    }
+
+    @Test
+    void anUpdateAllocatesNothing(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            runner.mouse(MIDDLE, Y);
+            fixture.update();
+            fixture.update();
+            Scene scene = fixture.scene;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                TextField field = fixture.group.add(new TextField(scene.context(), 100, 200, 300, 40,
+                        EngineResources.DEFAULT_FONT, 20f));
+                fixture.group.add(new Button(scene.context(), fixture.style)).setPosition(100, 260);
+                Allocations.assertNoAllocationPerOperation(count -> {
+                    for (int i = 0; i < count; ++i)
+                        fixture.group.update(0.01f);
+                }, 2000);
+                assertFalse(field.hasFocus());
             }
         });
     }
