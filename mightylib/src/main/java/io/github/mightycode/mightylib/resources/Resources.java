@@ -899,6 +899,19 @@ public final class Resources {
     }
 
     /**
+     * Whether nothing of a batch asked by {@link #loadBatch} is still loading, whatever else is: its data and what they
+     * depend on are read, and what they draw is on the graphics card. A resource that failed counts as ready: its
+     * fallback is shown. False for a batch that is not loaded, or only preloaded; always true with
+     * {@link AllResourcesMethod} once the first loading is over. Main thread.
+     */
+    public boolean isBatchReady(String batchName) {
+        if (!(loadingMethod instanceof BatchResourcesMethod))
+            return firstLoadDone;
+
+        return batches.isReady(batchName);
+    }
+
+    /**
      * Load a batch in advance (the next scene): its data are read and loaded after everything wanted now, and a
      * loading screen does not wait for them. Loading the batch for real (loadBatch) makes them urgent, and costs
      * nothing for what is already loaded. Cancel with cancelPreloadBatch once the batch is loaded or no longer wanted.

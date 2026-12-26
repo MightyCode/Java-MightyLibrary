@@ -100,6 +100,35 @@ class DependencyGraph {
         return settled;
     }
 
+    /**
+     * True when nothing reached from these data by dependencies, loose or not, is still to be loaded: each one is
+     * loaded, failed or no longer wanted.
+     */
+    boolean allSettled(List<DataType> roots) {
+        ++walk;
+        stack.clear();
+        for (int i = 0; i < roots.size(); ++i)
+            visit(roots.get(i));
+        while (!stack.isEmpty()) {
+            DataType current = stack.remove(stack.size() - 1);
+            if (!current.isLoaded() && !current.failed && resources.isWanted(current)) {
+                stack.clear();
+                return false;
+            }
+            current.getDependencies().forEach(this::visit);
+            current.getLooseDependencies().forEach(this::visit);
+        }
+        return true;
+    }
+
+    // Once a walk
+    private void visit(DataType data) {
+        if (data.walk != walk) {
+            data.walk = walk;
+            stack.add(data);
+        }
+    }
+
     // True when the data is the member, or is reached from it by dependencies and loose dependencies: the member may
     // wait for it (a module that creates the script that requires it)
     private boolean leadsBack(DataType member, DataType data) {
