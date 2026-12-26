@@ -333,7 +333,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             previous.release();
     }
 
-    // The program of the material if linked, otherwise the fallback one (failed or still loading), always linked
+    // The program of the material if linked, otherwise the fallback one (failed, or still loading and then not
+    // drawn), always linked
     public final Shader getShader() {
         return drawn().getShader();
     }
