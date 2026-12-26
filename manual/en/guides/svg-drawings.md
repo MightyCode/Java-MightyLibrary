@@ -32,7 +32,10 @@ camera: see [SVG drawings in the units of the world](world-units.md#svg-drawings
   left corner by default; it is also the point the renderer turns around.
 - **Color of the game**: a file painted with `currentColor` takes the color given by
   [[api:SVGRenderer#setCurrentColor|setCurrentColor]]. One file then makes the red, blue and gold versions of an icon.
-- **Opacity**: [[api:SVGRenderer#setOpacity|setOpacity]] multiplies every color of the file.
+- **Opacity**: [[api:SVGRenderer#setOpacity|setOpacity]] fades the whole file.
+- **Tint**: [[api:SVGRenderer#setTint|setTint]] multiplies every color of the file, gradients included, whatever it is
+  painted with: green for a poisoned enemy. [[api:SpriteComponent#setColor|SpriteComponent.setColor]] sets it for an
+  entity.
 - **Edges**: smooth by default (a fringe of one pixel); [[api:SVGRenderer#setAntialiasing|setAntialiasing(false)]]
   gives sharp edges.
 

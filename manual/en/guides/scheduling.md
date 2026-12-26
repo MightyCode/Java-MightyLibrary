@@ -27,6 +27,8 @@ The scene owns its phases: the engine moves them, and cancels them when the scen
 - [[api:Scheduler#every(double,Runnable)|every(seconds, action)]] calls it each time the period has passed, until it is
   cancelled. The rhythm is exact: a tick longer than the period calls it once per period passed.
 
+A time of a whole number of ticks ends at its last tick: at 50 ticks per second, a second is 50 ticks, never 51.
+
 Both return a [[api:ScheduledAction]]: [[api:ScheduledAction#cancel()|cancel()]] it,
 read its [[api:ScheduledAction#remaining()|remaining()]] seconds, or give it a name for the debug with
 [[api:ScheduledAction#named(String)|named]]. What an action asks waits for the next tick at the soonest, even
