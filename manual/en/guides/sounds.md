@@ -50,13 +50,26 @@ Each sound belongs to a node of the *gain tree*, a file of your project given to
 
 [[example:harbor.gaintree]]
 
-A sound that names no node goes under `sfx` when your tree has it, under its root else. A slider of the options changes
-one node, and every sound below follows:
+A sound that names no node goes under `sfx` when your tree has it, under its root else.
+
+### The volumes of the player
+
+A node has two values that multiply each other: the *gain*, which is your mix and what your game does with it, and the
+*volume*, which is the slider of the player. Neither overwrites the other:
 
 [[example:HarborSounds#volumes]]
 
-With a duration, [[api:ISoundService#changeGain(String,float,float)|changeGain]] fades from what is heard now, so two
-changes close together do not jump.
+Come back from the dive, and the ambience is as quiet as the player asked. With a duration,
+[[api:ISoundService#changeGain(String,float,float)|changeGain]] fades from what is heard now, so two changes close
+together do not jump.
+
+[[api:SoundOptions#volume|SoundOptions.volume]] declares an [option](player-options.md), and
+[[api:SoundOptions#nodeVolume|nodeVolume]] is its effect: register both, and the engine keeps the value and applies it
+at the next run. The slider goes from 0 to 1 and what is heard is its square, so that its middle sounds like the
+middle.
+
+The volume of everything, the silence when the player goes to another program, and the strength of the left and the
+right are already [options of the engine](player-options.md#the-options-of-the-engine).
 
 A node can also pause with the time of the game, while the menu goes on: see
 [The time of the game](game-time.md#sounds-that-pause-with-the-game).
@@ -214,7 +227,7 @@ The second argument is the content of the gain tree, `null` for none:
 | Command | Effect |
 |---|---|
 | `sounds` | every sound: its state, its voice, its distance, its volume; the voices used and the CPU time of a tick |
-| `sounds gains` | the gain tree, each node with the volume heard |
+| `sounds gains` | the gain tree, each node with its gain, the volume of the player and what is heard |
 | `sounds draw on` | draws the listener, the sounds and their ranges in a scene that calls [[api:ISoundService#debugDraw]] |
 | `stats sound` | the CPU time of a tick and the number of sounds, for a game that measures itself |
 
@@ -223,6 +236,7 @@ your game behaves the same.
 
 ## See also
 
+- [Options of the player](player-options.md): the volumes kept from a run to the next, their screen.
 - [Music](music.md): one music at a time, in layers, from a scene to the next.
 - [Tiled maps](tiled-maps.md#sounds-in-the-map): a sound that is only an object of the map.
 - [Entity scripts](entity-scripts.md#the-sounds-of-an-entity): the sounds of a Lua script.

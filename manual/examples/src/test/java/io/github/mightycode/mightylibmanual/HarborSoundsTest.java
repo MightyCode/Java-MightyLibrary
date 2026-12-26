@@ -76,13 +76,14 @@ class HarborSoundsTest {
 
             assertEquals(3, engine.resources().getResource(SOUND, "step").description().variants().size());
             engine.run(() -> {
-                HarborSounds.setAmbience(engine.engine(), 0.5f);
+                engine.engine().options().set(HarborSounds.AMBIENCE_VOLUME, 0.5f);
                 for (int i = 0; i < 5; ++i)
                     sounds.play(new SoundSettings("gulls").position(1, 0));
             });
             engine.step();
             engine.run(() -> {
-                assertEquals(0.8f * 0.5f, sounds.getNodeGain("ambience"), 1e-3f);
+                // The gain of the tree, times the square of the volume of the player
+                assertEquals(0.8f * 0.6f * 0.25f, sounds.getNodeGain("ambience"), 1e-3f);
                 assertEquals(3, sounds.getUsedVoices(), "three gulls at most");
                 HarborSounds.dive(engine.engine(), true);
             });
@@ -90,6 +91,11 @@ class HarborSoundsTest {
             engine.run(() -> {
                 assertEquals(0.8f * 0.2f, sounds.getNodeGain("sfx"), 1e-3f);
                 assertEquals(0.8f * 0.7f, sounds.getNodeGain("music"), 1e-3f);
+                HarborSounds.dive(engine.engine(), false);
+            });
+            engine.step(engine.config().getTps());
+            engine.run(() -> {
+                assertEquals(0.8f * 0.6f * 0.25f, sounds.getNodeGain("ambience"), 1e-3f, "the volume of the player stays");
 
                 sounds.getListener().setPosition(0, 0);
             });
