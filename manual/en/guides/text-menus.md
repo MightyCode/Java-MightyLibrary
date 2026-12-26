@@ -16,15 +16,17 @@ The menu reads the real time, so it works in a [pause of the game](game-time.md#
 
 ## The actions
 
-The menu reads actions of your game, declared by its plugin with whatever keys and buttons you like:
+A menu given no action reads the [[api:MenuActions]] of the engine: the arrows, the cross and the left stick of a
+gamepad to move, Enter, Space and the south button to validate, the left click. To follow the keys of your game
+instead, give it your own actions, declared by your plugin:
 
 [[example:TextMenuExample#actions]]
 
 [[api:TextMenu#setupActions|setupActions]] takes the two moves, then what validates the selected entry wherever the
 mouse is. The clicks are given apart, to [[api:TextMenu#setClickActions|setClickActions]]: a click counts only on the
 row under the mouse, so a click beside the menu does nothing. Up and Down held repeat, at the pace of
-[[api:TextMenu#setKeyRepeat|setKeyRepeat]], and go from one end of the menu to the other unless
-[[api:TextMenu#setLooping|setLooping(false)]].
+[[api:TextMenu#setKeyRepeat|setKeyRepeat]], and stop at the end of the menu; pressed again there, they go to the other
+end unless [[api:TextMenu#setLooping|setLooping(false)]].
 
 The action of an entry runs at the very end of [[api:TextMenu#update()|update()]]: it can launch another scene or
 unload the menu. An entry added without action is read with [[api:TextMenu#activated|activated()]], the entry
@@ -99,6 +101,7 @@ There is one mouse, so these menus have none. The players are those of
 
 ## See also
 
+- [Menus with a gamepad](gui-navigation.md): sliders, check boxes and choices, buttons in a grid.
 - [From the menu to the result](menu-to-result.md): a title menu and a result menu around a game.
 - [The time of the game](game-time.md): pause the game under its menu.
 - [Sounds](sounds.md): the volume and the variants of the sounds of the menu.

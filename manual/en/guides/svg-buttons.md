@@ -12,8 +12,8 @@ The SVG files are read by the loader of the plugin of your game, as in [SVG draw
 
 [[example:SVGButtons#buttons]]
 
-A [[api:GUIList]] keeps the buttons by id, follows the mouse and the keys of its actions, and tells which button is
-activated at each update:
+A [[api:GUIGroup]] keeps one button selected, moved by the mouse, the arrows or a gamepad, and tells which one is
+validated at each update ([Menus with a gamepad](gui-navigation.md)):
 
 [[example:SVGButtons#update]]
 
@@ -61,5 +61,5 @@ are stretched, never repeated: keep them plain, or draw the pattern in the corne
 ## See also
 
 - [SVG drawings](svg-drawings.md): load the files, vector or texture, the elements and animations of a file.
-- [Text menus](text-menus.md): a column of texts, one always selected, that needs no list.
+- [Text menus](text-menus.md): a column of texts, one always selected, placed by the menu.
 - [Pixel-perfect display](pixel-perfect-display.md): the virtual pixels of the screen the buttons are placed in.
