@@ -7,20 +7,14 @@ import java.util.Objects;
  * changeable at any time. Setters return this entry.
  */
 public final class TextMenuEntry {
-    private final TextMenu menu;
-    private final int index;
     private final Button button;
     private Runnable action;
     private float spaceBefore;
 
-    TextMenuEntry(TextMenu menu, int index, Button button, Runnable action) {
-        this.menu = menu;
-        this.index = index;
+    TextMenuEntry(Button button, Runnable action) {
         this.button = button;
         this.action = action;
     }
-
-    int index() { return index; }
 
     Button button() { return button; }
 
@@ -49,8 +43,6 @@ public final class TextMenuEntry {
      */
     public TextMenuEntry setEnabled(boolean enabled) {
         button.setEnabled(enabled);
-        menu.model().setEnabled(index, enabled);
-        menu.showSelection();
         return this;
     }
 
@@ -60,13 +52,12 @@ public final class TextMenuEntry {
 
     /** A hidden entry leaves no hole in the column; the selection leaves it as it leaves a disabled one. */
     public TextMenuEntry setVisible(boolean visible) {
-        menu.model().setVisible(index, visible);
-        menu.showSelection();
+        button.setVisible(visible);
         return this;
     }
 
     public boolean isVisible() {
-        return menu.model().isVisible(index);
+        return button.isVisible();
     }
 
     /**

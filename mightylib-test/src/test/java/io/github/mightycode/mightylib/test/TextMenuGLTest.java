@@ -208,6 +208,44 @@ class TextMenuGLTest {
     }
 
     @Test
+    void withoutActionsOfTheGameThoseOfTheEngineAreRead(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            TextMenu[] made = new TextMenu[1];
+            fixture.in(() -> made[0] = new TextMenu(fixture.scene.context()).setPosition(X, Y).setSpacing(SPACING)
+                    .setRowSize(WIDTH, HEIGHT).setKeyRepeat(0.5f, 0.1f));
+            TextMenu menu = made[0];
+            try {
+                fixture.in(() -> {
+                    menu.add("A");
+                    menu.add("B");
+                });
+                TextMenuEntry first = menu.entries().get(0), second = menu.entries().get(1);
+                runner.keyHold(GLFW_KEY_DOWN).frames(1);
+                fixture.in(() -> menu.update(NO_TIME));
+                assertSame(second, menu.selected());
+                // Held: it stops at the end; pressed again, it goes round
+                runner.frames(1);
+                fixture.in(() -> menu.update(2f));
+                assertSame(second, menu.selected());
+                runner.keyRelease(GLFW_KEY_DOWN).frames(1);
+                fixture.in(() -> menu.update(NO_TIME));
+                runner.key(GLFW_KEY_DOWN, 1).frames(1);
+                fixture.in(() -> menu.update(NO_TIME));
+                assertSame(first, menu.selected());
+
+                runner.key(GLFW_KEY_ENTER, 1).frames(1);
+                fixture.in(() -> menu.update(NO_TIME));
+                assertSame(first, menu.activated());
+                runner.click(GLFW_MOUSE_BUTTON_1, X, Y + SPACING).frames(1);
+                fixture.in(() -> menu.update(NO_TIME));
+                assertSame(second, menu.activated());
+            } finally {
+                fixture.in(menu::unload);
+            }
+        });
+    }
+
+    @Test
     void theActionOfTheEntryRunsOnceWhenValidated(SceneRunner runner) {
         withMenu(runner, fixture -> {
             runner.keyHold(GLFW_KEY_ENTER);

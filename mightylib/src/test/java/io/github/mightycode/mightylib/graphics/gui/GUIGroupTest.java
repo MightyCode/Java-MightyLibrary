@@ -326,6 +326,34 @@ class GUIGroupTest {
     }
 
     @Test
+    void theHiddenAndDisabledElementsAreSkipped() {
+        Element first = cell(0, 0);
+        first.setEnabled(false);
+        assertNull(group.selected());
+        Element second = cell(0, 1);
+        assertSelected(second);
+        cell(0, 2).setEnabled(false);
+        cell(0, 3).setVisible(false);
+        press(MenuActions.DOWN);
+        press(MenuActions.UP);
+        assertSelected(second);
+
+        Element fifth = cell(0, 4);
+        cell(0, 5).setVisible(false);
+        press(MenuActions.DOWN);
+        assertSelected(fifth);
+        press(MenuActions.DOWN);
+        assertSelected(second);
+        press(MenuActions.UP);
+        assertSelected(fifth);
+
+        // Enabled but hidden: still not
+        first.setVisible(false).setEnabled(true);
+        press(MenuActions.DOWN);
+        assertSelected(second);
+    }
+
+    @Test
     void theSelectionLeavesWhatCannotBeSelected() {
         Element first = cell(0, 0);
         Element second = cell(0, 1);

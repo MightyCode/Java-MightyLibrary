@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.KeyRepeat;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.Views;
@@ -12,7 +13,6 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,9 +22,10 @@ import java.util.function.Consumer;
 
 /**
  * A column of texts to choose from: a title menu, a pause menu. One entry is always selected as long as one is visible
- * and enabled; Up and Down (setupActions), or the mouse moving over a row, move the selection, and the mouse leaving
- * the menu keeps it. An entry validated runs its action at the end of update. By default the selected entry is
- * written "&gt; label &lt;" (style()).
+ * and enabled; Up and Down ({@link MenuActions}, or setupActions), or the mouse moving over a row, move the selection,
+ * and the mouse leaving the menu keeps it. An entry validated runs its action at the end of update. By default the
+ * selected entry is written "&gt; label &lt;" (style()). For rows of sliders or choices, or buttons in a grid:
+ * {@link GUIGroup}.
  *
  * <p>The scene calls update once a tick, then display, and unload at its end. Main thread of the engine. Setters
  * return this menu.
@@ -33,25 +34,12 @@ public final class TextMenu {
     // The rows by default, in lines of the font
     private static final float DEFAULT_SPACING = 1.5f;
     private static final EGUIState[] STATES = EGUIState.values();
-    private static final InputAction[] NO_ACTION = new InputAction[0];
 
     private final WindowContext context;
     private final Camera2D camera;
-    private final TextMenuModel model = new TextMenuModel();
+    // The buttons of the entries, in the same order
+    private final GUIGroup group;
     private final List<TextMenuEntry> entries = new ArrayList<>();
-
-    // Read by update: the inputs of the window or of a player, the mouse or null
-    private IInputs inputs;
-    private MouseManager mouse;
-
-    private InputAction actionUp, actionDown;
-    private InputAction[] validateActions = NO_ACTION;
-    private InputAction[] clickActions = NO_ACTION;
-    // The validation actions then the clicks: those of the selected entry while the mouse is on it
-    private InputAction[] pointedActions = NO_ACTION;
-    private EInputState trigger = EInputState.Pressed;
-    private final KeyRepeat repeatUp = new KeyRepeat();
-    private final KeyRepeat repeatDown = new KeyRepeat();
 
     // The style by default, unloaded by the menu; null once another one is given
     private ButtonStyle ownStyle;
@@ -65,13 +53,6 @@ public final class TextMenu {
     // 0: by default (setSpacing, setRowSize)
     private float spacing, rowWidth, rowHeight;
 
-    private SoundData moveSound, validateSound;
-    private Consumer<TextMenuEntry> selectionListener;
-    // The selection the listener knows, from the first update
-    private TextMenuEntry reportedSelection;
-    private boolean updated;
-    private TextMenuEntry activated;
-
     /** A menu drawn with the screen camera of the current view: virtual pixels. */
     public TextMenu(WindowContext context) {
         this(context, Views.current().screenCamera2D());
@@ -81,8 +62,8 @@ public final class TextMenu {
     public TextMenu(WindowContext context, Camera2D camera) {
         this.context = Objects.requireNonNull(context, "context");
         this.camera = Objects.requireNonNull(camera, "camera");
-        inputs = context.getInputManager();
-        mouse = context.getMouseManager();
+        group = new GUIGroup(context).setupActions(MenuActions.UP, MenuActions.DOWN, null, null, MenuActions.VALIDATE,
+                null, null, null);
         ownStyle = ButtonStyle.textOnly().setTextDecoration(EGUIState.HOVERED, "> ", " <");
         style = ownStyle;
     }
@@ -102,11 +83,11 @@ public final class TextMenu {
             button.text().setFont(fontName);
         if (fontSize > 0)
             button.text().setFontSize(fontSize);
-        button.setText(label).setTrigger(trigger);
+        button.setText(label);
 
-        TextMenuEntry entry = new TextMenuEntry(this, model.add(), button, action);
+        TextMenuEntry entry = new TextMenuEntry(button, action);
         entries.add(entry);
-        showSelection();
+        group.add(button);
         return entry;
     }
 
@@ -115,11 +96,9 @@ public final class TextMenu {
         return Collections.unmodifiableList(entries);
     }
 
-    TextMenuModel model() { return model; }
-
     /** The selected entry, null only when none is both visible and enabled. */
     public TextMenuEntry selected() {
-        return model.selected() < 0 ? null : entries.get(model.selected());
+        return entryOf(group.selected());
     }
 
     /**
@@ -127,71 +106,59 @@ public final class TextMenu {
      * stays).
      */
     public boolean select(TextMenuEntry entry) {
-        if (entry.index() >= entries.size() || entries.get(entry.index()) != entry)
+        if (entryOf(entry.button()) != entry)
             throw new IllegalArgumentException("The entry " + entry.label() + " is not of this menu");
 
-        boolean selected = model.select(entry.index());
-        showSelection();
-        return selected;
+        return group.select(entry.button());
     }
 
     /** The entry validated by the last update, null for none. */
     public TextMenuEntry activated() {
-        return activated;
+        return entryOf(group.activated());
     }
 
-    // The states of the entries after a change of the selection by the code, until the next update
-    void showSelection() {
-        for (TextMenuEntry entry : entries)
-            entry.button().showSelected(entry.index() == model.selected());
+    private TextMenuEntry entryOf(GUI button) {
+        for (TextMenuEntry entry : entries) {
+            if (entry.button() == button)
+                return entry;
+        }
+        return null;
     }
 
     // ---- Inputs ----
 
     /**
-     * The actions that move the selection (held: they repeat, setKeyRepeat; null for none) and those that validate the
-     * selected entry wherever the mouse is. The clicks are given to setClickActions.
+     * The actions read instead of those of {@link MenuActions}: those that move the selection (held: they repeat,
+     * setKeyRepeat; null for none) and those that validate the selected entry wherever the mouse is. The clicks are
+     * given to setClickActions.
      */
     public TextMenu setupActions(InputAction up, InputAction down, InputAction... validate) {
-        actionUp = up;
-        actionDown = down;
-        validateActions = validate.clone();
-        joinActions();
+        group.setupActions(up, down, null, null, null, null, null, null);
+        group.setValidateActions(validate);
         return this;
     }
 
-    /** The actions (left click) that validate the entry under the mouse, nothing beside the rows. */
+    /** The actions (left click by default) that validate the entry under the mouse, nothing beside the rows. */
     public TextMenu setClickActions(InputAction... clicks) {
-        clickActions = clicks.clone();
-        joinActions();
+        group.setClickActions(clicks);
         return this;
-    }
-
-    private void joinActions() {
-        pointedActions = new InputAction[validateActions.length + clickActions.length];
-        System.arraycopy(validateActions, 0, pointedActions, 0, validateActions.length);
-        System.arraycopy(clickActions, 0, pointedActions, validateActions.length, clickActions.length);
     }
 
     /** Moment of the input that validates an entry: Pressed (default) or Released. */
     public TextMenu setTrigger(EInputState trigger) {
-        this.trigger = GUI.checkTrigger(trigger);
-        for (TextMenuEntry entry : entries)
-            entry.button().setTrigger(trigger);
+        group.setTrigger(trigger);
         return this;
     }
 
     /** Where the actions are read: the inputs of the window by default, or those of one player (IInputManager.player). */
     public TextMenu setInputs(IInputs inputs) {
-        this.inputs = Objects.requireNonNull(inputs, "inputs");
-        repeatUp.reset();
-        repeatDown.reset();
+        group.setInputs(inputs);
         return this;
     }
 
     /** The mouse that moves the selection: the one of the window by default, null for a menu without mouse. */
     public TextMenu setMouse(MouseManager mouse) {
-        this.mouse = mouse;
+        group.setMouse(mouse);
         return this;
     }
 
@@ -200,14 +167,13 @@ public final class TextMenu {
      * keyboard of the system types ({@link KeyRepeat}).
      */
     public TextMenu setKeyRepeat(float delay, float interval) {
-        repeatUp.setRepeat(delay, interval);
-        repeatDown.setRepeat(delay, interval);
+        group.setKeyRepeat(delay, interval);
         return this;
     }
 
-    /** Whether Up on the first entry goes to the last one, and Down back; true by default. */
+    /** Whether Up pressed on the first entry goes to the last one, and Down back; true by default. Held, it stops. */
     public TextMenu setLooping(boolean looping) {
-        model.setLooping(looping);
+        group.setLooping(looping, false);
         return this;
     }
 
@@ -218,13 +184,13 @@ public final class TextMenu {
      * load it: it belongs to a batch of the scene.
      */
     public TextMenu setMoveSound(SoundData sound) {
-        moveSound = sound;
+        group.setMoveSound(sound);
         return this;
     }
 
     /** The sound played when an entry is validated, null for none (the default); loaded by a batch of the scene. */
     public TextMenu setValidateSound(SoundData sound) {
-        validateSound = sound;
+        group.setValidateSound(sound);
         return this;
     }
 
@@ -234,7 +200,7 @@ public final class TextMenu {
      * menu opens (selected()). One listener, null for none.
      */
     public TextMenu onSelectionChanged(Consumer<TextMenuEntry> listener) {
-        selectionListener = listener;
+        group.onSelectionChanged(listener == null ? null : button -> listener.accept(entryOf(button)));
         return this;
     }
 
@@ -329,13 +295,14 @@ public final class TextMenu {
 
         // Of the entries shown, but the first: its row is at the position of the menu
         float spaces = 0;
+        int row = 0;
         for (TextMenuEntry entry : entries) {
-            int row = model.row(entry.index());
-            if (row < 0)
+            if (!entry.isVisible())
                 continue;
             if (row > 0)
                 spaces += entry.spaceBefore();
             entry.button().setPosition(left, y + row * step + spaces - height * 0.5f).setSize(width, height);
+            ++row;
         }
     }
 
@@ -384,117 +351,24 @@ public final class TextMenu {
      * The action of the validated entry runs last: it can change the scene or unload the menu.
      */
     public void update(float seconds) {
-        activated = null;
-        if (!updated) {
-            reportedSelection = selected();
-            updated = true;
-        }
-
         layout();
-        int before = model.selected();
-        moveByActions(seconds);
-        boolean pointed = moveByMouse();
-        boolean moved = model.selected() != before;
+        group.update(seconds);
 
-        TextMenuEntry selected = selected();
-        for (TextMenuEntry entry : entries) {
-            if (!entry.isVisible())
-                continue;
-            if (entry == selected) {
-                entry.button().forceSelect(true);
-                entry.button().update(inputs, pointed ? pointedActions : validateActions);
-            } else {
-                // Not even under the mouse: only the selected entry is shown so
-                entry.button().forceUnselect(true);
-                entry.button().update(inputs);
-            }
-        }
-        if (selected != null && selected.button().isActivated())
-            activated = selected;
-
-        if (moved)
-            play(moveSound);
-        if (activated != null)
-            play(validateSound);
-
-        // Read before the calls to the game: nothing of the menu is touched after the last one
-        Runnable action = activated == null ? null : activated.action();
-        boolean changed = selected != reportedSelection;
-        reportedSelection = selected;
-        if (changed && selectionListener != null)
-            selectionListener.accept(selected);
-        if (action != null)
-            action.run();
-    }
-
-    private void moveByActions(float seconds) {
-        if (actionDown != null) {
-            for (int steps = steps(repeatDown, actionDown, seconds); steps > 0; --steps)
-                model.move(1);
-        }
-        if (actionUp != null) {
-            for (int steps = steps(repeatUp, actionUp, seconds); steps > 0; --steps)
-                model.move(-1);
-        }
-    }
-
-    private int steps(KeyRepeat repeat, InputAction action, float seconds) {
-        return repeat.update(inputs.inputPressed(action), inputs.getState(action), seconds);
-    }
-
-    // The mouse moving over a row, or a click on it, selects it; true if the mouse is on the selected row
-    private boolean moveByMouse() {
-        if (mouse == null)
-            return false;
-
-        Vector2f position = mouse.pos();
-        // At rest, the mouse leaves the selection to the keyboard
-        boolean chooses = !position.equals(mouse.oldPos()) || isClicked();
-        int under = entryAt(camera.transformPosition(position));
-        if (under < 0)
-            return false;
-        if (chooses)
-            model.select(under);
-        return under == model.selected();
-    }
-
-    private boolean isClicked() {
-        for (InputAction click : clickActions) {
-            if (inputs.inputPressed(click) || inputs.isInput(click, trigger))
-                return true;
-        }
-        return false;
-    }
-
-    // The entry whose row holds this point (units of the camera), -1 for none
-    private int entryAt(Vector2f point) {
-        for (TextMenuEntry entry : entries) {
-            Button button = entry.button();
-            if (entry.isVisible() && Button.Contains(button.getX(), button.getY(), button.getWidth(),
-                    button.getHeight(), point.x, point.y))
-                return entry.index();
-        }
-        return -1;
-    }
-
-    private void play(SoundData sound) {
-        if (sound != null)
-            context.getContext().engine().sound().playOnce(sound);
+        // Nothing of the menu is touched after the action
+        TextMenuEntry activated = activated();
+        if (activated != null && activated.action() != null)
+            activated.action().run();
     }
 
     /** Draws the visible entries. */
     public void display() {
         layout();
-        for (TextMenuEntry entry : entries) {
-            if (entry.isVisible())
-                entry.button().display();
-        }
+        group.display();
     }
 
     /** Unloads the texts and the style by default; a style given stays (its owner unloads it), as the sounds. */
     public void unload() {
-        for (TextMenuEntry entry : entries)
-            entry.button().unload();
+        group.unload();
         if (ownStyle != null)
             ownStyle.unload();
     }
