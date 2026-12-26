@@ -41,6 +41,7 @@ class EnginesGenComTest {
     void twoEnginesAreListedWithTheirStateAndSound(@TempDir Path resources, @TempDir Path playerA,
                                                    @TempDir Path playerB) {
         Engine first = start("first-game", resources, playerA);
+        first.config().setProjectVersion("1.2.0");
         start("second-game", resources, playerB);
 
         CommandResult result;
@@ -55,6 +56,8 @@ class EnginesGenComTest {
 
         JSONObject a = engines.getJSONObject(0);
         assertEquals("first-game", a.getString("project"));
+        assertEquals("1.2.0", a.getString("version"));
+        assertEquals("unknown", engines.getJSONObject(1).getString("version"));
         assertTrue(a.getBoolean("current"));
         assertEquals("running", a.getString("state"));
         assertTrue(a.getBoolean("headless"));

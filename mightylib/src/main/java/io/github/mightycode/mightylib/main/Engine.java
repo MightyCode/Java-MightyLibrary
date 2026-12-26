@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
+import io.github.mightycode.mightylib.main.internal.BuildVersions;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
@@ -838,10 +839,11 @@ public final class Engine implements IView {
                         + capturer.name() + ": the console of " + name() + " shows the messages of its log only");
         }
 
+        Logger.Info(Logger.CATEGORY_ENGINE, header());
+        Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
         String versionProblem = config.projectVersionProblem();
         if (versionProblem != null)
             Logger.Warn(Logger.CATEGORY_CONFIG, versionProblem);
-        Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
         random = createRandom();
         // Debug mode: the values tweaked by a previous run are back before any scene reads them
         if (config.getMode() == EEngineMode.DEBUG)
@@ -1216,11 +1218,25 @@ public final class Engine implements IView {
             context.displayWindows();
     }
 
+    // What runs, on the first line of the log: the one asked first in a report of a bug
+    private String header() {
+        String engineVersion = BuildVersions.Engine().version();
+        return Versioned(config.getProjectName(), projectVersion())
+                + ", " + Versioned("MightyLibrary", engineVersion == null ? ProjectVersion.unknown()
+                        : ProjectVersion.of(engineVersion))
+                + ", Java " + System.getProperty("java.version") + ", " + System.getProperty("os.name");
+    }
+
+    private static String Versioned(String name, ProjectVersion version) {
+        return name + (version.isKnown() ? " " + version.full() : " (version unknown)");
+    }
+
     // What the command engines shows of this engine, read from any thread of the process
     JSONObject describe() {
         JSONObject json = new JSONObject();
         json.put("name", name());
         json.put("project", config.getProjectName());
+        json.put("version", projectVersion().full());
         Thread thread = mainThread.thread();
         json.put("thread", thread == null ? JSONObject.NULL : thread.getName());
         json.put("state", lifecycleState);

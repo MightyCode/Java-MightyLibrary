@@ -107,6 +107,7 @@ public class Menu2D extends Scene {
     // What the panel says now, before the wrapping
     private String panelContent;
     private Text title;
+    private Text version;
 
     private FloatTweening rotation;
 
@@ -202,6 +203,14 @@ public class Menu2D extends Scene {
                 .setFontSize(80)
                 .setPosition(new Vector2f(windowSize.x * 0.5f, windowSize.y * 0.09f))
                 .setText("MightyLibrary");
+
+        version = new Text();
+        version.setAlignment(ETextAlignment.Right)
+                .setReference(EDirection.RightDown)
+                .setFontSize(18)
+                .setColor(GROUP_COLOR)
+                .setPosition(new Vector2f(windowSize.x - 12f, windowSize.y - 8f))
+                .setText(engine().projectVersion().release());
 
         float left = windowSize.x * 0.07f;
         float top = windowSize.y * 0.22f;
@@ -531,6 +540,7 @@ public class Menu2D extends Scene {
         super.display();
 
         title.display();
+        version.display();
         buttonSort.display();
         panel.display();
         panelTitle.display();
@@ -556,6 +566,8 @@ public class Menu2D extends Scene {
 
         if (title != null)
             title.unload();
+        if (version != null)
+            version.unload();
         if (panel != null)
             panel.unload();
         if (panelTitle != null)

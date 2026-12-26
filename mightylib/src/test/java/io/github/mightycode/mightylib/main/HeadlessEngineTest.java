@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.main.internal.BuildVersions;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -655,9 +656,37 @@ class HeadlessEngineTest {
         assertNull(started.logFile().path());
         assertTrue(Files.exists(player.resolve("saves/last.json")));
         List<String> lines = Files.readAllLines(latest);
-        assertTrue(lines.get(0).endsWith("Start program without window."), lines.get(0));
+        assertTrue(lines.get(1).endsWith("Start program without window."), lines.get(1));
         // The very last line of the engine
         assertTrue(lines.get(lines.size() - 1).endsWith("Exit without error"), lines.toString());
+    }
+
+    // The first line of the log: the game, the engine, Java and the system, with their versions
+    @Test
+    void theLogStartsWithTheVersions(@TempDir Path resources, @TempDir Path player) throws IOException {
+        List<String> lines = logOf(resources, player, "1.6.0-SNAPSHOT");
+        assertTrue(lines.get(0).endsWith(" Tanks 1.6.0-SNAPSHOT" + ENGINE_AND_SYSTEM), lines.get(0));
+    }
+
+    // No file of a game in the tests of the library: said by this line, not a problem
+    @Test
+    void theLogOfAGameWithoutVersionSaysIt(@TempDir Path resources, @TempDir Path player) throws IOException {
+        List<String> lines = logOf(resources, player, null);
+        assertTrue(lines.get(0).endsWith(" Tanks (version unknown)" + ENGINE_AND_SYSTEM), lines.get(0));
+        assertTrue(lines.stream().noneMatch(line -> line.contains("WARN")), lines.toString());
+    }
+
+    private static final String ENGINE_AND_SYSTEM = ", MightyLibrary " + BuildVersions.Engine().version() + ", Java "
+            + System.getProperty("java.version") + ", " + System.getProperty("os.name");
+
+    // The log file of the game Tanks of this version, started then stopped
+    private List<String> logOf(Path resources, Path player, String version) throws IOException {
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setLogFile(true)
+                .setProjectName("Tanks").setProjectVersion(version));
+        assertEquals(version != null, started.projectVersion().isKnown());
+        started.shutdown(ListError.NO_ERROR);
+        engine = null;
+        return Files.readAllLines(player.resolve("logs").resolve("latest.log"));
     }
 
     @Test
