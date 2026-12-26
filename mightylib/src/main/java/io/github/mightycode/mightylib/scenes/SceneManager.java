@@ -15,8 +15,9 @@ import io.github.mightycode.mightylib.utils.Logger;
 import java.util.function.Supplier;
 
 /**
- * The scene manager of the engine (SceneManager::new as ISceneManagerFactory): changes the scene of a context, shows a
- * loading scene while the next one loads, and runs the commands of the engine in the main context.
+ * The scene manager of the engine (SceneManager::new as ISceneManagerFactory): changes the scene of a context, keeps the
+ * last image of the previous one while the next one loads, then its loading scene if that lasts, and runs the commands
+ * of the engine in the main context.
  */
 public final class SceneManager implements ISceneManager {
     private final SceneManagerInterface sceneInterface;
@@ -31,6 +32,8 @@ public final class SceneManager implements ISceneManager {
     private String[] currentBatches = {};
     // The last scene whose loading ended (LifecycleHooks.sceneChanged), null before the first one
     private Scene lastRunningScene;
+    // Shown while the current scene loads
+    private final LastImage lastImage = new LastImage();
 
     // defaultLoadingScene: displayed while a scene loads, unless the scene overrides createLoadingScene
     // runsCommands: the main context, which runs the pending commands of the engine at each tick
@@ -104,7 +107,7 @@ public final class SceneManager implements ISceneManager {
         Scene previousScene = currentScene;
         if (previousScene != null) {
             Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + previousScene.getClass().getName());
-            previousScene.unloadByManager();
+            previousScene.unloadByManager(lastImage);
             // Before its batches go; those its unload launched too
             sound.stopSoundsOf(previousScene);
         }
@@ -137,7 +140,7 @@ public final class SceneManager implements ISceneManager {
 
         sceneInterface.cancelPreload();
 
-        currentScene.initByManager(sceneInterface.getChangeArgs());
+        currentScene.initByManager(sceneInterface.getChangeArgs(), lastImage);
 
         sceneInterface.reset();
     }
@@ -185,16 +188,18 @@ public final class SceneManager implements ISceneManager {
         return context;
     }
 
-    // The current scene is unloaded; the resources are freed by the engine at its end
+    // The current scene is unloaded, with the last image of the previous one if it was still loading; the resources are freed by the engine at its end
     @Override
     public void unload(){
         Logger.Info(Logger.CATEGORY_SCENES, "Unload SceneManager");
 
         if (currentScene != null){
             Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + currentScene.getClass().getName());
-            currentScene.unloadByManager();
+            currentScene.unloadByManager(null);
             sound.stopSoundsOf(currentScene);
         }
+        // The end of the engine or of its context: its window is still there
+        lastImage.release();
     }
 
     // The context is closed while the engine goes on: what its scene loaded must not stay loaded

@@ -516,12 +516,14 @@ public final class SceneRunner {
     /**
      * The OpenGL objects alive and the references of the shared GL elements (names without their #id), the referenced
      * resources by type, the sounds that go on across the scenes, and the contexts and windows open (windows command). Measured once the
-     * urgent GL elements are loaded.
+     * urgent GL elements are loaded and the scene displayed.
      */
     public Map<String, Integer> leakSnapshot() {
         engine.enter();
         try {
             engine.loadUntilDone();
+            // The last image of the previous scene is given back when this one is displayed
+            engine.frames(1);
             Map<String, Integer> counters = new TreeMap<>();
 
             JSONObject gl = data("gl");

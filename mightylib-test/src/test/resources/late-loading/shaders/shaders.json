@@ -6,6 +6,13 @@
 				"2D/essential/colorShape2DF.glsl"
 			],
 			"tags" : ["2D"]
+		},
+		"lateFinalPass": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"lateFinalPassF.glsl"
+			],
+			"tags" : ["2D"]
 		}
 	}
 }

@@ -48,6 +48,9 @@ public final class EngineConfig {
 
     private Supplier<Scene> startScene;
     private Supplier<TemplateSceneLoading> loadingScene = DefaultLoadingScene::new;
+    // In seconds
+    private float loadingScreenDelay = 0.25f;
+    private float loadingScreenMinimumTime = 0.3f;
 
     // Display of the main window; its screen is the one of the monitor selector
     private DisplaySettings display = new DisplaySettings();
@@ -137,9 +140,30 @@ public final class EngineConfig {
         return this;
     }
 
-    // Displayed while a scene loads, unless the scene overrides Scene.createLoadingScene
+    // Displayed while a scene loads (setLoadingScreenDelay), unless the scene overrides Scene.createLoadingScene
     public EngineConfig setLoadingScene(Supplier<TemplateSceneLoading> loadingScene) {
         this.loadingScene = loadingScene;
+        return this;
+    }
+
+    /**
+     * The seconds of loading before the loading scene is displayed, 0.25 by default: a shorter loading goes from the
+     * last image of the previous scene to the new scene, nothing between them. 0 to display it at once. In real time;
+     * a loading scene may set its own (TemplateSceneLoading.setLoadingScreenDelay).
+     * @throws IllegalArgumentException for a negative time
+     */
+    public EngineConfig setLoadingScreenDelay(float seconds) {
+        loadingScreenDelay = CheckedLoadingTime("delay", seconds);
+        return this;
+    }
+
+    /**
+     * The seconds the loading scene stays at least once displayed, 0.3 by default: it never appears for a few images,
+     * even if the new scene is ready. In real time; a loading scene may set its own.
+     * @throws IllegalArgumentException for a negative time
+     */
+    public EngineConfig setLoadingScreenMinimumTime(float seconds) {
+        loadingScreenMinimumTime = CheckedLoadingTime("minimum time", seconds);
         return this;
     }
 
@@ -706,6 +730,13 @@ public final class EngineConfig {
         return this;
     }
 
+    private static float CheckedLoadingTime(String what, float seconds) {
+        if (!(seconds >= 0))
+            throw new IllegalArgumentException("EngineConfig: the " + what + " of the loading screen can't be negative: "
+                    + seconds);
+        return seconds;
+    }
+
     // Without window (headless engine), there are no scenes to start
     void validate(boolean withScenes) {
         if (withScenes && startScene == null)
@@ -722,6 +753,8 @@ public final class EngineConfig {
 
     public Supplier<Scene> getStartScene() { return startScene; }
     public Supplier<TemplateSceneLoading> getLoadingScene() { return loadingScene; }
+    public float getLoadingScreenDelay() { return loadingScreenDelay; }
+    public float getLoadingScreenMinimumTime() { return loadingScreenMinimumTime; }
     // A copy
     public DisplaySettings getDisplay() { return display.copy(); }
     // Null when not given: the size of the window when it is created
