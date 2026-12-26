@@ -88,6 +88,8 @@ class SceneLifecycleGLTest {
         RecordingLoading(List<String> events) {
             this.events = events;
             addElementToLoad(() -> open);
+            // Displayed at its first frame
+            setLoadingScreenDelay(0f);
         }
 
         @Override

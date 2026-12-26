@@ -1,0 +1,18 @@
+{
+	"shaders": {
+		"lateShape2D": {
+			"files": [
+				"2D/essential/colorShape2DV.glsl",
+				"2D/essential/colorShape2DF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"lateFinalPass": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"lateFinalPassF.glsl"
+			],
+			"tags" : ["2D"]
+		}
+	}
+}

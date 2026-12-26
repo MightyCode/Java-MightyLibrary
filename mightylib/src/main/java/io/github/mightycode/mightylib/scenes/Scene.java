@@ -109,6 +109,17 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private boolean isWaitingForLoading = false;
     // launch() was called, the loading waits for the GL elements
     private boolean launched = false;
+    // What the window shows until this scene or its loading scene is displayed; null for a loading scene
+    private LastImage lastImage;
+    // The real time at which the scene was set, and its loading scene displayed (negative: not displayed)
+    private double waitingSince;
+    private double loadingShownSince;
+    // The scene was displayed once it was loaded
+    private boolean displayed;
+    // The last display went through the surface: the window shows its image
+    private boolean surfaceShown;
+    // The surface is now the last image: no longer unloaded with the scene
+    private boolean surfaceGiven;
 
     // Made when they are first asked for; the phases by their enum, and in the order they were made
     private Scheduler scheduler;
@@ -409,8 +420,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     public void launch(String[] args) {}
 
     /**
-     * Hook called when the scene is set, before init: the scene displayed while this one loads (the loading scene
-     * of the game by default), null to display nothing. The engine launches and unloads it.
+     * Hook called when the scene is set, before init: the scene displayed while this one loads, once that lasts longer
+     * than its delay (the loading scene of the game by default). Null for none: the last image of the previous scene
+     * stays until this one is ready. The engine launches and unloads it.
      */
     protected TemplateSceneLoading createLoadingScene(String[] args) {
         return sceneManagerInterface.createDefaultLoadingScene();
@@ -426,13 +438,19 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         return null;
     }
 
-    final void initByManager(String[] args) {
+    // lastImage: the one of the manager, already holding the image of the scene left
+    final void initByManager(String[] args, LastImage lastImage) {
         try (Views.Scope ignored = Views.enter(this)) {
             // The code of the scene draws in its window: its OpenGL context is the current one
             mainContext.getWindow().bindWindow();
             this.args = args;
             isWaitingForLoading = true;
             launched = false;
+            this.lastImage = lastImage;
+            waitingSince = engine.time().realTime();
+            loadingShownSince = -1;
+            displayed = false;
+            surfaceShown = false;
 
             loadingScene = createLoadingScene(args);
             if (loadingScene != null) {
@@ -453,6 +471,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             initGlobalParameters();
 
             scRenderer = new VirtualSceneRenderer(mainContext.getWindow().getInfo(), createVirtualSceneBindable());
+            surfaceGiven = false;
 
             launch(args);
         }
@@ -615,10 +634,25 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // The loading scene is left: its framebuffer, texts and textures would leak at each scene change otherwise
     private void leaveLoadingScene() {
+        // Its image, if it was displayed, stays until this scene is displayed
+        if (lastImage != null)
+            loadingScene.giveSurface(lastImage);
         loadingScene.closeScheduled();
         loadingScene.unloadScreenBatches();
         loadingScene.unload();
         loadingScene = null;
+    }
+
+    // The scene is left: the image the window shows becomes the last one, with the surface it was drawn on. Nothing if
+    // the last display did not go through the surface, or if its final pass was not ready: kept, its program still
+    // awaited would hold back the next scene. Not private: also called on the loading scene, by its own type
+    final void giveSurface(LastImage lastImage) {
+        if (!surfaceShown || !scRenderer.isImageShown())
+            return;
+
+        lastImage.keep(scRenderer);
+        surfaceGiven = true;
+        surfaceShown = false;
     }
 
     // Before initByManager: the scene is run by this manager, in this window
@@ -690,7 +724,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     }
 
     /*
-     * Loading in two phases, the loading scene stays displayed during both:
+     * Loading in two phases, during which the last image of the previous scene stays, then the loading scene once its
+     * delay is over:
      * 1. the resources are loaded (CPU, workers), then launch() creates the scene objects;
      * 2. the GL elements they asked for are sent with the time left in each frame,
      *    then the scene is displayed and updated: its first frame is complete.
@@ -701,6 +736,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             mainContext.getWindow().bindWindow();
             debugDrawn = false;
             screensDrawn = false;
+            surfaceShown = false;
             display0();
             // A scene drawn without virtual scene: its screens and its debug drawings at the end
             if (!isWaitingForLoading) {
@@ -717,28 +753,58 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     private void display0() {
         if (isWaitingForLoading) {
-            if (loadingScene != null)
-                loadingScene.displayByManager();
-
-            if (!launched) {
-                boolean resourcesLoaded = loadingScene != null ? loadingScene.isFinished() : resources.finishedCurrentLoading();
-                if (resourcesLoaded) {
-                    launched = true;
-                    launchByManager(args);
-                }
-            } else if (!glResources.hasElementsToLoad()) {
-                isWaitingForLoading = false;
-
-                if (loadingScene != null)
-                    leaveLoadingScene();
-            } else {
-                warnIfGLLoadingIsLong();
-            }
+            displayWaiting();
         } else {
+            if (!displayed) {
+                displayed = true;
+                if (lastImage != null)
+                    lastImage.release();
+            }
             applyClearColor();
             refreshCameras();
             display();
         }
+    }
+
+    private void displayWaiting() {
+        boolean ready = launched && !glResources.hasElementsToLoad();
+        boolean loadingShown = isLoadingSceneShown(ready);
+        if (loadingShown) {
+            loadingScene.displayByManager();
+            lastImage.release();
+        } else {
+            clearScissor();
+            lastImage.display(mainContext.getWindow());
+        }
+
+        if (!launched) {
+            boolean resourcesLoaded = loadingScene != null ? loadingScene.isFinished() : resources.finishedCurrentLoading();
+            if (resourcesLoaded) {
+                launched = true;
+                launchByManager(args);
+            }
+        } else if (!ready) {
+            warnIfGLLoadingIsLong();
+        } else if (!loadingShown || engine.time().realTime() - loadingShownSince >= loadingScene.loadingScreenMinimumTime()) {
+            isWaitingForLoading = false;
+            if (loadingScene != null)
+                leaveLoadingScene();
+        }
+    }
+
+    // Once displayed, it stays until the scene is; never displayed for a scene that is ready
+    private boolean isLoadingSceneShown(boolean ready) {
+        if (loadingScene == null)
+            return false;
+        if (loadingShownSince >= 0)
+            return true;
+
+        double now = engine.time().realTime();
+        if (ready || now - waitingSince < loadingScene.loadingScreenDelay())
+            return false;
+
+        loadingShownSince = now;
+        return true;
     }
 
     // An element whose dependencies never load keeps the loading screen forever: say which one
@@ -791,6 +857,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         mainContext.getWindow().beginFinalPass();
 
         scRenderer.display();
+        surfaceShown = true;
         // The debug drawings over the image, at the resolution of the window (viewport of the image)
         drawDebug();
     }
@@ -883,7 +950,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             ScreenEffectAccess.effects().release(screenEffects2D);
             screenEffects2D = null;
         }
-        if (scRenderer != null)
+        if (scRenderer != null && !surfaceGiven)
             scRenderer.unload();
         if (debugDraw != null)
             DebugAccess.debugDraw2D().delete(debugDraw);
@@ -907,7 +974,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
      */
     public void release() {}
 
-    final void unloadByManager() {
+    // lastImage: receives the image the window shows, null when no scene follows
+    final void unloadByManager(LastImage lastImage) {
         try (Views.Scope ignored = Views.enter(this)) {
             // The code of the scene draws in its window: its OpenGL context is the current one
             mainContext.getWindow().bindWindow();
@@ -919,6 +987,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             mainContext.getContext().closeWindowsOpenedBy(this);
             mainContext.getWindow().bindWindow();
 
+            this.lastImage = lastImage;
+            if (lastImage != null)
+                giveSurface(lastImage);
             if (loadingScene != null)
                 leaveLoadingScene();
 

@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.resources;
 
-import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.resources.internal.BatchResources;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONArray;
@@ -24,7 +23,7 @@ import java.util.regex.Pattern;
  */
 class BatchManager {
     private interface BatchAction {
-        // sentToCard: the GL element of the data is sent with it ("gpu": false in the description to skip it)
+        // sentToCard: what the data draws is sent with it ("gpu": false in the description to skip it)
         void apply(DataType data, boolean sentToCard);
     }
 
@@ -37,9 +36,9 @@ class BatchManager {
     // One load of a batch: the data it referenced and the GL elements it holds, released by unload
     private static final class BatchLoad {
         final List<DataType> listed;
-        final List<GLElement> glElements;
+        final GLElementHold glElements;
 
-        BatchLoad(List<DataType> listed, List<GLElement> glElements) {
+        BatchLoad(List<DataType> listed, GLElementHold glElements) {
             this.listed = listed;
             this.glElements = glElements;
         }
@@ -70,7 +69,7 @@ class BatchManager {
             for (DataType data : content.listed)
                 resources.addReferenceAndUpdate(data, reference);
 
-            BatchLoad load = new BatchLoad(content.listed, acquireGLElements(content.sentToCard, reference));
+            BatchLoad load = new BatchLoad(content.listed, hold(content.sentToCard, reference));
             loadedBatches.computeIfAbsent(reference, name -> new ArrayList<>()).add(load);
         });
     }
@@ -80,12 +79,8 @@ class BatchManager {
         return !reference.startsWith(Resources.PRELOAD_REFERENCE_PREFIX);
     }
 
-    private List<GLElement> acquireGLElements(List<DataType> sentToCard, String reference) {
-        return GLElementHolds.acquire(resources, sentToCard, isUrgent(reference));
-    }
-
-    private void releaseGLElements(List<GLElement> elements, String reference) {
-        GLElementHolds.release(resources, elements, isUrgent(reference));
+    private GLElementHold hold(List<DataType> sentToCard, String reference) {
+        return new GLElementHold(resources, sentToCard, isUrgent(reference));
     }
 
     void unload(String batchName) {
@@ -113,7 +108,7 @@ class BatchManager {
 
             for (DataType data : load.listed)
                 resources.removeReferenceAndUpdate(data, reference);
-            releaseGLElements(load.glElements, reference);
+            load.glElements.release();
         });
     }
 
@@ -155,12 +150,12 @@ class BatchManager {
             // Added before releasing: a data (or GL element) in both lists is never unloaded meanwhile
             for (DataType data : content.listed)
                 resources.addReferenceAndUpdate(data, reference);
-            List<GLElement> glElements = acquireGLElements(content.sentToCard, reference);
+            GLElementHold glElements = hold(content.sentToCard, reference);
 
             BatchLoad previous = loads.get(i);
             for (DataType data : previous.listed)
                 resources.removeReferenceAndUpdate(data, reference);
-            releaseGLElements(previous.glElements, reference);
+            previous.glElements.release();
 
             loads.set(i, new BatchLoad(content.listed, glElements));
         }

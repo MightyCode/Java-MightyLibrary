@@ -105,6 +105,12 @@ public final class TextureDataAtlas extends TextureData {
             createAtlas();
     }
 
+    // Its images are copied in its own pixels
+    @Override
+    protected boolean drawsDependency(DataType dependency) {
+        return texturesMap.get(dependency.getDataName()) != dependency;
+    }
+
     @Override
     protected boolean internLoad() {
         return createAtlas();

@@ -14,8 +14,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
 
 /**
  * The preload of the next scene: P loads the batches of a scene in advance while this one runs
- * (SceneManagerInterface.preloadScene), P again cancels it; Enter then sets that scene, whose loading screen is
- * short. Another scene set ends the preload.
+ * (SceneManagerInterface.preloadScene), P again cancels it; Enter then sets that scene, without a loading screen.
+ * Another scene set ends the preload.
  */
 public final class PreloadZone {
     /** Preloads the next scene, then cancels the preload. */

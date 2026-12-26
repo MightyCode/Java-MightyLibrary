@@ -7,7 +7,7 @@ import java.awt.image.BufferedImage;
 
 /**
  * Fallback of the textures: magenta and black checkerboard created in memory, it can't fail.
- * Used in place of a texture that failed, is still loading or has an unknown name.
+ * Used in place of a texture that failed or has an unknown name.
  */
 public final class FallbackTextureData extends TextureData {
     public static final int SIZE = 16;

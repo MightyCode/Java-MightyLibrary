@@ -1,0 +1,5 @@
+{
+    "batchs" : [
+        { "type" : "ShaderData", "files" : [ "lateFinalPass" ], "regex" : [] }
+    ]
+}

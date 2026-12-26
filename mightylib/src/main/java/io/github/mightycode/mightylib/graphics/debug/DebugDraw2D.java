@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.text.TextLayout;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -274,8 +275,10 @@ public final class DebugDraw2D {
         float worldPixel = worldPerPixel(world, size);
         float screenPixel = worldPerPixel(screen, size);
         Resources resources = view.engine().resources();
-        FontFace font = resources.usable(FontFace.class,
-                resources.getResourceOrFallback(FontFace.class, view.engine().config().getDefaultFont()));
+        FontFace asked = resources.getResourceOrFallback(FontFace.class, view.engine().config().getDefaultFont());
+        FontFace font = resources.usable(FontFace.class, asked);
+        // Its texts wait for it, the fallback font only shows a failure
+        boolean fontLoading = ResourcesAccess.resources().isAwaited(asked);
         String atlas = font.getTexture().getDataName();
         if (!atlas.equals(textTexture)) {
             textMaterial.setMainTexture(atlas);
@@ -291,7 +294,8 @@ public final class DebugDraw2D {
                     drawCircle(batch, i, camera);
                     break;
                 case DebugDrawQueue.TEXT:
-                    drawText(batch, i, camera, font, pixel);
+                    if (!fontLoading)
+                        drawText(batch, i, camera, font, pixel);
                     break;
                 default:
                     drawLines(batch, i, camera, pixel);

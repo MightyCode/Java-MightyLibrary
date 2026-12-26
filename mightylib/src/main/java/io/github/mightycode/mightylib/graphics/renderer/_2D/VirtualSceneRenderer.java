@@ -100,6 +100,25 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
         otherPass.display();
     }
 
+    /**
+     * Draws the image of the last display again (unbindFrameBuff called before), by the same shader with the same
+     * settings: the current view, which may not be the one of this surface any more, decides nothing.
+     */
+    public void displayAgain() {
+        followScaleMode();
+        if (otherPass != null)
+            otherPass.display();
+        else
+            super.display();
+    }
+
+    /**
+     * The last display showed its image: false while the shader of the final pass is on its way or when it failed.
+     */
+    public boolean isImageShown() {
+        return (otherPass != null ? otherPass : this).material().isShaderLoaded();
+    }
+
     // The shader drawing the final pass now
     public String finalPassShader() {
         return otherPass != null ? otherShader : EngineResources.POST_PROCESSING;

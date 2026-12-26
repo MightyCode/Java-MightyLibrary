@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.graphics.GLElementTestAccess;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -55,6 +57,38 @@ class ResourcesOwnerReferencesTest extends ResourcesTestBase {
         assertTrue(resources.heldBy("scene", FakeData.class, true).isEmpty());
         sink.assertAllReleased();
         assertConsistent();
+    }
+
+    // What a renderer asks at each draw (Text, Animation2DRenderer...)
+    @Test
+    void aDataDrawnThatNothingHoldsIsReportedOnce() throws Exception {
+        FakeData held = fake(THREAD_CONTEXT, "held");
+        FakeData forgotten = fake(THREAD_CONTEXT, "forgotten");
+        FakeData failing = fake(THREAD_CONTEXT, "failing");
+        failing.failLoad = true;
+        start();
+
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        try {
+            resources.reference(FakeData.class, "held", "scene");
+            assertTrue(ResourcesAccess.resources().isAwaited(held), "on its way");
+            for (int i = 0; i < 2; ++i)
+                assertTrue(ResourcesAccess.resources().isAwaited(forgotten));
+            assertTrue(ResourcesAccess.resources().isAwaited(new FakeData(MAIN_CONTEXT, "notRegistered")));
+            pump();
+            assertFalse(ResourcesAccess.resources().isAwaited(held), "loaded");
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+
+        entries.removeIf(entry -> !entry.message().contains("nothing loads it"));
+        assertEquals(1, entries.size(), entries.toString());
+        assertEquals(ELogLevel.WARNING, entries.get(0).level());
+        assertTrue(entries.get(0).message().contains("forgotten"), entries.get(0).message());
+        resources.releaseAll("scene");
+        pump();
     }
 
     @Test
@@ -138,6 +172,60 @@ class ResourcesOwnerReferencesTest extends ResourcesTestBase {
         resources.releaseAll("world");
         pump();
         assertConsistent();
+    }
+
+    // Two owners of data that draw the same one: it stays held until the last
+    @Test
+    void whatTheDataDrawIsHeldByEachOwner() throws Exception {
+        FakeData sprite = fake(THREAD_CONTEXT, "sprite");
+        FakeData hero = fake(THREAD_CONTEXT, "hero"), thief = fake(THREAD_CONTEXT, "thief");
+        hero.dependencyToAdd = sprite;
+        thief.looseToAdd = new FakeData[]{sprite};
+        start();
+
+        resources.reference(FakeData.class, "hero", "scene");
+        resources.preload(FakeData.class, "thief", "next");
+        pumpUntilLoaded(thief);
+        assertEquals(1, sink.urgent("sprite"));
+        assertEquals(1, sink.preload("sprite"));
+
+        resources.releaseAll("scene");
+        pump();
+        assertEquals(0, sink.urgent("sprite"));
+        assertEquals(1, sink.preload("sprite"));
+        assertTrue(sprite.isLoaded());
+
+        resources.releaseAll("next");
+        pump();
+        sink.assertAllReleased();
+        assertConsistent();
+    }
+
+    // Ready (the next room can be entered) once everything it draws is loaded and sent, or failed
+    @Test
+    void aHeldDataIsReadyOnceWhatItDrawsIs() throws Exception {
+        FakeData room = fake(THREAD_CONTEXT, "room"), sprite = fake(THREAD_CONTEXT, "sprite");
+        FakeData broken = fake(THREAD_CONTEXT, "broken");
+        broken.failLoad = true;
+        room.looseToAdd = new FakeData[]{sprite, broken};
+        start();
+        ResourcesAccess.IResourcesAccess access = ResourcesAccess.resources();
+        assertFalse(access.isReady(resources, room, "scene"), "not held");
+
+        resources.preload(FakeData.class, "room", "scene");
+        assertFalse(access.isReady(resources, room, "scene"));
+        pumpUntilLoaded(room);
+        pumpUntilLoaded(sprite);
+        assertFalse(access.isReady(resources, room, "scene"), "nothing on the card yet");
+        GLElementTestAccess.markLoaded(sink.elements.get("room"));
+        assertFalse(access.isReady(resources, room, "scene"), "its picture is not on the card");
+        GLElementTestAccess.markLoaded(sink.elements.get("sprite"));
+        assertTrue(broken.failed);
+        assertTrue(access.isReady(resources, room, "scene"));
+
+        resources.releaseAll("scene");
+        pump();
+        assertFalse(access.isReady(resources, room, "scene"));
     }
 
     @Test

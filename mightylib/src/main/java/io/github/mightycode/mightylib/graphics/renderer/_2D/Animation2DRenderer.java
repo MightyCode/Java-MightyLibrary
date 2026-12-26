@@ -11,8 +11,10 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batch
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.internal.FramePlacement;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
@@ -30,6 +32,8 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
     private final Vector2f referencePosition;
     private Animator animator;
     private String currentTextureName;
+    // The set was loading when the frame was read: the one of the fallback, never drawn
+    private boolean waitingForSet;
     private final int positionIndex;
     private final int textureIndex;
     private final int regionIndex;
@@ -93,6 +97,7 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
 
     // The texture of the usable animation: it changes when the animation changes, or is loaded after its fallback
     private void updateTextureChannel() {
+        waitingForSet = animator.getCurrentAnimation().isSetLoading();
         String textureName = animator.getCurrentAnimation().set().textureName();
         if (!textureName.equals(currentTextureName)) {
             currentTextureName = textureName;
@@ -100,6 +105,20 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
         }
     }
 
+
+    // Nothing while the set loads; its frame is read here when it ends loading without an update (a paused scene)
+    @Override
+    public void display() {
+        if (waitingForSet) {
+            AnimationSetData set = animator.getCurrentAnimation().requestedSet();
+            if (set != null && ResourcesAccess.resources().isAwaited(set))
+                return;
+            updateTextureChannel();
+            updateInfoForFrame();
+        }
+
+        super.display();
+    }
 
     /** Advances the animation by the duration of the last tick of the engine of the current thread. */
     public void update(){

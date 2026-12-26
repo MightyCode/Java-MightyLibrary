@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.map;
 
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.apiguardian.api.API;
 
@@ -113,10 +114,18 @@ public final class MapWorldPreloader {
         return current;
     }
 
-    // True if the tile map is loaded (the next room can be entered)
+    /**
+     * True if the next room can be entered: its tile map is loaded and, when this preloader holds it, what it draws is
+     * on the card (its tiles, its images, what its objects and their scripts name). A map it does not hold is ready
+     * once loaded.
+     */
     public boolean isReady(String mapName) {
         TileMap map = resources.getResource(TileMap.class, mapName);
-        return map != null && map.isLoaded();
+        if (map == null || !map.isLoaded())
+            return false;
+
+        String holder = mapName.equals(referenced) ? currentOwner : preloaded.contains(mapName) ? owner : null;
+        return holder == null || ResourcesAccess.resources().isReady(resources, map, holder);
     }
 
     // The maps this preloader holds, the current one included, in the order they were taken; unmodifiable

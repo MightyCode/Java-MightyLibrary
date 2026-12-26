@@ -19,8 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * workers only run initWithFile and internLoad on a data that Resources does not touch meanwhile.
  * A new type extends SingleSourceDataType (one file), MultiSourceDataType (several files) or this class (no file),
  * with its ResourceLoader. Hooks: internLoad, internUnload, internCancelPreload, the GL element (glElementType,
- * glElementName, createGLElement), the memory estimates and the hot reload (createReloadCopy, swapContent,
- * reloadFailed). The other methods are final.
+ * glElementName, createGLElement, drawsDependency), the memory estimates and the hot reload (createReloadCopy,
+ * swapContent, reloadFailed). The other methods are final.
  */
 public abstract class DataType extends UUID implements LoadingElement {
 
@@ -78,6 +78,8 @@ public abstract class DataType extends UUID implements LoadingElement {
     int reach;
     // Loaded data that depend on this one, told when its content changes (copies are not listed)
     final List<DataType> dependents = new ArrayList<>();
+    // The batch loads and the owners whose GL elements include the one of this data
+    final List<GLElementHold> glElementHolds = new ArrayList<>(1);
     // Hot reload: the copy reading the new version of a loaded data, and the data a copy is for
     DataType reloadCopy;
     DataType reloadOf;
@@ -133,6 +135,11 @@ public abstract class DataType extends UUID implements LoadingElement {
                     + " is not registered in a Resources");
 
         return current;
+    }
+
+    // Null while no Resources manages it
+    final Resources managedBy() {
+        return owner;
     }
 
     // The Resources managing this data, or those of the current view while it is not attached yet: for the data built
@@ -328,6 +335,15 @@ public abstract class DataType extends UUID implements LoadingElement {
      */
     public Class<? extends GLElement> glElementType() {
         return null;
+    }
+
+    /**
+     * Whether this dependency (strict or loose) is drawn with this data: a batch or an owner that holds this data then
+     * sends the GL element of the dependency to the card too, with what it draws itself. False for a data only read to
+     * compute this one (the images placed in an atlas). True by default. Main thread, once this data is read.
+     */
+    protected boolean drawsDependency(DataType dependency) {
+        return true;
     }
 
     // The name of the GL element, the name of the data by default

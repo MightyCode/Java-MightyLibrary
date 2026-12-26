@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics;
 
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.ResourceException;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LoadingElement;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -131,10 +132,34 @@ public abstract class GLElement implements LoadingElement {
         return failed;
     }
 
+    /**
+     * Still on its way: neither loaded, nor failed (itself or one of its data). What it draws is not drawn meanwhile;
+     * the fallback only shows a failure.
+     */
+    public final boolean isPending() {
+        return !loaded && !blockedByFailure();
+    }
+
     // One of its data was reloaded: it is tried again
     void clearFailure() {
         failed = false;
         loadStarted = false;
+    }
+
+    // It waits for data: each one that nothing loads is reported (ResourcesAccess.isAwaited)
+    void reportUnheldData() {
+        for (DataType data : resourceDependencies)
+            ResourcesAccess.resources().isAwaited(data);
+    }
+
+    // Made from a data read from a file: a batch or an owner can hold it before it is drawn
+    boolean isMadeFromSource() {
+        for (DataType data : resourceDependencies) {
+            if (data.hasSource())
+                return true;
+        }
+
+        return false;
     }
 
     // True when this element was made from the data (it is tried again when the data is reloaded)

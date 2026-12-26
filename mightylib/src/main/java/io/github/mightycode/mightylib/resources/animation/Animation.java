@@ -139,8 +139,8 @@ public final class Animation {
         return clip;
     }
 
-    // The set is still read: its clips are not known, the fallback is shown meanwhile
-    private boolean isSetLoading() {
+    /** The set is still read: its clips are not known, the fallback is played meanwhile, and not drawn. */
+    public boolean isSetLoading() {
         return set != null && !set.isLoaded() && !set.hasFailed();
     }
 
@@ -513,6 +513,11 @@ public final class Animation {
         animationFinished = false;
     }
 
+
+    /** The set asked, loaded or not; null for an unknown name. */
+    public AnimationSetData requestedSet() {
+        return set;
+    }
 
     /** The set of the clip played: the fallback one while the set is not loaded or has no clip of the name. */
     public AnimationSetData set(){

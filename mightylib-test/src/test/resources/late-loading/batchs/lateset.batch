@@ -1,0 +1,5 @@
+{
+    "batchs" : [
+        { "type" : "AnimationSetData", "files" : [ "lateSprite" ], "regex" : [] }
+    ]
+}

@@ -23,19 +23,23 @@ import static io.github.mightycode.mightylib.resources.DataType.TYPE_SET_UP.THRE
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The GL elements held by the batches: one reference per data listed (urgent for a loaded batch, not for a preloaded
- * one), none for "gpu": false or a dependency, all given back by unload, cancelPreload or a new description.
+ * The GL elements held by the batches: one reference per load for each data listed and what it draws (urgent for a
+ * loaded batch, not for a preloaded one), none for "gpu": false or a dependency that is not drawn, all given back by
+ * unload, cancelPreload or a new description. What the types of the library draw: DrawnDependenciesTest.
  */
 class ResourcesGLElementsTest extends ResourcesTestBase {
     // Counts the references by data name, like GLResources would
     static class FakeSink implements IGLElementSink {
         final Map<String, int[]> references = new HashMap<>();
         final Map<String, GLElement> elements = new HashMap<>();
+        // How many times each was taken, given back since or not
+        final Map<String, Integer> acquired = new HashMap<>();
 
         @Override
         public GLElement acquire(DataType data, boolean urgent) {
             int[] counts = references.computeIfAbsent(data.getDataName(), name -> new int[2]);
             ++counts[urgent ? 0 : 1];
+            acquired.merge(data.getDataName(), 1, Integer::sum);
             return elements.computeIfAbsent(data.getDataName(), name -> GLElementTestAccess.named(new GLElement() {
                 @Override
                 public boolean load(int remainingMilliseconds) {
@@ -162,22 +166,139 @@ class ResourcesGLElementsTest extends ResourcesTestBase {
     }
 
     @Test
-    void gpuFalseAndDependenciesAreNotSent() throws Exception {
+    void whatADataDrawsIsSentWithIt() throws Exception {
         FakeData sent = fake(THREAD_CONTEXT, "sent");
-        fake(THREAD_CONTEXT, "cpuOnly");
-        sent.dependencyToAdd = fake(THREAD_CONTEXT, "dependency");
+        fake(THREAD_CONTEXT, "cpuOnly").dependencyToAdd = fake(THREAD_CONTEXT, "drawnByNone");
+        FakeData drawn = fake(THREAD_CONTEXT, "drawn"), atlasPicture = fake(THREAD_CONTEXT, "atlasPicture");
+        sent.dependencyToAdd = drawn;
+        // Loose links make cycles
+        drawn.looseToAdd = new FakeData[]{sent, atlasPicture, fake(THREAD_CONTEXT, "deeper")};
+        drawn.notDrawn = atlasPicture;
         batchWithoutGPU("level", "sent", "cpuOnly");
         start();
 
         resources.loadBatch("level");
         pump();
         assertEquals(1, sink.urgent("sent"));
-        assertFalse(sink.references.containsKey("cpuOnly"));
-        assertFalse(sink.references.containsKey("dependency"));
+        assertEquals(1, sink.urgent("drawn"));
+        assertEquals(1, sink.urgent("deeper"));
+        for (String notSent : new String[]{"cpuOnly", "drawnByNone", "atlasPicture"})
+            assertFalse(sink.references.containsKey(notSent), notSent);
 
         resources.unloadBatch("level");
         pump();
         sink.assertAllReleased();
+        for (FakeData data : all)
+            assertTrue(data.glElementHolds.isEmpty(), data.getDataName());
+        assertConsistent();
+    }
+
+    // Two loads of the batch, each with its references; listed and drawn by another: held once by load
+    @Test
+    void eachLoadHoldsAnElementOnce() throws Exception {
+        FakeData sprite = fake(THREAD_CONTEXT, "sprite");
+        fake(THREAD_CONTEXT, "first").dependencyToAdd = sprite;
+        fake(THREAD_CONTEXT, "second").dependencyToAdd = sprite;
+        batch("level", "first", "second", "sprite");
+        start();
+
+        resources.loadBatch("level");
+        resources.loadBatch("level");
+        pump();
+        assertEquals(2, sink.urgent("sprite"));
+
+        resources.unloadBatch("level");
+        pump();
+        assertEquals(1, sink.urgent("sprite"));
+        resources.unloadBatch("level");
+        pump();
+        sink.assertAllReleased();
+        assertConsistent();
+    }
+
+    // Read again, the data draws another one: taken before the previous is given back, what is still drawn untouched
+    @Test
+    void aReloadFollowsWhatTheDataDrawsNow() throws Exception {
+        for (boolean apart : new boolean[]{true, false}) {
+            String way = apart ? "apart" : "inPlace";
+            FakeData sprite = fake(THREAD_CONTEXT, way), before = fake(THREAD_CONTEXT, way + "Before"),
+                    after = fake(THREAD_CONTEXT, way + "After"), kept = fake(THREAD_CONTEXT, way + "Kept");
+            sprite.reloadApart = apart;
+            sprite.dependencyToAdd = before;
+            sprite.looseToAdd = new FakeData[]{kept};
+        }
+        batch("level", "apart", "inPlace");
+        start();
+        resources.loadBatch("level");
+        pump();
+
+        for (FakeData data : new ArrayList<>(all)) {
+            if (data.dependencyToAdd == null)
+                continue;
+            String way = data.getDataName();
+            assertEquals(1, sink.urgent(way + "Before"));
+            data.dependencyToAdd = (FakeData) resources.getResource(FakeData.class, way + "After");
+            resources.reload(data);
+            pump();
+            assertEquals(0, sink.urgent(way + "Before"), way);
+            assertEquals(1, sink.urgent(way + "After"), way);
+            assertEquals(1, sink.urgent(way + "Kept"), way);
+            // Read again in place, the data is emptied: what it draws leaves with it, then comes back
+            if (data.reloadApart)
+                assertEquals(1, sink.acquired.get(way + "Kept"), "never given back meanwhile");
+            assertEquals(1, sink.urgent(way), way);
+        }
+
+        resources.unloadBatch("level");
+        pump();
+        sink.assertAllReleased();
+        assertConsistent();
+    }
+
+    // What a failed data would have drawn is no longer held: a loading screen does not wait for it
+    @Test
+    void aFailedDataNoLongerHoldsWhatItDraws() throws Exception {
+        FakeData failing = fake(THREAD_CONTEXT, "failing");
+        failing.dependencyToAdd = fake(THREAD_CONTEXT, "picture");
+        failing.failLoad = true;
+        batch("level", "failing");
+        start();
+
+        loadCapturingErrors("level");
+        assertTrue(failing.failed);
+        assertEquals(1, sink.urgent("failing"));
+        assertEquals(1, sink.acquired.get("picture"));
+        assertEquals(0, sink.urgent("picture"));
+
+        // Fixed: read again, it holds it again
+        failing.failLoad = false;
+        resources.reload(failing);
+        pump();
+        assertEquals(1, sink.urgent("picture"));
+
+        resources.unloadBatch("level");
+        pump();
+        sink.assertAllReleased();
+        assertConsistent();
+    }
+
+    // Given back before the data was read: what it draws was never known, nor taken by the read that ends later
+    @Test
+    void aPreloadCancelledDuringTheReadHoldsNothing() throws Exception {
+        FakeData slow = fake(THREAD_CONTEXT, "slow");
+        slow.dependencyToAdd = fake(THREAD_CONTEXT, "picture");
+        slow.preloadMilliseconds = 50;
+        batch("next", "slow");
+        start();
+
+        resources.preloadBatch("next");
+        frame();
+        assertEquals(1, sink.preload("slow"));
+        resources.cancelPreloadBatch("next");
+        pump();
+        sink.assertAllReleased();
+        assertFalse(sink.references.containsKey("picture"));
+        assertConsistent();
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.particles;
 
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector4i;
@@ -122,6 +123,12 @@ final class EmitterState {
 
     AnimationSetData animationSet() {
         return effect.data.animationSet(index);
+    }
+
+    // Its set of animations is still read: neither its clips nor its texture are known, its particles are not drawn
+    boolean isImageLoading() {
+        AnimationSetData set = animationSet();
+        return set != null && ResourcesAccess.resources().isAwaited(set);
     }
 
     // The versions of what the images are read from, -2 while nothing is loaded

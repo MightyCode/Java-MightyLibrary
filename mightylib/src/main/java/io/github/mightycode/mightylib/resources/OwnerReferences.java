@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.resources;
 
-import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
@@ -12,8 +11,8 @@ import java.util.Map;
 
 /**
  * The data held one by one by named owners (Resources.reference, preload, release, releaseAll), beside the batches:
- * one reference per owner, data and urgency, with the GL element of the data. Main thread only (Resources posts the
- * calls).
+ * one reference per owner, data and urgency, with the GL elements of what the data draws. Main thread only (Resources
+ * posts the calls).
  */
 final class OwnerReferences {
     // Never the name of a batch: a batch reference is its name, or its name after the preload prefix
@@ -24,13 +23,13 @@ final class OwnerReferences {
         final DataType data;
         final String reference;
         final boolean urgent;
-        final GLElement glElement;
+        final GLElementHold glElements;
 
-        Held(DataType data, String reference, boolean urgent, GLElement glElement) {
+        Held(DataType data, String reference, boolean urgent, GLElementHold glElements) {
             this.data = data;
             this.reference = reference;
             this.urgent = urgent;
-            this.glElement = glElement;
+            this.glElements = glElements;
         }
     }
 
@@ -62,7 +61,7 @@ final class OwnerReferences {
 
         String reference = reference(owner, urgent);
         resources.addReferenceAndUpdate(data, reference);
-        held.put(key, new Held(data, reference, urgent, GLElementHolds.acquire(resources, data, urgent)));
+        held.put(key, new Held(data, reference, urgent, new GLElementHold(resources, List.of(data), urgent)));
     }
 
     // Both urgencies; nothing if the owner does not hold the data
@@ -107,9 +106,21 @@ final class OwnerReferences {
         return names;
     }
 
+    // True when the owner holds the data (either urgency) and it is loaded and on the card with everything it draws
+    boolean isReady(String owner, DataType data) {
+        Map<String, Held> held = byOwner.get(owner);
+        if (held == null || !data.isLoaded())
+            return false;
+
+        Held one = held.get(key(data, true));
+        if (one == null)
+            one = held.get(key(data, false));
+        return one != null && one.glElements.isReady();
+    }
+
     private void drop(Held one) {
         resources.removeReferenceAndUpdate(one.data, one.reference);
-        GLElementHolds.release(resources, one.glElement, one.urgent);
+        one.glElements.release();
     }
 
     private DataType find(Class<? extends DataType> type, String name, String owner, String action) {

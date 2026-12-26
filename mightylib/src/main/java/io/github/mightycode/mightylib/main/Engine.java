@@ -1019,6 +1019,7 @@ public final class Engine implements IView {
         glResources = new GLResources(config.getMaxGLUploadMillisecondsPerFrame());
         GraphicsAccess.glResources().setStrict(glResources, isStrictResources());
         GraphicsAccess.glResources().setShareGroup(glResources, contexts::shareGroupOrNull);
+        GraphicsAccess.glResources().setSceneLoading(glResources, () -> !isSceneRunning() || isAnySceneLoading());
         // The share group of the windows exists with the main window: its upload of the textures takes the mode
         TextureUploader.of(glResources).setMode(config.getTextureUpload());
         ResourcesAccess.resources().setGLElementSink(resources, GraphicsAccess.glResources().elementSink(glResources));
@@ -1214,6 +1215,15 @@ public final class Engine implements IView {
     // ---- Run by the loop ----
 
     boolean isStopRequested() { return stopRequested; }
+
+    private boolean isSceneRunning() {
+        for (Context context : contexts.getContexts()) {
+            if (context.getSceneManager() != null && context.getSceneManager().getCurrentScene() != null)
+                return true;
+        }
+
+        return false;
+    }
 
     // A scene of any context is loading: the loading queues use the whole frame
     boolean isAnySceneLoading() {

@@ -349,6 +349,12 @@ public final class TileSet extends SingleSourceDataType {
         return useFlip;
     }
 
+    // Its image is placed in the atlas of the maps, which is what they draw
+    @Override
+    protected boolean drawsDependency(DataType dependency) {
+        return dependency != textureData;
+    }
+
     @Override
     protected boolean internLoad() {
         if (textureData == null || tileSize.x <= 0 || tileSize.y <= 0)

@@ -1,0 +1,6 @@
+{
+    "texture": "lateSprite",
+    "clips": {
+        "still": { "frames": [ { "rect": [0, 0, 8, 8], "duration": 1 } ] }
+    }
+}

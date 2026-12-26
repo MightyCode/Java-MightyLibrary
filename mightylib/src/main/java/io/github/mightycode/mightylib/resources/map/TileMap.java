@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.texture.Texture;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.apiguardian.api.API;
 import org.joml.Vector2i;
@@ -14,9 +15,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * A tile map as a resource: its layers in drawing order ({@link #layers()}, the back ones first), of tiles over tile
@@ -34,6 +37,9 @@ public final class TileMap extends SingleSourceDataType {
 
     private final Vector2i mapSize;
     private final TileSetAtlas tileSetAtlas;
+
+    // The images of the tile sets written in the map: dependencies of the map, placed in its atlas
+    private Set<TextureData> tilesetImages = new HashSet<>();
 
     private TileLayer[] layers;
     // Every layer in drawing order (tiles, objects and images), unmodifiable
@@ -102,6 +108,9 @@ public final class TileMap extends SingleSourceDataType {
         other.mapSize.set(width, height);
 
         tileSetAtlas.replaceContentWith(other.tileSetAtlas);
+        Set<TextureData> otherImages = other.tilesetImages;
+        other.tilesetImages = tilesetImages;
+        tilesetImages = otherImages;
 
         TileLayer[] otherLayers = other.layers;
         other.layers = layers;
@@ -150,7 +159,27 @@ public final class TileMap extends SingleSourceDataType {
 
     public void addTileset(TileSet tileset, int startId) {
         addDependency(tileset);
+        keepImage(tileset);
         tileSetAtlas.addTileSet(tileset, startId);
+    }
+
+    // An external tile set has its image as its own dependency
+    private void keepImage(TileSet tileset) {
+        if (tileset.textureData() != null && Objects.equals(tileset.path(), path()))
+            tilesetImages.add(tileset.textureData());
+    }
+
+    // The tiles are drawn from the atlas of the map, not from the images of its tile sets
+    @Override
+    protected boolean drawsDependency(DataType dependency) {
+        if (!(dependency instanceof TextureData) || !tilesetImages.contains(dependency))
+            return true;
+
+        for (MapLayer layer : allLayers) {
+            if (layer instanceof ImageLayer && layer.isVisible() && ((ImageLayer) layer).image() == dependency)
+                return true;
+        }
+        return false;
     }
 
     /**
@@ -159,6 +188,7 @@ public final class TileMap extends SingleSourceDataType {
     @API(status = API.Status.EXPERIMENTAL)
     public void addObjectTileset(TileSet tileset) {
         addDependency(tileset);
+        keepImage(tileset);
     }
 
     /**
@@ -562,6 +592,7 @@ public final class TileMap extends SingleSourceDataType {
         setParallaxOrigin(0, 0);
         tileChanges = 0;
         tileSetAtlas.clear();
+        tilesetImages.clear();
         mapSize.x = 0;
         mapSize.y = 0;
 

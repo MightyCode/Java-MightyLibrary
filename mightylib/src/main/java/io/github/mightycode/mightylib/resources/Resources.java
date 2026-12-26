@@ -48,7 +48,9 @@ public final class Resources {
         LoadingMethod() {}
     }
     /**
-     * Every resource loaded at the start.
+     * Every resource read at the start, and what the game draws sent to the card then: nothing is loaded while it is
+     * played. For a small game; a larger one, which can't keep everything in memory, loads by batch
+     * ({@link BatchResourcesMethod}).
      */
     public static final class AllResourcesMethod extends LoadingMethod{}
     /**
@@ -186,6 +188,32 @@ public final class Resources {
 
         @Override
         public void setGLElementSink(Resources resources, IGLElementSink sink) { resources.setGLElementSink(sink); }
+
+        @Override
+        public boolean isReady(Resources resources, DataType data, String owner) {
+            return resources.owners.isReady(owner, data);
+        }
+
+        @Override
+        public boolean isAwaited(DataType data) {
+            if (data.isLoaded() || data.failed)
+                return false;
+
+            Resources resources = data.managedBy();
+            if (resources != null && !data.isReferenced())
+                resources.reportUnheld(data);
+            return true;
+        }
+    }
+
+    // The data already reported by reportUnheld
+    private final Set<String> reportedUnheld = new HashSet<>();
+
+    private void reportUnheld(DataType data) {
+        String name = data.getClass().getSimpleName() + " " + data.getDataName();
+        if (reportedUnheld.add(name))
+            Logger.Warn(Logger.CATEGORY_RESOURCES, name + " is drawn but nothing loads it, so it does not appear: list "
+                    + "it in a batch of the scene, or hold it by Resources.reference");
     }
 
     IGLElementSink glElementSink() {
@@ -373,6 +401,9 @@ public final class Resources {
     private void finishLoading() {
         if (glElementSink != null)
             glElementSink.fallbackDataLoaded(fallbacks.all());
+        // Held for good, as the data are; the loading screen of the first scene waits for it
+        if (loadingMethod instanceof AllResourcesMethod)
+            GLElementHold.ofTheGame(this);
         firstLoadDone = true;
     }
 
@@ -487,6 +518,8 @@ public final class Resources {
             data.reloadWanted = false;
             data.urgent = false;
             data.discard();
+            if (!shuttingDown)
+                GLElementHold.changed(data);
             // Waited for as a member of a loose closure: never loaded now, what waited looks again
             dependencies.wakeLooseWaiters(data);
 
@@ -585,6 +618,8 @@ public final class Resources {
         dependencies.stopWaiting(data);
         dependencies.release(data);
         data.discard();
+        // What it would have drawn no longer holds a loading screen
+        GLElementHold.changed(data);
         dependencies.wakeLooseWaiters(data);
 
         List<DataType> waiters = new ArrayList<>(data.waiters);
@@ -656,6 +691,7 @@ public final class Resources {
             fail(data, (preload ? "preload" : "load") + " threw " + result.error);
         } else if (preload) {
             data.setPreloaded();
+            GLElementHold.changed(data);
         } else if (result.success) {
             DataType loaded = data.reloadOf != null && isWanted(data) ? data.reloadOf : data;
             if (loaded != data) {
@@ -879,9 +915,10 @@ public final class Resources {
     // ---- Data held one by one by an owner (see OwnerReferences) ----
 
     /**
-     * The owner wants this data now: it is loaded with what it depends on, its GL element sent during the loading
-     * (a loading screen waits for it), and kept until release or releaseAll by the same owner. Taking it twice holds
-     * it once. An unknown name is an error, and nothing is held. Posted to the main thread from another thread.
+     * The owner wants this data now: it is loaded with what it depends on, the GL elements of what it draws
+     * sent during the loading (a loading screen waits for them), and kept until release or releaseAll by the same
+     * owner. Taking it twice holds it once. An unknown name is an error, and nothing is held. Posted to the main thread
+     * from another thread.
      * @param owner any name (a scene, a system), distinct from the other owners
      */
     public void reference(Class<? extends DataType> type, String name, String owner) {

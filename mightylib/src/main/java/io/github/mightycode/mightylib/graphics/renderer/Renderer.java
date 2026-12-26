@@ -133,7 +133,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private ShaderValue colorValue;
 
     /*
-     * A material of its own, of the program of the shader (the fallback one while it loads or when it failed); the
+     * A material of its own, of the program of the shader (the fallback one when it failed); the
      * tag of the shader chooses the default camera (2D or 3D) and the default depth state (2D: neither test nor write).
      */
     protected Renderer(String shaderName) {
@@ -333,7 +333,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             previous.release();
     }
 
-    // The program of the material if linked, otherwise the fallback one (failed or still loading), always linked
+    // The program of the material if linked, otherwise the fallback one (failed, or still loading and then not
+    // drawn), always linked
     public final Shader getShader() {
         return drawn().getShader();
     }
@@ -352,11 +353,16 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     /**
      * Hook called by the scene at each frame: applies the render state, uses the program, then updateShader and
-     * draw. A subclass rather redefines those; it may check a condition or prepare its geometry, then call super.
+     * draw; nothing while the program or the main texture loads. A subclass rather redefines those; it may check a
+     * condition or prepare its geometry, then call super.
      */
     @Override
     public void display(){
         if(visible) {
+            // Its program or its texture is still on its way
+            if (!drawn().isDrawable())
+                return;
+
             DrawBatch2D batch = Views.current().batch2D();
             if (batch != null && batch.isEnabled() && submitToBatch(batch))
                 return;

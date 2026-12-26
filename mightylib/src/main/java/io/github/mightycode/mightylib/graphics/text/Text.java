@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.Direction;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -99,6 +100,10 @@ public final class Text extends MeshRenderer {
             computeRightUpPosition();
         else
             followCameraUnit();
+
+        // Laid out and measured with the fallback font meanwhile, not drawn with it: it only shows a failure
+        if (ResourcesAccess.resources().isAwaited(font))
+            return;
 
         if (charPositions != null && charPositions.length >= SIZE_COORDINATES)
             Engine.current().drawnTexts().record(text, charPositions[0] + position().x, charPositions[1] + position().y,

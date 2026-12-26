@@ -15,8 +15,8 @@ import static org.lwjgl.opengl.GL13.GL_TEXTURE_CUBE_MAP;
 import static org.lwjgl.opengl.GL13.GL_TEXTURE_CUBE_MAP_POSITIVE_X;
 
 /**
- * GL_TEXTURE_CUBE_MAP of a CubeMapData, one face sent per loading step. While it is not loaded, the element of the
- * fallback of its data type is bound (checkerboard), or a transparent cubemap until that one is sent.
+ * GL_TEXTURE_CUBE_MAP of a CubeMapData, one face sent per loading step. While it loads, a transparent cubemap is bound;
+ * when it failed, the element of the fallback of its data type (checkerboard).
  * When its data is reloaded, the new faces are sent in another texture which replaces it once complete.
  */
 public final class CubeMapTexture extends GLElement {
@@ -49,10 +49,16 @@ public final class CubeMapTexture extends GLElement {
             return textureId;
         }
 
-        GLElement fallback = glResources().fallback(data.getClass());
-        if (fallback instanceof CubeMapTexture && fallback != this && fallback.isLoaded())
-            return ((CubeMapTexture) fallback).textureId;
+        if (!isPending()) {
+            GLElement fallback = glResources().fallback(data.getClass());
+            if (fallback instanceof CubeMapTexture && fallback != this && fallback.isLoaded())
+                return ((CubeMapTexture) fallback).textureId;
+        }
 
+        return placeholderId();
+    }
+
+    private int placeholderId() {
         return GraphicsAccess.glResources().shared(glResources(), CubeMapPlaceholders.class, CubeMapPlaceholders::new)
                 .placeholderId();
     }
@@ -61,6 +67,8 @@ public final class CubeMapTexture extends GLElement {
     public boolean load(int remainingMilliseconds) {
         if (textureId == -1 || data.getVersion() != uploadedVersion) {
             deleteTexture();
+            // Made with the first cubemap of the engine (its fallback), not by the scene that first draws one loading
+            placeholderId();
             textureId = create();
             sentFaces = 0;
             uploadedVersion = data.getVersion();
