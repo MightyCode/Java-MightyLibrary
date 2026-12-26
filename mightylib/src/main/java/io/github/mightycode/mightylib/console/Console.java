@@ -91,8 +91,6 @@ public final class Console implements IConsoleService {
 
     // Window whose focus the overlay holds (the key that closes it is not a press for the game: InputFocus)
     private WindowContext captured;
-    // Cursor shown by the overlay (a 3D scene may hide it), given back at the end
-    private boolean cursorShownBefore = true;
     private boolean displayFailed;
 
     // Created by the plugin of the engine through ConsoleAccess
@@ -383,10 +381,8 @@ public final class Console implements IConsoleService {
 
         captured = target;
         target.getInputManager().focus().request(this);
-        MouseManager mouse = target.getMouseManager();
-        cursorShownBefore = mouse.getCursorState();
-        if (!cursorShownBefore)
-            mouse.setCursor(true);
+        // A 3D scene may hide it
+        target.getMouseManager().requestCursor(this);
     }
 
     private void releaseNow() {
@@ -394,8 +390,7 @@ public final class Console implements IConsoleService {
             return;
 
         captured.getInputManager().focus().release(this);
-        if (!cursorShownBefore)
-            captured.getMouseManager().setCursor(false);
+        captured.getMouseManager().releaseCursor(this);
         captured = null;
     }
 

@@ -8,6 +8,10 @@ import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFWScrollCallback;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Objects;
+import java.util.Set;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -39,8 +43,10 @@ public class MouseManager {
     // The cursor is on the image of the virtual scene (isInView)
     private boolean inView = true;
 
-    private boolean displayCursor;
-
+    // What the game asked for (setCursor), then those it is shown for whatever the game asked, by identity
+    private boolean displayCursor = true;
+    private final Set<Object> cursorOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+    private boolean cursorShown = true;
 
     private final Vector2f mouseScroll;
 
@@ -83,8 +89,6 @@ public class MouseManager {
         relativePos = new Vector2f(0);
 
         this.windowInfo = windowInfo;
-
-        displayCursor = true;
 
         Arrays.fill(state, false);
         Arrays.fill(oldState, false);
@@ -391,18 +395,60 @@ public class MouseManager {
         setCursor(!displayCursor);
     }
 
-    // Glfw settings
+    /**
+     * Whether the game shows the cursor (the default), or hides it and keeps it in the window. Hidden, it is still
+     * shown while someone asks for it ({@link #requestCursor}).
+     */
     public void setCursor(boolean state){
         this.displayCursor = state;
-        glfwSetCursor();
+        applyCursor();
     }
 
-    private void glfwSetCursor(){
+    /**
+     * Shows the cursor for this owner (any object) until {@link #releaseCursor}, whatever the game asked by
+     * {@link #setCursor}: a menu over a game that hides it. Asking twice is asking once.
+     */
+    public void requestCursor(Object owner) {
+        if (cursorOwners.add(Objects.requireNonNull(owner, "owner")))
+            applyCursor();
+    }
+
+    /** The owner no longer needs the cursor: once nobody does, it is as {@link #setCursor} says. */
+    public void releaseCursor(Object owner) {
+        if (cursorOwners.remove(owner))
+            applyCursor();
+    }
+
+    /** Whether the cursor is shown now, for the game or for an owner ({@link #requestCursor}). */
+    public boolean isCursorShown() { return cursorShown; }
+
+    private void applyCursor() {
+        boolean shown = displayCursor || !cursorOwners.isEmpty();
+        if (shown == cursorShown)
+            return;
+
+        cursorShown = shown;
         // Without capture (tests run next to the work of the user) : the cursor stays free, the state is kept
-        if(displayCursor || NO_CAPTURE)
-            glfwSetInputMode(windowInfo.getWindowId(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-        else
-            glfwSetInputMode(windowInfo.getWindowId(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        if (windowInfo != null)
+            glfwSetInputMode(windowInfo.getWindowId(), GLFW_CURSOR,
+                    shown || NO_CAPTURE ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+        placeRealCursor();
+    }
+
+    // GLFW puts the cursor it shows back where it was hidden: neither a movement of the player, which would choose the
+    // element of a menu under it, nor the end of a simulated one
+    private void placeRealCursor() {
+        realCursor(cursorX, cursorY);
+        lastRealCursorX = cursorX[0];
+        lastRealCursorY = cursorY[0];
+        if (simulatedCursor != null)
+            return;
+
+        lastWindowX = (float) lastRealCursorX;
+        lastWindowY = (float) lastRealCursorY;
+        windowPos.set(lastWindowX, lastWindowY);
+        toVirtual(lastWindowX, lastWindowY, pos);
+        oldPos.set(pos);
     }
 
     // -Dmightylib.input.noCursorCapture=true : setCursor(false) never captures nor hides the cursor (scenario.py)
@@ -412,6 +458,7 @@ public class MouseManager {
     // True when the cursor is never captured (NO_CAPTURE_PROPERTY)
     public static boolean isCaptureDisabled() { return NO_CAPTURE; }
 
+    /** What the game asked by {@link #setCursor}; see {@link #isCursorShown} for the cursor the player sees. */
     public boolean getCursorState(){
         return displayCursor;
     }

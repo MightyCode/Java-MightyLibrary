@@ -151,4 +151,71 @@ class MouseRawTest {
         assertFalse(mouse.getState(-1));
         assertFalse(mouse.getState(GLFW_MOUSE_BUTTON_LAST + 1));
     }
+
+    @Test
+    void theCursorIsShownWhileSomeoneNeedsIt() {
+        FakeMouse mouse = new FakeMouse();
+        Object menu = new Object(), console = new Object();
+        assertTrue(mouse.isCursorShown());
+        mouse.setCursor(false);
+        assertFalse(mouse.isCursorShown());
+
+        mouse.requestCursor(menu);
+        mouse.requestCursor(console);
+        mouse.requestCursor(menu);
+        assertTrue(mouse.isCursorShown());
+        assertFalse(mouse.getCursorState(), "the game still hides it");
+
+        // In any order; what the game asks meanwhile is for later
+        mouse.releaseCursor(menu);
+        assertTrue(mouse.isCursorShown());
+        mouse.setCursor(true);
+        mouse.setCursor(false);
+        assertTrue(mouse.isCursorShown());
+        mouse.releaseCursor(console);
+        assertFalse(mouse.isCursorShown());
+        mouse.releaseCursor(console);
+
+        mouse.requestCursor(menu);
+        mouse.setCursor(true);
+        mouse.releaseCursor(menu);
+        assertTrue(mouse.isCursorShown());
+    }
+
+    // GLFW puts it back where it was hidden, far from where a look of the camera carried it
+    @Test
+    void theCursorShownAgainDidNotMove() {
+        FakeMouse mouse = new FakeMouse();
+        mouse.setCursor(false);
+        mouse.x = 9000;
+        mouse.updateInputs();
+        mouse.updateInputs();
+
+        mouse.x = 50;
+        mouse.requestCursor(this);
+        assertEquals(50, mouse.posX());
+        mouse.updateInputs();
+        assertEquals(50, mouse.posX());
+        assertEquals(mouse.posX(), mouse.oldPosX());
+        assertEquals(0, mouse.deltaX());
+        assertFalse(mouse.hasInput());
+
+        mouse.x = 60;
+        mouse.updateInputs();
+        assertEquals(10, mouse.deltaX());
+    }
+
+    @Test
+    void theCursorShownAgainKeepsTheSimulatedOne() {
+        FakeMouse mouse = new FakeMouse();
+        mouse.setCursor(false);
+        mouse.simulateMove(200, 100);
+        mouse.updateInputs();
+
+        mouse.x = 400;
+        mouse.requestCursor(this);
+        mouse.updateInputs();
+        assertTrue(mouse.isCursorSimulated());
+        assertEquals(200, mouse.posX());
+    }
 }

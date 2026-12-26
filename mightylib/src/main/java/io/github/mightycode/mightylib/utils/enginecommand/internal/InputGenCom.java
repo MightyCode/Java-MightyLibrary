@@ -502,8 +502,9 @@ public final class InputGenCom extends BaseCommand {
         JSONObject mouseData = new JSONObject();
         mouseData.put("position", new JSONArray().put(mouse.posX()).put(mouse.posY()));
         mouseData.put("simulated", mouse.isCursorSimulated());
-        // Asked by the game (shown or captured), then what GLFW really does (no capture during the tests)
-        mouseData.put("cursorShown", mouse.getCursorState());
+        // Asked by the game, a screen or the console (shown or captured), then what GLFW really does (no capture during
+        // the tests)
+        mouseData.put("cursorShown", mouse.isCursorShown());
         int cursorMode = GLFW.glfwGetInputMode(Views.engine().targetWindow().getWindow().getInfo().getWindowId(), GLFW.GLFW_CURSOR);
         mouseData.put("cursorMode", cursorMode == GLFW.GLFW_CURSOR_DISABLED ? "captured" : cursorMode == GLFW.GLFW_CURSOR_HIDDEN ? "hidden" : "normal");
         JSONArray buttons = new JSONArray();
