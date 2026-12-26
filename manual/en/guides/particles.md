@@ -138,6 +138,9 @@ The particles of one emitter that share a layer, a depth and a frame are one *gr
 once, from the oldest to the newest. A sprite is before or after the whole group, never between two of its particles.
 At the same layer and depth, the particles are drawn after the entities.
 
+The images chosen by the options do not split a group: its `capacity` is shared by all of them, so count the pieces
+of every image together.
+
 The memory of a group is its `capacity`, twice that with `replaceOldest`, taken at its first particle. Once the group
 is empty, the next groups of its emitter use it again; it is given back when the particles are unloaded. A full emitter
 refuses the births: look at the count before you raise the capacity.
