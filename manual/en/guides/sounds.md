@@ -66,7 +66,7 @@ together do not jump.
 [[api:SoundOptions#volume|SoundOptions.volume]] declares an [option](player-options.md), and
 [[api:SoundOptions#nodeVolume|nodeVolume]] is its effect: register both, and the engine keeps the value and applies it
 at the next run. The slider goes from 0 to 1 and what is heard is its square, so that its middle sounds like the
-middle.
+middle. A node your tree does not have is an error in the log when the game starts: give your tests the same tree.
 
 The volume of everything, the silence when the player goes to another program, and the strength of the left and the
 right are already [options of the engine](player-options.md#the-options-of-the-engine).

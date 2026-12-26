@@ -64,9 +64,14 @@ class LayeredTextureLoaderTest {
     }
 
     // The engine started on the folder, its resources loaded; a failing layer gives the fallback, as in the game
-    private Resources load() {
+    private Resources load() throws IOException {
+        // The nodes the volumes of the demo change (DemoOptions)
+        Path gains = folder.resolve("sounds/sounds.gaintree");
+        Files.createDirectories(gains.getParent());
+        Files.writeString(gains, "{\"global\": {\"value\": 1, \"music\": {\"value\": 1}, \"sfx\": {\"value\": 1}}}");
         engine = MightyTest.headless(new EngineConfig()
                         .setResourcesFolder(folder.toString())
+                        .setGainTreePath("sounds/sounds.gaintree")
                         .setResourcesLoadingMethod(new Resources.AllResourcesMethod())
                         .addPlugin(new DemoPlugin()))
                 .allowResourceFailures()
@@ -119,7 +124,7 @@ class LayeredTextureLoaderTest {
 
     // Its own fallback, drawn by the code
     @Test
-    void theFallbackIsBlueStripes() {
+    void theFallbackIsBlueStripes() throws IOException {
         Resources resources = load();
         LayeredTextureData fallback = resources.getFallback(LayeredTextureData.class);
 

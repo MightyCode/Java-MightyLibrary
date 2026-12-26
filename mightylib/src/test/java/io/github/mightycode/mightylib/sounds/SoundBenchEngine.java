@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.HeadlessEngineTestAccess;
 import io.github.mightycode.mightylib.main.ListError;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
@@ -49,7 +50,6 @@ public final class SoundBenchEngine implements AutoCloseable {
     private SoundBenchEngine(Path folder, SoundBench bench, UnaryOperator<IMusicService> musicOfTheGame)
             throws IOException {
         this.bench = bench;
-        bench.service.setPanStrength(1);
         engine = HeadlessEngineTestAccess.startWithItsSound(new EngineConfig().addPlugin(new IPlugin() {
             @Override
             public String namespace() {
@@ -58,6 +58,8 @@ public final class SoundBenchEngine implements AutoCloseable {
 
             @Override
             public void register(EngineRegistry registry) {
+                // The whole side, for the tests: the option of the player gives it to the service at the start
+                registry.options().defaultValue(EngineOptionKeys.PAN_STRENGTH, 1f);
                 registry.services().replace(EngineServices.SOUND, engine -> bench.service);
                 registry.services().replace(EngineServices.MUSIC, engine -> musicOfTheGame.apply(bench.music));
             }

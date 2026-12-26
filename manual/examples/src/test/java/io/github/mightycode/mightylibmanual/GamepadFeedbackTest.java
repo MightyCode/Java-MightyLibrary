@@ -3,7 +3,6 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.inputs.EGamepadType;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
-import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
