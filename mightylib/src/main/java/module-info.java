@@ -52,6 +52,7 @@
  * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.svg}</li>
+ * <li>{@link io.github.mightycode.mightylib.scenes.screen}</li>
  * <li>{@link io.github.mightycode.mightylib.scenes.transition}</li>
  * <li>{@link io.github.mightycode.mightylib.scheduling}</li>
  * <li>{@link io.github.mightycode.mightylib.scripting}</li>
@@ -170,6 +171,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.scenes;
     exports io.github.mightycode.mightylib.scenes.camera;
     exports io.github.mightycode.mightylib.scenes.camera.cameraComponents;
+    exports io.github.mightycode.mightylib.scenes.screen;
     exports io.github.mightycode.mightylib.scenes.transition;
     exports io.github.mightycode.mightylib.scheduling;
     exports io.github.mightycode.mightylib.scripting;

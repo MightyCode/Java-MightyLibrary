@@ -65,6 +65,14 @@ public final class Context implements IView {
 
     public ISceneManager getSceneManager() { return sceneManager; }
 
+    /**
+     * Whether the person is still in this context: one of its windows has the focus of the system, or the console in
+     * its own window. False once they went to another program, or minimized the window. Main thread.
+     */
+    public boolean isFocused() {
+        return windows.any(WindowContext::isFocused) || engine.contexts().isConsoleFocused();
+    }
+
     // The windows of the context in the order they were opened, the main window first
     public List<WindowContext> getWindows() {
         List<WindowContext> all = new ArrayList<>();

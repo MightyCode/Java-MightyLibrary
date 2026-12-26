@@ -14,7 +14,8 @@ press, and 0 again as soon as it is released. The same reading fills the
 - The seconds are real ones: the time runs in a pause and is not slowed down with the game, so it serves in a pause menu.
 - It takes an [[api:IInputs]]: give it `inputs.player(1)` for the time of one player
   ([Several players on one screen](local-multiplayer.md)).
-- Under the console or a text field the action is not held; it starts again from 0 when the scene sees it again.
+- Under the console, a text field or a [screen](screens.md) the action is not held; it starts again from 0 when the
+  scene sees it again.
 - The answer stays true while the button is held. Keep what was confirmed, as `ready` here, or change of phase.
 - A button still held when a scene opens keeps its time. Wait for a first `inputPressed` in a scene that must not
   confirm at once, and after a menu validated by the same button.

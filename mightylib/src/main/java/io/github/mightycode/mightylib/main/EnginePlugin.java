@@ -176,6 +176,7 @@ final class EnginePlugin implements IPlugin {
                 .action(MenuActions.VALIDATE, any(key(GLFW_KEY_ENTER), key(GLFW_KEY_KP_ENTER), key(GLFW_KEY_SPACE),
                         button(Gamepad.BUTTON_SOUTH)))
                 .action(MenuActions.BACK, any(key(GLFW_KEY_ESCAPE), button(Gamepad.BUTTON_EAST)))
+                .action(MenuActions.PAUSE, any(key(GLFW_KEY_ESCAPE), button(Gamepad.BUTTON_START)))
                 .action(MenuActions.NEXT, key(GLFW_KEY_TAB))
                 .action(MenuActions.PREVIOUS, all(any(key(GLFW_KEY_LEFT_SHIFT), key(GLFW_KEY_RIGHT_SHIFT)),
                         key(GLFW_KEY_TAB)))

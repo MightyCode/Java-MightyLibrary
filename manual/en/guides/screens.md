@@ -1,0 +1,97 @@
+# Screens over a scene
+
+A pause, a confirmation, the options, an inventory: something opens over the game, takes the keys, and gives them back
+when it closes. A [[api:Screen]] is that. A scene has a stack of them, drawn over it: the last one opened is on top and
+reads the inputs, the scene and the screens below wait.
+
+## A pause in one line
+
+[[example:PauseMenu#pause]]
+
+[[api:ScreenStack#setPauseScreen(Supplier<? extends Screen>)|setPauseScreen]] takes what makes the pause. The scene reads no key for it:
+Escape or the Start button of a gamepad ([[api:MenuActions#PAUSE]]) opens it when no screen is open, and closes it. The
+time of the game is paused in between.
+
+A [[api:MenuScreen]] is a title, a message and entries, all optional, in the middle of the screen over a black veil.
+Validated, an entry closes the screen, then runs its action;
+[[api:MenuScreen#addKeepingOpen|addKeepingOpen]] leaves it open, to put another screen over it:
+
+[[example:PauseMenu#confirmation]]
+
+*Stay* closes the confirmation, and the pause is there again with *Leave* still selected.
+
+To open the pause as well when the player goes to another program:
+
+[[example:PauseMenu#focus]]
+
+Coming back closes nothing: the player resumes when they are ready. A second window of the game, or the console in its
+own window, does not count as another program.
+
+## What the scene does meanwhile
+
+Its `update()` is still called, and it is still drawn. It has nothing to test, because two things change for it:
+
+- **It sees no input**, neither a key nor the mouse nor a gamepad, and the typing in one of its text fields ends. The
+  press that closes a screen is forgotten too: the Space that validates *Resume* is not a jump. A direction still held
+  is seen at once.
+- **The time of the game is paused**, so its worlds, its scheduler and whatever reads that time stop:
+
+[[example:PauseMenu#update]]
+
+The pause has [its own name](game-time.md#several-pauses-at-once): closing a menu never resumes a game that a dialog
+paused. For a screen that leaves the game running, use [[api:Screen#setPausesGame|setPausesGame(false)]].
+
+## A screen of your own
+
+Extend [[api:Screen]] for another layout. Its hooks are those of a scene:
+
+[[example:PauseMenu#bag]]
+
+[[api:Screen#group|group()]] is a [group of elements](gui-navigation.md) that the screen updates, draws and unloads, and
+that rests while another screen is over it. What you draw besides goes in `display()`, with
+[[api:Screen#screenCamera2D|screenCamera2D()]]; what you created in `launch()` is released in `unload()`. Then open it:
+
+[[example:PauseMenu#open]]
+
+- The changes are applied at the end of the tick, so the same press never opens then closes a screen.
+- A screen opens once. Make another one the next time: it starts as new.
+- Going back (Escape, the east button) calls [[api:Screen#back|back()]], which closes the screen. Override it to ask for a
+  confirmation, or call [[api:Screen#setClosesOnBack|setClosesOnBack(false)]] for a question that must be answered.
+- [[api:Screen#setHidesBelow|setHidesBelow(true)]] hides the screens below, not the scene: options over a pause.
+- [[api:Screen#setInputs|setInputs]] gives the screen to [one player](local-multiplayer.md). Everyone drives it
+  otherwise.
+- The screens still open when the scene is left are closed with it.
+
+## Its resources
+
+Override [[api:Screen#getInvolvedBatch|getInvolvedBatch()]] to name the batches the screen needs. They are held from its
+opening to its closing, and the scene may hold the same ones. While they load, the screen has the inputs and pauses the
+game, but nothing of it is drawn; going back closes it. A pause must open at once: keep its images in a batch of the
+scene.
+
+## Veil and slide
+
+[[api:Screen#setVeil(Color4f, float)|setVeil]] draws a color between the screen and what is below, fading in and out
+over a number of seconds. [[api:Screen#setSlide|setSlide]] makes the screen come from an edge and go back to it. Both
+follow the real time and are only drawn: the inputs and the pause change at once, so a player in a hurry never waits for
+an animation.
+
+## Screens a mod can replace
+
+Register a screen under an identifier in your plugin:
+
+[[example:PauseMenu#register]]
+
+Open it with `screens().open(OPTIONS)`, or make it the pause with
+[[api:ScreenStack#setPauseScreen(Identifier)|setPauseScreen(identifier)]]. A plugin that comes later puts its own in its
+place, without touching your scenes:
+
+[[example:PauseMenu#replace]]
+
+In the console, `screen` lists what is open, `screen open options` and `screen close` drive the stack.
+
+## See also
+
+- [Text menus](text-menus.md): the column of entries of a `MenuScreen`, on its own in a scene.
+- [Menus with a gamepad](gui-navigation.md): sliders, check boxes and choices for the group of a screen.
+- [The time of the game](game-time.md): what stops in a pause, and what goes on.

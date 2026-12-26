@@ -23,7 +23,7 @@ Projet Maven à huit poms, chacun hérite du précédent (résolution par `relat
 mightylib/src/main/java/io/github/mightycode/
   mightylib/       # bibliothèque (ne dépend PAS de mightylibdemo/)
     main/          # MainLoop (la boucle), Engine (services partagés, démarrage, arrêt), Context (scène + fenêtres), WindowContext (une fenêtre + ses entrées), WindowView, WindowConfig, DisplaySettings/EWindowMode (affichage d'une fenêtre), IView/Views (vue courante), Window, ContextManager, MainThread (thread principal d'un moteur), Workers (tâches d'un moteur sur le pool du processus), EngineProcess (état partagé des moteurs du processus : nombre, pool, gestionnaire par défaut), GameTime
-    scenes/        # Scene, ISceneManager/SceneManager (fabrique remplaçable), SceneManagerInterface, SceneRegistry (scènes par nom), TemplateSceneLoading, caméras 2D/3D
+    scenes/        # Scene, ISceneManager/SceneManager (fabrique remplaçable), SceneManagerInterface, SceneRegistry (scènes par nom), écrans posés sur une scène (screen/), TemplateSceneLoading, caméras 2D/3D
     resources/     # Resources (pipeline, une instance par Engine), DataType, MultiSourceDataType, ResourceLoader, batchs ; texture/, cubemap/, map/…
     graphics/      # GLResources, GLElement, internal/ (GLContext, GLStateCache, RefCount, IGLSharedState), renderer/ (Mesh, Material, Renderer, MeshRenderer, RenderState, EBlendMode, _2D, _3D), shader/, text/, GUI/, lighting/, particles/ (particules 2D)
     console/       # IConsoleService/Console (²/F2, service mightylib:console), rendu (ConsolePanel, ConsoleWindowView) ; internal/ : ConsoleLog (journal), LogCapture (stdout/stderr), ConsoleInput, ConsoleLayout, LogSelection

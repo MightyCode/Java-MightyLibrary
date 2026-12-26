@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * The windows of a context and how they depend on each other, without anything of GLFW: the main window is the
@@ -65,6 +66,17 @@ final class WindowTree<T> {
 
     List<Node<T>> all() {
         return new ArrayList<>(all);
+    }
+
+    /** Whether one of the windows answers yes; without copy. */
+    boolean any(Predicate<T> test) {
+        //noinspection ForLoopReplaceableByForEach: no iterator, asked at each tick
+        for (int i = 0; i < all.size(); ++i) {
+            if (test.test(all.get(i).value))
+                return true;
+        }
+
+        return false;
     }
 
     Node<T> find(T value) {

@@ -96,4 +96,9 @@ public final class KitEngineAccess {
     public static void setRealDevicesIgnored(Engine engine, boolean ignored) {
         engine.setRealDevicesIgnored(ignored);
     }
+
+    // The window that has the focus for this engine, its real devices ignored; null: another program has it
+    public static void simulateFocus(Engine engine, WindowContext window) {
+        engine.contexts().simulateFocus(window);
+    }
 }

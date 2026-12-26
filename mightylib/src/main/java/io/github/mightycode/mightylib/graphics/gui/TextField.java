@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.InputFocus;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.inputs.text.IClipboard;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -134,11 +135,21 @@ public final class TextField extends GUI {
 
     public boolean hasFocus() { return focus().isCurrent(this); }
 
-    /** Starts the typing, as a click does, and selects the field in its group; nothing if it is hidden or disabled. */
+    /**
+     * Starts the typing, as a click does, and selects the field in its group; nothing if it is hidden, disabled or under
+     * a screen. A screen that opens or closes ends it.
+     */
     public void requestFocus() {
-        if (isUsable())
-            focus().request(this);
+        if (!isUsable() || !isReaderOnTop())
+            return;
+
+        focus().request(this);
+        endFocusWithLayer();
     }
+
+    private boolean isReaderOnTop() { return InputsAccess.layers().isReaderOnTop(context.getInputManager()); }
+
+    private void endFocusWithLayer() { InputsAccess.layers().endFocusWithLayer(context.getInputManager(), this); }
 
     public void releaseFocus() { focus().release(this); }
 
@@ -180,8 +191,10 @@ public final class TextField extends GUI {
         tick.typedText = keyboard.getRawTypedText();
         tick.keys = keyboard.getRawKeyEvents();
         tick.clipboard = clipboard;
-        tick.mousePressed = withMouse && mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
-        tick.mouseHeld = withMouse && mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
+        // Under a screen, no click starts the typing
+        boolean clickable = withMouse && isReaderOnTop();
+        tick.mousePressed = clickable && mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
+        tick.mouseHeld = clickable && mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
         tick.shift = keyboard.getRawKeyState(GLFW_KEY_LEFT_SHIFT) || keyboard.getRawKeyState(GLFW_KEY_RIGHT_SHIFT);
         // Read for a click or a drag only
         if (tick.mousePressed || tick.mouseHeld) {
@@ -194,6 +207,9 @@ public final class TextField extends GUI {
         tick.nanoTime = System.nanoTime();
 
         model.update(focus(), tick);
+        // A click may have started the typing
+        if (tick.mousePressed)
+            endFocusWithLayer();
     }
 
     @Override

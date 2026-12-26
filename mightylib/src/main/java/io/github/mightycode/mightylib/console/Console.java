@@ -18,6 +18,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -96,7 +97,15 @@ public final class Console implements IConsoleService {
 
     // Created by the plugin of the engine through ConsoleAccess
     static {
-        ConsoleAccess.setConsole(Console::new);
+        ConsoleAccess.setConsole(new ConsoleAccess.IConsoleAccess() {
+            @Override
+            public Console create(Engine engine, ConsoleLog log, Commands commands, String fontName) {
+                return new Console(engine, log, commands, fontName);
+            }
+
+            @Override
+            public boolean isConsole(WindowView view) { return view instanceof ConsoleWindowView; }
+        });
     }
 
     private Console(Engine engine, ConsoleLog log, Commands commands, String fontName) {

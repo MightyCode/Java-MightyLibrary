@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -155,6 +156,25 @@ class EngineRegistryTest {
 
         assertSame(modArguments, registrations.scenes().find("game:room").arguments());
         assertNull(registrations.scenes().find("game:free").arguments());
+    }
+
+    private abstract static class Pause extends Screen {}
+
+    // A mod replaces the pause of the game; registering it twice names the two plugins
+    @Test
+    void aLaterPluginReplacesAScreen() {
+        Identifier pause = Identifier.of("game", "pause");
+        IPlugin game = plugin("game",
+                registry -> registry.screens().register(pause, Pause.class, () -> null, "The pause"));
+        Registrations registrations = EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
+                plugin("mod", registry -> registry.screens().replace(pause, Pause.class, () -> null, "Of the mod"))));
+        assertEquals("Of the mod", registrations.screens().require(pause).description());
+        assertThrows(IllegalStateException.class, () -> registrations.screens().declare(Identifier.of("game", "late"),
+                Pause.class, () -> null, "Frozen"));
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
+                plugin("mod", registry -> registry.screens().register(pause, Pause.class, () -> null, "Not its own")))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE, List.of(
+                plugin("mod", registry -> registry.screens().replace(pause, Pause.class, () -> null, "Nothing there")))));
     }
 
     // The formats of the batch programs: by shader name, a collision names both plugins, a later plugin replaces

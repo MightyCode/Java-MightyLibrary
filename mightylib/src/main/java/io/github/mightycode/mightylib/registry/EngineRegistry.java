@@ -6,9 +6,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a plugin registers, by section (resources, commands, inputs, scenes, services, shaders, lifecycle, physics...), during IPlugin.register only. Each plugin
- * gets its own registry, bound to its namespace: it registers identifiers of its namespace only, and replaces those of
- * the others explicitly (replace). Pure data: no GL, no engine.
+ * What a plugin registers, by section (resources, commands, inputs, scenes, screens, services, shaders, lifecycle,
+ * physics...), during IPlugin.register only. Each plugin gets its own registry, bound to its namespace: it registers
+ * identifiers of its namespace only, and replaces those of the others explicitly (replace). Pure data: no GL, no engine.
  */
 public final class EngineRegistry {
     private final Registrations registrations;
@@ -17,6 +17,7 @@ public final class EngineRegistry {
     private final CommandsSection commands;
     private final InputsSection inputs;
     private final ScenesSection scenes;
+    private final ScreensSection screens;
     private final ServicesSection services;
     private final ShadersSection shaders;
     private final LifecycleSection lifecycle;
@@ -32,6 +33,7 @@ public final class EngineRegistry {
         commands = new CommandsSection(registrations, this);
         inputs = new InputsSection(registrations, this);
         scenes = new ScenesSection(registrations, this);
+        screens = new ScreensSection(registrations, this);
         services = new ServicesSection(registrations, this);
         shaders = new ShadersSection(registrations, namespace);
         lifecycle = new LifecycleSection(registrations, namespace);
@@ -113,6 +115,12 @@ public final class EngineRegistry {
     public ScenesSection scenes() {
         registrations.checkOpen();
         return scenes;
+    }
+
+    /** The screens opened by their identifier over a scene (its pause, the options), that a later plugin replaces. */
+    public ScreensSection screens() {
+        registrations.checkOpen();
+        return screens;
     }
 
     public ServicesSection services() {

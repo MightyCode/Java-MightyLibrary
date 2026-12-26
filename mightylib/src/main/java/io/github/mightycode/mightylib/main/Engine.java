@@ -50,6 +50,7 @@ import io.github.mightycode.mightylib.resources.texture.TextureUploader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scenes.screen.ScreenRegistry;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scripting.IScriptService;
@@ -418,6 +419,17 @@ public final class Engine implements IView {
         return registrations.scenes();
     }
 
+    /**
+     * The screens registered by the plugins, by name.
+     * @throws IllegalStateException before the start
+     */
+    public ScreenRegistry screens() {
+        if (registrations == null)
+            throw new IllegalStateException("No screen registry: the engine is not started");
+
+        return registrations.screens();
+    }
+
     public GLResources glResources() { return glResources; }
 
     // The debug drawings of the views: the switch (EngineConfig.setDebugDraw at the start), the drawings of each view
@@ -586,7 +598,7 @@ public final class Engine implements IView {
 
         @Override
         public boolean hasFocusedWindow(Engine engine) {
-            return engine.realDevicesIgnored || engine.contexts.hasFocusedWindow();
+            return engine.contexts.hasFocusedWindow();
         }
 
         @Override
@@ -771,6 +783,8 @@ public final class Engine implements IView {
     void setRealDevicesIgnored(boolean ignored) {
         realDevicesIgnored = ignored;
     }
+
+    boolean isRealDevicesIgnored() { return realDevicesIgnored; }
 
     // A resource that fails stops the program: the configuration (debug mode only), or the choice of the test kit
     boolean isStrictResources() {

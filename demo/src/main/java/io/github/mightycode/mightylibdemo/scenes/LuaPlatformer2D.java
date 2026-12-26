@@ -9,16 +9,15 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.utils.Clock;
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.scenes.platformer.CounterComponent;
@@ -37,7 +36,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * a strike that lands freezes the time of the game for a moment (time.freeze), one downward bounces; the player and the
  * enemy blink while invincible, a training dummy strikes with the boxes of its frames. A lever opens its door, which
  * plays its transition, lets the player through once open and says so to the enemy behind it, which starts its
- * patrol. ESC pauses the time of the game (a menu that pulses in real time; the music goes on, the sounds of the
+ * patrol. ESC or Start opens the pause, a screen over the scene (the music goes on, the sounds of the
  * scripts, node sfx, pause), 1 2 3 set its scale; the level takes at most one step per tick. The gate
  * lever and the gate keep their state (property Saved, written in luaPlatformer.json): the exit makes the room again,
  * they are found as they were left without any animation, sound or signal; the other lever and door start again. Edit
@@ -63,8 +62,6 @@ public class LuaPlatformer2D extends Scene {
     private FollowCamera2DComponent follow;
     private SlicedTileMapRenderer slices;
     private Text status;
-    private Text pauseMenu;
-    private final Color4f pauseColor = new Color4f(1f, 1f, 1f, 1f);
     private String statusShown = "";
     private int savedVisits = 1;
     private boolean drawing;
@@ -86,8 +83,8 @@ public class LuaPlatformer2D extends Scene {
                                 + " or up held, downward with " + demoHelp.key(GLFW_KEY_S) + " or down held in the air",
                         demoHelp.key(GLFW_KEY_R) + " makes the room new, " + demoHelp.key(GLFW_KEY_G)
                                 + " draws the entities and the bodies",
-                        demoHelp.key(GLFW_KEY_ESCAPE) + " pauses the game (" + demoHelp.key(GLFW_KEY_M)
-                                + " in the pause: back to the menu), 1 2 3 set the scale of its time to 0.25, 0.5, 1",
+                        demoHelp.key(GLFW_KEY_ESCAPE) + " or Start pauses the game (resume, or go back to the menu of the demo), "
+                                + "1 2 3 set the scale of its time to 0.25, 0.5, 1",
                         "Edit scripts/demo/platformer/lever.lua while it runs: the levers keep their state and run "
                                 + "the new code (its version shown)",
                         "The lever beside the moving platform stops it and starts it again",
@@ -131,8 +128,8 @@ public class LuaPlatformer2D extends Scene {
 
         Color4f white = new Color4f(1f, 1f, 1f, 1f);
         status = text(new Vector2f(20, 20), 18, white);
-        pauseMenu = text(new Vector2f(20, 140), 40, white).setText("PAUSE   "
-                + demoHelp.key(GLFW_KEY_ESCAPE) + ": resume   " + demoHelp.key(GLFW_KEY_M) + ": back to the menu");
+        screens().setPauseScreen(() -> new MenuScreen().setTitle("Pause").add("Resume")
+                .add("Menu of the demo", () -> DemoScenes.OpenMenu(sceneManager())));
 
         // The sounds of the scripts pause with the game, the music goes on
         if (!engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, true))
@@ -154,16 +151,6 @@ public class LuaPlatformer2D extends Scene {
         super.update();
         KeyboardManager keyboard = context().getKeyboardManager();
         Clock game = engine().time().game();
-        if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
-            if (game.isPaused())
-                game.resume();
-            else
-                game.pause();
-        }
-        if (game.isPaused() && keyboard.keyPressed(GLFW_KEY_M)) {
-            DemoScenes.OpenMenu(sceneManager());
-            return;
-        }
         for (int i = 0; i < SCALES.length; ++i) {
             if (keyboard.keyPressed(GLFW_KEY_1 + i))
                 game.setScale(SCALES[i]);
@@ -187,10 +174,6 @@ public class LuaPlatformer2D extends Scene {
             savedVisits = level.visits();
             save();
         }
-
-        // The menu pulses in real time: it moves in the pause
-        pauseColor.setA(0.65f + 0.35f * (float) Math.sin(GameTime.RealTime() * 4));
-        pauseMenu.setColor(pauseColor);
 
         String text = describe(game);
         if (!text.equals(statusShown)) {
@@ -258,8 +241,6 @@ public class LuaPlatformer2D extends Scene {
         level.physics().debugDraw(debugDraw());
         level.world().draw(slices);
         status.display();
-        if (engine().time().game().isPaused())
-            pauseMenu.display();
         demoHelp.display();
         setAndDisplayRealScene();
     }
@@ -269,7 +250,6 @@ public class LuaPlatformer2D extends Scene {
         super.unload();
         // The time of the game is the one of the engine: the next scene finds it as it was
         Clock game = engine().time().game();
-        game.resume();
         game.setScale(1);
         game.unfreeze();
         engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, false);
@@ -284,7 +264,5 @@ public class LuaPlatformer2D extends Scene {
             slices.unload();
         if (status != null)
             status.unload();
-        if (pauseMenu != null)
-            pauseMenu.unload();
     }
 }

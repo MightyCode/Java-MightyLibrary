@@ -45,6 +45,7 @@ public final class ListGeneralCommand {
         registry.register(new PlayerDataGenCom());
         registry.register(new ScreenshotGenCom());
         registry.register(new SceneGenCom());
+        registry.register(new ScreenGenCom());
         registry.register(new GLGenCom());
         registry.register(new TextureUploadGenCom());
         registry.register(new SVGGenCom());

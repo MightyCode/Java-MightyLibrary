@@ -128,6 +128,7 @@ public final class SceneManager implements ISceneManager {
         if (previousScene != null) {
             for (String batch : previousBatches)
                 engine.resources().unloadBatch(batch);
+            previousScene.unloadScreenBatches();
 
             if (engine.glResources() != null && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
                 Logger.Debug(Logger.CATEGORY_GL, "GL objects after the change of scene:\n"
@@ -204,6 +205,7 @@ public final class SceneManager implements ISceneManager {
 
         for (String batch : currentBatches)
             engine.resources().unloadBatch(batch);
+        currentScene.unloadScreenBatches();
 
         currentBatches = new String[0];
         currentScene = null;

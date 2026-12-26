@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scenes.screen.ScreenRegistry;
 import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.services.ServiceDeclaration;
 import io.github.mightycode.mightylib.services.ServiceKey;
@@ -50,6 +51,7 @@ public final class Registrations {
     // Each scheme of the keyboard with its first player
     final Entries<InputScheme, Integer> inputSchemes = new Entries<>("Input scheme", InputScheme::toString);
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
+    final Entries<Identifier, ScreensSection.ScreenEntry> screens = new Entries<>("Screen", Identifier::toString);
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
     // Around the service of their key, in the order of the calls (the plugins one after the other)
     final List<ServiceWrapping<?>> serviceWrappings = new ArrayList<>();
@@ -73,6 +75,7 @@ public final class Registrations {
     // Built at the freeze
     private InputRegistry inputRegistry;
     private SceneRegistry sceneRegistry;
+    private ScreenRegistry screenRegistry;
     private EntityFactories entityFactorySet = EntityFactories.NONE;
     private MapResourceProperties mapResourceSet = MapResourceProperties.NONE;
     private List<HostModule> hostModules = Collections.emptyList();
@@ -113,6 +116,11 @@ public final class Registrations {
         for (ScenesSection.SceneEntry scene : scenes.values())
             sceneRegistry.declare(scene.identifier, scene.type, scene.factory, scene.description, scene.arguments);
         sceneRegistry.freeze();
+
+        screenRegistry = new ScreenRegistry();
+        for (ScreensSection.ScreenEntry screen : screens.values())
+            screenRegistry.declare(screen.identifier, screen.type, screen.factory, screen.description);
+        screenRegistry.freeze();
 
         serviceOrder = ServiceOrder.Sort(services.values());
 
@@ -286,6 +294,11 @@ public final class Registrations {
     // The scenes of every plugin by name, frozen; null before the freeze
     public SceneRegistry scenes() {
         return sceneRegistry;
+    }
+
+    // The screens of every plugin by name, frozen; null before the freeze
+    public ScreenRegistry screens() {
+        return screenRegistry;
     }
 
     // The wrappers of the services, in the order of the plugins: the last one of a service is the outermost

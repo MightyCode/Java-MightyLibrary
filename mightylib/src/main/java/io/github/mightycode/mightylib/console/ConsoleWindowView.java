@@ -6,8 +6,6 @@ import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2i;
 
-import static org.lwjgl.glfw.GLFW.GLFW_FOCUSED;
-import static org.lwjgl.glfw.GLFW.glfwGetWindowAttrib;
 import static org.lwjgl.opengl.GL11.*;
 
 /**
@@ -43,7 +41,7 @@ final class ConsoleWindowView extends WindowView {
         glClearColor(0f, 0f, 0f, 1f);
         GLContext.ClearColorAndDepth();
 
-        boolean focused = glfwGetWindowAttrib(window().getWindow().getInfo().getWindowId(), GLFW_FOCUSED) == 1;
+        boolean focused = window().isFocused();
         try (Views.Scope ignored = Views.enter(consoleView)) {
             panel.display(0, 0, size.x, size.y, focused);
             consoleView.endView();
