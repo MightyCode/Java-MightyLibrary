@@ -134,3 +134,37 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/loading-without-flash`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 (`79a072b7`) : ce qui charge ne se dessine pas, le repli ne montre qu'un échec, ligne DEBUG (`gl`) pour ce qui est demandé trop tard.
+- Étape 2 (`c2e7bced`) : un lot, un propriétaire et le préchargeur des salles tiennent les éléments GL de ce qu'une donnée dessine (`GLElementHold`, `DataType.drawsDependency`).
+- Étape 3 (`8b85d19f`) : `AllResourcesMethod` envoie au démarrage ce que dessine le jeu.
+- Étape 4 (`1e99b524`) : dernière image gardée, délai (0,25 s) et durée minimale (0,3 s) de l'écran de chargement.
+- Étape 5 (`0a1fce3c`) : zone `fallbacks` de `Resources2D`, manuel, documents ; notes laissées dans Dualz et Historia (non commitées là-bas).
+
+### Écarts au plan
+- **Bug corrigé en route** (`b5059e48`, commit à part) : une police lue perdait son atlas de ses dépendances ; sans lui, tenir une police ne tenait pas son atlas (`DrawnDependenciesTest.aFontHoldsItsAtlas`).
+- `GLElementHolds` est remplacé par `GLElementHold` : une tenue par lot ou par référence, pas par donnée, pour qu'un élément partagé ou un cycle ne soit compté qu'une fois.
+- Avec Tiled, un `.tsj` externe est aussi un `AnimationSetData`, donc dessinable : son image part à la carte avec `AllResourcesMethod` en plus de l'atlas. Celle d'un jeu de tuiles au format du moteur est laissée de côté.
+- Rechargement à chaud sur place : ce que la donnée dessine quitte la carte puis y revient (donnée vidée pendant la lecture) ; rien n'est dessiné entre les deux.
+- Le kit (`SceneRunner.leakSnapshot`) affiche une image avant de compter : la dernière image de la scène quittée n'est rendue qu'au premier affichage de la suivante.
+- `SceneLifecycleGLTest` : délai nul pour sa scène de chargement, comme prévu.
+
+### Bugs relevés, non corrigés (`docs/limites.md`)
+- Cycle mixte de scripts (`require` d'un côté, `spawn` de l'autre) jamais déchargé.
+- `TileMap` relue après une lecture annulée : garde les jeux de tuiles de la première lecture.
+
+### Vérifié
+Sur `0a1fce3c` (dernier commit de code ; ce bilan ne change que ce fichier) :
+- Suite complète (`mvn -o -q test`) : 5 991 tests, aucun échec, 25 ignorés.
+- `tools/manual.py build` (anglais et français) et `tools/tests` (229) : passent.
+- En jeu (`scenario.py`) : `Sprites2D`, `Resources2D`, B dans la zone `fallbacks` (la texture tardive arrive sur la carte), aucune erreur, `leakcheck` de `Resources2D` et `Sprites2D` sans fuite.
+- Images d'un changement de scène vérifiées au pixel par `SceneTransitionGLTest` ; pas de contrôle à l'œil.
+- Non vérifié : effet sur Dualz (moteur à réinstaller par le jeu) et durée de son démarrage ; couverture non mesurée, plancher inchangé ; traduction française du manuel non faite (lot avant une version).
+
+### À vérifier à la main
+- Démarrage de la démo : la fenêtre passe de la couleur de ses bords au menu, écran gris seulement si le chargement dure plus de 0,25 s.
+- Changements de scène de la démo, à l'œil : du menu à `Sprites2D`, `Particles2D`, `Resources2D` et retour ; pas de flash gris ni de damier.
+- `Resources2D`, zone `fallbacks`, touche B : le dernier carré reste vide deux secondes, puis apparaît en dégradé bleu ; jamais de damier à sa place.
+- Dualz, une fois le moteur réinstallé par sa discussion : menu vers duel, impact, laser, duel vers résultat ; durée du démarrage (toutes les images envoyées d'avance).
