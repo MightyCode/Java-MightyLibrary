@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
@@ -157,6 +158,33 @@ class LateLoadingGLTest {
                 return made;
             });
             assertDrawnOnceLoaded(runner, scene, animation, "lateset");
+        });
+    }
+
+    // Nothing loads them: they would stay missing without a word. A texture by its GL element, the others by
+    // their data; each reported once by engine, so these belong to this test
+    @Test
+    void whatNothingLoadsIsReported(SceneRunner runner) {
+        for (String name : new String[]{"forgottenPicture", "engineSansItalic", "forgottenSprite"})
+            runner.engine().expectProblem(ELogLevel.WARNING, name + " is drawn but nothing loads it");
+        inScene(runner, scene -> {
+            List<Renderer> renderers = get(scene, () -> {
+                RectangleRenderer rectangle = new RectangleRenderer(EngineResources.TEXTURE_2D);
+                rectangle.setMainTextureChannel("forgottenPicture");
+                place(rectangle);
+                Text text = new Text();
+                text.setFont("engineSansItalic").setText("Late");
+                Animator animator = new Animator(Views.engine().resources().getResource(AnimationSetData.class,
+                        "forgottenSprite"));
+                animator.play("still");
+                Animation2DRenderer animation = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+                animation.init(animator);
+                return List.of(rectangle, text, animation);
+            });
+            for (Renderer renderer : renderers)
+                draw(runner, scene, renderer, EBatch2DMode.OFF);
+            runner.frames(2);
+            run(scene, () -> renderers.forEach(Renderer::unload));
         });
     }
 

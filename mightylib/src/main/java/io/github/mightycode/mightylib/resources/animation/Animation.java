@@ -514,6 +514,11 @@ public final class Animation {
     }
 
 
+    /** The set asked, loaded or not; null for an unknown name. */
+    public AnimationSetData requestedSet() {
+        return set;
+    }
+
     /** The set of the clip played: the fallback one while the set is not loaded or has no clip of the name. */
     public AnimationSetData set(){
         clip();

@@ -142,6 +142,9 @@ public final class GLResources {
             long remainingNanos = Math.max(0, deadline - System.nanoTime());
             if (element.loadByResource((int) (remainingNanos / NANO_IN_MILLISECOND)))
                 stepDone = true;
+            // Asked to be drawn while the scene runs (a loading has its own warning, Scene)
+            else if (waiting == urgentToLoad && !sceneLoading.getAsBoolean())
+                element.reportUnheldData();
 
             // Out of the queues: tried again only when one of its data is reloaded, never in a loop
             if (element.hasFailed()) {
@@ -320,7 +323,7 @@ public final class GLResources {
     };
 
     /*
-     * The elements of the fallback data that have one, shown in place of those that failed or are not loaded yet,
+     * The elements of the fallback data that have one, shown in place of those that failed,
      * referenced for the whole program. Each data says when its element is needed: sent in the next frames, or
      * loaded now when it must be ready before anything is drawn (the program of the renderers), its failure then
      * stopping the program since nothing could replace it.

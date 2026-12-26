@@ -193,6 +193,27 @@ public final class Resources {
         public boolean isReady(Resources resources, DataType data, String owner) {
             return resources.owners.isReady(owner, data);
         }
+
+        @Override
+        public boolean isAwaited(DataType data) {
+            if (data.isLoaded() || data.failed)
+                return false;
+
+            Resources resources = data.managedBy();
+            if (resources != null && !data.isReferenced())
+                resources.reportUnheld(data);
+            return true;
+        }
+    }
+
+    // The data already reported by reportUnheld
+    private final Set<String> reportedUnheld = new HashSet<>();
+
+    private void reportUnheld(DataType data) {
+        String name = data.getClass().getSimpleName() + " " + data.getDataName();
+        if (reportedUnheld.add(name))
+            Logger.Warn(Logger.CATEGORY_RESOURCES, name + " is drawn but nothing loads it, so it does not appear: list "
+                    + "it in a batch of the scene, or hold it by Resources.reference");
     }
 
     IGLElementSink glElementSink() {

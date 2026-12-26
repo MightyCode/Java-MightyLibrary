@@ -11,8 +11,10 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batch
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.internal.FramePlacement;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
@@ -108,7 +110,8 @@ public final class Animation2DRenderer extends MeshRenderer implements IFlashabl
     @Override
     public void display() {
         if (waitingForSet) {
-            if (animator.getCurrentAnimation().isSetLoading())
+            AnimationSetData set = animator.getCurrentAnimation().requestedSet();
+            if (set != null && ResourcesAccess.resources().isAwaited(set))
                 return;
             updateTextureChannel();
             updateInfoForFrame();

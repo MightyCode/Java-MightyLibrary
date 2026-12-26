@@ -59,6 +59,38 @@ class ResourcesOwnerReferencesTest extends ResourcesTestBase {
         assertConsistent();
     }
 
+    // What a renderer asks at each draw (Text, Animation2DRenderer...)
+    @Test
+    void aDataDrawnThatNothingHoldsIsReportedOnce() throws Exception {
+        FakeData held = fake(THREAD_CONTEXT, "held");
+        FakeData forgotten = fake(THREAD_CONTEXT, "forgotten");
+        FakeData failing = fake(THREAD_CONTEXT, "failing");
+        failing.failLoad = true;
+        start();
+
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        try {
+            resources.reference(FakeData.class, "held", "scene");
+            assertTrue(ResourcesAccess.resources().isAwaited(held), "on its way");
+            for (int i = 0; i < 2; ++i)
+                assertTrue(ResourcesAccess.resources().isAwaited(forgotten));
+            assertTrue(ResourcesAccess.resources().isAwaited(new FakeData(MAIN_CONTEXT, "notRegistered")));
+            pump();
+            assertFalse(ResourcesAccess.resources().isAwaited(held), "loaded");
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+
+        entries.removeIf(entry -> !entry.message().contains("nothing loads it"));
+        assertEquals(1, entries.size(), entries.toString());
+        assertEquals(ELogLevel.WARNING, entries.get(0).level());
+        assertTrue(entries.get(0).message().contains("forgotten"), entries.get(0).message());
+        resources.releaseAll("scene");
+        pump();
+    }
+
     @Test
     void takingADataTwiceHoldsItOnce() throws Exception {
         FakeData a = fake(THREAD_CONTEXT, "a");

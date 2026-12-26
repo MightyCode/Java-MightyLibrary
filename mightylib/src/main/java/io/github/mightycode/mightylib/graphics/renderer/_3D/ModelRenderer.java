@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.resources.models.Model;
 import io.github.mightycode.mightylib.resources.models.ModelMesh;
 import io.github.mightycode.mightylib.resources.texture.Texture;
@@ -52,7 +53,8 @@ public final class ModelRenderer extends Renderer {
         super(shaderName);
         this.modelName = modelName;
 
-        // Unknown, failed or not loaded yet: the fallback cube, replaced once the model is loaded (see rebuildIfChanged)
+        // Unknown, failed or not loaded yet (then not drawn): the fallback cube, replaced once the model is loaded
+        // (see rebuildIfChanged)
         requestedModel = resources().getResourceOrFallback(Model.class, modelName);
         Model model = resources().usable(Model.class, requestedModel);
         if (model == null || !model.isLoaded())
@@ -250,7 +252,7 @@ public final class ModelRenderer extends Renderer {
     // The model or its program still on its way: nothing is drawn, the fallback cube only shows a failure
     @Override
     public void display() {
-        if (!requestedModel.isLoaded() && !requestedModel.hasFailed())
+        if (ResourcesAccess.resources().isAwaited(requestedModel))
             return;
 
         rebuildIfChanged();

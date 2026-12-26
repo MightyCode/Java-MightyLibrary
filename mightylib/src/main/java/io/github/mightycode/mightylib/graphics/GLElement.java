@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics;
 
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.ResourceException;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LoadingElement;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -143,6 +144,12 @@ public abstract class GLElement implements LoadingElement {
     void clearFailure() {
         failed = false;
         loadStarted = false;
+    }
+
+    // It waits for data: each one that nothing loads is reported (ResourcesAccess.isAwaited)
+    void reportUnheldData() {
+        for (DataType data : resourceDependencies)
+            ResourcesAccess.resources().isAwaited(data);
     }
 
     // Made from a data read from a file: a batch or an owner can hold it before it is drawn

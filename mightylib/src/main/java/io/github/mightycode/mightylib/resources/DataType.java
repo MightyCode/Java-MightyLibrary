@@ -137,6 +137,11 @@ public abstract class DataType extends UUID implements LoadingElement {
         return current;
     }
 
+    // Null while no Resources manages it
+    final Resources managedBy() {
+        return owner;
+    }
+
     // The Resources managing this data, or those of the current view while it is not attached yet: for the data built
     // by code, which reads other data before being added (an atlas listing textures by name)
     protected final Resources resourcesOrCurrent() {
