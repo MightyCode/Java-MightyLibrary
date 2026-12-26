@@ -32,7 +32,8 @@ origin, and *events*. The file is read by the reader of its extension, so a game
 
 Load a set like any other resource, by its name (the file name without its extension):
 `resources().getResource(AnimationSetData.class, "knight")`. While it loads, the animator plays a fallback clip
-and its renderer draws nothing, so a scene never waits for it; a batch that lists the set holds its texture too. A set changed on disk is reloaded in place: a clip that keeps its name keeps its frame.
+and its renderer draws nothing, so a scene never waits for it; a batch that lists the set holds its texture too. A
+set changed on disk is reloaded in place: a clip that keeps its name keeps its frame.
 
 ### Export from Aseprite
 

@@ -41,9 +41,11 @@ A resource held is ready to be drawn: with it, the engine sends to the GPU what 
 animations, the glyphs of a font. List the set in your batch, not its texture. The same goes for a resource your code
 holds by its name with [[api:Resources#reference|reference]] or [[api:Resources#preload|preload]].
 
-What is not held goes to the GPU when something first draws it. Nothing is drawn in its place until it is there, so it
-misses its first images: hold what appears in the middle of the game. A line of the log at `DEBUG` (category `gl`) names
-each one that comes late. The checkerboard and the other fallbacks only show a resource that failed.
+What is loaded but not sent goes to the GPU when something first draws it. Nothing is drawn in its place until it is
+there, so it misses its first images: hold what appears in the middle of the game. A line of the log at `DEBUG`
+(category `gl`) names each one that comes late. With the batches, what nothing holds is not even read and never
+appears: a warning in the log names it when it is drawn. The checkerboard and the other fallbacks only show a resource
+that failed.
 
 A small game can skip the batches: with [[api:Resources.AllResourcesMethod]], the default of
 [[api:EngineConfig#setResourcesLoadingMethod]], everything is read at the start and what your game draws is sent to the
