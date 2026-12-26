@@ -16,7 +16,10 @@ import java.util.function.LongSupplier;
  * An interruption of the thread stops the whole loop: the thread belongs to the application, which asks the loop to
  * stop. It is seen at the start of a turn, before each setup and each step, and in the sleep; every engine running is
  * then shut down with ListError.INTERRUPTED (its own status if it asked to stop already), in order, and those added but
- * not set up yet (also by a shutdown) are completed with it without setup. The flag is cleared during the shutdowns and set again when run returns.
+ * not set up yet (also by a shutdown) are completed with it without setup. The flag is cleared during the shutdowns and
+ * set again when run returns.
+ * requestStop asks for the same stop from another thread (JvmExitHook), without the flag of the thread: an interruption
+ * would cut a wait of a shutdown already running (the last writes of the player), or a file read by the game.
  */
 final class EngineLoop {
     static final double NANO_IN_SECOND = 1_000_000_000.0;
@@ -87,8 +90,14 @@ final class EngineLoop {
     // Added by launch, set up at the start of the next turn
     private final List<Running> added = new ArrayList<>();
     private final List<Running> running = new ArrayList<>();
-    // An interruption of the thread was seen: everything stops, nothing is set up any more
+    // The thread was interrupted: its flag, cleared during the shutdowns, is set again by run
     private boolean interrupted;
+    // Asked by another thread: seen where an interruption is, but not in the sleep (shorter than a step)
+    private volatile boolean stopRequested;
+    // The stop asked was seen: everything stops, nothing is set up any more. Written by the thread of the loop
+    private volatile boolean stopping;
+    // An engine is being shut down, whatever stopped it. Written by the thread of the loop
+    private volatile boolean freeing;
 
     EngineLoop(LongSupplier clock, ISleeper sleeper) {
         this.clock = clock;
@@ -115,6 +124,14 @@ final class EngineLoop {
         return exit;
     }
 
+    // Stops everything at the next step, as an interruption of the thread does. From any thread
+    void requestStop() { stopRequested = true; }
+
+    // Whether the loop saw that it must stop, or shuts an engine down. From any thread
+    boolean isStopping() { return stopping || freeing; }
+
+    Thread thread() { return thread; }
+
     // Runs the turns until no entry is left
     void run() {
         if (CURRENT.get() != null)
@@ -135,7 +152,7 @@ final class EngineLoop {
 
     // One turn: the setup of the entries added, one step of each, then the sleep until the nearest one
     void turn() {
-        if (stopsOnInterruption())
+        if (stopsOnRequest())
             return;
 
         setUpAdded();
@@ -143,7 +160,7 @@ final class EngineLoop {
         double nearest = Double.MAX_VALUE;
         for (int i = 0; i < running.size(); ++i) {
             // Raised by a setup or by the step of a previous engine: the next ones do not run their step of this turn
-            if (stopsOnInterruption())
+            if (stopsOnRequest())
                 return;
 
             Running engine = running.get(i);
@@ -156,7 +173,7 @@ final class EngineLoop {
         }
 
         // Raised by the step of the last engine: seen here, a busy loop may never sleep
-        if (stopsOnInterruption())
+        if (stopsOnRequest())
             return;
 
         if (running.isEmpty() || !added.isEmpty())
@@ -167,15 +184,20 @@ final class EngineLoop {
             try {
                 sleeper.sleep((long) milliseconds);
             } catch (InterruptedException e) {
-                // The flag is cleared by the exception: noted by stopAll, set again by run
+                // The flag is cleared by the exception: noted here, set again by run
+                interrupted = true;
                 stopAll();
             }
         }
     }
 
-    // Stops everything if the thread was interrupted; returns whether it did
-    private boolean stopsOnInterruption() {
-        if (!interrupted && !thread.isInterrupted())
+    private boolean isStopAsked() {
+        return stopping || stopRequested || thread.isInterrupted();
+    }
+
+    // Stops everything if the thread was interrupted or the stop requested; returns whether it did
+    private boolean stopsOnRequest() {
+        if (!isStopAsked())
             return false;
 
         stopAll();
@@ -183,28 +205,28 @@ final class EngineLoop {
     }
 
     /*
-     * The stop asked by an interruption: every engine running shut down with ListError.INTERRUPTED (its own status if it
-     * asked to stop already), in order, then the
-     * engines added and not set up yet (also by a shutdown hook that launches one) completed without setup. The flag is
-     * cleared during the shutdowns, whose waits must not be cut short; run sets it again.
+     * The stop asked by an interruption or by requestStop: every engine running shut down with ListError.INTERRUPTED
+     * (its own status if it asked to stop already), in order, then the engines added and not set up yet (also by a
+     * shutdown hook that launches one) completed without setup. The flag is cleared during the shutdowns, whose waits
+     * must not be cut short; run sets it again.
      */
     private void stopAll() {
-        if (!interrupted) {
-            interrupted = true;
-            Logger.Info(Logger.CATEGORY_ENGINE, "Main loop interrupted: stopping its " + engines() + " engine(s)");
+        interrupted |= Thread.interrupted();
+        if (!stopping) {
+            stopping = true;
+            Logger.Info(Logger.CATEGORY_ENGINE, (interrupted ? "Main loop interrupted" : "The JVM exits")
+                    + ": stopping its " + engines() + " engine(s)");
         }
 
         while (!running.isEmpty() || !added.isEmpty()) {
             // Also an interruption received during the previous shutdown: the loop already stops
-            //noinspection ResultOfMethodCallIgnored
-            Thread.interrupted();
+            interrupted |= Thread.interrupted();
             if (!running.isEmpty())
                 finishInterrupted(running.remove(0));
             else
                 added.remove(0).exit.complete(ListError.INTERRUPTED);
         }
-        //noinspection ResultOfMethodCallIgnored
-        Thread.interrupted();
+        interrupted |= Thread.interrupted();
     }
 
     // An engine that asked to stop before the interruption (exit, window closed) keeps its status
@@ -230,7 +252,7 @@ final class EngineLoop {
         added.clear();
         for (int i = 0; i < toSetUp.size(); ++i) {
             // Raised by a previous setup (Resources.load sets the flag again): the others are never set up
-            if (thread.isInterrupted()) {
+            if (isStopAsked()) {
                 added.addAll(0, toSetUp.subList(i, toSetUp.size()));
                 return;
             }
@@ -293,11 +315,14 @@ final class EngineLoop {
     // Shuts the engine down with the status, then completes its future
     private void finish(Running engine, int status) {
         int exit;
+        freeing = true;
         try {
             exit = engine.entry.shutdown(status);
         } catch (RuntimeException | Error e) {
             Logger.Error(Logger.CATEGORY_ENGINE, "Uncaught exception in the shutdown of " + engine.entry.name(), e);
             exit = ListError.UNCAUGHT_EXCEPTION;
+        } finally {
+            freeing = false;
         }
         engine.exit.complete(exit);
     }
