@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibdemo.main;
 
+import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.ProjectVersion;
 import io.github.mightycode.mightylib.test.MightyEngineTest;
 import io.github.mightycode.mightylib.test.TestEngine;
@@ -30,6 +31,17 @@ class DemoVersionTest {
         ProjectVersion read = engine.engine().projectVersion();
         assertTrue(read.isKnown());
         assertEquals(version.getTextContent().trim(), read.full());
+    }
+
+    // The demo has a file of its version: the configuration wins over it
+    @Test
+    void theVersionOfTheConfigurationWinsOverTheFile() {
+        EngineConfig config = new EngineConfig();
+        ProjectVersion ofTheFile = config.getProjectVersion();
+        assertTrue(ofTheFile.isKnown());
+
+        assertEquals("99.1", config.setProjectVersion("99.1").getProjectVersion().full());
+        assertEquals(ofTheFile, config.setProjectVersion(null).getProjectVersion());
     }
 
     private static Element child(Element parent, String name) {

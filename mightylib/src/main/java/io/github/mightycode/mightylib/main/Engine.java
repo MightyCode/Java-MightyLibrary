@@ -826,25 +826,30 @@ public final class Engine implements IView {
         ECommandLevel maxAccess = config.getMaxCommandAccess();
 
         // From the first line: the console and the debug server clients see the whole output
+        Engine streamsCapturer = this;
         if (access != null || config.getMode() == EEngineMode.DEBUG) {
             consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
             // One console of the process receives the standard streams: the first one that asks; the others show the
             // messages of their engine only
-            Engine capturer = EngineProcess.claimStandardStreams(this);
-            capturesStandardStreams = capturer == this;
+            streamsCapturer = EngineProcess.claimStandardStreams(this);
+            capturesStandardStreams = streamsCapturer == this;
             if (capturesStandardStreams)
                 LogCapture.install(consoleLog);
             log.addListener(consoleLogListener);
-            if (!capturesStandardStreams)
-                Logger.Info(Logger.CATEGORY_ENGINE, "The standard streams are captured by the console of the engine "
-                        + capturer.name() + ": the console of " + name() + " shows the messages of its log only");
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, header());
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
+        // After the header, which stays the first line of the log
+        if (streamsCapturer != this)
+            Logger.Info(Logger.CATEGORY_ENGINE, "The standard streams are captured by the console of the engine "
+                    + streamsCapturer.name() + ": the console of " + name() + " shows the messages of its log only");
         String versionProblem = config.projectVersionProblem();
         if (versionProblem != null)
             Logger.Warn(Logger.CATEGORY_CONFIG, versionProblem);
+        String engineVersionProblem = BuildVersions.Engine().problem();
+        if (engineVersionProblem != null)
+            Logger.Warn(Logger.CATEGORY_CONFIG, engineVersionProblem);
         random = createRandom();
         // Debug mode: the values tweaked by a previous run are back before any scene reads them
         if (config.getMode() == EEngineMode.DEBUG)

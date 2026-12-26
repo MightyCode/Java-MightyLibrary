@@ -59,6 +59,8 @@ public final class EngineConfig {
     private String projectName = "MightyLibrary";
     // Null: the version the build wrote
     private ProjectVersion projectVersion;
+    // What the build wrote for the game; replaced in the tests
+    private BuildVersions.Found buildVersion;
     // Null: the project name
     private String name;
     private int fps = 60;
@@ -735,14 +737,21 @@ public final class EngineConfig {
     public ProjectVersion getProjectVersion() {
         if (projectVersion != null)
             return projectVersion;
-        String version = BuildVersions.Game().version();
+        String version = buildVersion().version();
         return version == null ? ProjectVersion.unknown() : ProjectVersion.of(version);
     }
 
     // What the file of the version of the game has wrong, null when nothing or when the game gives its version itself
     String projectVersionProblem() {
-        return projectVersion != null ? null : BuildVersions.Game().problem();
+        return projectVersion != null ? null : buildVersion().problem();
     }
+
+    private BuildVersions.Found buildVersion() {
+        return buildVersion != null ? buildVersion : BuildVersions.Game();
+    }
+
+    // For the tests: the file of the version of a game, read by them
+    void setBuildVersion(BuildVersions.Found found) { buildVersion = found; }
 
     // The name asked: the one given by setName, else the project name
     public String getName() { return name != null ? name : projectName; }

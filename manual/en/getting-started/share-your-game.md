@@ -26,8 +26,9 @@ reports a problem.
 If the log warns that the version "was not replaced by the build", your IDE copied `game.properties` without its version:
 reload the Maven projects (*Reload All Maven Projects* in IntelliJ), then build again.
 
-A pom that does not have `mightylib-game-parent` as its parent, or that declares its own `<resources>`, needs these two
-in its `<build>`. Only this file is changed by the build, the others are copied as they are:
+A pom that does not have `mightylib-game-parent` as its parent, or that declares its own `<resources>`, needs the file
+of the first page, `src/main/resources/META-INF/mightylib/game.properties` with its line `version=@project.version@`,
+and these two resources in its `<build>`. Only this file is changed by the build, the others are copied as they are:
 
 ```xml
 <resources>

@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.main;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.main.internal.BuildVersions;
+import io.github.mightycode.mightylib.main.internal.BuildVersionsTestAccess;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -676,13 +679,47 @@ class HeadlessEngineTest {
         assertTrue(lines.stream().noneMatch(line -> line.contains("WARN")), lines.toString());
     }
 
+    // A WARNING after the two first lines
+    @Test
+    void aVersionNotReplacedIsAWarningOfTheLog(@TempDir Path resources, @TempDir Path player, @TempDir Path classes)
+            throws IOException {
+        List<String> lines = logOf(resources, player, null, notReplaced(classes));
+        assertTrue(lines.get(0).endsWith(" Tanks (version unknown)" + ENGINE_AND_SYSTEM), lines.get(0));
+        assertTrue(lines.get(2).contains("WARN") && lines.get(2).contains("was not replaced by the build"),
+                lines.get(2));
+    }
+
+    @Test
+    void aGameThatGivesItsVersionDoesNotReadTheFile(@TempDir Path resources, @TempDir Path player,
+                                                    @TempDir Path classes) throws IOException {
+        List<String> lines = logOf(resources, player, "2.0", notReplaced(classes));
+        assertTrue(lines.get(0).endsWith(" Tanks 2.0" + ENGINE_AND_SYSTEM), lines.get(0));
+        assertTrue(lines.stream().noneMatch(line -> line.contains("WARN")), lines.toString());
+    }
+
+    // The file of a game whose IDE did not replace the version
+    private static BuildVersions.Found notReplaced(Path classes) throws IOException {
+        Path file = classes.resolve("META-INF/mightylib/game.properties");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "version=@project.version@");
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null)) {
+            return BuildVersionsTestAccess.readGame(loader);
+        }
+    }
+
     private static final String ENGINE_AND_SYSTEM = ", MightyLibrary " + BuildVersions.Engine().version() + ", Java "
             + System.getProperty("java.version") + ", " + System.getProperty("os.name");
 
     // The log file of the game Tanks of this version, started then stopped
     private List<String> logOf(Path resources, Path player, String version) throws IOException {
+        return logOf(resources, player, version, null);
+    }
+
+    // Null: the file of the version of the classpath
+    private List<String> logOf(Path resources, Path player, String version, BuildVersions.Found file)
+            throws IOException {
         Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setLogFile(true)
-                .setProjectName("Tanks").setProjectVersion(version));
+                .setProjectName("Tanks").setProjectVersion(version).setBuildVersion(file));
         assertEquals(version != null, started.projectVersion().isKnown());
         started.shutdown(ListError.NO_ERROR);
         engine = null;

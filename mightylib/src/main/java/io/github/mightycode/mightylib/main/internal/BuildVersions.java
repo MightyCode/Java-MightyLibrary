@@ -1,8 +1,8 @@
 package io.github.mightycode.mightylib.main.internal;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
+import java.io.InputStream;
+import java.io.StringReader;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +20,8 @@ public final class BuildVersions {
     static final String GAME_FILE = "META-INF/mightylib/game.properties";
     static final String ENGINE_FILE = "META-INF/mightylib/engine.properties";
     private static final String KEY = "version";
+    // Written at the start of a file by some editors (PowerShell, Notepad): not a part of the key
+    private static final String UTF8_BOM = "\uFEFF";
 
     // The classpath does not change: read once, when they are first asked
     private static final class Holder {
@@ -80,13 +82,13 @@ public final class BuildVersions {
                     + "line " + KEY + "=@project.version@");
         if (!IsReplaced(version))
             return new Found(null, urls.get(0) + ": \"" + version + "\" was not replaced by the build, the version is "
-                    + "unknown. Reload the Maven projects in the IDE, or check that the pom filters this file (the "
-                    + "resources of mightylib-game-parent)");
-        return new Found(version, Conflict(urls, version));
+                    + "unknown. Reload the Maven projects in the IDE, or check that the pom filters this file"
+                    + (file.equals(GAME_FILE) ? " (the resources of mightylib-game-parent)" : ""));
+        return new Found(version, Conflict(urls, version, file.equals(GAME_FILE)));
     }
 
-    // The files of other versions, null when none: a library that has kept the file of a game
-    private static String Conflict(List<URL> urls, String version) {
+    // The files of other versions, null when none: a library that has kept the file of a game, or two engines
+    private static String Conflict(List<URL> urls, String version, boolean game) {
         List<String> others = new ArrayList<>();
         for (URL url : urls.subList(1, urls.size())) {
             String other;
@@ -100,8 +102,9 @@ public final class BuildVersions {
         }
         if (others.isEmpty())
             return null;
-        return "Several versions of the game in the classpath: " + version + " is used, from " + urls.get(0)
-                + ", not " + String.join(", ", others) + ". EngineConfig.setProjectVersion chooses one";
+        return "Several versions of the " + (game ? "game" : "engine") + " in the classpath: " + version
+                + " is used, from " + urls.get(0) + ", not " + String.join(", ", others)
+                + (game ? ". EngineConfig.setProjectVersion chooses one" : ". Keep a single jar of mightylib");
     }
 
     private static boolean IsReplaced(String version) {
@@ -113,10 +116,12 @@ public final class BuildVersions {
         URLConnection connection = url.openConnection();
         // The jar is not kept open by the cache of the connections
         connection.setUseCaches(false);
-        Properties properties = new Properties();
-        try (Reader reader = new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)) {
-            properties.load(reader);
+        String text;
+        try (InputStream stream = connection.getInputStream()) {
+            text = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
+        Properties properties = new Properties();
+        properties.load(new StringReader(text.startsWith(UTF8_BOM) ? text.substring(UTF8_BOM.length()) : text));
         return properties.getProperty(KEY, "").strip();
     }
 }
