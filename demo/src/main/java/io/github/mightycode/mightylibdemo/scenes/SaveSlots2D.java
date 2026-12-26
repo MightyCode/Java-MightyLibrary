@@ -5,12 +5,12 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
-import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.gui.OptionsZone;
 import org.joml.Vector2f;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -23,15 +23,20 @@ import java.util.concurrent.CompletionException;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * The data of the player (Engine.playerData()): three save slots, saves/slot1.json to slot3.json of its folder
- * (data/ of the working folder), each a counter and the position of a square. 1 2 3 choose the slot, + - change the
- * counter, a left click moves the square, F5 saves (on a worker, atomically), F9 reads again, Delete deletes the file.
- * The text shows what the file holds (or "empty") and the state of the last operation. Check: "?playerdata", and
- * data/saves/ on the disk after quitting the game.
+ * The data of the player (Engine.playerData()), two zones of a fixed interface (DemoZones.screen). slots: three save
+ * slots, saves/slot1.json to slot3.json of its folder (data/ of the working folder), each a counter and the position of
+ * a square. 1 2 3 choose the slot, + - change the counter, a left click moves the square, F5 saves (on a worker,
+ * atomically), F9 reads again, Delete deletes the file. The text shows what the file holds (or "empty") and the state of
+ * the last operation. options: the options of the subtitles of the demo (DemoOptions), kept by the engine in options/ of
+ * the same folder (OptionsZone).
+ * Check: "?playerdata", "option list demo", "?zone", and data/ on the disk after quitting the game.
  */
 public class SaveSlots2D extends Scene {
     static final int SLOTS = 3;
     private static final float SQUARE = 60;
+    // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
+    private static final float[] SLOTS_ZONE = {20, 60, 600, 640};
+    private static final float[] OPTIONS_ZONE = {660, 60, 600, 640};
 
     private PlayerData playerData;
     private int slot = 1;
@@ -86,7 +91,11 @@ public class SaveSlots2D extends Scene {
         }
     }
 
+    private OptionsZone options;
+    // The keys of the menus drive the widgets of the options, their zone gone to
+    private boolean keysToOptions;
     private DemoHelp demoHelp;
+    private DemoZones zones;
 
     @Override
     public void launch(String[] args) {
@@ -96,22 +105,30 @@ public class SaveSlots2D extends Scene {
                         + " (or the keypad) choose the slot and read it",
                 "+ and - of the keypad (or " + demoHelp.key(GLFW_KEY_EQUAL) + " and "
                         + demoHelp.key(GLFW_KEY_MINUS) + ") change the counter",
-                "Left click moves the square",
-                "F5 writes the slot, F9 reads it again, Delete deletes it");
+                "Left click in the zone of the slots moves the square",
+                "F5 writes the slot, F9 reads it again, Delete deletes it",
+                "The mouse changes the options, or the keys of the menus once their zone is gone to")
+                .commands("option list demo", "option set demo:subtitles.color yellow", "playerdata");
 
-        Camera2D hud = screenCamera2D();
-        DemoCamera.free(this);
+        zones = DemoZones.screen(this);
+        zones.place("slots", SLOTS_ZONE[0], SLOTS_ZONE[1], SLOTS_ZONE[2], SLOTS_ZONE[3]);
+        zones.place("options", OPTIONS_ZONE[0], OPTIONS_ZONE[1], OPTIONS_ZONE[2], OPTIONS_ZONE[3]);
         setClearColor(0.15f, 0.17f, 0.2f);
         playerData = engine().playerData();
 
         square = new RectangleRenderer("colorShape2D");
         square.setColorMode(new Color4f(0.9f, 0.6f, 0.2f, 1f));
         square.setSizePix(SQUARE, SQUARE);
+        square.setReferenceCamera(screenCamera2D());
 
         state = new Text();
         state.setFontSize(20).setReference(EDirection.LeftUp).setColor(new Color4f(0.85f, 0.9f, 1f, 1))
-                .setPosition(new Vector2f(20, 20));
-        state.setReferenceCamera(hud);
+                .setPosition(new Vector2f(SLOTS_ZONE[0] + 10, SLOTS_ZONE[1] + 10));
+        state.setReferenceCamera(screenCamera2D());
+
+        options = new OptionsZone(this, OPTIONS_ZONE);
+        options.launch();
+        zones.status("options", options::state);
 
         setCurrent(current);
         read();
@@ -138,8 +155,9 @@ public class SaveSlots2D extends Scene {
         if (keyboard.keyPressed(GLFW_KEY_KP_SUBTRACT) || keyboard.keyPressed(GLFW_KEY_MINUS))
             setCurrent(new Slot(current.count - 1, current.x, current.y));
         if (context().getInputManager().inputPressed(ActionId.LEFT_CLICK)) {
-            Vector2f mouse = camera2D().transformPosition(context().getMouseManager().pos());
-            setCurrent(new Slot(current.count, mouse.x, mouse.y));
+            Vector2f mouse = screenCamera2D().transformPosition(context().getMouseManager().pos());
+            if (InSlots(mouse))
+                setCurrent(new Slot(current.count, mouse.x, mouse.y));
         }
 
         if (keyboard.keyPressed(GLFW_KEY_F5))
@@ -149,7 +167,17 @@ public class SaveSlots2D extends Scene {
         if (keyboard.keyPressed(GLFW_KEY_DELETE))
             ask("delete", playerData.delete(Slot.PathOf(slot)));
 
+        if (zones.isCurrent("options") != keysToOptions) {
+            keysToOptions = !keysToOptions;
+            options.giveKeys(keysToOptions);
+        }
+        options.update();
         refreshState();
+    }
+
+    private static boolean InSlots(Vector2f point) {
+        return point.x >= SLOTS_ZONE[0] && point.x <= SLOTS_ZONE[0] + SLOTS_ZONE[2]
+                && point.y >= SLOTS_ZONE[1] && point.y <= SLOTS_ZONE[1] + SLOTS_ZONE[3];
     }
 
     private void ask(String name, CompletableFuture<Void> future) {
@@ -236,6 +264,8 @@ public class SaveSlots2D extends Scene {
 
         square.display();
         state.display();
+        options.display();
+        zones.display();
 
         demoHelp.display();
         setAndDisplayRealScene();
@@ -247,5 +277,6 @@ public class SaveSlots2D extends Scene {
 
         square.unload();
         state.unload();
+        options.unload();
     }
 }

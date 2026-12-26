@@ -10,12 +10,12 @@ import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
-import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.CaptionsService;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoOptions;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.main.TextPlate;
 import io.github.mightycode.mightylibdemo.scenes.sound.LayeredMachine;
@@ -46,7 +46,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
  * engine; heard from a character, from the center of the camera or from a walker in Lua. The color of each sound says
  * whether it has a voice (SoundMapView). What a game adds to the sound: captions of the sounds heard (CaptionsService,
  * a service of the demo written by what it wraps around the sound), a falloff of its own (FalloffPair), sounds played
- * together to the sample whose volumes follow the character (LayeredMachine), a node of the gains muffled in a fade.
+ * together to the sample whose volumes follow the character (LayeredMachine), a node of the gains muffled in a fade,
+ * under the volume the player gave it (DemoOptions).
  * The music of the game in layers changes its mood in a fade (MapMusic), and goes on without a cut in Sound2D and back
  * (TravellingMusic).
  * ESCAPE goes back to the menu.
@@ -72,6 +73,7 @@ public class SoundMap2D extends Scene {
             .describe("Sounds that last in SoundMap2D: the map, its scripts, then the code; 0 leaves the map");
 
     private static final String MUFFLED_NODE = "sfx";
+    // Gains of the game: the volume the player gave to the node (DemoOptions) stays, and multiplies them
     private static final float MUFFLED_GAIN = 0.2f;
     private static final float MUFFLE_SECONDS = 0.8f;
     // In units per second, twice as fast with SHIFT
@@ -83,8 +85,6 @@ public class SoundMap2D extends Scene {
     private LayeredMachine machine;
     private TravellingMusic travelling;
     private MapMusic music;
-    // The own gain of the node before it was muffled
-    private float gain;
     private boolean muffled;
 
     private CaptionsService captions;
@@ -134,7 +134,7 @@ public class SoundMap2D extends Scene {
                         "The zones move the camera alone: " + demoHelp.key(LISTENER) + " first to hear crowd and curve "
                                 + "from it, walk to group",
                         "Yellow: a sound with a voice; red: in range without a voice; blue: out of range")
-                .commands("tweak set demo:sound.map_sounds 900", "sounds", "stats", "music");
+                .commands("tweak set demo:sound.map_sounds 900", "option set demo:sound.sfx 0.5", "sounds", "stats", "music");
         setClearColor(0.05f, 0.06f, 0.08f, 1f);
 
         ISoundService sounds = engine().sound();
@@ -149,10 +149,6 @@ public class SoundMap2D extends Scene {
         music = new MapMusic(engine());
         music.launch();
 
-        for (KeyTreeNode<String, Float> node : sounds.getGainNodes()) {
-            if (MUFFLED_NODE.equals(node.getKey()))
-                gain = node.getValue();
-        }
         captions = engine().service(CaptionsService.KEY);
         captions.setRecording(true);
 
@@ -192,7 +188,7 @@ public class SoundMap2D extends Scene {
             sounds.setDebugDrawEnabled(!sounds.isDebugDrawEnabled());
         if (keyboard.keyPressed(MUFFLE)) {
             muffled = !muffled;
-            sounds.changeGain(MUFFLED_NODE, muffled ? gain * MUFFLED_GAIN : gain, MUFFLE_SECONDS);
+            sounds.changeGain(MUFFLED_NODE, muffled ? MUFFLED_GAIN : 1, MUFFLE_SECONDS);
         }
 
         walk(keyboard);
@@ -232,9 +228,10 @@ public class SoundMap2D extends Scene {
         }
         String mix = engine().music().currentMix();
         return String.format(Locale.ROOT, "heard from %s   sounds %d   in range %d   voices %d / %d   virtual %d   "
-                        + "%.3f ms of CPU per tick   mood %s", room.listener(), followed.size(), inRange,
+                        + "%.3f ms of CPU per tick   mood %s   volume of the sounds %d %%", room.listener(), followed.size(), inRange,
                 sounds.getUsedVoices(), sounds.getVoices(), sounds.getVirtualSounds(),
-                Math.max(0, engine().stats().getSoundTickCpuMs()), mix == null ? "none" : mix);
+                Math.max(0, engine().stats().getSoundTickCpuMs()), mix == null ? "none" : mix,
+                Math.round(engine().options().get(DemoOptions.EFFECTS_VOLUME) * 100));
     }
 
     @Override
@@ -265,7 +262,7 @@ public class SoundMap2D extends Scene {
         if (machine != null)
             machine.close();
         if (muffled)
-            engine().sound().changeGain(MUFFLED_NODE, gain);
+            engine().sound().changeGain(MUFFLED_NODE, 1);
         if (captions != null)
             captions.setRecording(false);
         if (music != null)
