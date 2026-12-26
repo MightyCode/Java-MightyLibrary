@@ -112,3 +112,27 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/screen-stack`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Étapes 1 à 9 faites, une par commit, plus un correctif d'allocation. Documents, notes des deux jeux (`docs/notes-moteur.md` d'Historia et de Dualz, non commitées chez eux) écrits ; leurs `manques-moteur.md` sont vides.
+
+### Écarts au plan
+- **`TextField` changé** (décision 4 : « aucun changement ») : il lit la souris brute, donc un champ de la scène prenait un clic fait sur un écran posé dessus. Il ne commence plus de saisie quand son lecteur n'est pas au-dessus.
+- **Ajouts à l'API** : `setPauseScreen(Identifier)` (un mod remplace la pause), `removePauseScreen()` (`setPauseScreen(null)` serait ambigu entre les deux formes), `setVeil(couleur)` sans durée, `TextMenu.setActive`/`isActive`/`height()` (centrer et couvrir un menu), et dans le kit `SceneRunner.focus`, `focusMainWindow`, `loseFocus` (une fenêtre cachée n'a jamais le focus du système).
+- **`SceneRegistry` remanié** : sa recherche par nom est partagée avec `ScreenRegistry` par `utils/internal/IdentifierNames`.
+- **`setVeil` et `setSlide` rendent `Screen`** : sur un `MenuScreen` en chaîne, ses propres réglages s'appellent avant.
+- **Correctif hors étape** : `GamepadManager.getButton` et `buttonPressed` créaient un itérateur par lecture, effacé en général par la JVM mais pas toujours : `ValueSelectorGLTest.anUpdateAllocatesNothing` a échoué une fois dans la suite complète. Lecture par index.
+
+### Limites notées dans `limites.md`
+Attente de tout chargement en cours (pas des seuls lots de l'écran), relâchement qui traverse un écran, gestionnaire d'entrées écrit par un jeu sans lecteurs, et les points de « Hors périmètre ».
+
+### Vérifié
+- Suite complète sur `3bd2c1ad` : bibliothèque (4 837 tests) et kit (581) lancés, un seul échec, l'allocation ci-dessus, qui a arrêté Maven avant la démo et les exemples. Sur `d2ab6b09` (le correctif) : tests des entrées de la bibliothèque (230), `ValueSelectorGLTest`, tous ceux de la démo (391) et des exemples (90), sans échec ; les tests d'allocation de la GUI passent aussi avec `-XX:-DoEscapeAnalysis`. La suite n'a pas été relancée d'un seul tenant : le CI le fera.
+- `scenario.py` sur `d2ab6b09` : pause de `LuaPlatformer2D` par Échap (`screen`, `time`), pile et options de la zone `screens`, commande `screen`, `leakcheck` des deux scènes sans fuite, aucun problème au journal.
+- `manual.py build` et `tools/tests` (229) passent ; après la construction, seul `PauseMenu` a changé (ses régions), `PauseMenuTest` relancé.
+- Couverture non mesurée ici : plancher à revoir d'après la valeur du CI.
+
+### À vérifier à la main
+- `LuaPlatformer2D` : Échap puis Start d'une manette ouvrent et ferment la pause ; « Resume » validé par Espace ne fait pas sauter le joueur ; « Menu of the demo » revient au menu.
+- Alt+Tab avec `setPausesOnFocusLost(true)` (exemple `PauseMenu`, aucune scène de la démo ne le met) : la pause s'ouvre, le retour ne la ferme pas. Le focus réel de Windows n'est testé que simulé.
+- `GUIWidgets2D`, zone `screens` (`zone screens`) : toute la pile à la manette seule (menu, confirmation, options), glissement par chaque bord sans saccade, carré qui continue sous l'écran sans pause.

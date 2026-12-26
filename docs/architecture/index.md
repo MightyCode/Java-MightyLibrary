@@ -17,6 +17,7 @@
 - `discord.md` (`integrations/discord`) : présence Discord.
 - `contextes-fenetres.md` (`main`) : `Context`, fenêtres, image agrandie, sous-fenêtres.
 - `scenes.md` (`scenes`) : cycle de vie d'une scène.
+- `ecrans.md` (`scenes/screen`) : pile d'écrans sur une scène : pause, confirmation, transitions, registre.
 - `donnees-joueur.md` (`main`) : `PlayerData`, dossier du joueur, écritures.
 - `ressources-cpu.md` (`resources`) : types, sources, états, priorités, références par lot et par propriétaire, échecs, rechargement à chaud.
 - `ressources-gpu.md` (`graphics`) : `GLResources`, éléments GL comptés, contextes.

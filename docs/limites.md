@@ -53,6 +53,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Suivre un `playOnce`** : il ne rend rien, une enveloppe ne sait pas s'il a été entendu (budget, `maxVoices`, `minInterval`). Contournement : `play` pour les sons à sous-titrer exactement.
 - **Sous-titre d'une boucle dont le joueur s'approche** : l'enveloppe voit le lancement, pas l'arrivée à portée. Contournement : relire `getSounds` à chaque tick. Cible : un signal quand un son devient audible.
 - **Coût d'un service de son écrit en entier par un jeu** : non mesuré (`tickCpuMs` à -1 dans `stats`) tant qu'il n'appelle pas `EngineStats.countSoundTick`.
+- **Son sans focus** : rien ne coupe le son quand la fenêtre perd le focus ; un jeu lit `Context.isFocused()` et règle son arbre de gains. Une option du moteur avec « Options déclarées et sauvegardées » (`current.md`).
 
 ## Kit de test (`architecture/kit-de-test.md`)
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.
@@ -337,13 +338,18 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
 - **`TextMenu`** : une colonne verticale seulement (une rangée, une grille ou une entrée à valeur se font par un `GUIGroup`), sans sous-menu.
 - **Groupe plus grand que l'écran** : ni `GUIGroup` ni `TextMenu` ne défilent ou ne se coupent ; seule `ScrollList` défile (avec l'écran d'options tout fait, `current.md`).
-- **`GUIGroup` et ses composants non exposés à Lua** : un script ne construit pas d'écran.
+- **Transitions d'un écran** (`ecrans.md`) : un voile et un glissement ; pas de fondu d'un écran entier (il demande de le dessiner dans une image à part), ni de volet pour un changement de salle (`ScreenFade2D` fait le fondu) : si un jeu le demande.
+- **Pas d'écran dans une sous-fenêtre** : la pile est celle d'une `Scene` ; une `WindowView` n'en a pas.
+- **Écran en attente de ses lots** : il attend que tout chargement en cours soit fini, celui d'une scène qui charge en continu compris (`Resources.finishedCurrentLoading` est global) ; une pause garde donc ses images dans un lot de la scène. Cible : l'attente des seuls lots de l'écran.
+- **Relâchement qui traverse un écran** : un élément de la scène au déclencheur `Released` peut s'activer au relâchement du bouton dont l'appui a fermé l'écran, s'il est sous la souris.
+- **`GUIGroup`, ses composants et les écrans (`Scene.screens()`) non exposés à Lua** : un script ne construit ni n'ouvre d'écran.
 - **Saisie écrite par un jeu dans un `GUIGroup`** : seul `TextField` dit au groupe quelle touche a fini sa saisie (Haut, Bas, Tab) ; un élément du jeu qui prend l'`InputFocus` ne peut que choisir le suivant lui-même (`GUIGroup.select`), sans la recherche par la géométrie : une accroche de `GUI` si un jeu le demande.
 
 ## Entrées et manettes (`architecture/entrees.md`)
 **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
 - mettre à jour `gamecontrollerdb.txt` du moteur de temps en temps (SDL_GameControllerDB ; le commit est noté dans `licence.md`), à la main ou par un script de `tools/`.
 - **Ensembles d'actions activables** (« jeu », « menu » : un même stick déplace et navigue, `MOVE_*_2D` et `SELECT_UP/DOWN`) au lieu de verrous par composant (`FreeCamera3DComponent.setLookLocked`).
+- **Gestionnaire d'entrées écrit par un jeu** (`IInputManager` qui n'étend pas `InputManager`) : il n'a pas de lecteurs, donc un écran ouvert ne cache pas les entrées à la scène ; la pause et le dessin marchent.
 - Sensibilité du regard réglable (aujourd'hui `LOOK_SENSITIVITY` de `DemoPlugin`), séparable souris/manette, avec inversion verticale (`scale` négatif).
 - Images des boutons selon le modèle (le type `getType()` et l'étiquette `buttonLabel` existent ; reste un jeu d'images et leur choix).
 - **Mappings par moteur** : les mappings (`addMappings`, `gamecontrollerdb.txt`) sont ceux de SDL (ou de GLFW en repli), donc du processus ; deux moteurs qui écrivent une même GUID, le dernier gagne. Par moteur, il faudrait appliquer nous-mêmes les mappings aux états bruts des joysticks.
