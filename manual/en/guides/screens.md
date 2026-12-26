@@ -31,8 +31,9 @@ own window, does not count as another program.
 
 Its `update()` is still called, and it is still drawn. It has nothing to test, because two things change for it:
 
-- **It sees no input**, neither a key nor the mouse nor a gamepad. The press that closes a screen is forgotten too: the
-  Space that validates *Resume* is not a jump. A direction still held is seen at once.
+- **It sees no input**, neither a key nor the mouse nor a gamepad, and the typing in one of its text fields ends. The
+  press that closes a screen is forgotten too: the Space that validates *Resume* is not a jump. A direction still held
+  is seen at once.
 - **The time of the game is paused**, so its worlds, its scheduler and whatever reads that time stop:
 
 [[example:PauseMenu#update]]
@@ -65,7 +66,8 @@ that rests while another screen is over it. What you draw besides goes in `displ
 
 Override [[api:Screen#getInvolvedBatch|getInvolvedBatch()]] to name the batches the screen needs. They are held from its
 opening to its closing, and the scene may hold the same ones. While they load, the screen has the inputs and pauses the
-game, but nothing of it is drawn. A pause must open at once: keep its images in a batch of the scene.
+game, but nothing of it is drawn; going back closes it. A pause must open at once: keep its images in a batch of the
+scene.
 
 ## Veil and slide
 
