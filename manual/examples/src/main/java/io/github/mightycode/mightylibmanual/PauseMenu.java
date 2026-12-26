@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -17,8 +18,8 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
 /**
- * The example of the guide Screens: a level with its pause in one line, a confirmation over it, a bag written by the
- * game that does not stop it, and a screen registered by the game and replaced by a mod.
+ * The example of the guide Screens: a level with its pause in one line, a confirmation over it, the pause of a gamepad
+ * unplugged, a bag written by the game that does not stop it, and a screen registered by the game and replaced by a mod.
  */
 public class PauseMenu extends Scene {
     // @start region=register
@@ -152,10 +153,26 @@ public class PauseMenu extends Scene {
         return bag;
     }
 
+    // @start region=unplugged
+    private void pauseForALostGamepad() {
+        GamepadManager gamepads = inputs().getGamepadManager();
+        // True until the player has one again: under a menu, the pause waits for it to close
+        if (!gamepads.isGamepadLost(0) || !screens().isEmpty())
+            return;
+
+        // Said once: the player may go on with the keyboard
+        gamepads.forgetLostGamepad(0);
+        screens().openPause(new MenuScreen().setTitle("Gamepad unplugged")
+                .setMessage("Plug it back, or go on with the keyboard.")
+                .add("Resume"));
+    }
+    // @end
+
     // @start region=update
     @Override
     public void update() {
         super.update();
+        pauseForALostGamepad();
         // Called under a screen too, but no key is seen there, and this delta is 0 in a pause
         walked += 60 * engine().time().game().delta();
         walker.setPosition(new Vector2f(walked, 200));

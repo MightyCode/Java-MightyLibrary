@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
+import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.scheduling.Phases;
 import io.github.mightycode.mightylib.test.MightySceneTest;
@@ -10,6 +11,7 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.main.SchemeId;
 import io.github.mightycode.mightylibdemo.scenes.duel.EDuelPhase;
+import io.github.mightycode.mightylibdemo.scenes.duel.SeatLostScreen;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -186,6 +188,49 @@ class Duel2DTest {
         assertTrue(phases.is(EDuelPhase.FIGHT));
         assertTrue(phases.elapsed() > elapsed);
         assertEquals(1, scene.level().score(0));
+    }
+
+    // The same button fires and goes on: not both at once
+    @Test
+    void theFireThatTakesTheSeatBackShootsNothing(SceneRunner runner) {
+        open(runner);
+        Gamepad gamepad = plug(runner);
+        fire(runner, gamepad);
+        fire(runner, GLFW_KEY_ENTER);
+        until(runner, EDuelPhase.FIGHT);
+        unplug(runner, gamepad);
+        assertInstanceOf(SeatLostScreen.class, scene.screens().top());
+        plug(runner);
+        gamepad.simulateButton(Gamepad.BUTTON_SOUTH, Simulation.UNTIL_RELEASE);
+        runner.frames(10);
+        assertSame(gamepad, scene.seats().device(0));
+        assertTrue(scene.screens().isEmpty());
+        assertEquals(2, scene.level().world().entities().size(), "the two tanks, no shell");
+        gamepad.simulateButtonRelease(Gamepad.BUTTON_SOUTH);
+        runner.frames(2);
+        gamepad.simulateButton(Gamepad.BUTTON_SOUTH, 1);
+        runner.frames(2);
+        assertEquals(3, scene.level().world().entities().size());
+    }
+
+    // Nobody comes back: Escape or Start, once
+    @Test
+    void theDuelGoesOnWithoutTheLostGamepad(SceneRunner runner) {
+        open(runner);
+        Gamepad first = plug(runner);
+        Gamepad second = plug(runner);
+        fire(runner, first);
+        fire(runner, second);
+        until(runner, EDuelPhase.FIGHT);
+        unplug(runner, first);
+        assertTrue(game(runner).isPaused());
+        second.simulateButton(Gamepad.BUTTON_START, 1);
+        runner.frames(5);
+        assertTrue(scene.screens().isEmpty());
+        assertFalse(game(runner).isPaused());
+        assertEquals(0, scene.seats().missing());
+        fire(runner, GLFW_KEY_SPACE);
+        assertEquals(SchemeId.DUEL_LEFT, scene.seats().device(0));
     }
 
     // Unplugged then plugged again, it has no player until it fires; another gamepad can be faster

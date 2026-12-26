@@ -82,4 +82,21 @@ class LocalMultiplayerTest {
         gamepads.disconnectVirtual(plugged);
         runner.frames(1);
     }
+
+    // Player 1 of the match, the only gamepad is player 0 of what comes next
+    @Test
+    void theGamepadsAreNumberedFromZeroAtTheEnd(SceneRunner runner) {
+        GamepadManager gamepads = runner.inputs().getGamepadManager();
+        runner.start(LocalMultiplayer.Match::new).untilLoaded().frames(1);
+        Gamepad gamepad = gamepads.connectVirtual();
+        runner.frames(1);
+        runner.key(GLFW_KEY_SPACE, 1).frames(2);
+        gamepad.simulateButton(Gamepad.BUTTON_SOUTH, 1);
+        runner.frames(2);
+        assertEquals(1, gamepad.getPlayer());
+        runner.toEmptyScene();
+        assertEquals(0, gamepad.getPlayer());
+        gamepads.disconnectVirtual(gamepad);
+        runner.frames(1);
+    }
 }
