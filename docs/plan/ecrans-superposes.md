@@ -129,7 +129,7 @@ Attente de tout chargement en cours (pas des seuls lots de l'écran), relâcheme
 ### Vérifié
 - Suite complète sur `3bd2c1ad` : bibliothèque (4 837 tests) et kit (581) lancés, un seul échec, l'allocation ci-dessus, qui a arrêté Maven avant la démo et les exemples. Sur `d2ab6b09` (le correctif) : tests des entrées de la bibliothèque (230), `ValueSelectorGLTest`, tous ceux de la démo (391) et des exemples (90), sans échec ; les tests d'allocation de la GUI passent aussi avec `-XX:-DoEscapeAnalysis`. La suite n'a pas été relancée d'un seul tenant : le CI le fera.
 - `scenario.py` sur `d2ab6b09` : pause de `LuaPlatformer2D` par Échap (`screen`, `time`), pile et options de la zone `screens`, commande `screen`, `leakcheck` des deux scènes sans fuite, aucun problème au journal.
-- `manual.py build` et `tools/tests` (229) passent ; après la construction, seul `PauseMenu` a changé (ses régions), `PauseMenuTest` relancé.
+- `manual.py build` et `tools/tests` (229) passent ; il a fallu recouper les régions de l'exemple `PauseMenu`, son test relancé ensuite.
 - Couverture non mesurée ici : plancher à revoir d'après la valeur du CI.
 
 ### À vérifier à la main
