@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLShareGroup;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
@@ -46,6 +47,9 @@ public final class ContextManager {
     private GLContext rootGLContext;
     // The inputs of an engine without window: no device, only the simulated actions and axes (null with windows)
     private IInputManager headlessInputs;
+    // Test kit (simulateFocus)
+    private WindowContext simulatedFocus;
+    private boolean simulatedFocusLost;
 
     // The engine of these contexts: its gamepads are read as its configuration says, whatever engine the thread that
     // asks for them first rests on
@@ -260,10 +264,41 @@ public final class ContextManager {
 
     // A window of the engine has the focus of the system (the gamepads stop rumbling without it)
     boolean hasFocusedWindow() {
+        // An engine of the test kit may have no window at all
+        if (engine.isRealDevicesIgnored())
+            return !simulatedFocusLost;
+
         for (Context context : contexts) {
             for (WindowContext window : context.getWindows()) {
-                long id = window.getWindow().getInfo().getWindowId();
-                if (id != 0 && glfwGetWindowAttrib(id, GLFW_FOCUSED) == GLFW_TRUE)
+                if (isFocused(window))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    // Test kit, its real devices ignored: the window that has the focus, null for none; the main one at the start and
+    // once the given one is closed
+    void simulateFocus(WindowContext window) {
+        simulatedFocusLost = window == null;
+        simulatedFocus = window;
+    }
+
+    boolean isFocused(WindowContext window) {
+        if (engine.isRealDevicesIgnored()) {
+            boolean open = simulatedFocus != null && simulatedFocus.getContext().getWindows().contains(simulatedFocus);
+            return !simulatedFocusLost && window == (open ? simulatedFocus : getMainWindow());
+        }
+
+        long id = window.getWindow().getInfo().getWindowId();
+        return id != 0 && glfwGetWindowAttrib(id, GLFW_FOCUSED) == GLFW_TRUE;
+    }
+
+    // The console in its own window: it serves every context, whichever has it
+    boolean isConsoleFocused() {
+        for (Context context : contexts) {
+            for (WindowContext window : context.getWindows()) {
+                if (ConsoleAccess.console().isConsole(window.getView()) && isFocused(window))
                     return true;
             }
         }

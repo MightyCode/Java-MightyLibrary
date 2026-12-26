@@ -18,6 +18,9 @@ interface IScreenHost {
 
     Identifier pauseName();
 
+    // The person is still in the windows of the scene
+    boolean isFocused();
+
     void loadBatch(String batch);
 
     void unloadBatch(String batch);

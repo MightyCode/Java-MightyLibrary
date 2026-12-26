@@ -21,6 +21,8 @@ public final class MenuActions {
     public static final InputAction VALIDATE = Of("validate");
     /** Escape, or the east button of a gamepad. */
     public static final InputAction BACK = Of("back");
+    /** Escape, or Start: opens and closes the pause screen of a scene (ScreenStack.setPauseScreen). */
+    public static final InputAction PAUSE = Of("pause");
     /** Tab; also on while Shift is held with it: read {@link #PREVIOUS} first. */
     public static final InputAction NEXT = Of("next");
     /** Shift and Tab. */

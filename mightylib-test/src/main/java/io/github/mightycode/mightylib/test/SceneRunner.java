@@ -5,8 +5,10 @@ import io.github.mightycode.mightylib.graphics.utils.KitGraphicsAccess;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.KitStatsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -20,6 +22,7 @@ import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
@@ -409,6 +412,37 @@ public final class SceneRunner {
     public SceneRunner resetPlayers() {
         engine.resetPlayers();
         return this;
+    }
+
+    /**
+     * Gives the focus of the system to this window from now on (WindowContext.isFocused), as a click on it. The main
+     * window has it at the start, and again once the window is closed; the real focus never counts.
+     */
+    public SceneRunner focus(WindowContext window) {
+        engine.enter();
+        try {
+            KitEngineAccess.simulateFocus(engine.engine(), Objects.requireNonNull(window, "window"));
+            return this;
+        } finally {
+            engine.exit();
+        }
+    }
+
+    /** Gives the focus back to the main window. Called by the scene extension before each test. */
+    public SceneRunner focusMainWindow() {
+        engine.requireStarted();
+        return focus(engine.engine().contexts().requireMainWindow());
+    }
+
+    /** Takes the focus from every window of the engine, as Alt+Tab to another program does. */
+    public SceneRunner loseFocus() {
+        engine.enter();
+        try {
+            KitEngineAccess.simulateFocus(engine.engine(), null);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Typed text, read by KeyboardManager.getTypedText at the next tick. */

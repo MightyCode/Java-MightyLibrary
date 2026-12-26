@@ -17,7 +17,7 @@ final class FakeScreenHost implements IScreenHost {
     final Identifier pause;
     // Loaded and not unloaded, in the order they were asked
     final List<String> batches = new ArrayList<>();
-    boolean resourcesLoaded = true, elementsLoaded = true;
+    boolean resourcesLoaded = true, elementsLoaded = true, focused = true;
 
     FakeScreenHost(IInputManager inputs) {
         this(inputs, MainUtilsAccess.time().create(() -> 0L, 1 / 60f).game(), "main");
@@ -40,6 +40,9 @@ final class FakeScreenHost implements IScreenHost {
 
     @Override
     public Identifier pauseName() { return pause; }
+
+    @Override
+    public boolean isFocused() { return focused; }
 
     @Override
     public void loadBatch(String batch) { batches.add(batch); }

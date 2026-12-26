@@ -169,7 +169,7 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         // Applied by the ticks of the return to the empty scene: the test starts with nothing held, the schemes with
         // their first players, its game time running at scale 1 (a freeze or a pause left by the previous test would
         // delay its first ticks), without the music it left
-        runner.releaseInputs().resetPlayers().resetGameTime().toEmptyScene().resetMusic();
+        runner.releaseInputs().focusMainWindow().resetPlayers().resetGameTime().toEmptyScene().resetMusic();
         // After it: the scene left by the previous test may still draw until it is replaced
         runner.resetRandom();
         if (settings(context).checkLeaks())

@@ -84,8 +84,12 @@ class ScreenStackTest {
 
     @BeforeEach
     void setUp() {
-        inputs = TestInputs.Manager(TestInputs.Registry(JUMP, MenuActions.BACK));
-        inputs.init(new ActionInput[]{new ActionInput(JUMP, new InputGamepadButton(Gamepad.BUTTON_SOUTH))});
+        inputs = TestInputs.Manager(TestInputs.Registry(JUMP, MenuActions.BACK, MenuActions.PAUSE));
+        inputs.init(new ActionInput[]{
+                new ActionInput(JUMP, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
+                new ActionInput(MenuActions.BACK, new InputGamepadButton(Gamepad.BUTTON_EAST)),
+                new ActionInput(MenuActions.PAUSE, new InputGamepadButton(Gamepad.BUTTON_START))
+        });
         host = new FakeScreenHost(inputs);
         stack = new ScreenStack(host);
     }
@@ -434,5 +438,126 @@ class ScreenStackTest {
         inputs.simulatePress(JUMP, 1);
         inputs.updateInputs();
         assertTrue(inputs.inputPressed(JUMP), "given back to the scene");
+    }
+
+    private void press(InputAction... actions) {
+        for (InputAction action : actions)
+            inputs.simulatePress(action, 1);
+        inputs.updateInputs();
+        stack.update();
+        inputs.updateInputs();
+        stack.update();
+    }
+
+    @Test
+    void thePauseActionOpensThePauseScreenThenGoesBack() {
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty(), "none given");
+
+        stack.setPauseScreen(() -> new Recorded("pause"));
+        press(MenuActions.PAUSE);
+        Screen first = stack.top();
+        assertEquals("pause", first.toString());
+        assertTrue(host.clock.isPaused());
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty());
+        assertFalse(host.clock.isPaused());
+
+        press(MenuActions.PAUSE);
+        assertNotSame(first, stack.top());
+        // The same key for both, as Escape
+        press(MenuActions.PAUSE, MenuActions.BACK);
+        assertTrue(stack.isEmpty());
+
+        stack.setPauseScreen(null);
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    void thePauseGoesBackOnceForTheTwoActions() {
+        int[] backs = {0};
+        stack.setPauseScreen(() -> new Screen() {
+            @Override
+            protected void back() { ++backs[0]; }
+        });
+        press(MenuActions.PAUSE);
+        press(MenuActions.PAUSE, MenuActions.BACK);
+        assertEquals(1, backs[0]);
+        press(MenuActions.PAUSE);
+        assertEquals(2, backs[0]);
+    }
+
+    @Test
+    void thePauseOpensOverNoScreenNorOneAskedMeanwhile() {
+        stack.setPauseScreen(() -> new Recorded("pause"));
+        Recorded inventory = opened("inventory");
+        press(MenuActions.PAUSE);
+        assertEquals(List.of(inventory), stack.screens(), "it is not the pause: it does not close either");
+        inventory.close();
+        stack.update();
+
+        Recorded asked = stack.open(new Recorded("asked"));
+        press(MenuActions.PAUSE);
+        assertEquals(List.of(asked), stack.screens());
+
+        // A confirmation over the pause, then the pause again
+        asked.close();
+        stack.update();
+        press(MenuActions.PAUSE);
+        Recorded confirmation = opened("confirmation");
+        press(MenuActions.PAUSE);
+        assertSame(confirmation, stack.top());
+        confirmation.close();
+        stack.update();
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    void theFocusLostOpensThePauseOnlyWhenAsked() {
+        stack.setPauseScreen(() -> new Recorded("pause"));
+        host.focused = false;
+        stack.update();
+        assertTrue(stack.isEmpty());
+
+        // Already without it: nothing was lost
+        stack.setPausesOnFocusLost(true);
+        stack.update();
+        assertTrue(stack.isEmpty());
+        host.focused = true;
+        stack.update();
+        host.focused = false;
+        stack.update();
+        assertEquals("pause", stack.top().toString());
+        host.focused = true;
+        stack.update();
+        assertFalse(stack.isEmpty(), "coming back closes nothing");
+
+        // Lost under a screen: nothing at its closing
+        host.focused = false;
+        stack.update();
+        stack.closeAll();
+        stack.update();
+        stack.update();
+        assertTrue(stack.isEmpty());
+    }
+
+    // The first tick of a scene set again: the focus was lost while it was left or loading
+    @Test
+    void aFocusLostWhileTheSceneLoadsOpensNothing() {
+        stack.setPauseScreen(() -> new Recorded("pause")).setPausesOnFocusLost(true);
+        stack.update();
+        leaveScene();
+        ScreensAccess.stack().reopen(stack);
+        host.focused = false;
+        stack.update();
+        assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    void aFactoryThatGivesNothingSaysSo() {
+        stack.setPauseScreen(() -> null);
+        assertThrows(NullPointerException.class, () -> press(MenuActions.PAUSE));
     }
 }

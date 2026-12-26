@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.scenes.screen;
 
+import io.github.mightycode.mightylib.inputs.MenuActions;
+import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.internal.ScreensAccess;
@@ -9,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.function.Supplier;
 
 /**
  * The screens open over a scene (Scene.screens): the last one opened is on top and alone reads the inputs, the scene
@@ -40,7 +43,10 @@ public final class ScreenStack {
             public void close(ScreenStack stack) { stack.leaveScene(); }
 
             @Override
-            public void reopen(ScreenStack stack) { stack.left = false; }
+            public void reopen(ScreenStack stack) {
+                stack.left = false;
+                stack.hadFocus = false;
+            }
         });
     }
 
@@ -67,6 +73,14 @@ public final class ScreenStack {
     private Identifier heldPause;
     // The scene is left: nothing is opened any more
     private boolean left;
+
+    // The pause of the scene, null without
+    private Supplier<? extends Screen> pauseScreen;
+    // The last one it gave, open or not
+    private Screen pause;
+    private boolean pausesOnFocusLost;
+    // At the previous tick; false until the first one of the scene: a focus lost while it loads opens nothing
+    private boolean hadFocus;
 
     ScreenStack(IScreenHost host) {
         this.host = host;
@@ -109,6 +123,56 @@ public final class ScreenStack {
             requests.add(new Request(null, false));
     }
 
+    // ---- Pause ----
+
+    /**
+     * The pause of the scene: a new screen of the factory is opened when the player asks for it
+     * ({@link MenuActions#PAUSE}: Escape, Start) and no screen is open, and the same action goes back from it
+     * ({@link Screen#back}). The scene reads no key for it. Null (the default) for none.
+     */
+    public ScreenStack setPauseScreen(Supplier<? extends Screen> factory) {
+        pauseScreen = factory;
+        return this;
+    }
+
+    /**
+     * Whether the pause screen is also opened when the player leaves the windows of the game for another program
+     * ({@link Context#isFocused}), unless a screen is open or the scene is
+     * loading: false by default. Coming back closes nothing.
+     */
+    public ScreenStack setPausesOnFocusLost(boolean pausesOnFocusLost) {
+        this.pausesOnFocusLost = pausesOnFocusLost;
+        hadFocus = false;
+        return this;
+    }
+
+    public boolean isPausingOnFocusLost() { return pausesOnFocusLost; }
+
+    // Before the changes of the tick are applied; read as the scene, which is on top when no screen is open
+    private void openPause() {
+        boolean focusLost = false;
+        if (pausesOnFocusLost) {
+            boolean focused = host.isFocused();
+            focusLost = hadFocus && !focused;
+            hadFocus = focused;
+        }
+
+        if (pauseScreen == null || top != null)
+            return;
+        if ((focusLost || host.inputs().inputPressed(MenuActions.PAUSE)) && !isOpeningAsked())
+            pause = open(Objects.requireNonNull(pauseScreen.get(), "The factory of the pause screen gave null"));
+    }
+
+    private boolean isOpeningAsked() {
+        for (Request request : requests) {
+            if (request.opens)
+                return true;
+        }
+        return false;
+    }
+
+    boolean isPause(Screen screen) { return screen == pause; }
+
     // ---- State ----
 
     /** The screen that reads the inputs, null when none is open. */
@@ -139,6 +203,7 @@ public final class ScreenStack {
             open.get(i).advance();
         if (top != null)
             top.updateByStack();
+        openPause();
         applyRequests();
     }
 
@@ -196,6 +261,8 @@ public final class ScreenStack {
 
     private void remove(Screen screen) {
         open.remove(screen);
+        if (screen == pause)
+            pause = null;
         screen.closed();
     }
 

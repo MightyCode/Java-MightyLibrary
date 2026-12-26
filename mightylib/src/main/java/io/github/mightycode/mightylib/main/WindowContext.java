@@ -116,6 +116,12 @@ public final class WindowContext {
     // A modal window is open below this one: it receives no input
     public boolean isBlocked() { return inputManager.isBlocked(); }
 
+    /**
+     * Whether the window has the focus of the system: the keyboard goes to it. Main thread. See Context.isFocused for
+     * a game with several windows.
+     */
+    public boolean isFocused() { return owner.engine().contexts().isFocused(this); }
+
     public boolean closesEngine() { return closesEngine; }
 
     void setNode(WindowTree.Node<WindowContext> node) { this.node = node; }

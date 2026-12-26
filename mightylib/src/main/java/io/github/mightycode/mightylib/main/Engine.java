@@ -586,7 +586,7 @@ public final class Engine implements IView {
 
         @Override
         public boolean hasFocusedWindow(Engine engine) {
-            return engine.realDevicesIgnored || engine.contexts.hasFocusedWindow();
+            return engine.contexts.hasFocusedWindow();
         }
 
         @Override
@@ -771,6 +771,8 @@ public final class Engine implements IView {
     void setRealDevicesIgnored(boolean ignored) {
         realDevicesIgnored = ignored;
     }
+
+    boolean isRealDevicesIgnored() { return realDevicesIgnored; }
 
     // A resource that fails stops the program: the configuration (debug mode only), or the choice of the test kit
     boolean isStrictResources() {

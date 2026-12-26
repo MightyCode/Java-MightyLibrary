@@ -252,8 +252,8 @@ public abstract class Screen implements IView {
     protected void update() {}
 
     /**
-     * Hook called when the player goes back ({@link MenuActions#BACK}: Escape, the east button) while the screen is on
-     * top: closes it, unless {@link #setClosesOnBack} says otherwise. Override it to ask for a confirmation.
+     * Hook called when the player goes back ({@link MenuActions#BACK}: Escape, the east button; also Start for the pause
+     * screen of the scene) while the screen is on top: closes it, unless {@link #setClosesOnBack} says otherwise. Override it to ask for a confirmation.
      */
     protected void back() {
         if (closesOnBack)
@@ -335,6 +335,12 @@ public abstract class Screen implements IView {
             // The drawings of one frame asked by the previous tick are replaced by those of this one
             if (debugDraw != null)
                 DebugAccess.debugDraw2D().updateStarted(debugDraw);
+            // Read before the group, which may take or give back the inputs. The same key may be both actions: the group
+            // then goes back once, or not at all when an element of it uses the key
+            boolean pauseAgain = stack.isPause(this) && drivers().inputPressed(MenuActions.PAUSE)
+                    && !drivers().inputPressed(MenuActions.BACK);
+            if (pauseAgain)
+                back();
             if (group != null)
                 group.update();
             else if (drivers().inputPressed(MenuActions.BACK))

@@ -48,6 +48,9 @@ final class SceneHost implements IScreenHost {
     }
 
     @Override
+    public boolean isFocused() { return scene.context().getContext().isFocused(); }
+
+    @Override
     public void loadBatch(String batch) { scene.engine().resources().loadBatch(batch); }
 
     @Override
