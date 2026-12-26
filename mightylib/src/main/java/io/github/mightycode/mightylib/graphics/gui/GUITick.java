@@ -74,7 +74,7 @@ public final class GUITick {
         return mouse != null && !mouseHeld && element.GUIMouseSelected();
     }
 
-    /** True at the tick a click goes down on the element. */
+    /** True at the tick a click goes down on the element; alone (GUI.update), any of the actions given to it. */
     public boolean isClicked() {
         if (inGroup ? pointed != element : !isMouseOver())
             return false;

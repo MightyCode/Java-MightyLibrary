@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.InputFocus;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.WindowInfoTestAccess;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
@@ -39,7 +40,7 @@ class GUIGroupTest {
         final float x, y, width, height;
         EDirection taken;
         boolean holding;
-        Runnable onValidated;
+        Runnable onValidated, onTick;
         int displayed;
 
         Element(String name, float x, float y, float width, float height) {
@@ -77,6 +78,8 @@ class GUIGroupTest {
         public void tick(GUITick tick) {
             if (tick.isClicked())
                 log.add(name + " clicked");
+            if (onTick != null)
+                onTick.run();
         }
 
         @Override
@@ -593,7 +596,92 @@ class GUIGroupTest {
         assertEquals(List.of("selected 0,1", "0,1 validated", "0,0 unloaded", "0,1 unloaded"), log.subList(0, 4));
         assertEquals(List.of(MOVE, VALIDATE), played);
         assertSame(second, group.selected());
-        assertEquals(0, first.displayed);
+        assertSame(first, group.elements().get(0));
+    }
+
+    @Test
+    void anElementDisabledByTheGameMeanwhileIsNotValidated() {
+        Element first = cell(0, 0);
+        Element second = cell(0, 1);
+        first.onTick = () -> first.setEnabled(false);
+        actions.key(MenuActions.VALIDATE).down();
+        tick();
+        assertEquals(List.of("0,0 interrupted"), log);
+        assertSame(second, group.selected());
+
+        // Removed by the listener of the selection, before its validation
+        log.clear();
+        Element third = cell(0, 2);
+        group.onSelectionChanged(element -> group.remove(third));
+        actions.key(MenuActions.VALIDATE).down();
+        press(MenuActions.DOWN);
+        assertEquals(List.of("0,2 interrupted"), log);
+        assertNull(group.activated());
+        assertSame(second, group.selected());
+    }
+
+    @Test
+    void whatOpenedTheGroupDoesNothingInItUntilItsRelease() {
+        Element first = cell(0, 0);
+        group.onBack(() -> log.add("back"));
+        for (InputAction action : List.of(MenuActions.VALIDATE, MenuActions.CLICK, MenuActions.BACK)) {
+            for (EInputState trigger : List.of(EInputState.Pressed, EInputState.Released)) {
+                String when = action + " " + trigger;
+                group.setTrigger(trigger).setActive(false);
+                pointAt(first);
+                log.clear();
+
+                // Opened by the press, updated in the same tick, then released
+                actions.key(action).down();
+                group.setActive(true);
+                tick();
+                tick();
+                actions.key(action).up();
+                tick();
+                assertEquals(List.of(), log, when);
+
+                press(action);
+                assertFalse(log.isEmpty(), when + ", the next press");
+            }
+        }
+    }
+
+    @Test
+    void theKeysDoNothingDuringADrag() {
+        Element first = cell(0, 0);
+        Element second = cell(0, 1);
+        first.taken = EDirection.Right;
+        first.holding = true;
+        press(MenuActions.DOWN);
+        press(MenuActions.RIGHT);
+        press(MenuActions.NEXT);
+        assertSelected(first);
+        assertEquals(List.of(), log);
+
+        first.holding = false;
+        press(MenuActions.DOWN);
+        assertSelected(second);
+    }
+
+    @Test
+    void theElementThatTypesIsTheSelectedOne() {
+        cell(0, 0);
+        Element second = cell(0, 1);
+        Element third = cell(0, 2);
+        InputFocus focus = actions.inputs.focus();
+
+        focus.request(second);
+        tick();
+        assertSelected(second);
+        assertEquals(List.of(), played, "started by the code: no sound");
+
+        // Started by the code during another typing, which ends: the focus does not come back to it
+        focus.request(third);
+        tick();
+        assertSelected(third);
+        assertFalse(focus.isRequested(second));
+        focus.release(third);
+        assertFalse(focus.isHeld());
     }
 
     @Test

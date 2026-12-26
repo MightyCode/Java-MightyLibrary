@@ -142,8 +142,10 @@ public abstract class GUI {
      * Updates an element that is in no group, once a tick before display: computes its state and its activation from
      * the mouse, the selection and the actions, then lets it work (tick, validated). PRESSED while one of the actions
      * is held during the selection, wherever the press began (a click held elsewhere then moved over it shows it
-     * pressed); activated at the tick one of them is in the trigger state. The inputs are those of the window or of
-     * one player, the mouse the one of the current view.
+     * pressed); activated at the tick one of them is in the trigger state. For an element with parts of its own (the
+     * arrows of a ValueSelector, the bar of a Slider), each of these actions, a key too, is a click where the mouse
+     * is: a group reads them apart. The inputs are those of the window or of one player, the mouse the one of the
+     * current view.
      */
     public final void update(IInputs inputs, InputAction... actionIds) {
         refresh(inputs, actionIds);
@@ -155,7 +157,8 @@ public abstract class GUI {
         boolean validated = activated;
         aloneTick.setAlone(this, inputs, CurrentMouse(), actionIds, CurrentSeconds());
         tick(aloneTick);
-        if (validated)
+        // Disabled or hidden meanwhile by the game: no longer validated
+        if (validated && isUsable())
             validated();
     }
 

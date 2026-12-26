@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
 import io.github.mightycode.mightylib.graphics.gui.TextField;
+import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.InputFocus;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -388,6 +389,60 @@ class TextFieldGLTest {
             fixture.assertState(fixture.second, null, "disabled while typing");
             fixture.click(Y + 20f);
             fixture.assertState(fixture.second, null, "clicked while disabled");
+        });
+    }
+
+    @Test
+    void theReleaseOfEnterDoesNotStartTheTypingAgain(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.group.setTrigger(EInputState.Released);
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(fixture.first, fixture.first, "released on the field");
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(fixture.first, null, "ended by the press, not started by the release");
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(fixture.first, fixture.first, "the next one");
+        });
+    }
+
+    @Test
+    void aTypingStartedByTheCodeSelectsTheField(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.second.requestFocus();
+            fixture.update();
+            fixture.assertState(fixture.second, fixture.second, "requested");
+
+            fixture.first.requestFocus();
+            fixture.update();
+            fixture.assertState(fixture.first, fixture.first, "requested during the typing of the other");
+            fixture.key(GLFW_KEY_TAB);
+            fixture.assertState(fixture.second, null, "Tab goes on from the field");
+        });
+    }
+
+    @Test
+    void whatAFieldToldDoesNotStayOnceItsGroupStops(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.key(GLFW_KEY_ENTER);
+            runner.key(GLFW_KEY_ENTER, 1);
+            fixture.update();
+            assertTrue(fixture.first.isSubmitted());
+            fixture.group.setActive(false);
+            assertFalse(fixture.first.isSubmitted());
+            assertEquals(-1, fixture.first.getLeftWith());
+        });
+    }
+
+    @Test
+    void aDisabledOrHiddenFieldNeverTypes(SceneRunner runner) {
+        withField(runner, fixture -> {
+            for (boolean hidden : new boolean[]{false, true}) {
+                fixture.field.setEnabled(hidden).setVisible(!hidden);
+                fixture.click(X + 20f, MIDDLE_Y);
+                assertFalse(fixture.field.hasFocus(), "clicked");
+                fixture.field.requestFocus();
+                assertFalse(fixture.field.hasFocus(), "requested");
+            }
         });
     }
 }

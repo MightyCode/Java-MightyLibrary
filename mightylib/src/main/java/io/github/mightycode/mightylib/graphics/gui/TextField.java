@@ -51,6 +51,8 @@ public final class TextField extends GUI {
     private Color4f backgroundColor;
     // Reused by display, called at each frame
     private final Vector2f drawPosition = new Vector2f();
+    // Reused by GUIMouseSelected
+    private final Vector2f pointer = new Vector2f();
 
     private final IClipboard clipboard;
 
@@ -132,17 +134,15 @@ public final class TextField extends GUI {
 
     public boolean hasFocus() { return focus().isCurrent(this); }
 
-    /** Starts the typing, as a click does. */
-    public void requestFocus() { focus().request(this); }
+    /** Starts the typing, as a click does, and selects the field in its group; nothing if it is hidden or disabled. */
+    public void requestFocus() {
+        if (isUsable())
+            focus().request(this);
+    }
 
     public void releaseFocus() { focus().release(this); }
 
     private InputFocus focus() { return context.getInputManager().focus(); }
-
-    // The cursor of the window in the virtual space of the GUI, whatever the focus
-    private Vector2f mouse() {
-        return referenceCamera().transformPosition(context.getMouseManager().getRawVirtualPos());
-    }
 
     private boolean isInside(Vector2f point) {
         return point.x >= x && point.x <= x + width && point.y >= y && point.y <= y + height;
@@ -150,7 +150,8 @@ public final class TextField extends GUI {
 
     /** Reads the keyboard and the mouse of the window: once a tick, for a field that is in no group. */
     public void update() {
-        read(true);
+        if (isUsable())
+            read(true);
     }
 
     /** The typing, and the click that starts it. */
@@ -168,12 +169,13 @@ public final class TextField extends GUI {
     @Override
     public void interrupted() {
         releaseFocus();
+        // What the last tick told is not true forever: the field is no longer updated
+        model.stop();
     }
 
     private void read(boolean withMouse) {
         MouseManager mouse = context.getMouseManager();
         KeyboardManager keyboard = context.getKeyboardManager();
-        Vector2f cursorPosition = mouse();
 
         tick.typedText = keyboard.getRawTypedText();
         tick.keys = keyboard.getRawKeyEvents();
@@ -181,9 +183,14 @@ public final class TextField extends GUI {
         tick.mousePressed = withMouse && mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT);
         tick.mouseHeld = withMouse && mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
         tick.shift = keyboard.getRawKeyState(GLFW_KEY_LEFT_SHIFT) || keyboard.getRawKeyState(GLFW_KEY_RIGHT_SHIFT);
-        tick.mouseInside = isInside(cursorPosition);
-        tick.mouseX = cursorPosition.x - x - PADDING;
-        tick.mouseY = cursorPosition.y - y;
+        // Read for a click or a drag only
+        if (tick.mousePressed || tick.mouseHeld) {
+            // The cursor of the window in the virtual space of the GUI, whatever the focus
+            Vector2f at = referenceCamera().transformPosition(mouse.getRawVirtualPos());
+            tick.mouseInside = isInside(at);
+            tick.mouseX = at.x - x - PADDING;
+            tick.mouseY = at.y - y;
+        }
         tick.nanoTime = System.nanoTime();
 
         model.update(focus(), tick);
@@ -193,7 +200,8 @@ public final class TextField extends GUI {
     public boolean GUIMouseSelected() {
         // Hidden by the focus of another owner: not over the field then
         MouseManager mouse = context.getMouseManager();
-        return !mouse.isCaptured() && isInside(referenceCamera().transformPosition(mouse.pos()));
+        return !mouse.isCaptured()
+                && isInside(referenceCamera().screenToWorld(mouse.posX(), mouse.posY(), pointer));
     }
 
     @Override

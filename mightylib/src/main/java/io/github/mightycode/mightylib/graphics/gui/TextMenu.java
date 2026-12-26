@@ -5,8 +5,8 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.KeyRepeat;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
@@ -156,7 +156,7 @@ public final class TextMenu {
         return this;
     }
 
-    /** The mouse that moves the selection: the one of the window by default, null for a menu without mouse. */
+    /** The mouse that moves the selection: the one of the window, by default, or null for a menu without mouse. */
     public TextMenu setMouse(MouseManager mouse) {
         group.setMouse(mouse);
         return this;

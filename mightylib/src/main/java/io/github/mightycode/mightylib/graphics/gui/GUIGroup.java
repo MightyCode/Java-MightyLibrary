@@ -22,6 +22,8 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
 
@@ -84,6 +86,9 @@ public final class GUIGroup {
     private GUI activated;
     private boolean active = true;
     private boolean unloaded;
+    // Held since before the group could read them (the press that opened the screen, the Enter that ended a typing):
+    // nothing of them counts until their release
+    private boolean staleValidation, staleClick, staleBack;
 
     private final GUITick tick = new GUITick();
     // Filled at a move, by index of the elements
@@ -278,7 +283,8 @@ public final class GUIGroup {
 
     /**
      * An inactive group reads no input and shows no element selected, but keeps its selection for its return: a
-     * screen under another one. Active by default.
+     * screen under another one. Active by default. What is held when it becomes active (the press that closed the
+     * other screen) does nothing in it until its release.
      */
     public GUIGroup setActive(boolean active) {
         if (this.active == active)
@@ -286,6 +292,9 @@ public final class GUIGroup {
 
         this.active = active;
         resetRepeats();
+        staleValidation = active && isHeld(validateActions);
+        staleClick = active && isHeld(clickActions);
+        staleBack = active && backAction != null && inputs.getState(backAction);
         if (!active) {
             activated = null;
             for (GUI element : elements) {
@@ -361,7 +370,10 @@ public final class GUIGroup {
         return this;
     }
 
-    /** The mouse that selects and clicks: the one of the window by default, null for a group without mouse. */
+    /**
+     * The mouse that selects and clicks: the one of the window, by default, or null for a group without mouse. Never the
+     * one of another window: each element looks at the mouse of its own.
+     */
     public GUIGroup setMouse(MouseManager mouse) {
         this.mouse = mouse;
         return this;
@@ -441,11 +453,14 @@ public final class GUIGroup {
         if (!active)
             return;
 
-        tick.setGroup(inputs, mouse, clickActions, seconds);
-        GUI before = selected;
+        tick.setGroup(inputs, staleClick ? null : mouse, staleClick ? NO_ACTION : clickActions, seconds);
 
         // First the one that types: a click elsewhere takes the focus from it before another field takes it
         GUI typing = focusHolder();
+        // Its typing was started by the code: the next one is found from it
+        if (typing != null && typing != selected)
+            setSelected(indexOf(typing));
+        GUI before = selected;
         if (typing != null)
             leave(typing);
         if (!isStopped())
@@ -455,17 +470,20 @@ public final class GUIGroup {
         moveByMouse();
         boolean moved = selected != before;
 
-        for (GUI element : elements) {
+        for (int i = 0; i < elements.size(); ++i) {
+            GUI element = elements.get(i);
             // Not even under the mouse: only the selected element is shown so
             if (element == selected)
                 element.forceSelect(true);
             else
                 element.forceUnselect(true);
-            element.refresh(inputs, element != selected ? NO_ACTION
-                    : tick.isPointed(element) ? pointedActions : validateActions);
+            element.refresh(inputs, element == selected ? readActions(element) : NO_ACTION);
         }
         if (selected != null && selected.isActivated())
             activated = selected;
+        // After the reading: the tick of the release is still ignored
+        staleValidation = staleValidation && isHeld(validateActions);
+        staleClick = staleClick && isHeld(clickActions);
 
         // By index: an element can call the game, which can change the elements
         for (int i = 0; i < elements.size(); ++i) {
@@ -492,9 +510,12 @@ public final class GUIGroup {
         if (isStopped())
             return;
 
-        if (backAnswer != null && backAction != null && inputs.inputPressed(backAction))
+        boolean back = backAction != null && !staleBack && inputs.inputPressed(backAction);
+        staleBack = staleBack && backAction != null && inputs.getState(backAction);
+        if (back && backAnswer != null)
             backAnswer.run();
-        if (isStopped() || activated == null)
+        // Disabled or hidden meanwhile by an answer of the game: no longer validated
+        if (isStopped() || activated == null || !activated.isUsable())
             return;
 
         activated.validated();
@@ -504,16 +525,42 @@ public final class GUIGroup {
         return unloaded || !active;
     }
 
+    private boolean isHeld(InputAction[] actions) {
+        for (InputAction action : actions) {
+            if (inputs.getState(action))
+                return true;
+        }
+        return false;
+    }
+
+    // What validates the selected element at this tick
+    private InputAction[] readActions(GUI element) {
+        boolean pointed = tick.isPointed(element);
+        if (staleValidation)
+            return pointed ? clickActions : NO_ACTION;
+        return pointed ? pointedActions : validateActions;
+    }
+
     // The element that holds the focus of the inputs of the window or waits for it, null for none
     private GUI focusHolder() {
         if (focus == null || !focus.isHeld())
             return null;
 
-        for (GUI element : elements) {
-            if (element.isUsable() && focus.isRequested(element))
-                return element;
+        GUI holder = null;
+        for (int i = 0; i < elements.size(); ++i) {
+            GUI element = elements.get(i);
+            if (element.isUsable() && focus.isRequested(element) && (holder == null || focus.isCurrent(element)))
+                holder = element;
         }
-        return null;
+        if (!focus.isCurrent(holder))
+            return holder;
+
+        // A typing started by the code during another one ends it: the focus must not come back to it later
+        for (int i = 0; i < elements.size(); ++i) {
+            if (elements.get(i) != holder)
+                focus.release(elements.get(i));
+        }
+        return holder;
     }
 
     // The typing of a field: the key that ends it is hidden from the actions, so it moves the selection here
@@ -533,13 +580,24 @@ public final class GUIGroup {
             case GLFW_KEY_TAB:
                 moveInOrder(field.isLeftBackward() ? -1 : 1);
                 break;
+            case GLFW_KEY_ENTER:
+            case GLFW_KEY_KP_ENTER:
+                // Its release must not start the typing again (setTrigger)
+                staleValidation = true;
+                break;
             default:
-                // Escape, Enter, a click elsewhere, or still typing: the field stays selected
+                // Escape, a click elsewhere, or still typing: the field stays selected
                 break;
         }
     }
 
     private void moveByActions(float seconds) {
+        // During a drag, a single element answers
+        if (isMouseHeld()) {
+            resetRepeats();
+            return;
+        }
+
         for (int i = 0; i < DIRECTIONS.length; ++i) {
             InputAction action = directionActions[i];
             if (action == null)
@@ -632,15 +690,24 @@ public final class GUIGroup {
         }
     }
 
+    // An element follows the mouse
+    private boolean isMouseHeld() {
+        if (mouse == null)
+            return false;
+        for (int i = 0; i < elements.size(); ++i) {
+            if (elements.get(i).isUsable() && elements.get(i).holdsMouse())
+                return true;
+        }
+        return false;
+    }
+
     // The mouse moving over an element, or a click on it, selects it
     private void moveByMouse() {
-        if (mouse == null)
+        if (mouse == null || staleClick)
             return;
-        for (GUI element : elements) {
-            if (element.isUsable() && element.holdsMouse()) {
-                tick.setPointed(null, true);
-                return;
-            }
+        if (isMouseHeld()) {
+            tick.setPointed(null, true);
+            return;
         }
 
         boolean moved = mouse.posX() != mouse.oldPosX() || mouse.posY() != mouse.oldPosY();
@@ -686,9 +753,9 @@ public final class GUIGroup {
 
     /** Draws the visible elements, in the order they were added. */
     public void display() {
-        for (GUI element : elements) {
-            if (element.isVisible())
-                element.display();
+        for (int i = 0; i < elements.size(); ++i) {
+            if (elements.get(i).isVisible())
+                elements.get(i).display();
         }
     }
 
