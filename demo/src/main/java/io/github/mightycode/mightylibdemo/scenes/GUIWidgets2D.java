@@ -4,16 +4,17 @@ import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.EIconPlace;
+import io.github.mightycode.mightylib.graphics.gui.EOrientation;
 import io.github.mightycode.mightylib.graphics.gui.EnumSelector;
 import io.github.mightycode.mightylib.graphics.gui.GUIList;
-import io.github.mightycode.mightylib.graphics.gui.HorizontalSlider;
 import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
 import io.github.mightycode.mightylib.graphics.gui.ScrollList;
+import io.github.mightycode.mightylib.graphics.gui.Slider;
+import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
 import io.github.mightycode.mightylib.graphics.gui.TextField;
 import io.github.mightycode.mightylib.graphics.gui.TextMenu;
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
 import io.github.mightycode.mightylib.graphics.gui.TextureDrawable;
-import io.github.mightycode.mightylib.graphics.gui.VerticalSlider;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
@@ -77,8 +78,9 @@ public class GUIWidgets2D extends Scene {
     private static final Color4f TEXT_COLOR = new Color4f(1, 1, 1, 1);
 
     private EnumSelector<ETweeningType> typeSelector;
-    private HorizontalSlider sizeSlider;
-    private VerticalSlider amplitudeSlider;
+    private SliderStyle sliderStyle;
+    private Slider sizeSlider;
+    private Slider amplitudeSlider;
 
     private RectangleRenderer square;
     private RectangleRenderer track;
@@ -154,20 +156,14 @@ public class GUIWidgets2D extends Scene {
     }
 
     private void launchWidgets() {
-        IInputManager input = context().getInputManager();
-
         typeSelector = new EnumSelector<>(ETweeningType.values(), context(), new Vector2f(40, 80), 360);
         typeSelector.init(ActionId.LEFT_CLICK);
 
-        sizeSlider = new HorizontalSlider(screenCamera2D(), input, context().getMouseManager(),
-                new Vector2f(LEFT, 400), new Vector2f(RIGHT - LEFT, 40), 20f, 200f);
-        sizeSlider.init(ActionId.LEFT_CLICK);
-        sizeSlider.setValue(100);
-
-        amplitudeSlider = new VerticalSlider(screenCamera2D(), input, context().getMouseManager(),
-                new Vector2f(590, 100), new Vector2f(50, 340), 0f, 40f);
-        amplitudeSlider.init(ActionId.LEFT_CLICK);
-        amplitudeSlider.setValue(15);
+        sliderStyle = new SliderStyle();
+        sizeSlider = new Slider(context(), sliderStyle, EOrientation.HORIZONTAL, 20, 200)
+                .setPosition(LEFT, 400).setSize(RIGHT - LEFT, 40).setValue(100);
+        amplitudeSlider = new Slider(context(), sliderStyle, EOrientation.VERTICAL, 0, 40)
+                .setPosition(590, 100).setSize(50, 340).setValue(15);
 
         track = new RectangleRenderer("colorShape2D");
         track.setColorMode(new Color4f(0.2f, 0.22f, 0.28f, 1f));
@@ -321,8 +317,8 @@ public class GUIWidgets2D extends Scene {
         IInputManager input = context().getInputManager();
 
         typeSelector.update();
-        sizeSlider.update();
-        amplitudeSlider.update();
+        sizeSlider.update(input, ActionId.LEFT_CLICK);
+        amplitudeSlider.update(input, ActionId.LEFT_CLICK);
 
         if (typeSelector.isUpdated())
             startTravel();
@@ -468,6 +464,7 @@ public class GUIWidgets2D extends Scene {
         typeSelector.unload();
         sizeSlider.unload();
         amplitudeSlider.unload();
+        sliderStyle.unload();
         square.unload();
         track.unload();
         info.unload();

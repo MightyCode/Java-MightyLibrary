@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes.sound;
 
-import io.github.mightycode.mightylib.graphics.gui.HorizontalSlider;
+import io.github.mightycode.mightylib.graphics.gui.EOrientation;
+import io.github.mightycode.mightylib.graphics.gui.Slider;
+import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
@@ -60,7 +62,8 @@ public final class VoicesZone {
     private String shownState;
     private Text pitchText;
     private String shownPitch;
-    private HorizontalSlider pitchSlider;
+    private SliderStyle sliderStyle;
+    private Slider pitchSlider;
 
     // rect = {left, top, width, height} in virtual pixels; shortSound = the name of the sound of the bursts
     public VoicesZone(Scene scene, float[] rect, String shortSound) {
@@ -74,11 +77,9 @@ public final class VoicesZone {
         shownState = null;
         pitchText = text(48);
         shownPitch = null;
-        pitchSlider = new HorizontalSlider(scene.screenCamera2D(), scene.context().getInputManager(),
-                scene.context().getMouseManager(), new Vector2f(rect[0] + MARGIN, rect[1] + 88),
-                new Vector2f(rect[2] - 2 * MARGIN, 36), MIN_PITCH, MAX_PITCH);
-        pitchSlider.init(ActionId.LEFT_CLICK);
-        pitchSlider.setValue(1);
+        sliderStyle = new SliderStyle();
+        pitchSlider = new Slider(scene.context(), sliderStyle, EOrientation.HORIZONTAL, MIN_PITCH, MAX_PITCH)
+                .setPosition(rect[0] + MARGIN, rect[1] + 88).setSize(rect[2] - 2 * MARGIN, 36).setValue(1);
         scene.engine().sound().setNodeFollowsGameTime(NODE, true);
     }
 
@@ -117,7 +118,7 @@ public final class VoicesZone {
             chimes.clear();
         }
 
-        pitchSlider.update();
+        pitchSlider.update(scene.context().getInputManager(), ActionId.LEFT_CLICK);
         for (ISound chime : chimes)
             chime.setPitch(pitch());
         show(sounds, game.isPaused());
@@ -159,6 +160,7 @@ public final class VoicesZone {
         state.unload();
         pitchText.unload();
         pitchSlider.unload();
+        sliderStyle.unload();
         state = null;
     }
 }

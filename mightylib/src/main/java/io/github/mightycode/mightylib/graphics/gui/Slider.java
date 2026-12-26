@@ -1,106 +1,165 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylib.inputs.MouseManager;
-import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import io.github.mightycode.mightylib.utils.math.color.ColorList;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
+
+import java.util.Objects;
+import java.util.function.DoubleConsumer;
 
 /**
- * A bar and a button dragged along it, between a minimum and a maximum value. A subclass gives the direction
- * (HorizontalSlider, VerticalSlider): its hooks place and size the bar and the button and convert the position of
- * the button to a value. The size and position hooks are called by the constructor: the fields of the subclass are
- * not set yet.
+ * A value chosen by a handle along a bar, horizontal or vertical: a click on the slider brings the handle there and
+ * drags it until the release; in a group (GUIGroup), the two directions of its axis move the value by a step, held too.
+ * Its rectangle is given by its top left corner and its size, in units of its camera (virtual pixels of the screen by
+ * default). Its style is shared, never copied (SliderStyle).
  */
-public abstract class Slider {
+public final class Slider extends GUI {
     private static final int MAX_DIGIT_PRECISION = 9;
+    // The steps by default in the whole bar
+    private static final int DEFAULT_STEPS = 20;
+    // Of the thickness of the slider, for the sizes the style does not give
+    private static final float BAR_THICKNESS = 0.1f, HANDLE_LENGTH = 0.28f, HANDLE_THICKNESS = 0.32f;
+    // A value this close to a step counted from the minimum is on it: no error kept from one step to the next
+    private static final double SNAP = 1e-6;
 
-    private final RectangleRenderer bar;
-    private final RectangleRenderer button;
-    private final Vector2f buttonBoundaries;
+    private final WindowContext context;
+    private final boolean horizontal;
+    private SliderStyle style;
+
+    private float x, y, width, height;
+    // At the start of the bar (left, top) and at its end
     private double minValue, maxValue;
     private double currentValue;
-    private final IInputManager inputManager;
-    private final MouseManager mouseManager;
-    private final Camera2D referenceCamera;
-    private boolean isDragging;
+    // 0: by default
+    private double step;
+    // Maximum number of digits after the decimal point, -1 for no rounding
+    private int maxPrecision = -1;
+    private DoubleConsumer changeListener;
 
-    // Maximum number of digits after the decimal point
-    private int maxPrecision;
+    private boolean dragging;
+    private final Vector2f cursor = new Vector2f();
 
+    /** A slider drawn with the screen camera of the current view, at its minimum. */
+    public Slider(WindowContext context, SliderStyle style, EOrientation orientation, double minValue,
+                  double maxValue) {
+        this(context, style, orientation, minValue, maxValue, Views.current().screenCamera2D());
+    }
 
-    private InputAction clickActionId;
+    /**
+     * A slider drawn with this camera: its rectangle in its units.
+     * @param minValue the value at the start of the bar: its left side, or its top
+     * @param maxValue the value at its end, below the minimum if the values go down along the bar
+     */
+    public Slider(WindowContext context, SliderStyle style, EOrientation orientation, double minValue,
+                  double maxValue, Camera2D camera) {
+        super(camera);
+        if (!Double.isFinite(minValue) || !Double.isFinite(maxValue) || minValue == maxValue)
+            throw new IllegalArgumentException("A slider from " + minValue + " to " + maxValue);
 
-    public Slider(Camera2D referenceCamera, IInputManager inputManager, MouseManager mouseManager,
-                            Vector2f position, Vector2f size, double minValue, double maxValue,
-                  int dimensionComponent){
-        this.referenceCamera = referenceCamera;
-        this.inputManager = inputManager;
-        this.mouseManager = mouseManager;
+        this.context = Objects.requireNonNull(context, "context");
+        this.style = Objects.requireNonNull(style, "style");
+        horizontal = Objects.requireNonNull(orientation, "orientation") == EOrientation.HORIZONTAL;
         this.minValue = minValue;
         this.maxValue = maxValue;
-
-        Vector2f referencePosition = new Vector2f(position);
-        Vector2f referenceSize = new Vector2f(size);
-
-        maxPrecision = -1;
-
-        // The camera before the sizes: sizes in pixels are divided by its pixels per unit
-        button = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
-        button.setReferenceCamera(referenceCamera);
-        button.setColorMode(ColorList.Grey());
-        setButtonSize(button, referenceSize);
-
-        setBasicButtonPosition(button, referencePosition, referenceSize);
-
-        bar = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
-        bar.setColorMode(ColorList.DarkGrey());
-        bar.setReferenceCamera(referenceCamera);
-        setBarSize(bar, size);
-        setBarPosition(bar, position, size);
-
-        if (dimensionComponent == 0)
-            buttonBoundaries = new Vector2f(
-                    referencePosition.x - button.scale().x * 0.5f,
-                    referencePosition.x + referenceSize.x - button.scale().x * 0.5f
-            );
-        else {
-            buttonBoundaries = new Vector2f(
-                    referencePosition.y - button.scale().y * 0.5f,
-                    referencePosition.y + referenceSize.y - button.scale().y * 0.5f
-            );
-        }
-
-        setValue(minValue);
+        currentValue = minValue;
     }
 
-    public final void init(InputAction clickActionId){
-        this.clickActionId = clickActionId;
+    /** The top left corner, in units of the camera of the slider. */
+    public Slider setPosition(float x, float y) {
+        this.x = x;
+        this.y = y;
+        return this;
     }
 
-    public final void update(){
-        boolean pressed = inputManager.inputPressed(clickActionId);
-        if (!pressed && !isDragging)
-            return;
+    /** The size of the whole slider, its handle included, in units of its camera (negative values are taken as 0). */
+    public Slider setSize(float width, float height) {
+        this.width = Math.max(0, width);
+        this.height = Math.max(0, height);
+        return this;
+    }
 
-        // The mouse in the world of the reference camera, where the bar and the button are (read only when used: an
-        // inverted matrix and a few vectors)
-        Vector2f position = referenceCamera.transformPosition(mouseManager.pos());
-        if (pressed){
-            if (button.position().x < position.x && button.position().x + button.scale().x > position.x &&
-                    button.position().y < position.y && button.position().y + button.scale().y > position.y){
-                isDragging = true;
-            }
-        } else if (inputManager.inputReleased(clickActionId))
-            isDragging = false;
+    public SliderStyle style() {
+        return style;
+    }
 
-        if (isDragging){
-            setButtonPositionDrag(button, buttonBoundaries, position);
-            currentValue = RoundToPrecision(returnCurrentValue(button, buttonBoundaries), maxPrecision);
-        }
+    public Slider setStyle(SliderStyle style) {
+        this.style = Objects.requireNonNull(style, "style");
+        return this;
+    }
+
+    // ---- Value ----
+
+    /** Sets the value, kept between the bounds, without telling onChange nor rounding it. */
+    public Slider setValue(double value) {
+        currentValue = clamp(value);
+        return this;
+    }
+
+    public double getCurrentValue() {
+        return currentValue;
+    }
+
+    /** Told the value each time the player changes it (a drag, a step), not by setValue; one listener, null for none. */
+    public Slider onChange(DoubleConsumer listener) {
+        changeListener = listener;
+        return this;
+    }
+
+    /**
+     * What a press of a direction adds or removes; 0, the default, for a twentieth of the whole. With a precision, a
+     * step is at least its last digit.
+     */
+    public Slider setStep(double step) {
+        if (!(step >= 0))
+            throw new IllegalArgumentException("A step of " + step);
+
+        this.step = step;
+        return this;
+    }
+
+    public double getStep() {
+        double wanted = step > 0 ? step : Math.abs(maxValue - minValue) / DEFAULT_STEPS;
+        // Below the precision, the rounding would bring the value back
+        return maxPrecision < 0 ? wanted : Math.max(wanted, Math.pow(10, -maxPrecision));
+    }
+
+    /** Puts the maximum at the start of the bar and the minimum at its end, or back; the value is kept. */
+    public Slider invertMinMax() {
+        double temp = minValue;
+        minValue = maxValue;
+        maxValue = temp;
+        return this;
+    }
+
+    /** The digits kept after the decimal point of a value chosen by the player, 9 at most; negative for all of them. */
+    public Slider setMaxPrecision(int digits) {
+        maxPrecision = CapPrecision(digits);
+        return this;
+    }
+
+    public int getMaxPrecision() {
+        return maxPrecision;
+    }
+
+    /** The value at the start of the bar, above getMaxValue when they are inverted. */
+    public double getMinValue() {
+        return minValue;
+    }
+
+    /** The value at the end of the bar. */
+    public double getMaxValue() {
+        return maxValue;
+    }
+
+    public boolean isGettingDragged() {
+        return dragging;
+    }
+
+    private double clamp(double value) {
+        return Math.max(Math.min(minValue, maxValue), Math.min(Math.max(minValue, maxValue), value));
     }
 
     // Rounds to the nearest value with this number of digits after the decimal point, a tie upwards
@@ -118,72 +177,129 @@ public abstract class Slider {
         return precision < 0 ? -1 : Math.min(precision, MAX_DIGIT_PRECISION);
     }
 
+    // Chosen by the player
+    private void change(double value) {
+        double rounded = clamp(RoundToPrecision(value, maxPrecision));
+        if (rounded == currentValue)
+            return;
 
-    public final void display(){
-        bar.display();
-        button.display();
+        currentValue = rounded;
+        if (changeListener != null)
+            changeListener.accept(rounded);
     }
 
-    // Hooks called by the constructor: size and place the bar and the button from the slider's
-    protected abstract void setBarSize(RectangleRenderer bar, Vector2f sliderSize);
-
-    protected abstract void setBarPosition(RectangleRenderer bar, Vector2f sliderPosition, Vector2f sliderSize);
-
-    protected abstract void setButtonSize(RectangleRenderer button, Vector2f sliderSize);
-
-    protected abstract void setBasicButtonPosition(RectangleRenderer button, Vector2f sliderPosition, Vector2f sliderSize);
-
-    // Hook: places the button for getCurrentValue() (setValue, invertMinMax)
-    protected abstract void setButtonPositionWithCurrentValue(RectangleRenderer button, Vector2f buttonBoundaries);
-
-    public final void setValue(double value){
-        currentValue = Math.min(Math.max(minValue, value), maxValue);
-
-        setButtonPositionWithCurrentValue(button, buttonBoundaries);
+    // The value a step further along the bar (1) or back (-1)
+    static double Stepped(double value, double min, double max, double step, int way) {
+        double along = max > min ? step : -step;
+        double steps = (value - min) / along;
+        double nearest = Math.rint(steps);
+        return min + ((Math.abs(steps - nearest) < SNAP ? nearest : steps) + way) * along;
     }
 
-    // Hook: the value at the position of the button, while it is dragged
-    protected abstract double returnCurrentValue(RectangleRenderer button, Vector2f buttonBoundaries);
+    // ---- Inputs ----
 
-    // Hook: moves the button to the mouse (in the world of the reference camera), within the boundaries, while it is
-    // dragged
-    protected abstract void setButtonPositionDrag(RectangleRenderer button,
-                                                  Vector2f buttonBoundaries, Vector2f mousePosition);
+    /** The two directions of the bar move the handle by a step, even at its end: the other two leave the slider. */
+    @Override
+    public boolean navigate(EDirection direction) {
+        boolean along = direction == (horizontal ? EDirection.Right : EDirection.Down);
+        if (!along && direction != (horizontal ? EDirection.Left : EDirection.Up))
+            return false;
 
-    public final void invertMinMax(){
-        double temp = minValue;
-        minValue = maxValue;
-        maxValue = temp;
-
-        setButtonPositionWithCurrentValue(button, buttonBoundaries);
+        change(Stepped(currentValue, minValue, maxValue, getStep(), along ? 1 : -1));
+        return true;
     }
 
-    public final void setMaxPrecision(int value){
-        maxPrecision = CapPrecision(value);
+    /** The drag of the handle. */
+    @Override
+    public void tick(GUITick tick) {
+        if (tick.isClicked())
+            dragging = true;
+        // Held, not released: the release is not seen when the focus of the inputs changed meanwhile
+        else if (dragging && !tick.isClickHeld())
+            dragging = false;
+        if (!dragging || tick.mouse() == null)
+            return;
+
+        referenceCamera().screenToWorld(tick.mouse().posX(), tick.mouse().posY(), cursor);
+        float half = handleLength() * 0.5f;
+        float travel = length() - handleLength();
+        float place = horizontal ? cursor.x - x - half : cursor.y - y - half;
+        double part = travel <= 0 ? 0 : Math.max(0, Math.min(1, place / (double) travel));
+        change(minValue + part * (maxValue - minValue));
     }
 
-    public final int getMaxPrecision(){
-        return maxPrecision;
+    @Override
+    public boolean holdsMouse() {
+        return dragging;
     }
 
-    public final double getCurrentValue(){
-        return currentValue;
+    @Override
+    public void interrupted() {
+        dragging = false;
     }
 
-    public final double getMaxValue(){
-        return maxValue;
+    /** True when the mouse is in the rectangle of the slider. */
+    @Override
+    public boolean GUIMouseSelected() {
+        Vector2f mouse = referenceCamera().transformPosition(context.getMouseManager().pos());
+        return Button.Contains(x, y, width, height, mouse.x, mouse.y);
     }
 
-    public final double getMinValue(){
-        return minValue;
+    @Override
+    public void bounds(Vector4f destination) {
+        destination.set(x, y, x + width, y + height);
     }
 
-    public final boolean isGettingDragged() {
-        return isDragging;
+    @Override
+    public boolean mouseDisableIt() {
+        return true;
     }
 
-    public final void unload(){
-        bar.unload();
-        button.unload();
+    // ---- Drawing ----
+
+    private float length() {
+        return horizontal ? width : height;
+    }
+
+    private float thickness() {
+        return horizontal ? height : width;
+    }
+
+    private float handleLength() {
+        float wanted = style.handleLength() > 0 ? style.handleLength() : Math.min(width, height) * HANDLE_LENGTH;
+        return Math.min(wanted, length());
+    }
+
+    @Override
+    public void display() {
+        EGUIState state = dragging ? EGUIState.PRESSED : state();
+        float handleLength = handleLength();
+        double part = (currentValue - minValue) / (maxValue - minValue);
+        float handleStart = (float) (part * (length() - handleLength));
+        float barThickness = style.barThickness() > 0 ? style.barThickness() : thickness() * BAR_THICKNESS;
+        float handleThickness = style.handleThickness() > 0 ? style.handleThickness()
+                : Math.min(width, height) * HANDLE_THICKNESS;
+
+        draw(style.bar(), 0, length(), barThickness, state);
+        draw(style.fill(), 0, handleStart + handleLength * 0.5f, barThickness, state);
+        draw(style.handle(), handleStart, handleLength, handleThickness, state);
+    }
+
+    // A part of the slider from this place along it, in the middle of its thickness
+    private void draw(IGUIDrawable drawable, float start, float length, float thickness, EGUIState state) {
+        if (drawable == null)
+            return;
+
+        float side = (thickness() - thickness) * 0.5f;
+        if (horizontal)
+            drawable.draw(referenceCamera(), x + start, y + side, length, thickness, state);
+        else
+            drawable.draw(referenceCamera(), x + side, y + start, thickness, length, state);
+    }
+
+    /** Nothing: the style stays (its owner unloads it). */
+    @Override
+    public void unload() {
+        // The drawings are those of the style
     }
 }
