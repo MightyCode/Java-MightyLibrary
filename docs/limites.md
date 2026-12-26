@@ -300,7 +300,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Salle quittée** : les particules n'ont pas de groupe ; une marque à vie infinie d'une salle retirée reste jusqu'à `clear()` ou à son remplacement.
 - **Lua** : ni repère du jeu, ni forme, ni comportement ; un flux sans entité ne se fait qu'en Java.
 - **Effets non chargés dans la commande** : `particles burst` refuse un effet qu'aucun lot n'a chargé.
-- **Réglage global de densité** (accessibilité, performance) : à revoir avec « Options et menus du jeu ».
+- **Réglage global de densité** (accessibilité, performance) : à revoir avec les options déclarées (`current.md`).
 - **Marques très nombreuses** (des dizaines de milliers) : les graver dans une texture.
 - **Simulation sur GPU** (`futur-discussion.md`), éditeur visuel d'effets.
 
@@ -334,10 +334,11 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## GUI (`architecture/gui.md`)
 
-- **État « focus »** distinct du survol, navigation Tab entre éléments : avec « Options et menus du jeu » (`later.md`).
 - **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
-- **`TextMenu`** : une colonne verticale seulement ; pas de rangée, de sous-menu, ni d'entrée à valeur changée par gauche et droite (volume, langue) ; ni défilement ni coupe si la colonne dépasse l'écran.
-- **Sélection de `GUIList` effacée par la souris** qui bouge hors d'un élément (`TextMenu` garde la sienne) : jusqu'au focus par composant (« Options et menus du jeu », `later.md`).
+- **`TextMenu`** : une colonne verticale seulement (une rangée, une grille ou une entrée à valeur se font par un `GUIGroup`), sans sous-menu.
+- **Groupe plus grand que l'écran** : ni `GUIGroup` ni `TextMenu` ne défilent ou ne se coupent ; seule `ScrollList` défile (avec l'écran d'options tout fait, `current.md`).
+- **`GUIGroup` et ses composants non exposés à Lua** : un script ne construit pas d'écran.
+- **Saisie écrite par un jeu dans un `GUIGroup`** : seul `TextField` dit au groupe quelle touche a fini sa saisie (Haut, Bas, Tab) ; un élément du jeu qui prend l'`InputFocus` ne peut que choisir le suivant lui-même (`GUIGroup.select`), sans la recherche par la géométrie : une accroche de `GUI` si un jeu le demande.
 
 ## Entrées et manettes (`architecture/entrees.md`)
 **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
@@ -349,12 +350,10 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - Courbes de vibration décrites en ressource (intensité au fil du temps, à la Unreal), jouées par une poignée.
 - Gâchettes adaptatives de la DualSense (`SDL_SendGamepadEffect`).
 - Gyroscope avancé : espace du joueur ou du monde, lissage, calibrage, compensation de la dérive (aujourd'hui `AxisGamepadGyro` brut).
-- Facteur des vibrations par joueur, et sa sauvegarde (avec « Options et menus du jeu », `later.md`).
 - Combinaison des vibrations de plusieurs moteurs d'un processus sur une même manette (aujourd'hui le dernier qui écrit gagne).
 - Retour de force des volants (`SDL_Haptic`).
 - Exposition des vibrations, capteurs et étiquettes aux scripts Lua (avec le point Lua).
 - Mobiles et web : hors SDL de LWJGL pour ordinateur.
-- **Menus par joueur** : `TextMenu` se lit par joueur (`setInputs`), les autres composants de GUI (`GUIList`, `ScrollList`, sélecteurs, sliders, champs) lisent le gestionnaire entier : deux joueurs ne peuvent pas y naviguer chacun de leur côté.
 - **Inactivité par joueur** : `idleTime()` vaut pour toute la fenêtre ; une touche brute n'appartient à aucun joueur (elle peut servir à deux schémas), donc « ce joueur ne joue plus » demanderait une autre règle (ses seules actions et axes liés, sa manette).
 - **Rejoindre sans fenêtre** : `joining` y rend toujours `null` (aucun périphérique, et une action simulée appartient déjà à un joueur) ; l'écran « appuyez pour rejoindre » se teste avec une fenêtre (touches simulées, manettes virtuelles).
 - **Écran d'arrivée écrit par le jeu** : `joining`, `assign` et `playerOf` suffisent, mais chaque jeu réécrit la même classe (places, périphérique perdu, sortie de l'écran : `DuelSeats` de la démo, quatre-vingts lignes) et rien ne prévient d'un périphérique perdu, il se cherche à chaque tick. Une aide toute faite si un deuxième jeu la réécrit. Le nom d'un schéma à montrer au joueur (« Z Q S D ») est aussi au jeu : `InputScheme` n'a que son identifiant.
@@ -364,7 +363,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 ## Console, commandes et journal (`architecture/console.md`, `commandes.md`, `journal.md`)
 - **Overlay de debug** (stats, scène, entrées) à côté de la console. S'appuie sur thème, tailles et langues.
 - **Compteurs `stats` injectables** par les plugins (nom, unité, remise à zéro), aujourd'hui fixés par le moteur.
-- **Console** : thème (couleurs, hauteur de l'overlay, taille du texte ; la palette de `ConsoleColors` y passera) ; suggestions affichées sous la saisie en plus du Tab bash ; annuler/refaire (Ctrl+Z/Y) dans la saisie, recherche dans le journal (Ctrl+F), menu clic droit, sélection rectangulaire ; mémoriser l'état de `console logs` et `console data` avec les réglages du joueur (`later.md`, « Options et menus du jeu ») ; filtres par source et autres types exposés par commande (le modèle d'ensemble de types cachés existe, cf. Journal à grande échelle).
+- **Console** : thème (couleurs, hauteur de l'overlay, taille du texte ; la palette de `ConsoleColors` y passera) ; suggestions affichées sous la saisie en plus du Tab bash ; annuler/refaire (Ctrl+Z/Y) dans la saisie, recherche dans le journal (Ctrl+F), menu clic droit, sélection rectangulaire ; filtres par source et autres types exposés par commande (le modèle d'ensemble de types cachés existe, cf. Journal à grande échelle).
 - **Commandes, suite** :
   - complétion dans `mighty.py` à partir du JSON de `help <cmd>`, et documentation des commandes générée depuis les schémas ;
   - conditions de multijoueur (commande réservée à l'hôte) : le mécanisme `requires(CommandCondition.hidden|check)` existe, les conditions viendront avec le réseau (permissions par joueur, `futur-discussion.md`) ;
@@ -380,7 +379,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Aide et zones dans la bibliothèque** (si un jeu le demande) : `DemoHelp` (panneau F1) et `DemoZones` (zones, commande `zone`, cadrage) vivent dans la démo ; le cadrage d'un rectangle par une `Camera2D` (`DemoZoneList.Frame`) est la partie qu'un jeu reprendrait.
 - **Aide d'une scène à seconde fenêtre** : `JavaPlatformer2D` et `PhysicsCrates2D` jouent dans une fenêtre 480 × 270 ; leur panneau `DemoHelp` est dans la fenêtre principale, et F1 n'agit que quand elle a le focus : un panneau dans la fenêtre du jeu si cela gêne.
 - **Touches nommées en dur dans les textes des zones et l'aide** : le panneau d'aide nomme les touches par leur étiquette (`DemoHelp.key`), mais les textes d'état de trois zones de `Resources2D` les écrivent encore en lettres (« B creates… » de `fallbacks`, « L loads… » de `loading`, « P preloads… » de `preload`) ; même lettre en AZERTY et en QWERTY, rien de faux aujourd'hui ; à nommer par `keyLabel` si une zone prend une touche que la disposition déplace. De même, l'aide écrit encore à la main les touches dont le nom ne dépend pas de la disposition (« F5 writes… », « F9 », « Delete » de `SaveSlots2D`, « Enter switches… » de `Resources2D`, « ESCAPE goes back to the menu » de 19 scènes) : `helpNamesKeysByTheirLabelAndIsNotRepeated` ne regarde que les lettres seules ; à passer par `demoHelp.key` (et Échap par le panneau lui-même) si l'aide est traduite ou si une de ces touches devient une lettre.
-- **Zone courante non exposée aux scènes** (si une zone en a besoin) : `DemoZones` ne dit pas quelle zone la caméra cadre ou quelle zone d'écran est mise en avant ; les zones de `DevTools2D` et `Tweaks2D` travaillent toutes à chaque image (dessins de debug, flux de la console, touches Espace, C, R, P, O, F actives même hors de vue), comme celles des scènes à interface fixe (`Inputs2D`, `Gamepads2D`, `GUIWidgets2D`, `Sound2D` : Entrée secoue le carré et joue un format quelle que soit la zone mise en avant).
+- **Zones qui travaillent toutes à chaque image** : les zones de `DevTools2D` et `Tweaks2D` (dessins de debug, flux de la console, touches Espace, C, R, P, O, F actives même hors de vue), comme celles des scènes à interface fixe (`Inputs2D`, `Gamepads2D`, `Sound2D`) ; seule `GUIWidgets2D` donne ses touches à la zone mise en avant (`DemoZones.isCurrent`).
 - **Zones 3D posées à la main** (si une scène 3D en ajoute beaucoup) : l'œil et la cible de chaque zone de `Scene3D` sont choisis à l'œil (captures d'écran) ; pas de cadrage calculé depuis la boîte des objets d'une zone comme `DemoZoneList.Frame` en 2D, pas de transition, pas de titre dans le monde (seulement celui de la zone courante, à l'écran).
 - **Liste du menu sans intertitre de groupe** : la liste triée par groupe n'affiche pas d'intertitre de groupe (le groupe est dans le panneau) ; à ajouter à `ScrollList` (rangée non sélectionnable) si la liste se lit mal.
 

@@ -208,6 +208,24 @@ class TextFieldModelTest {
     }
 
     @Test
+    void tabGivesTheFocusBackAndSaysInWhichDirection() {
+        focused();
+        model.update(focus, tick("", key(GLFW_KEY_TAB)));
+        assertFalse(model.hasFocus(focus));
+        assertEquals(GLFW_KEY_TAB, model.getLeftWith());
+        assertFalse(model.isLeftBackward());
+
+        focused();
+        model.update(focus, tick("", key(GLFW_KEY_TAB, GLFW_MOD_SHIFT)));
+        assertEquals(GLFW_KEY_TAB, model.getLeftWith());
+        assertTrue(model.isLeftBackward());
+
+        // One tick only
+        model.update(focus, tick(""));
+        assertFalse(model.isLeftBackward());
+    }
+
+    @Test
     void aHeldEscapeCountsOnce() {
         focused();
         model.update(focus, tick("", new KeyEvent(GLFW_KEY_ESCAPE, 0, 0, true, (char) 0)));

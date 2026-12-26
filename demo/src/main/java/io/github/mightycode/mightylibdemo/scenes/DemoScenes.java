@@ -190,8 +190,8 @@ public final class DemoScenes {
                             + "trigger"),
             scene(GUIWidgets2D.class, GUIWidgets2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "The widgets of the GUI on a fixed interface: a selector, sliders, a square that goes back and "
-                            + "forth and shakes. A text field shows how it takes the focus of the window from "
-                            + "the scene.")
+                            + "forth and shakes. A text field takes the focus of the window from the scene, a group "
+                            + "moves the selection through two panels.")
                     .zone("widgets", "Widgets: a selector of the tweening, sliders of size and shake amplitude, "
                             + "a moving square")
                     .zone("svg-gui", "SVG GUI: buttons in four states of one SVG, nine-slice, icons, SVG rows, "
@@ -199,7 +199,9 @@ public final class DemoScenes {
                     .zone("textfield", "Text field: the focus, the changes, the submissions, the key that gave the "
                             + "focus back")
                     .zone("menu", "Menu: a column of texts, an entry disabled, one hidden, the sounds of a move and "
-                            + "a validation"),
+                            + "a validation")
+                    .zone("navigation", "Navigation: a group of every widget over two panels, by keys, gamepad or "
+                            + "mouse"),
             scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
                             + "held with their label in the layout of the system and the text typed. Real keys, "

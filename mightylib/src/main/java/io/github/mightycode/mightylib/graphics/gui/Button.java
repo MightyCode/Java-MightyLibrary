@@ -2,11 +2,13 @@ package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 import java.util.Objects;
 
@@ -22,6 +24,9 @@ public final class Button extends GUI {
     private final Text text;
     private final Color4f textColor = new Color4f(0f, 0f, 0f, 1f);
 
+    // Drawn instead of the icon of the style, at its place and its size (the box of a CheckBox); null for none
+    private IGUIDrawable ownIcon;
+
     private float x, y, width, height;
     private String label = "";
     // What the text was made of, to make it again only when it changes
@@ -29,6 +34,8 @@ public final class Button extends GUI {
     // The point the text was placed at last, to move it only when it changes
     private final Vector2f textAnchor = new Vector2f(Float.NaN, Float.NaN);
     private final Vector2f layout = new Vector2f();
+    // Reused to place the mouse
+    private final Vector2f cursor = new Vector2f();
 
     /** A button drawn with the screen camera of the current view. */
     public Button(WindowContext context, ButtonStyle style) {
@@ -115,6 +122,14 @@ public final class Button extends GUI {
         return this;
     }
 
+    void setOwnIcon(IGUIDrawable icon) {
+        ownIcon = icon;
+    }
+
+    private IGUIDrawable icon() {
+        return ownIcon == null ? style.icon() : ownIcon;
+    }
+
     /** The top left corner, in units of the camera of the button. */
     public Button setPosition(float x, float y) {
         this.x = x;
@@ -152,8 +167,14 @@ public final class Button extends GUI {
     /** True when the mouse is in the rectangle of the button. */
     @Override
     public boolean GUIMouseSelected() {
-        Vector2f mouse = referenceCamera().transformPosition(context.getMouseManager().pos());
-        return Contains(x, y, width, height, mouse.x, mouse.y);
+        MouseManager mouse = context.getMouseManager();
+        referenceCamera().screenToWorld(mouse.posX(), mouse.posY(), cursor);
+        return Contains(x, y, width, height, cursor.x, cursor.y);
+    }
+
+    @Override
+    public void bounds(Vector4f destination) {
+        destination.set(x, y, x + width, y + height);
     }
 
     static boolean Contains(float x, float y, float width, float height, float px, float py) {
@@ -172,7 +193,7 @@ public final class Button extends GUI {
         float left = x + style.paddingLeft(), top = y + style.paddingTop();
         float contentWidth = Math.max(0, width - style.paddingLeft() - style.paddingRight());
         float contentHeight = Math.max(0, height - style.paddingTop() - style.paddingBottom());
-        IGUIDrawable icon = style.icon();
+        IGUIDrawable icon = icon();
         boolean alone = icon != null && style.iconPlace() == EIconPlace.ALONE;
         if (icon != null) {
             float iconWidth = Math.min(style.iconWidth(), contentWidth);
@@ -185,7 +206,7 @@ public final class Button extends GUI {
             return;
 
         alignText();
-        textAnchor(layout, style, x, y, width, height);
+        textAnchor(layout, style, icon != null, x, y, width, height);
         if (!layout.equals(textAnchor)) {
             textAnchor.set(layout);
             text.setPosition(textAnchor);
@@ -198,10 +219,11 @@ public final class Button extends GUI {
 
     // The point of the text (textReference) in the content after the icon at its left (if any): the middle of its left
     // or right side, or its center
-    static void textAnchor(Vector2f into, ButtonStyle style, float x, float y, float width, float height) {
+    static void textAnchor(Vector2f into, ButtonStyle style, boolean hasIcon, float x, float y, float width,
+                           float height) {
         float left = x + style.paddingLeft();
         float right = x + width - style.paddingRight();
-        if (style.icon() != null && style.iconPlace() == EIconPlace.LEFT)
+        if (hasIcon && style.iconPlace() == EIconPlace.LEFT)
             left += style.iconWidth() + style.iconGap();
         float top = y + style.paddingTop(), bottom = y + height - style.paddingBottom();
         right = Math.max(left, right);
@@ -218,12 +240,6 @@ public final class Button extends GUI {
                 break;
         }
         into.set(anchorX, (top + Math.max(top, bottom)) * 0.5f);
-    }
-
-    /** The mouse moving over another place takes the selection away from the keyboard and the gamepad. */
-    @Override
-    public boolean mouseDisableIt() {
-        return true;
     }
 
     /** Unloads the text; the style stays (its owner unloads it). */

@@ -15,8 +15,8 @@ import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * What a text field does with the inputs of a tick, without GL: takes the focus on a click inside, gives it back on
- * a click outside, Escape or Enter, edits the line with the keys the console shares (LineEditKeys), and keeps the
- * part of the line shown around the cursor. The TextField draws it.
+ * a click outside, Escape, Enter, Up, Down or Tab, edits the line with the keys the console shares (LineEditKeys), and
+ * keeps the part of the line shown around the cursor. The TextField draws it.
  */
 public final class TextFieldModel {
     /** The inputs of one tick, read raw (what the owner of the focus reads). */
@@ -44,6 +44,7 @@ public final class TextFieldModel {
     private boolean changed;
     private boolean submitted;
     private int leftWith = -1;
+    private boolean leftBackward;
     private boolean dragging;
     // Double click: the word, triple click: the whole line (like the command line of the console)
     private final ClickCounter clicks = new ClickCounter();
@@ -78,19 +79,33 @@ public final class TextFieldModel {
     public boolean isSubmitted() { return submitted; }
 
     /**
-     * The key (GLFW_KEY_ESCAPE, ENTER, KP_ENTER, UP, DOWN) that gave the focus back at this tick, -1 if none (a click
+     * The key (GLFW_KEY_ESCAPE, ENTER, KP_ENTER, UP, DOWN, TAB) that gave the focus back at this tick, -1 if none (a click
      * elsewhere is not a key): the scene decides what Down or Escape mean.
      */
     public int getLeftWith() { return leftWith; }
+
+    /** True when that key was held with Shift: Tab then goes to the previous element. */
+    public boolean isLeftBackward() { return leftBackward; }
 
     public boolean hasFocus(InputFocus focus) { return focus.isCurrent(owner); }
 
     public void setAvailableWidth(float available) { this.available = Math.max(1, available); }
 
-    void update(InputFocus focus, Tick tick) {
+    // No longer updated: neither what the last tick told, nor a drag, stays
+    void stop() {
+        clearTick();
+        dragging = false;
+    }
+
+    private void clearTick() {
         changed = false;
         submitted = false;
         leftWith = -1;
+        leftBackward = false;
+    }
+
+    void update(InputFocus focus, Tick tick) {
+        clearTick();
 
         boolean focusedAtStart = focus.isCurrent(owner);
         if (tick.mousePressed)
@@ -118,13 +133,14 @@ public final class TextFieldModel {
             }
 
             boolean leaving = IsLeavingKey(key.key());
-            // A held Escape or Enter repeats: only the first one counts
+            // A held key that leaves the field repeats: only the first one counts
             if (leaving && key.isRepeat())
                 continue;
 
             if (leaving) {
                 submitted = key.key() == GLFW_KEY_ENTER || key.key() == GLFW_KEY_KP_ENTER;
                 leftWith = key.key();
+                leftBackward = key.isShift();
                 focus.release(owner);
                 left = true;
                 break;
@@ -140,10 +156,10 @@ public final class TextFieldModel {
         keepCursorVisible();
     }
 
-    // The keys that give the focus back: Escape, Enter, and Up and Down (a one-line field has no use for them)
+    // The keys that give the focus back: Escape, Enter, and Up, Down and Tab (a one-line field has no use for them)
     private static boolean IsLeavingKey(int key) {
         return key == GLFW_KEY_ESCAPE || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER
-                || key == GLFW_KEY_UP || key == GLFW_KEY_DOWN;
+                || key == GLFW_KEY_UP || key == GLFW_KEY_DOWN || key == GLFW_KEY_TAB;
     }
 
     private void press(InputFocus focus, Tick tick) {

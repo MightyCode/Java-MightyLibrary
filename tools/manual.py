@@ -161,7 +161,7 @@ NAV = (
                                       "guides/scheduling.md", "guides/random.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
                                       "guides/svg-drawings.md", "guides/svg-buttons.md",
-                                      "guides/text-menus.md",
+                                      "guides/text-menus.md", "guides/gui-navigation.md",
                                       "guides/discord-presence.md", "guides/gamepads.md",
                                       "guides/local-multiplayer.md", "guides/hold-and-idle.md",
                                       "guides/menu-to-result.md")),

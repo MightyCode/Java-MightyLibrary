@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes.sound;
 
-import io.github.mightycode.mightylib.graphics.gui.HorizontalSlider;
+import io.github.mightycode.mightylib.graphics.gui.EOrientation;
+import io.github.mightycode.mightylib.graphics.gui.Slider;
+import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
@@ -85,8 +87,9 @@ public final class PlacedZone {
     private RectangleRenderer map;
     private RectangleRenderer moverSquare;
     private RectangleRenderer characterSquare;
-    private HorizontalSlider volumeSlider;
-    private HorizontalSlider panSlider;
+    private SliderStyle sliderStyle;
+    private Slider volumeSlider;
+    private Slider panSlider;
     private Text state;
     private String shownState;
     private Text sliders;
@@ -111,6 +114,7 @@ public final class PlacedZone {
         shownState = null;
         sliders = text(MAP_BOTTOM + 6);
         shownSliders = null;
+        sliderStyle = new SliderStyle();
         volumeSlider = slider(rect[0] + MARGIN, width / 2 - MARGIN / 2, DEFAULT_VOLUME);
         panSlider = slider(rect[0] + rect[2] / 2 + MARGIN / 2, width / 2 - MARGIN / 2,
                 ISoundService.DEFAULT_PAN_STRENGTH);
@@ -153,13 +157,9 @@ public final class PlacedZone {
         return text;
     }
 
-    private HorizontalSlider slider(float left, float width, float value) {
-        HorizontalSlider slider = new HorizontalSlider(scene.screenCamera2D(), scene.context().getInputManager(),
-                scene.context().getMouseManager(), new Vector2f(left, rect[1] + MAP_BOTTOM + 34),
-                new Vector2f(width, 32), 0f, 1f);
-        slider.init(ActionId.LEFT_CLICK);
-        slider.setValue(value);
-        return slider;
+    private Slider slider(float left, float width, float value) {
+        return new Slider(scene.context(), sliderStyle, EOrientation.HORIZONTAL, 0, 1)
+                .setPosition(left, rect[1] + MAP_BOTTOM + 34).setSize(width, 32).setValue(value);
     }
 
     private RectangleRenderer rectangle(Color4f color) {
@@ -222,8 +222,8 @@ public final class PlacedZone {
         travel.update();
         moveMover();
 
-        volumeSlider.update();
-        panSlider.update();
+        volumeSlider.update(scene.context().getInputManager(), ActionId.LEFT_CLICK);
+        panSlider.update(scene.context().getInputManager(), ActionId.LEFT_CLICK);
         for (ISound chime : chimes)
             chime.setVolume((float) volumeSlider.getCurrentValue());
         sounds.setPanStrength((float) panSlider.getCurrentValue());
@@ -296,6 +296,7 @@ public final class PlacedZone {
         sliders.unload();
         volumeSlider.unload();
         panSlider.unload();
+        sliderStyle.unload();
         state = null;
     }
 }

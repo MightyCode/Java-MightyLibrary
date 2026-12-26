@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
 import io.github.mightycode.mightylib.graphics.gui.TextField;
+import io.github.mightycode.mightylib.inputs.EInputState;
+import io.github.mightycode.mightylib.inputs.InputFocus;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -17,7 +20,8 @@ import static org.lwjgl.glfw.GLFW.*;
 /**
  * A text field driven by the mouse and the keyboard: a click in it takes the focus and places the cursor, the typed
  * text goes in it, Enter submits and gives the focus back, a click elsewhere gives it back; its background, hint,
- * selection and cursor show what it is. Inputs simulated by the runner, the field updated in their tick.
+ * selection and cursor show what it is. In a group, a validation starts the typing and the key that ends it moves the
+ * selection. Inputs simulated by the runner, the field updated in their tick.
  */
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class TextFieldGLTest {
@@ -217,5 +221,228 @@ class TextFieldGLTest {
     private static void assertDifferent(CapturedDrawing before, CapturedDrawing after, String what) {
         ImageComparison comparison = ImageComparison.compare(before.image(), after.image());
         assertFalse(comparison.matches(), what + ": the same picture");
+    }
+
+    // ---- In a group ----
+
+    // Two fields, one above the other, and nothing else; added from the first or from the last
+    private static final class Grouped {
+        final SceneRunner runner;
+        final Scene scene;
+        final GUIGroup group;
+        final TextField first, second;
+
+        Grouped(SceneRunner runner, Scene scene, boolean firstAddedFirst) {
+            this.runner = runner;
+            this.scene = scene;
+            group = new GUIGroup(scene.context());
+            TextField a = field(firstAddedFirst ? Y : Y + 100f);
+            TextField b = field(firstAddedFirst ? Y + 100f : Y);
+            first = firstAddedFirst ? a : b;
+            second = firstAddedFirst ? b : a;
+            group.select(first);
+        }
+
+        private TextField field(float y) {
+            return group.add(new TextField(scene.context(), X, y, WIDTH, HEIGHT, EngineResources.DEFAULT_FONT, 20f));
+        }
+
+        void update() {
+            runner.frames(1);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                group.update(0);
+                group.display();
+            }
+        }
+
+        void key(int key) {
+            runner.key(key, 1);
+            update();
+            update();
+        }
+
+        void click(float y) {
+            runner.click(GLFW_MOUSE_BUTTON_1, X + 20f, y);
+            update();
+            update();
+        }
+
+        void type(String text) {
+            runner.text(text);
+            update();
+        }
+
+        // The one selected and the one typed in, null for none
+        void assertState(TextField selected, TextField typed, String when) {
+            assertSame(selected, group.selected(), when);
+            assertEquals(typed == first, first.hasFocus(), when + ": first field");
+            assertEquals(typed == second, second.hasFocus(), when + ": second field");
+        }
+    }
+
+    private static void withGroup(SceneRunner runner, boolean firstAddedFirst, Consumer<Grouped> test) {
+        inScene(runner, scene -> {
+            runner.mouse(20f, 460f).frames(2);
+            Grouped fixture;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                fixture = new Grouped(runner, scene, firstAddedFirst);
+            }
+            try {
+                fixture.update();
+                test.accept(fixture);
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    fixture.group.unload();
+                }
+                assertFalse(scene.context().getInputManager().focus().isHeld(), "given back by unload");
+            }
+        });
+    }
+
+    @Test
+    void inAGroupTheKeyThatEndsTheTypingMovesTheSelection(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            TextField first = fixture.first, second = fixture.second;
+            fixture.type("lost");
+            fixture.assertState(first, null, "selected only");
+
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(first, first, "validated");
+            fixture.type("ab");
+            assertEquals("ab", first.getText());
+            fixture.key(GLFW_KEY_LEFT);
+            fixture.assertState(first, first, "Left moves the cursor");
+
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(first, null, "Enter ends the typing without starting it again");
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.key(GLFW_KEY_ESCAPE);
+            fixture.assertState(first, null, "Escape");
+
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.key(GLFW_KEY_DOWN);
+            fixture.assertState(second, null, "Down");
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.key(GLFW_KEY_UP);
+            fixture.assertState(first, null, "Up");
+
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.key(GLFW_KEY_TAB);
+            fixture.assertState(second, null, "Tab");
+            fixture.key(GLFW_KEY_ENTER);
+            runner.keyHold(GLFW_KEY_LEFT_SHIFT);
+            fixture.update();
+            fixture.key(GLFW_KEY_TAB);
+            runner.keyRelease(GLFW_KEY_LEFT_SHIFT);
+            fixture.update();
+            fixture.assertState(first, null, "Shift and Tab");
+        });
+    }
+
+    @Test
+    void inAGroupAClickGoesFromAFieldToTheOther(SceneRunner runner) {
+        for (boolean order : new boolean[]{true, false}) {
+            withGroup(runner, order, fixture -> {
+                fixture.click(Y + 20f);
+                fixture.assertState(fixture.first, fixture.first, "first clicked");
+                fixture.click(Y + 120f);
+                fixture.assertState(fixture.second, fixture.second, "second clicked");
+                fixture.type("b");
+                assertEquals("", fixture.first.getText());
+                assertEquals("b", fixture.second.getText());
+                fixture.click(Y + 20f);
+                fixture.assertState(fixture.first, fixture.first, "first clicked again");
+                fixture.click(Y + 300f);
+                fixture.assertState(fixture.first, null, "beside the fields");
+            });
+        }
+    }
+
+    @Test
+    void inAGroupTheTypingGoesOnAfterAnotherOwnerOfTheInputs(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.type("a");
+
+            // The console opened over the field
+            InputFocus focus = fixture.scene.context().getInputManager().focus();
+            Object console = new Object();
+            focus.request(console);
+            fixture.type("x");
+            fixture.key(GLFW_KEY_DOWN);
+            assertEquals("a", fixture.first.getText());
+            assertSame(fixture.first, fixture.group.selected());
+
+            focus.release(console);
+            fixture.update();
+            fixture.type("b");
+            fixture.assertState(fixture.first, fixture.first, "closed");
+            assertEquals("ab", fixture.first.getText());
+        });
+    }
+
+    @Test
+    void inAGroupADisabledFieldGivesTheFocusBack(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.first.setEnabled(false);
+            fixture.assertState(fixture.second, null, "disabled while typing");
+            fixture.click(Y + 20f);
+            fixture.assertState(fixture.second, null, "clicked while disabled");
+        });
+    }
+
+    @Test
+    void theReleaseOfEnterDoesNotStartTheTypingAgain(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.group.setTrigger(EInputState.Released);
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(fixture.first, fixture.first, "released on the field");
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(fixture.first, null, "ended by the press, not started by the release");
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.assertState(fixture.first, fixture.first, "the next one");
+        });
+    }
+
+    @Test
+    void aTypingStartedByTheCodeSelectsTheField(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.second.requestFocus();
+            fixture.update();
+            fixture.assertState(fixture.second, fixture.second, "requested");
+
+            fixture.first.requestFocus();
+            fixture.update();
+            fixture.assertState(fixture.first, fixture.first, "requested during the typing of the other");
+            fixture.key(GLFW_KEY_TAB);
+            fixture.assertState(fixture.second, null, "Tab goes on from the field");
+        });
+    }
+
+    @Test
+    void whatAFieldToldDoesNotStayOnceItsGroupStops(SceneRunner runner) {
+        withGroup(runner, true, fixture -> {
+            fixture.key(GLFW_KEY_ENTER);
+            runner.key(GLFW_KEY_ENTER, 1);
+            fixture.update();
+            assertTrue(fixture.first.isSubmitted());
+            fixture.group.setActive(false);
+            assertFalse(fixture.first.isSubmitted());
+            assertEquals(-1, fixture.first.getLeftWith());
+        });
+    }
+
+    @Test
+    void aDisabledOrHiddenFieldNeverTypes(SceneRunner runner) {
+        withField(runner, fixture -> {
+            for (boolean hidden : new boolean[]{false, true}) {
+                fixture.field.setEnabled(hidden).setVisible(!hidden);
+                fixture.click(X + 20f, MIDDLE_Y);
+                assertFalse(fixture.field.hasFocus(), "clicked");
+                fixture.field.requestFocus();
+                assertFalse(fixture.field.hasFocus(), "requested");
+            }
+        });
     }
 }

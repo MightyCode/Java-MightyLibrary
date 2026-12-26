@@ -1,204 +1,306 @@
 package io.github.mightycode.mightylib.test;
 
-import io.github.mightycode.mightylib.graphics.gui.HorizontalSlider;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.EOrientation;
+import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.graphics.gui.IGUIDrawable;
 import io.github.mightycode.mightylib.graphics.gui.Slider;
-import io.github.mightycode.mightylib.graphics.gui.VerticalSlider;
-import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Proxy;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * The value of a slider dragged by the mouse: its button is pressed where it is (centered on the start of the bar at
- * the minimum), then follows the mouse along the bar, the value the place of its center on the bar, kept between the
- * minimum and the maximum, rounded to its precision; the mouse is read in the world of the reference camera.
- * Inputs given by hand (an action pressed, released, a cursor placed), the renderers of the scene of the kit.
+ * The value of a slider: dragged by the mouse (a click on the bar brings the handle there, the value is the place of
+ * the middle of the handle, kept in the bar), moved by steps by the two directions of its axis in a group, rounded to
+ * its precision; the parts its style draws. The mouse is read in the world of the reference camera.
  */
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class SliderGLTest {
-    private static final InputAction CLICK = InputAction.of("test:click");
     private static final float EPSILON = 1e-4f;
-    // The bar of the horizontal slider: 200 pixels from (100, 100), 50 high
-    private static final Vector2f POSITION = new Vector2f(100f, 100f);
-
-    // A mouse without window whose cursor is given
-    private static final class TestMouse extends MouseManager {
-        double x, y;
-
-        @Override
-        protected boolean realButton(int buttonId) {
-            return false;
-        }
-
-        @Override
-        protected void realCursor(double[] x, double[] y) {
-            x[0] = this.x;
-            y[0] = this.y;
-        }
-    }
+    // 210 x 50 (or 50 x 210) from (100, 100), a handle of 10 along the bar: its middle goes from 105 to 305
+    private static final float LEFT = 100f, TOP = 100f, LENGTH = 210f, THICKNESS = 50f, HANDLE = 10f;
+    private static final float FIRST = 105f, LAST = 305f, MIDDLE = 125f;
 
     private static final class Fixture {
-        final Set<InputAction> pressed = new HashSet<>();
-        final Set<InputAction> released = new HashSet<>();
-        final TestMouse mouse = new TestMouse();
-        final IInputManager inputs = (IInputManager) Proxy.newProxyInstance(
-                IInputManager.class.getClassLoader(), new Class<?>[]{IInputManager.class}, (proxy, method, args) -> {
-                    switch (method.getName()) {
-                        case "inputPressed":
-                            return pressed.contains((InputAction) args[0]);
-                        case "inputReleased":
-                            return released.contains((InputAction) args[0]);
-                        default:
-                            throw new UnsupportedOperationException(method.getName());
-                    }
-                });
-        Slider slider;
+        final SceneRunner runner;
+        final Scene scene;
+        final SliderStyle style = new SliderStyle().setHandleSize(HANDLE, 20f);
+        final Slider slider;
+        final GUIGroup group;
+        final List<Double> heard = new ArrayList<>();
 
-        // The mouse placed (screen pixels), the slider updated, the presses and releases dropped
-        void mouse(double x, double y) {
-            mouse.x = x;
-            mouse.y = y;
-            mouse.updateInputs();
-            slider.update();
-            pressed.clear();
-            released.clear();
+        Fixture(SceneRunner runner, Scene scene, EOrientation orientation, Vector2f cameraPosition) {
+            this.runner = runner;
+            this.scene = scene;
+            boolean horizontal = orientation == EOrientation.HORIZONTAL;
+            Camera2D camera = new Camera2D(scene.context().getWindow().getInfo(), cameraPosition);
+            group = new GUIGroup(scene.context()).setKeyRepeat(0.5f, 0.1f);
+            slider = group.add(new Slider(scene.context(), style, orientation, 0, 10, camera)
+                    .setPosition(LEFT, TOP)
+                    .setSize(horizontal ? LENGTH : THICKNESS, horizontal ? THICKNESS : LENGTH)
+                    .onChange(heard::add));
         }
 
-        void press(double x, double y) {
-            pressed.add(CLICK);
-            mouse(x, y);
+        void update(float seconds) {
+            runner.frames(1);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                group.update(seconds);
+            }
         }
 
-        void release(double x, double y) {
-            released.add(CLICK);
-            mouse(x, y);
+        void update() {
+            update(0f);
+        }
+
+        void press(float x, float y) {
+            runner.mouse(x, y).mouseHold(GLFW_MOUSE_BUTTON_LEFT);
+            update();
+        }
+
+        void mouse(float x, float y) {
+            runner.mouse(x, y);
+            update();
+        }
+
+        void release() {
+            runner.mouseRelease(GLFW_MOUSE_BUTTON_LEFT);
+            update();
+        }
+
+        void key(int key) {
+            runner.key(key, 1);
+            update();
+            update();
+        }
+
+        void assertValue(double expected) {
+            assertEquals(expected, slider.getCurrentValue(), EPSILON);
         }
     }
 
-    private static void withSlider(SceneRunner runner, boolean horizontal, Vector2f cameraPosition,
+    private static void withSlider(SceneRunner runner, EOrientation orientation, Vector2f cameraPosition,
                                    Consumer<Fixture> test) {
         inScene(runner, scene -> {
+            runner.mouse(20f, 400f).frames(2);
+            Fixture fixture;
             try (Views.Scope ignored = Views.enter(scene)) {
-                Fixture fixture = new Fixture();
-                Camera2D camera = new Camera2D(scene.context().getWindow().getInfo(), cameraPosition);
-                fixture.slider = horizontal
-                        ? new HorizontalSlider(camera, fixture.inputs, fixture.mouse, new Vector2f(POSITION),
-                        new Vector2f(200f, 50f), 0f, 10f)
-                        : new VerticalSlider(camera, fixture.inputs, fixture.mouse, new Vector2f(POSITION),
-                        new Vector2f(50f, 200f), 0f, 10f);
-                fixture.slider.init(CLICK);
-                try {
-                    test.accept(fixture);
-                } finally {
-                    fixture.slider.unload();
+                fixture = new Fixture(runner, scene, orientation, cameraPosition);
+            }
+            try {
+                test.accept(fixture);
+            } finally {
+                runner.releaseInputs();
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    fixture.group.unload();
+                    fixture.style.unload();
                 }
             }
         });
     }
 
     @Test
-    void aHorizontalSliderFollowsTheMouseBetweenItsBounds(SceneRunner runner) {
-        withSlider(runner, true, new Vector2f(), fixture -> {
-            assertEquals(0.0, fixture.slider.getCurrentValue(), EPSILON);
-
-            // Beside the button: nothing
-            fixture.press(200, 125);
-            assertFalse(fixture.slider.isGettingDragged());
-            fixture.release(200, 125);
-
-            fixture.press(100, 125);
+    void aClickOnTheBarBringsTheHandleAndDragsIt(SceneRunner runner) {
+        withSlider(runner, EOrientation.HORIZONTAL, new Vector2f(), fixture -> {
+            fixture.assertValue(0);
+            fixture.press(205, MIDDLE);
             assertTrue(fixture.slider.isGettingDragged());
-            fixture.mouse(200, 125);
-            assertEquals(5.0, fixture.slider.getCurrentValue(), EPSILON);
-            fixture.mouse(150, 400);
-            assertEquals(2.5, fixture.slider.getCurrentValue(), EPSILON);
-            fixture.mouse(900, 125);
-            assertEquals(10.0, fixture.slider.getCurrentValue(), EPSILON);
-            fixture.mouse(-50, 125);
-            assertEquals(0.0, fixture.slider.getCurrentValue(), EPSILON);
-
-            fixture.mouse(160, 125);
-            fixture.release(160, 125);
+            fixture.assertValue(5);
+            fixture.mouse(155, 400);
+            fixture.assertValue(2.5);
+            fixture.mouse(900, MIDDLE);
+            fixture.assertValue(10);
+            fixture.mouse(-50, MIDDLE);
+            fixture.assertValue(0);
+            fixture.mouse(165, MIDDLE);
+            fixture.release();
             assertFalse(fixture.slider.isGettingDragged());
-            fixture.mouse(280, 125);
-            assertEquals(3.0, fixture.slider.getCurrentValue(), EPSILON);
+            fixture.mouse(285, MIDDLE);
+            fixture.assertValue(3);
+            assertEquals(5, fixture.heard.size(), "each change once");
+
+            // Beside the slider, then moved over it: no drag
+            fixture.press(205, 90);
+            fixture.mouse(205, MIDDLE);
+            fixture.assertValue(3);
+            fixture.release();
         });
     }
 
     @Test
     void aVerticalSliderFollowsTheMouseDownItsBar(SceneRunner runner) {
-        withSlider(runner, false, new Vector2f(), fixture -> {
-            fixture.press(125, 100);
-            assertTrue(fixture.slider.isGettingDragged());
-            fixture.mouse(125, 250);
-            assertEquals(7.5, fixture.slider.getCurrentValue(), EPSILON);
-            fixture.mouse(400, 120);
-            assertEquals(1.0, fixture.slider.getCurrentValue(), EPSILON);
+        withSlider(runner, EOrientation.VERTICAL, new Vector2f(), fixture -> {
+            fixture.press(MIDDLE, FIRST);
+            fixture.assertValue(0);
+            fixture.mouse(MIDDLE, 255);
+            fixture.assertValue(7.5);
+            fixture.mouse(400, LAST);
+            fixture.assertValue(10);
         });
     }
 
     @Test
-    void theDraggedValueIsRoundedToThePrecision(SceneRunner runner) {
-        withSlider(runner, true, new Vector2f(), fixture -> {
+    void theDragEndsWhenTheFocusOrTheSliderGoes(SceneRunner runner) {
+        withSlider(runner, EOrientation.HORIZONTAL, new Vector2f(), fixture -> {
+            fixture.press(205, MIDDLE);
+            Object owner = new Object();
+            fixture.scene.context().getInputManager().focus().request(owner);
+            runner.mouseRelease(GLFW_MOUSE_BUTTON_LEFT);
+            fixture.mouse(255, MIDDLE);
+            assertFalse(fixture.slider.isGettingDragged());
+            fixture.scene.context().getInputManager().focus().release(owner);
+            fixture.mouse(285, MIDDLE);
+            fixture.assertValue(5);
+
+            fixture.press(105, MIDDLE);
+            fixture.slider.setEnabled(false);
+            assertFalse(fixture.slider.isGettingDragged());
+            fixture.mouse(205, MIDDLE);
+            fixture.slider.setEnabled(true);
+            fixture.mouse(255, MIDDLE);
+            fixture.assertValue(0);
+            fixture.release();
+        });
+    }
+
+    @Test
+    void theDirectionsOfItsAxisMoveItByAStep(SceneRunner runner) {
+        withSlider(runner, EOrientation.HORIZONTAL, new Vector2f(), fixture -> {
+            assertEquals(0.5, fixture.slider.getStep(), EPSILON, "a twentieth");
+            fixture.key(GLFW_KEY_RIGHT);
+            fixture.assertValue(0.5);
+            fixture.key(GLFW_KEY_LEFT);
+            fixture.key(GLFW_KEY_LEFT);
+            fixture.key(GLFW_KEY_UP);
+            fixture.assertValue(0);
+            assertEquals(List.of(0.5, 0.0), fixture.heard, "nothing at the end");
+
+            // Held: a step at the press, one after the delay, one at each interval
+            fixture.slider.setStep(2);
+            runner.hold(MenuActions.RIGHT);
+            fixture.update();
+            fixture.assertValue(2);
+            fixture.update(0.65f);
+            fixture.assertValue(6);
+            fixture.update(2f);
+            fixture.assertValue(10);
+            runner.release(MenuActions.RIGHT);
+            fixture.update();
+
+            // Inverted: the handle goes the way of the direction, the value down
+            fixture.slider.invertMinMax().setValue(4);
+            fixture.key(GLFW_KEY_RIGHT);
+            fixture.assertValue(2);
+            assertThrows(IllegalArgumentException.class, () -> fixture.slider.setStep(-1));
+        });
+        withSlider(runner, EOrientation.VERTICAL, new Vector2f(), fixture -> {
+            fixture.key(GLFW_KEY_DOWN);
+            fixture.key(GLFW_KEY_DOWN);
+            fixture.key(GLFW_KEY_UP);
+            fixture.key(GLFW_KEY_RIGHT);
+            fixture.assertValue(0.5);
+        });
+    }
+
+    @Test
+    void theValueOfThePlayerIsRoundedToThePrecision(SceneRunner runner) {
+        withSlider(runner, EOrientation.HORIZONTAL, new Vector2f(), fixture -> {
             fixture.slider.setMaxPrecision(0);
             assertEquals(0, fixture.slider.getMaxPrecision());
-            fixture.press(100, 125);
-            fixture.mouse(174, 125);
-            assertEquals(4.0, fixture.slider.getCurrentValue(), EPSILON);
+            fixture.press(179, MIDDLE);
+            fixture.assertValue(4);
             fixture.slider.setMaxPrecision(1);
-            fixture.mouse(174, 125);
-            assertEquals(3.7, fixture.slider.getCurrentValue(), EPSILON);
+            fixture.mouse(179, MIDDLE);
+            fixture.assertValue(3.7);
+            fixture.release();
+
+            // A step smaller than the precision would never leave the value
+            fixture.slider.setMaxPrecision(0).setValue(4);
+            fixture.key(GLFW_KEY_LEFT);
+            fixture.assertValue(3);
         });
     }
 
-    // setValue is kept between the bounds and moves the button: it is pressed at its new place
     @Test
-    void aValueSetMovesTheButton(SceneRunner runner) {
-        withSlider(runner, true, new Vector2f(), fixture -> {
+    void aValueSetIsKeptBetweenTheBoundsAndNotTold(SceneRunner runner) {
+        withSlider(runner, EOrientation.HORIZONTAL, new Vector2f(), fixture -> {
             fixture.slider.setValue(42);
-            assertEquals(10.0, fixture.slider.getCurrentValue(), EPSILON);
+            fixture.assertValue(10);
             fixture.slider.setValue(-3);
-            assertEquals(0.0, fixture.slider.getCurrentValue(), EPSILON);
-
-            fixture.slider.setValue(2.5);
-            fixture.press(150, 125);
-            assertTrue(fixture.slider.isGettingDragged(), "the button at a quarter of the bar");
-            fixture.release(150, 125);
-
-            // Inverted: the maximum at the start of the bar, the value kept, the button at its mirrored place
-            fixture.slider.invertMinMax();
-            assertEquals(10.0, fixture.slider.getMinValue(), EPSILON);
-            assertEquals(0.0, fixture.slider.getMaxValue(), EPSILON);
-            assertEquals(2.5, fixture.slider.getCurrentValue(), EPSILON);
-            fixture.press(250, 125);
-            assertTrue(fixture.slider.isGettingDragged(), "the button at three quarters of the bar");
-            fixture.mouse(200, 125);
-            assertEquals(5.0, fixture.slider.getCurrentValue(), EPSILON);
+            fixture.assertValue(0);
+            fixture.slider.setValue(2.5).invertMinMax();
+            assertEquals(10.0, fixture.slider.getMinValue());
+            assertEquals(0.0, fixture.slider.getMaxValue());
+            fixture.assertValue(2.5);
+            fixture.slider.setValue(42);
+            fixture.assertValue(10);
+            assertEquals(List.of(), fixture.heard);
+            fixture.press(155, MIDDLE);
+            fixture.assertValue(7.5);
+            assertThrows(IllegalArgumentException.class, () -> new Slider(fixture.scene.context(), fixture.style,
+                    EOrientation.HORIZONTAL, 1, 1, new Camera2D(fixture.scene.context().getWindow().getInfo(),
+                    new Vector2f())));
         });
     }
 
-    // A reference camera moved by 50 pixels: the bar is 50 pixels further left on the screen, pressed and dragged
-    // there (the drag read the mouse on the screen, the press in the world)
+    // A reference camera moved by 50 pixels: the bar is 50 pixels further left on the screen
     @Test
     void theMouseIsReadInTheWorldOfTheReferenceCamera(SceneRunner runner) {
-        withSlider(runner, true, new Vector2f(50f, 0f), fixture -> {
-            fixture.press(50, 125);
-            assertTrue(fixture.slider.isGettingDragged());
-            fixture.mouse(150, 125);
-            assertEquals(5.0, fixture.slider.getCurrentValue(), EPSILON);
+        withSlider(runner, EOrientation.HORIZONTAL, new Vector2f(50f, 0f), fixture -> {
+            fixture.press(155, MIDDLE);
+            fixture.assertValue(5);
         });
+    }
+
+    @Test
+    void theStyleDrawsTheBarTheFillAndTheHandle(SceneRunner runner) {
+        withSlider(runner, EOrientation.HORIZONTAL, new Vector2f(), fixture -> {
+            List<String> drawn = new ArrayList<>();
+            fixture.style.setBar(new Drawn("bar", drawn)).setFill(new Drawn("fill", drawn))
+                    .setHandle(new Drawn("handle", drawn)).setBarThickness(4);
+            fixture.slider.setValue(5);
+            fixture.update();
+            fixture.slider.display();
+            assertEquals(List.of("bar 100 123 210 4 HOVERED", "fill 100 123 105 4 HOVERED",
+                    "handle 200 115 10 20 HOVERED"), drawn);
+
+            drawn.clear();
+            fixture.press(105, MIDDLE);
+            fixture.mouse(105, 400);
+            fixture.slider.display();
+            assertEquals("handle 100 115 10 20 PRESSED", drawn.get(2));
+        });
+    }
+
+    private static final class Drawn implements IGUIDrawable {
+        private final String name;
+        private final List<String> drawn;
+
+        Drawn(String name, List<String> drawn) {
+            this.name = name;
+            this.drawn = drawn;
+        }
+
+        @Override
+        public void draw(Camera2D camera, float x, float y, float width, float height, EGUIState state) {
+            drawn.add(name + " " + Math.round(x) + " " + Math.round(y) + " " + Math.round(width) + " "
+                    + Math.round(height) + " " + state);
+        }
+
+        @Override
+        public void unload() {
+            // Nothing drawn for real
+        }
     }
 }

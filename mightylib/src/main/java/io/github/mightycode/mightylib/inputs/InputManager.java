@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.inputs;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
-import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 
@@ -154,8 +153,8 @@ public final class InputManager implements IInputManager {
 
     /*
      * The focus: while an owner holds it (the console is typing in this window, a text field), the scene sees
-     * neither the keyboard, nor the mouse, nor any action, except the actions of the engine (namespace mightylib:
-     * open the console...). Read at each query, so it applies at once; the owner reads the raw values
+     * neither the keyboard, nor the mouse, nor any action, except the ones of EngineActions (open the console...).
+     * Read at each query, so it applies at once; the owner reads the raw values
      * (getRawKeyEvents, getRawTypedText...).
      * A change of the holder drops what was pressed during the current tick for everyone: the key that gives the
      * focus back is not a press for the next holder.
@@ -192,13 +191,9 @@ public final class InputManager implements IInputManager {
 
     boolean areEdgesDropped() { return edgesDropped; }
 
-    private static boolean isEngineAction(InputAction action) {
-        return Identifier.ENGINE_NAMESPACE.equals(action.identifier().namespace());
-    }
-
     // The action is not seen at all
     boolean hides(InputAction action) {
-        return blocked || (focus.isHeld() && !isEngineAction(action));
+        return blocked || (focus.isHeld() && !EngineActions.isSeenUnderFocus(action));
     }
 
     // The binding to read, null if the action is hidden or not bound
@@ -217,7 +212,7 @@ public final class InputManager implements IInputManager {
 
     // An engine action read while the focus is held: the keyboard and the mouse answer for it
     boolean beginRead(InputAction action) {
-        boolean raw = focus.isHeld() && isEngineAction(action);
+        boolean raw = focus.isHeld() && EngineActions.isSeenUnderFocus(action);
         if (raw)
             setRawRead(true);
         return raw;

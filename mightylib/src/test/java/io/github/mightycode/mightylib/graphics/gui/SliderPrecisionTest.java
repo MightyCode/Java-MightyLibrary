@@ -46,4 +46,21 @@ class SliderPrecisionTest {
         // The former rounding went through a float: 1/3 lost its digits after the seventh
         assertEquals(0.333333333, Slider.RoundToPrecision(1.0 / 3.0, 9));
     }
+
+    @Test
+    void theStepsKeepNoError() {
+        double value = 0;
+        for (int i = 0; i < 20; ++i)
+            value = Slider.Stepped(value, 0, 1, 0.05, 1);
+        assertEquals(1.0, value);
+        value = -1;
+        for (int i = 0; i < 10; ++i)
+            value = Slider.Stepped(value, -1, 1, 0.1, 1);
+        assertEquals(0.0, value);
+
+        // From between two steps, and along inverted values
+        assertEquals(0.42, Slider.Stepped(0.37, 0, 1, 0.05, 1), 1e-12);
+        assertEquals(9.0, Slider.Stepped(10, 10, 0, 1, 1));
+        assertEquals(10.0, Slider.Stepped(9, 10, 0, 1, -1));
+    }
 }

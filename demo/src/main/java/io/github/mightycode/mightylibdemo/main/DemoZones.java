@@ -29,8 +29,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
@@ -53,7 +56,8 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
  *     screen (no title in the 3D world).</li>
  * </ul>
  * The command zone of the scene (demo:zone) lists the zones or goes to one; Page Down and Page Up
- * (ActionId.ZONE_NEXT, ZONE_PREVIOUS) go to the next and the previous one. Updated and unloaded with the scene.
+ * (ActionId.ZONE_NEXT, ZONE_PREVIOUS) go to the next and the previous one; isCurrent tells the scene which one, and
+ * status adds what a zone shows now to the command. Updated and unloaded with the scene.
  */
 public final class DemoZones implements IUpdatable {
     // On the light background of a world, on the dark one of a fixed interface
@@ -93,6 +97,9 @@ public final class DemoZones implements IUpdatable {
 
     // Under each title, null without plates (titlesOnPlates)
     private TextPlate titlePlate;
+
+    // By name of the zones that have one
+    private final Map<String, Supplier<String>> statuses = new HashMap<>();
 
     // The zone gone to last, -1 before the first one
     private int current = -1;
@@ -217,6 +224,19 @@ public final class DemoZones implements IUpdatable {
         return this;
     }
 
+    /** Whether the zone is the last one gone to: a scene gives it the keys several zones would read. */
+    public boolean isCurrent(String name) {
+        return current >= 0 && current == list.indexOf(name);
+    }
+
+    /** What the command says of the state of a zone (the text it shows), read each time; null for nothing. */
+    public DemoZones status(String name, Supplier<String> status) {
+        if (list.indexOf(name) < 0)
+            throw new IllegalArgumentException("No zone " + name);
+        statuses.put(name, status);
+        return this;
+    }
+
     // Goes to a zone, by its rank: the camera framed on it or put at it, or the zone highlighted
     private void goTo(int index) {
         if (mode == EMode.WORLD_3D) {
@@ -308,7 +328,9 @@ public final class DemoZones implements IUpdatable {
     }
 
     private JSONObject describe(DemoZoneList.Zone zone) {
-        return DemoZoneList.Describe(zone, mode == EMode.WORLD_3D, mode());
+        JSONObject described = DemoZoneList.Describe(zone, mode == EMode.WORLD_3D, mode());
+        Supplier<String> status = statuses.get(zone.name());
+        return status == null ? described : described.put("status", status.get());
     }
 
     /** demo:zone: the zones of the scene, or the camera framed on one or put at it, or one highlighted. */
@@ -330,6 +352,9 @@ public final class DemoZones implements IUpdatable {
                             zones.put(describe(zone));
                             message.append('\n').append(i == current ? "> " : "  ").append(zone.name())
                                     .append(": ").append(zone.line());
+                            Supplier<String> status = statuses.get(zone.name());
+                            if (status != null)
+                                message.append("\n    ").append(status.get().replace("\n", "\n    "));
                         }
                         return CommandResult.ok(message.toString(), new JSONObject().put("zones", zones)
                                 .put("current", current < 0 ? JSONObject.NULL : list.get(current).name())

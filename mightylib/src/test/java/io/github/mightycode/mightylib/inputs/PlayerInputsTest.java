@@ -11,7 +11,6 @@ import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
 import io.github.mightycode.mightylib.inputs.inputType.InputOnScheme;
 import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
-import io.github.mightycode.mightylib.registry.Identifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +26,7 @@ class PlayerInputsTest {
     private static final InputAction MOVE_RIGHT = InputAction.of("test_player_inputs:move_right");
     private static final InputAction MENU = InputAction.of("test_player_inputs:menu");
     private static final InputAction NOT_BOUND = InputAction.of("test_player_inputs:not_bound");
-    private static final InputAction CONSOLE = InputAction.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "test_console"));
+    private static final InputAction CONSOLE = EngineActions.TOGGLE_CONSOLE;
     private static final InputAxis MOVE = InputAxis.of("test_player_inputs:move");
 
     private final InputRegistry registry = new InputRegistry().declareScheme(LEFT, 0).declareScheme(RIGHT, 1)
@@ -277,7 +276,7 @@ class PlayerInputsTest {
         assertEquals(0, first.getValue(FIRE));
         assertEquals(0, first.getAxis(MOVE));
 
-        // The actions of the engine are read under the focus, whoever has the keyboard
+        // The action of the console is read under the focus, whoever has the keyboard
         inputs.players().unassign(InputScheme.KEYBOARD_MOUSE);
         assertTrue(inputs.getState(CONSOLE));
 

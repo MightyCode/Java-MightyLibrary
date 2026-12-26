@@ -2,9 +2,13 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.registry.Identifier;
 
+import java.util.Set;
+
 /**
- * Actions of the engine itself, declared with their keys by the plugin of the engine, bound in every IInputManager and
- * seen even while the console captures the inputs. A plugin changes a key with registry.inputs().replace.
+ * Actions of the engine itself, declared with their keys by the plugin of the engine, bound in every IInputManager.
+ * They are the only ones seen while someone holds the focus of the inputs (the console, a text field): the actions of
+ * the menus ({@link MenuActions}) are hidden then, as those of the game. A plugin changes a key with
+ * registry.inputs().replace.
  */
 public final class EngineActions {
     // ² (the key left of 1, whatever the layout): open or close the console, at every level
@@ -14,5 +18,12 @@ public final class EngineActions {
     // F5: reload the textures
     public static final InputAction RELOAD_TEXTURE = InputAction.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "reload_texture"));
 
+    private static final Set<InputAction> SEEN_UNDER_FOCUS = Set.of(TOGGLE_CONSOLE, DETACH_CONSOLE, RELOAD_TEXTURE);
+
     private EngineActions() {}
+
+    // An action read whoever holds the focus of the inputs
+    static boolean isSeenUnderFocus(InputAction action) {
+        return SEEN_UNDER_FOCUS.contains(action);
+    }
 }

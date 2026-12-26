@@ -12,10 +12,14 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.shader.ShaderService;
 import io.github.mightycode.mightylib.inputs.EngineActions;
+import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.InputsSection;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.FileMethods;
@@ -42,9 +46,13 @@ import org.json.JSONObject;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_F2;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_F5;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_GRAVE_ACCENT;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.all;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.button;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.key;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.mouse;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.stick;
+import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * The content of the engine, registered like the one of any plugin, before them: mandatory loaders, general commands,
@@ -106,6 +114,7 @@ final class EnginePlugin implements IPlugin {
                 .action(EngineActions.TOGGLE_CONSOLE, new InputSimple(GLFW_KEY_GRAVE_ACCENT, EInputType.Keyboard))
                 .action(EngineActions.DETACH_CONSOLE, new InputSimple(GLFW_KEY_F2, EInputType.Keyboard))
                 .action(EngineActions.RELOAD_TEXTURE, new InputSimple(GLFW_KEY_F5, EInputType.Keyboard));
+        RegisterMenuActions(registry.inputs());
 
         registry.services().sceneManager(SceneManager::new).inputManager(InputManager::new);
 
@@ -152,6 +161,25 @@ final class EnginePlugin implements IPlugin {
     // No script: fallback of the Lua service, forced by -Dmightylib.scripting=off
     static IServiceFactory<IScriptService> NoScripts(String reason) {
         return engine -> new NoScriptService(reason);
+    }
+
+    // Previous is Shift and Tab, which presses Next too: a menu reads it first
+    private static void RegisterMenuActions(InputsSection inputs) {
+        inputs.action(MenuActions.UP, any(key(GLFW_KEY_UP), button(Gamepad.BUTTON_DPAD_UP),
+                        stick(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
+                .action(MenuActions.DOWN, any(key(GLFW_KEY_DOWN), button(Gamepad.BUTTON_DPAD_DOWN),
+                        stick(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+                .action(MenuActions.LEFT, any(key(GLFW_KEY_LEFT), button(Gamepad.BUTTON_DPAD_LEFT),
+                        stick(Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
+                .action(MenuActions.RIGHT, any(key(GLFW_KEY_RIGHT), button(Gamepad.BUTTON_DPAD_RIGHT),
+                        stick(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
+                .action(MenuActions.VALIDATE, any(key(GLFW_KEY_ENTER), key(GLFW_KEY_KP_ENTER), key(GLFW_KEY_SPACE),
+                        button(Gamepad.BUTTON_SOUTH)))
+                .action(MenuActions.BACK, any(key(GLFW_KEY_ESCAPE), button(Gamepad.BUTTON_EAST)))
+                .action(MenuActions.NEXT, key(GLFW_KEY_TAB))
+                .action(MenuActions.PREVIOUS, all(any(key(GLFW_KEY_LEFT_SHIFT), key(GLFW_KEY_RIGHT_SHIFT)),
+                        key(GLFW_KEY_TAB)))
+                .action(MenuActions.CLICK, mouse(GLFW_MOUSE_BUTTON_LEFT));
     }
 
     // Null without gain tree; read in the sources of the resources (logical path)

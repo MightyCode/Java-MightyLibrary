@@ -1,148 +1,220 @@
 package io.github.mightycode.mightylib.test;
 
-import io.github.mightycode.mightylib.graphics.gui.EnumSelector;
-import io.github.mightycode.mightylib.graphics.gui.StrSelector;
-import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.inputType.EInputType;
-import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
-import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.graphics.gui.TextField;
+import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
+import io.github.mightycode.mightylib.inputs.EInputState;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.registry.EngineRegistry;
-import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
-import java.util.function.Supplier;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * A selector over values: the index kept in the values (looping or at the ends), the value and its name, a value
- * chosen by its name, the arrows clicked by the mouse (the click action of the selector), updated until the display.
+ * A selector over values in a group: Left, Right and the arrows choose the neighbor value (round the ends or not), a
+ * validation or a click between the arrows the next one; a value chosen by the code, the values replaced.
  */
-@MightySceneTest(config = ValueSelectorGLTest.Config.class)
+@MightySceneTest(config = SceneRunnerTest.Config.class)
 class ValueSelectorGLTest {
-    private static final InputAction CLICK = InputAction.of("selector:click");
+    // 300 x 40 from (100, 100): arrows of 40
+    private static final float LEFT_ARROW = 120f, MIDDLE = 250f, RIGHT_ARROW = 380f, Y = 120f;
 
-    // The engine of the kit tests with a click action on the left button of the mouse
-    static final class Config implements Supplier<EngineConfig> {
-        @Override
-        public EngineConfig get() {
-            return new SceneRunnerTest.Config().get().addPlugin(new IPlugin() {
-                @Override
-                public String namespace() {
-                    return "selector";
-                }
+    private static final class Fixture {
+        final SceneRunner runner;
+        final Scene scene;
+        final ButtonStyle style = new ButtonStyle();
+        final ButtonStyle arrows = ButtonStyle.textOnly();
+        final GUIGroup group;
+        final ValueSelector<String> selector;
+        final List<String> heard = new ArrayList<>();
 
-                @Override
-                public void register(EngineRegistry registry) {
-                    registry.inputs().action(CLICK, new InputSimple(GLFW_MOUSE_BUTTON_1, EInputType.Mouse));
-                }
-            });
+        Fixture(SceneRunner runner, Scene scene) {
+            this.runner = runner;
+            this.scene = scene;
+            group = new GUIGroup(scene.context());
+            selector = group.add(new ValueSelector<>(scene.context(), style, arrows, List.of("low", "medium", "high"))
+                    .setPosition(100, 100).setSize(300, 40).onChange(heard::add));
+        }
+
+        void update() {
+            runner.frames(1);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                group.update(0);
+                group.display();
+            }
+        }
+
+        void key(int key) {
+            runner.key(key, 1);
+            update();
+            update();
+        }
+
+        void click(float x) {
+            runner.click(GLFW_MOUSE_BUTTON_LEFT, x, Y);
+            update();
+            update();
         }
     }
 
-    @Test
-    void theIndexLoopsOrStaysAtTheEnds(SceneRunner runner) {
+    private static void withSelector(SceneRunner runner, Consumer<Fixture> test) {
         inScene(runner, scene -> {
+            runner.mouse(20f, 400f).frames(2);
+            Fixture fixture;
             try (Views.Scope ignored = Views.enter(scene)) {
-                StrSelector selector = new StrSelector(new String[]{"low", "medium", "high"}, scene.context());
-                try {
-                    assertEquals(3, selector.size());
-                    assertEquals("low", selector.getSelected());
-                    selector.setIndex(-1);
-                    assertEquals("high", selector.getSelected(), "looping: before the first, the last");
-                    selector.setIndex(3);
-                    assertEquals("low", selector.getSelected(), "looping: after the last, the first");
-
-                    // The selection is kept (not the first value, the default one)
-                    selector.setIndex(1);
-                    selector.setCanLoop(false);
-                    assertEquals("medium", selector.getSelected(), "kept by setCanLoop");
-                    selector.setIndex(-1);
-                    assertEquals("low", selector.getSelected(), "kept at the first");
-                    selector.setIndex(7);
-                    assertEquals("high", selector.getSelected(), "kept at the last");
-
-                    assertTrue(selector.setIfExists("medium"));
-                    assertEquals("medium", selector.getSelectedName());
-                    assertFalse(selector.setIfExists("ultra"));
-                    assertEquals("medium", selector.getSelected());
-                } finally {
-                    selector.unload();
-                }
-            }
-        });
-    }
-
-    @Test
-    void anEnumIsShownByTheNamesOfItsValues(SceneRunner runner) {
-        inScene(runner, scene -> {
-            try (Views.Scope ignored = Views.enter(scene)) {
-                EnumSelector<EDirection> selector = new EnumSelector<>(
-                        new EDirection[]{EDirection.Left, EDirection.Right}, scene.context());
-                try {
-                    selector.setIndex(1);
-                    assertEquals(EDirection.Right, selector.getSelected());
-                    assertEquals("Right", selector.getSelectedName());
-                    assertArrayEquals(new EDirection[]{EDirection.Left, EDirection.Right}, selector.getValues());
-                } finally {
-                    selector.unload();
-                }
-            }
-        });
-    }
-
-    // The selector from (100, 100), 400 wide: its arrows are centered at 21 % and 82 % of its width, a little below
-    // its top (an eighth of its height, 8 % of the window)
-    @Test
-    void theArrowsChooseTheNeighbourValueUntilTheDisplay(SceneRunner runner) {
-        inScene(runner, scene -> {
-            StrSelector selector;
-            float arrowY;
-            try (Views.Scope ignored = Views.enter(scene)) {
-                selector = new StrSelector(new String[]{"a", "b", "c"}, scene.context(), new Vector2f(100f, 100f),
-                        400f);
-                selector.init(CLICK);
-                arrowY = 100f + scene.context().getWindow().getInfo().getVirtualSizeCopy().y * 0.08f * 0.125f + 12f;
+                fixture = new Fixture(runner, scene);
             }
             try {
-                click(runner, scene, selector, 428f, arrowY);
-                assertEquals("b", selector.getSelected(), "right arrow");
-                assertTrue(selector.isUpdated());
-                try (Views.Scope ignored = Views.enter(scene)) {
-                    selector.display();
-                }
-                assertFalse(selector.isUpdated(), "seen by the display");
-
-                click(runner, scene, selector, 184f, arrowY);
-                click(runner, scene, selector, 184f, arrowY);
-                assertEquals("c", selector.getSelected(), "left arrow twice, looping");
-
-                // Between the arrows: nothing
-                click(runner, scene, selector, 306f, arrowY);
-                assertEquals("c", selector.getSelected());
+                test.accept(fixture);
             } finally {
                 try (Views.Scope ignored = Views.enter(scene)) {
-                    selector.unload();
+                    fixture.group.unload();
+                    fixture.style.unload();
+                    fixture.arrows.unload();
                 }
             }
         });
     }
 
-    // A click of the left button during one tick at this place of the window, the selector updated in that tick
-    private static void click(SceneRunner runner, Scene scene, StrSelector selector, float x, float y) {
-        runner.click(GLFW_MOUSE_BUTTON_1, x, y).frames(1);
-        try (Views.Scope ignored = Views.enter(scene)) {
-            selector.update();
-        }
-        runner.frames(1);
+    @Test
+    void aSelectorDisabledByItsListenerChangesOnce(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            fixture.selector.onChange(value -> {
+                fixture.heard.add(value);
+                fixture.selector.setEnabled(false);
+            });
+            fixture.click(RIGHT_ARROW);
+            assertEquals(List.of("medium"), fixture.heard);
+        });
+    }
+
+    @Test
+    void anUpdateAllocatesNothing(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            runner.mouse(MIDDLE, Y);
+            fixture.update();
+            fixture.update();
+            Scene scene = fixture.scene;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                TextField field = fixture.group.add(new TextField(scene.context(), 100, 200, 300, 40,
+                        EngineResources.DEFAULT_FONT, 20f));
+                fixture.group.add(new Button(scene.context(), fixture.style)).setPosition(100, 260);
+                Allocations.assertNoAllocationPerOperation(count -> {
+                    for (int i = 0; i < count; ++i)
+                        fixture.group.update(0.01f);
+                }, 2000);
+                assertFalse(field.hasFocus());
+            }
+        });
+    }
+
+    @Test
+    void leftAndRightChooseTheNeighborValue(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            ValueSelector<String> selector = fixture.selector;
+            assertEquals("low", selector.getSelected());
+            fixture.key(GLFW_KEY_RIGHT);
+            assertEquals("medium", selector.getSelected());
+            fixture.key(GLFW_KEY_LEFT);
+            fixture.key(GLFW_KEY_LEFT);
+            assertEquals("high", selector.getSelected(), "before the first, the last");
+            fixture.key(GLFW_KEY_ENTER);
+            assertEquals("low", selector.getSelected(), "validated: the next one");
+            assertEquals(List.of("medium", "low", "high", "low"), fixture.heard);
+
+            selector.setCanLoop(false);
+            fixture.key(GLFW_KEY_LEFT);
+            assertEquals("low", selector.getSelected());
+            assertTrue(selector.select("high"));
+            fixture.key(GLFW_KEY_RIGHT);
+            fixture.key(GLFW_KEY_ENTER);
+            assertEquals("high", selector.getSelected());
+            assertEquals(4, fixture.heard.size(), "neither select nor a move at the end is told");
+        });
+    }
+
+    @Test
+    void theArrowsAndTheMiddleAreClicked(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            fixture.click(RIGHT_ARROW);
+            assertEquals("medium", fixture.selector.getSelected(), "one step only");
+            fixture.click(LEFT_ARROW);
+            fixture.click(LEFT_ARROW);
+            assertEquals("high", fixture.selector.getSelected());
+            fixture.click(MIDDLE);
+            assertEquals("low", fixture.selector.getSelected());
+            fixture.click(500f);
+            assertEquals("low", fixture.selector.getSelected());
+
+            // Validated at the release: an arrow still counts once, and leaves the next validation alone
+            fixture.group.setTrigger(EInputState.Released);
+            fixture.click(LEFT_ARROW);
+            assertEquals("high", fixture.selector.getSelected());
+            fixture.click(MIDDLE);
+            assertEquals("low", fixture.selector.getSelected());
+            fixture.key(GLFW_KEY_ENTER);
+            assertEquals("medium", fixture.selector.getSelected());
+        });
+    }
+
+    @Test
+    void theValuesAreReplacedWhileItIsSelected(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            ValueSelector<String> selector = fixture.selector;
+            assertTrue(selector.select("medium"));
+            assertFalse(selector.select("ultra"));
+            selector.setValues(List.of("medium", "ultra"));
+            assertEquals("medium", selector.getSelected());
+            fixture.key(GLFW_KEY_RIGHT);
+            assertEquals("ultra", selector.getSelected());
+            selector.setValues(List.of("one", "two"));
+            assertEquals("one", selector.getSelected(), "gone: the first one");
+            assertEquals("one", selector.getSelectedName());
+            assertSame(selector, fixture.group.selected());
+            assertEquals(EGUIState.HOVERED, selector.state());
+            assertEquals(List.of("one", "two"), selector.getValues());
+            assertEquals(List.of("ultra"), fixture.heard);
+
+            // A single value stays
+            selector.setValues(List.of("one"));
+            fixture.key(GLFW_KEY_RIGHT);
+            assertEquals(List.of("ultra"), fixture.heard);
+            assertThrows(IllegalArgumentException.class, () -> selector.setValues(List.of()));
+            assertEquals("one", selector.getSelected());
+        });
+    }
+
+    @Test
+    void theNamesAreThoseGiven(SceneRunner runner) {
+        withSelector(runner, fixture -> {
+            try (Views.Scope ignored = Views.enter(fixture.scene)) {
+                ValueSelector<EDirection> selector = new ValueSelector<>(fixture.scene.context(), fixture.style,
+                        fixture.arrows, List.of(EDirection.Left, EDirection.Right));
+                assertEquals("Left", selector.getSelectedName());
+                selector.setNames(direction -> direction.name().toUpperCase(Locale.ROOT));
+                assertEquals("LEFT", selector.getSelectedName());
+
+                // By itself, without group: the click given to its update
+                selector.setPosition(100, 200).setSize(300, 40);
+                runner.click(GLFW_MOUSE_BUTTON_LEFT, RIGHT_ARROW, 220f).frames(1);
+                selector.update(fixture.scene.context().getInputManager(), MenuActions.CLICK);
+                assertEquals("RIGHT", selector.getSelectedName());
+                assertTrue(selector.isActivated());
+                selector.unload();
+            }
+        });
     }
 }
