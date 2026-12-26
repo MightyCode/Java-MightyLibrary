@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities.combat;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import org.joml.Vector4f;
 
 /**
@@ -235,9 +236,13 @@ public class Hurtbox extends EntityComponent {
     // The times count down while its entity is active
     final void countDown(float seconds) {
         if (invincibleRemaining > 0)
-            invincibleRemaining = Math.max(0, invincibleRemaining - seconds);
+            invincibleRemaining = Left(invincibleRemaining - seconds);
         if (knockbackRemaining > 0)
-            knockbackRemaining = Math.max(0, knockbackRemaining - seconds);
+            knockbackRemaining = Left(knockbackRemaining - seconds);
+    }
+
+    private static float Left(float seconds) {
+        return Durations.IsOver(seconds) ? 0 : seconds;
     }
 
     // A hit received: its knockback (time already scaled) and its invincibility, never shortened

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.physics.tweenings;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.tweenings.internal.*;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import org.apiguardian.api.API;
 
 import java.util.Random;
@@ -124,7 +125,8 @@ public abstract class Tweening<T> {
             overshoot = seconds;
         } else if (started) {
             elapsed += seconds;
-            if (elapsed >= duration)
+            // A loop goes on by what is really passed: ended early, its next turn would begin before 0
+            if (isEndless() ? elapsed >= duration : Durations.IsOver(duration - elapsed))
                 endTurn();
         }
 
@@ -153,7 +155,7 @@ public abstract class Tweening<T> {
             return;
         }
 
-        double past = elapsed - length;
+        double past = Math.max(0, elapsed - length);
         if (hasWayBackLeft()) {
             turnAround();
             elapsed = past;

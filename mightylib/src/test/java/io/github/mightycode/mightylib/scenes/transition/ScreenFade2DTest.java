@@ -165,4 +165,19 @@ class ScreenFade2DTest {
             GameTimeTestAccess.setClock(time, System::nanoTime);
         }
     }
+
+    // 50 ticks of 0.02f are 0.99999998 seconds
+    @Test
+    void aRoundDurationIsCoveredAtItsLastTick() {
+        AtomicInteger covered = new AtomicInteger();
+        ScreenFade2D fade = new ScreenFade2D().play(1f, 1f, covered::incrementAndGet);
+        for (int i = 0; i < 49; ++i)
+            fade.update(0.02f);
+        assertEquals(0, covered.get());
+        fade.update(0.02f);
+        assertEquals(1, covered.get());
+        for (int i = 0; i < 50; ++i)
+            fade.update(0.02f);
+        assertFalse(fade.isPlaying());
+    }
 }

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scheduling;
 
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 
 import java.util.Objects;
 
@@ -50,7 +51,7 @@ public final class Cooldown {
 
     /** Whether it can be used: the wait of the last use is over. */
     public boolean isReady() {
-        return clock.now() >= endsAt;
+        return Durations.IsOver(endsAt - clock.now());
     }
 
     /** Uses it when it is ready: true and the wait starts, else false and nothing changes. */
@@ -74,7 +75,7 @@ public final class Cooldown {
 
     /** Seconds before it is ready, 0 when it is. */
     public float remaining() {
-        return (float) Math.max(0, endsAt - clock.now());
+        return isReady() ? 0 : (float) (endsAt - clock.now());
     }
 
     /** The part of the wait already passed, for a gauge: 0 when it starts, 1 when it is ready. */

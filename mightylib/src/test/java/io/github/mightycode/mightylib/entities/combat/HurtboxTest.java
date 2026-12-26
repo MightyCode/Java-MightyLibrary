@@ -127,4 +127,19 @@ class HurtboxTest {
         world.update(TICK);
         assertEquals(1, target.received);
     }
+
+    // 1 less 100 times 0.01f is 6e-7, not 0
+    @Test
+    void aRoundTimeEndsAtItsLastTick() {
+        Fighter target = target();
+        Hurtbox hurtbox = target.component(Hurtbox.class);
+        world.add(target);
+        hurtbox.setInvincible(1);
+        for (int i = 0; i < 99; ++i)
+            world.update(0.01f);
+        assertTrue(hurtbox.isInvincible());
+        world.update(0.01f);
+        assertFalse(hurtbox.isInvincible());
+        assertEquals(0, hurtbox.invincibleRemaining());
+    }
 }

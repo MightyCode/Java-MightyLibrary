@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.scheduling;
 
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 
 import java.util.function.Consumer;
 
@@ -21,7 +22,7 @@ abstract class SequenceStep {
         @Override
         double advance(double seconds) {
             left -= seconds;
-            return left > 0 ? GOES_ON : -left;
+            return Durations.IsOver(left) ? Math.max(0, -left) : GOES_ON;
         }
     }
 
