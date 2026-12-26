@@ -107,3 +107,31 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/declared-options`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-26)
+**Fait** : les huit étapes, un commit chacune (démo, manuel et docs à part), plus un commit de corrections de montages de test.
+
+**Écarts au plan**
+- `SoundOptions.volume(identifiant)` et `SoundOptions.nodeVolume(nœud)` (l'effet) au lieu d'un seul `volume(identifiant, nœud)` : une option et son effet s'enregistrent séparément, et l'effet sert aussi à une option écrite autrement.
+- Effets appelés à un seul endroit, le début d'`Engine.loadResources`, commun aux moteurs avec et sans fenêtre.
+- `replace(option)` garde l'effet du plugin précédent et exige la même classe de valeurs ; `replace(option, effet)` le change.
+- `version()` ne bouge que si une valeur change. Choix absent de la machine : INFO, défaut, valeur gardée ; le défaut d'une liste dynamique n'est pas vérifié.
+- Un volume sur un nœud absent de l'arbre de gains est une erreur rapportée (relancée en mode strict) : un test qui démarre le plugin d'un jeu doit lui donner son arbre (`LayeredTextureLoaderTest` corrigé).
+- Les effets s'appliquent après la création des services : un réglage fait dans la fabrique d'un service (panoramique, volume général) est remplacé par l'option du moteur ; changer son défaut par `defaultValue` (`SoundBenchEngine` corrigé).
+- Un groupe de sons à volume 0 garde ses voix (règle des groupes : toutes ou aucune).
+- `IColorService.resetPicture` retiré : `resetPage(EngineOptionKeys.PICTURE_PAGE)` le remplace.
+- Module Lua écrit en Lua (colle `options.lua`), comme `random` : une signature Java ne peut pas rendre un type qui dépend de l'option.
+- `Sound2D` (zone `positional`) lit aussi l'option du panoramique. `SaveSlots2D` passe en interface fixe (`DemoZones.screen`) : ses composants sont à l'écran.
+
+**Vérifié**
+- Suite complète en trois parties lancées ensemble : bibliothèque 4886 tests, kit 535, démo 392, exemples du manuel 92 ; cinq échecs, tous dus aux deux montages ci-dessus, corrigés dans ffe54afa et relancés avec les tests qui s'en servent (`MapSoundFactoryTest`, `SoundComponentTest`, `SoundDeclarationTest`, `ScriptDataTest`, `DescribedSoundsGenComTest`, `MusicGenComTest`, `LayeredTextureLoaderTest`) : tout passe. La suite complète n'a pas été relancée ensuite (le CI la refait).
+- `python tools/manual.py build` et `python -m unittest discover -s tools/tests` (229 tests) : passent.
+- En jeu (`scenario.py`, sur ffe54afa) : options de `SaveSlots2D` changées au clavier et par la commande, rendues à leur défaut ; dans `SoundMap2D`, volume à 0,5 puis assourdissement et retour : le volume du joueur reste (0,2 × 0,25, puis 1 × 0,25) ; `leakcheck SaveSlots2D` sans fuite, 0 erreur, 0 avertissement. Zone `options` vue sur une capture.
+
+**À vérifier à la main**
+- `SaveSlots2D`, zone `options` : changer chaque option à la souris, relancer la démo, les retrouver, puis « Back to the defaults ».
+- `SoundMap2D` : `option set demo:sound.sfx 0.5`, puis G deux fois : le son revient au volume réglé, pas au maximum.
+- `option set mightylib:sound.muted_without_focus on`, puis Alt+Tab : silence, et le son reprend au retour.
+- `Gamepads2D`, vraie manette : croix haut et bas, puis une vibration : sa force suit l'option, et elle est retrouvée au lancement suivant.
+
+**Hors du dépôt** : notes ajoutées aux `docs/notes-moteur.md` d'Historia et de Dualz, ligne « Ajouter une touche à une action du moteur » retirée de `docs/manques-moteur.md` de Dualz (rangée dans `later.md`) ; non commitées dans ces dépôts.
