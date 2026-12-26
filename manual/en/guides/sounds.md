@@ -60,8 +60,8 @@ A node has two values that multiply each other: the *gain*, which is your mix an
 [[example:HarborSounds#volumes]]
 
 Come back from the dive, and the ambience is as quiet as the player asked. With a duration,
-[[api:ISoundService#changeGain(String,float,float)|changeGain]] fades from what is heard now, so two changes close
-together do not jump.
+[[api:ISoundService#changeGain(String,float,float)|changeGain]] fades from the gain the node has now, so two
+changes close together do not jump.
 
 [[api:SoundOptions#volume|SoundOptions.volume]] declares an [option](player-options.md), and
 [[api:SoundOptions#nodeVolume|nodeVolume]] is its effect: register both, and the engine keeps the value and applies it
@@ -112,8 +112,9 @@ counts:
 A sound has a place or a side, never both: the last one you give replaces the other. `playOnce` takes a side too, after
 the volume and the pitch, and [[api:ISound#setPan(float)|setPan]] moves a sound that plays.
 
-[[api:ISoundService#setPanStrength(float)|setPanStrength]] is for the options of the player: 0 puts every sound in the
-middle, for someone who hears with one ear. It is 0.8 by default, so a sound at -1 is still heard a little on the right.
+How far to the side is an option of the player, [[api:EngineOptionKeys#PAN_STRENGTH|PAN_STRENGTH]]: 0 puts every sound
+in the middle, for someone who hears with one ear. It is 0.8 by default, so a sound at -1 is still heard a little on the
+right.
 
 ## More sounds than voices
 

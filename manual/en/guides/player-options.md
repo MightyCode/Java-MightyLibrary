@@ -18,7 +18,7 @@ An [[api:io.github.mightycode.mightylib.options.Option|Option]] is a constant: i
 | [[api:io.github.mightycode.mightylib.options.Option#toggle|toggle]] | yes or no | `true` |
 | [[api:io.github.mightycode.mightylib.options.Option#range|range]] | a number between two bounds, by steps (0: no step) | `0.35` |
 | [[api:io.github.mightycode.mightylib.options.Option#integer|integer]] | an integer between two bounds | `3` |
-| [[api:io.github.mightycode.mightylib.options.Option#choice(String,E)|choice]] of an enum | one of its constants | its name |
+| [[api:io.github.mightycode.mightylib.options.Option#choice(String,E)|choice]] of an enum | one of its constants | its name in lower case: `champion` |
 | `choice` of a list of texts | one of them; a `Supplier` gives a list known only on this machine, such as its screens | the text |
 | [[api:io.github.mightycode.mightylib.options.Option#of|of]] | a type of yours, an [[api:OptionType]] | what your type writes |
 
@@ -49,8 +49,8 @@ copy that a change would leave behind.
 file. A choice that is not in the list is an error. [[api:EngineOptions#reset|reset]],
 [[api:EngineOptions#resetPage|resetPage]] and [[api:EngineOptions#resetAll|resetAll]] give the defaults back.
 
-In a Lua script, `options.get("cards:hints")` reads an option: a boolean, a number, or the name of the choice. A script
-does not change them.
+In a Lua script, `options.get("cards:hints")` reads an option: a boolean, a number, or a choice as it is kept
+(`"champion"`). A script does not change them.
 
 ## The screen of the options
 
@@ -90,8 +90,9 @@ In the folder of the player, a JSON file by plugin, that holds only what differs
 | [[api:EOptionScope#MACHINE|MACHINE]] | `options/machine/cards.json` | what suits this screen or this computer: never synchronise it |
 
 A default is not written: change it in your next version, and the players who never touched the option get the new one.
-A value your game no longer allows is read as the default, with a line in the log. The value of a choice that is absent
-today (a screen unplugged) stays in the file and comes back with it. A file that is not JSON is copied beside as
+A value your game no longer allows is read as the default, with a line in the log. A choice that is absent when the game
+starts (a screen unplugged) gives the default for this run, stays in the file, and comes back at the next run that has
+it. A file that is not JSON is copied beside as
 `.invalid` before the next change replaces it.
 
 An option that changes its identifier loses the value of the players: choose the name with care.

@@ -18,7 +18,7 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** The sounds heard at once at most, unless the configuration of the engine gives another number. */
     int DEFAULT_VOICES = 32;
 
-    /** The strength of the pan until the game sets another one ({@link #setPanStrength}). */
+    /** The strength of the pan unless the player sets another one ({@link #setPanStrength}). */
     float DEFAULT_PAN_STRENGTH = 0.8f;
 
     /**
@@ -116,7 +116,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /**
      * How far on their side the sounds go, placed or given a side, in the whole engine: from 0 (all in the middle, for
      * a player who hears with one ear) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by
-     * default.
+     * default. The option of the player EngineOptionKeys.PAN_STRENGTH sets it at the start and at each change, and is
+     * kept: a game changes the option rather than this value.
      *
      * @throws IllegalArgumentException outside 0 to 1, {@code NaN} included
      */
@@ -215,7 +216,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     float getNodeVolume(String name);
 
     /**
-     * The volume of everything heard, sounds without node included, kept from 0 to 1 (NaN is refused); 1 at the start.
+     * The volume of everything heard, sounds without node included, kept from 0 to 1 (NaN is refused). The option of
+     * the player EngineOptionKeys.MASTER_VOLUME sets it at the start and at each change, to its square.
      */
     void setMasterVolume(float volume);
 
@@ -223,7 +225,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Whether nothing is heard while no window of the engine has the focus: the sounds go on in silence and are heard
-     * again with the focus. False at the start; an engine without window always has the focus.
+     * again with the focus. An engine without window always has the focus. The option of the player
+     * EngineOptionKeys.MUTED_WITHOUT_FOCUS sets it at the start and at each change.
      */
     void setMutedWithoutFocus(boolean muted);
 
