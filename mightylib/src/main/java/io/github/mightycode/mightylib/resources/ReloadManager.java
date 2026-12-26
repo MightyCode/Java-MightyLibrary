@@ -114,20 +114,10 @@ class ReloadManager {
         DataType data = copy.reloadOf;
         copy.loadDone(true);
 
-        for (DataType dependency : data.acquiredDependencies)
-            dependency.dependents.remove(data);
-
         data.takeReloadedContent(copy);
 
         // The references to the dependencies follow them: the copy releases the previous ones
-        List<DataType> previous = new ArrayList<>(data.acquiredDependencies);
-        data.acquiredDependencies.clear();
-        data.acquiredDependencies.addAll(copy.acquiredDependencies);
-        copy.acquiredDependencies.clear();
-        copy.acquiredDependencies.addAll(previous);
-        for (DataType dependency : data.acquiredDependencies)
-            DependencyGraph.addDependent(dependency, data);
-        resources.dependencies().swapLoose(data, copy);
+        resources.dependencies().swapLinks(data, copy);
         GLElementHold.changed(data);
 
         data.reloadCopy = null;

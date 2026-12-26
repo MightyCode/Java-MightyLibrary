@@ -10,15 +10,21 @@ import java.util.Set;
  * waits for them to be ready before its own load. Main thread only.
  * <p>
  * A loose dependency is referenced too but never waited for by its data, so that a cycle is allowed (a script that
- * creates entities of a script that creates entities of the first). Such a reference alone keeps nothing: a data is
- * wanted through them only while a chain of them comes from a data wanted otherwise ({@link #isRooted}); a cycle
- * nothing else wants is unloaded. What waits for a data waits for the loose closure of that data too, except the
- * members that lead back to it (by any link): those may wait for it in turn.
+ * creates entities of a script that creates entities of the first, or that requires it). What waits for a data waits
+ * for the loose closure of that data too, except the members that lead back to it (by any link): those may wait for it
+ * in turn.
+ * <p>
+ * The references of the graph (dependencies and loose ones: links) alone keep nothing: a data is wanted through them
+ * only while a chain of links comes from a data wanted otherwise ({@link #isRooted}). What nothing wants any more is
+ * unloaded from the top, each data releasing the next ones, a cycle as a whole ({@link #unloadedTogether}): a data is
+ * never emptied while one that holds it stays, or is being computed with it.
  */
 class DependencyGraph {
     private final Resources resources;
     // Data waiting for their dependencies (the urgent ones are counted for finishedCurrentLoading)
     private final Set<DataType> waiting = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    // Data no longer wanted whose unload waits (unloadedTogether): looked at again at the next reference or end of step
+    private final Set<DataType> putOff = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     DependencyGraph(Resources resources) {
         this.resources = resources;
@@ -124,19 +130,19 @@ class DependencyGraph {
         }
     }
 
-    // Referenced otherwise than by loose dependencies
+    // Referenced otherwise than by the links of the graph
     private static boolean hasOwnReference(DataType data) {
-        return data.references.size() > data.looseReferences;
+        return data.references.size() > data.holders.size();
     }
 
     /**
-     * True when the data is referenced otherwise than by loose dependencies, or when a chain of loose references
-     * comes to it from such a data: the loose references of a cycle nothing else wants keep nothing.
+     * True when the data is referenced otherwise than by the links of the graph, or when a chain of links comes to it
+     * from such a data: the links of a cycle nothing else wants keep nothing.
      */
     boolean isRooted(DataType data) {
         if (hasOwnReference(data))
             return true;
-        if (data.looseHolders.isEmpty())
+        if (data.holders.isEmpty())
             return false;
         ++reachWalk;
         data.reach = reachWalk;
@@ -144,7 +150,7 @@ class DependencyGraph {
         reachStack.add(data);
         while (!reachStack.isEmpty()) {
             DataType current = reachStack.remove(reachStack.size() - 1);
-            for (DataType holder : current.looseHolders) {
+            for (DataType holder : current.holders) {
                 // A reload copy holds for its data, while it is its current copy
                 DataType real = holder;
                 if (holder.reloadOf != null) {
@@ -163,6 +169,107 @@ class DependencyGraph {
             }
         }
         return false;
+    }
+
+    /**
+     * What is unloaded with this data, that nothing wants any more: itself, with the other members of its cycles of
+     * links. Empty when it must wait: something outside of these cycles still holds it (unwanted too, its own unload
+     * releases this one), or a step of one of them runs (a worker may be computing it with this data; the step is
+     * cancelled). It is then looked at again by {@link #wakePutOff}, or when it is released.
+     */
+    List<DataType> unloadedTogether(DataType data) {
+        // The copy reading the new version of a data goes with it
+        if (data.reloadOf != null && data.reloadOf.reloadCopy == data) {
+            putOff.add(data);
+            return List.of();
+        }
+        if (data.deleteWanted || data.holders.isEmpty())
+            return List.of(data);
+
+        List<DataType> above = above(data);
+        boolean running = false;
+        for (DataType member : above) {
+            if (member.jobRunning) {
+                member.setCancelled(true);
+                running = true;
+            }
+        }
+        if (running || !reachesAll(data, above.size())) {
+            putOff.add(data);
+            return List.of();
+        }
+        return above;
+    }
+
+    // The data and all that hold it, near or far, marked by the current reachWalk; a data to delete goes whatever
+    // holds it
+    private List<DataType> above(DataType data) {
+        ++reachWalk;
+        data.reach = reachWalk;
+        List<DataType> above = new ArrayList<>();
+        above.add(data);
+        for (int i = 0; i < above.size(); ++i) {
+            DataType current = above.get(i);
+            if (current.reloadOf != null) {
+                if (current.reloadOf.reloadCopy == current)
+                    addAbove(current.reloadOf, above);
+            } else if (!current.deleteWanted) {
+                for (DataType holder : current.holders)
+                    addAbove(holder, above);
+            }
+        }
+        return above;
+    }
+
+    private void addAbove(DataType holder, List<DataType> above) {
+        if (holder.reach != reachWalk) {
+            holder.reach = reachWalk;
+            above.add(holder);
+        }
+    }
+
+    // True when the data leads by its links to each of the data just marked by above, as many as count: they are the
+    // cycles it is in, and nothing else
+    private boolean reachesAll(DataType data, int count) {
+        int marked = reachWalk;
+        ++reachWalk;
+        data.reach = reachWalk;
+        int reached = 1;
+        reachStack.clear();
+        reachStack.add(data);
+        while (!reachStack.isEmpty()) {
+            DataType current = reachStack.remove(reachStack.size() - 1);
+            reached += pushMarked(current.acquiredDependencies, marked) + pushMarked(current.acquiredLoose, marked);
+            DataType copy = current.reloadCopy;
+            if (copy != null && copy.reach == marked) {
+                copy.reach = reachWalk;
+                reachStack.add(copy);
+                ++reached;
+            }
+        }
+        return reached == count;
+    }
+
+    private int pushMarked(List<DataType> links, int marked) {
+        int pushed = 0;
+        for (DataType link : links) {
+            if (link.reach == marked) {
+                link.reach = reachWalk;
+                reachStack.add(link);
+                ++pushed;
+            }
+        }
+        return pushed;
+    }
+
+    // Something is referenced, or a step ended: what waited to be unloaded may be wanted again, or go now
+    void wakePutOff() {
+        if (putOff.isEmpty())
+            return;
+        List<DataType> woken = new ArrayList<>(putOff);
+        putOff.clear();
+        for (DataType data : woken)
+            resources.enqueueUpdate(data);
     }
 
     /**
@@ -212,6 +319,8 @@ class DependencyGraph {
             if (!data.acquiredDependencies.contains(dependency)) {
                 data.acquiredDependencies.add(dependency);
                 addDependent(dependency, data);
+                // Known as held before its update asks whether it is wanted
+                dependency.holders.add(data);
                 resources.addReferenceAndUpdate(dependency, data.dependencyReference());
                 if (data.urgent || (data.reloadOf != null && data.reloadOf.urgent))
                     resources.makeUrgent(dependency);
@@ -223,9 +332,7 @@ class DependencyGraph {
             if (dependency == self || data.acquiredLoose.contains(dependency))
                 continue;
             data.acquiredLoose.add(dependency);
-            // Known as held before its update asks whether it is wanted
-            dependency.looseHolders.add(data);
-            ++dependency.looseReferences;
+            dependency.holders.add(data);
             resources.addReferenceAndUpdate(dependency, data.looseReference());
             if (data.urgent || (data.reloadOf != null && data.reloadOf.urgent))
                 resources.makeUrgent(dependency);
@@ -238,6 +345,7 @@ class DependencyGraph {
             data.acquiredDependencies.clear();
             for (DataType dependency : released) {
                 dependency.dependents.remove(data);
+                dependency.holders.remove(data);
                 resources.removeReferenceAndUpdate(dependency, data.dependencyReference());
             }
         }
@@ -246,30 +354,37 @@ class DependencyGraph {
             List<DataType> released = new ArrayList<>(data.acquiredLoose);
             data.acquiredLoose.clear();
             for (DataType dependency : released) {
-                dependency.looseHolders.remove(data);
-                --dependency.looseReferences;
-                // Its update asks whether it is still wanted: the rest of a cycle follows, one release at a time
+                dependency.holders.remove(data);
                 resources.removeReferenceAndUpdate(dependency, data.looseReference());
             }
         }
     }
 
-    // The copy is committed: the loose references of each one become those of the other (the same reference names),
-    // the copy then releases the previous ones
-    void swapLoose(DataType data, DataType copy) {
-        List<DataType> previous = new ArrayList<>(data.acquiredLoose);
-        data.acquiredLoose.clear();
-        data.acquiredLoose.addAll(copy.acquiredLoose);
-        copy.acquiredLoose.clear();
-        copy.acquiredLoose.addAll(previous);
-        for (DataType dependency : data.acquiredLoose)
-            dependency.looseHolders.set(dependency.looseHolders.indexOf(copy), data);
-        for (DataType dependency : copy.acquiredLoose)
-            dependency.looseHolders.set(dependency.looseHolders.indexOf(data), copy);
+    // The copy is committed: the links of each one become those of the other (the same reference names), the copy then
+    // releases the previous ones
+    void swapLinks(DataType data, DataType copy) {
+        for (DataType dependency : data.acquiredDependencies)
+            dependency.dependents.remove(data);
+        swapLinks(data, data.acquiredDependencies, copy, copy.acquiredDependencies);
+        for (DataType dependency : data.acquiredDependencies)
+            addDependent(dependency, data);
+        swapLinks(data, data.acquiredLoose, copy, copy.acquiredLoose);
+    }
+
+    private static void swapLinks(DataType data, List<DataType> ofData, DataType copy, List<DataType> ofCopy) {
+        List<DataType> previous = new ArrayList<>(ofData);
+        ofData.clear();
+        ofData.addAll(ofCopy);
+        ofCopy.clear();
+        ofCopy.addAll(previous);
+        for (DataType dependency : ofData)
+            dependency.holders.set(dependency.holders.indexOf(copy), data);
+        for (DataType dependency : ofCopy)
+            dependency.holders.set(dependency.holders.indexOf(data), copy);
     }
 
     // A copy is not told: it waits for its dependencies to finish their own reload (isReady)
-    static void addDependent(DataType dependency, DataType dependent) {
+    private static void addDependent(DataType dependency, DataType dependent) {
         if (dependent.reloadOf == null && !dependency.dependents.contains(dependent))
             dependency.dependents.add(dependent);
     }

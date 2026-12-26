@@ -259,7 +259,7 @@ class ResourceScheduler {
     private void skipStep(DataType data) {
         data.jobRunning = false;
         ++skippedSteps;
-        resources.requestUpdate(data);
+        resources.stepEnded(data);
     }
 
     // A running step stopped itself (DataType.checkCancelled): counted with the skipped ones
