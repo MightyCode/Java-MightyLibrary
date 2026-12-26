@@ -103,3 +103,27 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/pause-and-gamepads`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-26)
+**Fait** : les cinq étapes, un commit chacune (l'étape 5 en deux : code de la démo et des exemples, puis manuel et documents). Notes écrites chez Dualz et Historia, sans commit chez eux.
+
+**Écarts au plan et raison**
+- `IInputSource.isGamepadAxisBeyond(axe, direction, seuil)`, méthode publique par défaut ajoutée : une liaison qui lit un axe comme un bouton doit dire son seuil, sinon une gâchette cachée ne se remontrerait qu'au repos complet.
+- Un changement de scène oublie aussi la mémoire des appuis (`pressedWithin`) : même bouton, même défaut.
+- `compactPlayers()` oublie aussi l'ancienne place des manettes débranchées : sinon une manette qui revient prendrait la place d'une autre ou laisserait un trou.
+- C'est le périphérique qui est caché, pas le joueur : le bouton de validation qu'un autre joueur tient à l'instant de la fermeture l'est aussi. Les lectures directes de `Gamepad` et de `getButton` ne le sont jamais.
+- L'exemple `GamepadFeedback` du manuel passe à `buttonText`.
+- Fait dans un worktree, en parallèle de `feature/loading-without-flash` : les deux branches touchent `SceneManager.changeScene` (ici un seul appel, après le déchargement de l'ancienne scène) ; petit conflit possible à la seconde fusion.
+
+**Vérifié**
+Sur le commit `a2ea27f2` (seul ce bilan vient après) :
+- suite complète `mvn -o -q test` : 5 999 tests, aucun échec ;
+- `python -m unittest discover -s tools/tests` : 229 tests, aucun échec ;
+- `python tools/manual.py build` : anglais et français construits, sans avertissement ;
+- `scenario.py` sur `Duel2D` avec deux manettes virtuelles : manette perdue = `SeatLostScreen` ouvert et `lostPlayers: [0]`, Start le ferme avec le bouton de tir tenu ; aucune erreur, aucune fuite (`leakcheck`).
+- Pas lancé : couverture (`tools/coverage.py`) et analyse (`tools/analyse.py`), donc le plancher n'est pas relevé ; pas de relecture du diff par un tiers (discussion B).
+
+**À vérifier à la main** (`Duel2D`, avec une vraie manette)
+- La débrancher pendant la manche : l'écran « Player N lost their gamepad » s'ouvre, le duel est figé. La rebrancher et tirer : la place est reprise, aucun obus ne part.
+- Rouvrir ce cas et reprendre par Start, A encore tenu : rien ne tire avant que A soit relâché puis repressé ; une direction tenue bouge le tank tout de suite.
+- Les noms des joueurs montrent le bouton de tir de son modèle (« A », « Cross », « B » sur une Nintendo).
