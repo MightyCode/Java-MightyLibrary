@@ -13,8 +13,13 @@ public final class OptionsAccess {
     private OptionsAccess() {}
 
     public interface IOptionsAccess {
-        // The options of an engine with the values of the player, read at once from the files of its folder
-        EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData);
+        // The options of an engine with the values of the player, read at once from the files of its folder; strict: an
+        // effect that fails stops the engine
+        EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
+                             boolean strict);
+
+        // The first call of the effects, in the order of the registrations
+        void applyEffects(EngineOptions options);
     }
 
     private static final AccessSlot<IOptionsAccess> OPTIONS = new AccessSlot<>(EngineOptions.class);

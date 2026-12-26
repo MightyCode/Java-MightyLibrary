@@ -31,33 +31,61 @@ public final class EngineOptions {
     private static final class State<T> {
         final Option<T> option;
         final OptionFile file;
+        // Null without effect
+        private final IOptionEffect<? super T> effect;
+        // The effect had its first call (start of the engine): the next ones follow the changes
+        boolean started;
+        // The effect runs: it can't change its own option
+        private boolean applying;
         // Boxed once: read without allocation nor lock
         volatile T value;
 
-        State(Option<T> option, OptionFile file) {
-            this.option = option;
+        State(OptionDeclaration<T> declaration, OptionFile file) {
+            option = declaration.option();
+            effect = declaration.effect();
             this.file = file;
             value = option.defaultValue();
         }
 
         String key() { return option.identifier().path(); }
+
+        void apply(Engine engine) {
+            started = true;
+            if (effect == null)
+                return;
+            applying = true;
+            try {
+                effect.apply(engine, value);
+            } finally {
+                applying = false;
+            }
+        }
+
+        void checkNotApplying() {
+            if (applying)
+                throw new IllegalStateException("The effect of the option " + option + " can't change it");
+        }
     }
 
     private final Engine engine;
+    // An effect that throws stops the engine (EngineConfig.setStrictResources)
+    private final boolean strict;
     // Fixed once built: read without lock
     private final Map<Identifier, State<?>> states = new LinkedHashMap<>();
     private final List<Option<?>> options;
     private final AtomicInteger version = new AtomicInteger();
 
-    private EngineOptions(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData) {
+    private EngineOptions(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
+                          boolean strict) {
         this.engine = engine;
+        this.strict = strict;
         Map<String, OptionFile> files = new HashMap<>();
         List<Option<?>> list = new ArrayList<>(declarations.size());
         for (OptionDeclaration<?> declaration : declarations) {
             Option<?> option = declaration.option();
             OptionFile file = files.computeIfAbsent(option.scope().folder + option.identifier().namespace(),
                     key -> new OptionFile(playerData, option.scope(), option.identifier().namespace()));
-            State<?> state = new State<>(option, file);
+            State<?> state = new State<>(declaration, file);
             Read(state);
             states.put(option.identifier(), state);
             list.add(option);
@@ -98,8 +126,10 @@ public final class EngineOptions {
     }
 
     /**
-     * Changes the option and keeps the value for the next runs: the nearest value allowed (bounds, step). Main thread.
+     * Changes the option and keeps the value for the next runs: the nearest value allowed (bounds, step). Its effect is
+     * called if the value changes. Main thread.
      * @throws IllegalArgumentException if no plugin registered the option, or the value is not one of its choices
+     * @throws IllegalStateException    from the effect of this option
      */
     public <T> void set(Option<T> option, T value) {
         checkMainThread();
@@ -143,6 +173,7 @@ public final class EngineOptions {
     }
 
     private <T> void change(State<T> state, T value) {
+        state.checkNotApplying();
         boolean changed = !value.equals(state.value);
         boolean isDefault = value.equals(state.option.defaultValue());
         // The default is not written; another value is, also over one that was refused
@@ -153,6 +184,20 @@ public final class EngineOptions {
 
         state.value = value;
         version.incrementAndGet();
+        // Before the first call of the effects, only the value changes: that call reads it
+        if (state.started)
+            applyEffect(state);
+    }
+
+    // A failure is reported and the engine goes on, unless it is strict
+    private void applyEffect(State<?> state) {
+        try {
+            state.apply(engine);
+        } catch (RuntimeException e) {
+            if (strict)
+                throw e;
+            Logger.LogException("The effect of the option " + state.option + " failed", e);
+        }
     }
 
     /** The option has its default value. Any thread. */
@@ -236,8 +281,15 @@ public final class EngineOptions {
     // The engine, by OptionsAccess
     private static final class Access implements OptionsAccess.IOptionsAccess {
         @Override
-        public EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData) {
-            return new EngineOptions(engine, declarations, playerData);
+        public EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
+                                    boolean strict) {
+            return new EngineOptions(engine, declarations, playerData, strict);
+        }
+
+        @Override
+        public void applyEffects(EngineOptions options) {
+            for (State<?> state : options.states.values())
+                options.applyEffect(state);
         }
     }
 }

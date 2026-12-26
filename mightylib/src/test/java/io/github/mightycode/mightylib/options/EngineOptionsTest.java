@@ -51,7 +51,7 @@ class EngineOptionsTest {
         for (Option<?> option : options)
             declarations.add(new OptionDeclaration<>(option, null, option.identifier().namespace()));
         return OptionsAccess.options().create(Engine.current(), declarations,
-                PlayerDataTestAccess.withExecutor(folder, workers));
+                PlayerDataTestAccess.withExecutor(folder, workers), true);
     }
 
     private void write(String path, String content) throws IOException {

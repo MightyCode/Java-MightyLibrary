@@ -793,6 +793,32 @@ class HeadlessEngineTest {
         assertThrows(IllegalStateException.class, () -> new Engine(new EngineConfig()).options());
     }
 
+    // The effects find the services, before the resources are loaded; a hook reads options already applied
+    @Test
+    void theOptionsAreAppliedBeforeTheLoadingAndTheHooks(@TempDir Path resources, @TempDir Path player) {
+        List<String> calls = new ArrayList<>();
+        IPlugin game = new IPlugin() {
+            @Override
+            public String namespace() {
+                return "options";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.lifecycle().onStarted(() -> calls.add("started"));
+                registry.options().register(LIVES, (started, value) -> {
+                    assertNotNull(started.sound());
+                    assertNull(started.sceneManager());
+                    calls.add("lives " + value + (started.resources().isInitialized() ? " loaded" : ""));
+                });
+            }
+        };
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).addPlugin(game));
+        assertEquals(List.of("lives 3", "started"), calls);
+        started.options().set(LIVES, 4);
+        assertEquals(List.of("lives 3", "started", "lives 4 loaded"), calls);
+    }
+
     @Test
     void twoEnginesHaveTheirOwnOptions(@TempDir Path resources, @TempDir Path player, @TempDir Path otherPlayer) {
         Engine other = HeadlessEngineTestAccess.start(new EngineConfig().setPlayerDataFolder(otherPlayer.toString())

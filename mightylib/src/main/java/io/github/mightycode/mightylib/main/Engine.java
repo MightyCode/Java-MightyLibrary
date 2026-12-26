@@ -900,7 +900,8 @@ public final class Engine implements IView {
             return ListError.PLUGIN_REGISTRATION_FAIL;
         }
         // Before the window and the services, which may read them
-        options = OptionsAccess.options().create(this, registrations.options(), playerData);
+        options = OptionsAccess.options().create(this, registrations.options(), playerData,
+                isStrictResources());
         // Before the shaders and the resources, which read their files in it
         try {
             // The player's configurations (configs/ of its data folder) win over every other source
@@ -1073,8 +1074,10 @@ public final class Engine implements IView {
         return ListError.NO_ERROR;
     }
 
-    // The dependencies of the resources, then their loading, then the plugins are told the engine is started
+    // The effects of the options (the services and the scene manager exist), the dependencies of the resources, then
+    // their loading, then the plugins are told the engine is started
     private void loadResources() {
+        OptionsAccess.options().applyEffects(options);
         resources.init();
         resources.load();
         lifecycle().started();
