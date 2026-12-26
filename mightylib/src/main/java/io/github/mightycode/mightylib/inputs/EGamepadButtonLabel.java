@@ -7,13 +7,25 @@ package io.github.mightycode.mightylib.inputs;
  */
 public enum EGamepadButtonLabel {
     // Order of SDL_GamepadButtonLabel, so that the SDL source copies its values
-    UNKNOWN,
-    A,
-    B,
-    X,
-    Y,
-    CROSS,
-    CIRCLE,
-    SQUARE,
-    TRIANGLE
+    UNKNOWN(""),
+    A("A"),
+    B("B"),
+    X("X"),
+    Y("Y"),
+    CROSS("Cross"),
+    CIRCLE("Circle"),
+    SQUARE("Square"),
+    TRIANGLE("Triangle");
+
+    private final String text;
+
+    EGamepadButtonLabel(String text) {
+        this.text = text;
+    }
+
+    /**
+     * Its English name for the player ("A", "Cross"), empty for {@link #UNKNOWN}: {@code Gamepad.buttonText} names
+     * every button.
+     */
+    public String text() { return text; }
 }

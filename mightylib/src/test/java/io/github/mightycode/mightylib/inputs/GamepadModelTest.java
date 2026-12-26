@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.inputs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -53,6 +55,53 @@ class GamepadModelTest {
         assertEquals(EGamepadType.UNKNOWN, gamepad.getType());
         assertEquals(EGamepadButtonLabel.A, gamepad.buttonLabel(Gamepad.BUTTON_SOUTH));
         assertEquals(EGamepadButtonLabel.UNKNOWN, Gamepad.buttonLabel(EGamepadType.JOYCON_LEFT, Gamepad.BUTTON_SOUTH));
+    }
+
+    @Test
+    void everyButtonAndAxisOfEveryModelHasAText() {
+        for (EGamepadType type : EGamepadType.values()) {
+            Set<String> texts = new HashSet<>();
+            for (int button = 0; button < Gamepad.BUTTONS; ++button) {
+                String text = Gamepad.buttonText(type, button);
+                assertFalse(text.isBlank(), type + " " + Gamepad.buttonName(button));
+                assertTrue(texts.add(text), type + ": two buttons named " + text);
+            }
+            for (int axis = 0; axis < Gamepad.AXES; ++axis)
+                assertFalse(Gamepad.axisText(type, axis).isBlank(), type + " " + Gamepad.axisName(axis));
+            assertTrue(texts.add(Gamepad.axisText(type, Gamepad.AXIS_LEFT_TRIGGER)));
+            assertTrue(texts.add(Gamepad.axisText(type, Gamepad.AXIS_RIGHT_TRIGGER)));
+        }
+        assertThrows(IllegalArgumentException.class, () -> Gamepad.buttonText(EGamepadType.PS5, Gamepad.BUTTONS));
+        assertThrows(IllegalArgumentException.class, () -> Gamepad.axisText(EGamepadType.PS5, -1));
+    }
+
+    @Test
+    void theTextsFollowTheModel() {
+        assertEquals("Cross", Gamepad.buttonText(EGamepadType.PS5, Gamepad.BUTTON_SOUTH));
+        assertEquals("Options", Gamepad.buttonText(EGamepadType.PS5, Gamepad.BUTTON_START));
+        assertEquals("Start", Gamepad.buttonText(EGamepadType.PS3, Gamepad.BUTTON_START));
+        assertEquals("Menu", Gamepad.buttonText(EGamepadType.XBOX_ONE, Gamepad.BUTTON_START));
+        assertEquals("Start", Gamepad.buttonText(EGamepadType.XBOX_360, Gamepad.BUTTON_START));
+        assertEquals("+", Gamepad.buttonText(EGamepadType.SWITCH_PRO, Gamepad.BUTTON_START));
+        assertEquals("Start", Gamepad.buttonText(EGamepadType.UNKNOWN, Gamepad.BUTTON_START));
+        assertEquals("R2", Gamepad.axisText(EGamepadType.PS4, Gamepad.AXIS_RIGHT_TRIGGER));
+        assertEquals("RT", Gamepad.axisText(EGamepadType.XBOX_ONE, Gamepad.AXIS_RIGHT_TRIGGER));
+        assertEquals("ZL", Gamepad.axisText(EGamepadType.SWITCH_PRO, Gamepad.AXIS_LEFT_TRIGGER));
+        assertEquals("Left trigger", Gamepad.axisText(EGamepadType.UNKNOWN, Gamepad.AXIS_LEFT_TRIGGER));
+        assertEquals("Left stick", Gamepad.axisText(EGamepadType.PS5, Gamepad.AXIS_LEFT_Y));
+        for (EGamepadButtonLabel label : EGamepadButtonLabel.values())
+            assertEquals(label == EGamepadButtonLabel.UNKNOWN, label.text().isEmpty());
+
+        // The label told by the pad itself comes before the one of its model
+        source.types.put(0, EGamepadType.PS5);
+        source.plug(0, true);
+        manager.updateInputs();
+        Gamepad gamepad = manager.getGamepad(0);
+        assertEquals("Circle", gamepad.buttonText(Gamepad.BUTTON_EAST));
+        assertEquals("L2", gamepad.axisText(Gamepad.AXIS_LEFT_TRIGGER));
+        gamepad.setButtonLabel(Gamepad.BUTTON_EAST, EGamepadButtonLabel.A);
+        assertEquals("A", gamepad.buttonText(Gamepad.BUTTON_EAST));
+        assertEquals("Create", gamepad.buttonText(Gamepad.BUTTON_BACK));
     }
 
     @Test

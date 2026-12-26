@@ -129,6 +129,23 @@ public final class Gamepad implements IInputDevice {
         }
     }
 
+    /**
+     * The English name of a button on a model, for a help text or a binding screen: "Cross", "Options" on a PS5 pad,
+     * "Menu" on an Xbox pad, "+" on a Nintendo pad. Never empty: the usual name ("Start") for a model that has no other
+     * or is not known.
+     */
+    public static String buttonText(EGamepadType type, int button) {
+        return GamepadTexts.OfButton(type, buttonLabel(type, button), button);
+    }
+
+    /**
+     * The English name of a trigger or of a stick on a model: "R2", "RT", "ZR"; the same for the two axes of a stick
+     * ("Left stick"). Never empty: the usual name ("Right trigger") for a model that is not known.
+     */
+    public static String axisText(EGamepadType type, int axis) {
+        return GamepadTexts.OfAxis(type, checkAxis(axis));
+    }
+
     // Labels of SOUTH, EAST, WEST, NORTH
     private static final EGamepadButtonLabel[] XBOX_LABELS = {
             EGamepadButtonLabel.A, EGamepadButtonLabel.B, EGamepadButtonLabel.X, EGamepadButtonLabel.Y
@@ -269,6 +286,17 @@ public final class Gamepad implements IInputDevice {
     public EGamepadButtonLabel buttonLabel(int button) {
         return labels[checkButton(button)];
     }
+
+    /**
+     * The English name of the button on this gamepad, by its label and its model ({@link #buttonText(EGamepadType, int)}
+     * for a model): "press Cross to start".
+     */
+    public String buttonText(int button) {
+        return GamepadTexts.OfButton(type, buttonLabel(button), button);
+    }
+
+    /** The English name of the trigger or of the stick on this gamepad ({@link #axisText(EGamepadType, int)}). */
+    public String axisText(int axis) { return axisText(type, axis); }
 
     // Player of the gamepad, NO_PLAYER if none
     public int getPlayer() { return player; }
