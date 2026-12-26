@@ -68,7 +68,6 @@ public final class ScrollList extends GUI {
     /** @param x, y, width, height area in virtual pixels (x, y = top left) */
     public ScrollList(WindowContext context, float x, float y, float width, float height,
                       float rowHeight, String fontName, float fontSize) {
-        super();
         this.context = context;
         // Its rows too are on the screen camera of the view
         Camera2D camera = referenceCamera();
