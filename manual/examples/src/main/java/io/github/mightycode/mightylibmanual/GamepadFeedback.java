@@ -14,7 +14,9 @@ import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
 import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 
@@ -101,9 +103,14 @@ public final class GamepadFeedback {
     // @end
 
     // @start region=options
-    // The rumble setting of the options menu, 0 to 1 (the game saves it with its other options)
-    static void applyRumbleSetting(GamepadManager gamepads, float setting) {
-        gamepads.setRumbleScale(setting);
+    // The slider of the options menu, for everybody: the engine applies it and keeps it for the next runs
+    static void setRumble(Engine engine, float strength) {
+        engine.options().set(EngineOptionKeys.RUMBLE, strength);
+    }
+
+    // The one a player sets as they join, times the option
+    static void setRumbleOf(GamepadManager gamepads, int player, float strength) {
+        gamepads.setRumbleScale(player, strength);
     }
     // @end
 

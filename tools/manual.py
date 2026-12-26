@@ -159,6 +159,7 @@ NAV = (
                                       "guides/combat.md", "guides/animations.md",
                                       "guides/sounds.md", "guides/music.md", "guides/game-time.md",
                                       "guides/scheduling.md", "guides/random.md",
+                                      "guides/player-options.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
                                       "guides/svg-drawings.md", "guides/svg-buttons.md",
                                       "guides/text-menus.md", "guides/gui-navigation.md", "guides/screens.md",

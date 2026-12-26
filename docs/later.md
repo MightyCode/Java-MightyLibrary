@@ -20,6 +20,7 @@ Briques et outils que le jeu a demandés, trop petits pour un point : à prendre
 - Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; page de changement des touches de l'écran d'options.
 - **Liaisons des actions du jeu par lettre de la disposition** : la console reconnaît ses raccourcis par `KeyEvent.letter()` ; les liaisons du jeu (`ActionInput`, `ActionId`) restent par position physique : à faire évoluer avec le remappage (lettre de la disposition ou position, au choix de l'action), l'étiquette montrée au joueur venant de `KeyboardManager.keyLabel`.
 - Remappage manette sauvegardé avec le clavier (`Gamepad.parseButton`/`buttonName`).
+- **Ajouter une liaison à une action d'un plugin précédent** (demandé par Dualz, faible urgence) : `registry.inputs().replace` remplace toute la liaison ; pour ajouter W et S à `MenuActions.UP` et `DOWN`, le jeu recopie les flèches, la croix et le stick du moteur et ne suit pas un changement de ces défauts. Piste : `extend(MenuActions.UP, key(GLFW_KEY_W))`.
 - Limites liées (`limites.md`) : « Entrées et manettes » (images des boutons, ensembles d'actions « jeu » et « menu », le reste des manettes). Les liaisons se sauvegardent **par schéma** (`InputScheme` : chaque moitié d'un clavier partagé, le clavier et la souris), celles des manettes à part (un schéma ne les concerne pas), jamais par joueur : échanger les côtés ne les touche pas.
 
 ## Thème, tailles automatiques et langues

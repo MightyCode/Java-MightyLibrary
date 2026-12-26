@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
@@ -10,6 +11,7 @@ import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundFalloff;
+import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 
@@ -35,6 +37,7 @@ public final class HarborSounds {
         @Override
         public void register(EngineRegistry registry) {
             registry.resources().classpath().add(new SoundLoader());
+            registry.options().register(AMBIENCE_VOLUME, SoundOptions.nodeVolume("ambience"));
         }
     }
     // @end
@@ -74,12 +77,10 @@ public final class HarborSounds {
     // @end
 
     // @start region=volumes
-    /** The slider of the options: every sound of the ambience, at once. */
-    public static void setAmbience(Engine engine, float volume) {
-        engine.sound().changeGain("ambience", volume);
-    }
+    /** What the player sets, kept by the engine: every sound of the ambience, at once. */
+    public static final Option<Float> AMBIENCE_VOLUME = SoundOptions.volume("harbor:sound.ambience").label("Ambience");
 
-    /** Under water, everything but the music is far away, in half a second. */
+    /** What the game does: under water, everything but the music is far away, in half a second. */
     public static void dive(Engine engine, boolean under) {
         engine.sound().changeGain("sfx", under ? 0.2f : 1, 0.5f);
     }

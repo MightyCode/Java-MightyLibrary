@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.graphics.color.ColorService;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
-import io.github.mightycode.mightylib.graphics.color.PictureSettings;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.ColorServiceEngineTest;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
@@ -23,7 +22,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The commands colorspace (DEV) and picture (USER) on a color service without configuration
+// The command colorspace (DEV) on a color service
 @ExtendWith(BareEngineExtension.class)
 class ColorCommandsTest {
     private ColorService colors;
@@ -36,7 +35,6 @@ class ColorCommandsTest {
         commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
         CommandOwner engine = CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE);
         commands.register(new ColorSpaceGenCom(() -> colors, () -> null), engine);
-        commands.register(new PictureGenCom(() -> colors), engine);
     }
 
     @Test
@@ -59,8 +57,6 @@ class ColorCommandsTest {
         assertTrue(commands.complete("colorspace engine ").getCandidates().containsAll(
                 List.of("linear", "gamma")));
         assertTrue(commands.complete("colorspace ").getCandidates().containsAll(List.of("engine", "view")));
-        assertTrue(commands.complete("picture ").getCandidates().containsAll(
-                List.of("gamma", "brightness", "contrast", "reset")));
     }
 
     // No scene (no engine here): the branch of the view is refused
@@ -78,31 +74,8 @@ class ColorCommandsTest {
     }
 
     @Test
-    void pictureChangesOneValueAndResets() {
-        CommandResult result = commands.execute("picture gamma 1.5");
-        assertTrue(result.isSuccess(), result.getMessage());
-        assertEquals(PictureSettings.of(1.5f, 1f, 1f), colors.picture());
-        assertEquals(1.5, result.getData().getDouble("gamma"), 1e-6);
-
-        assertTrue(commands.execute("picture contrast 0.5").isSuccess());
-        assertEquals(PictureSettings.of(1.5f, 1f, 0.5f), colors.picture());
-
-        // Out of bounds or not a number: refused, unchanged
-        assertFalse(commands.execute("picture brightness 5").isSuccess());
-        assertFalse(commands.execute("picture brightness 0.1").isSuccess());
-        assertFalse(commands.execute("picture brightness high").isSuccess());
-        assertEquals(PictureSettings.of(1.5f, 1f, 0.5f), colors.picture());
-
-        assertTrue(commands.execute("picture reset").isSuccess());
-        assertEquals(PictureSettings.DEFAULT, colors.picture());
-    }
-
-    @Test
-    void pictureIsForThePlayer() {
-        ICommandSource player = ICommandSource.Named("player", ECommandLevel.USER);
-
-        assertTrue(commands.execute("picture brightness 1.2", player).isSuccess());
-        assertFalse(commands.execute("colorspace", player).isSuccess());
+    void colorspaceIsNotForThePlayer() {
+        assertFalse(commands.execute("colorspace", ICommandSource.Named("player", ECommandLevel.USER)).isSuccess());
     }
 
     // An engine without window: the view can't be changed

@@ -94,6 +94,16 @@ class SoundGroupTest {
         assertEquals(2, service.getUsedVoices(), "a silent one keeps its voice");
         assertEquals(1, bench.device.groupPlays);
 
+        // The volumes of the player, on its node and on everything
+        service.setNodeVolume("noise", 0.5f);
+        service.setMasterVolume(0.5f);
+        bench.tick(TICK);
+        assertEquals(gain * 0.25f * 0.25f, bench.device.volumes[0], 1e-6f);
+        assertEquals(gain * 0.25f * 0.25f, group.finalVolume(0), 1e-6f);
+        service.setMasterVolume(0);
+        bench.tick(TICK);
+        assertEquals(0, bench.device.volumes[0]);
+
         group.stop();
         assertEquals(ESoundState.ENDED, group.state());
         assertEquals(0, service.getUsedVoices());

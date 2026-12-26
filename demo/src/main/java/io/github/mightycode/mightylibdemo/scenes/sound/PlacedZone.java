@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
+import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
@@ -115,9 +117,12 @@ public final class PlacedZone {
         sliders = text(MAP_BOTTOM + 6);
         shownSliders = null;
         sliderStyle = new SliderStyle();
+        EngineOptions options = scene.engine().options();
         volumeSlider = slider(rect[0] + MARGIN, width / 2 - MARGIN / 2, DEFAULT_VOLUME);
         panSlider = slider(rect[0] + rect[2] / 2 + MARGIN / 2, width / 2 - MARGIN / 2,
-                ISoundService.DEFAULT_PAN_STRENGTH);
+                options.get(EngineOptionKeys.PAN_STRENGTH));
+        // The option of the player, kept: its effect gives it to the sound
+        panSlider.onChange(value -> options.set(EngineOptionKeys.PAN_STRENGTH, (float) value));
 
         ISoundService sounds = scene.engine().sound();
         for (float[] chime : CHIMES) {
@@ -224,9 +229,11 @@ public final class PlacedZone {
 
         volumeSlider.update(scene.context().getInputManager(), ActionId.LEFT_CLICK);
         panSlider.update(scene.context().getInputManager(), ActionId.LEFT_CLICK);
+        // The option may change elsewhere (command option), and it has steps
+        if (!panSlider.isGettingDragged())
+            panSlider.setValue(scene.engine().options().get(EngineOptionKeys.PAN_STRENGTH));
         for (ISound chime : chimes)
             chime.setVolume((float) volumeSlider.getCurrentValue());
-        sounds.setPanStrength((float) panSlider.getCurrentValue());
         show();
     }
 
@@ -278,13 +285,12 @@ public final class PlacedZone {
         scene.engine().sound().debugDraw(scene.debugDraw());
     }
 
-    /** The chimes and the listener go with the scene; the strength of the pan and the drawing belong to the engine. */
+    /** The chimes and the listener go with the scene; the drawing belongs to the engine. */
     public void unload() {
         if (state == null)
             return;
         ISoundService sounds = scene.engine().sound();
         sounds.setDebugDrawEnabled(false);
-        sounds.setPanStrength(ISoundService.DEFAULT_PAN_STRENGTH);
         chimes.clear();
         for (RectangleRenderer square : squares)
             square.unload();

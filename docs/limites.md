@@ -53,7 +53,6 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Suivre un `playOnce`** : il ne rend rien, une enveloppe ne sait pas s'il a été entendu (budget, `maxVoices`, `minInterval`). Contournement : `play` pour les sons à sous-titrer exactement.
 - **Sous-titre d'une boucle dont le joueur s'approche** : l'enveloppe voit le lancement, pas l'arrivée à portée. Contournement : relire `getSounds` à chaque tick. Cible : un signal quand un son devient audible.
 - **Coût d'un service de son écrit en entier par un jeu** : non mesuré (`tickCpuMs` à -1 dans `stats`) tant qu'il n'appelle pas `EngineStats.countSoundTick`.
-- **Son sans focus** : rien ne coupe le son quand la fenêtre perd le focus ; un jeu lit `Context.isFocused()` et règle son arbre de gains. Une option du moteur avec « Options déclarées et sauvegardées » (`current.md`).
 
 ## Kit de test (`architecture/kit-de-test.md`)
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.
@@ -301,7 +300,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Salle quittée** : les particules n'ont pas de groupe ; une marque à vie infinie d'une salle retirée reste jusqu'à `clear()` ou à son remplacement.
 - **Lua** : ni repère du jeu, ni forme, ni comportement ; un flux sans entité ne se fait qu'en Java.
 - **Effets non chargés dans la commande** : `particles burst` refuse un effet qu'aucun lot n'a chargé.
-- **Réglage global de densité** (accessibilité, performance) : à revoir avec les options déclarées (`current.md`).
+- **Réglage global de densité** (accessibilité, performance) : aucun facteur commun aux émetteurs ; un jeu déclare son option (`options.md`) et la lit dans ses effets. Cible si un jeu le demande : une option du moteur qui multiplie le débit des émetteurs décoratifs.
 - **Marques très nombreuses** (des dizaines de milliers) : les graver dans une texture.
 - **Simulation sur GPU** (`futur-discussion.md`), éditeur visuel d'effets.
 
@@ -332,6 +331,10 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Caméra lue à la construction d'un renderer** : `Renderer` prend la caméra de la vue courante dans son constructeur ; hors du code d'une vue (corps d'un test, monde rempli depuis le moteur), il est refusé (proprement, sans fuite) et une entité Lua animée y devient une erreur du script. Cible si un jeu le demande : une caméra lue au dessin (vue qui dessine), pour faire ses renderers n'importe où sur le thread principal ; touche tous les renderers et leurs unités (`imagePixelsPerUnit`).
 - `Mesh.updateVbo` réutilise le buffer à taille égale (`glBufferSubData`), sinon réalloue ; les `calculate*()` allouent un `float[]` à chaque appel.
 - **Texture sRGB lue sans décodage** (`EXT_texture_sRGB_decode`, `architecture/rendu-couleur.md`) : un dessin en gamma réencode dans son shader ce que la texture sRGB vient de décoder (`textureIn`) ; l'extension lirait la texture telle quelle. À regarder si les mesures l'exigent.
+
+## Options du joueur (`architecture/options.md`)
+- **Option renommée** : une option qui change d'identifiant perd la valeur des joueurs (l'ancienne clé reste dans le fichier, ignorée) ; pas d'ancien nom à déclarer. Cible après la première version publiée d'un jeu : `Option.formerly(identifiant)`.
+- **Deux moteurs sur le même dossier** (deux lancements du jeu à la fois) : le dernier qui écrit gagne, pour tout le fichier.
 
 ## GUI (`architecture/gui.md`)
 
@@ -368,6 +371,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Clavier, souris et texte simulés sans fenêtre** : les entrées du moteur sans fenêtre ne prennent que les actions et axes simulés (`input key`, `mouse`, `click`, `scroll`, `text` répondent « No window ») ; un jeu qui teste sans fenêtre un code lisant des touches ou la souris (champ de texte, GUI) passe par un test à fenêtre, ou on donne au moteur sans fenêtre un clavier et une souris simulés (`KeyboardManager`/`MouseManager` sans `WindowInfo`) si un jeu le demande.
 
 ## Console, commandes et journal (`architecture/console.md`, `commandes.md`, `journal.md`)
+- **Filtres de la console non gardés** : l'état de `console logs` et de `console data` revient à son défaut à chaque lancement ; des options du moteur (`options.md`) si cela gêne.
 - **Overlay de debug** (stats, scène, entrées) à côté de la console. S'appuie sur thème, tailles et langues.
 - **Compteurs `stats` injectables** par les plugins (nom, unité, remise à zéro), aujourd'hui fixés par le moteur.
 - **Console** : thème (couleurs, hauteur de l'overlay, taille du texte ; la palette de `ConsoleColors` y passera) ; suggestions affichées sous la saisie en plus du Tab bash ; annuler/refaire (Ctrl+Z/Y) dans la saisie, recherche dans le journal (Ctrl+F), menu clic droit, sélection rectangulaire ; filtres par source et autres types exposés par commande (le modèle d'ensemble de types cachés existe, cf. Journal à grande échelle).

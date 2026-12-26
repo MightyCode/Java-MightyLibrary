@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.inputs.EGyroAxis;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
+import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import org.joml.Vector3f;
@@ -34,7 +36,7 @@ class Gamepads2DTest {
         gamepads.init();
         gamepad = gamepads.connectVirtual(EGamepadType.PS5);
         gamepads.updateInputs();
-        controls = new Gamepads2D.Controls(100, 100);
+        controls = new Gamepads2D.Controls(engine.engine().options(), 100, 100);
     }
 
     @AfterEach
@@ -75,13 +77,14 @@ class Gamepads2DTest {
     }
 
     @Test
-    void theDpadChangesTheScale() {
-        gamepads.setRumbleScale(0.5f);
+    void theDpadChangesTheOption() {
+        EngineOptions options = engine.engine().options();
+        options.set(EngineOptionKeys.RUMBLE, 0.5f);
         press(Gamepad.BUTTON_DPAD_UP);
-        assertEquals(0.6f, gamepads.getRumbleScale(), 1e-5f);
+        assertEquals(0.6f, options.get(EngineOptionKeys.RUMBLE), 1e-5f);
         press(Gamepad.BUTTON_DPAD_DOWN);
         press(Gamepad.BUTTON_DPAD_DOWN);
-        assertEquals(0.4f, gamepads.getRumbleScale(), 1e-5f);
+        assertEquals(0.4f, options.get(EngineOptionKeys.RUMBLE), 1e-5f);
     }
 
     @Test

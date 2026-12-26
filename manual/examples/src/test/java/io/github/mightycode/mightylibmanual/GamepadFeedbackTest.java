@@ -3,7 +3,7 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.inputs.EGamepadType;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
-import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import org.junit.jupiter.api.AfterEach;
@@ -72,7 +72,10 @@ class GamepadFeedbackTest {
     @Test
     void thePauseAndTheSettingOfThePlayer() {
         Gamepad gamepad = connect(EGamepadType.XBOX_ONE);
-        GamepadFeedback.applyRumbleSetting(gamepads, 0.5f);
+        GamepadFeedback.setRumble(engine.engine(), 0.8f);
+        assertEquals(0.8f, engine.engine().options().get(EngineOptionKeys.RUMBLE), 1e-5f);
+
+        GamepadFeedback.setRumbleOf(gamepads, 0, 0.5f);
         GamepadFeedback.onHit(gamepads, 0);
         gamepads.updateInputs();
         assertEquals(0.45f, gamepad.getRumbleHigh(), 1e-5f);

@@ -9,6 +9,8 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
+import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
@@ -28,7 +30,7 @@ import java.util.Locale;
  * rumble, sensors); sensors: a crosshair moved by the gyroscope and the fingers of a touchpad; players: one square per
  * player (up to 4), moved by the sticks.
  * Buttons of any gamepad: SOUTH a short tap, EAST an explosion that fades, WEST a purr on or off with NORTH an impact
- * over it (the effects combine), the shoulders the triggers, DPAD up and down the rumble scale, START the sensors (the
+ * over it (the effects combine), the shoulders the triggers, DPAD up and down the option of the rumble, START the sensors (the
  * crosshair follows the gyroscope, LEFT_STICK centers it), RIGHT_STICK the color of the light. The square of a
  * player: left stick moves it, right stick faster, right trigger makes it bigger, SOUTH turns it white (and taps).
  * ESCAPE: menu. Several players with one real gamepad: the command gamepad connect.
@@ -61,19 +63,21 @@ public class Gamepads2D extends Scene {
     };
 
     /*
-     * What the buttons do, without GL: the rumble presets, the scale, the sensors, the colors and the crosshair moved
+     * What the buttons do, without GL: the rumble presets, their option, the sensors, the colors and the crosshair moved
      * by the gyroscope (tested by Gamepads2DTest with a virtual gamepad).
      */
     static final class Controls {
         static final float[][] COLORS = {{1, 0, 0}, {0, 1, 0}, {0, 0.4f, 1}, {1, 0.6f, 0}, {1, 1, 1}};
 
         final Vector2f aim = new Vector2f();
+        private final EngineOptions options;
         private final Vector2f center = new Vector2f();
         // Handle of the purr of each gamepad slot, 0 when off
         private final int[] purrs = new int[GamepadManager.REAL_SLOTS + GamepadManager.VIRTUAL_SLOTS];
         private int color = -1;
 
-        Controls(float centerX, float centerY) {
+        Controls(EngineOptions options, float centerX, float centerY) {
+            this.options = options;
             center.set(centerX, centerY);
             aim.set(center);
         }
@@ -109,9 +113,9 @@ public class Gamepads2D extends Scene {
                 gamepad.rumbleTriggers(0, 0.8f, 0.4f);
 
             if (gamepad.buttonPressed(Gamepad.BUTTON_DPAD_UP))
-                gamepads.setRumbleScale(Math.min(1, Math.round(gamepads.getRumbleScale() * 10 + 1) / 10f));
+                changeRumble(0.1f);
             if (gamepad.buttonPressed(Gamepad.BUTTON_DPAD_DOWN))
-                gamepads.setRumbleScale(Math.max(0, Math.round(gamepads.getRumbleScale() * 10 - 1) / 10f));
+                changeRumble(-0.1f);
 
             if (gamepad.buttonPressed(Gamepad.BUTTON_START))
                 gamepads.setSensorsEnabled(!gamepads.isSensorsEnabled());
@@ -124,6 +128,11 @@ public class Gamepads2D extends Scene {
             }
         }
 
+        // The option of the player: kept in its bounds, and for the next runs
+        private void changeRumble(float change) {
+            options.set(EngineOptionKeys.RUMBLE, options.get(EngineOptionKeys.RUMBLE) + change);
+        }
+
         // Kept in this rectangle of the screen
         void clamp(float left, float top, float right, float bottom) {
             aim.x = Math.max(left, Math.min(right, aim.x));
@@ -132,7 +141,6 @@ public class Gamepads2D extends Scene {
     }
 
     private Controls controls;
-    private float previousScale;
     private Text info;
     private String shownInfo;
     // The rectangle the crosshair stays in: {left, top, right, bottom}
@@ -156,7 +164,7 @@ public class Gamepads2D extends Scene {
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this)
                 .keys("SOUTH tap, EAST explosion that fades, WEST purr with NORTH impacts",
-                        "The shoulders rumble the triggers, DPAD changes the scale",
+                        "The shoulders rumble the triggers, DPAD changes their option (kept)",
                         "START shows the sensors and a crosshair moved by the gyroscope",
                         "RIGHT_STICK changes the color of the light",
                         "The square of a player: left stick moves it, right stick faster, right trigger makes it "
@@ -169,7 +177,6 @@ public class Gamepads2D extends Scene {
                 .place("pads", PADS[0], PADS[1], PADS[2], PADS[3])
                 .place("sensors", SENSORS[0], SENSORS[1], SENSORS[2], SENSORS[3])
                 .place("players", PLAYERS[0], PLAYERS[1], PLAYERS[2], PLAYERS[3]);
-        previousScale = gamepads().getRumbleScale();
 
         info = new Text();
         info.setFontSize(TEXT_SIZE)
@@ -190,7 +197,7 @@ public class Gamepads2D extends Scene {
         aimArea[1] = SENSORS[1];
         aimArea[2] = SENSORS[0] + SENSORS[2] - TOUCHPAD_WIDTH - 2 * SENSORS_GAP;
         aimArea[3] = SENSORS[1] + SENSORS[3];
-        controls = new Controls((aimArea[0] + aimArea[2]) * 0.5f, (aimArea[1] + aimArea[3]) * 0.5f);
+        controls = new Controls(engine().options(), (aimArea[0] + aimArea[2]) * 0.5f, (aimArea[1] + aimArea[3]) * 0.5f);
 
         aimBackground = new RectangleRenderer("colorShape2D");
         aimBackground.setColorMode(AREA_COLOR);
@@ -312,7 +319,7 @@ public class Gamepads2D extends Scene {
     private String describe(GamepadManager gamepads) {
         StringBuilder builder = new StringBuilder();
         builder.append("Gamepads read through ").append(gamepads.getBackend().name().toLowerCase(Locale.ROOT))
-                .append(", rumble scale ").append(Math.round(gamepads.getRumbleScale() * 100)).append(" %")
+                .append(", rumble option ").append(Math.round(engine().options().get(EngineOptionKeys.RUMBLE) * 100)).append(" %")
                 .append(gamepads.isSensorsEnabled() ? ", sensors on" : ", sensors off").append("\n\n");
         if (gamepads.getConnectedGamepads().isEmpty())
             builder.append("No gamepad connected (gamepad connect --type ps5 for a virtual one)");
@@ -413,11 +420,10 @@ public class Gamepads2D extends Scene {
     public void unload() {
         super.unload();
 
-        // The game leaves this scene: nothing rumbles on, the sensors are off again, the scale as it was
+        // The game leaves this scene: nothing rumbles on, the sensors are off again
         GamepadManager gamepads = gamepads();
         gamepads.stopRumble(GamepadManager.ANY_PLAYER);
         gamepads.setSensorsEnabled(false);
-        gamepads.setRumbleScale(previousScale);
 
         if (info != null) {
             info.unload();

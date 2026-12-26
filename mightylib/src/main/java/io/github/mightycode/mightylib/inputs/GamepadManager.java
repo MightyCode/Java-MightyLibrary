@@ -4,15 +4,15 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
-import io.github.mightycode.mightylib.tweaks.FloatTweak;
-import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
 
@@ -42,10 +42,6 @@ public final class GamepadManager {
     public static final int REAL_SLOTS = 16;
     public static final int VIRTUAL_SLOTS = 8;
 
-    // The rumble scale of the debug tools: it sets the one of the manager when it moves
-    private static final FloatTweak RUMBLE_SCALE_TWEAK = Tweaks.floatValue("mightylib:gamepads.rumble_scale", 1f)
-            .range(0f, 1f)
-            .describe("Scale of every rumble of the gamepads (GamepadManager.setRumbleScale)");
     // A virtual gamepad has one touchpad of two fingers
     private static final int[] VIRTUAL_TOUCHPAD = {2, 0};
     // Seconds between two sendings of an unchanged rumble: the pad stops by itself a little after (frozen loop)
@@ -84,8 +80,8 @@ public final class GamepadManager {
     private final float[] rawAxes = new float[Gamepad.AXES];
 
     private float rumbleScale = 1;
-    // Last value of the tweak seen: the scale follows it only when it moves
-    private float rumbleScaleTweak;
+    // By player, 1 for an absent one
+    private final Map<Integer, Float> playerRumbleScales = new HashMap<>();
     private boolean rumblePaused;
     // Paused with the time of the game, apart from the pause asked by the game (pauseRumble)
     private boolean rumblePausedByGame;
@@ -144,7 +140,6 @@ public final class GamepadManager {
         connected = new ArrayList<>();
         connectedView = Collections.unmodifiableList(connected);
         autoAssign = true;
-        rumbleScaleTweak = RUMBLE_SCALE_TWEAK.get();
     }
 
     // Listen to the connections and find the gamepads already connected (seen from the next tick)
@@ -295,12 +290,6 @@ public final class GamepadManager {
     // The effects moved on, each output the strongest one scaled (0 without focus or while paused), sent when it
     // changes and every RUMBLE_RESEND seconds while it is not 0
     void updateRumble(float deltaSeconds, boolean focused) {
-        float tweak = RUMBLE_SCALE_TWEAK.get();
-        if (tweak != rumbleScaleTweak) {
-            rumbleScaleTweak = tweak;
-            rumbleScale = tweak;
-        }
-
         boolean paused = rumblePaused || rumblePausedByGame;
         float scale = focused && !paused ? rumbleScale : 0;
         // A frozen loop stops the rumble a little after the next sending that does not come
@@ -310,8 +299,9 @@ public final class GamepadManager {
             Gamepad gamepad = connected.get(i);
             gamepad.rumble.advance(paused ? 0 : deltaSeconds);
             gamepad.rumble.output(gamepad.rumbleOutput);
+            float ofPlayer = scale * getRumbleScale(gamepad.getPlayer());
             for (int output = 0; output < GamepadRumble.OUTPUTS; ++output)
-                gamepad.rumbleOutput[output] = Math.min(1, gamepad.rumbleOutput[output] * scale);
+                gamepad.rumbleOutput[output] = Math.min(1, gamepad.rumbleOutput[output] * ofPlayer);
 
             if (gamepad.isVirtual())
                 continue;
@@ -364,14 +354,36 @@ public final class GamepadManager {
     // ---- Rumble of the manager ----
 
     /**
-     * Scale of every rumble, 0 (none) to 1 (as asked): the setting of the player in the options of a game, not saved
-     * by the engine. The debug tools set it too (tweak mightylib:gamepads.rumble_scale).
+     * Scale of every rumble, 0 (none) to 1 (as asked). The option of the player EngineOptionKeys.RUMBLE sets it at the
+     * start and at each change, and is kept: a game changes the option rather than this value.
      * @throws IllegalArgumentException outside 0 to 1
      */
     public void setRumbleScale(float scale) {
+        CheckRumbleScale(scale);
+        rumbleScale = scale;
+    }
+
+    /**
+     * Scale of the rumbles of one player, 0 to 1, multiplied by the one of every rumble; kept when their gamepad
+     * changes. A game for two players sets it from an option of each one.
+     * @throws IllegalArgumentException outside 0 to 1, or for a negative player
+     */
+    public void setRumbleScale(int player, float scale) {
+        if (player < 0)
+            throw new IllegalArgumentException("A player is numbered from 0, not " + player
+                    + " (setRumbleScale(scale): every rumble)");
+        CheckRumbleScale(scale);
+        playerRumbleScales.put(player, scale);
+    }
+
+    /** The scale of the rumbles of this player alone, 1 unless set. */
+    public float getRumbleScale(int player) {
+        return playerRumbleScales.isEmpty() ? 1 : playerRumbleScales.getOrDefault(player, 1f);
+    }
+
+    private static void CheckRumbleScale(float scale) {
         if (!(scale >= 0 && scale <= 1))
             throw new IllegalArgumentException("Rumble scale must be between 0 and 1 : " + scale);
-        rumbleScale = scale;
     }
 
     public float getRumbleScale() { return rumbleScale; }

@@ -30,11 +30,11 @@ public final class ListGeneralCommand {
         registry.register(new CombatGenCom());
         registry.register(new LuaGenCom());
         registry.register(new AnimGenCom());
+        registry.register(new OptionGenCom());
         registry.register(new TweakGenCom());
         registry.register(new WebGenCom());
         registry.register(new ShadersGenCom());
         registry.register(new ColorSpaceGenCom());
-        registry.register(new PictureGenCom());
         registry.register(new LightGenCom());
         registry.register(new ScreenEffectsGenCom());
         registry.register(new CutoutGenCom());

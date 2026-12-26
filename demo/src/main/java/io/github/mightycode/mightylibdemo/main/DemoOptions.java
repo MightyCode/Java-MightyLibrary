@@ -1,0 +1,44 @@
+package io.github.mightycode.mightylibdemo.main;
+
+import io.github.mightycode.mightylib.options.EOptionScope;
+import io.github.mightycode.mightylib.options.Option;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.sounds.SoundOptions;
+
+/**
+ * The options of the demo, as a game declares its own: one of each type for its subtitles (SaveSlots2D, zone options),
+ * and the volume of two nodes of its gains (SoundMap2D, Sound2D). Kept in options/ of the folder of the player.
+ */
+public final class DemoOptions {
+    private DemoOptions() {}
+
+    /** The colors of the subtitles, white first. */
+    public enum ESubtitleColor { WHITE, YELLOW, CYAN }
+
+    public static final String SUBTITLES_PAGE = "Subtitles";
+    public static final int SMALLEST_SIZE = 14, BIGGEST_SIZE = 40;
+
+    public static final Option<Boolean> SUBTITLES = Option.toggle("demo:subtitles.shown", true)
+            .label("Subtitles").description("Writes what is said").page(SUBTITLES_PAGE);
+    // Kept apart from the others: it suits the screen, not the player
+    public static final Option<Integer> SUBTITLE_SIZE = Option.integer("demo:subtitles.size", 24, SMALLEST_SIZE,
+            BIGGEST_SIZE).label("Size").description("Height of the subtitles, for this screen").page(SUBTITLES_PAGE)
+            .scope(EOptionScope.MACHINE);
+    public static final Option<Float> SUBTITLE_OPACITY = Option.range("demo:subtitles.opacity", 1f, 0.2f, 1f, 0.05f)
+            .label("Opacity").description("Opacity of the subtitles").page(SUBTITLES_PAGE);
+    public static final Option<ESubtitleColor> SUBTITLE_COLOR = Option.choice("demo:subtitles.color",
+            ESubtitleColor.WHITE).label("Color").description("Color of the subtitles").page(SUBTITLES_PAGE);
+
+    public static final Option<Float> MUSIC_VOLUME = SoundOptions.volume("demo:sound.music").label("Music");
+    public static final Option<Float> EFFECTS_VOLUME = SoundOptions.volume("demo:sound.sfx").label("Sounds");
+
+    static void Register(EngineRegistry registry) {
+        registry.options()
+                .register(SUBTITLES)
+                .register(SUBTITLE_SIZE)
+                .register(SUBTITLE_OPACITY)
+                .register(SUBTITLE_COLOR)
+                .register(MUSIC_VOLUME, SoundOptions.nodeVolume("music"))
+                .register(EFFECTS_VOLUME, SoundOptions.nodeVolume("sfx"));
+    }
+}

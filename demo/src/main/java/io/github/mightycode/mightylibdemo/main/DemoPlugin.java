@@ -50,7 +50,7 @@ import org.json.JSONObject;
 
 /**
  * What the demo adds to the engine, like a real game: the loaders it uses, its commands, its actions and axes with
- * their default bindings (in every window of the game, not in the detached console), its scenes (DemoScenes), a service
+ * their default bindings (in every window of the game, not in the detached console), its options (DemoOptions), its scenes (DemoScenes), a service
  * (TickCounterService, shown by Services2D), a function of Java for the scripts (demo.bounce, LuaScripts2D), and hooks on the life of the engine, counted and shown by the command
  * demo:lifecycle.
  */
@@ -114,6 +114,7 @@ public class DemoPlugin implements IPlugin {
         });
 
         registerInputs(registry);
+        DemoOptions.Register(registry);
         DemoScenes.Register(registry);
         // Requires the sound, after the console when the game has one (it is then created without it otherwise)
         registry.services().register(TickCounterService.KEY, TickCounterService::new)

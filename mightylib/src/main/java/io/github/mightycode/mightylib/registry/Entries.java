@@ -60,6 +60,11 @@ final class Entries<K, V> {
                 + plugin);
     }
 
+    // Changes the value of a registered key, which keeps its plugin
+    void update(K key, V value) {
+        entries.put(key, new Entry<>(entries.get(key).plugin, value));
+    }
+
     // In registration order (a replaced entry keeps its place)
     List<V> values() {
         List<V> values = new ArrayList<>(entries.size());

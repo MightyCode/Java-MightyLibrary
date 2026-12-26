@@ -6,8 +6,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a plugin registers, by section (resources, commands, inputs, scenes, screens, services, shaders, lifecycle,
- * physics...), during IPlugin.register only. Each plugin gets its own registry, bound to its namespace: it registers
+ * What a plugin registers, by section (resources, commands, inputs, scenes, screens, options, services, shaders,
+ * lifecycle, physics...), during IPlugin.register only. Each plugin gets its own registry, bound to its namespace: it registers
  * identifiers of its namespace only, and replaces those of the others explicitly (replace). Pure data: no GL, no engine.
  */
 public final class EngineRegistry {
@@ -18,6 +18,7 @@ public final class EngineRegistry {
     private final InputsSection inputs;
     private final ScenesSection scenes;
     private final ScreensSection screens;
+    private final OptionsSection options;
     private final ServicesSection services;
     private final ShadersSection shaders;
     private final LifecycleSection lifecycle;
@@ -34,6 +35,7 @@ public final class EngineRegistry {
         inputs = new InputsSection(registrations, this);
         scenes = new ScenesSection(registrations, this);
         screens = new ScreensSection(registrations, this);
+        options = new OptionsSection(registrations, this);
         services = new ServicesSection(registrations, this);
         shaders = new ShadersSection(registrations, namespace);
         lifecycle = new LifecycleSection(registrations, namespace);
@@ -121,6 +123,12 @@ public final class EngineRegistry {
     public ScreensSection screens() {
         registrations.checkOpen();
         return screens;
+    }
+
+    /** The options of the player, kept from one run to the next (Engine.options). */
+    public OptionsSection options() {
+        registrations.checkOpen();
+        return options;
     }
 
     public ServicesSection services() {

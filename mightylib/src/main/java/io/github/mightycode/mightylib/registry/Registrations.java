@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.inputs.InputScheme;
+import io.github.mightycode.mightylib.options.OptionDeclaration;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.IResourceReader;
@@ -52,6 +53,7 @@ public final class Registrations {
     final Entries<InputScheme, Integer> inputSchemes = new Entries<>("Input scheme", InputScheme::toString);
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
     final Entries<Identifier, ScreensSection.ScreenEntry> screens = new Entries<>("Screen", Identifier::toString);
+    final Entries<Identifier, OptionDeclaration<?>> options = new Entries<>("Option", Identifier::toString);
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
     // Around the service of their key, in the order of the calls (the plugins one after the other)
     final List<ServiceWrapping<?>> serviceWrappings = new ArrayList<>();
@@ -299,6 +301,11 @@ public final class Registrations {
     // The screens of every plugin by name, frozen; null before the freeze
     public ScreenRegistry screens() {
         return screenRegistry;
+    }
+
+    /** The options of every plugin, in registration order. */
+    public List<OptionDeclaration<?>> options() {
+        return Collections.unmodifiableList(options.values());
     }
 
     // The wrappers of the services, in the order of the plugins: the last one of a service is the outermost

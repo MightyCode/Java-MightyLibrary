@@ -19,6 +19,7 @@
 - `scenes.md` (`scenes`) : cycle de vie d'une scène.
 - `ecrans.md` (`scenes/screen`) : pile d'écrans sur une scène : pause, confirmation, transitions, registre.
 - `donnees-joueur.md` (`main`) : `PlayerData`, dossier du joueur, écritures.
+- `options.md` (`options`) : options du joueur : types, déclaration, valeurs, fichiers par portée, effets, options du moteur.
 - `ressources-cpu.md` (`resources`) : types, sources, états, priorités, références par lot et par propriétaire, échecs, rechargement à chaud.
 - `ressources-gpu.md` (`graphics`) : `GLResources`, éléments GL comptés, contextes.
 - `cartes.md` (`resources/map`) : `TileMap`, Tiled, monde de cartes, préchargement des voisines.

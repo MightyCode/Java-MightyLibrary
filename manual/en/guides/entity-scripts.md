@@ -96,7 +96,8 @@ whose body overlaps the area, the caller left out; up to four names of categorie
 `physics.fits(x, y, width, height)` (no solid tile in the area) in its physics world, `sound.play(name)` and
 `sound.playAt(name, x, y)` (a sound played once and forgotten, [below](#the-sounds-of-an-entity)), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
 and `camera.position()`, `random.effects(min, max)` (a draw that changes nothing in those of the game, which
-`math.random` takes: [Random draws](random.md#in-a-script)), and at the top of the file
+`math.random` takes: [Random draws](random.md#in-a-script)), `options.get("cards:hints")` (what the player set:
+[Options of the player](player-options.md)), and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.
 

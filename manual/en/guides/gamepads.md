@@ -71,12 +71,15 @@ cutscene that holds the effects), uses the manager; the pause of the time of the
 
 ## The setting of the player
 
-Some players do not want any rumble, others want it softer. [[api:GamepadManager#setRumbleScale]] scales every rumble
-from 0 to 1. The engine does not save it: keep it with the other options of your game.
+Some players do not want any rumble, others want it softer.
+[[api:EngineOptionKeys#RUMBLE|EngineOptionKeys.RUMBLE]] is an [option of the engine](player-options.md), from 0 to 1,
+that scales every rumble and is kept for the next runs: put its slider in your options.
+[[api:GamepadManager#setRumbleScale(int,float)|setRumbleScale(player, scale)]] adds the choice of one player, which
+your game keeps itself:
 
 [[example:GamepadFeedback#options]]
 
-The debug tools change it too, with the tweak `mightylib:gamepads.rumble_scale` or the command `gamepad rumble scale`.
+The command `option set mightylib:gamepads.rumble 0.5` changes the option while you test.
 
 ## Gyroscope and accelerometer
 
@@ -122,5 +125,6 @@ strongly it rumbles. See the [commands](../reference/commands.md).
 ## See also
 
 - [Several players on one screen](local-multiplayer.md): join, play with a pad each or on a shared keyboard.
-- [Tweak values in game](tweak-values.md): try rumble scales and aiming speeds while the game runs.
+- [Options of the player](player-options.md): the slider of the rumble, kept for the next runs.
+- [Tweak values in game](tweak-values.md): try aiming speeds while the game runs.
 - [Demo scenes](../reference/demo-scenes.md): `Gamepads2D` shows all of this with your own pads.

@@ -18,7 +18,7 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** The sounds heard at once at most, unless the configuration of the engine gives another number. */
     int DEFAULT_VOICES = 32;
 
-    /** The strength of the pan until the game sets another one ({@link #setPanStrength}). */
+    /** The strength of the pan unless the player sets another one ({@link #setPanStrength}). */
     float DEFAULT_PAN_STRENGTH = 0.8f;
 
     /**
@@ -116,7 +116,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /**
      * How far on their side the sounds go, placed or given a side, in the whole engine: from 0 (all in the middle, for
      * a player who hears with one ear) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by
-     * default.
+     * default. The option of the player EngineOptionKeys.PAN_STRENGTH sets it at the start and at each change, and is
+     * kept: a game changes the option rather than this value.
      *
      * @throws IllegalArgumentException outside 0 to 1, {@code NaN} included
      */
@@ -173,15 +174,19 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      */
     long getStreamUnderruns();
 
-    /** The nodes with the gain given to each one: the one it goes to while it fades. */
+    /** The nodes with the gain the game gives to each one: the one it goes to while it fades. */
     List<KeyTreeNode<String, Float>> getGainNodes();
 
-    /** The gain of the node heard now, times those of its ancestors; 1 for an unknown node. */
+    /**
+     * The gain of the node heard now: the one of the game times the volume of the player ({@link #setNodeVolume}), times
+     * those of its ancestors; 1 for an unknown node. The master volume is not counted.
+     */
     float getNodeGain(String name);
 
     /**
      * Gives a node its own gain at once, kept from 0 to 1 (NaN is refused); its sounds and those of its descendants
-     * follow. It ends the fade of this gain, if any.
+     * follow. It ends the fade of this gain, if any. For the game (a muffled dive); the volume of the player has its
+     * own value, multiplied ({@link #setNodeVolume}).
      *
      * @return false if the node is unknown or keeps its gain
      */
@@ -190,13 +195,42 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     }
 
     /**
-     * As {@link #changeGain(String, float)}, little by little from the gain heard now, in place of the fade under way.
+     * As {@link #changeGain(String, float)}, little by little from the gain it has now, in place of the fade under way.
      * In real time, except under a node that follows the time of the game ({@link #setNodeFollowsGameTime}): the fade
      * waits while this one is paused.
      *
      * @param seconds from 0 (at once)
      */
     boolean changeGain(String name, float value, float seconds);
+
+    /**
+     * Gives a node the volume the player chose, kept from 0 to 1 (NaN is refused), 1 at the start: multiplied by the gain
+     * of the game, which goes on with its changes and fades. Given by an option ({@link SoundOptions#nodeVolume}), never
+     * by the game for its own effects.
+     *
+     * @return false for an unknown node
+     */
+    boolean setNodeVolume(String name, float volume);
+
+    /** The volume the player gave to this node alone; 1 for an unknown node. */
+    float getNodeVolume(String name);
+
+    /**
+     * The volume of everything heard, sounds without node included, kept from 0 to 1 (NaN is refused). The option of
+     * the player EngineOptionKeys.MASTER_VOLUME sets it at the start and at each change, to its square.
+     */
+    void setMasterVolume(float volume);
+
+    float getMasterVolume();
+
+    /**
+     * Whether nothing is heard while no window of the engine has the focus: the sounds go on in silence and are heard
+     * again with the focus. An engine without window always has the focus. The option of the player
+     * EngineOptionKeys.MUTED_WITHOUT_FOCUS sets it at the start and at each change.
+     */
+    void setMutedWithoutFocus(boolean muted);
+
+    boolean isMutedWithoutFocus();
 
     /**
      * Makes the sounds under this node of the gain tree (its descendants included) follow the pause of the time of the

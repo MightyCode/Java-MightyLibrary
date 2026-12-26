@@ -1,11 +1,13 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.entities.AnimationComponent;
+import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoOptions;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelTank;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
@@ -170,6 +172,23 @@ final class SmokeCases {
                         runner.key(MusicZone.NEXT, 1).untilLoaded().frames(5);
                         music = runner.execute("music").getData();
                         assertEquals(2, music.getJSONArray("musics").length(), music::toString);
+                    }),
+            scene(SaveSlots2D.class, "The options changed by the keys once their zone is gone to, moved by the command, "
+                    + "then given back their defaults")
+                    .variant("options")
+                    .afterSteps(runner -> {
+                        EngineOptions options = runner.engine().engine().options();
+                        runner.execute("zone options");
+                        // The check box, the first widget, is selected
+                        runner.frames(2).key(GLFW.GLFW_KEY_ENTER, 1).frames(2);
+                        assertFalse(options.get(DemoOptions.SUBTITLES));
+                        runner.key(GLFW.GLFW_KEY_DOWN, 1).frames(2).key(GLFW.GLFW_KEY_RIGHT, 1).frames(2);
+                        assertEquals(DemoOptions.SUBTITLE_SIZE.defaultValue() + 1, options.get(DemoOptions.SUBTITLE_SIZE));
+                        runner.execute("option set demo:subtitles.color yellow");
+                        runner.frames(2);
+                        options.resetPage(DemoOptions.SUBTITLES_PAGE);
+                        runner.frames(2);
+                        assertTrue(options.isDefault(DemoOptions.SUBTITLE_COLOR));
                     }),
             scene(SoundMap2D.class, "F goes to Sound2D and F comes back: the music goes on at its place without a cut; "
                     + "then the menu, silent. The mood changes, the character walks, each listener")

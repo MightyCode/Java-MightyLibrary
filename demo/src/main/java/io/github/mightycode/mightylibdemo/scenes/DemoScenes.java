@@ -336,8 +336,10 @@ public final class DemoScenes {
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "The data of the player: three save slots in saves/ of its folder, written on a worker "
-                            + "atomically, read again, deleted."),
+                    "The data of the player, in its folder: save slots written on a worker atomically, read again, "
+                            + "deleted; options found again at the next run.")
+                    .zone("slots", "Save slots: a counter and a square, written, read again, deleted")
+                    .zone("options", "Options: one of each type, kept at each change, given back their default"),
             scene(Vector2D.class, Vector2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The vector drawing of the engine in one world: shapes with smooth edges, strokes, points, "
                             + "lines, filled paths, curves and dashes, then SVG files with their gradients, clips and "

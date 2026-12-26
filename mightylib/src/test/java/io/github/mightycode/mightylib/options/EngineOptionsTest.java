@@ -1,0 +1,303 @@
+package io.github.mightycode.mightylib.options;
+
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.main.ManualExecutor;
+import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
+import io.github.mightycode.mightylib.options.internal.OptionsAccess;
+import org.json.JSONObject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The values of the options: read from the files of the player, changed, kept, given back to their default
+@ExtendWith(BareEngineExtension.class)
+class EngineOptionsTest {
+    private static final Option<Boolean> SUBTITLES = Option.toggle("game:subtitles", true).page("Sound");
+    private static final Option<Float> VOLUME = Option.range("game:sound.volume", 1f, 0f, 1f, 0.05f).page("Sound");
+    private static final Option<Integer> LIVES = Option.integer("game:lives", 3, 1, 9);
+    private static final Option<Float> GAMMA = Option.range("game:gamma", 1f, 0.5f, 2f, 0f)
+            .scope(EOptionScope.MACHINE).page("Picture");
+    private static final Option<Boolean> OF_MOD = Option.toggle("mod:extra", false);
+    private static final List<Option<?>> ALL = List.of(SUBTITLES, VOLUME, LIVES, GAMMA, OF_MOD);
+
+    private static final String PLAYER_FILE = "options/player/game.json";
+    private static final String MACHINE_FILE = "options/machine/game.json";
+
+    @TempDir
+    Path folder;
+
+    private final ManualExecutor workers = new ManualExecutor();
+
+    @BeforeEach
+    void setUp() {
+        MainThreadTestAccess.setCurrentAsMain();
+    }
+
+    // As a new run of the engine: only the files remain from the previous one
+    private EngineOptions start(List<Option<?>> options) {
+        workers.runAll();
+        List<OptionDeclaration<?>> declarations = new ArrayList<>();
+        for (Option<?> option : options)
+            declarations.add(new OptionDeclaration<>(option, null, option.identifier().namespace()));
+        EngineOptions created = OptionsAccess.options().create(Engine.current(), declarations,
+                PlayerDataTestAccess.withExecutor(folder, workers), true);
+        OptionsAccess.options().applyEffects(created);
+        return created;
+    }
+
+    private void write(String path, String content) throws IOException {
+        Path file = folder.resolve(path);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
+    }
+
+    private JSONObject read(String path) throws IOException {
+        workers.runAll();
+        return new JSONObject(Files.readString(folder.resolve(path)));
+    }
+
+    @Test
+    void valuesComeBackAtTheNextRun() {
+        EngineOptions options = start(ALL);
+        assertEquals(true, options.get(SUBTITLES));
+        assertTrue(options.isDefault(VOLUME));
+
+        options.set(SUBTITLES, false);
+        options.set(VOLUME, 0.35f);
+        options.set(LIVES, 12);
+        options.set(GAMMA, 1.234f);
+
+        EngineOptions next = start(ALL);
+        assertEquals(false, next.get(SUBTITLES));
+        assertEquals(0.35f, next.get(VOLUME));
+        assertFalse(next.isDefault(VOLUME));
+        assertEquals(9, next.get(LIVES));
+        assertEquals(1.234f, next.get(GAMMA));
+        assertEquals(false, next.get(OF_MOD));
+    }
+
+    // One file by namespace and by scope, with what differs from the defaults only
+    @Test
+    void onlyTheChangedValuesAreWrittenInTheFileOfTheirScope() throws IOException {
+        EngineOptions options = start(ALL);
+        workers.runAll();
+        assertFalse(Files.exists(folder.resolve("options")));
+
+        options.set(VOLUME, 0.5f);
+        options.set(GAMMA, 1.5f);
+        assertTrue(new JSONObject("{\"sound.volume\": 0.5}").similar(read(PLAYER_FILE)));
+        assertFalse(Files.exists(folder.resolve("options/player/mod.json")));
+        assertTrue(new JSONObject("{\"gamma\": 1.5}").similar(read(MACHINE_FILE)));
+
+        options.set(VOLUME, 1f);
+        assertTrue(read(PLAYER_FILE).isEmpty());
+    }
+
+    // A plugin removed, an option of an older version: what the player chose is not lost
+    @Test
+    void anUnknownKeyStaysInTheFile() throws IOException {
+        write(PLAYER_FILE, "{\"old\": [1, 2], \"lives\": 5}");
+        write("options/player/removed.json", "{\"kept\": true}");
+        EngineOptions options = start(ALL);
+        assertEquals(5, options.get(LIVES));
+
+        options.set(LIVES, 6);
+        options.resetAll();
+        assertTrue(new JSONObject("{\"old\": [1, 2]}").similar(read(PLAYER_FILE)));
+        assertEquals("{\"kept\": true}", Files.readString(folder.resolve("options/player/removed.json")));
+    }
+
+    @Test
+    void aRefusedValueGivesTheDefaultAndStaysUntilTheNextChange() throws IOException {
+        write(PLAYER_FILE, "{\"subtitles\": \"yes\", \"lives\": 50, \"sound.volume\": null}");
+        EngineOptions options = start(ALL);
+        assertEquals(true, options.get(SUBTITLES));
+        assertEquals(3, options.get(LIVES));
+        assertEquals(1f, options.get(VOLUME));
+
+        options.set(SUBTITLES, false);
+        JSONObject file = read(PLAYER_FILE);
+        assertEquals(50, file.getInt("lives"));
+        assertFalse(file.getBoolean("subtitles"));
+
+        // Set to the value already used: the refused one goes away
+        options.set(LIVES, 3);
+        assertFalse(read(PLAYER_FILE).has("lives"));
+    }
+
+    @Test
+    void aFileOfInvalidJsonIsCopiedThenWrittenAgain() throws IOException {
+        write(PLAYER_FILE, "{\"lives\": 5");
+        EngineOptions options = start(ALL);
+        assertEquals(3, options.get(LIVES));
+        workers.runAll();
+        assertEquals("{\"lives\": 5", Files.readString(folder.resolve(PLAYER_FILE)));
+        assertEquals("{\"lives\": 5", Files.readString(folder.resolve(PLAYER_FILE + ".invalid")));
+
+        options.set(LIVES, 4);
+        assertEquals(4, read(PLAYER_FILE).getInt("lives"));
+        assertEquals(4, start(ALL).get(LIVES));
+    }
+
+    // A folder in the place of the file: the system refuses to read it, as without the rights
+    @Test
+    void aFileThatCanNotBeReadIsNeverWritten() throws IOException {
+        Files.createDirectories(folder.resolve(PLAYER_FILE));
+        EngineOptions options = start(ALL);
+        assertEquals(3, options.get(LIVES));
+
+        options.set(LIVES, 4);
+        options.set(GAMMA, 2f);
+        assertEquals(4, options.get(LIVES));
+        // Only the other file is written
+        assertEquals(1, workers.size());
+        assertEquals(2f, read(MACHINE_FILE).getFloat("gamma"));
+        assertTrue(Files.isDirectory(folder.resolve(PLAYER_FILE)));
+        assertFalse(Files.exists(folder.resolve(PLAYER_FILE + ".invalid")));
+    }
+
+    @Test
+    void anOptionGivenBackToItsDefaultFollowsTheNextVersion() {
+        EngineOptions options = start(ALL);
+        options.set(LIVES, 5);
+        options.set(SUBTITLES, false);
+        options.set(VOLUME, 0f);
+        options.set(GAMMA, 2f);
+
+        options.reset(LIVES);
+        assertEquals(3, options.get(LIVES));
+        assertEquals(false, options.get(SUBTITLES));
+        options.resetPage("Sound");
+        assertTrue(options.isDefault(SUBTITLES));
+        assertTrue(options.isDefault(VOLUME));
+        assertEquals(2f, options.get(GAMMA));
+        assertThrows(IllegalArgumentException.class, () -> options.resetPage("Nowhere"));
+
+        assertEquals(7, start(List.of(LIVES.defaultValue(7))).get(LIVES));
+    }
+
+    // The default changed by a plugin: read through the constant of the game
+    @Test
+    void theOptionOfTheEngineHasTheDefaultOfThePlugins() {
+        EngineOptions options = start(List.of(LIVES.defaultValue(7)));
+        assertEquals(7, options.get(LIVES));
+        assertTrue(options.isDefault(LIVES));
+        assertEquals(7, options.registered(LIVES).defaultValue());
+        options.set(LIVES, 3);
+        assertEquals(3, start(List.of(LIVES.defaultValue(7))).get(LIVES));
+    }
+
+    // A screen unplugged: the default now, the choice of the player once it is back
+    @Test
+    void aChoiceAbsentFromTheMachineIsNotForgotten() throws IOException {
+        List<String> screens = new ArrayList<>(List.of("one", "two"));
+        Option<String> screen = Option.choice("game:screen", "auto", () -> screens).scope(EOptionScope.MACHINE);
+        EngineOptions options = start(List.of(screen, GAMMA));
+        options.set(screen, "two");
+        assertThrows(IllegalArgumentException.class, () -> options.set(screen, "three"));
+
+        screens.remove("two");
+        EngineOptions without = start(List.of(screen, GAMMA));
+        assertEquals("auto", without.get(screen));
+        without.set(GAMMA, 2f);
+        assertEquals("two", read(MACHINE_FILE).getString("screen"));
+
+        screens.add("two");
+        EngineOptions back = start(List.of(screen, GAMMA));
+        assertEquals("two", back.get(screen));
+        // The default is not in the list: allowed all the same
+        back.set(screen, "auto");
+        assertTrue(back.isDefault(screen));
+    }
+
+    // The values are read before the window, the screens are known after it: the list is asked for at the first effects
+    @Test
+    void theChoicesOfTheMachineAreAskedOnceTheWindowIsOpen() throws IOException {
+        write(MACHINE_FILE, "{\"screen\": \"two\", \"device\": \"gone\"}");
+        List<String> known = new ArrayList<>();
+        Option<String> screen = Option.choice("game:screen", "auto", () -> {
+            if (known.isEmpty())
+                throw new IllegalStateException("No window yet");
+            return known;
+        }).scope(EOptionScope.MACHINE);
+        Option<String> device = Option.choice("game:device", "auto", () -> known).scope(EOptionScope.MACHINE);
+        List<String> seen = new ArrayList<>();
+        EngineOptions options = OptionsAccess.options().create(Engine.current(), List.of(
+                new OptionDeclaration<>(screen, (engine, value) -> seen.add(value), "game"),
+                new OptionDeclaration<>(device, (engine, value) -> seen.add(value), "game")),
+                PlayerDataTestAccess.withExecutor(folder, workers), true);
+        assertEquals("two", options.get(screen));
+
+        known.addAll(List.of("one", "two"));
+        OptionsAccess.options().applyEffects(options);
+        assertEquals(List.of("two", "auto"), seen);
+        assertEquals("two", options.get(screen));
+        assertTrue(options.isDefault(device));
+        assertEquals("gone", read(MACHINE_FILE).getString("device"));
+    }
+
+    @Test
+    void aListOfTheMachineThatFailsGivesTheDefault() throws IOException {
+        write(MACHINE_FILE, "{\"screen\": \"two\"}");
+        Option<String> screen = Option.choice("game:screen", "auto", () -> {
+            throw new IllegalStateException("No list");
+        }).scope(EOptionScope.MACHINE);
+        assertEquals("auto", start(List.of(screen)).get(screen));
+        assertEquals("two", read(MACHINE_FILE).getString("screen"));
+    }
+
+    @Test
+    void theVersionMovesWithTheValues() {
+        EngineOptions options = start(ALL);
+        int version = options.version();
+        options.set(LIVES, 3);
+        assertEquals(version, options.version());
+        options.set(LIVES, 4);
+        assertNotEquals(version, options.version());
+        version = options.version();
+        options.reset(LIVES);
+        assertNotEquals(version, options.version());
+    }
+
+    @Test
+    void optionsByPageAndByName() {
+        EngineOptions options = start(ALL);
+        assertEquals(ALL, options.list());
+        assertEquals(List.of("Sound", Option.DEFAULT_PAGE, "Picture"), options.pages());
+        assertEquals(List.of(SUBTITLES, VOLUME), options.page("Sound"));
+        assertEquals(List.of(LIVES), options.match("lives"));
+        assertEquals(List.of(OF_MOD), options.match("mod:extra"));
+        assertEquals(List.of(), options.match("nothing"));
+        assertTrue(options.completions().contains("sound.volume"));
+    }
+
+    @Test
+    void mistakesAreRefused() throws InterruptedException {
+        EngineOptions options = start(List.of(LIVES));
+        assertThrows(IllegalArgumentException.class, () -> options.get(SUBTITLES));
+        assertThrows(IllegalArgumentException.class, () -> options.get(Option.toggle("game:lives", true)));
+        assertThrows(NullPointerException.class, () -> options.set(LIVES, null));
+
+        // Read from any thread, changed on the main thread only
+        List<Object> seen = new ArrayList<>();
+        Thread other = new Thread(() -> {
+            seen.add(options.get(LIVES));
+            seen.add(assertThrows(IllegalStateException.class, () -> options.set(LIVES, 4)));
+        });
+        other.start();
+        other.join();
+        assertEquals(2, seen.size());
+        assertEquals(3, options.get(LIVES));
+    }
+}

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.test.CapturedImage;
 import io.github.mightycode.mightylib.test.ImageComparison;
 import io.github.mightycode.mightylib.test.ImageTolerance;
@@ -73,7 +74,8 @@ class ReferenceImagesGLTest {
     private static final View PICTURE = new View("picture", ImageTolerance.STRICT.withDifferentPixels(48)
             .withReason("llvmpipe rounds the picture settings otherwise on Intel and AMD processors (48 pixels up to 5"
                     + " levels apart)"),
-            "picture gamma 1.4", "picture brightness 1.1", "picture contrast 1.2");
+            "option set mightylib:picture.gamma 1.4", "option set mightylib:picture.brightness 1.1",
+            "option set mightylib:picture.contrast 1.2");
 
     // Every view of the scene compared, the failures together; a machine without series skips the test
     private static void assertViews(SceneRunner runner, String scene, View... views) {
@@ -133,7 +135,7 @@ class ReferenceImagesGLTest {
             assertViews(runner, "ReferenceColorSpace2D", DEFAULT, ZOOM, PICTURE);
         } finally {
             // The engine is kept for the next test: the picture of the player back to its defaults
-            runner.execute("picture reset");
+            runner.engine().engine().options().resetPage(EngineOptionKeys.PICTURE_PAGE);
         }
     }
 
