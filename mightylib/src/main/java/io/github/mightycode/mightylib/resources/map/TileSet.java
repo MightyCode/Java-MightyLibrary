@@ -368,17 +368,25 @@ public final class TileSet extends SingleSourceDataType {
     }
 
 
+    // A tile set made by the code has no file to be read again from: it keeps what the code gave
+    @Override
+    protected void internCancelPreload() {
+        if (validPath())
+            internUnload();
+    }
+
     @Override
     protected void internUnload() {
         useRotation = false;
         useFlip = false;
+        animations.clear();
         properties = MapProperties.EMPTY;
         tileProperties.clear();
         tileShapes.clear();
         texture = "error";
         textureData = null;
 
-        tileNumber.x = 0;
-        tileNumber.y = 0;
+        tileSize.set(0, 0);
+        tileNumber.set(0, 0);
     }
 }

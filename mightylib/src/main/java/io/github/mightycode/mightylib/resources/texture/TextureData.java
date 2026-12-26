@@ -58,8 +58,8 @@ public class TextureData extends SingleSourceDataType {
         defaultTextureType = GL_TEXTURE_2D;
         defaultAspectTexture = TextureParameters.REALISTIC_PARAMETERS;
         tempBufferedImage = null;
-
-        internUnload();
+        width = -1;
+        height = -1;
     }
 
     // Subtypes give their own copy: a TextureData copy would lose what they add
