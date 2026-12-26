@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
@@ -10,14 +12,16 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.key;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.lwjgl.glfw.GLFW.*;
 
-// The keys the plugin of the engine gives to the actions of the menus, read with a simulated keyboard
+// The keys and the buttons the plugin of the engine gives to the actions of the menus, read with simulated devices
 class MenuActionsTest {
     private static final List<InputAction> ACTIONS = List.of(MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT,
             MenuActions.RIGHT, MenuActions.VALIDATE, MenuActions.BACK, MenuActions.NEXT, MenuActions.PREVIOUS,
@@ -57,6 +61,43 @@ class MenuActionsTest {
         for (int key : new int[]{GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE})
             assertPressed(inputs, List.of(MenuActions.VALIDATE), key);
         assertPressed(inputs, List.of(MenuActions.BACK), GLFW_KEY_ESCAPE);
+    }
+
+    // The cross, the left stick and the buttons of a gamepad (GLFW: y of a stick downwards)
+    @Test
+    void aGamepadPressesTheActions() {
+        GamepadManager gamepads = TestInputs.Gamepads();
+        InputManager inputs = TestInputs.KeyboardManager(gamepads, registry(List.of()));
+        inputs.bindDefaults(false);
+        Gamepad gamepad = gamepads.connectVirtual();
+        gamepads.updateInputs();
+
+        Map<InputAction, Runnable> presses = new LinkedHashMap<>();
+        presses.put(MenuActions.UP, () -> gamepad.simulateButton(Gamepad.BUTTON_DPAD_UP, 1));
+        presses.put(MenuActions.DOWN, () -> gamepad.simulateButton(Gamepad.BUTTON_DPAD_DOWN, 1));
+        presses.put(MenuActions.LEFT, () -> gamepad.simulateButton(Gamepad.BUTTON_DPAD_LEFT, 1));
+        presses.put(MenuActions.RIGHT, () -> gamepad.simulateButton(Gamepad.BUTTON_DPAD_RIGHT, 1));
+        presses.put(MenuActions.VALIDATE, () -> gamepad.simulateButton(Gamepad.BUTTON_SOUTH, 1));
+        presses.put(MenuActions.BACK, () -> gamepad.simulateButton(Gamepad.BUTTON_EAST, 1));
+        presses.forEach((action, press) -> assertPressedByGamepad(inputs, gamepads, action, press));
+
+        Map<InputAction, Runnable> pushes = Map.of(
+                MenuActions.UP, () -> gamepad.simulateAxis(Gamepad.AXIS_LEFT_Y, -1, 1),
+                MenuActions.DOWN, () -> gamepad.simulateAxis(Gamepad.AXIS_LEFT_Y, 1, 1),
+                MenuActions.LEFT, () -> gamepad.simulateAxis(Gamepad.AXIS_LEFT_X, -1, 1),
+                MenuActions.RIGHT, () -> gamepad.simulateAxis(Gamepad.AXIS_LEFT_X, 1, 1));
+        pushes.forEach((action, push) -> assertPressedByGamepad(inputs, gamepads, action, push));
+    }
+
+    private static void assertPressedByGamepad(InputManager inputs, GamepadManager gamepads, InputAction expected,
+                                               Runnable press) {
+        gamepads.updateInputs();
+        inputs.updateInputs();
+        press.run();
+        gamepads.updateInputs();
+        inputs.updateInputs();
+        for (InputAction action : ACTIONS)
+            assertEquals(action == expected, inputs.inputPressed(action), expected + ": " + action);
     }
 
     @Test
