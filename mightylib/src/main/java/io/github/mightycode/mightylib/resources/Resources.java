@@ -658,10 +658,12 @@ public final class Resources {
 
         Runnable work = () -> {
             try {
-                if (preload)
+                if (preload) {
+                    data.beginRead();
                     stepLoader.read(data);
-                else
+                } else {
                     result.success = data.runLoad();
+                }
             } catch (Throwable e) {
                 result.error = e;
             }
@@ -681,7 +683,9 @@ public final class Resources {
         data.jobRunning = false;
 
         if (result.error instanceof CancellationException) {
-            // Stopped by the loader: nothing to keep, update discards the data or starts it again
+            // Stopped by the loader: nothing to keep of a read, update discards the data or starts it again
+            if (preload)
+                data.discard();
             scheduler.stepCancelled();
         } else if (result.error instanceof ResourceException) {
             // Expected (the data is wrong, not the code): one line, no stack trace

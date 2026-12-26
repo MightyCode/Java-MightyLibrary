@@ -48,6 +48,25 @@ class ResourcesFailureTest extends ResourcesTestBase {
         assertConsistent();
     }
 
+    // The read stopped in the middle: what it had kept is given back, the next one starts from nothing
+    @Test
+    void aReadThatFailedStartsFromNothingOnceRepaired() throws Exception {
+        FakeData broken = fake(THREAD_CONTEXT, "broken");
+        broken.preloadThrows = new ResourceException("line 3: number expected");
+        batch("level", "broken");
+        start();
+
+        resources.loadBatch("level");
+        pump();
+        assertTrue(broken.hasFailed());
+
+        broken.preloadThrows = null;
+        resources.reload(broken);
+        pump();
+        assertTrue(broken.isLoaded());
+        assertConsistent();
+    }
+
     // Missing file, bad format...: the data is wrong, not the code, one line without stack trace
     @Test
     void expectedFailureIsLoggedWithoutStackTrace() throws Exception {

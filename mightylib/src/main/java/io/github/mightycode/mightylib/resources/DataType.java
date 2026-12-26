@@ -34,6 +34,9 @@ public abstract class DataType extends UUID implements LoadingElement {
     // Step where data are read from disk and dependencies are listed
     private volatile boolean correctlyPreLoaded;
 
+    // From the first line of a read until the content is discarded: a read that failed or stopped may have kept some
+    private volatile boolean readBegun;
+
     // When dependencies are loaded, this data can be loaded and well computed
     private volatile boolean correctlyLoaded;
 
@@ -277,6 +280,11 @@ public abstract class DataType extends UUID implements LoadingElement {
         return internLoad();
     }
 
+    // Just before the read, on its thread
+    final void beginRead() {
+        readBegun = true;
+    }
+
     // On failure the data stays preloaded: Resources discards it (internCancelPreload)
     final void loadDone(boolean success) {
         if (success) {
@@ -431,9 +439,10 @@ public abstract class DataType extends UUID implements LoadingElement {
     final void discard() {
         if (correctlyLoaded)
             internUnload();
-        else if (correctlyPreLoaded)
+        else if (correctlyPreLoaded || readBegun)
             internCancelPreload();
 
+        readBegun = false;
         correctlyPreLoaded = false;
         correctlyLoaded = false;
     }
@@ -461,6 +470,7 @@ public abstract class DataType extends UUID implements LoadingElement {
             return;
 
         internUnload();
+        readBegun = false;
         correctlyPreLoaded = false;
         correctlyLoaded = false;
     }
