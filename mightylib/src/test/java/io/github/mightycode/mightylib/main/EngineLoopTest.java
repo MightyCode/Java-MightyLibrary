@@ -461,6 +461,83 @@ class EngineLoopTest {
         assertEquals(0, loop.engines());
     }
 
+    // ---- Stop requested by another thread (JvmExitHook) ----
+
+    @Test
+    void aRequestedStopStopsEveryEntryWithoutRaisingTheFlag() {
+        FakeEntry first = new FakeEntry("first", 60, 60);
+        FakeEntry second = new FakeEntry("second", 60, 60);
+        FakeEntry launchedByATick = new FakeEntry("tick", 60, 60);
+        List<CompletableFuture<Integer>> launched = new ArrayList<>();
+        first.onTick = () -> {
+            launched.add(loop.launch(launchedByATick));
+            loop.requestStop();
+        };
+        CompletableFuture<Integer> firstExit = loop.launch(first);
+        CompletableFuture<Integer> secondExit = loop.launch(second);
+        assertFalse(loop.isStopping());
+
+        List<LogEntry> log = logOf(() -> assertFalse(runAndClearTheFlag()));
+
+        assertEquals(List.of("first setup", "second setup", "first tick", "first shutdown " + ListError.INTERRUPTED,
+                "second shutdown " + ListError.INTERRUPTED), events);
+        assertEquals(ListError.INTERRUPTED, (int) firstExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) secondExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) launched.get(0).getNow(-1));
+        assertTrue(loop.isStopping());
+        assertTrue(log.stream().anyMatch(entry -> entry.level() == ELogLevel.INFO
+                && entry.message().equals("The JVM exits: stopping its 3 engine(s)")), log.toString());
+        assertTrue(log.stream().noneMatch(entry -> entry.level().compareTo(ELogLevel.WARNING) >= 0), log.toString());
+    }
+
+    @Test
+    void aStopRequestedBeforeRunStopsEverythingBeforeAnySetup() {
+        CompletableFuture<Integer> exit = loop.launch(new FakeEntry("entry", 60, 60));
+
+        loop.requestStop();
+        assertFalse(runAndClearTheFlag());
+
+        assertEquals(ListError.INTERRUPTED, (int) exit.getNow(-1));
+        assertTrue(events.isEmpty(), events.toString());
+    }
+
+    @Test
+    void anInterruptionReceivedDuringARequestedStopIsGivenBack() {
+        FakeEntry first = new FakeEntry("first", 60, 60);
+        FakeEntry second = new FakeEntry("second", 60, 60);
+        first.onTick = loop::requestStop;
+        first.onShutdown = () -> Thread.currentThread().interrupt();
+        loop.launch(first);
+        loop.launch(second);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertTrue(second.shutDown);
+        assertFalse(second.interruptedInShutdown);
+    }
+
+    // The writes awaited by a shutdown already running are not cut, as an interruption would
+    @Test
+    void aStopRequestedDuringAShutdownLetsItEnd() {
+        FakeEntry closed = new FakeEntry("closed", 60, 60);
+        closed.stopAfterTicks = 1;
+        FakeEntry other = new FakeEntry("other", 60, 60);
+        List<Boolean> stopping = new ArrayList<>();
+        closed.onShutdown = () -> {
+            stopping.add(loop.isStopping());
+            loop.requestStop();
+            stopping.add(Thread.currentThread().isInterrupted());
+        };
+        CompletableFuture<Integer> closedExit = loop.launch(closed);
+        CompletableFuture<Integer> otherExit = loop.launch(other);
+
+        assertFalse(runAndClearTheFlag());
+
+        assertEquals(List.of(true, false), stopping);
+        assertEquals(ListError.NO_ERROR, (int) closedExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) otherExit.getNow(-1));
+    }
+
     @Test
     void aTurnWithoutEntryAddedAllocatesNothing() {
         Allocations.assertNoAllocationPerOperation(count -> {
