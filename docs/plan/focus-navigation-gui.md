@@ -155,3 +155,29 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/gui-navigation`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les huit étapes, un commit chacune (le manuel et les documents de l'étape 8 en deux commits). Branche `feature/gui-navigation`.
+
+**Écarts au plan et raisons**
+- Accroche de plus sur `GUI` : `interrupted()` (désactivé, caché, retiré, groupe inactif) ; sans elle, un glisser ou une saisie survivait à son élément.
+- Une validation est sautée si `onBack` a fermé le groupe au même tick ; Tab tenu ne répète pas ; de deux éléments qui se recouvrent, le dernier ajouté est sous la souris.
+- Géométrie : les éléments d'une rangée de hauteurs inégales comptent pour une même rangée, et un quart de chevauchement est toléré hors de la bande.
+- `Slider` : poignée tenue dans son rectangle, clic accepté partout dans celui-ci, `PRESSED` pendant le glisser, couleurs par défaut plus claires (l'élément choisi doit se voir).
+- `ValueSelector` : `setNames` et `setFont` en plus. `CheckBox` : la case a la taille et la place de l'icône du style.
+- `TextMenu` : sans `setClickActions`, le clic gauche valide (`MenuActions.CLICK`).
+- `Menu2D` : W et S ne déplacent plus la sélection (actions du moteur : flèches, croix, stick) ; Bas depuis Quit revient au champ.
+- `GUIWidgets2D` : zones resserrées pour faire la place de `navigation` (carré de 20 à 110 au lieu de 20 à 200). Les touches et la manette vont à la zone `navigation` seulement quand elle est mise en avant (Page Down ou `zone navigation`), sinon le même Entrée validait aussi la zone `menu` et secouait le carré ; la souris y marche toujours. D'où `DemoZones.isCurrent` et `DemoZones.status`.
+- Les notes écrites dans `docs/notes-moteur.md` d'Historia et de Dualz ne sont pas commitées : leurs dépôts ont d'autres changements en cours.
+
+**Vérifié**
+- Suite complète sur `b19f2330` (par `coverage.py`, tous modules, GL compris) : 5 844 tests, aucun échec, 25 désactivés. Un premier passage avait relevé `PlayerInputsTest`, qui inventait une action `mightylib` : il lit maintenant celle de la console, les seules actions nommées du moteur restant lues sous un focus (décision 7).
+- `python tools/manual.py build` (anglais et français) et tests de `tools/tests` sur `b269f774` ; depuis, seuls un appel redondant, un test et des documents internes ont changé.
+- En jeu (`scenario.py`) : `Menu2D` aux flèches et à Entrée (scène ouverte), zone `navigation` (grille, trou sauté, passage au second panneau, case, saisie puis Tab, ligne validée), `leakcheck` de `GUIWidgets2D` et de `Menu2D` sans fuite, ni erreur ni avertissement au journal.
+- Couverture 92,09 % des lignes ; plancher laissé à 91, le CI mesurant environ 0,2 point de moins que cette machine.
+
+**À vérifier à la main**
+- `Menu2D` et la zone `navigation` de `GUIWidgets2D` (Page Down jusqu'à elle, ou `zone navigation`) : à la manette réelle seule (croix, stick, sud, est), puis au clavier seul, puis à la souris seule.
+- Zone `navigation`, slider « volume » tenu à gauche puis à droite : vitesse agréable, arrêt à la borne, aucune sortie du slider.
+- Passer du clavier à la souris et revenir : un seul élément en évidence à tout moment dans la zone.
+- Aspect des trois zones resserrées de `GUIWidgets2D` et de la page « Menus with a gamepad » (`python tools/manual.py serve`).
