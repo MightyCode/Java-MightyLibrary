@@ -279,8 +279,7 @@ public final class TestEngine implements AutoCloseable {
     public TestEngine step() {
         enter();
         try {
-            clock.addAndGet(Math.round((double) NANOS_PER_SECOND / config.getTps()));
-            KitEngineAccess.tick(engine);
+            tick();
             KitEngineAccess.frame(engine, Long.MAX_VALUE);
         } finally {
             exit();
@@ -292,6 +291,27 @@ public final class TestEngine implements AutoCloseable {
         for (int i = 0; i < count; i++)
             step();
         return this;
+    }
+
+    /**
+     * Ticks only (no frame): the rules of a long game without the cost of its images. The loading, the tasks of the
+     * main thread and the drawings wait for the next frame.
+     */
+    public TestEngine ticks(int count) {
+        enter();
+        try {
+            for (int i = 0; i < count; i++)
+                tick();
+        } finally {
+            exit();
+        }
+        return this;
+    }
+
+    // The time moves by one tick first
+    private void tick() {
+        clock.addAndGet(Math.round((double) NANOS_PER_SECOND / config.getTps()));
+        KitEngineAccess.tick(engine);
     }
 
     /** Frames only (no tick), the time does not move: loading, GL elements, display. */

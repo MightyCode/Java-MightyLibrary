@@ -60,9 +60,11 @@ class Throw2DTest {
         return selected.label();
     }
 
+    // Not drawn: the flights of every test would take minutes without graphics card; one frame at the end
     private void until(SceneRunner runner, EThrowPhase phase) {
         for (int i = 0; i < LONGEST_TURN && level.phase() != phase; ++i)
-            runner.frames(1);
+            runner.ticks(1);
+        runner.engine().frames(1);
         assertEquals(phase, level.phase());
     }
 
@@ -79,7 +81,7 @@ class Throw2DTest {
             press(runner, 10);
             until(runner, EThrowPhase.LANDED);
             for (int i = 0; i < LONGEST_TURN && level.phase() == EThrowPhase.LANDED; ++i)
-                runner.frames(1);
+                runner.ticks(1);
         }
         assertEquals(EThrowPhase.RESULT, level.phase());
         return winds;
@@ -215,7 +217,7 @@ class Throw2DTest {
         until(runner, EThrowPhase.FLIGHT);
         runner.key(GLFW_KEY_ESCAPE, 1).frames(3);
         String trace = level.trace();
-        runner.frames(200);
+        runner.ticks(200);
         assertEquals(trace, level.trace());
         choose(runner, "Resume");
         until(runner, EThrowPhase.LANDED);
@@ -312,17 +314,17 @@ class Throw2DTest {
     void aPlayerWhoDoesNothingIsWarnedThenPassed(SceneRunner runner) {
         open(runner);
         choose(runner, "2 players");
-        runner.frames(ticks(runner, Throw2D.WARN_AFTER - 0.5f));
+        runner.ticks(ticks(runner, Throw2D.WARN_AFTER - 0.5f));
         assertFalse(texts(runner).contains("it is your turn"));
-        runner.frames(ticks(runner, 1));
+        runner.ticks(ticks(runner, 1));
         assertTrue(texts(runner).contains("Player 1, it is your turn"));
 
         // An input puts both off
         runner.key(GLFW_KEY_DOWN, 1).frames(3);
         assertFalse(texts(runner).contains("it is your turn"));
-        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
+        runner.ticks(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
         assertEquals(EThrowPhase.CHOICE, level.phase());
-        runner.frames(ticks(runner, 0.6f));
+        runner.ticks(ticks(runner, 0.6f));
         assertEquals(EThrowPhase.LANDED, level.phase());
         assertTrue(level.isPassed());
         assertEquals(List.of(0f), level.distances(0));
@@ -330,12 +332,12 @@ class Throw2DTest {
         // The next player has the whole time, the wait of the aim as that of the choice
         until(runner, EThrowPhase.CHOICE);
         assertEquals(1, level.player());
-        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
+        runner.ticks(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
         assertEquals(EThrowPhase.CHOICE, level.phase());
         choose(runner, "Light stone");
-        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
+        runner.ticks(ticks(runner, Throw2D.PASS_AFTER - 0.5f));
         assertEquals(EThrowPhase.AIM, level.phase());
-        runner.frames(ticks(runner, 0.6f));
+        runner.ticks(ticks(runner, 0.6f));
         assertTrue(level.isPassed());
     }
 
@@ -343,18 +345,18 @@ class Throw2DTest {
     void aTurnDoesNotPassInAPauseNorInTheFlight(SceneRunner runner) {
         open(runner);
         choose(runner, "1 player");
-        runner.frames(ticks(runner, Throw2D.PASS_AFTER - 1));
-        runner.key(GLFW_KEY_ESCAPE, 1).frames(ticks(runner, Throw2D.PASS_AFTER * 2));
+        runner.ticks(ticks(runner, Throw2D.PASS_AFTER - 1));
+        runner.key(GLFW_KEY_ESCAPE, 1).ticks(ticks(runner, Throw2D.PASS_AFTER * 2));
         assertEquals(EThrowPhase.CHOICE, level.phase());
         choose(runner, "Resume");
-        runner.frames(ticks(runner, 1));
+        runner.ticks(ticks(runner, 1));
         assertEquals(EThrowPhase.CHOICE, level.phase());
 
         // Lifted without any input of the window
         assertTrue(runner.execute("time pause").isSuccess());
-        runner.frames(ticks(runner, Throw2D.PASS_AFTER * 2));
+        runner.ticks(ticks(runner, Throw2D.PASS_AFTER * 2));
         assertTrue(runner.execute("time resume").isSuccess());
-        runner.frames(ticks(runner, 1));
+        runner.ticks(ticks(runner, 1));
         assertEquals(EThrowPhase.CHOICE, level.phase());
 
         // A flight that a slow motion makes longer than the wait
@@ -362,7 +364,7 @@ class Throw2DTest {
         press(runner, 60);
         assertEquals(EThrowPhase.FLIGHT, level.phase());
         game(runner).setScale(0.01f);
-        runner.frames(ticks(runner, Throw2D.PASS_AFTER + 1));
+        runner.ticks(ticks(runner, Throw2D.PASS_AFTER + 1));
         assertEquals(EThrowPhase.FLIGHT, level.phase());
         game(runner).setScale(1);
         until(runner, EThrowPhase.LANDED);
@@ -410,7 +412,7 @@ class Throw2DTest {
         choose(runner, "4 players");
         windTo(runner, true);
         choose(runner, "Light stone");
-        runner.keyHold(GLFW_KEY_SPACE).frames(ticks(runner, Throw2D.FULL));
+        runner.keyHold(GLFW_KEY_SPACE).ticks(ticks(runner, Throw2D.FULL));
         assertEquals(0, scene.field().groundScroll().x());
         runner.keyRelease(GLFW_KEY_SPACE).frames(5);
         assertEquals(EThrowPhase.FLIGHT, level.phase());

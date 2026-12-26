@@ -158,6 +158,15 @@ public final class SceneRunner {
         return this;
     }
 
+    /**
+     * Ticks without drawing ({@link TestEngine#ticks}): the long waits of a test that checks rules, much faster than
+     * {@link #frames} on a machine without graphics card. What is drawn is that of the next frame.
+     */
+    public SceneRunner ticks(int count) {
+        engine.ticks(count);
+        return this;
+    }
+
     public CommandResult execute(String line) {
         return engine.execute(line);
     }

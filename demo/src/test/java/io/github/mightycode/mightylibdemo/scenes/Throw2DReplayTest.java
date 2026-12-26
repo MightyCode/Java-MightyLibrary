@@ -30,29 +30,30 @@ class Throw2DReplayTest {
     private SceneRunner runner;
     private ThrowLevel level;
 
-    private void frames(int count) {
+    // Not drawn: thousands of images would take minutes without graphics card
+    private void ticks(int count) {
         for (int i = 0; i < count; ++i) {
-            runner.frames(1);
+            runner.ticks(1);
             trace.add(level.trace());
         }
     }
 
     private void until(EThrowPhase phase) {
         for (int i = 0; i < LONGEST_TURN && level.phase() != phase; ++i)
-            frames(1);
+            ticks(1);
         assertEquals(phase, level.phase());
     }
 
     private void key(int key, int ticks) {
         runner.key(key, ticks);
-        frames(ticks + 2);
+        ticks(ticks + 2);
     }
 
     // Two players, the heavy stone at their second turn, from the choice of the first one to the result
     private void playTheTurns() {
         for (int turn = 0; turn < HELD.length; ++turn) {
             until(EThrowPhase.CHOICE);
-            frames(3);
+            ticks(3);
             if (turn / 2 == 1)
                 key(GLFW_KEY_DOWN, 1);
             key(GLFW_KEY_SPACE, 1);
@@ -76,7 +77,7 @@ class Throw2DReplayTest {
 
         runner.start("Throw2D").untilLoaded();
         level = assertInstanceOf(Throw2D.class, runner.scene()).level();
-        frames(5);
+        ticks(5);
         key(GLFW_KEY_DOWN, 1);
         key(GLFW_KEY_SPACE, 1);
         assertEquals(2, level.playerCount());
