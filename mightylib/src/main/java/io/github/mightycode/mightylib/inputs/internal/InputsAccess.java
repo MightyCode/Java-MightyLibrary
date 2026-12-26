@@ -1,0 +1,30 @@
+package io.github.mightycode.mightylib.inputs.internal;
+
+import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+
+/** The access of the engine to the package-private members of the inputs (AccessSlot). */
+public final class InputsAccess {
+    private InputsAccess() {}
+
+    /**
+     * The layers of a window: its scene (null) and the screens open over it, any object. The one on top reads the
+     * inputs, the others see nothing, as under a focus. The code that runs outside a layer reads as the scene.
+     * Without effect on a manager of the game that is not the one of the engine: it has no layer.
+     */
+    public interface ILayers {
+        // The layer that has the inputs from now on: the presses of the tick, those remembered and the times of the
+        // actions held are forgotten when it is another one
+        void setTop(IInputManager inputs, Object layer);
+
+        // The layer whose code runs from now on; returns the previous one, to give back in a finally block
+        Object setReader(IInputManager inputs, Object layer);
+    }
+
+    private static final AccessSlot<ILayers> LAYERS = new AccessSlot<>(InputManager.class);
+
+    public static ILayers layers() { return LAYERS.get(); }
+
+    public static void setLayers(ILayers access) { LAYERS.set(access); }
+}

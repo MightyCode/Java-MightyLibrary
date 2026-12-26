@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
@@ -23,6 +24,20 @@ import java.util.Objects;
  * @version 1.0
  */
 public final class InputManager implements IInputManager {
+    static {
+        InputsAccess.setLayers(new InputsAccess.ILayers() {
+            @Override
+            public void setTop(IInputManager inputs, Object layer) {
+                if (inputs instanceof InputManager)
+                    ((InputManager) inputs).setTopLayer(layer);
+            }
+
+            @Override
+            public Object setReader(IInputManager inputs, Object layer) {
+                return inputs instanceof InputManager ? ((InputManager) inputs).setReader(layer) : null;
+            }
+        });
+    }
 
     private final KeyboardManager keyManager;
 
@@ -168,19 +183,14 @@ public final class InputManager implements IInputManager {
     public InputFocus focus() { return focus; }
 
     private void focusChanged(boolean mousePressPasses) {
-        boolean held = focus.isHeld();
         // The actions bound to the mouse button would be lost with the others: the managers drop their own edges
         if (!mousePressPasses)
             edgesDropped = true;
-        if (keyManager != null) {
-            keyManager.setCaptured(held);
+        refreshCapture();
+        if (keyManager != null)
             keyManager.dropEdges();
-        }
-        if (mouseManager != null) {
-            mouseManager.setCaptured(held);
-            if (!mousePressPasses)
-                mouseManager.dropEdges();
-        }
+        if (mouseManager != null && !mousePressPasses)
+            mouseManager.dropEdges();
 
         for (InputAction action : actionConfigurations.keySet()) {
             everyone.forgetHiddenPress(action);
@@ -189,11 +199,59 @@ public final class InputManager implements IInputManager {
         }
     }
 
+    /*
+     * The layers: the scene (null) and the screens open over it. The one on top has the inputs; the others, and the
+     * code that runs outside any of them, see nothing but the engine actions, as under a focus. A focus comes first:
+     * under it the layer on top sees nothing either.
+     */
+    private Object topLayer;
+    // The layer whose code runs
+    private Object reader;
+
+    Object setReader(Object layer) {
+        Object previous = reader;
+        reader = layer;
+        refreshCapture();
+        return previous;
+    }
+
+    // Unlike a change of the focus, nothing of before is kept: the press that closes a menu is not a jump remembered
+    // for the scene. A key still held is read held.
+    void setTopLayer(Object layer) {
+        if (topLayer == layer)
+            return;
+
+        topLayer = layer;
+        refreshCapture();
+        edgesDropped = true;
+        if (keyManager != null)
+            keyManager.dropEdges();
+        if (mouseManager != null)
+            mouseManager.dropEdges();
+        everyone.forgetPresses();
+        everyone.forgetHolds();
+        for (PlayerInputs player : playerInputs) {
+            player.forgetPresses();
+            player.forgetHolds();
+        }
+    }
+
+    // The code that runs reads neither the devices nor the actions of the game
+    private boolean isCaptured() { return focus.isHeld() || topLayer != reader; }
+
+    private void refreshCapture() {
+        boolean captured = isCaptured();
+        if (keyManager != null)
+            keyManager.setCaptured(captured);
+        if (mouseManager != null)
+            mouseManager.setCaptured(captured);
+    }
+
     boolean areEdgesDropped() { return edgesDropped; }
 
     // The action is not seen at all
     boolean hides(InputAction action) {
-        return blocked || (focus.isHeld() && !EngineActions.isSeenUnderFocus(action));
+        return blocked || (isCaptured() && !EngineActions.isSeenUnderFocus(action));
     }
 
     // The binding to read, null if the action is hidden or not bound
@@ -201,18 +259,18 @@ public final class InputManager implements IInputManager {
         return hides(action) ? null : actionConfigurations.get(action);
     }
 
-    // No axis is seen under the focus
+    // No axis is seen under the focus, nor under another layer
     AxisInput shownBinding(InputAxis axis) {
-        return blocked || focus.isHeld() ? null : axisConfigurations.get(axis);
+        return blocked || isCaptured() ? null : axisConfigurations.get(axis);
     }
 
     boolean isBound(InputAction action) { return actionConfigurations.containsKey(action); }
 
     boolean isBound(InputAxis axis) { return axisConfigurations.containsKey(axis); }
 
-    // An engine action read while the focus is held: the keyboard and the mouse answer for it
+    // An engine action read while the others are hidden: the keyboard and the mouse answer for it
     boolean beginRead(InputAction action) {
-        boolean raw = focus.isHeld() && EngineActions.isSeenUnderFocus(action);
+        boolean raw = isCaptured() && EngineActions.isSeenUnderFocus(action);
         if (raw)
             setRawRead(true);
         return raw;
@@ -487,10 +545,16 @@ public final class InputManager implements IInputManager {
         updateActionSimulation();
         updateAxisSimulation();
         GameTime time = time();
-        rememberPresses(time);
         // Without engine no time passes
         float realSeconds = time == null ? 0 : time.realDeltaTime();
-        updateHolds(realSeconds);
+        // For the layer that has the inputs, the only one that can read them
+        Object previous = setReader(topLayer);
+        try {
+            rememberPresses(time);
+            updateHolds(realSeconds);
+        } finally {
+            setReader(previous);
+        }
         updateIdleTime(realSeconds);
     }
 
