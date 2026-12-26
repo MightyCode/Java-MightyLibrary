@@ -78,6 +78,8 @@ public final class FontLoader extends ResourceLoader {
             return;
 
         FontFace fontFace = (FontFace) dataType;
+        // Declared by each read, as every dependency: those of the previous one are forgotten
+        fontFace.addDependency(fontFace.getTexture());
         // Failing here makes the preload fail: the fallback replaces the font
         fontFace.getFontFile().load(resources().sources());
     }
