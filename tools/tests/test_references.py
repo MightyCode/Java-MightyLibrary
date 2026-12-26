@@ -2,11 +2,24 @@
 
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import references  # noqa: E402 (after the path of tools/)
+
+
+class CiCapturesTest(unittest.TestCase):
+    # One artifact for each part of the tests of the CI: a module can be in two of them, or in none
+    def test_the_captures_of_a_module_are_found_in_every_artifact(self):
+        with tempfile.TemporaryDirectory() as folder:
+            found = [os.path.join(folder, artifact, "demo", "target", "references", references.CI_KEY)
+                     for artifact in ("references-demo", "references-examples")]
+            for source in found:
+                os.makedirs(source)
+            self.assertEqual(found, references.ci_captures(folder, "demo"))
+            self.assertEqual([], references.ci_captures(folder, "kit"))
 
 
 class ReferenceLinesTest(unittest.TestCase):

@@ -8,14 +8,15 @@ Usage:
     python tools/references.py --update --module kit    # the same for one module: demo, kit or all (default)
     python tools/references.py --update --test Class    # the same for one test class (of the modules chosen)
     python tools/references.py --from-ci [RUN_ID]       # the series of the CI (linux-mesa-llvmpipe, any processor of
-                                                        # its runner) from the artifact "references" of the last
-                                                        # failed run of the current branch (--module as well)
+                                                        # its runner) from the artifacts "references-*" of the
+                                                        # last failed run of the current branch (--module as well)
 The test classes of a module are the ones whose source calls ReferenceImages.assertMatches (no list to keep; the
 tests of ReferenceImages itself excluded).
 A window opens hidden for the tests. Read the changed images (git diff) before committing them.
 Machine specific paths: see tools/scenario.py.
 """
 import argparse
+import glob
 import os
 import re
 import shutil
@@ -35,7 +36,8 @@ MODULES = {
 }
 # The series of the CI: llvmpipe, one series for the Intel and AMD processors of the runners (RendererKey)
 CI_KEY = "linux-mesa-llvmpipe"
-ARTIFACT = "references"
+# One artifact for each part of the tests of the CI that failed: references-engine, references-demo...
+ARTIFACTS = "references-*"
 ASSERT_CALL = "ReferenceImages.assertMatches"
 # The name of the engine before the message while two engines or more run in the JVM: "--[name] Reference ..."
 KEY_LINE = re.compile(r"^--(?:\[[^\]\n]*\] )?Reference key: (\S+)", re.MULTILINE)
@@ -132,27 +134,30 @@ def last_failed_run():
     return run
 
 
+def ci_captures(folder, module):
+    """The folders of the captures of a module among the artifacts downloaded in folder, one folder each: an artifact
+    holds <module>/target/references/<key>/<name>.actual.png (the workflow uploads */target/references/)."""
+    return sorted(glob.glob(os.path.join(glob.escape(folder), "*", MODULES[module], "target", "references", CI_KEY)))
+
+
 def from_ci(run, modules):
     run = run or last_failed_run()
     with tempfile.TemporaryDirectory(prefix="mightylib-references-") as folder:
-        gh("run", "download", run, "--name", ARTIFACT, "--dir", folder)
+        gh("run", "download", run, "--pattern", ARTIFACTS, "--dir", folder)
         copied = 0
         for module in modules:
-            # The workflow uploads */target/references/: the artifact holds <module>/target/references/<key>/<name>.actual.png
-            source = os.path.join(folder, MODULES[module], "target", "references", CI_KEY)
-            if not os.path.isdir(source):
-                continue
             target = os.path.join(series(module), CI_KEY)
-            for name in sorted(os.listdir(source)):
-                if not name.endswith(".actual.png"):
-                    continue
-                os.makedirs(target, exist_ok=True)
-                reference = name[:-len(".actual.png")] + ".png"
-                shutil.copyfile(os.path.join(source, name), os.path.join(target, reference))
-                print("--Reference from the CI " + module + ": " + CI_KEY + "/" + reference)
-                copied += 1
+            for source in ci_captures(folder, module):
+                for name in sorted(os.listdir(source)):
+                    if not name.endswith(".actual.png"):
+                        continue
+                    os.makedirs(target, exist_ok=True)
+                    reference = name[:-len(".actual.png")] + ".png"
+                    shutil.copyfile(os.path.join(source, name), os.path.join(target, reference))
+                    print("--Reference from the CI " + module + ": " + CI_KEY + "/" + reference)
+                    copied += 1
     if not copied:
-        print("No capture of the series " + CI_KEY + " for " + ", ".join(modules) + " in the artifact " + ARTIFACT
+        print("No capture of the series " + CI_KEY + " for " + ", ".join(modules) + " in the artifacts " + ARTIFACTS
               + " of the run " + run)
         sys.exit(1)
     git_status(modules)
