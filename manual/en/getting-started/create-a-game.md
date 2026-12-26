@@ -47,6 +47,8 @@ engine brings the libraries its API uses with it: JOML for the vectors, GLFW for
 [[example:Main]]
 
 [[api:MainLoop#run]] opens the window, runs the game until the window closes, then returns the exit code.
+Stopping the program from outside (Ctrl+C in its terminal, the end of the session) also closes the game properly: the
+files of the player being written are finished first.
 [[api:EngineConfig]] holds the settings of the game: its name, the size of its window and the scene it starts with.
 `createConfig` is a method of its own because the test of the next page uses the same settings. The `DEBUG` mode
 comes back on the page about the console.
