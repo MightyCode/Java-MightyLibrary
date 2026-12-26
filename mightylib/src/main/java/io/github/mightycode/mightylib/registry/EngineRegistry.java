@@ -6,9 +6,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a plugin registers, by section (resources, commands, inputs, scenes, screens, services, shaders, lifecycle, physics...), during IPlugin.register only. Each plugin
- * gets its own registry, bound to its namespace: it registers identifiers of its namespace only, and replaces those of
- * the others explicitly (replace). Pure data: no GL, no engine.
+ * What a plugin registers, by section (resources, commands, inputs, scenes, screens, services, shaders, lifecycle,
+ * physics...), during IPlugin.register only. Each plugin gets its own registry, bound to its namespace: it registers
+ * identifiers of its namespace only, and replaces those of the others explicitly (replace). Pure data: no GL, no engine.
  */
 public final class EngineRegistry {
     private final Registrations registrations;

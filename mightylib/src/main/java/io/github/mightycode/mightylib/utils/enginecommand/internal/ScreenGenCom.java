@@ -63,7 +63,8 @@ public final class ScreenGenCom extends BaseCommand {
                         .executes("Open a registered screen over the others",
                                 context -> withStack(open -> open(open, context.get("name"))))))
                 .then(literal("close").executes("Close the screen on top", context -> withStack(ScreenGenCom::closeTop))
-                        .then(literal("all").executes("Close every screen", context -> withStack(ScreenGenCom::closeAll))));
+                        .then(literal("all").executes("Close every screen",
+                                context -> withStack(ScreenGenCom::closeAll))));
     }
 
     private interface IOnStack {

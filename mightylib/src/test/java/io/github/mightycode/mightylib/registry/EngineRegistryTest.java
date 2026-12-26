@@ -164,7 +164,8 @@ class EngineRegistryTest {
     @Test
     void aLaterPluginReplacesAScreen() {
         Identifier pause = Identifier.of("game", "pause");
-        IPlugin game = plugin("game", registry -> registry.screens().register(pause, Pause.class, () -> null, "The pause"));
+        IPlugin game = plugin("game",
+                registry -> registry.screens().register(pause, Pause.class, () -> null, "The pause"));
         Registrations registrations = EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
                 plugin("mod", registry -> registry.screens().replace(pause, Pause.class, () -> null, "Of the mod"))));
         assertEquals("Of the mod", registrations.screens().require(pause).description());
