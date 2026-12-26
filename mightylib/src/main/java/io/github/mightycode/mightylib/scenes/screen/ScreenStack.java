@@ -28,6 +28,15 @@ public final class ScreenStack {
             public void update(ScreenStack stack) { stack.update(); }
 
             @Override
+            public boolean isDrawn(ScreenStack stack) { return stack.isDrawn(); }
+
+            @Override
+            public void display(ScreenStack stack) { stack.display(); }
+
+            @Override
+            public void endFrame(ScreenStack stack) { stack.endFrame(); }
+
+            @Override
             public void close(ScreenStack stack) { stack.leaveScene(); }
 
             @Override
@@ -218,6 +227,35 @@ public final class ScreenStack {
             applyClosingOfAll();
         // Asked by the unload of a screen
         requests.clear();
+    }
+
+    // ---- Drawing ----
+
+    // The first one drawn: those below are hidden by it
+    private int firstDrawn() {
+        for (int i = open.size() - 1; i > 0; --i) {
+            if (open.get(i).hidesNow())
+                return i;
+        }
+        return 0;
+    }
+
+    private boolean isDrawn() {
+        for (int i = firstDrawn(); i < open.size(); ++i) {
+            if (open.get(i).isReady())
+                return true;
+        }
+        return false;
+    }
+
+    private void display() {
+        for (int i = firstDrawn(); i < open.size(); ++i)
+            open.get(i).displayByStack();
+    }
+
+    private void endFrame() {
+        for (int i = 0; i < open.size(); ++i)
+            open.get(i).endFrame();
     }
 
     private void topChanged() {

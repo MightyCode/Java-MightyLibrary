@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
 // What the stack asks of the scene that has it, of its window and of its engine (SceneHost; the tests have theirs)
 interface IScreenHost {
@@ -26,6 +27,9 @@ interface IScreenHost {
 
     // No GL element waits to be sent
     boolean areElementsLoaded();
+
+    // A camera of the window at the origin: in units of the game, or in pixels of the virtual screen
+    Camera2D createCamera(boolean inUnits);
 
     // The windows opened by the code of this screen
     void closeWindowsOf(Screen screen);

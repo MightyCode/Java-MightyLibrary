@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.scenes.screen;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.Simulation;
@@ -396,6 +397,21 @@ class ScreenStackTest {
         ScreensAccess.stack().reopen(stack);
         opened("e");
         assertEvents("e.launch");
+    }
+
+    @Test
+    void withoutScreenATickAndAFrameAllocateNothing() {
+        ScreensAccess.IStackOfScene access = ScreensAccess.stack();
+        opened("a");
+        stack.closeAll();
+        stack.update();
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                access.update(stack);
+                assertFalse(access.isDrawn(stack));
+                access.endFrame(stack);
+            }
+        }, 2000);
     }
 
     @Test

@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import org.joml.Vector2f;
 
 import java.util.Locale;
 
@@ -56,6 +58,14 @@ final class SceneHost implements IScreenHost {
 
     @Override
     public boolean areElementsLoaded() { return !scene.engine().glResources().hasElementsToLoad(); }
+
+    @Override
+    public Camera2D createCamera(boolean inUnits) {
+        Camera2D camera = new Camera2D(scene.context().getWindow().getInfo(), new Vector2f(0, 0));
+        if (inUnits)
+            camera.setPixelsPerUnit(scene.engine().config().getPixelsPerUnit());
+        return camera;
+    }
 
     @Override
     public void closeWindowsOf(Screen screen) { scene.context().getContext().closeWindowsOpenedBy(screen); }

@@ -15,6 +15,15 @@ public final class ScreensAccess {
         // Once a tick, after the update of the scene: the screen on top, then the changes asked
         void update(ScreenStack stack);
 
+        // Whether a screen is to be drawn at this frame
+        boolean isDrawn(ScreenStack stack);
+
+        // The screens, from the bottom to the top, on the target and the viewport bound (the surface of the scene)
+        void display(ScreenStack stack);
+
+        // Once a frame, on the window: their debug drawings, then the end of their views
+        void endFrame(ScreenStack stack);
+
         // The scene is left: every screen is closed at once, whatever its transition, nothing is opened any more
         void close(ScreenStack stack);
 

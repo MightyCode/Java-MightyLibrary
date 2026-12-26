@@ -1,5 +1,12 @@
 package io.github.mightycode.mightylib.scenes.screen;
 
+import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
@@ -52,6 +59,12 @@ public abstract class Screen implements IView {
     private boolean ready;
     private boolean covered;
     private boolean pausesGame = true;
+    private boolean hidesBelow;
+
+    private Camera2D mainCamera, screenCamera;
+    // Made at the first use
+    private DrawBatch2D batch2D;
+    private DebugDraw2D debugDraw;
 
     // ---- IView ----
 
@@ -70,9 +83,49 @@ public abstract class Screen implements IView {
     @Override
     public final WindowContext context() { return host().view().context(); }
 
+    /** The camera of a small world in the screen, in units of the game: its own, not the one of the scene. */
     @Override
     public final Camera2D camera2D() {
-        throw new IllegalStateException("The cameras of " + this + " exist from launch() on");
+        if (mainCamera == null)
+            throw noCamera();
+
+        return mainCamera;
+    }
+
+    /**
+     * The camera of the screen, by default that of the interface it makes: the virtual size of the window, 1 pixel per
+     * unit, its origin at the top left. Exists from launch() on.
+     */
+    @Override
+    public final Camera2D screenCamera2D() {
+        if (screenCamera == null)
+            throw noCamera();
+
+        return screenCamera;
+    }
+
+    private IllegalStateException noCamera() {
+        return new IllegalStateException("The cameras of " + this + " exist from launch() on");
+    }
+
+    /** The one of the scene: it is drawn on the same surface. */
+    @Override
+    public final ERenderColorSpace colorSpace() { return host().view().colorSpace(); }
+
+    /** The 2D batch of the screen: its draws are over those of the scene and of the screens below. */
+    @Override
+    public final DrawBatch2D batch2D() {
+        if (batch2D == null)
+            batch2D = Batches2D.of(engine()).createBatch(getClass().getSimpleName());
+        return batch2D;
+    }
+
+    /** The debug drawings of the screen, over everything at the resolution of the window; dropped when it closes. */
+    @Override
+    public final DebugDraw2D debugDraw() {
+        if (debugDraw == null)
+            debugDraw = DebugAccess.debugDraw2D().create(engine().debugDraws(), this, getClass().getSimpleName());
+        return debugDraw;
     }
 
     @Override
@@ -110,6 +163,17 @@ public abstract class Screen implements IView {
 
     public final boolean isPausingGame() { return pausesGame; }
 
+    /**
+     * Whether the screens below are not drawn while it is open (options over a pause): false by default. The scene
+     * always is.
+     */
+    public final Screen setHidesBelow(boolean hidesBelow) {
+        this.hidesBelow = hidesBelow;
+        return this;
+    }
+
+    public final boolean isHidingBelow() { return hidesBelow; }
+
     @Override
     public String toString() { return "screen " + getClass().getSimpleName(); }
 
@@ -127,6 +191,12 @@ public abstract class Screen implements IView {
 
     /** Hook called at each tick while the screen is on top, once it is loaded; it reads the inputs. */
     protected void update() {}
+
+    /**
+     * Hook called at each frame once it is loaded, covered or not: draw over the scene and the screens below, on the
+     * virtual surface of the scene, without clearing it.
+     */
+    protected void display() {}
 
     /**
      * Hook called when the screen closes, or when its scene is left, only if launch was called: release what launch
@@ -177,6 +247,8 @@ public abstract class Screen implements IView {
                 return;
 
             launched = true;
+            mainCamera = host().createCamera(true);
+            screenCamera = host().createCamera(false);
             try (Running ignored = new Running(this)) {
                 launch();
                 // Covered while it was loading
@@ -192,7 +264,41 @@ public abstract class Screen implements IView {
             return;
 
         try (Running ignored = new Running(this)) {
+            // The drawings of one frame asked by the previous tick are replaced by those of this one
+            if (debugDraw != null)
+                DebugAccess.debugDraw2D().updateStarted(debugDraw);
             update();
+        }
+    }
+
+    boolean isReady() { return ready; }
+
+    // Not while it loads: the ones below stay seen until it is there
+    boolean hidesNow() { return hidesBelow && ready; }
+
+    void displayByStack() {
+        if (!ready)
+            return;
+
+        try (Running ignored = new Running(this)) {
+            mainCamera.prepareFrame();
+            screenCamera.prepareFrame();
+            display();
+            // Sent before the next screen draws; a rectangle it limited its draws to is not for the others
+            GLContext.FlushCurrentDraws(GLContext.CAUSE_SCISSOR);
+            GLContext.currentState().disableScissor();
+        }
+    }
+
+    void endFrame() {
+        if (debugDraw == null && batch2D == null)
+            return;
+
+        try (Running ignored = new Running(this)) {
+            if (debugDraw != null)
+                DebugAccess.debugDraw2D().drawFrame(debugDraw, batch2D());
+            if (batch2D != null)
+                BatchAccess.drawBatch().endView(batch2D);
         }
     }
 
@@ -221,6 +327,8 @@ public abstract class Screen implements IView {
             if (launched)
                 unload();
         } finally {
+            if (debugDraw != null)
+                DebugAccess.debugDraw2D().delete(debugDraw);
             if (batches != null) {
                 for (String batch : batches)
                     host().unloadBatch(batch);

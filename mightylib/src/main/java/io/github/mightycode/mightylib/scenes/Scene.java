@@ -118,6 +118,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private boolean scheduledClosed;
     // The screens over the scene, made when they are first asked for (null: none was ever open)
     private ScreenStack screens;
+    // They were drawn in the current display
+    private boolean screensDrawn;
 
     private static final long GL_LOADING_WARNING_NANOS = 10_000_000_000L;
     private long glLoadingStart = 0;
@@ -546,6 +548,27 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         return screens;
     }
 
+    // Once per frame, over the image of the scene: on its surface, else on the window
+    private void drawScreens(boolean onSurface) {
+        if (screens == null || screensDrawn)
+            return;
+
+        screensDrawn = true;
+        if (!ScreensAccess.stack().isDrawn(screens))
+            return;
+
+        // The draws of the scene first, whatever it left bound
+        clearScissor();
+        if (onSurface) {
+            scRenderer.bindFrameBuff();
+            mainContext.getWindow().setVirtualViewport();
+        } else {
+            GLContext.current().bindWindowFramebuffer();
+            mainContext.getWindow().setRealViewport();
+        }
+        ScreensAccess.stack().display(screens);
+    }
+
     private void updateScheduled() {
         IClock game = engine.time().game();
         if (!game.advanced())
@@ -670,10 +693,15 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             // The code of the scene draws in its window: its OpenGL context is the current one
             mainContext.getWindow().bindWindow();
             debugDrawn = false;
+            screensDrawn = false;
             display0();
-            // A scene drawn without virtual scene: its debug drawings at the end
-            if (!isWaitingForLoading)
+            // A scene drawn without virtual scene: its screens and its debug drawings at the end
+            if (!isWaitingForLoading) {
+                drawScreens(false);
                 drawDebug();
+                if (screens != null)
+                    ScreensAccess.stack().endFrame(screens);
+            }
             // The draws of the scene are sent before another view draws
             if (batch2D != null)
                 BatchAccess.drawBatch().endView(batch2D);
@@ -748,6 +776,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             LightAccess.lighting().surfaceEnding(lighting2D);
         if (cutout2D != null)
             CutoutAccess.cutout().surfaceEnding(cutout2D);
+        drawScreens(true);
         scRenderer.unbindFrameBuff();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();

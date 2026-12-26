@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +52,9 @@ final class FakeScreenHost implements IScreenHost {
 
     @Override
     public boolean areElementsLoaded() { return elementsLoaded; }
+
+    @Override
+    public Camera2D createCamera(boolean inUnits) { return null; }
 
     @Override
     public void closeWindowsOf(Screen screen) {}
