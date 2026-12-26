@@ -1,0 +1,109 @@
+package io.github.mightycode.mightylibdemo.scenes.gui;
+
+import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.GUI;
+import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.inputs.MenuActions;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
+import io.github.mightycode.mightylib.scenes.screen.Screen;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * Buttons that open screens over the scene: a menu with a confirmation and options over it, a screen that does not
+ * pause the game (the square of the zone widgets goes on), one that loads its own batch, one sliding from each edge.
+ */
+public final class ScreensZone {
+    private static final float WIDTH = 137, HEIGHT = 40, GAP = 8, TRANSITION = 0.35f;
+    private static final int COLUMNS = 4;
+
+    private final Scene scene;
+    private final float x, y;
+    private GUIGroup group;
+    private ButtonStyle style;
+    private final Map<GUI, Supplier<Screen>> screens = new HashMap<>();
+
+    // rect = {left, top, width, height} in virtual pixels
+    public ScreensZone(Scene scene, float[] rect) {
+        this.scene = scene;
+        x = rect[0];
+        y = rect[1];
+    }
+
+    public void launch() {
+        group = new GUIGroup(scene.context());
+        style = new ButtonStyle().setBackground(new ColorDrawable(new Color4f(0.25f, 0.28f, 0.36f, 1f))
+                        .setColor(EGUIState.HOVERED, new Color4f(0.3f, 0.45f, 0.75f, 1f)))
+                .setTextColor(EGUIState.NORMAL, new Color4f(1f));
+        button("Stack", this::menu);
+        button("No pause", () -> notice("The game goes on").setVeil(new Color4f(0, 0, 0, 0.3f)).setPausesGame(false));
+        button("Its own batch", PictureScreen::new);
+        button("Fade", () -> notice("A veil").setVeil(new Color4f(0.2f, 0, 0.1f, 0.8f), TRANSITION));
+        for (EDirection edge : new EDirection[]{EDirection.Left, EDirection.Right, EDirection.Up, EDirection.Down})
+            button("From " + edge.name().toLowerCase(Locale.ROOT), () -> notice("From an edge")
+                    .setVeil(new Color4f(0, 0, 0, 0.6f), TRANSITION).setSlide(edge, TRANSITION));
+        giveKeys(false);
+    }
+
+    private void button(String label, Supplier<Screen> screen) {
+        int index = screens.size();
+        Button button = group.add(new Button(scene.context(), style));
+        button.setPosition(x + 8 + index % COLUMNS * (WIDTH + GAP), y + 8 + index / COLUMNS * (HEIGHT + GAP))
+                .setSize(WIDTH, HEIGHT).setText(label).text().setFontSize(18);
+        screens.put(button, screen);
+    }
+
+    private static MenuScreen notice(String title) {
+        return new MenuScreen().setTitle(title).add("Close");
+    }
+
+    private Screen menu() {
+        return new MenuScreen().setTitle("Menu").add("Resume")
+                .addKeepingOpen("Options", () -> scene.screens().open(OptionsScreen.IDENTIFIER))
+                .addKeepingOpen("Close all", () -> scene.screens().open(confirmation()));
+    }
+
+    private Screen confirmation() {
+        return new MenuScreen().setMessage("Close the menu too?")
+                .add("Yes", () -> scene.screens().closeAll()).add("No");
+    }
+
+    /** The arrows, Enter and the gamepad drive the buttons, or the mouse only. */
+    public void giveKeys(boolean given) {
+        if (given)
+            group.setupActions(MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT, MenuActions.RIGHT,
+                    MenuActions.VALIDATE, null, null, null);
+        else
+            group.setupActions(null, null, null, null, null, null, null, null);
+    }
+
+    public void update() {
+        group.update();
+        Supplier<Screen> asked = screens.get(group.activated());
+        if (asked != null)
+            scene.screens().open(asked.get());
+    }
+
+    /** How many screens are open. */
+    public String state() { return "Open screens: " + scene.screens().screens().size(); }
+
+    public void display() { group.display(); }
+
+    public void unload() {
+        if (group == null)
+            return;
+        group.unload();
+        screens.clear();
+        style.unload();
+        group = null;
+    }
+}

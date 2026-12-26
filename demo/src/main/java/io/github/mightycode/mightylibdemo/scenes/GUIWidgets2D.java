@@ -37,6 +37,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.gui.NavigationZone;
+import io.github.mightycode.mightylibdemo.scenes.gui.ScreensZone;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -66,7 +67,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * one entry always selected; an entry disables the one below it, that one hides the last one, disabled from the start;
  * a sound for a move, one for a validation. Enter validates it and shakes the square. navigation: a GUIGroup over two
  * panels, driven by the arrows, Tab, Enter or a gamepad while the zone is highlighted (the menu and the shake then leave
- * them to it), and always by the mouse (NavigationZone). Every zone works at once.
+ * them to it), and always by the mouse (NavigationZone). screens: buttons that open screens over the scene, which then
+ * reads no key (ScreensZone); driven as the zone navigation. Every zone works at once.
  * Check: python tools/scenario.py "scene GUIWidgets2D" wait-loaded "zone navigation" "input key DOWN" "?zone"
  */
 public class GUIWidgets2D extends Scene {
@@ -76,6 +78,7 @@ public class GUIWidgets2D extends Scene {
     private static final float[] TEXT_FIELD = {20, 380, 310, 180};
     private static final float[] MENU = {350, 380, 250, 180};
     private static final float[] NAVIGATION = {620, 380, 640, 326};
+    private static final float[] SCREENS = {20, 600, 580, 106};
 
     // The track of the square, in the zone widgets
     private static final float LEFT = 60f;
@@ -125,9 +128,11 @@ public class GUIWidgets2D extends Scene {
     // The zone menu: its entries change each other
     private TextMenu menu;
     private Text menuInfo;
-    private boolean keysToNavigation;
+    // The zone highlighted, navigation or screens, has the keys: not the menu nor the shake
+    private boolean keysToNavigation, keysToScreens;
 
     private NavigationZone navigation;
+    private ScreensZone screensZone;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -147,11 +152,15 @@ public class GUIWidgets2D extends Scene {
                                 + " choose an entry of the zone menu, ENTER or a click on it validates it",
                         "While the zone navigation is highlighted (Page Down goes to it), its panels take the arrows, "
                                 + "TAB and ENTER, or the gamepad",
+                        "The buttons of the zone screens open a screen over the scene; going back closes it. Highlighted, "
+                                + "the zone takes the arrows and ENTER, or the gamepad",
                         demoHelp.key(GLFW_KEY_T) + " draws the icons of the zone svg-gui in texture or in vector",
                         "A click on the field gives it the focus; ESCAPE, ENTER, UP, DOWN, TAB or a click elsewhere "
                                 + "give it back",
                         "ESCAPE goes back to the menu, when the scene has the focus")
                 .commands("zone navigation",
+                        "screen",
+                        "screen open options",
                         "input ENTER",
                         "input mouse 150 414",
                         "input click",
@@ -166,7 +175,9 @@ public class GUIWidgets2D extends Scene {
                 .place("textfield", TEXT_FIELD[0], TEXT_FIELD[1], TEXT_FIELD[2], TEXT_FIELD[3])
                 .place("menu", MENU[0], MENU[1], MENU[2], MENU[3])
                 .place("navigation", NAVIGATION[0], NAVIGATION[1], NAVIGATION[2], NAVIGATION[3])
-                .status("navigation", () -> navigation.state());
+                .place("screens", SCREENS[0], SCREENS[1], SCREENS[2], SCREENS[3])
+                .status("navigation", () -> navigation.state())
+                .status("screens", () -> screensZone.state());
 
         launchWidgets();
         launchSVGGui();
@@ -174,6 +185,8 @@ public class GUIWidgets2D extends Scene {
         launchMenu();
         navigation = new NavigationZone(this, NAVIGATION);
         navigation.launch();
+        screensZone = new ScreensZone(this, SCREENS);
+        screensZone.launch();
     }
 
     private void launchWidgets() {
@@ -271,7 +284,7 @@ public class GUIWidgets2D extends Scene {
                 .setClickActions(ActionId.LEFT_CLICK)
                 .setMoveSound(resources().getResource(SoundData.class, "menumove"))
                 .setValidateSound(resources().getResource(SoundData.class, "menuvalidate"));
-        giveKeys(false);
+        giveKeysToMenu(true);
         Color4f selected = new Color4f(0.95f, 0.8f, 0.2f, 1f);
         menu.style().setTextColor(EGUIState.NORMAL, TEXT_COLOR).setTextColor(EGUIState.HOVERED, selected)
                 .setTextColor(EGUIState.PRESSED, selected);
@@ -293,13 +306,24 @@ public class GUIWidgets2D extends Scene {
         });
     }
 
-    // The keys and the gamepad drive the zone navigation, or the menu and the shake
-    private void giveKeys(boolean toNavigation) {
-        keysToNavigation = toNavigation;
-        if (toNavigation)
-            menu.setupActions(null, null);
-        else
+    private void giveKeysToMenu(boolean given) {
+        if (given)
             menu.setupActions(ActionId.SELECT_UP, ActionId.SELECT_DOWN, ActionId.ENTER);
+        else
+            menu.setupActions(null, null);
+    }
+
+    // The keys and the gamepad drive the zone navigation or screens once highlighted, else the menu and the shake
+    private void giveKeys() {
+        boolean toNavigation = zones.isCurrent("navigation"), toScreens = zones.isCurrent("screens");
+        if (toNavigation == keysToNavigation && toScreens == keysToScreens)
+            return;
+
+        keysToNavigation = toNavigation;
+        keysToScreens = toScreens;
+        giveKeysToMenu(!toNavigation && !toScreens);
+        navigation.giveKeys(toNavigation);
+        screensZone.giveKeys(toScreens);
     }
 
     // A text of the scene at this left top corner, in virtual pixels
@@ -391,17 +415,15 @@ public class GUIWidgets2D extends Scene {
         // While the field has the focus, the scene sees none of these
         if (input.inputPressed(ActionId.ENTER)) {
             ++enterSeenByScene;
-            if (!keysToNavigation)
+            if (!keysToNavigation && !keysToScreens)
                 startShake();
         }
 
-        // The zones are updated before the scene: gone to at this tick, the zone navigation has the keys at once
-        if (zones.isCurrent("navigation") != keysToNavigation) {
-            giveKeys(!keysToNavigation);
-            navigation.giveKeys(keysToNavigation);
-        }
+        // The zones are updated before the scene: gone to at this tick, a zone has the keys at once
+        giveKeys();
         menu.update();
         navigation.update();
+        screensZone.update();
 
         if (input.inputPressed(ActionId.ESCAPE))
             DemoScenes.OpenMenu(sceneManager());
@@ -484,6 +506,7 @@ public class GUIWidgets2D extends Scene {
         menu.display();
         menuInfo.display();
         navigation.display();
+        screensZone.display();
 
         zones.display();
         demoHelp.display();
@@ -511,6 +534,7 @@ public class GUIWidgets2D extends Scene {
         menu.unload();
         menuInfo.unload();
         navigation.unload();
+        screensZone.unload();
 
         svgGroup.unload();
         svgInfo.unload();

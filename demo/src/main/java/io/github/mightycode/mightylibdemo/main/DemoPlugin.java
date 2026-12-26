@@ -43,6 +43,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.Menu2D;
+import io.github.mightycode.mightylibdemo.scenes.gui.OptionsScreen;
 import io.github.mightycode.mightylibdemo.scenes.lighting.ConeLight;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 import org.json.JSONObject;
@@ -134,6 +135,8 @@ public class DemoPlugin implements IPlugin {
         // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the component counter
         PlatformerScripting.Register(registry);
         // The enemies of the scripts of LuaPlatformer2D, and what its sword strikes that the enemy does not
+        registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
+                "Widgets in a screen that hides those below; nothing it changes is kept");
         registry.physics().category(ENEMY);
         registry.physics().category(PROP);
         // The tanks of Duel2D

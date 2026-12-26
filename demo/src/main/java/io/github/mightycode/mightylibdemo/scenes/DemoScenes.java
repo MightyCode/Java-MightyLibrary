@@ -115,7 +115,7 @@ public final class DemoScenes {
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Lua: a room of Tiled made of scripts (a lever drawn by its "
                             + "tile opens doors, a platform on a route), a sword striking four ways, a dummy, a script "
-                            + "read again as it runs. The time of the game paused, stopped, slowed."),
+                            + "read again as it runs. The game paused by a menu, stopped, slowed."),
             scene(LuaScripts2D.class, LuaScripts2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
                             + "calls a function of Java. A script that fails and one that never ends are stopped, "
@@ -201,7 +201,9 @@ public final class DemoScenes {
                     .zone("menu", "Menu: a column of texts, an entry disabled, one hidden, the sounds of a move and "
                             + "a validation")
                     .zone("navigation", "Navigation: a group of every widget over two panels, by keys, gamepad or "
-                            + "mouse"),
+                            + "mouse")
+                    .zone("screens", "Screens: a menu, its options and a confirmation, a game that goes on, slides, a "
+                            + "batch"),
             scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
                             + "held with their label in the layout of the system and the text typed. Real keys, "

@@ -47,6 +47,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [SVG buttons](svg-buttons.md): draw buttons from the states of one SVG file, in nine-slice at any size.
 - [Text menus](text-menus.md): a title screen or a pause menu, chosen with the keys, a gamepad or the mouse, its
   entries disabled or hidden, its sounds, a menu per player.
+- [Screens over a scene](screens.md): a pause in one line, a confirmation over it, an inventory, screens a mod can
+  replace.
 - [Gamepads](gamepads.md): read the pads of your players, show the right button, make them rumble, aim with the
   gyroscope.
 - [Several players on one screen](local-multiplayer.md): share a keyboard or take a pad each with one set of actions,

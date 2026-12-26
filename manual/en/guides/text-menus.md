@@ -12,7 +12,8 @@ unloads it:
 
 [[example:TextMenuExample#tick]]
 
-The menu reads the real time, so it works in a [pause of the game](game-time.md#pause).
+The menu reads the real time, so it works in a [pause of the game](game-time.md#pause). To open one over the game,
+with its pause and its keys, a [screen](screens.md) does the rest.
 
 ## The actions
 
@@ -101,6 +102,7 @@ There is one mouse, so these menus have none. The players are those of
 
 ## See also
 
+- [Screens over a scene](screens.md): a pause or a confirmation over the game, opened and closed for you.
 - [Menus with a gamepad](gui-navigation.md): sliders, check boxes and choices, buttons in a grid.
 - [From the menu to the result](menu-to-result.md): a title menu and a result menu around a game.
 - [The time of the game](game-time.md): pause the game under its menu.

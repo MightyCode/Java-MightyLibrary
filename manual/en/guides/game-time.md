@@ -7,6 +7,9 @@ follow the time of the game by themselves.
 
 ## Pause
 
+Opening a pause menu over the scene is the work of a [screen](screens.md), which pauses the time of the game while it is
+open. This page is about that time: what a pause stops, and how to pause it for something else.
+
 The worlds need nothing: they follow the time of the game of their engine.
 
 [[example:GameClock#worlds]]
@@ -140,6 +143,7 @@ The `dt` given to `update(dt)` is the delta of the clock of the world of the ent
 
 ## See also
 
+- [Screens over a scene](screens.md): a pause menu, opened, closed and its pause lifted for you.
 - [Later: actions, sequences and phases](scheduling.md): what happens in two seconds of the time of the game.
 - [Entities](entities.md) and [Entity scripts](entity-scripts.md): the worlds that follow the time of the game.
 - [Arcade physics](arcade-physics.md): the fixed steps of the physics.

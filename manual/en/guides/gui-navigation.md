@@ -109,6 +109,7 @@ in a batch of the scene.
 
 ## See also
 
+- [Screens over a scene](screens.md): a group over the game, which reads no input meanwhile.
 - [Text menus](text-menus.md): a column of texts, placed for you.
 - [SVG buttons](svg-buttons.md): the drawings of the states of a button.
 - [Gamepads](gamepads.md): the buttons and the sticks behind the actions.
