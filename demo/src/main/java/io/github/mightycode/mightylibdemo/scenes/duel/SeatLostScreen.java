@@ -16,12 +16,13 @@ public final class SeatLostScreen extends Screen {
     private static final int FONT_SIZE = 40;
 
     private final DuelSeats seats;
-    private final String message;
+    // Who the text names: another one when both gamepads are lost and the first is back
+    private int player;
     private Text text;
 
-    public SeatLostScreen(DuelSeats seats, int player) {
+    public SeatLostScreen(DuelSeats seats) {
         this.seats = seats;
-        message = "Player " + (player + 1) + " lost their gamepad\nPress fire on a free device to come back";
+        player = seats.lostPlayer();
         setVeil(new Color4f(0, 0, 0, 0.6f), 0.2f);
     }
 
@@ -32,15 +33,26 @@ public final class SeatLostScreen extends Screen {
         text.setFontSize(FONT_SIZE).setReference(EDirection.None).setAlignment(ETextAlignment.Center)
                 .setColor(ColorList.White())
                 .setPosition(new Vector2f(screenCamera2D().getViewWidth(), screenCamera2D().getViewHeight()).mul(0.5f))
-                .setText(message);
+                .setText(message());
     }
+
+    private String message() {
+        return "Player " + (player + 1) + " lost their gamepad\nPress fire on a free device to come back";
+    }
+
+    /** The player the screen waits for, from 0. */
+    public int player() { return player; }
 
     @Override
     protected void update() {
         // The scene reads nothing under this screen: the arrivals are read here
         seats.join();
-        if (!seats.isGamepadLost())
+        if (!seats.isGamepadLost()) {
             close();
+        } else if (seats.lostPlayer() != player) {
+            player = seats.lostPlayer();
+            text.setText(message());
+        }
     }
 
     @Override

@@ -121,7 +121,7 @@ public class Duel2D extends Scene {
             level.start();
         // It stays lost until somebody plays or goes back: another screen open now delays the pause, no more
         if (seats.isGamepadLost() && !phases(EDuelPhase.class).is(EDuelPhase.WAITING) && screens().isEmpty())
-            screens().openPause(new SeatLostScreen(seats, seats.lostPlayer()));
+            screens().openPause(new SeatLostScreen(seats));
         level.update();
 
         showTexts(missing);

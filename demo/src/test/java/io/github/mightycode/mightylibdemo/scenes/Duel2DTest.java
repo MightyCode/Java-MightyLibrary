@@ -233,6 +233,52 @@ class Duel2DTest {
         assertEquals(SchemeId.DUEL_LEFT, scene.seats().device(0));
     }
 
+    // The seat of the first player is empty, but it is the second one who comes back
+    @Test
+    void theSeatOfTheLostGamepadIsTakenBeforeAnEmptyOne(SceneRunner runner) {
+        open(runner);
+        Gamepad first = plug(runner);
+        Gamepad second = plug(runner);
+        fire(runner, first);
+        fire(runner, second);
+        until(runner, EDuelPhase.FIGHT);
+        unplug(runner, first);
+        second.simulateButton(Gamepad.BUTTON_START, 1);
+        runner.frames(5);
+        assertTrue(scene.screens().isEmpty());
+
+        unplug(runner, second);
+        assertEquals(1, assertInstanceOf(SeatLostScreen.class, scene.screens().top()).player());
+        fire(runner, GLFW_KEY_ENTER);
+        runner.frames(5);
+        assertEquals(SchemeId.DUEL_RIGHT, scene.seats().device(1));
+        assertTrue(scene.screens().isEmpty());
+        assertEquals(0, scene.seats().missing());
+    }
+
+    // Both lost: the screen names the one it still waits for
+    @Test
+    void theScreenNamesTheSecondLostGamepadOnceTheFirstIsBack(SceneRunner runner) {
+        open(runner);
+        Gamepad first = plug(runner);
+        Gamepad second = plug(runner);
+        fire(runner, first);
+        fire(runner, second);
+        until(runner, EDuelPhase.FIGHT);
+        unplug(runner, first);
+        unplug(runner, second);
+        SeatLostScreen screen = assertInstanceOf(SeatLostScreen.class, scene.screens().top());
+        assertEquals(0, screen.player());
+        fire(runner, GLFW_KEY_SPACE);
+        runner.frames(2);
+        assertSame(screen, scene.screens().top());
+        assertEquals(1, screen.player());
+        fire(runner, GLFW_KEY_ENTER);
+        runner.frames(5);
+        assertTrue(scene.screens().isEmpty());
+        assertFalse(game(runner).isPaused());
+    }
+
     // Unplugged then plugged again, it has no player until it fires; another gamepad can be faster
     @Test
     void aGamepadPluggedAgainOrAnotherOneTakesTheSeat(SceneRunner runner) {

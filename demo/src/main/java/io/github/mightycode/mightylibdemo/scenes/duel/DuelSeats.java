@@ -13,8 +13,8 @@ import java.util.List;
 
 /**
  * Who plays the duel of Duel2D and with what: a half of the keyboard or a gamepad per player. Every device is free
- * between {@link #open} and {@link #close}; the ones whose fire is pressed take the seats left, player 0 first. In a
- * window: without one, there is no device. Main thread.
+ * between {@link #open} and {@link #close}; the ones whose fire is pressed take the seats left, that of a
+ * lost gamepad first. In a window: without one, there is no device. Main thread.
  */
 public final class DuelSeats {
     public static final int PLAYERS = 2;
@@ -87,8 +87,15 @@ public final class DuelSeats {
         return gamepads.getPlayerGamepad(player);
     }
 
-    /** The first player without device, {@link InputPlayers#NO_PLAYER} when every seat is taken. */
+    /**
+     * The player without device whose seat is taken next, {@link InputPlayers#NO_PLAYER} when every seat is taken: who
+     * just lost their gamepad, before a seat the duel goes on without.
+     */
     public int missing() {
+        int lost = lostPlayer();
+        if (lost != InputPlayers.NO_PLAYER && device(lost) == null)
+            return lost;
+
         for (int player = 0; player < PLAYERS; ++player) {
             if (device(player) == null)
                 return player;
