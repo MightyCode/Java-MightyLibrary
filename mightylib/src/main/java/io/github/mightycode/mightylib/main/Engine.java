@@ -115,7 +115,8 @@ public final class Engine implements IView {
     private ResourceSources resourceSources;
     private Resources resources;
     // The folder and the files of the player, created by the setup; null before
-    private PlayerData playerData;
+    // Volatile: awaited by the thread that ends the JVM (awaitPlayerData)
+    private volatile PlayerData playerData;
     // The longest wait for the operations of the player data at the shutdown (tests: shorter, set by the kit before
     // the start, maybe from another thread than the engine's)
     private volatile long playerDataShutdownMilliseconds = 30_000;
@@ -1292,6 +1293,13 @@ public final class Engine implements IView {
 
     // ---- Stop ----
 
+    // Waits for the writes of the player already asked, without stopping the engine: the JVM exits and the thread of the
+    // engine cannot shut it down (JvmExitHook). From any thread; the files still not written, empty when all are
+    List<String> awaitPlayerData(long timeout, TimeUnit unit) {
+        PlayerData data = playerData;
+        return data == null ? List.of() : data.awaitPending(timeout, unit);
+    }
+
     // Free everything created by setup (whatever stage it reached), return the status. Run with the engine activated
     // until the very end, even when the release throws
     int shutdown(int status) {
@@ -1398,7 +1406,7 @@ public final class Engine implements IView {
             Logger.Debug(Logger.CATEGORY_ENGINE, dropped + " task(s) posted to the main thread after its last pass, dropped");
 
         if (status == ListError.INTERRUPTED)
-            Logger.Info(Logger.CATEGORY_ENGINE, "Exit after an interruption of the thread");
+            Logger.Info(Logger.CATEGORY_ENGINE, "Exit asked from outside: thread interrupted, or end of the JVM");
         else if (status != ListError.NO_ERROR)
             Logger.Error(Logger.CATEGORY_ENGINE, "Exit with error " + status);
         else

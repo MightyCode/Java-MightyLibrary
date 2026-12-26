@@ -467,7 +467,7 @@ class HeadlessEngineTest {
         assertTrue(interruptedAfter);
         assertEquals(ListError.INTERRUPTED, (int) exit.getNow(-1));
         assertTrue(log.stream().anyMatch(entry -> entry.level() == ELogLevel.INFO
-                && "Exit after an interruption of the thread".equals(entry.message())), log.toString());
+                && "Exit asked from outside: thread interrupted, or end of the JVM".equals(entry.message())), log.toString());
         assertTrue(log.stream().noneMatch(entry -> entry.level() == ELogLevel.ERROR), log.toString());
         assertTrue(started.problems().last(ELogLevel.ERROR, 10).isEmpty());
         assertEquals(0, Workers.ThreadCount());

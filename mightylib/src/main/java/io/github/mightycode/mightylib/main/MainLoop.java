@@ -58,6 +58,9 @@ public final class MainLoop {
      * The JVM is not stopped: the application decides what to do with the returned status.
      * An interruption of the thread stops every engine of the loop, as a closing does ({@link ListError#INTERRUPTED});
      * the interrupted status is set again when run returns.
+     * The end of the JVM (Ctrl+C, SIGTERM, System.exit called by another thread) stops them too, and waits for the
+     * saves of the player. System.exit called by the game on this thread only waits for the saves: a scene asks its
+     * scene manager to exit instead.
      *
      * @return ListError.NO_ERROR, a ListError start failure, ListError.UNCAUGHT_EXCEPTION, ListError.INTERRUPTED, or
      * the status given by a scene of this engine (not of the others)
@@ -73,9 +76,16 @@ public final class MainLoop {
             throw new IllegalStateException("A loop already runs on this thread (" + Thread.currentThread().getName()
                     + "): add the engine to it by MainLoop.launch");
 
+        return run(new EngineEntry(engine));
+    }
+
+    // The loop of an entry, stopped by the end of the JVM (tests: an engine without window)
+    static int run(EngineLoop.ILoopEntry entry) {
         EngineLoop loop = new EngineLoop(System::nanoTime, Thread::sleep);
-        CompletableFuture<Integer> exit = loop.launch(new EngineEntry(engine));
-        loop.run();
+        CompletableFuture<Integer> exit = loop.launch(entry);
+        try (JvmExitHook ignored = JvmExitHook.Install(loop)) {
+            loop.run();
+        }
         return exit.join();
     }
 
