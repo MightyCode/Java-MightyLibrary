@@ -18,12 +18,16 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.Direction;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * A screen over a scene: a pause, a confirmation, an inventory. Open it with the stack of the scene
@@ -37,6 +41,8 @@ public abstract class Screen implements IView {
     private enum EState { NEW, ASKED, OPEN, LEAVING, CLOSED }
 
     private static final String[] NO_BATCH = new String[0];
+    // As the loading of a scene
+    private static final long LOADING_WARNING_NANOS = 10_000_000_000L;
 
     static InputsAccess.ILayers Layers() { return InputsAccess.layers(); }
 
@@ -67,6 +73,12 @@ public abstract class Screen implements IView {
     // Those loaded for it, null before: unloaded with it, whatever getInvolvedBatch would answer then
     private String[] batches;
     private boolean launched;
+    // The GL elements that waited before it, with how many asked for them; then, once launched, those it waits for
+    private Map<Object, Integer> waitingBefore;
+    private Set<Object> awaited;
+    // System.nanoTime of its opening
+    private long loadingStart;
+    private boolean loadingWarned;
     // Its resources and its GL elements are there: updated and drawn
     private boolean ready;
     private boolean covered;
@@ -328,7 +340,8 @@ public abstract class Screen implements IView {
 
     /**
      * Hook called when the player goes back ({@link MenuActions#BACK}: Escape, the east button; also Start for the pause
-     * screen of the scene) while the screen is on top: closes it, unless {@link #setClosesOnBack} says otherwise. Override it to ask for a confirmation.
+     * screen of the scene) while the screen is on top: closes it, unless {@link #setClosesOnBack} says otherwise.
+     * Override it to ask for a confirmation. Not called while the screen loads: going back then closes it.
      */
     protected void back() {
         if (closesOnBack)
@@ -342,8 +355,8 @@ public abstract class Screen implements IView {
     protected void display() {}
 
     /**
-     * Hook called when the screen closes, once its slide and its veil are over, or when its scene is left, only if launch was called: release what launch
-     * created; the group and its elements already are.
+     * Hook called when the screen closes, once its slide and its veil are over, or when its scene is left, only if launch
+     * was called: release what launch created; the group and its elements already are.
      */
     protected void unload() {}
 
@@ -372,13 +385,15 @@ public abstract class Screen implements IView {
 
     boolean isClosed() { return state == EState.LEAVING || state == EState.CLOSED; }
 
-    // Its loading, at each tick until it is ready. Without batch it waits for no resource: a pause opens at once
-    // whatever the scene is loading
+    // Its loading, at each tick until it is ready. Without batch it waits for no resource, and never for the GL elements
+    // of the others: a pause opens at once whatever the scene is loading
     void advance() {
         if (ready)
             return;
 
         if (batches == null) {
+            loadingStart = System.nanoTime();
+            waitingBefore = host().waitingElements();
             try (Running ignored = new Running(this)) {
                 batches = getInvolvedBatch().clone();
             }
@@ -386,8 +401,10 @@ public abstract class Screen implements IView {
                 host().loadBatch(batch);
         }
         if (!launched) {
-            if (batches.length > 0 && !host().areResourcesLoaded())
+            if (batches.length > 0 && !host().areResourcesLoaded()) {
+                warnIfLoadingIsLong();
                 return;
+            }
 
             launched = true;
             mainCamera = host().createCamera(true);
@@ -400,9 +417,36 @@ public abstract class Screen implements IView {
                     onCovered();
             }
         }
-        ready = host().areElementsLoaded();
+        ready = areItsElementsLoaded();
         if (ready)
             transition.open(veilSeconds(), slideSeconds);
+        else
+            warnIfLoadingIsLong();
+    }
+
+    // Those asked for since its opening: new ones, or one more reference to one that already waited
+    private boolean areItsElementsLoaded() {
+        Map<Object, Integer> waiting = host().waitingElements();
+        if (awaited == null) {
+            awaited = new HashSet<>();
+            waiting.forEach((element, references) -> {
+                if (references > waitingBefore.getOrDefault(element, 0))
+                    awaited.add(element);
+            });
+            waitingBefore = null;
+        } else {
+            awaited.retainAll(waiting.keySet());
+        }
+        return awaited.isEmpty();
+    }
+
+    // It has the inputs and nothing of it is seen: say why
+    private void warnIfLoadingIsLong() {
+        if (!loadingWarned && System.nanoTime() - loadingStart > LOADING_WARNING_NANOS) {
+            loadingWarned = true;
+            Logger.Warn(Logger.CATEGORY_SCENES, this + " is open and still waits for "
+                    + (launched ? "GL elements: " + awaited : "the resources being loaded"));
+        }
     }
 
     // Once a tick. False once it is closed and out: nothing is left to draw
@@ -431,9 +475,20 @@ public abstract class Screen implements IView {
         return true;
     }
 
+    // Not seen yet, it would hold the inputs without a way out: going back closes it, without its code, not launched
+    private void updateWhileLoading() {
+        if (closesOnBack && (drivers().inputPressed(MenuActions.BACK)
+                || stack.isPause(this) && drivers().inputPressed(MenuActions.PAUSE)))
+            close();
+    }
+
     void updateByStack() {
-        if (!ready)
+        if (!ready) {
+            try (Running ignored = new Running(this)) {
+                updateWhileLoading();
+            }
             return;
+        }
 
         try (Running ignored = new Running(this)) {
             // The drawings of one frame asked by the previous tick are replaced by those of this one
@@ -503,7 +558,8 @@ public abstract class Screen implements IView {
     }
 
     void endFrame() {
-        if (debugDraw == null && batch2D == null)
+        // Its cameras only exist from its launch on
+        if (!ready || debugDraw == null && batch2D == null)
             return;
 
         try (Running ignored = new Running(this)) {
@@ -552,8 +608,7 @@ public abstract class Screen implements IView {
             if (debugDraw != null)
                 DebugAccess.debugDraw2D().delete(debugDraw);
             if (batches != null) {
-                for (String batch : batches)
-                    host().unloadBatch(batch);
+                stack.giveBack(batches);
                 batches = NO_BATCH;
             }
         }

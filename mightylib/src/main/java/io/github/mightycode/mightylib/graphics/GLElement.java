@@ -25,6 +25,10 @@ public abstract class GLElement implements LoadingElement {
         return name;
     }
 
+    /** Its type and its name, for the log. */
+    @Override
+    public String toString() { return getClass().getSimpleName() + " " + name; }
+
     void setName(String name) {
         this.name = name;
     }

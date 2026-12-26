@@ -195,6 +195,17 @@ public final class GLResources {
         return false;
     }
 
+    /** The elements that {@link #hasElementsToLoad} waits for: a copy. Main thread. */
+    public List<GLElement> elementsToLoad() {
+        List<GLElement> elements = new ArrayList<>();
+        for (GLElement element : urgentToLoad) {
+            if (!element.blockedByFailure())
+                elements.add(element);
+        }
+
+        return elements;
+    }
+
     /**
      * Return the element already registered with this name, or register the given one and queue it:
      * it is loaded by process() in the next frames, never during this call.

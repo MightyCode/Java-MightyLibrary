@@ -107,7 +107,11 @@ class ScreenStackTest {
     }
 
     private void leaveScene() {
-        ScreensAccess.stack().close(stack);
+        try {
+            ScreensAccess.stack().close(stack);
+        } finally {
+            ScreensAccess.stack().unloadBatches(stack);
+        }
     }
 
     @Test
@@ -292,7 +296,8 @@ class ScreenStackTest {
     // The clock of the game is the one of the engine
     @Test
     void twoContextsPauseApart() {
-        FakeScreenHost second = new FakeScreenHost(TestInputs.Manager(TestInputs.Registry(MenuActions.BACK)), host.clock, "second");
+        FakeScreenHost second = new FakeScreenHost(TestInputs.Manager(TestInputs.Registry(MenuActions.BACK)),
+                host.clock, "second");
         ScreenStack others = new ScreenStack(second);
         opened("a");
         others.open(new Recorded("b"));
@@ -330,11 +335,11 @@ class ScreenStackTest {
         assertEvents();
 
         host.resourcesLoaded = true;
-        host.elementsLoaded = false;
+        a.on("launch", () -> host.waiting.put("icon", 1));
         stack.update();
         assertEvents("a.launch");
         assertEquals(0, a.updates, "its GL elements wait");
-        host.elementsLoaded = true;
+        host.waiting.clear();
         stack.update();
         assertEquals(1, a.updates);
 
@@ -350,6 +355,68 @@ class ScreenStackTest {
         host.resourcesLoaded = false;
         opened("a");
         assertEvents("a.launch");
+    }
+
+    // One of them may wait forever: a texture of the scene in a batch never loaded
+    @Test
+    void theElementsOfTheSceneAreNotWaitedFor() {
+        host.waiting.put("scene", 1);
+        Recorded a = opened("a");
+        stack.update();
+        assertEquals(1, a.updates);
+
+        // The one it asks for too is, and nothing asked after its launch
+        Recorded b = new Recorded("b").on("launch", () -> host.waiting.put("scene", 2));
+        stack.open(b);
+        stack.update();
+        host.waiting.put("later", 1);
+        stack.update();
+        assertEquals(0, b.updates);
+        host.waiting.remove("scene");
+        stack.update();
+        assertEquals(1, b.updates);
+    }
+
+    @Test
+    void goingBackClosesAScreenThatStillLoads() {
+        host.resourcesLoaded = false;
+        Recorded a = new Recorded("a");
+        a.needed = new String[]{"menu"};
+        stack.open(a);
+        stack.update();
+        press(MenuActions.BACK);
+        assertFalse(a.isOpen());
+        assertFalse(host.clock.isPaused());
+        assertEvents();
+
+        Recorded pause = new Recorded("pause");
+        pause.needed = new String[]{"menu"};
+        stack.setPauseScreen(() -> pause);
+        press(MenuActions.PAUSE);
+        assertTrue(pause.isOpen());
+        press(MenuActions.PAUSE);
+        assertFalse(pause.isOpen());
+    }
+
+    // Unloaded in between, its GL elements would be sent again
+    @Test
+    void aBatchPassedFromAScreenToTheNextStaysLoaded() {
+        Recorded a = new Recorded("a"), b = new Recorded("b");
+        a.needed = new String[]{"menu"};
+        b.needed = new String[]{"menu"};
+        stack.open(a);
+        stack.update();
+        a.close();
+        stack.open(b);
+        stack.update();
+        assertEquals(List.of("menu"), host.batches);
+        assertEquals(List.of(), host.dropped);
+
+        // Kept until the next scene has loaded its own
+        ScreensAccess.stack().close(stack);
+        assertEquals(List.of("menu"), host.batches);
+        ScreensAccess.stack().unloadBatches(stack);
+        assertEquals(List.of(), host.batches);
     }
 
     @Test
@@ -650,8 +717,10 @@ class ScreenStackTest {
     // Launched, its GL elements not there yet: it was never drawn
     @Test
     void aScreenClosedWhileItLoadsHasNothingToShow() {
-        host.elementsLoaded = false;
-        Recorded sliding = sliding("sliding", 1f);
+        Recorded sliding = new Recorded("sliding").on("launch", () -> host.waiting.put("icon", 1));
+        sliding.setSlide(EDirection.Right, 1f);
+        stack.open(sliding);
+        stack.update();
         sliding.close();
         stack.update();
         assertEvents("sliding.launch", "sliding.unload");

@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugLifetimes;
+import io.github.mightycode.mightylib.graphics.debug.EDebugSpace;
 import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
@@ -158,8 +160,10 @@ class ScreenStackGLTest {
         };
         opened(runner, scene, cut);
         Square above = opened(runner, scene, new Square(BLUE, 135, 100));
-        above.debugDraw().rect(200, 100, 20, 20, color(YELLOW));
-        assertColors(runner.capture(), RED, BLUE, RED, RED);
+        above.debugDraw().rect(EDebugSpace.SCREEN, 200, 100, 20, 40, color(YELLOW), 4, DebugLifetimes.untilRemoved());
+        CapturedImage image = runner.capture();
+        assertColors(image, RED, BLUE, RED, RED);
+        assertEquals(200, leftOf(image, YELLOW), 4);
         scene.screens().closeAll();
         runner.frames(1);
         assertEquals(0, runner.execute("problems").getData().optInt("errors"));
@@ -246,6 +250,17 @@ class ScreenStackGLTest {
         screen.close();
         runner.frames(2);
         assertFalse(isPaintingLoaded(runner));
+    }
+
+    // Its cameras do not exist yet
+    @Test
+    void theDebugDrawingsOfAScreenWaitForItsLaunch(SceneRunner runner) {
+        Stage scene = started(runner, true);
+        Square screen = scene.screens().open(new Square(GREEN, 100, 100, BATCH));
+        screen.debugDraw().rect(EDebugSpace.SCREEN, 200, 100, 20, 40, color(YELLOW), 4, DebugLifetimes.untilRemoved());
+        runner.frames(1);
+        assertFalse(screen.isLaunched());
+        assertEquals(-1, leftOf(runner.capture(), YELLOW));
     }
 
     @Test

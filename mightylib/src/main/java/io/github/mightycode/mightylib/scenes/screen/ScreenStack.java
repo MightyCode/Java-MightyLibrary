@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.scenes.screen.internal.ScreensAccess;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
@@ -43,6 +44,9 @@ public final class ScreenStack {
             public void close(ScreenStack stack) { stack.leaveScene(); }
 
             @Override
+            public void unloadBatches(ScreenStack stack) { stack.unloadBatches(); }
+
+            @Override
             public void reopen(ScreenStack stack) {
                 stack.left = false;
                 stack.hadFocus = false;
@@ -53,8 +57,8 @@ public final class ScreenStack {
     // Two hooks that open and close each other without end would hold the tick
     private static final int MAX_REQUESTS_PER_TICK = 1000;
 
-    // null: every screen open when it is applied
     private static final class Request {
+        // Null: every screen open when it is applied
         final Screen screen;
         final boolean opens;
 
@@ -70,6 +74,8 @@ public final class ScreenStack {
     // Those and the closed ones that are still going away, each at its place
     private final List<Screen> shown = new ArrayList<>();
     private final Queue<Request> requests = new ArrayDeque<>();
+    // Those of the screens released, still loaded
+    private final List<String> batchesToUnload = new ArrayList<>();
     private Screen top;
     // The name of the pause held, null while the stack holds none
     private Identifier heldPause;
@@ -221,15 +227,28 @@ public final class ScreenStack {
     // ---- Run by the scene ----
 
     void update() {
-        // By index: a hook only asks for changes, the list does not move
-        for (int i = 0; i < open.size(); ++i)
-            open.get(i).advance();
-        if (!shown.isEmpty())
-            moveTransitions(host.realSeconds());
-        if (top != null)
-            top.updateByStack();
-        openPause();
-        applyRequests();
+        try {
+            // By index: a hook only asks for changes, the list does not move
+            for (int i = 0; i < open.size(); ++i)
+                open.get(i).advance();
+            if (!shown.isEmpty())
+                moveTransitions(host.realSeconds());
+            if (top != null)
+                top.updateByStack();
+            openPause();
+            applyRequests();
+        } finally {
+            unloadBatches();
+        }
+    }
+
+    // Unloaded after what is opened next is loaded: a batch they share stays loaded, its GL elements are not sent again
+    void giveBack(String[] batches) { Collections.addAll(batchesToUnload, batches); }
+
+    private void unloadBatches() {
+        for (int i = 0; i < batchesToUnload.size(); ++i)
+            host.unloadBatch(batchesToUnload.get(i));
+        batchesToUnload.clear();
     }
 
     private void moveTransitions(float seconds) {

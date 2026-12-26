@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.scenes.screen;
 
+import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.IView;
@@ -9,7 +10,9 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 // The scene, asked at each call: its window is known once its scene manager has adopted it
 final class SceneHost implements IScreenHost {
@@ -69,7 +72,12 @@ final class SceneHost implements IScreenHost {
     public boolean areResourcesLoaded() { return scene.engine().resources().finishedCurrentLoading(); }
 
     @Override
-    public boolean areElementsLoaded() { return !scene.engine().glResources().hasElementsToLoad(); }
+    public Map<Object, Integer> waitingElements() {
+        Map<Object, Integer> waiting = new HashMap<>();
+        for (GLElement element : scene.engine().glResources().elementsToLoad())
+            waiting.put(element, element.getNumberUrgentReference());
+        return waiting;
+    }
 
     @Override
     public Camera2D createCamera(boolean inUnits) {

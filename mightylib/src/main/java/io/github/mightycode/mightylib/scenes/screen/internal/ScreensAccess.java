@@ -27,6 +27,9 @@ public final class ScreensAccess {
         // The scene is left: every screen is closed at once, whatever its transition, nothing is opened any more
         void close(ScreenStack stack);
 
+        // After close, once what comes next is loaded: the batches the screens held are given back
+        void unloadBatches(ScreenStack stack);
+
         // The same scene is set again after it was left
         void reopen(ScreenStack stack);
     }

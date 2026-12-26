@@ -607,9 +607,16 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             SchedulingAccess.phases().open(made);
     }
 
+    // The batches held by its screens, kept by unloadByManager: given back with those of the scene
+    final void unloadScreenBatches() {
+        if (screens != null)
+            ScreensAccess.stack().unloadBatches(screens);
+    }
+
     // The loading scene is left: its framebuffer, texts and textures would leak at each scene change otherwise
     private void leaveLoadingScene() {
         loadingScene.closeScheduled();
+        loadingScene.unloadScreenBatches();
         loadingScene.unload();
         loadingScene = null;
     }

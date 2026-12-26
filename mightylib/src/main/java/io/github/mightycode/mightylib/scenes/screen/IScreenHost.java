@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
+import java.util.Map;
+
 // What the stack asks of the scene that has it, of its window and of its engine (SceneHost; the tests have theirs)
 interface IScreenHost {
     // The scene: the engine, the window and the color space of its screens
@@ -36,8 +38,8 @@ interface IScreenHost {
     // No resource is being loaded
     boolean areResourcesLoaded();
 
-    // No GL element waits to be sent
-    boolean areElementsLoaded();
+    // The GL elements that wait to be sent, whoever asked for them, each with how many ask for it now
+    Map<Object, Integer> waitingElements();
 
     // A camera of the window at the origin: in units of the game, or in pixels of the virtual screen
     Camera2D createCamera(boolean inUnits);
