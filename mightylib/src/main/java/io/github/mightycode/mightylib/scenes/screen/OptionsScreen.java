@@ -14,7 +14,9 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
+import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
@@ -29,13 +31,15 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The options of the player ({@link EngineOptions}), those of the engine, of the game and of its mods: a tab by page,
- * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}). Every value is written at once.
- * Used by the keyboard, the mouse or a gamepad alone; {@link MenuActions#PREVIOUS_PAGE} and
- * {@link MenuActions#NEXT_PAGE} change the page from anywhere. Its texts and its look are given before the opening; for
- * another layout, extend {@link Screen}.
+ * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}). A value changes at once, but the
+ * one of an option to confirm ({@link Option#needsConfirmation}): it waits for a button that applies them together, then
+ * opens the screen that confirms them. Used by the keyboard, the mouse or a gamepad alone;
+ * {@link MenuActions#PREVIOUS_PAGE} and {@link MenuActions#NEXT_PAGE} change the page from anywhere. Its texts and its
+ * look are given before the opening; for another layout, extend {@link Screen}.
  *
  * <pre>{@code
  * scene.screens().setPauseScreen(() -> new MenuScreen().add("Resume")
@@ -65,6 +69,10 @@ public final class OptionsScreen extends Screen {
     private String title = "Options";
     private String defaultsLabel = "Defaults", backLabel = "Back", cancelLabel = "Cancel";
     private String defaultsQuestion = "Set this page to its defaults?";
+    private String applyLabel = "Apply", leaveQuestion = "Apply the changes?";
+    private String discardLabel = "Discard", stayLabel = "Stay";
+    // Null: that of the engine, with the look of this one
+    private Supplier<? extends Screen> confirmScreen;
     private List<String> firstPages = List.of();
     private final Color4f textColor = ColorList.White();
     // null: the font of the interface of the engine; 0: by the virtual height
@@ -78,6 +86,8 @@ public final class OptionsScreen extends Screen {
     // ---- Null before launch ----
 
     private EngineOptions options;
+    // What the widgets show: the values that wait for apply, over those of the engine
+    private OptionDraft draft;
     private OptionWidgetLook look;
     // Those the game did not give, unloaded by the screen
     private ButtonStyle ownButtonStyle, ownWidgetStyle;
@@ -86,7 +96,7 @@ public final class OptionsScreen extends Screen {
     private Text titleText, descriptionText, moreBefore, moreAfter;
     // Behind the row selected, and under the tab of the page shown
     private ColorDrawable highlight, underline;
-    private Button defaults, back;
+    private Button defaults, apply, back;
     private ScrollArea area;
 
     private final List<String> pages = new ArrayList<>();
@@ -97,8 +107,10 @@ public final class OptionsScreen extends Screen {
 
     // The size everything was laid out for, and the version of the values shown
     private float laidWidth, laidHeight, laidLine;
-    private int shownOptions;
+    private int shownOptions, shownDraft;
     private GUI described;
+    // A question is about to cover the screen, or does
+    private boolean asked;
 
     // The layout, in units of the camera
     private float size, line, left, width, tabsTop, areaTop, areaHeight, descriptionTop, buttonsTop;
@@ -135,6 +147,42 @@ public final class OptionsScreen extends Screen {
     /** The answer that leaves the options of the page as they are. */
     public OptionsScreen setCancelLabel(String label) {
         cancelLabel = Objects.requireNonNull(label, "label");
+        return this;
+    }
+
+    /**
+     * The button that applies the values that wait, shown when an option of the screen is to confirm; also an answer
+     * to the question of who leaves without it.
+     */
+    public OptionsScreen setApplyLabel(String label) {
+        applyLabel = Objects.requireNonNull(label, "label");
+        return this;
+    }
+
+    /** What is asked to who leaves the screen while values wait to be applied. */
+    public OptionsScreen setLeaveQuestion(String question) {
+        leaveQuestion = Objects.requireNonNull(question, "question");
+        return this;
+    }
+
+    /** The answer that forgets the values that wait, and leaves the screen. */
+    public OptionsScreen setDiscardLabel(String label) {
+        discardLabel = Objects.requireNonNull(label, "label");
+        return this;
+    }
+
+    /** The answer that goes back to the options, with the values that wait. */
+    public OptionsScreen setStayLabel(String label) {
+        stayLabel = Objects.requireNonNull(label, "label");
+        return this;
+    }
+
+    /**
+     * Makes the screen opened once options to confirm are applied: it calls {@link EngineOptions#confirm} or
+     * {@link EngineOptions#revert}. A {@link ConfirmOptionsScreen} with the look of this one by default.
+     */
+    public OptionsScreen setConfirmScreen(Supplier<? extends Screen> factory) {
+        confirmScreen = Objects.requireNonNull(factory, "factory");
         return this;
     }
 
@@ -212,6 +260,7 @@ public final class OptionsScreen extends Screen {
     @Override
     protected void launch() {
         options = engine().options();
+        draft = options.draft();
         makeStyles();
         titleText = text(EDirection.Up, ETextAlignment.Center).setText(title);
         descriptionText = text(EDirection.Up, ETextAlignment.Center);
@@ -231,6 +280,8 @@ public final class OptionsScreen extends Screen {
         area = group().scrollArea();
         defaults = button(defaultsLabel);
         defaults.setVisible(!pages.isEmpty());
+        apply = button(applyLabel);
+        apply.setVisible(asksToConfirm());
         back = button(backLabel);
         page = pages.isEmpty() ? -1 : 0;
         layout();
@@ -301,6 +352,14 @@ public final class OptionsScreen extends Screen {
         }
     }
 
+    private boolean asksToConfirm() {
+        for (Option<?> option : options.list()) {
+            if (option.needsConfirmation() && !option.isHidden())
+                return true;
+        }
+        return false;
+    }
+
     private List<Option<?>> optionsOf(String name) {
         List<Option<?>> shown = new ArrayList<>(options.page(name));
         shown.removeIf(Option::isHidden);
@@ -311,11 +370,10 @@ public final class OptionsScreen extends Screen {
 
     // The virtual size changes with the display, and a font may come late: everything again then
     private void follow() {
-        titleText.setFontSize(fontSizeNow() * TITLE_SCALE);
         if (laidWidth != screenCamera2D().getViewWidth() || laidHeight != screenCamera2D().getViewHeight()
                 || laidLine != titleText.lineHeight())
             layout();
-        else if (shownOptions != options.version())
+        else if (shownOptions != options.version() || shownDraft != draft.version())
             showValues();
     }
 
@@ -339,6 +397,7 @@ public final class OptionsScreen extends Screen {
         for (Button tab : tabs)
             tab.text().setFontSize(size);
         defaults.text().setFontSize(size);
+        apply.text().setFontSize(size);
         back.text().setFontSize(size);
 
         line = descriptionText.lineHeight();
@@ -368,7 +427,7 @@ public final class OptionsScreen extends Screen {
 
     private List<Button> shownButtons() {
         List<Button> shown = new ArrayList<>();
-        for (Button button : new Button[]{ defaults, back }) {
+        for (Button button : new Button[]{ defaults, apply, back }) {
             if (button.isVisible())
                 shown.add(button);
         }
@@ -455,7 +514,7 @@ public final class OptionsScreen extends Screen {
             top += row.height;
         }
         // Tab goes to them after the rows
-        for (Button button : new Button[]{ defaults, back }) {
+        for (Button button : new Button[]{ defaults, apply, back }) {
             group().remove(button);
             group().add(button);
         }
@@ -514,6 +573,8 @@ public final class OptionsScreen extends Screen {
     // Read again when one changed only, by this screen, a command or the end of the delay of a confirmation
     private void showValues() {
         shownOptions = options.version();
+        shownDraft = draft.version();
+        apply.setEnabled(!draft.isEmpty());
         for (Row<?> row : rows)
             row.show();
         linkRows();
@@ -541,21 +602,85 @@ public final class OptionsScreen extends Screen {
         for (Button tab : tabs)
             group.setNeighbor(tab, EDirection.Down, first);
         group.setNeighbor(defaults, EDirection.Up, last);
+        group.setNeighbor(apply, EDirection.Up, last);
         group.setNeighbor(back, EDirection.Up, last);
     }
 
-    private <T> void choose(Option<T> option, T value) { options.set(option, value); }
+    private <T> void choose(Option<T> option, T value) {
+        if (!allows(draft, option, value)) {
+            // Its list changed since it was shown (a screen unplugged): read again
+            showValues();
+            return;
+        }
+        // One that is only possible with the values that wait does too
+        if (option.needsConfirmation() || !allows(options, option, value)) {
+            draft.set(option, value);
+            return;
+        }
+        options.set(option, value);
+        // It may have waited before
+        draft.set(option, options.get(option));
+    }
+
+    private static <T> boolean allows(IOptionValues values, Option<T> option, T value) {
+        return option.type().constrain(value, values) != null;
+    }
 
     private void setDefaults() {
-        List<Option<?>> shown = optionsOf(pages.get(page));
-        options.reset(shown);
+        List<Option<?>> shown = optionsOf(pages.get(page)), atOnce = new ArrayList<>(shown);
+        atOnce.removeIf(Option::needsConfirmation);
+        options.reset(atOnce);
+        for (Option<?> option : shown)
+            draft.reset(option);
+    }
+
+    private void applyDraft() {
+        draft.apply();
+        if (!options.unconfirmed().isEmpty())
+            stack().open(confirmScreen != null ? confirmScreen.get() : ownConfirmScreen());
+    }
+
+    private Screen ownConfirmScreen() {
+        ConfirmOptionsScreen confirm = new ConfirmOptionsScreen().setTextColor(textColor);
+        if (fontName != null)
+            confirm.setFont(fontName);
+        if (fontSize > 0)
+            confirm.setFontSize(fontSize);
+        if (style != null)
+            confirm.setStyle(style);
+        return confirm.setInputs(drivers());
+    }
+
+    private void goBack() {
+        if (draft.isEmpty())
+            close();
+        else
+            ask(question(leaveQuestion).add(applyLabel, this::applyDraft).add(discardLabel, this::close)
+                    .add(stayLabel));
+    }
+
+    /** Asks what to do of the values that wait to be applied, if any, then closes the screen. */
+    @Override
+    protected void back() {
+        if (isClosingOnBack())
+            goBack();
     }
 
     private void askDefaults() {
         // A player who sees nothing validates nothing by mistake
-        stack().open(question(defaultsQuestion).add(defaultsLabel, this::setDefaults).add(cancelLabel)
+        ask(question(defaultsQuestion).add(defaultsLabel, this::setDefaults).add(cancelLabel)
                 .setupMenu(menu -> menu.select(menu.entries().get(1))));
     }
+
+    private void ask(MenuScreen question) {
+        // Two ways to go back at the same tick, before the first question covers the screen
+        if (!asked)
+            stack().open(question);
+        asked = true;
+    }
+
+    @Override
+    protected void onUncovered() { asked = false; }
 
     private MenuScreen question(String words) {
         MenuScreen question = new MenuScreen().setMessage(words).setTextColor(textColor);
@@ -574,17 +699,19 @@ public final class OptionsScreen extends Screen {
     @Override
     protected void update() {
         // The group went back at this tick
-        if (!isOpen() || !group().isActive())
+        if (!isOpen() || asked || !group().isActive())
             return;
 
         // What an answer of the group changed is under the mouse at the next tick
         GUI validated = group().activated();
         if (validated == back) {
-            close();
+            goBack();
             return;
         }
         if (validated == defaults)
             askDefaults();
+        else if (validated == apply)
+            applyDraft();
         else if (tabs.contains(validated))
             choosePage(tabs.indexOf(validated));
         else
@@ -681,6 +808,8 @@ public final class OptionsScreen extends Screen {
         // Null when the widget writes the value itself
         final Text number;
         final float height;
+        // Where the area is scrolled now
+        private float drawnTop;
 
         Row(Option<T> option) {
             this.option = option;
@@ -712,12 +841,10 @@ public final class OptionsScreen extends Screen {
             drawnTop = top;
         }
 
-        private float drawnTop;
-
         void show() {
-            T value = options.get(option);
-            widget.show(value, options);
-            boolean enabled = option.isEnabled(options);
+            T value = draft.get(option);
+            widget.show(value, draft);
+            boolean enabled = option.isEnabled(draft);
             widget.element().setEnabled(enabled && !fixed);
             label.setColor(enabled ? textColor : faded(DIMMED));
             if (number != null)

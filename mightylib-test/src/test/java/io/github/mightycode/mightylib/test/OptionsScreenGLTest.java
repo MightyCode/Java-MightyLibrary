@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
@@ -18,6 +19,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.ConfirmOptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import org.joml.Vector4f;
@@ -65,6 +67,16 @@ class OptionsScreenGLTest {
     private static final Option<String> NAME = Option.of(Identifier.of("optscreen", "name"), new NameType(), "Ada")
             .label("Name").page("Game");
     private static final Option<Boolean> BURIED = Option.toggle("optscreen:buried", false).page("Buried").hidden();
+    // Two options to confirm, a list that depends on one of them, and one written at once
+    private static final Option<String> SIZE = Option.choice("optscreen:size", "small", List.of("small", "medium", "large"))
+            .label("Size").page("Image").toConfirm();
+    private static final Option<String> RATE = Option.choice("optscreen:rate", "60",
+            values -> values.get(SIZE).equals("large") ? List.of("30", "60") : List.of("60", "144"))
+            .label("Rate").page("Image").toConfirm();
+    private static final Option<String> FILTER = Option.choice("optscreen:filter", "none",
+            values -> values.get(SIZE).equals("large") ? List.of("none", "sharp") : List.of("none", "soft"))
+            .label("Filter").page("Image");
+    private static final List<String> EFFECTS = new ArrayList<>();
     private static final int LONG = 20;
     private static final List<Option<Boolean>> LINES = lines();
 
@@ -90,6 +102,11 @@ class OptionsScreenGLTest {
                                     .register(SECRET).register(NAME).register(BURIED);
                             for (Option<Boolean> line : LINES)
                                 registry.options().register(line);
+                            registry.options()
+                                    .register(SIZE, (engine, size) -> EFFECTS.add(size + " "
+                                            + engine.options().get(RATE)))
+                                    .register(RATE, (engine, rate) -> EFFECTS.add("rate " + rate))
+                                    .register(FILTER, (engine, filter) -> EFFECTS.add(filter));
                         }
                     });
         }
@@ -297,6 +314,146 @@ class OptionsScreenGLTest {
         assertNotEquals("Game", screen.page());
     }
 
+    // ---- Options to confirm ----
+
+    private void openImage(SceneRunner runner) {
+        open(runner, new OptionsScreen().setPages("Image", "Game"));
+        EFFECTS.clear();
+    }
+
+    private void assertChosen(String size, String rate) {
+        List<GUI> elements = screen.group().elements();
+        List<Object> values = new ArrayList<>();
+        for (GUI element : elements) {
+            if (element instanceof ValueSelector)
+                values.add(((ValueSelector<?>) element).getSelected());
+        }
+        assertEquals(List.of(size, rate), values.subList(0, 2));
+    }
+
+    @Test
+    void theValuesToConfirmWaitForApply(SceneRunner runner) {
+        openImage(runner);
+        assertFalse(button("Apply").isEnabled());
+        press(GLFW_KEY_DOWN, GLFW_KEY_RIGHT, GLFW_KEY_UP, GLFW_KEY_RIGHT, GLFW_KEY_RIGHT);
+        assertEquals(List.of(), EFFECTS, "going through the sizes changes nothing");
+        assertEquals("small", options.get(SIZE));
+        assertChosen("large", "60");
+        assertTrue(button("Apply").isEnabled());
+
+        // Kept from a page to the other
+        press(GLFW_KEY_PAGE_DOWN, GLFW_KEY_PAGE_UP);
+        press(GLFW_KEY_DOWN, GLFW_KEY_LEFT);
+        assertChosen("large", "30");
+        click(button("Apply"));
+        assertEquals(List.of("large 30", "rate 30"), EFFECTS, "both values before the first effect");
+        assertInstanceOf(ConfirmOptionsScreen.class, runner.scene().screens().top());
+        press(GLFW_KEY_UP, GLFW_KEY_ENTER);
+        assertEquals(List.of(), options.unconfirmed());
+        assertSame(screen, runner.scene().screens().top());
+        assertFalse(button("Apply").isEnabled());
+        assertChosen("large", "30");
+    }
+
+    @Test
+    void theEndOfTheDelayGivesTheValuesBack(SceneRunner runner) {
+        openImage(runner);
+        options.setConfirmationSeconds(1);
+        try {
+            press(GLFW_KEY_RIGHT);
+            click(button("Apply"));
+            assertEquals("medium", options.get(SIZE));
+            runner.ticks(150).frames(2);
+        } finally {
+            options.setConfirmationSeconds(EngineOptions.DEFAULT_CONFIRMATION_SECONDS);
+        }
+        assertSame(screen, runner.scene().screens().top());
+        assertEquals("small", options.get(SIZE));
+        assertChosen("small", "60");
+    }
+
+    @Test
+    void whoLeavesIsAskedWhatToDoOfTheValuesThatWait(SceneRunner runner) {
+        openImage(runner);
+        press(GLFW_KEY_RIGHT, GLFW_KEY_ESCAPE);
+        assertEquals(List.of("Apply", "Discard", "Stay"), labels(question()));
+        press(GLFW_KEY_UP, GLFW_KEY_ENTER);
+        assertSame(screen, runner.scene().screens().top());
+        assertChosen("medium", "60");
+
+        click(button("Back"));
+        press(GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+        runner.frames(1);
+        assertTrue(isClosed());
+        assertEquals("small", options.get(SIZE));
+        assertEquals(List.of(), EFFECTS);
+
+        openImage(runner);
+        press(GLFW_KEY_RIGHT, GLFW_KEY_ESCAPE, GLFW_KEY_ENTER);
+        assertEquals("medium", options.get(SIZE));
+        assertInstanceOf(ConfirmOptionsScreen.class, runner.scene().screens().top());
+        press(GLFW_KEY_UP, GLFW_KEY_ENTER);
+        assertSame(screen, runner.scene().screens().top(), "still open under the confirmation");
+        press(GLFW_KEY_ESCAPE);
+        assertTrue(isClosed());
+    }
+
+    private static List<String> labels(MenuScreen question) {
+        List<String> labels = new ArrayList<>();
+        question.menu().entries().forEach(entry -> labels.add(entry.label()));
+        return labels;
+    }
+
+    @Test
+    void thePauseActionAsksToo(SceneRunner runner) {
+        openImage(runner);
+        press(GLFW_KEY_ESCAPE);
+        screen = runner.scene().screens().openPause(new OptionsScreen().setPages("Image"));
+        runner.frames(2);
+        press(GLFW_KEY_RIGHT);
+        runner.press(MenuActions.PAUSE, 1).frames(2);
+        assertEquals(3, question().menu().entries().size());
+        press(GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+        assertTrue(isClosed());
+    }
+
+    @Test
+    void theDefaultsWaitForApplyToo(SceneRunner runner) {
+        openImage(runner);
+        options.set(SIZE, "medium");
+        options.set(FILTER, "soft");
+        options.confirm();
+        EFFECTS.clear();
+        click(button("Defaults"));
+        press(GLFW_KEY_UP, GLFW_KEY_ENTER);
+        assertEquals(List.of("none"), EFFECTS);
+        assertEquals("medium", options.get(SIZE));
+        assertChosen("small", "60");
+        click(button("Apply"));
+        assertEquals("small", options.get(SIZE));
+    }
+
+    // Sharp is only for the large size, which is not applied yet
+    @Test
+    void aValueTheOthersMakePossibleWaitsWithThem(SceneRunner runner) {
+        openImage(runner);
+        press(GLFW_KEY_LEFT, GLFW_KEY_DOWN, GLFW_KEY_DOWN, GLFW_KEY_RIGHT);
+        assertEquals(List.of(), EFFECTS);
+        assertEquals("none", options.get(FILTER));
+        click(button("Apply"));
+        assertEquals("sharp", options.get(FILTER));
+        assertEquals("large", options.get(SIZE));
+    }
+
+    @Test
+    void theConfirmationOfTheGame(SceneRunner runner) {
+        MenuScreen own = new MenuScreen().setTitle("Mine");
+        open(runner, new OptionsScreen().setPages("Image").setConfirmScreen(() -> own));
+        press(GLFW_KEY_RIGHT);
+        click(button("Apply"));
+        assertSame(own, runner.scene().screens().top());
+    }
+
     // ---- Devices ----
 
     @Test
@@ -317,6 +474,7 @@ class OptionsScreenGLTest {
 
         // By its button
         open(runner);
+        // Apply, without anything to apply, is skipped
         press(GLFW_KEY_DOWN, GLFW_KEY_DOWN, GLFW_KEY_DOWN, GLFW_KEY_RIGHT);
         assertSame(button("Back"), selected());
         press(GLFW_KEY_ENTER);
