@@ -420,16 +420,57 @@ class PathTessellatorTest {
         assertEquals(area, geometry.area(), area * 1e-6);
     }
 
-    // 60 000 edges in one cell of the grid, that a far point makes wide: billions of pairs, refused before any test
+    // 90 000 edges in one cell of the grid, that a far point makes wide, all across it on both axes: billions of
+    // pairs, refused before any test
     @Test
     void tooManyEdgesInOnePlaceAreNotFilledWithAWarning() {
+        Random random = new Random(3);
         Polylines crowd = new Polylines();
         crowd.beginSubpath();
-        for (int i = 0; i < 60_000; i++)
-            crowd.addPoint(i % 2 == 0 ? 0 : 3, i * 3.5f / 60_000, false);
+        for (int i = 0; i < 90_000; i++) {
+            float side = i % 2 == 0 ? 0 : 3;
+            crowd.addPoint(side + random.nextFloat() * 0.5f, side + random.nextFloat() * 0.5f, false);
+        }
         crowd.addPoint(1000, 1000, false);
         crowd.endSubpath(true);
         assertNotFilled(crowd, 5, "pairs of edges");
+    }
+
+    // 60 000 edges in one cell of the grid, each a row of a zigzag: only the ones side by side are tested, along the
+    // axis where they do not overlap (three billion pairs otherwise)
+    @Test
+    void aCrowdedCellTestsTheEdgesThatOverlapOnly() {
+        for (boolean rows : new boolean[]{true, false}) {
+            Polylines crowd = new Polylines();
+            crowd.beginSubpath();
+            for (int i = 0; i < 60_000; i++) {
+                float across = i % 2 == 0 ? 0 : 3, along = i * 3.5f / 60_000;
+                crowd.addPoint(rows ? across : along, rows ? along : across, false);
+            }
+            crowd.addPoint(1000, 1000, false);
+            crowd.endSubpath(true);
+            FillGeometry out = new FillGeometry();
+            boolean filled = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                    () -> tessellator.fill(crowd, EFillRule.NON_ZERO, 0, "the zigzag test path", out));
+            assertTrue(filled, tessellator.lastRefusal());
+            assertFalse(out.isEmpty());
+        }
+    }
+
+    // Random lines in a corner of a wide path: the cells swept give the same area as the lines filled alone, in cells
+    // too small to be swept
+    @Test
+    void aCrowdedCellIsFilledAsSpreadOnes() {
+        Random random = new Random(11);
+        for (int test = 0; test < 20; test++) {
+            float[] coordinates = new float[2 * 120];
+            for (int i = 0; i < coordinates.length; i++)
+                coordinates[i] = random.nextInt(1000);
+            double alone = tessellator.fill(polylines(coordinates), EFillRule.EVEN_ODD, 1f, "alone").area();
+            float[] far = {90_000, 90_000, 90_010, 90_000, 90_010, 90_010, 90_000, 90_010};
+            double crowded = tessellator.fill(polylines(coordinates, far), EFillRule.EVEN_ODD, 1f, "crowded").area();
+            assertEquals(alone + 100, crowded, 1e-3 * alone, "test " + test);
+        }
     }
 
     private void assertHatchingIsNotFilled(int lines, int seconds) {

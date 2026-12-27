@@ -9,10 +9,11 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
  * A stroke turned into a fill: the outline of the stroke of each subpath at a known half width, filled under NON_ZERO
  * by the tessellator (as Skia, Cairo and tiny-skia do). An open subpath is one closed outline: its left side forward,
  * the end cap, its left side walking back (the right side), the start cap; a closed one is two, the left side of each
- * direction. Both sides wind the same way whatever the direction of the line (negatively: clockwise with y up, the
- * winding -1 inside the stroke, -2 where it covers itself, AddPolygon for an area to unite with it): where it covers a
- * point twice (crossings, dashes that meet), the fill covers it once, so a semi-transparent stroke blends once, and it
- * can be clipped like any fill. Its fringe of anti-aliasing is then the one of a fill (PathStrokes.FillOutline).
+ * direction, or only its outer one when the stroke covers all that a convex subpath encloses (coveredSide). Both
+ * sides wind the same way whatever the direction of the line (negatively: clockwise with y up, the winding -1 inside
+ * the stroke, -2 where it covers itself, AddPolygon for an area to unite with it): where it covers a point twice
+ * (crossings, dashes that meet), the fill covers it once, so a semi-transparent stroke blends once, and it can be
+ * clipped like any fill. Its fringe of anti-aliasing is then the one of a fill (PathStrokes.FillOutline).
  * The joins and caps follow Stroker: miter up to the miter limit then bevel, round fans of steps of pi / 16, a smooth
  * point (inside a curve) a miter for a small turn and a round join for a sharper one, a U-turn round with the round
  * join or at a smooth point; on the inner side of a turn, the meeting point of the two edges while it lies within half
@@ -60,12 +61,17 @@ public final class StrokeOutline {
             if (count < 2)
                 continue;
             if (closed) {
-                outline.beginSubpath();
-                side(true);
-                outline.endSubpath(true);
-                outline.beginSubpath();
-                side(false);
-                outline.endSubpath(true);
+                int covered = coveredSide();
+                if (covered >= 0) {
+                    outline.beginSubpath();
+                    side(true);
+                    outline.endSubpath(true);
+                }
+                if (covered <= 0) {
+                    outline.beginSubpath();
+                    side(false);
+                    outline.endSubpath(true);
+                }
             } else {
                 outline.beginSubpath();
                 side(true);
@@ -278,6 +284,46 @@ public final class StrokeOutline {
                 throw new IllegalStateException("Unknown join " + used);
         }
         add(baseX, baseY, n2x, n2y);
+    }
+
+    /*
+     * The outer side of a closed convex subpath whose stroke covers all it encloses (a dot with a thick outline): 1
+     * for the left side of the walk forward, -1 for the one of the walk back, 0 for any other subpath. The outer side
+     * alone then bounds the stroke. The inner one, thrown across the shape, would only cross itself around its center
+     * at every pair of its points. Covered when the half width reaches the radius of the largest circle inside, which
+     * is at most twice the area over the perimeter for a convex polygon (exactly that for a circle).
+     */
+    private int coveredSide() {
+        double area = 0, perimeter = 0;
+        for (int i = 0; i < count; i++) {
+            int next = (i + 1) % count;
+            // From the first point: exact enough far from the origin
+            area += ((double) pointX[i] - pointX[0]) * ((double) pointY[next] - pointY[0])
+                    - ((double) pointX[next] - pointX[0]) * ((double) pointY[i] - pointY[0]);
+            perimeter += length[i];
+        }
+        if (area == 0 || halfWidth * perimeter < Math.abs(area))
+            return 0;
+
+        // Convex: every turn to the same side, one turn in all (a star that crosses itself makes two)
+        double turn = 0;
+        for (int i = 0; i < count; i++) {
+            int previous = (i - 1 + count) % count;
+            float cross = directionX[previous] * directionY[i] - directionY[previous] * directionX[i];
+            float dot = directionX[previous] * directionX[i] + directionY[previous] * directionY[i];
+            if (Math.abs(cross) < STRAIGHT) {
+                if (dot > 0)
+                    continue;
+                return 0;
+            }
+            if (cross * area < 0)
+                return 0;
+            turn += Math.atan2(cross, dot);
+        }
+        if (Math.abs(turn) > 3 * Math.PI)
+            return 0;
+        // Turning right, the left side is the outer one
+        return area < 0 ? 1 : -1;
     }
 
     // The points strictly inside the arc around base from the direction (fromX, fromY) turning toward (towardX,
