@@ -167,10 +167,7 @@ Aucune.
 - « Defaults » : la question s'ouvre sur « Cancel ».
 - Les quatre options d'affichage appliquées ensemble appellent chacune `PlayerDisplay.apply()`, avec toutes les valeurs déjà changées : il ne refait rien si l'affichage est déjà le bon.
 
-Limites à ranger dans `limites.md` à l'étape 8 : pas d'accès aux sons du groupe avant l'ouverture (`screen.group()` après `launch` seulement) ; une liste de la machine (écran branché) n'est relue qu'au prochain changement de valeur ou de page ; le survol d'un libellé ne sélectionne pas sa ligne, seul le composant le fait.
-
 Vérifié : tests des classes touchées à chaque étape, `OptionsScreenGLTest` (20 tests : clavier, manette virtuelle et souris seuls, brouillon, délai, questions, fuites), et une image de l'écran en 480 × 270 relue (page du jeu, page qui défile, page Display).
-Pas encore lancé : suite complète, `scenario.py`, `manual.py build`, couverture. Pas vérifié : une vraie manette, un vrai changement de résolution depuis l'écran.
 
 ### Étape 7 : faite
 - `ScreensZone` ouvre `mightylib:options` ; `scenes/gui/OptionsScreen.java` et `demo:options` supprimés. `screen open options` (aide de `GUIWidgets2D`) désigne maintenant l'écran du moteur.
@@ -178,4 +175,23 @@ Pas encore lancé : suite complète, `scenario.py`, `manual.py build`, couvertur
 - Champ de texte qui prend le premier Échap dans un écran : déjà couvert par `ScreenGroupGLTest.theEscapeThatEndsATypingDoesNotCloseTheScreen`, rien ajouté.
 - `SmokeCases` : `GUIWidgets2D#options` (menu, écran, pages, une option changée, retour) ; `SaveSlots2D#options` adapté à la condition.
 - Vérifié : `DemoScenesSmokeGLTest` (47 cas), `SmokeCasesTest`, `DemoScenesTest`, `DemoHeadlessTest` ; `scenario.py` sur `GUIWidgets2D` : écran ouvert au clavier, `leakcheck` sans fuite, 0 erreur, 0 avertissement.
-- Reste à l'étape 8 : `docs/architecture/demo.md` et `ecrans.md` (ils citent encore l'ancien écran), `docs/tests.md` (les deux cas de fumée).
+
+### Étape 8 : faite (commit `f0b445d5`)
+- Exemples : `OptionsMenu` (écran du moteur ouvert de la pause, texte et condition, type du jeu et son composant, écran remplacé) et `OptionsMenuTest` ; `DisplayOptions` passé au brouillon avec un bouton « Apply » ; `Levels` dans `GUINavigation` pour `ScrollArea`.
+- Le type du jeu de l'exemple est une teinte avec un slider, pas un nom de joueur avec un `TextField` : ce composant a une place et une taille fixes, il ne peut pas être placé par l'écran (noté dans `limites.md`, avec sa cible).
+- `screens.md` : `screen open options` devient ambigu quand le jeu a un écran `options` à lui ; la page le dit (identifiant entier).
+- Plancher de couverture inchangé : 92 % des lignes, la valeur du plancher.
+- Notes ajoutées dans `docs/notes-moteur.md` d'Historia et de Dualz, non commitées dans ces dépôts.
+
+Vérifié une fois sur `f0b445d5` (seul ce bilan a changé ensuite) :
+- suite complète, lancée par `tools/coverage.py` (les mêmes tests que `mvn test`, avec la mesure) : 6 340 tests, 0 échec, 25 ignorés (bancs, tests lancés par un outil) ;
+- `python tools/manual.py build` : les deux langues, sans avertissement ; tests des outils : 236, tous passés ;
+- `scenario.py` : écran ouvert dans `GUIWidgets2D`, page changée, fermé par Échap ; zone `options` de `SaveSlots2D` ; `leakcheck` des deux scènes sans fuite, 0 erreur, 0 avertissement.
+
+### À vérifier à la main
+Scène `GUIWidgets2D`, zone `screens`, bouton « Options » :
+- tout régler au clavier seul, puis avec une vraie manette (gâchettes hautes pour les pages, stick), puis à la souris seule (molette comprise) ; les tests n'ont qu'une manette virtuelle ;
+- page Display : changer mode, écran, résolution et fréquence, « Apply » ; laisser passer les 15 s (tout revient), recommencer en gardant ;
+- quitter avec un choix en attente : la question propose Apply, Discard, Stay ;
+- relancer la démo : les valeurs gardées sont là ;
+- si possible, deux écrans de fréquences différentes : la liste des fréquences suit l'écran et la résolution choisis avant « Apply ».
