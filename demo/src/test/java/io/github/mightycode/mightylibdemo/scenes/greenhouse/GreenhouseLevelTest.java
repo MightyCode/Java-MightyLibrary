@@ -18,6 +18,9 @@ class GreenhouseLevelTest {
         private int seed = ESeed.LETTUCE.ordinal(), count = 1;
         private float rest;
         private boolean countNext;
+        // They last as long as they can, whatever the rest is
+        private boolean longOrders;
+        private int floats;
 
         @Override
         public int nextInt(int bound) {
@@ -26,7 +29,9 @@ class GreenhouseLevelTest {
         }
 
         @Override
-        public float nextFloat() { return rest; }
+        public float nextFloat() { return ++floats % 3 == 2 && longOrders ? 0.99f : rest; }
+
+        private int orders() { return floats / 3; }
     }
 
     private final FixedOrders draws = new FixedOrders();
@@ -155,15 +160,18 @@ class GreenhouseLevelTest {
         assertEquals(1, level.stock(ESeed.LETTUCE));
     }
 
-    // One every 10 seconds, that lasts 40: the fifth is turned away
+    // One every 10 seconds, that lasts almost 70: from the fifth to the seventh, turned away
     @Test
     void onlySomeOrdersWaitTogether() {
-        draws.rest = 0;
-        pass(GreenhouseLevel.FIRST_ORDER + 39);
+        draws.longOrders = true;
+        pass(GreenhouseLevel.FIRST_ORDER + 65);
         assertEquals(GreenhouseLevel.MAX_ORDERS, level.orders().size());
-        draws.rest = 0.99f;
-        pass(136);
-        assertTrue(level.orders().size() <= GreenhouseLevel.MAX_ORDERS);
+        assertEquals(GreenhouseLevel.MAX_ORDERS, level.arrived());
+        assertEquals(7, draws.orders(), "drawn all the same");
+        // The first one ends just before the eighth comes
+        pass(6);
+        assertEquals(GreenhouseLevel.MAX_ORDERS, level.orders().size());
+        assertEquals(GreenhouseLevel.MAX_ORDERS + 1, level.arrived());
         assertThrows(UnsupportedOperationException.class, () -> level.orders().clear());
     }
 

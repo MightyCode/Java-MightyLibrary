@@ -214,7 +214,7 @@ class Greenhouse2DTest {
         assertTrue(screens.isEmpty());
     }
 
-    // Two lettuces for the first order of lettuces: grown until one comes, whatever the draws
+    // Eight lettuces in stock, more than any order asks for: until one of lettuces comes, whatever the draws
     private OrdersScreen openWithADelivery() {
         for (int bed = 0; bed < 8; ++bed)
             level.act(bed);
@@ -256,11 +256,13 @@ class Greenhouse2DTest {
         assertNotNull(panel.group().selected(), "removed under the selection: another one");
         int coins = level.coins();
         int stock = level.stockValue();
-        panel.group().elements().forEach(element -> assertTrue(element.isEnabled() || element != panel.group().selected()));
-        // The stock is still there to be sold
-        for (int i = 0; i < 6 && level.stockValue() == stock; ++i)
-            press(GLFW_KEY_DOWN, selectedOrder(panel) < 0 ? GLFW_KEY_ENTER : GLFW_KEY_DOWN);
-        assertNotEquals(coins, level.coins());
+        assertTrue(panel.group().selected().isEnabled());
+        assertEquals(-1, selectedOrder(panel), "no other can be delivered: the sale of the stock");
+        assertTrue(stock > 0);
+        press(GLFW_KEY_ENTER);
+        assertEquals(coins + stock, level.coins());
+        assertEquals(0, level.stockValue());
+        assertSame(panel, screens.top());
     }
 
     @Test

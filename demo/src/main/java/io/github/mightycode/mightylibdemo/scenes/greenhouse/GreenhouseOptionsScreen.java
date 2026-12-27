@@ -259,11 +259,18 @@ public final class GreenhouseOptionsScreen extends Screen {
                 row.value.unload();
         }
         texts.forEach(Text::unload);
-        look.unload();
-        widgetStyle.unload();
-        headingStyle.unload();
-        sliderStyle.unload();
-        for (ColorDrawable drawable : new ColorDrawable[]{ground, highlight, checked, unchecked})
-            drawable.unload();
+        // Its launch may have failed on the way
+        if (look != null)
+            look.unload();
+        for (ButtonStyle style : new ButtonStyle[]{widgetStyle, headingStyle}) {
+            if (style != null)
+                style.unload();
+        }
+        if (sliderStyle != null)
+            sliderStyle.unload();
+        for (ColorDrawable drawable : new ColorDrawable[]{ground, highlight, checked, unchecked}) {
+            if (drawable != null)
+                drawable.unload();
+        }
     }
 }
