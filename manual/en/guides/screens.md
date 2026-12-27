@@ -105,6 +105,7 @@ In the console, `screen` lists what is open, with the title and the message of a
 
 ## See also
 
+- [Options of the player](player-options.md#a-change-to-confirm): the screen that asks to keep a change of the display.
 - [Text menus](text-menus.md): the column of entries of a `MenuScreen`, on its own in a scene.
 - [Menus with a gamepad](gui-navigation.md): sliders, check boxes and choices for the group of a screen.
 - [The time of the game](game-time.md): what stops in a pause, and what goes on.
