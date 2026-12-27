@@ -156,3 +156,18 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/options-screen`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Étapes 1 à 6 : faites, un commit chacune
+Écarts et ajouts par rapport au plan :
+- `ScrollArea` : aussi `isShown(element)` (ce que l'écran dessine à côté d'un élément défile avec lui), `setBar(…)` et `IPlacement` ; `MouseManager.getMouseScroll(Vector2f)` sans allocation.
+- `EngineOptions.reset(Collection)` public : « Defaults » remet les options visibles d'une page en un seul changement (`resetPage` toucherait les cachées).
+- `OptionsScreen` : aussi `setCheckBoxes(coché, décoché)` (sinon le dessin des cases serait imposé) et `page()` ; pas d'onglet quand il n'y a qu'une page ; les écrans du dessous ne sont pas dessinés (`setHidesBelow(true)`), sinon les textes de la pause se verraient à travers le voile ; page inconnue de `setPages` : un `Warn`.
+- Une option qui n'est pas à confirmer, mais dont la valeur choisie n'est possible qu'avec celles du brouillon, attend dans le brouillon elle aussi.
+- « Defaults » : la question s'ouvre sur « Cancel ».
+- Les quatre options d'affichage appliquées ensemble appellent chacune `PlayerDisplay.apply()`, avec toutes les valeurs déjà changées : il ne refait rien si l'affichage est déjà le bon.
+
+Limites à ranger dans `limites.md` à l'étape 8 : pas d'accès aux sons du groupe avant l'ouverture (`screen.group()` après `launch` seulement) ; une liste de la machine (écran branché) n'est relue qu'au prochain changement de valeur ou de page ; le survol d'un libellé ne sélectionne pas sa ligne, seul le composant le fait.
+
+Vérifié : tests des classes touchées à chaque étape, `OptionsScreenGLTest` (20 tests : clavier, manette virtuelle et souris seuls, brouillon, délai, questions, fuites), et une image de l'écran en 480 × 270 relue (page du jeu, page qui défile, page Display).
+Pas encore lancé : suite complète, `scenario.py`, `manual.py build`, couverture. Pas vérifié : une vraie manette, un vrai changement de résolution depuis l'écran.
