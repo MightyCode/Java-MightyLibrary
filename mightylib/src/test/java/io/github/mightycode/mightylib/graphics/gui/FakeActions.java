@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.inputs.TestInputs;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import org.joml.Vector2f;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -45,6 +46,8 @@ final class FakeActions {
 
     static final class Mouse extends MouseManager {
         private float x = -1000, y = -1000, oldX = -1000, oldY = -1000;
+        // Notches of the tick, up above 0
+        float wheel;
 
         void move(float x, float y) {
             this.x = x;
@@ -59,6 +62,11 @@ final class FakeActions {
         @Override
         public float posY() {
             return y;
+        }
+
+        @Override
+        public Vector2f getMouseScroll(Vector2f destination) {
+            return destination.set(0, wheel);
         }
 
         @Override
@@ -100,5 +108,6 @@ final class FakeActions {
         }
         mouse.oldX = mouse.x;
         mouse.oldY = mouse.y;
+        mouse.wheel = 0;
     }
 }

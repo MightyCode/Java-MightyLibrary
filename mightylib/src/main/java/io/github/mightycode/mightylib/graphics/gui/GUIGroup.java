@@ -52,6 +52,7 @@ public final class GUIGroup {
     private final Consumer<SoundData> sounds;
     private final List<GUI> elements = new ArrayList<>();
     private final List<GUI> elementsView = Collections.unmodifiableList(elements);
+    private final List<ScrollArea> areas = new ArrayList<>();
     private final Map<GUI, Links> links = new IdentityHashMap<>();
     private GUI selected;
     // Its place among the elements: the next one takes it when it is removed
@@ -135,6 +136,16 @@ public final class GUIGroup {
     }
 
     /**
+     * A new area of this group, empty, whose content scrolls when it does not fit ({@link ScrollArea}): elements are
+     * added to it instead of to the group, and stay elements of the group for everything else. Unloaded with it.
+     */
+    public ScrollArea scrollArea() {
+        ScrollArea area = new ScrollArea(this);
+        areas.add(area);
+        return area;
+    }
+
+    /**
      * Takes the element out of the group, without unloading it: it belongs to the caller again. The selection goes to
      * the next one, else to the previous one. False if it is not in the group.
      */
@@ -145,6 +156,8 @@ public final class GUIGroup {
 
         elements.remove(index);
         element.setGroup(null);
+        if (element.cell() != null)
+            element.cell().area.forget(element.cell());
         element.interrupted();
         element.clearSelection();
         links.remove(element);
@@ -203,6 +216,7 @@ public final class GUIGroup {
             return false;
 
         setSelected(index);
+        reveal();
         showSelection();
         return true;
     }
@@ -217,6 +231,17 @@ public final class GUIGroup {
         selectedIndex = index;
         selected = index < 0 ? null : elements.get(index);
         anchorX = Float.NaN;
+        anchorY = Float.NaN;
+    }
+
+    // Its scroll area follows the selection, unless the mouse made it: what is under it must not move
+    private void reveal() {
+        if (selected != null && selected.cell() != null)
+            selected.cell().area.reveal(selected.cell());
+    }
+
+    // An area moved its elements: the row the moves keep to is no longer at the same height
+    void scrolled() {
         anchorY = Float.NaN;
     }
 
@@ -235,6 +260,7 @@ public final class GUIGroup {
                     index = i;
             }
             setSelected(index);
+            reveal();
         }
         showSelection();
     }
@@ -458,8 +484,10 @@ public final class GUIGroup {
         // First the one that types: a click elsewhere takes the focus from it before another field takes it
         GUI typing = focusHolder();
         // Its typing was started by the code: the next one is found from it
-        if (typing != null && typing != selected)
+        if (typing != null && typing != selected) {
             setSelected(indexOf(typing));
+            reveal();
+        }
         GUI before = selected;
         if (typing != null)
             leave(typing);
@@ -467,6 +495,7 @@ public final class GUIGroup {
             moveByActions(seconds);
         if (isStopped())
             return;
+        scrollByWheel();
         moveByMouse();
         boolean moved = selected != before;
 
@@ -479,8 +508,11 @@ public final class GUIGroup {
                 element.forceUnselect(true);
             element.refresh(inputs, element == selected ? readActions(element) : NO_ACTION);
         }
-        if (selected != null && selected.isActivated())
+        if (selected != null && selected.isActivated()) {
             activated = selected;
+            // Left out of view by the wheel: the player sees what they change
+            reveal();
+        }
         // After the reading: the tick of the release is still ignored
         staleValidation = staleValidation && isHeld(validateActions);
         staleClick = staleClick && isHeld(clickActions);
@@ -488,7 +520,7 @@ public final class GUIGroup {
         // By index: an element can call the game, which can change the elements
         for (int i = 0; i < elements.size(); ++i) {
             GUI element = elements.get(i);
-            if (element != typing && element.isUsable())
+            if (element != typing && element.isUsable() && (element.isInView() || element.holdsMouse()))
                 element.tick(tick.of(element));
             if (isStopped())
                 return;
@@ -621,6 +653,8 @@ public final class GUIGroup {
 
     // One step in a direction, the first one of a press or a repeated one, which does not go round
     private void move(int direction, boolean first) {
+        // Left out of view by the wheel: what is around it is found from where it comes back
+        reveal();
         if (selected == null || selected.navigate(DIRECTIONS[direction]))
             return;
         // The element can have called the game
@@ -634,6 +668,7 @@ public final class GUIGroup {
                 return;
             if (to.isUsable()) {
                 setSelected(indexOf(to));
+                reveal();
                 return;
             }
         }
@@ -643,10 +678,8 @@ public final class GUIGroup {
         float anchor = vertical ? anchorX : anchorY;
         if (Float.isNaN(anchor))
             anchor = middle(selectedIndex, vertical ? 0 : 1);
-        int count = elements.size();
-        int target = GUINeighbors.Nearest(rects, candidates, count, selectedIndex, DIRECTIONS[direction], anchor);
-        if (target < 0 && first && (vertical ? loopsVertically : loopsHorizontally))
-            target = GUINeighbors.Opposite(rects, candidates, count, selectedIndex, DIRECTIONS[direction], anchor);
+        int target = neighbor(DIRECTIONS[direction], anchor,
+                first && (vertical ? loopsVertically : loopsHorizontally));
         if (target < 0)
             return;
 
@@ -655,6 +688,47 @@ public final class GUIGroup {
             anchorX = anchor;
         else
             anchorY = anchor;
+        reveal();
+    }
+
+    // The rectangles of all the lines of an area are read, those out of view too, over what is above and below it: up
+    // and down go to its end first, and what is out of it only sees the lines shown
+    private int neighbor(EDirection direction, float anchor, boolean loops) {
+        int count = elements.size();
+        ScrollArea area = GUINeighbors.IsVertical(direction) && selected.cell() != null ? selected.cell().area : null;
+        if (area != null) {
+            readCandidates(area, null);
+            int inside = GUINeighbors.Nearest(rects, candidates, count, selectedIndex, direction, anchor);
+            if (inside >= 0)
+                return inside;
+        }
+
+        readCandidates(null, area);
+        int target = GUINeighbors.Nearest(rects, candidates, count, selectedIndex, direction, anchor);
+        if (target >= 0 || !loops)
+            return target;
+
+        readCandidates(null, null);
+        target = GUINeighbors.Opposite(rects, candidates, count, selectedIndex, direction, anchor);
+        if (area == null || (target >= 0 && !IsIn(elements.get(target), area)))
+            return target;
+        // The area is what is at the other side: its real end, not the one of the lines shown
+        readCandidates(area, null);
+        return GUINeighbors.Opposite(rects, candidates, count, selectedIndex, direction, anchor);
+    }
+
+    private static boolean IsIn(GUI element, ScrollArea area) {
+        return element.cell() != null && element.cell().area == area;
+    }
+
+    // Every element of the area only; without it (null), what is in view, but in the area excepted (null for none)
+    private void readCandidates(ScrollArea only, ScrollArea excepted) {
+        for (int i = 0; i < elements.size(); ++i) {
+            GUI element = elements.get(i);
+            boolean candidate = only != null ? IsIn(element, only)
+                    : element.isInView() && (excepted == null || !IsIn(element, excepted));
+            candidates[i] = candidate && element.isUsable();
+        }
     }
 
     private void readRects() {
@@ -665,7 +739,6 @@ public final class GUIGroup {
         }
         for (int i = 0; i < count; ++i) {
             GUI element = elements.get(i);
-            candidates[i] = element.isUsable();
             element.bounds(rect);
             rects[4 * i] = rect.x;
             rects[4 * i + 1] = rect.y;
@@ -685,6 +758,7 @@ public final class GUIGroup {
             int index = Math.floorMod(selectedIndex + i * step, count);
             if (elements.get(index).isUsable()) {
                 setSelected(index);
+                reveal();
                 return;
             }
         }
@@ -699,6 +773,19 @@ public final class GUIGroup {
                 return true;
         }
         return false;
+    }
+
+    // The area under the mouse, except during a drag or over an element that scrolls by itself
+    private void scrollByWheel() {
+        if (mouse == null || areas.isEmpty() || isMouseHeld())
+            return;
+        for (int i = 0; i < elements.size(); ++i) {
+            GUI element = elements.get(i);
+            if (element.takesWheel() && element.isVisible() && element.isInView() && element.GUIMouseSelected())
+                return;
+        }
+        for (int i = 0; i < areas.size(); ++i)
+            areas.get(i).scrollByWheel(mouse);
     }
 
     // The mouse moving over an element, or a click on it, selects it
@@ -719,8 +806,9 @@ public final class GUIGroup {
         GUI under = null;
         int index = elements.size();
         while (under == null && --index >= 0) {
-            if (elements.get(index).isVisible() && elements.get(index).GUIMouseSelected())
-                under = elements.get(index);
+            GUI element = elements.get(index);
+            if (element.isVisible() && element.isInView() && element.GUIMouseSelected())
+                under = element;
         }
         if (under == null || !under.isUsable())
             return;
@@ -751,12 +839,14 @@ public final class GUIGroup {
             sounds.accept(sound);
     }
 
-    /** Draws the visible elements, in the order they were added. */
+    /** Draws the visible elements, in the order they were added, then the bars of the scroll areas. */
     public void display() {
         for (int i = 0; i < elements.size(); ++i) {
-            if (elements.get(i).isVisible())
+            if (elements.get(i).isVisible() && elements.get(i).isInView())
                 elements.get(i).display();
         }
+        for (int i = 0; i < areas.size(); ++i)
+            areas.get(i).display();
     }
 
     /** Unloads its elements; the styles and the sounds stay (their owner unloads them). */
@@ -764,5 +854,7 @@ public final class GUIGroup {
         unloaded = true;
         for (GUI element : elements)
             element.unload();
+        for (ScrollArea area : areas)
+            area.unload();
     }
 }
