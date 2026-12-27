@@ -53,7 +53,7 @@ public final class GreenhouseOptionsScreen extends Screen {
     private GreenhouseLook look;
     private ButtonStyle widgetStyle, headingStyle;
     private SliderStyle sliderStyle;
-    private ColorDrawable veil, highlight, checked, unchecked;
+    private ColorDrawable ground, highlight, checked, unchecked;
 
     public GreenhouseOptionsScreen() { setHidesBelow(true); }
 
@@ -183,11 +183,13 @@ public final class GreenhouseOptionsScreen extends Screen {
 
     private void makeLook() {
         look = new GreenhouseLook();
-        veil = new ColorDrawable(GreenhouseLook.PANEL);
+        ground = new ColorDrawable(new Color4f(0.11f, 0.16f, 0.13f, 1f));
         highlight = new ColorDrawable(new Color4f(0.2f, 0.32f, 0.25f, 1f));
         checked = new ColorDrawable(new Color4f(0.45f, 0.85f, 0.5f, 1f));
         unchecked = new ColorDrawable(FAINT);
+        // The row shows which one is selected
         widgetStyle = ButtonStyle.textOnly().setTextColor(EGUIState.NORMAL, ColorList.White())
+                .setTextColor(EGUIState.HOVERED, null).setTextColor(EGUIState.PRESSED, null)
                 .setTextColor(EGUIState.DISABLED, FAINT).setIconSize(20, 20);
         headingStyle = ButtonStyle.textOnly().setTextColor(EGUIState.DISABLED, GreenhouseLook.DIMMED)
                 .setTextAlign(ETextAlignment.Left);
@@ -236,7 +238,7 @@ public final class GreenhouseOptionsScreen extends Screen {
 
     @Override
     protected void display() {
-        veil.draw(screenCamera2D(), 0, 0, screenCamera2D().getViewWidth(), screenCamera2D().getViewHeight(),
+        ground.draw(screenCamera2D(), 0, 0, screenCamera2D().getViewWidth(), screenCamera2D().getViewHeight(),
                 EGUIState.NORMAL);
         String words = "";
         for (Row<?> row : rows) {
@@ -261,7 +263,7 @@ public final class GreenhouseOptionsScreen extends Screen {
         widgetStyle.unload();
         headingStyle.unload();
         sliderStyle.unload();
-        for (ColorDrawable drawable : new ColorDrawable[]{veil, highlight, checked, unchecked})
+        for (ColorDrawable drawable : new ColorDrawable[]{ground, highlight, checked, unchecked})
             drawable.unload();
     }
 }
