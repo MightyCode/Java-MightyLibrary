@@ -139,14 +139,21 @@ public final class OptionsZone {
         size.setValue(pixels);
         opacity.setValue(alpha);
         color.select(chosen);
-        sizeLabel.setText(labelOf(DemoOptions.SUBTITLE_SIZE) + "  " + pixels);
-        opacityLabel.setText(labelOf(DemoOptions.SUBTITLE_OPACITY) + "  " + Math.round(alpha * 100) + " %");
+        sizeLabel.setText(labelOf(DemoOptions.SUBTITLE_SIZE));
+        opacityLabel.setText(labelOf(DemoOptions.SUBTITLE_OPACITY));
+        size.setEnabled(isEnabled(DemoOptions.SUBTITLE_SIZE));
+        opacity.setEnabled(isEnabled(DemoOptions.SUBTITLE_OPACITY));
+        color.setEnabled(isEnabled(DemoOptions.SUBTITLE_COLOR));
 
         preview.setFontSize(pixels).setColor(ColorOf(chosen, alpha))
                 .setText(options.get(DemoOptions.SUBTITLES) ? "- Is anybody there?" : " ");
     }
 
-    private String labelOf(Option<?> option) { return options.registered(option).label(); }
+    private <T> String labelOf(Option<T> option) {
+        return options.registered(option).label() + "  " + options.registered(option).text(options.get(option));
+    }
+
+    private boolean isEnabled(Option<?> option) { return options.registered(option).isEnabled(options); }
 
     private static Color4f ColorOf(ESubtitleColor color, float alpha) {
         switch (color) {

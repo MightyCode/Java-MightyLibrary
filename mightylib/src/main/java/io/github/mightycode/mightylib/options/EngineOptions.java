@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * engine after a delay, gives the confirmed values back. The values are read from any thread, changed on the main
  * thread.
  */
-public final class EngineOptions {
+public final class EngineOptions implements IOptionValues {
     /** The real seconds given to confirm a change ({@link #setConfirmationSeconds}). */
     public static final float DEFAULT_CONFIRMATION_SECONDS = 15;
 
@@ -126,16 +126,17 @@ public final class EngineOptions {
                 state.value = read;
                 state.unchecked = true;
             } else {
-                Allow(state, read);
+                // Nothing depends on the other options here
+                Allow(state, read, IOptionValues.DEFAULTS);
             }
         } catch (RuntimeException e) {
             Refuse(state, e);
         }
     }
 
-    private static <T> void Allow(State<T> state, T read) {
+    private static <T> void Allow(State<T> state, T read, IOptionValues values) {
         T defaultValue = state.option.defaultValue();
-        T allowed = read.equals(defaultValue) ? read : state.option.type().constrain(read);
+        T allowed = read.equals(defaultValue) ? read : state.option.type().constrain(read, values);
         state.value = allowed == null ? defaultValue : allowed;
         if (allowed == null)
             Logger.Info(Logger.CATEGORY_CONFIG, "The option " + state.option + " is kept at "
@@ -157,7 +158,7 @@ public final class EngineOptions {
         state.unchecked = false;
         T read = state.value;
         try {
-            Allow(state, read);
+            Allow(state, read, this);
         } catch (RuntimeException e) {
             Refuse(state, e);
         }
@@ -171,6 +172,7 @@ public final class EngineOptions {
      * The value of the option now. Any thread, no allocation.
      * @throws IllegalArgumentException if no plugin registered it
      */
+    @Override
     public <T> T get(Option<T> option) {
         return state(option).value;
     }
@@ -185,13 +187,48 @@ public final class EngineOptions {
     public <T> void set(Option<T> option, T value) {
         checkMainThread();
         State<T> state = state(option);
+        if (change(state, Allowed(state.option, value, this)))
+            applyEffects(List.of(state));
+    }
+
+    // The nearest value the registered option allows with these values of the others
+    static <T> T Allowed(Option<T> option, T value, IOptionValues values) {
         Objects.requireNonNull(value, "value");
-        T allowed = value.equals(state.option.defaultValue()) ? value : state.option.type().constrain(value);
+        T allowed = value.equals(option.defaultValue()) ? value : option.type().constrain(value, values);
         if (allowed == null)
             throw new IllegalArgumentException("The option " + option + " does not allow " + value + ": "
-                    + state.option.type().allowed());
-        if (change(state, allowed))
-            applyEffects(List.of(state));
+                    + option.type().allowed(values));
+        return allowed;
+    }
+
+    /**
+     * Values to choose without changing anything, then to apply together ({@link OptionDraft#apply}): a screen of
+     * options does it for those that change the display. Empty at first. Main thread.
+     */
+    public OptionDraft draft() {
+        checkMainThread();
+        return new OptionDraft(this);
+    }
+
+    // By OptionDraft: values already allowed, of the class of their option
+    void setAll(Map<Option<?>, Object> values) {
+        List<State<?>> changed = new ArrayList<>();
+        for (Map.Entry<Option<?>, Object> entry : values.entrySet()) {
+            State<?> state = state(entry.getKey());
+            if (changeTo(state, entry.getValue()))
+                changed.add(state);
+        }
+        applyEffects(changed);
+    }
+
+    private <T> boolean changeTo(State<T> state, Object value) {
+        return change(state, state.option.type().valueClass().cast(value));
+    }
+
+    // Before the first change of several
+    void checkNotApplying(Collection<Option<?>> toChange) {
+        for (Option<?> option : toChange)
+            state(option).checkNotApplying();
     }
 
     /**
@@ -200,7 +237,19 @@ public final class EngineOptions {
      */
     public void reset(Option<?> option) {
         checkMainThread();
-        reset(List.of(state(option)));
+        resetStates(List.of(state(option)));
+    }
+
+    /**
+     * {@link #reset} on several options: all their values change before the first effect is called. Main thread.
+     * @throws IllegalArgumentException if no plugin registered one of them
+     */
+    public void reset(Collection<? extends Option<?>> options) {
+        checkMainThread();
+        List<State<?>> toReset = new ArrayList<>(options.size());
+        for (Option<?> option : options)
+            toReset.add(state(option));
+        resetStates(toReset);
     }
 
     /**
@@ -208,20 +257,16 @@ public final class EngineOptions {
      * @throws IllegalArgumentException if no option is in this page
      */
     public void resetPage(String page) {
-        checkMainThread();
-        List<State<?>> ofPage = new ArrayList<>();
-        for (Option<?> option : page(page))
-            ofPage.add(state(option));
-        reset(ofPage);
+        reset(page(page));
     }
 
     /** {@link #reset} on every option: all the values change before the first effect is called. Main thread. */
     public void resetAll() {
         checkMainThread();
-        reset(states.values());
+        resetStates(states.values());
     }
 
-    private void reset(Collection<State<?>> toReset) {
+    private void resetStates(Collection<State<?>> toReset) {
         List<State<?>> changed = new ArrayList<>();
         for (State<?> state : toReset) {
             if (setToDefault(state))
@@ -470,7 +515,7 @@ public final class EngineOptions {
         return same;
     }
 
-    private void checkMainThread() {
+    void checkMainThread() {
         if (!engine.mainThread().isCurrent())
             throw new IllegalStateException("The options change on the main thread of their engine");
     }

@@ -25,7 +25,7 @@ import static org.lwjgl.glfw.GLFW.*;
 class MenuActionsTest {
     private static final List<InputAction> ACTIONS = List.of(MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT,
             MenuActions.RIGHT, MenuActions.VALIDATE, MenuActions.BACK, MenuActions.NEXT, MenuActions.PREVIOUS,
-            MenuActions.CLICK, MenuActions.PAUSE);
+            MenuActions.CLICK, MenuActions.PAUSE, MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE);
 
     private static InputRegistry registry(List<IPlugin> plugins) {
         EngineConfig config = new EngineConfig();
@@ -61,6 +61,8 @@ class MenuActionsTest {
         for (int key : new int[]{GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE})
             assertPressed(inputs, List.of(MenuActions.VALIDATE), key);
         assertPressed(inputs, List.of(MenuActions.BACK, MenuActions.PAUSE), GLFW_KEY_ESCAPE);
+        assertPressed(inputs, List.of(MenuActions.PREVIOUS_PAGE), GLFW_KEY_PAGE_UP);
+        assertPressed(inputs, List.of(MenuActions.NEXT_PAGE), GLFW_KEY_PAGE_DOWN);
     }
 
     // The cross, the left stick and the buttons of a gamepad (GLFW: y of a stick downwards)
@@ -80,6 +82,8 @@ class MenuActionsTest {
         presses.put(MenuActions.VALIDATE, () -> gamepad.simulateButton(Gamepad.BUTTON_SOUTH, 1));
         presses.put(MenuActions.BACK, () -> gamepad.simulateButton(Gamepad.BUTTON_EAST, 1));
         presses.put(MenuActions.PAUSE, () -> gamepad.simulateButton(Gamepad.BUTTON_START, 1));
+        presses.put(MenuActions.PREVIOUS_PAGE, () -> gamepad.simulateButton(Gamepad.BUTTON_LEFT_SHOULDER, 1));
+        presses.put(MenuActions.NEXT_PAGE, () -> gamepad.simulateButton(Gamepad.BUTTON_RIGHT_SHOULDER, 1));
         presses.forEach((action, press) -> assertPressedByGamepad(inputs, gamepads, action, press));
 
         Map<InputAction, Runnable> pushes = Map.of(

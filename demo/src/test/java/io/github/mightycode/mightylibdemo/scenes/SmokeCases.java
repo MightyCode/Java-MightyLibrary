@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
+import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -179,13 +181,37 @@ final class SmokeCases {
                         // The check box, the first widget, is selected
                         runner.frames(2).key(GLFW.GLFW_KEY_ENTER, 1).frames(2);
                         assertFalse(options.get(DemoOptions.SUBTITLES));
-                        runner.key(GLFW.GLFW_KEY_DOWN, 1).frames(2).key(GLFW.GLFW_KEY_RIGHT, 1).frames(2);
+                        // The others have no effect without them: skipped
+                        runner.key(GLFW.GLFW_KEY_ENTER, 1).frames(2).key(GLFW.GLFW_KEY_DOWN, 1).frames(2).key(GLFW.GLFW_KEY_RIGHT, 1).frames(2);
                         assertEquals(DemoOptions.SUBTITLE_SIZE.defaultValue() + 1, options.get(DemoOptions.SUBTITLE_SIZE));
                         runner.execute("option set demo:subtitles.color yellow");
                         runner.frames(2);
                         options.resetPage(DemoOptions.SUBTITLES_PAGE);
                         runner.frames(2);
                         assertTrue(options.isDefault(DemoOptions.SUBTITLE_COLOR));
+                    }),
+            scene(GUIWidgets2D.class, "The options of the player opened from the zone screens, on the screen of the "
+                    + "engine: from a page to the next one, one of the demo changed, then back to the menu")
+                    .variant("options")
+                    .afterSteps(runner -> {
+                        EngineOptions options = runner.engine().engine().options();
+                        runner.execute("zone screens");
+                        // The first button, then the second entry of its menu
+                        runner.frames(2).key(GLFW.GLFW_KEY_ENTER, 1).frames(2).key(GLFW.GLFW_KEY_DOWN, 1).frames(2)
+                                .key(GLFW.GLFW_KEY_ENTER, 1).frames(2);
+                        OptionsScreen screen = assertInstanceOf(OptionsScreen.class, runner.scene().screens().top());
+                        int turned = 0;
+                        while (!screen.page().equals(DemoOptions.SUBTITLES_PAGE)) {
+                            assertTrue(++turned < options.pages().size(), "no page of the demo");
+                            runner.key(GLFW.GLFW_KEY_PAGE_DOWN, 1).frames(2);
+                        }
+                        runner.key(GLFW.GLFW_KEY_ENTER, 1).frames(2);
+                        assertFalse(options.get(DemoOptions.SUBTITLES));
+                        options.resetPage(DemoOptions.SUBTITLES_PAGE);
+                        runner.key(GLFW.GLFW_KEY_ESCAPE, 1).frames(2);
+                        assertInstanceOf(MenuScreen.class, runner.scene().screens().top());
+                        runner.scene().screens().closeAll();
+                        runner.frames(2);
                     }),
             scene(SoundMap2D.class, "F goes to Sound2D and F comes back: the music goes on at its place without a cut; "
                     + "then the menu, silent. The mood changes, the character walks, each listener")

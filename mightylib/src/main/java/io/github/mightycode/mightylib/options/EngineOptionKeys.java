@@ -29,6 +29,7 @@ public final class EngineOptionKeys {
     public static final String SCREEN_VALUE = "screen";
 
     private static final float STEP = 0.05f;
+    private static final String SAME_AS_SCREEN = "Same as the screen";
 
     /**
      * How the main window is shown: in a window, over the whole screen, or in exclusive fullscreen; to confirm, of the
@@ -38,27 +39,32 @@ public final class EngineOptionKeys {
      */
     public static final Option<EWindowMode> DISPLAY_MODE = Option.choice("mightylib:display.mode", EWindowMode.WINDOWED)
             .label("Window mode").description("In a window, over the whole screen, or in exclusive fullscreen")
-            .page(DISPLAY_PAGE).scope(EOptionScope.MACHINE).toConfirm();
+            .valueText(EngineOptionKeys::ModeText).page(DISPLAY_PAGE).scope(EOptionScope.MACHINE).toConfirm();
     /**
      * The screen of the main window: its name, numbered when several screens have the same, or {@link #AUTO_MONITOR}; to
      * confirm, of the machine. A screen absent at the start is kept for a next run.
      */
     public static final Option<String> DISPLAY_MONITOR = Display("monitor", AUTO_MONITOR, EDisplayChoices.MONITORS)
-            .label("Screen").description("The screen of the game");
+            .label("Screen").description("The screen of the game")
+            .valueText(screen -> screen.equals(AUTO_MONITOR) ? "Automatic" : screen);
     /**
      * The resolution of the exclusive fullscreen ({@code "1920x1080"}), or {@link #SCREEN_VALUE}; to confirm, of the
      * machine. One the screen does not have is kept, the one of the screen is used.
      */
     public static final Option<String> DISPLAY_RESOLUTION = Display("resolution", SCREEN_VALUE,
             EDisplayChoices.RESOLUTIONS)
-            .label("Resolution").description("In exclusive fullscreen only");
+            .label("Resolution").description("In exclusive fullscreen only")
+            .valueText(resolution -> resolution.equals(SCREEN_VALUE) ? SAME_AS_SCREEN : resolution)
+            .enabledWhen(EngineOptionKeys::IsExclusive);
     /**
      * The refresh rate of the exclusive fullscreen, in Hz ({@code "144"}), or {@link #SCREEN_VALUE}; to confirm, of the
      * machine. The choices are those of the resolution.
      */
     public static final Option<String> DISPLAY_REFRESH_RATE = Display("refresh_rate", SCREEN_VALUE,
             EDisplayChoices.REFRESH_RATES)
-            .label("Refresh rate").description("In exclusive fullscreen only, in Hz");
+            .label("Refresh rate").description("In exclusive fullscreen only")
+            .valueText(rate -> rate.equals(SCREEN_VALUE) ? SAME_AS_SCREEN : rate + " Hz")
+            .enabledWhen(EngineOptionKeys::IsExclusive);
     /** The frames wait for the refresh of the screen; of the machine, kept without confirmation. */
     public static final Option<Boolean> VSYNC = Option.toggle("mightylib:display.vsync", false)
             .label("Vertical sync").description("No torn image, a little more delay")
@@ -79,7 +85,7 @@ public final class EngineOptionKeys {
     public static final Option<Float> PAN_STRENGTH = Option.range("mightylib:sound.pan_strength",
                     ISoundService.DEFAULT_PAN_STRENGTH, 0f, 1f, STEP)
             .label("Left and right").description("How far on their side the sounds go; 0: the same in both ears")
-            .page(SoundOptions.PAGE);
+            .valueText(RangeType::Percent).page(SoundOptions.PAGE);
     /** Nothing heard while no window of the game has the focus ({@link ISoundService#setMutedWithoutFocus}). */
     public static final Option<Boolean> MUTED_WITHOUT_FOCUS = Option.toggle("mightylib:sound.muted_without_focus", false)
             .label("Mute in the background").description("No sound while another window is used")
@@ -87,14 +93,31 @@ public final class EngineOptionKeys {
 
     /** The strength of every rumble of the gamepads, from 0 (none) to 1 (GamepadManager.setRumbleScale). */
     public static final Option<Float> RUMBLE = Option.range("mightylib:gamepads.rumble", 1f, 0f, 1f, STEP)
-            .label("Rumble").description("The strength of the rumble of the gamepads").page(CONTROLS_PAGE);
+            .label("Rumble").description("The strength of the rumble of the gamepads")
+            .valueText(RangeType::Percent).page(CONTROLS_PAGE);
 
     private EngineOptionKeys() {}
 
+    private static String ModeText(EWindowMode mode) {
+        switch (mode) {
+            case FULLSCREEN:
+                return "Exclusive fullscreen";
+            case BORDERLESS:
+                return "Borderless fullscreen";
+            default:
+                return "Window";
+        }
+    }
+
+    // The other modes keep the resolution and the refresh rate of the screen
+    private static boolean IsExclusive(IOptionValues values) {
+        return values.get(DISPLAY_MODE) == EWindowMode.FULLSCREEN;
+    }
+
     private static Option<String> Display(String path, String defaultValue, EDisplayChoices choices) {
-        return Option.choice("mightylib:display." + path, defaultValue, () -> {
+        return Option.choice("mightylib:display." + path, defaultValue, values -> {
             Engine engine = Engine.currentOrNull();
-            List<String> known = engine == null ? List.of() : MainAccess.engine().displayChoices(engine, choices);
+            List<String> known = engine == null ? List.of() : MainAccess.engine().displayChoices(engine, choices, values);
             return known.isEmpty() ? List.of(defaultValue) : known;
         }).page(DISPLAY_PAGE).scope(EOptionScope.MACHINE).toConfirm();
     }

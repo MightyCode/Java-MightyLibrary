@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.options.OptionDeclaration;
+import io.github.mightycode.mightylib.options.OptionType;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.IResourceReader;
@@ -22,6 +23,7 @@ import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.scenes.screen.ScreenRegistry;
 import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.services.ServiceDeclaration;
@@ -54,6 +56,8 @@ public final class Registrations {
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
     final Entries<Identifier, ScreensSection.ScreenEntry> screens = new Entries<>("Screen", Identifier::toString);
     final Entries<Identifier, OptionDeclaration<?>> options = new Entries<>("Option", Identifier::toString);
+    final Entries<Class<?>, IOptionWidgetFactory<?>> optionWidgets =
+            new Entries<>("Widget of the options of the type", Class::getSimpleName);
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
     // Around the service of their key, in the order of the calls (the plugins one after the other)
     final List<ServiceWrapping<?>> serviceWrappings = new ArrayList<>();
@@ -306,6 +310,20 @@ public final class Registrations {
     /** The options of every plugin, in registration order. */
     public List<OptionDeclaration<?>> options() {
         return Collections.unmodifiableList(options.values());
+    }
+
+    /**
+     * What makes the widget of the options of this type in a screen of options: the one of its class, else of the
+     * nearest class it extends; null for none.
+     */
+    public <T> IOptionWidgetFactory<T> optionWidget(OptionType<T> type) {
+        for (Class<?> each = type.getClass(); each != null; each = each.getSuperclass()) {
+            @SuppressWarnings("unchecked") // Registered with the class of a type of these values (OptionsSection)
+            IOptionWidgetFactory<T> factory = (IOptionWidgetFactory<T>) optionWidgets.get(each);
+            if (factory != null)
+                return factory;
+        }
+        return null;
     }
 
     // The wrappers of the services, in the order of the plugins: the last one of a service is the outermost

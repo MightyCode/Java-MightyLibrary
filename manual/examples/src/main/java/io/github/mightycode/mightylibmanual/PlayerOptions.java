@@ -141,7 +141,7 @@ public final class PlayerOptions {
         private <T> void choice(Option<T> option, float y) {
             label(option, y);
             ChoiceType<T> type = (ChoiceType<T>) options.registered(option).type();
-            ValueSelector<T> selector = group().add(new ValueSelector<>(context(), style, style, type.choices(),
+            ValueSelector<T> selector = group().add(new ValueSelector<>(context(), style, style, type.choices(options),
                     type::id));
             selector.setPosition(MIDDLE, y).setSize(WIDTH, HEIGHT).onChange(value -> options.set(option, value));
             widgets.add(() -> selector.select(options.get(option)));

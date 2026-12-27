@@ -135,7 +135,7 @@ public final class ModesZone {
 
     // The value after the current one; the first one from a value that is no longer in the list
     private static <T> void Next(EngineOptions options, Option<T> option) {
-        List<T> choices = ((ChoiceType<T>) options.registered(option).type()).choices();
+        List<T> choices = ((ChoiceType<T>) options.registered(option).type()).choices(options);
         options.set(option, choices.get((choices.indexOf(options.get(option)) + 1) % choices.size()));
     }
 

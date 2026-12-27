@@ -103,8 +103,8 @@ public final class OptionGenCom extends BaseCommand {
             value = null;
         }
         // A list that depends on the machine reads any text. Checked before the change, whose effect may fail too
-        if (value == null || (!value.equals(option.defaultValue()) && option.type().constrain(value) == null))
-            return CommandResult.error("The option " + option + " refuses ->" + text + "<-: " + option.type().allowed()
+        if (value == null || (!value.equals(option.defaultValue()) && option.type().constrain(value, options.get()) == null))
+            return CommandResult.error("The option " + option + " refuses ->" + text + "<-: " + option.type().allowed(options.get())
                     + " expected");
         options.get().set(option, value);
         return CommandResult.ok(line(option), json(option));
@@ -161,7 +161,7 @@ public final class OptionGenCom extends BaseCommand {
 
     private <T> String describe(Option<T> option) {
         return line(option) + "\n" + option.label() + (option.description().isEmpty() ? "" : ": " + option.description())
-                + "\nAllowed: " + option.type().allowed() + "; default "
+                + "\nAllowed: " + option.type().allowed(options.get()) + "; default "
                 + option.type().format(option.defaultValue());
     }
 
@@ -169,13 +169,16 @@ public final class OptionGenCom extends BaseCommand {
         return new JSONObject()
                 .put("id", option.toString())
                 .put("value", option.type().write(options.get().get(option)))
+                .put("text", option.text(options.get().get(option)))
                 .put("default", option.type().write(option.defaultValue()))
                 .put("isDefault", options.get().isDefault(option))
-                .put("allowed", option.type().allowed())
+                .put("allowed", option.type().allowed(options.get()))
                 .put("label", option.label())
                 .put("description", option.description())
                 .put("page", option.page())
                 .put("scope", option.scope().name().toLowerCase(Locale.ROOT))
+                .put("enabled", option.isEnabled(options.get()))
+                .put("hidden", option.isHidden())
                 .put("needsConfirmation", option.needsConfirmation())
                 .put("unconfirmed", isUnconfirmed(option));
     }
@@ -188,7 +191,7 @@ public final class OptionGenCom extends BaseCommand {
         @Override
         public Collection<String> complete(String start, CommandContext context) {
             List<Option<?>> matches = options.get().match(context.getOr(NAME, null));
-            return matches.size() == 1 ? matches.get(0).type().completions() : List.of();
+            return matches.size() == 1 ? matches.get(0).type().completions(options.get()) : List.of();
         }
 
         @Override

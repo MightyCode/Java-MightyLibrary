@@ -33,6 +33,7 @@ import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.internal.OptionsAccess;
 import io.github.mightycode.mightylib.random.RandomStreams;
 import io.github.mightycode.mightylib.random.internal.EngineRandom;
@@ -606,8 +607,9 @@ public final class Engine implements IView {
         }
 
         @Override
-        public List<String> displayChoices(Engine engine, MainAccess.EDisplayChoices choices) {
-            return engine.playerDisplay == null ? List.of() : engine.playerDisplay.choices(choices);
+        public List<String> displayChoices(Engine engine, MainAccess.EDisplayChoices choices,
+                                           IOptionValues values) {
+            return engine.playerDisplay == null ? List.of() : engine.playerDisplay.choices(choices, values);
         }
 
         @Override

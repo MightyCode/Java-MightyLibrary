@@ -463,5 +463,10 @@ public class MouseManager {
         return displayCursor;
     }
 
-    public Vector2f getMouseScroll() { return captured ? new Vector2f() : new Vector2f(mouseScroll); }
+    public Vector2f getMouseScroll() { return getMouseScroll(new Vector2f()); }
+
+    /** {@link #getMouseScroll()} written in a vector of the caller, returned: no allocation. */
+    public Vector2f getMouseScroll(Vector2f destination) {
+        return captured ? destination.set(0) : destination.set(mouseScroll);
+    }
 }

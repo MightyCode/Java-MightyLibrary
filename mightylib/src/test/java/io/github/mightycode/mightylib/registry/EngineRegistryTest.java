@@ -3,25 +3,30 @@ package io.github.mightycode.mightylib.registry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatchAttributeType;
+import io.github.mightycode.mightylib.options.ChoiceType;
+import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDeclaration;
+import io.github.mightycode.mightylib.options.OptionType;
+import io.github.mightycode.mightylib.options.ToggleType;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FakeLoader;
+import io.github.mightycode.mightylib.resources.map.MapReadersTestAccess;
+import io.github.mightycode.mightylib.resources.map.TextTileMapReader;
+import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
-import io.github.mightycode.mightylib.resources.map.MapReadersTestAccess;
-import io.github.mightycode.mightylib.resources.map.TextTileMapReader;
-import io.github.mightycode.mightylib.resources.map.TileMap;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -240,6 +245,67 @@ class EngineRegistryTest {
                 plugin("mod", registry -> registry.options().defaultValue(volume, 3f)))));
         assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
                 List.of(plugin("mod", registry -> registry.options().defaultValue(volume, 0.5f)))));
+    }
+
+    @Test
+    void aPluginHidesTheOptionOfAnother() {
+        Option<Float> volume = Option.range("game:volume", 1f, 0f, 1f, 0f).label("Volume");
+        IPlugin game = plugin("game", registry -> registry.options().register(volume, (engine, value) -> {}));
+
+        OptionDeclaration<?> declaration = onlyOption(EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
+                plugin("mod", registry -> registry.options().hide(volume)))));
+        assertTrue(declaration.option().isHidden());
+        assertEquals("Volume", declaration.option().label());
+        assertEquals("game", declaration.plugin());
+        assertNotNull(declaration.effect());
+        assertFalse(volume.isHidden());
+
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(plugin("mod", registry -> registry.options().hide(volume)))));
+    }
+
+    // A type of a game, and one that extends it
+    private static class InitialsType implements OptionType<String> {
+        @Override
+        public Class<String> valueClass() { return String.class; }
+
+        @Override
+        public Object write(String value) { return value; }
+
+        @Override
+        public String read(Object json) { return json.toString(); }
+
+        @Override
+        public String constrain(String value, IOptionValues values) { return value; }
+    }
+
+    private static final class LongInitialsType extends InitialsType {}
+
+    @Test
+    void theWidgetsOfTheOptionsByTheirType() {
+        IOptionWidgetFactory<String> mine = (option, look, change) -> null;
+        IOptionWidgetFactory<Boolean> first = (option, look, change) -> null, second = (option, look, change) -> null;
+        IPlugin engine = engine(registry -> registry.options().widget(ToggleType.class, first));
+        OptionType<Boolean> toggle = Option.toggle("game:hints", true).type();
+
+        Registrations registrations = EngineRegistry.Collect(engine,
+                List.of(plugin("game", registry -> registry.options().widget(InitialsType.class, mine))));
+        assertSame(first, registrations.optionWidget(toggle));
+        assertSame(mine, registrations.optionWidget(new InitialsType()));
+        assertSame(mine, registrations.optionWidget(new LongInitialsType()), "of the class it extends");
+        assertNull(registrations.optionWidget(Option.integer("game:lives", 3, 1, 9).type()));
+
+        assertSame(second, EngineRegistry.Collect(engine, List.of(plugin("mod",
+                registry -> registry.options().replaceWidget(ToggleType.class, second)))).optionWidget(toggle));
+        IOptionWidgetFactory<Object> choices = (option, look, change) -> null;
+        assertSame(choices, EngineRegistry.Collect(engine, List.of(plugin("game",
+                        registry -> registry.options().widget(ChoiceType.TypeClass(), choices))))
+                .optionWidget(Option.choice("game:language", "en", List.of("en", "fr")).type()));
+
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine,
+                List.of(plugin("mod", registry -> registry.options().widget(ToggleType.class, second)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine,
+                List.of(plugin("mod", registry -> registry.options().replaceWidget(InitialsType.class, mine)))));
     }
 
     // The formats of the batch programs: by shader name, a collision names both plugins, a later plugin replaces

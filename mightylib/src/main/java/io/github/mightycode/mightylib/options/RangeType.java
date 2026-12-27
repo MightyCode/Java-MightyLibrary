@@ -23,6 +23,9 @@ public final class RangeType implements OptionType<Float> {
     /** The distance between two values, 0 when any number is allowed. */
     public float step() { return step; }
 
+    /** A value from 0 to 1 as a percentage ("35 %"), for {@link Option#valueText}. */
+    public static String Percent(Float value) { return Math.round(value * 100) + " %"; }
+
     @Override
     public Class<Float> valueClass() { return Float.class; }
 
@@ -36,15 +39,16 @@ public final class RangeType implements OptionType<Float> {
             throw new IllegalArgumentException("a number expected, not " + json);
         float value = ((Number) json).floatValue();
         if (!(value >= min && value <= max))
-            throw new IllegalArgumentException(json + " is out of " + allowed());
-        return constrain(value);
+            throw new IllegalArgumentException(json + " is out of " + bounds());
+        return nearest(value);
     }
 
     @Override
-    public Float constrain(Float value) {
-        if (value.isNaN())
-            return null;
+    public Float constrain(Float value, IOptionValues values) {
+        return value.isNaN() ? null : nearest(value);
+    }
 
+    private float nearest(float value) {
         float nearest = value;
         if (step > 0 && value > min && value < max) {
             // In decimal, so that the steps of 0.05 from 0 give 0.35 and not 0.35000002
@@ -64,7 +68,9 @@ public final class RangeType implements OptionType<Float> {
     }
 
     @Override
-    public String allowed() {
+    public String allowed(IOptionValues values) { return bounds(); }
+
+    private String bounds() {
         return min + " to " + max + (step > 0 ? ", step " + step : "");
     }
 }

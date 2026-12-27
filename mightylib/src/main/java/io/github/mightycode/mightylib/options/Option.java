@@ -3,8 +3,11 @@ package io.github.mightycode.mightylib.options;
 import io.github.mightycode.mightylib.registry.Identifier;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
-import java.util.function.Supplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * An option of the player: a typed constant, without value ({@code Option.toggle("game:subtitles", true)}). A plugin
@@ -16,25 +19,51 @@ public final class Option<T> {
     /** The page of the options that say none. */
     public static final String DEFAULT_PAGE = "General";
 
+    // What the methods of description change, written once on a copy (with) and only read after
+    private static final class Details<T> {
+        T defaultValue;
+        String label;
+        String description = "";
+        String page = DEFAULT_PAGE;
+        EOptionScope scope = EOptionScope.PLAYER;
+        boolean toConfirm;
+        boolean hidden;
+        // Null: the default text of the value, always enabled
+        Function<? super T, String> valueText;
+        Predicate<IOptionValues> condition;
+
+        Details(T defaultValue, String label) {
+            this.defaultValue = defaultValue;
+            this.label = label;
+        }
+
+        Details(Details<T> other) {
+            defaultValue = other.defaultValue;
+            label = other.label;
+            description = other.description;
+            page = other.page;
+            scope = other.scope;
+            toConfirm = other.toConfirm;
+            hidden = other.hidden;
+            valueText = other.valueText;
+            condition = other.condition;
+        }
+    }
+
     private final Identifier identifier;
     private final OptionType<T> type;
-    private final T defaultValue;
-    private final String label;
-    private final String description;
-    private final String page;
-    private final EOptionScope scope;
-    private final boolean toConfirm;
+    private final Details<T> details;
 
-    private Option(Identifier identifier, OptionType<T> type, T defaultValue, String label, String description,
-                   String page, EOptionScope scope, boolean toConfirm) {
+    private Option(Identifier identifier, OptionType<T> type, Details<T> details) {
         this.identifier = identifier;
         this.type = type;
-        this.defaultValue = defaultValue;
-        this.label = label;
-        this.description = description;
-        this.page = page;
-        this.scope = scope;
-        this.toConfirm = toConfirm;
+        this.details = details;
+    }
+
+    private Option<T> with(Consumer<Details<T>> change) {
+        Details<T> copy = new Details<>(details);
+        change.accept(copy);
+        return new Option<>(identifier, type, copy);
     }
 
     // ---- Kinds of options ----
@@ -74,11 +103,13 @@ public final class Option<T> {
     }
 
     /**
-     * One of the texts of a list that depends on the machine. The function is called at the start of the engine, once
-     * its window is open (it may list the screens), then each time the list is needed, on the main thread. The default
-     * is always allowed: put it in the list for the player to see it.
+     * One of the texts of a list that depends on the machine, or on other options. The function is called at the start
+     * of the engine, once its window is open (it may list the screens), then each time the list is needed, on the main
+     * thread. It reads the other options in the values it is given, never in the engine: they may be the ones a player
+     * is choosing. The default is always allowed: put it in the list for the player to see it.
      */
-    public static Option<String> choice(String identifier, String defaultValue, Supplier<List<String>> choices) {
+    public static Option<String> choice(String identifier, String defaultValue,
+                                        Function<IOptionValues, List<String>> choices) {
         return of(Identifier.parse(identifier), ChoiceType.OfFunction(choices), defaultValue);
     }
 
@@ -90,8 +121,7 @@ public final class Option<T> {
         Objects.requireNonNull(identifier, "identifier");
         Objects.requireNonNull(type, "type of the option " + identifier);
         CheckDefault(identifier, type, defaultValue);
-        return new Option<>(identifier, type, defaultValue, identifier.path(), "", DEFAULT_PAGE, EOptionScope.PLAYER,
-                false);
+        return new Option<>(identifier, type, new Details<>(defaultValue, identifier.path()));
     }
 
     private static <T> void CheckDefault(Identifier identifier, OptionType<T> type, T value) {
@@ -99,35 +129,31 @@ public final class Option<T> {
         // Its list is not known yet
         if (type instanceof ChoiceType && ((ChoiceType<T>) type).isDynamic())
             return;
-        if (!value.equals(type.constrain(value)))
+        if (!value.equals(type.constrain(value, IOptionValues.DEFAULTS)))
             throw new IllegalArgumentException("The default value " + value + " of the option " + identifier
-                    + " is not allowed: " + type.allowed());
+                    + " is not allowed: " + type.allowed(IOptionValues.DEFAULTS));
     }
 
     // ---- Description ----
 
     /** This option with the name the player reads (the path of its identifier otherwise). */
     public Option<T> label(String label) {
-        return new Option<>(identifier, type, defaultValue, NotEmpty(label, "label"), description, page, scope,
-                toConfirm);
+        return with(copy -> copy.label = NotEmpty(label, "label"));
     }
 
     /** This option with the sentence that explains it to the player (empty otherwise). */
     public Option<T> description(String description) {
-        return new Option<>(identifier, type, defaultValue, label, Objects.requireNonNull(description, "description"),
-                page, scope, toConfirm);
+        return with(copy -> copy.description = Objects.requireNonNull(description, "description"));
     }
 
     /** This option in a page of the options, by its title ({@link #DEFAULT_PAGE} otherwise). */
     public Option<T> page(String page) {
-        return new Option<>(identifier, type, defaultValue, label, description, NotEmpty(page, "page"), scope,
-                toConfirm);
+        return with(copy -> copy.page = NotEmpty(page, "page"));
     }
 
     /** This option with its value kept for the player or for the machine ({@link EOptionScope#PLAYER} otherwise). */
     public Option<T> scope(EOptionScope scope) {
-        return new Option<>(identifier, type, defaultValue, label, description, page,
-                Objects.requireNonNull(scope, "scope"), toConfirm);
+        return with(copy -> copy.scope = Objects.requireNonNull(scope, "scope"));
     }
 
     /**
@@ -135,7 +161,29 @@ public final class Option<T> {
      * change that makes the game unusable (a mode the screen can't show) is undone after a delay, or by the next run.
      */
     public Option<T> toConfirm() {
-        return new Option<>(identifier, type, defaultValue, label, description, page, scope, true);
+        return with(copy -> copy.toConfirm = true);
+    }
+
+    /**
+     * This option with the text the player reads for each value ({@link RangeType#Percent}), asked again each time it
+     * is shown. Otherwise: On or Off, the constant of an enum in words ("Very hard"), the value as in the commands.
+     */
+    public Option<T> valueText(Function<? super T, String> text) {
+        return with(copy -> copy.valueText = Objects.requireNonNull(text, "text"));
+    }
+
+    /**
+     * This option without effect unless the condition holds: a screen of options dims it, its value can still be
+     * changed and is kept. The condition reads the other options in the values it is given, never in the engine: they
+     * may be the ones a player is choosing.
+     */
+    public Option<T> enabledWhen(Predicate<IOptionValues> condition) {
+        return with(copy -> copy.condition = Objects.requireNonNull(condition, "condition"));
+    }
+
+    /** This option absent from the screens of options; the code and the commands still read and change it. */
+    public Option<T> hidden() {
+        return with(copy -> copy.hidden = true);
     }
 
     /**
@@ -144,7 +192,7 @@ public final class Option<T> {
      */
     public Option<T> defaultValue(T defaultValue) {
         CheckDefault(identifier, type, defaultValue);
-        return new Option<>(identifier, type, defaultValue, label, description, page, scope, toConfirm);
+        return with(copy -> copy.defaultValue = defaultValue);
     }
 
     private static String NotEmpty(String text, String what) {
@@ -158,18 +206,43 @@ public final class Option<T> {
     public OptionType<T> type() { return type; }
 
     /** The default of this constant; a plugin may have changed the one of an engine ({@link EngineOptions#registered}). */
-    public T defaultValue() { return defaultValue; }
+    public T defaultValue() { return details.defaultValue; }
 
-    public String label() { return label; }
+    public String label() { return details.label; }
 
-    public String description() { return description; }
+    public String description() { return details.description; }
 
-    public String page() { return page; }
+    public String page() { return details.page; }
 
-    public EOptionScope scope() { return scope; }
+    public EOptionScope scope() { return details.scope; }
 
     /** Its changes are kept once the player confirms them ({@link #toConfirm}). */
-    public boolean needsConfirmation() { return toConfirm; }
+    public boolean needsConfirmation() { return details.toConfirm; }
+
+    /** The text the player reads for this value ({@link #valueText}). */
+    public String text(T value) {
+        Objects.requireNonNull(value, "value");
+        if (details.valueText != null)
+            return Objects.requireNonNull(details.valueText.apply(value), "text of a value of the option " + identifier);
+        if (value instanceof Boolean)
+            return (Boolean) value ? "On" : "Off";
+        if (value instanceof Enum)
+            return Words((Enum<?>) value);
+        return type.format(value);
+    }
+
+    private static String Words(Enum<?> constant) {
+        String name = constant.name().replace('_', ' ');
+        return name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT);
+    }
+
+    /** The option has an effect with these values of the others ({@link #enabledWhen}). */
+    public boolean isEnabled(IOptionValues values) {
+        return details.condition == null || details.condition.test(values);
+    }
+
+    /** Absent from the screens of options ({@link #hidden}). */
+    public boolean isHidden() { return details.hidden; }
 
     @Override
     public boolean equals(Object other) {

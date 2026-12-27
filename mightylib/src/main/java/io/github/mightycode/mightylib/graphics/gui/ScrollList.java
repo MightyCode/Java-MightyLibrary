@@ -311,6 +311,11 @@ public final class ScrollList extends GUI {
     }
 
     @Override
+    boolean takesWheel() {
+        return true;
+    }
+
+    @Override
     boolean hasContent() {
         return selection.count() > 0;
     }

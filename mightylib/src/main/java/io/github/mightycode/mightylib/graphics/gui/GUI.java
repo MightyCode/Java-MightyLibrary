@@ -43,6 +43,23 @@ public abstract class GUI {
 
     void setGroup(GUIGroup group) { this.group = group; }
 
+    // Its place in a scroll area of its group, null out of one
+    private ScrollArea.Cell cell;
+
+    ScrollArea.Cell cell() { return cell; }
+
+    void setCell(ScrollArea.Cell cell) { this.cell = cell; }
+
+    // False in a line its area does not show: neither drawn nor under the mouse, but the keyboard can go there
+    final boolean isInView() {
+        return cell == null || cell.isShown();
+    }
+
+    // True for an element that scrolls by itself: the wheel over it does not scroll its area
+    boolean takesWheel() {
+        return false;
+    }
+
     public final void forceSelect(boolean state){
         this.forceSelect = state;
         this.forceUnselect = false;

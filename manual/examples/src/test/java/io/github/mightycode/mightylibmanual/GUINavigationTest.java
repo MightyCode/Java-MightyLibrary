@@ -76,4 +76,17 @@ class GUINavigationTest {
         runner.click(GLFW_MOUSE_BUTTON_1, 100, 270).frames(2);
         assertTrue(scene.isClosed());
     }
+
+    @Test
+    void theLevelsScrollWithTheSelection(SceneRunner runner) {
+        GUINavigation scene = start(runner);
+        GUINavigation.Levels levels = scene.screens().open(new GUINavigation.Levels());
+        runner.frames(2);
+        assertEquals(0, levels.firstShown());
+        for (int i = 0; i < 20; ++i)
+            press(runner, MenuActions.DOWN);
+        assertEquals("Level 21", levels.selected());
+        // Ten rows are shown, with one more after the selected one
+        assertEquals(12, levels.firstShown());
+    }
 }

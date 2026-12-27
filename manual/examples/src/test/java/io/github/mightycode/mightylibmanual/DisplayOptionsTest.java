@@ -43,7 +43,11 @@ class DisplayOptionsTest {
 
         key(runner, GLFW_KEY_DOWN);
         key(runner, GLFW_KEY_RIGHT);
-        runner.frames(2);
+        key(runner, GLFW_KEY_RIGHT);
+        key(runner, GLFW_KEY_LEFT);
+        assertTrue(options.isDefault(DisplayOptions.INTERFACE_SIZE), "chosen, not applied");
+        key(runner, GLFW_KEY_DOWN);
+        key(runner, GLFW_KEY_ENTER);
         assertEquals(1.25f, options.get(DisplayOptions.INTERFACE_SIZE), 1e-5f);
         assertInstanceOf(ConfirmOptionsScreen.class, runner.scene().screens().top());
 
@@ -52,8 +56,10 @@ class DisplayOptionsTest {
         assertSame(page, runner.scene().screens().top());
         assertTrue(options.isDefault(DisplayOptions.INTERFACE_SIZE));
 
+        // The button has nothing to apply anymore: the size is selected again
         key(runner, GLFW_KEY_RIGHT);
-        runner.frames(2);
+        key(runner, GLFW_KEY_DOWN);
+        key(runner, GLFW_KEY_ENTER);
         key(runner, GLFW_KEY_UP);
         key(runner, GLFW_KEY_ENTER);
         assertSame(page, runner.scene().screens().top());

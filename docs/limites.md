@@ -333,13 +333,16 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## Options du joueur (`architecture/options.md`)
 - **Option renommée** : une option qui change d'identifiant perd la valeur des joueurs (l'ancienne clé reste dans le fichier, ignorée) ; pas d'ancien nom à déclarer. Cible après la première version publiée d'un jeu : `Option.formerly(identifiant)`.
+- **Écran d'options tout fait** (`OptionsScreen`) : pas d'intertitre dans une page ; un composant vaut pour un type, pas pour une seule option (il faut un type à elle) ; les titres des pages sont les noms des pages, sans texte à part ; sons du groupe donnés après `launch` seulement (`group()`), donc pas depuis une fabrique ; le survol d'un libellé ne choisit pas sa ligne ; si deux onglets voisins ne tiennent pas dans la largeur (police énorme), la souris seule ne change plus de page (« < » et « > » ne se cliquent pas). Une liste de la machine (écran branché pendant que le menu est ouvert) n'est relue qu'au prochain changement de valeur ou de page.
 - **Deux moteurs sur le même dossier** (deux lancements du jeu à la fois) : le dernier qui écrit gagne, pour tout le fichier.
 
 ## GUI (`architecture/gui.md`)
 
 - **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
 - **`TextMenu`** : une colonne verticale seulement (une rangée, une grille ou une entrée à valeur se font par un `GUIGroup`), sans sous-menu.
-- **Groupe plus grand que l'écran** : ni `GUIGroup` ni `TextMenu` ne défilent ou ne se coupent ; seule `ScrollList` défile (avec l'écran d'options tout fait, `current.md`).
+- **`TextMenu` plus grand que l'écran** : il ne défile pas ; un `GUIGroup` le fait par une `ScrollArea`.
+- **`ScrollArea`** : barre qui montre la place sans se laisser saisir ; molette prise par une `ScrollList` posée dedans ; défilement vertical seulement, sans animation.
+- **`TextField` à rectangle fixe** : place et taille données à la construction, sans `setPosition` ni `setSize` ; il ne peut donc ni défiler dans une `ScrollArea` ni servir de composant d'une option de texte. Cible : les mêmes accesseurs que les autres composants, avec la vue du texte recalculée.
 - **Transitions d'un écran** (`ecrans.md`) : un voile et un glissement ; pas de fondu d'un écran entier (il demande de le dessiner dans une image à part), ni de volet pour un changement de salle (`ScreenFade2D` fait le fondu) : si un jeu le demande.
 - **Pas d'écran dans une sous-fenêtre** : la pile est celle d'une `Scene` ; une `WindowView` n'en a pas.
 - **`GUIGroup`, ses composants et les écrans (`Scene.screens()`) non exposés à Lua** : un script ne construit ni n'ouvre d'écran.

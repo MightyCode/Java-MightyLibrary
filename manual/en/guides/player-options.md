@@ -19,11 +19,11 @@ An [[api:io.github.mightycode.mightylib.options.Option|Option]] is a constant: i
 | [[api:io.github.mightycode.mightylib.options.Option#range|range]] | a number between two bounds, by steps (0: no step) | `0.35` |
 | [[api:io.github.mightycode.mightylib.options.Option#integer|integer]] | an integer between two bounds | `3` |
 | [[api:io.github.mightycode.mightylib.options.Option#choice(String,E)|choice]] of an enum | one of its constants | its name in lower case: `champion` |
-| `choice` of a list of texts | one of them; a `Supplier` gives a list known only on this machine, such as its screens | the text |
+| `choice` of a list of texts | one of them; a function gives a list known only on this machine, such as its screens, or one that depends on other options | the text |
 | [[api:io.github.mightycode.mightylib.options.Option#of|of]] | a type of yours, an [[api:OptionType]] | what your type writes |
 
-`label`, `description` and `page` are for the screen where the player sets it. They give a new option each, so keep
-the last one in your constant.
+`label`, `description` and `page` are for [the screen where the player sets it](#the-screen-of-the-options). They give a
+new option each, so keep the last one in your constant.
 
 Register them in your plugin, with what each one changes:
 
@@ -59,13 +59,17 @@ option to undo it. Declare such an option with [[api:io.github.mightycode.mighty
 
 [[example:DisplayOptions#declare]]
 
-A change is applied at once, but written only once the player confirms it. After 15 seconds without an answer, the
+A change is applied by `set`, but written only once the player confirms it. After 15 seconds without an answer, the
 engine undoes it by itself, whether your game shows a question or not; a game closed before that starts again with the
 last confirmed value. [[api:EngineOptions#unconfirmed|unconfirmed]] lists what waits,
 [[api:EngineOptions#confirm|confirm]] keeps everything, [[api:EngineOptions#revert|revert]] undoes everything, and
 [[api:EngineOptions#setConfirmationSeconds|setConfirmationSeconds]] changes the delay.
 
-[[api:ConfirmOptionsScreen]] asks the question, with the seconds left. Open it from your page when something waits:
+The [screen of the options](#the-screen-of-the-options) does all this by itself. In a page of yours, do not write such
+an option at each step of its widget: a player who goes through ten resolutions would see ten. Keep the choices in an
+[[api:OptionDraft]], made by [[api:EngineOptions#draft|draft()]]: it is read and set as the options, without any effect,
+until [[api:OptionDraft#apply|apply]] gives them all to the engine at once. Then [[api:ConfirmOptionsScreen]] asks the
+question, with the seconds left:
 
 [[example:DisplayOptions#confirm]]
 
@@ -79,20 +83,78 @@ methods of `EngineOptions`.
 
 ## The screen of the options
 
-The engine has the widgets, your game has the look. A widget shows an option and changes it, and keeps nothing itself:
+[[api:OptionsScreen]] is ready: every option registered, those of the engine and of the mods too, with a tab by page.
+It is a [screen](screens.md) named `mightylib:options`. Open it from your pause and from your title:
+
+[[example:OptionsMenu#pause]]
+
+The keyboard, a gamepad or the mouse is enough to use it. Page Up and Page Down, or the shoulder buttons of a gamepad,
+change the page from anywhere, and a page that does not fit scrolls. A value changes at once, except that of an option to
+confirm: it waits for "Apply", with the others. Who leaves before is asked whether to apply or to discard.
+"Defaults" gives back the page shown.
+
+Its texts come from the options. Two more help the player:
+
+[[example:OptionsMenu#declare]]
+
+[[api:io.github.mightycode.mightylib.options.Option#valueText|valueText]] gives the text of a value, and
+[[api:io.github.mightycode.mightylib.options.Option#enabledWhen|enabledWhen]] says when the option has an effect. Read
+the other options from the values it gives you, not from the engine: they hold what still waits for "Apply".
+[[api:io.github.mightycode.mightylib.options.Option#hidden|hidden]] keeps an option out of the screen, and
+[[api:OptionsSection#hide|hide]] does it for an option of the engine or of another plugin.
+
+### Its order, its texts and its look
+
+Replace the screen by one you set up:
+
+[[example:OptionsMenu#look]]
+
+[[api:OptionsScreen#setPages|setPages]] gives the first pages; the others follow, so that a mod can add its own. Every
+text has its setter ([[api:OptionsScreen#setApplyLabel|setApplyLabel]],
+[[api:OptionsScreen#setLeaveQuestion|setLeaveQuestion]]…). The look is the one of the other screens:
+[[api:OptionsScreen#setFont|setFont]], [[api:OptionsScreen#setFontSize|setFontSize]],
+[[api:OptionsScreen#setTextColor|setTextColor]], [[api:OptionsScreen#setStyle|setStyle]] for the buttons and the widgets,
+[[api:OptionsScreen#setSliderStyle|setSliderStyle]] and [[api:OptionsScreen#setCheckBoxes|setCheckBoxes]]. The styles
+stay yours to unload. [[api:OptionsScreen#setConfirmScreen|setConfirmScreen]] gives another question after "Apply".
+
+### An option of a type of yours
+
+A type says how a value is written, read and kept within its bounds:
+
+[[example:OptionsMenu#type]]
+
+The screen shows the text of the value, that the player cannot change, until the type has a widget. An
+[[api:IOptionWidget]] shows a value and tells the ones the player chooses. It keeps nothing: the screen calls
+[[api:IOptionWidget#show|show]] each time an option changes, whoever changed it. A widget that does not write its value,
+such as a slider, says so with [[api:IOptionWidget#showsText|showsText]]: the screen writes it beside.
+
+[[example:OptionsMenu#widget]]
+
+Register both in your plugin. Every option of this type then has the widget, those of the mods too:
+
+[[example:OptionsMenu#register]]
+
+[[api:OptionsSection#replaceWidget|replaceWidget]] changes the one of an existing type, such as [[api:ToggleType]], in
+the whole screen.
+
+### A page written by hand
+
+For another layout, write the screen on the same options. The engine has the widgets, your game has the look. A widget
+shows an option and changes it, and keeps nothing itself:
 
 [[example:PlayerOptions#screen]]
 
 [[api:EngineOptions#version|version]] moves with any value: the page then shows them all again, whoever changed them.
 [[api:EngineOptions#registered|registered]] gives the option as the plugins left it, so the slider has the right
 bounds even if a mod changed them. To build a page from what is registered, go through
-[[api:EngineOptions#pages|pages]] and [[api:EngineOptions#page|page]].
-
-Open it from your pause, as any [screen](screens.md).
+[[api:EngineOptions#pages|pages]] and [[api:EngineOptions#page|page]], and leave out the hidden options
+([[api:io.github.mightycode.mightylib.options.Option#isHidden|isHidden]]). Registered in the place of
+`mightylib:options`, your screen opens wherever the one of the engine did.
 
 ## The options of the engine
 
-They are registered in every game, with their effect: put the ones you want in your screen.
+They are registered in every game, with their effect, and shown by the screen of the options: hide those your game does
+not want.
 
 | Option | Default | What it does |
 |---|---|---|

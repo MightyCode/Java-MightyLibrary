@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.monitors.MonitorsTestAccess;
 import io.github.mightycode.mightylib.main.monitors.VideoMode;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.AfterEach;
@@ -142,8 +143,8 @@ class PlayerDisplayTest {
     }
 
     @SuppressWarnings("unchecked") // Every option of this test is a text
-    private static List<String> choices(Option<String> option) {
-        return (List<String>) (List<?>) option.type().completions();
+    private List<String> choices(Option<String> option) {
+        return (List<String>) (List<?>) option.type().completions(engine.options());
     }
 
     @Test
@@ -174,6 +175,20 @@ class PlayerDisplayTest {
         options.set(EngineOptionKeys.DISPLAY_RESOLUTION, "1024x768");
         assertEquals(List.of(SCREEN, "75"), choices(EngineOptionKeys.DISPLAY_REFRESH_RATE));
         assertThrows(IllegalArgumentException.class, () -> options.set(EngineOptionKeys.DISPLAY_MONITOR, "HP"));
+
+        // For the values given, whatever the ones applied: a player who chooses another screen
+        IOptionValues chosen = new IOptionValues() {
+            @Override
+            @SuppressWarnings("unchecked") // Both options are texts
+            public <T> T get(Option<T> option) {
+                if (option.equals(EngineOptionKeys.DISPLAY_MONITOR))
+                    return (T) "DELL";
+                return option.equals(EngineOptionKeys.DISPLAY_RESOLUTION) ? (T) "1920x1080" : options.get(option);
+            }
+        };
+        assertTrue(EngineOptionKeys.DISPLAY_RESOLUTION.type().completions(chosen).contains("1920x1080"));
+        assertEquals(PlayerDisplay.RefreshRates(MAIN, "1920x1080"),
+                EngineOptionKeys.DISPLAY_REFRESH_RATE.type().completions(chosen));
 
         // Unplugged, then the lists of what is left
         engine.contexts().screens().changed(2, false, List.of(MAIN));

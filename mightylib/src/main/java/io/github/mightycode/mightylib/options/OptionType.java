@@ -25,9 +25,10 @@ public interface OptionType<T> {
 
     /**
      * The allowed value nearest to this one (bounds, step), itself when it is allowed.
+     * @param values the other options, for what is allowed to depend on them
      * @return null when no value is near: a choice that is not in the list
      */
-    T constrain(T value);
+    T constrain(T value, IOptionValues values);
 
     /**
      * The value a person types (the command option).
@@ -42,13 +43,19 @@ public interface OptionType<T> {
         return String.valueOf(write(value));
     }
 
-    /** The values proposed to who types one, as {@link #parse} reads them; empty when there are too many. */
-    default List<String> completions() {
+    /**
+     * The values proposed to who types one, as {@link #parse} reads them; empty when there are too many.
+     * @param values the other options, as in {@link #constrain}
+     */
+    default List<String> completions(IOptionValues values) {
         return List.of();
     }
 
-    /** The values allowed, in a few words ("0 to 1, step 0.05"). */
-    default String allowed() {
+    /**
+     * The values allowed, in a few words ("0 to 1, step 0.05").
+     * @param values the other options, as in {@link #constrain}
+     */
+    default String allowed(IOptionValues values) {
         return valueClass().getSimpleName();
     }
 }
