@@ -88,7 +88,7 @@ if __name__ == "__main__":
     if args and not args[0].startswith("--"):
         folder = args.pop(0)
     if not os.path.isdir(folder):
-        sys.exit(f"No export in {folder}: Code > Inspect Code > Whole project, then Export (XML) to this folder")
+        sys.exit(f"No export in {folder}: Code > Inspect Code > scope Code or Branche, then Export (XML) to this folder")
     if args and args[0] == "--details":
         details(folder, args[1:])
     elif args and args[0] == "--unused":
