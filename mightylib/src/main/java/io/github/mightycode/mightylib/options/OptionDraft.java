@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.options;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,65 @@ public final class OptionDraft implements IOptionValues {
         follow();
         putDefault(options.registered(option));
         settle();
+    }
+
+    /**
+     * Chooses as the player of a screen of options does. The value waits here for an option to confirm
+     * ({@link Option#needsConfirmation}), and when only the other values chosen here allow it; else the engine has it at
+     * once ({@link EngineOptions#set}) and nothing waits any more for this option. Nothing changes when its choices do
+     * not have it any more (a screen unplugged since they were shown).
+     * @return whether the option now has this very value here; false when it is another one, the nearest allowed or the
+     *         one it had: the widget that chose it is to be shown again, though the versions may not have moved
+     * @throws IllegalArgumentException if no plugin registered the option
+     * @throws IllegalStateException    from the effect of this option, which has the value all the same
+     */
+    public <T> boolean choose(Option<T> option, T value) {
+        options.checkMainThread();
+        follow();
+        Option<T> registered = options.registered(option);
+        if (!Allows(registered, value, this))
+            return false;
+
+        if (registered.needsConfirmation() || !Allows(registered, value, options)) {
+            set(registered, value);
+        } else {
+            options.checkNotApplying(List.of(registered));
+            try {
+                options.set(registered, value);
+            } finally {
+                // It may have waited before
+                discard(registered);
+            }
+        }
+        return value.equals(get(registered));
+    }
+
+    // As EngineOptions.Allowed: the default always is
+    private static <T> boolean Allows(Option<T> option, T value, IOptionValues values) {
+        return value.equals(option.defaultValue()) || option.type().constrain(value, values) != null;
+    }
+
+    /**
+     * Chooses the default of these options as the player of a screen of options does: at once in the engine
+     * ({@link EngineOptions#reset(Collection)}), but those to confirm, which wait here.
+     * @throws IllegalArgumentException if no plugin registered one of them
+     * @throws IllegalStateException    from the effect of one of these options
+     */
+    public void chooseDefaults(Collection<? extends Option<?>> toReset) {
+        options.checkMainThread();
+        List<Option<?>> registered = new ArrayList<>(toReset.size());
+        for (Option<?> option : toReset)
+            registered.add(options.registered(option));
+        List<Option<?>> atOnce = new ArrayList<>(registered);
+        // One already at its default has nothing to confirm: its value that was refused in the file is forgotten
+        atOnce.removeIf(option -> option.needsConfirmation() && !options.isDefault(option));
+        options.checkNotApplying(atOnce);
+        try {
+            options.reset(atOnce);
+        } finally {
+            for (Option<?> option : registered)
+                reset(option);
+        }
     }
 
     /** The options whose value here is not the one of the engine, in the order of the registrations. */

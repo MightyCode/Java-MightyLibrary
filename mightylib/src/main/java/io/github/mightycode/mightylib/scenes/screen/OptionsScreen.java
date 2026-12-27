@@ -14,7 +14,6 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.options.EngineOptions;
-import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -620,36 +619,12 @@ public final class OptionsScreen extends Screen {
     }
 
     private <T> void choose(Option<T> option, T value) {
-        if (!allows(draft, option, value)) {
-            // Its list changed since it was shown (a screen unplugged): read again
-            showValues();
-            return;
-        }
-        // One that is only possible with the values that wait does too
-        if (option.needsConfirmation() || !allows(options, option, value)) {
-            draft.set(option, value);
-        } else {
-            options.set(option, value);
-            // It may have waited before
-            draft.discard(option);
-        }
-        // Brought to the nearest one allowed, maybe the one it had: no version moves then
-        if (!draft.get(option).equals(value))
+        // Refused, or brought to the nearest one allowed, maybe the one it had: no version moves then
+        if (!draft.choose(option, value))
             showValues();
     }
 
-    private static <T> boolean allows(IOptionValues values, Option<T> option, T value) {
-        return option.type().constrain(value, values) != null;
-    }
-
-    private void setDefaults() {
-        List<Option<?>> shown = optionsOf(pages.get(page)), atOnce = new ArrayList<>(shown);
-        // One already at its default has nothing to confirm: its value that was refused in the file is forgotten
-        atOnce.removeIf(option -> option.needsConfirmation() && !options.isDefault(option));
-        options.reset(atOnce);
-        for (Option<?> option : shown)
-            draft.reset(option);
-    }
+    private void setDefaults() { draft.chooseDefaults(optionsOf(pages.get(page))); }
 
     private void applyDraft() {
         draft.apply();
