@@ -2,23 +2,20 @@ package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
-import io.github.mightycode.mightylib.graphics.gui.CheckBox;
 import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
-import io.github.mightycode.mightylib.graphics.gui.EOrientation;
-import io.github.mightycode.mightylib.graphics.gui.Slider;
 import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
-import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
-import io.github.mightycode.mightylib.options.ChoiceType;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.Option;
-import io.github.mightycode.mightylib.options.RangeType;
+import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.scenes.screen.IOptionWidget;
+import io.github.mightycode.mightylib.scenes.screen.OptionWidgetLook;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -58,9 +55,9 @@ public final class PlayerOptions {
         public void register(EngineRegistry registry) {
             registry.options()
                     .register(HINTS)
-                    .register(OPPONENT)
                     // The effect: called when the game starts, then each time the value changes
                     .register(SPEED, (engine, speed) -> engine.time().game().setScale(speed))
+                    .register(OPPONENT)
                     // An option of the engine, whose default suits this game better
                     .defaultValue(EngineOptionKeys.MUTED_WITHOUT_FOCUS, true);
         }
@@ -86,19 +83,20 @@ public final class PlayerOptions {
     // @end
 
     // @start region=screen
-    /** The page of the options of the game: a widget per option, which shows its value and changes it. */
+    /** The page of the options of the game, then the volume: a widget per option, made for its type of values. */
     static final class OptionsPage extends Screen {
         private static final float LEFT = 340, MIDDLE = 640, WIDTH = 300, HEIGHT = 44, ROW = 60;
 
         private EngineOptions options;
+        private OptionDraft draft;
+        private OptionWidgetLook look;
         private ButtonStyle style;
         private SliderStyle sliderStyle;
         private ColorDrawable checked, unchecked;
         private Button defaults;
-        private final List<Text> labels = new ArrayList<>();
-        // What puts the value of its option in each widget, and the version of the options they show
-        private final List<Runnable> widgets = new ArrayList<>();
-        private int version;
+        private final List<Row<?>> rows = new ArrayList<>();
+        // The versions of the values the widgets show
+        private int shownOptions, shownDraft;
 
         OptionsPage() {
             setHidesBelow(true);
@@ -107,83 +105,97 @@ public final class PlayerOptions {
         @Override
         protected void launch() {
             options = engine().options();
+            draft = options.draft();
             style = ButtonStyle.textOnly().setTextColor(EGUIState.NORMAL, new Color4f(1, 1, 1, 1));
             sliderStyle = new SliderStyle();
             checked = new ColorDrawable(new Color4f(0.4f, 0.8f, 0.4f, 1));
             unchecked = new ColorDrawable(new Color4f(0.2f, 0.2f, 0.2f, 1));
+            look = new OptionWidgetLook(context(), style, sliderStyle, checked, unchecked);
 
-            toggle(HINTS, 200);
-            range(SPEED, 200 + ROW);
-            choice(OPPONENT, 200 + 2 * ROW);
-            range(EngineOptionKeys.MASTER_VOLUME, 200 + 3 * ROW);
+            // Those a mod added to the page too
+            for (Option<?> option : options.page(GAME_PAGE)) {
+                if (!option.isHidden())
+                    addRow(option);
+            }
+            addRow(options.registered(EngineOptionKeys.MASTER_VOLUME));
             defaults = group().add(new Button(context(), style)).setText("Back to the defaults");
-            defaults.setPosition(LEFT, 200 + 5 * ROW).setSize(2 * WIDTH, HEIGHT);
+            defaults.setPosition(LEFT, 200 + (rows.size() + 1) * ROW).setSize(2 * WIDTH, HEIGHT);
             show();
         }
 
-        private void toggle(Option<Boolean> option, float y) {
-            label(option, y);
-            CheckBox box = group().add(new CheckBox(context(), style, checked, unchecked));
-            box.setPosition(MIDDLE, y).setSize(WIDTH, HEIGHT).onChange(value -> options.set(option, value));
-            widgets.add(() -> box.setChecked(options.get(option)));
-        }
-
-        private void range(Option<Float> option, float y) {
-            label(option, y);
-            RangeType type = (RangeType) options.registered(option).type();
-            Slider slider = group().add(new Slider(context(), sliderStyle, EOrientation.HORIZONTAL, type.min(),
-                    type.max()));
-            slider.setPosition(MIDDLE, y).setSize(WIDTH, HEIGHT).setStep(type.step())
-                    .onChange(value -> options.set(option, (float) value));
-            widgets.add(() -> slider.setValue(options.get(option)));
-        }
-
-        private <T> void choice(Option<T> option, float y) {
-            label(option, y);
-            ChoiceType<T> type = (ChoiceType<T>) options.registered(option).type();
-            ValueSelector<T> selector = group().add(new ValueSelector<>(context(), style, style, type.choices(options),
-                    type::id));
-            selector.setPosition(MIDDLE, y).setSize(WIDTH, HEIGHT).onChange(value -> options.set(option, value));
-            widgets.add(() -> selector.select(options.get(option)));
-        }
-
-        private void label(Option<?> option, float y) {
-            Text label = new Text();
-            label.setReferenceCamera(screenCamera2D());
-            label.setFontSize(24).setColor(new Color4f(1, 1, 1, 1)).setPosition(new Vector2f(LEFT, y))
-                    .setText(options.registered(option).label());
-            labels.add(label);
+        private void addRow(Option<?> option) {
+            rows.add(new Row<>(option, 200 + rows.size() * ROW));
         }
 
         private void show() {
-            version = options.version();
-            for (Runnable widget : widgets)
-                widget.run();
+            shownOptions = options.version();
+            shownDraft = draft.version();
+            for (Row<?> row : rows)
+                row.show();
         }
 
         @Override
         protected void update() {
             if (group().activated() == defaults)
-                options.resetPage(GAME_PAGE);
+                draft.chooseDefaults(options.page(GAME_PAGE));
             // Changed by a widget, the button above or a command: every widget shows its value again
-            if (version != options.version())
+            if (shownOptions != options.version() || shownDraft != draft.version())
                 show();
         }
 
         @Override
         protected void display() {
-            for (Text label : labels)
-                label.display();
+            for (Row<?> row : rows) {
+                row.label.display();
+                row.value.display();
+            }
         }
 
         @Override
         protected void unload() {
-            for (Text label : labels)
-                label.unload();
+            for (Row<?> row : rows) {
+                row.widget.unload();
+                row.label.unload();
+                row.value.unload();
+            }
             style.unload();
             sliderStyle.unload();
             checked.unload();
             unchecked.unload();
+        }
+
+        private final class Row<T> {
+            final Option<T> option;
+            final IOptionWidget<T> widget;
+            final Text label, value;
+
+            Row(Option<T> option, float y) {
+                this.option = option;
+                widget = look.widget(option, this::choose);
+                group().add(widget.element());
+                widget.place(MIDDLE, y, WIDTH, HEIGHT);
+                label = text(LEFT, y).setText(option.label());
+                value = text(MIDDLE + WIDTH + 20, y);
+            }
+
+            // Refused, or brought back to the value it had: the widget still shows the other one
+            private void choose(T chosen) {
+                if (!draft.choose(option, chosen))
+                    OptionsPage.this.show();
+            }
+
+            void show() {
+                T now = draft.get(option);
+                widget.show(now, draft);
+                widget.element().setEnabled(option.isEnabled(draft) && !widget.isReadOnly());
+                value.setText(widget.showsText() ? "" : option.text(now));
+            }
+        }
+
+        private Text text(float x, float y) {
+            Text text = new Text();
+            text.setReferenceCamera(screenCamera2D());
+            return text.setFontSize(24).setColor(new Color4f(1, 1, 1, 1)).setPosition(new Vector2f(x, y));
         }
     }
     // @end

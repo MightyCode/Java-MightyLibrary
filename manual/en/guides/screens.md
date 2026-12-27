@@ -10,7 +10,8 @@ reads the inputs, the scene and the screens below wait.
 
 [[api:ScreenStack#setPauseScreen(Supplier<? extends Screen>)|setPauseScreen]] takes what makes the pause. The scene reads no key for it:
 Escape or the Start button of a gamepad ([[api:MenuActions#PAUSE]]) opens it when no screen is open, and closes it. The
-time of the game is paused in between.
+time of the game is paused in between. Over a screen that leaves the game running, Start opens it too
+([below](#a-screen-that-leaves-the-game-running)).
 
 A [[api:MenuScreen]] is a title, a message and entries, all optional, in the middle of the screen over a black veil.
 Validated, an entry closes the screen, then runs its action;
@@ -32,7 +33,7 @@ That one follows the pause of the scene: no pause, nothing opened. When Start me
 pause that only opens for a player who is away, even if they were before the call.
 
 The game opens the pause too: `screens().openPause()` opens the one of the scene as the player would, and does nothing
-when a screen is open already. Given a screen, [[api:ScreenStack#openPause(T)|openPause(screen)]] opens that one, to say
+when an open screen already stops the game. Given a screen, [[api:ScreenStack#openPause(T)|openPause(screen)]] opens that one, to say
 what happened, and Start closes it as well:
 
 [[example:PauseMenu#unplugged]]
@@ -52,7 +53,14 @@ Its `update()` is still called, and it is still drawn. It has nothing to test, b
 [[example:PauseMenu#update]]
 
 The pause has [its own name](game-time.md#several-pauses-at-once): closing a menu never resumes a game that a dialog
-paused. For a screen that leaves the game running, use [[api:Screen#setPausesGame|setPausesGame(false)]].
+paused.
+
+### A screen that leaves the game running
+
+A bag or a map can let the game go on behind it: [[api:Screen#setPausesGame|setPausesGame(false)]]. The player can still
+be called away meanwhile, so the pause opens over such a screen, with Start or when the player goes to another program.
+Once the pause is closed, the screen is there again with the same element selected. Escape closes the screen first: the
+next one opens the pause.
 
 ## A screen of your own
 

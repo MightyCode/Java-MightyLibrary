@@ -97,6 +97,23 @@ class PauseMenuTest {
     }
 
     @Test
+    void thePauseOpensOverTheBag(SceneRunner runner) {
+        PauseMenu scene = start(runner);
+        PauseMenu.Bag bag = scene.openBag();
+        runner.frames(2);
+        runner.loseFocus().frames(2);
+        assertEquals("Pause", ((MenuScreen) scene.screens().top()).title());
+        float walked = scene.walked();
+        runner.focusMainWindow().frames(5);
+        assertEquals(walked, scene.walked());
+        key(runner, GLFW_KEY_ENTER);
+        assertSame(bag, scene.screens().top());
+        assertEquals(3, bag.apples(), "the press that resumed ate nothing");
+        runner.frames(2);
+        assertTrue(scene.walked() > walked);
+    }
+
+    @Test
     void theOptionsAreThoseOfTheGame(SceneRunner runner) {
         PauseMenu scene = start(runner);
         key(runner, GLFW_KEY_ESCAPE);
