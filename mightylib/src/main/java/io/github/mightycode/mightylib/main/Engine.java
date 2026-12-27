@@ -1241,6 +1241,9 @@ public final class Engine implements IView {
         // meanwhile): a key read by the last frame acts in the next tick, not one tick later
         contexts.updateInputs();
 
+        // The delay of the options to confirm goes on whatever the pause, with or without a screen that shows it
+        OptionsAccess.options().tick(options, time.realDeltaTime());
+
         // Before the scenes: the console captures the inputs and runs what is typed in this tick
         services.update();
 

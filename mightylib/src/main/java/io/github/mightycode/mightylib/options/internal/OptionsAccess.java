@@ -21,6 +21,9 @@ public final class OptionsAccess {
         // The values kept are checked against the choices of the machine, then the first call of the effects, in the
         // order of the registrations. Once the window is open
         void applyEffects(EngineOptions options);
+
+        // The real time of a tick, taken from the delay of the changes to confirm: they are undone at its end
+        void tick(EngineOptions options, float realSeconds);
     }
 
     private static final AccessSlot<IOptionsAccess> OPTIONS = new AccessSlot<>(EngineOptions.class);

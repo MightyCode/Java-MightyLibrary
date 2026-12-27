@@ -108,6 +108,36 @@ class OptionGenComTest {
         assertEquals("en", options.get(LANGUAGE));
     }
 
+    @Test
+    void confirmsAndUndoesTheChangesThatWait() {
+        Option<Integer> rate = Option.integer("game:rate", 60, 1, 500).toConfirm();
+        options = OptionsAccess.options().create(Engine.current(), List.of(new OptionDeclaration<>(rate, null, "game"),
+                new OptionDeclaration<>(VOLUME, null, "game")),
+                PlayerDataTestAccess.withExecutor(folder, new ManualExecutor()), true);
+        OptionsAccess.options().applyEffects(options);
+        refused("option confirm");
+        refused("option revert");
+
+        CommandResult changed = ok("option set rate 144");
+        assertEquals("game:rate = 144 (to confirm, 15 s left)", changed.getMessage());
+        assertTrue(changed.getData().getBoolean("needsConfirmation"));
+        assertTrue(changed.getData().getBoolean("unconfirmed"));
+        ok("option set volume 0.5");
+        assertFalse(ok("option get volume").getData().getBoolean("unconfirmed"));
+
+        CommandResult undone = ok("option revert");
+        assertEquals(1, undone.getData().getInt("count"));
+        assertTrue(undone.getMessage().contains("game:rate = 60 (default)"));
+        assertEquals(60, options.get(rate));
+        assertEquals(0.5f, options.get(VOLUME));
+
+        ok("option set rate 144");
+        ok("option confirm");
+        assertEquals(144, options.get(rate));
+        assertEquals(List.of(), options.unconfirmed());
+        assertEquals("game:rate = 144", ok("option get rate").getMessage().lines().findFirst().orElse(""));
+    }
+
     // Any text is read for a list that depends on the machine: the absent ones are refused before the change
     @Test
     void refusesAChoiceTheMachineDoesNotHave() {

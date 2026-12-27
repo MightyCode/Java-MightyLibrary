@@ -31,6 +31,11 @@ class EngineOptionsTest {
     private static final Option<Boolean> OF_MOD = Option.toggle("mod:extra", false);
     private static final List<Option<?>> ALL = List.of(SUBTITLES, VOLUME, LIVES, GAMMA, OF_MOD);
 
+    private static final Option<String> MODE = Option.choice("game:mode", "window",
+            List.of("window", "borderless", "full")).toConfirm();
+    private static final Option<Integer> RATE = Option.integer("game:rate", 60, 1, 500).toConfirm();
+    private static final List<Option<?>> TO_CONFIRM = List.of(MODE, LIVES, RATE);
+
     private static final String PLAYER_FILE = "options/player/game.json";
     private static final String MACHINE_FILE = "options/machine/game.json";
 
@@ -268,6 +273,123 @@ class EngineOptionsTest {
         version = options.version();
         options.reset(LIVES);
         assertNotEquals(version, options.version());
+    }
+
+    // ---- Changes to confirm ----
+
+    // Read by the next run only, as after the end of a game that was closed by force
+    @Test
+    void aChangeToConfirmIsKeptOnceConfirmed() {
+        EngineOptions options = start(TO_CONFIRM);
+        options.set(MODE, "full");
+        options.set(RATE, 144);
+        options.set(LIVES, 5);
+        assertEquals("full", options.get(MODE));
+        assertEquals(List.of(MODE, RATE), options.unconfirmed());
+
+        EngineOptions closed = start(TO_CONFIRM);
+        assertEquals("window", closed.get(MODE));
+        assertEquals(60, closed.get(RATE));
+        assertEquals(5, closed.get(LIVES));
+
+        options.confirm();
+        assertEquals(List.of(), options.unconfirmed());
+        assertEquals(0, options.confirmationTimeLeft());
+        assertEquals("full", options.get(MODE));
+        EngineOptions next = start(TO_CONFIRM);
+        assertEquals("full", next.get(MODE));
+        assertEquals(144, next.get(RATE));
+    }
+
+    @Test
+    void anUndoneChangeGivesTheConfirmedValueBack() {
+        EngineOptions options = start(TO_CONFIRM);
+        options.set(MODE, "full");
+        options.confirm();
+
+        options.set(MODE, "borderless");
+        options.reset(MODE);
+        options.set(RATE, 144);
+        int version = options.version();
+        options.revert();
+        assertEquals("full", options.get(MODE));
+        assertEquals(60, options.get(RATE));
+        assertEquals(List.of(), options.unconfirmed());
+        assertNotEquals(version, options.version());
+        assertEquals("full", start(TO_CONFIRM).get(MODE));
+
+        // Nothing waits any more: neither changes anything
+        version = options.version();
+        options.revert();
+        options.confirm();
+        assertEquals(version, options.version());
+    }
+
+    @Test
+    void anOptionBackToItsConfirmedValueWaitsNoMore() {
+        EngineOptions options = start(TO_CONFIRM);
+        options.set(MODE, "full");
+        options.set(RATE, 144);
+        options.set(MODE, "window");
+        assertEquals(List.of(RATE), options.unconfirmed());
+        assertEquals(EngineOptions.DEFAULT_CONFIRMATION_SECONDS, options.confirmationTimeLeft());
+        options.resetAll();
+        assertEquals(List.of(), options.unconfirmed());
+        assertEquals(0, options.confirmationTimeLeft());
+    }
+
+    @Test
+    void theDelayStartsAgainAtEachChangeThenUndoesThem() {
+        EngineOptions options = start(TO_CONFIRM);
+        tick(options, 100);
+        options.setConfirmationSeconds(10);
+        options.set(MODE, "full");
+        assertEquals(10, options.confirmationTimeLeft());
+        // The tick of the change lasts as long as the change
+        tick(options, 30);
+        assertEquals(10, options.confirmationTimeLeft());
+        tick(options, 6);
+        assertEquals(4, options.confirmationTimeLeft());
+
+        // The same value and an ordinary option change nothing to the delay
+        options.set(MODE, "full");
+        options.set(LIVES, 5);
+        assertEquals(4, options.confirmationTimeLeft());
+        options.set(RATE, 144);
+        assertEquals(10, options.confirmationTimeLeft());
+        tick(options, 0.01f);
+        tick(options, 9);
+        assertEquals("full", options.get(MODE));
+
+        tick(options, 1);
+        assertEquals("window", options.get(MODE));
+        assertEquals(60, options.get(RATE));
+        assertEquals(5, options.get(LIVES));
+        assertEquals(0, options.confirmationTimeLeft());
+        assertThrows(IllegalArgumentException.class, () -> options.setConfirmationSeconds(0));
+        assertThrows(IllegalArgumentException.class, () -> options.setConfirmationSeconds(Float.NaN));
+    }
+
+    // The value the machine does not have now stays in the file while another one is tried
+    @Test
+    void anUndoneChangeKeepsTheAbsentChoiceOfTheFile() throws IOException {
+        write(MACHINE_FILE, "{\"screen\": \"gone\"}");
+        Option<String> screen = Option.choice("game:screen", "auto", () -> List.of("one")).toConfirm()
+                .scope(EOptionScope.MACHINE);
+        EngineOptions options = start(List.of(screen));
+        options.set(screen, "one");
+        options.revert();
+        assertEquals("auto", options.get(screen));
+        assertEquals("gone", read(MACHINE_FILE).getString("screen"));
+
+        // The default asked for: forgotten, there is nothing to confirm
+        options.reset(screen);
+        assertEquals(List.of(), options.unconfirmed());
+        assertTrue(read(MACHINE_FILE).isEmpty());
+    }
+
+    private static void tick(EngineOptions options, float seconds) {
+        OptionsAccess.options().tick(options, seconds);
     }
 
     @Test
