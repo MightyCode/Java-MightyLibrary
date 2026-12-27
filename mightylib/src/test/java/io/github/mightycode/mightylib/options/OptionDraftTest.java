@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
 import io.github.mightycode.mightylib.options.internal.OptionsAccess;
+import io.github.mightycode.mightylib.registry.Identifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -283,6 +284,47 @@ class OptionDraftTest {
         assertThrows(IllegalStateException.class, () -> strict.choose(SCREEN, "large"));
         assertEquals("large", strict.get(SCREEN));
         assertTrue(strict.isEmpty());
+    }
+
+    // From 1 to the value of another option
+    private static final class BoundType implements OptionType<Integer> {
+        private final Option<Integer> max;
+
+        BoundType(Option<Integer> max) { this.max = max; }
+
+        @Override
+        public Class<Integer> valueClass() { return Integer.class; }
+
+        @Override
+        public Object write(Integer value) { return value; }
+
+        @Override
+        public Integer read(Object json) { return ((Number) json).intValue(); }
+
+        @Override
+        public Integer constrain(Integer value, IOptionValues values) {
+            return Math.max(1, Math.min(values.get(max), value));
+        }
+    }
+
+    // A type of a game that brings a value to its bound, where a list refuses it: the bound is the one that waits
+    @Test
+    void aBoundThatOnlyTheWaitingValuesGiveKeepsTheChoiceWithThem() {
+        Option<Integer> slots = Option.integer("game:slots", 5, 1, 10).toConfirm();
+        Option<Integer> players = Option.of(Identifier.parse("game:players"), new BoundType(slots), 1);
+        start(true, SCREEN, RESOLUTION, RATE, slots, players);
+        OptionDraft draft = options.draft();
+        assertTrue(draft.choose(slots, 10));
+        assertTrue(draft.choose(players, 8));
+        assertEquals(8, draft.get(players));
+        assertEquals(1, options.get(players), "the engine would bring it to 5");
+
+        // The same in both: at once
+        assertTrue(draft.choose(players, 4));
+        assertEquals(4, options.get(players));
+        assertEquals(List.of(slots), draft.options());
+        assertFalse(draft.choose(players, 0), "brought to 1");
+        assertEquals(1, options.get(players));
     }
 
     // From its own effect: refused, and what waits still does

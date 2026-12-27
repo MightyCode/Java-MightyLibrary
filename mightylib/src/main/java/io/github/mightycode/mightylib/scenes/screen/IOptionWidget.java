@@ -32,7 +32,7 @@ public interface IOptionWidget<T> {
 
     /**
      * Whether it only shows the value, false by default: the screen keeps its element disabled. So is the widget of a
-     * type of values without any ({@link OptionWidgetLook#widget}). Read once.
+     * type of values without any ({@link OptionWidgetLook#widget}). Always the same answer.
      */
     default boolean isReadOnly() { return false; }
 

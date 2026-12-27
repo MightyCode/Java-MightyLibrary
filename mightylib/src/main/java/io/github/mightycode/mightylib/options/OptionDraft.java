@@ -75,10 +75,12 @@ public final class OptionDraft implements IOptionValues {
         options.checkMainThread();
         follow();
         Option<T> registered = options.registered(option);
-        if (!Allows(registered, value, this))
+        T allowed = Nearest(registered, value, this);
+        if (allowed == null)
             return false;
 
-        if (registered.needsConfirmation() || !Allows(registered, value, options)) {
+        // The engine may allow none, or only a farther one
+        if (registered.needsConfirmation() || !allowed.equals(Nearest(registered, value, options))) {
             set(registered, value);
         } else {
             options.checkNotApplying(List.of(registered));
@@ -92,9 +94,9 @@ public final class OptionDraft implements IOptionValues {
         return value.equals(get(registered));
     }
 
-    // As EngineOptions.Allowed: the default always is
-    private static <T> boolean Allows(Option<T> option, T value, IOptionValues values) {
-        return value.equals(option.defaultValue()) || option.type().constrain(value, values) != null;
+    // As EngineOptions.Allowed (the default always is), null for none
+    private static <T> T Nearest(Option<T> option, T value, IOptionValues values) {
+        return value.equals(option.defaultValue()) ? value : option.type().constrain(value, values);
     }
 
     /**
