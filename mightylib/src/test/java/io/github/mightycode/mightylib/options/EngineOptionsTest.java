@@ -6,6 +6,14 @@ import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
 import io.github.mightycode.mightylib.options.internal.OptionsAccess;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.registry.OptionsSection;
+import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +25,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -418,6 +428,83 @@ class EngineOptionsTest {
         assertEquals(List.of(OF_MOD), options.match("mod:extra"));
         assertEquals(List.of(), options.match("nothing"));
         assertTrue(options.completions().contains("sound.volume"));
+    }
+
+    private EngineOptions start(Registrations registrations) {
+        return OptionsAccess.options().create(Engine.current(), registrations.options(), registrations.optionOrder(),
+                registrations.optionPages(), PlayerDataTestAccess.withExecutor(folder, workers), true, List.of());
+    }
+
+    private static IPlugin plugin(String namespace, Consumer<OptionsSection> register) {
+        return new IPlugin() {
+            @Override
+            public String namespace() { return namespace; }
+
+            @Override
+            public void register(EngineRegistry registry) { register.accept(registry.options()); }
+        };
+    }
+
+    // The game orders its volumes and its pages; a mod slips in an option and a page, without knowing the rest
+    @Test
+    void threePluginsOrderTheOptionsTogether() {
+        List<String> effects = new ArrayList<>();
+        Option<Float> master = Option.range("mightylib:master", 1f, 0f, 1f, 0f).page("Sound");
+        Option<Boolean> muted = Option.toggle("mightylib:muted", false).page("Sound");
+        Option<Float> gamma = Option.range("mightylib:gamma", 1f, 0f, 2f, 0f).page("Picture");
+        Option<Float> music = Option.range("game:music", 1f, 0f, 1f, 0f).page("Sound");
+        Option<Float> sounds = Option.range("game:sounds", 1f, 0f, 1f, 0f).page("Sound");
+        Option<Integer> lives = Option.integer("game:lives", 3, 1, 9).page("Game");
+        Option<Float> voices = Option.range("mod:voices", 1f, 0f, 1f, 0f).page("Sound");
+        Option<Boolean> cheats = Option.toggle("mod:cheats", false).page("Mod");
+        IPlugin engine = plugin("mightylib", options -> options.register(gamma, (each, value) -> effects.add("gamma"))
+                .register(master, (each, value) -> effects.add("master"))
+                .register(muted, (each, value) -> effects.add("muted")));
+        IPlugin game = plugin("game", options -> options.register(music, (each, value) -> effects.add("music"))
+                .register(sounds, (each, value) -> effects.add("sounds")).register(lives)
+                .moveAfter(master, music, sounds).pages("Game", "Sound"));
+        IPlugin mod = plugin("mod", options -> options.register(voices, (each, value) -> effects.add("voices"))
+                .register(cheats).moveAfter(music, voices).pages("Game", "Mod"));
+
+        EngineOptions options = start(EngineRegistry.Collect(engine, List.of(game, mod)));
+        assertEquals(List.of("Game", "Mod", "Sound", "Picture"), options.pages());
+        assertEquals(List.of(master, music, voices, sounds, muted), options.page("Sound"));
+        assertEquals(List.of(gamma, master, muted, music, sounds, lives, voices, cheats), options.list());
+
+        OptionsAccess.options().applyEffects(options);
+        assertEquals(List.of("gamma", "master", "muted", "music", "sounds", "voices"), effects);
+        effects.clear();
+        options.set(voices, 0f);
+        options.set(sounds, 0f);
+        options.set(muted, true);
+        effects.clear();
+        options.resetPage("Sound");
+        assertEquals(List.of("muted", "sounds", "voices"), effects, "not in the order of the page");
+    }
+
+    @Test
+    void aFirstPageWithoutAnyOptionIsReported() {
+        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        ILogListener listener = logs::add;
+        Logger.AddListener(listener);
+        try {
+            IPlugin engine = plugin("mightylib", options -> {});
+            // The page of a next plugin, and one whose options are all hidden
+            EngineOptions options = start(EngineRegistry.Collect(engine, List.of(
+                    plugin("game", section -> section.register(SUBTITLES).register(LIVES.page("Secret").hidden())
+                            .pages("Extra", "Nowhere", "Secret")),
+                    plugin("mod", section -> section.register(OF_MOD.page("Extra"))))));
+            assertEquals(List.of("Extra", "Secret", "Sound"), options.pages());
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        List<String> warnings = new ArrayList<>();
+        for (LogEntry entry : logs) {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry.message());
+        }
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("Nowhere"), warnings.toString());
     }
 
     @Test

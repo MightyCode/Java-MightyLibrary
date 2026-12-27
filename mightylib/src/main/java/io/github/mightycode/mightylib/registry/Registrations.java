@@ -56,6 +56,10 @@ public final class Registrations {
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
     final Entries<Identifier, ScreensSection.ScreenEntry> screens = new Entries<>("Screen", Identifier::toString);
     final Entries<Identifier, OptionDeclaration<?>> options = new Entries<>("Option", Identifier::toString);
+    // The options as the screens show them, page by page: moved by the plugins, the last registered at the end
+    final List<Identifier> optionOrder = new ArrayList<>();
+    // The pages the plugins put first
+    final List<String> optionPages = new ArrayList<>();
     final Entries<Class<?>, IOptionWidgetFactory<?>> optionWidgets =
             new Entries<>("Widget of the options of the type", Class::getSimpleName);
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
@@ -310,6 +314,16 @@ public final class Registrations {
     /** The options of every plugin, in registration order. */
     public List<OptionDeclaration<?>> options() {
         return Collections.unmodifiableList(options.values());
+    }
+
+    /** The same options in the order the screens show them in their page ({@link OptionsSection#moveAfter}). */
+    public List<Identifier> optionOrder() {
+        return Collections.unmodifiableList(optionOrder);
+    }
+
+    /** The pages of options shown first, in this order ({@link OptionsSection#pages}); empty for none. */
+    public List<String> optionPages() {
+        return Collections.unmodifiableList(optionPages);
     }
 
     /**

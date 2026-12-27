@@ -124,12 +124,14 @@ public class OptionsMenu extends Scene {
             // @start region=register
             registry.options()
                     .register(TIMED).register(TURN_SECONDS).register(CARD_BACK)
-                    .widget(HueType.class, HueWidget::new);
+                    .widget(HueType.class, HueWidget::new)
+                    // Shown first; the other pages follow, those of a mod too
+                    .pages("Game", EngineOptionKeys.DISPLAY_PAGE);
             // @end
 
             // @start region=look
             registry.screens().replace(OptionsScreen.IDENTIFIER, OptionsScreen.class,
-                    () -> new OptionsScreen().setTitle("Settings").setPages("Game", EngineOptionKeys.DISPLAY_PAGE),
+                    () -> new OptionsScreen().setTitle("Settings"),
                     "The settings of the game of cards");
             // @end
         }

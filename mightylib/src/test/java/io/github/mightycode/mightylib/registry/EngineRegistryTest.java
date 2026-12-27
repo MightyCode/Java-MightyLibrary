@@ -22,6 +22,10 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneArguments;
 import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -36,6 +40,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -262,6 +267,100 @@ class EngineRegistryTest {
 
         assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
                 List.of(plugin("mod", registry -> registry.options().hide(volume)))));
+    }
+
+    private static final Option<Boolean> FIRST = Option.toggle("game:first", true).page("Sound");
+    private static final Option<Boolean> SECOND = Option.toggle("game:second", true).page("Sound");
+    private static final Option<Boolean> THIRD = Option.toggle("game:third", true).page("Sound");
+    private static final Option<Boolean> FOURTH = Option.toggle("game:fourth", true).page("Sound");
+    private static final Option<Boolean> ELSEWHERE = Option.toggle("game:elsewhere", true).page("Picture");
+    private static final IPlugin FIVE_OPTIONS = plugin("game", registry -> registry.options()
+            .register(FIRST).register(SECOND).register(THIRD).register(FOURTH).register(ELSEWHERE));
+
+    private static void assertOrder(Consumer<OptionsSection> moves, Option<?>... expected) {
+        Registrations registrations = EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(FIVE_OPTIONS, plugin("mod", registry -> moves.accept(registry.options()))));
+        List<Identifier> identifiers = new ArrayList<>();
+        for (Option<?> option : expected)
+            identifiers.add(option.identifier());
+        assertEquals(identifiers, registrations.optionOrder());
+        List<Identifier> registered = new ArrayList<>();
+        registrations.options().forEach(declaration -> registered.add(declaration.option().identifier()));
+        assertEquals(List.of(FIRST.identifier(), SECOND.identifier(), THIRD.identifier(), FOURTH.identifier(),
+                ELSEWHERE.identifier()), registered.subList(0, 5), "the registrations stay in their order");
+    }
+
+    @Test
+    void optionsMoveNextToAnother() {
+        assertOrder(options -> {}, FIRST, SECOND, THIRD, FOURTH, ELSEWHERE);
+        assertOrder(options -> options.moveAfter(FIRST, FOURTH), FIRST, FOURTH, SECOND, THIRD, ELSEWHERE);
+        assertOrder(options -> options.moveAfter(FOURTH, FIRST), SECOND, THIRD, FOURTH, FIRST, ELSEWHERE);
+        assertOrder(options -> options.moveBefore(FIRST, THIRD), THIRD, FIRST, SECOND, FOURTH, ELSEWHERE);
+        assertOrder(options -> options.moveBefore(FOURTH, FIRST), SECOND, THIRD, FIRST, FOURTH, ELSEWHERE);
+        // In the order given, from both sides of the anchor
+        assertOrder(options -> options.moveAfter(SECOND, FOURTH, FIRST), SECOND, FOURTH, FIRST, THIRD, ELSEWHERE);
+        assertOrder(options -> options.moveBefore(SECOND, FOURTH, FIRST), FOURTH, FIRST, SECOND, THIRD, ELSEWHERE);
+        // One after the other: the last call is the nearest
+        assertOrder(options -> options.moveAfter(FIRST, THIRD).moveAfter(FIRST, FOURTH),
+                FIRST, FOURTH, THIRD, SECOND, ELSEWHERE);
+    }
+
+    @Test
+    void aMovedOptionKeepsItsPlace() {
+        Option<Boolean> late = Option.toggle("mod:late", true).page("Sound");
+        assertOrder(options -> options.moveBefore(FIRST, FOURTH).replace(FOURTH.label("Of the mod")).hide(FOURTH)
+                        .defaultValue(FOURTH, false).register(late),
+                FOURTH, FIRST, SECOND, THIRD, ELSEWHERE, late);
+    }
+
+    @Test
+    void mistakesOfAMoveAreRefused() {
+        Option<Boolean> unknown = Option.toggle("game:unknown", true).page("Sound");
+        List<Consumer<OptionsSection>> notRegistered = List.of(options -> options.moveAfter(unknown, FIRST),
+                options -> options.moveBefore(FIRST, SECOND, unknown));
+        for (Consumer<OptionsSection> move : notRegistered)
+            assertThrows(IllegalStateException.class, () -> assertOrder(move));
+
+        List<Consumer<OptionsSection>> mistakes = List.of(options -> options.moveAfter(FIRST),
+                options -> options.moveAfter(FIRST, SECOND, FIRST), options -> options.moveBefore(FIRST, SECOND, SECOND));
+        for (Consumer<OptionsSection> move : mistakes)
+            assertThrows(IllegalArgumentException.class, () -> assertOrder(move));
+    }
+
+    // The page of the declaration counts, not the one of the constant the plugin has
+    @Test
+    void anOptionOfAnotherPageDoesNotMove() {
+        List<LogEntry> logs = new CopyOnWriteArrayList<>();
+        ILogListener listener = logs::add;
+        Logger.AddListener(listener);
+        try {
+            assertOrder(options -> options.moveAfter(FIRST, ELSEWHERE, FOURTH),
+                    FIRST, FOURTH, SECOND, THIRD, ELSEWHERE);
+            assertEquals(1, warnings(logs, "game:elsewhere"));
+
+            logs.clear();
+            assertOrder(options -> options.replace(ELSEWHERE.page("Sound")).moveAfter(FIRST, ELSEWHERE),
+                    FIRST, ELSEWHERE, SECOND, THIRD, FOURTH);
+            assertEquals(0, warnings(logs, "game:elsewhere"));
+            assertOrder(options -> options.replace(FOURTH.page("Picture")).moveAfter(FIRST, FOURTH),
+                    FIRST, SECOND, THIRD, FOURTH, ELSEWHERE);
+            assertEquals(1, warnings(logs, "game:fourth"));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+    }
+
+    private static long warnings(List<LogEntry> logs, String text) {
+        return logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING && entry.message().contains(text))
+                .count();
+    }
+
+    @Test
+    void thePagesOfTheLastPluginComeFirst() {
+        Registrations registrations = EngineRegistry.Collect(EMPTY_ENGINE, List.of(
+                plugin("game", registry -> registry.options().pages("Game", "Sound", "Picture")),
+                plugin("mod", registry -> registry.options().pages("Game", "Mod"))));
+        assertEquals(List.of("Game", "Mod", "Sound", "Picture"), registrations.optionPages());
     }
 
     // A type of a game, and one that extends it

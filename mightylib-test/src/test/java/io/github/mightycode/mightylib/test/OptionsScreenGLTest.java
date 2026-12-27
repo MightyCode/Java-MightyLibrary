@@ -149,7 +149,8 @@ class OptionsScreenGLTest {
                                     .register(SIZE, (engine, size) -> EFFECTS.add(size + " "
                                             + engine.options().get(RATE)))
                                     .register(RATE, (engine, rate) -> EFFECTS.add("rate " + rate))
-                                    .register(FILTER, (engine, filter) -> EFFECTS.add(filter));
+                                    .register(FILTER, (engine, filter) -> EFFECTS.add(filter))
+                                    .pages("Game", "Long");
                         }
                     });
         }
@@ -169,7 +170,7 @@ class OptionsScreenGLTest {
     private OptionsScreen screen;
 
     private OptionsScreen open(SceneRunner runner) {
-        return open(runner, new OptionsScreen().setPages("Game", "Long"));
+        return open(runner, new OptionsScreen());
     }
 
     private OptionsScreen open(SceneRunner runner, OptionsScreen opened) {
@@ -183,6 +184,18 @@ class OptionsScreenGLTest {
         runner.frames(2);
         assertTrue(screen.isLaunched());
         return screen;
+    }
+
+    private void openAt(SceneRunner runner, String page, OptionsScreen opened) {
+        open(runner, opened);
+        goTo(page);
+    }
+
+    // From tab to tab, and the first row is selected again
+    private void goTo(String page) {
+        for (int i = 0; i < options.pages().size() && !page.equals(screen.page()); ++i)
+            runner.press(MenuActions.NEXT_PAGE, 1).frames(2);
+        assertEquals(page, screen.page());
     }
 
     @AfterEach
@@ -234,11 +247,9 @@ class OptionsScreenGLTest {
     @Test
     void thePagesOfTheEngineFollowThoseChosenByTheGame(SceneRunner runner) {
         open(runner);
-        List<String> pages = new ArrayList<>(List.of("Game", "Long"));
-        for (String page : options.pages()) {
-            if (!pages.contains(page) && !page.equals("Buried"))
-                pages.add(page);
-        }
+        List<String> pages = new ArrayList<>(options.pages());
+        assertEquals(List.of("Game", "Long"), pages.subList(0, 2));
+        assertTrue(pages.remove("Buried"), pages.toString());
         assertTrue(pages.contains(EngineOptionKeys.MASTER_VOLUME.page()), pages.toString());
         for (String page : pages) {
             assertEquals(page, screen.page());
@@ -284,7 +295,7 @@ class OptionsScreenGLTest {
     // Nothing changed, so no version moved: the widget is told all the same. It writes its value: no text beside it
     @Test
     void aWidgetShowsTheValueKeptAndNotTheOneItTold(SceneRunner runner) {
-        open(runner, new OptionsScreen().setPages("Even"));
+        openAt(runner, "Even", new OptionsScreen());
         assertFalse(texts().contains("4"));
         press(GLFW_KEY_RIGHT);
         assertEquals(4, options.get(EVEN));
@@ -359,7 +370,7 @@ class OptionsScreenGLTest {
     // Too many pages for the width: what is chosen is seen, with what follows it
     @Test
     void theTabsSlideWhenTheyDoNotFit(SceneRunner runner) {
-        open(runner, new OptionsScreen().setPages("Game", "Long").setFontSize(80));
+        open(runner, new OptionsScreen().setFontSize(80));
         assertTrue(button("Game").isVisible());
         press(GLFW_KEY_PAGE_UP);
         assertFalse(button("Game").isVisible());
@@ -388,7 +399,7 @@ class OptionsScreenGLTest {
     // ---- Options to confirm ----
 
     private void openImage(SceneRunner runner) {
-        open(runner, new OptionsScreen().setPages("Image", "Game"));
+        openAt(runner, "Image", new OptionsScreen());
         EFFECTS.clear();
     }
 
@@ -489,8 +500,9 @@ class OptionsScreenGLTest {
     void thePauseActionAsksToo(SceneRunner runner) {
         openImage(runner);
         press(GLFW_KEY_ESCAPE);
-        screen = runner.scene().screens().openPause(new OptionsScreen().setPages("Image"));
+        screen = runner.scene().screens().openPause(new OptionsScreen());
         runner.frames(2);
+        goTo("Image");
         press(GLFW_KEY_RIGHT);
         runner.press(MenuActions.PAUSE, 1).frames(2);
         assertEquals(3, question().menu().entries().size());
@@ -529,7 +541,7 @@ class OptionsScreenGLTest {
     @Test
     void theConfirmationOfTheGame(SceneRunner runner) {
         MenuScreen own = new MenuScreen().setTitle("Mine");
-        open(runner, new OptionsScreen().setPages("Image").setConfirmScreen(() -> own));
+        openAt(runner, "Image", new OptionsScreen().setConfirmScreen(() -> own));
         press(GLFW_KEY_RIGHT);
         click(button("Apply"));
         assertSame(own, runner.scene().screens().top());

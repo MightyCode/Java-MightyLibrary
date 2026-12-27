@@ -18,22 +18,20 @@ import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * The options of the player ({@link EngineOptions}), those of the engine, of the game and of its mods: a tab by page,
- * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}). A value changes at once, but the
+ * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}), in the order the plugins gave them
+ * ({@code registry.options().pages}, {@code moveAfter}). A value changes at once, but the
  * one of an option to confirm ({@link Option#needsConfirmation}): it waits for a button that applies them together, then
  * opens the screen that confirms them. Used by the keyboard, the mouse or a gamepad alone;
  * {@link MenuActions#PREVIOUS_PAGE} and {@link MenuActions#NEXT_PAGE} change the page from anywhere. Its texts and its
@@ -71,7 +69,6 @@ public final class OptionsScreen extends Screen {
     private String discardLabel = "Discard", stayLabel = "Stay";
     // Null: that of the engine, with the look of this one
     private Supplier<? extends Screen> confirmScreen;
-    private List<String> firstPages = List.of();
     private final Color4f textColor = ColorList.White();
     // null: the font of the interface of the engine; 0: by the virtual height
     private String fontName;
@@ -188,15 +185,6 @@ public final class OptionsScreen extends Screen {
     /** The button that closes the screen. */
     public OptionsScreen setBackLabel(String label) {
         backLabel = Objects.requireNonNull(label, "label");
-        return this;
-    }
-
-    /**
-     * The pages shown first, in this order; the others follow, in the order of their first option: those of a mod too.
-     * A page without option to show is left out.
-     */
-    public OptionsScreen setPages(String... pages) {
-        firstPages = List.of(pages);
         return this;
     }
 
@@ -336,17 +324,7 @@ public final class OptionsScreen extends Screen {
     }
 
     private void findPages() {
-        List<String> all = options.pages();
-        Set<String> ordered = new LinkedHashSet<>();
-        for (String name : firstPages) {
-            if (all.contains(name))
-                ordered.add(name);
-            else
-                Logger.Warn(Logger.CATEGORY_CONFIG, "Screen of the options: no option in the page \"" + name
-                        + "\", one of " + all);
-        }
-        ordered.addAll(all);
-        for (String name : ordered) {
+        for (String name : options.pages()) {
             if (!optionsOf(name).isEmpty())
                 pages.add(name);
         }
