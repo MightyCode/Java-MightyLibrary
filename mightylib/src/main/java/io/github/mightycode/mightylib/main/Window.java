@@ -2,9 +2,11 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
+import io.github.mightycode.mightylib.main.internal.DesktopModes;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
+import io.github.mightycode.mightylib.main.monitors.VideoMode;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -12,7 +14,6 @@ import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.Callbacks;
 import org.lwjgl.glfw.GLFWImage;
-import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
@@ -100,6 +101,7 @@ public final class Window {
         info.monitor = null;
         screen = newScreen;
         windowedPosition = null;
+        DesktopModes.PROCESS.leave(info.windowId);
         if (newScreen == NULL)
             return;
 
@@ -118,19 +120,19 @@ public final class Window {
         return glfwGetWindowAttrib(info.windowId, GLFW_ICONIFIED) == GLFW_TRUE;
     }
 
-    // Current video mode of the screen, null if unknown
+    // Resolution of the desktop on the screen, null if unknown
     private static Vector2i ScreenSize(long monitorHandle) {
-        GLFWVidMode mode = monitorHandle == NULL ? null : glfwGetVideoMode(monitorHandle);
-        return mode == null ? null : new Vector2i(mode.width(), mode.height());
+        VideoMode mode = DesktopModes.PROCESS.of(monitorHandle);
+        return mode == null ? null : new Vector2i(mode.getWidth(), mode.getHeight());
     }
 
-    // Refresh rate asked in fullscreen: the given one, else the current one of the screen
+    // Refresh rate asked in fullscreen: the given one, else the one of the desktop on the screen
     private int refreshRate(long monitorHandle) {
         if (display.getRefreshRate() > 0)
             return display.getRefreshRate();
 
-        GLFWVidMode mode = monitorHandle == NULL ? null : glfwGetVideoMode(monitorHandle);
-        return mode == null ? GLFW_DONT_CARE : mode.refreshRate();
+        VideoMode mode = DesktopModes.PROCESS.of(monitorHandle);
+        return mode == null ? GLFW_DONT_CARE : mode.getRefreshRate();
     }
 
     // ---- Creation ----
@@ -156,12 +158,16 @@ public final class Window {
         glfwWindowHint(GLFW_SAMPLES, 4);
 
         long share = shareWith != null ? shareWith.getWindowHandle() : NULL;
+        VideoMode desktop = DesktopModes.PROCESS.of(monitorHandle);
         info.windowId = glfwCreateWindow(info.size.x, info.size.y, info.windowName, fullscreen ? monitorHandle : NULL, share);
 
         if (info.windowId == NULL) {
             Logger.Error(Logger.CATEGORY_ENGINE, "Window \"" + info.windowName + "\" can't be created (see the GLFW error above)");
             return;
         }
+
+        if (fullscreen)
+            DesktopModes.PROCESS.enter(info.windowId, monitorHandle, desktop);
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Window with id : " + info.windowId + " created (" + display + ")");
 
@@ -307,6 +313,8 @@ public final class Window {
         // No screen left: placed when one is plugged in (WindowScreens)
         if (monitorHandle == NULL)
             return;
+        if (display.getMode() != EWindowMode.FULLSCREEN)
+            leaveFullscreen();
         // Not info.size, which follows the real window: a restoring changed it, and the border changes it here (the
         // system bounds a window with a border to the screen)
         Vector2i size = display.sizeOn(ScreenSize(monitorHandle));
@@ -314,7 +322,9 @@ public final class Window {
         setSizeInfo(size);
 
         if (display.getMode() == EWindowMode.FULLSCREEN) {
-            glfwSetWindowMonitor(info.windowId, monitorHandle, 0, 0, size.x, size.y, refreshRate(monitorHandle));
+            int refreshRate = refreshRate(monitorHandle);
+            DesktopModes.PROCESS.enter(info.windowId, monitorHandle, DesktopModes.PROCESS.of(monitorHandle));
+            glfwSetWindowMonitor(info.windowId, monitorHandle, 0, 0, size.x, size.y, refreshRate);
         } else {
             // Wayland ignores the position, the parent is not read there
             Vector2i position = WindowPlatform.CanPlaceWindows() ? position(monitorHandle) : new Vector2i();
@@ -325,6 +335,15 @@ public final class Window {
         // The screen may give a close resolution only
         readFramebufferSize();
         Logger.Info(Logger.CATEGORY_ENGINE, "Window \"" + info.windowName + "\" : " + display + ", " + info.size.x + "x" + info.size.y);
+    }
+
+    // The screen takes the mode of the desktop back before anything is read: its size, and the place of every screen
+    private void leaveFullscreen() {
+        if (glfwGetWindowMonitor(info.windowId) != NULL) {
+            Vector2i position = WindowPlatform.CanPlaceWindows() ? currentPosition() : new Vector2i();
+            glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, info.size.x, info.size.y, GLFW_DONT_CARE);
+        }
+        DesktopModes.PROCESS.leave(info.windowId);
     }
 
     private void keepWindowedPosition(Vector2i position) {
@@ -484,6 +503,7 @@ public final class Window {
             // Callbacks set on this window (inputs, framebuffer size): their native part is freed with it
             Callbacks.glfwFreeCallbacks(info.windowId);
             glfwDestroyWindow(info.windowId);
+            DesktopModes.PROCESS.leave(info.windowId);
             Logger.Info(Logger.CATEGORY_ENGINE, "Window with id : " + info.windowId + " deleted");
             info.windowId = 0;
         }

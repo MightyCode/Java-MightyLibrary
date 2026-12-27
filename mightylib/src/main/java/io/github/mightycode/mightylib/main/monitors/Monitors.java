@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main.monitors;
 
+import io.github.mightycode.mightylib.main.internal.DesktopModes;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.glfw.GLFWVidMode;
@@ -37,10 +38,10 @@ public final class Monitors {
                 glfwGetMonitorPos(handle, x, y);
                 glfwGetMonitorWorkarea(handle, workX, workY, workWidth, workHeight);
 
-                GLFWVidMode mode = glfwGetVideoMode(handle);
-                int width = mode == null ? 0 : mode.width();
-                int height = mode == null ? 0 : mode.height();
-                int refreshRate = mode == null ? 0 : mode.refreshRate();
+                VideoMode mode = DesktopModes.PROCESS.of(handle);
+                int width = mode == null ? 0 : mode.getWidth();
+                int height = mode == null ? 0 : mode.getHeight();
+                int refreshRate = mode == null ? 0 : mode.getRefreshRate();
 
                 String name = glfwGetMonitorName(handle);
 
