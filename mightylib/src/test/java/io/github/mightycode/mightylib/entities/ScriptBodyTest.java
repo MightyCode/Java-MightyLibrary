@@ -324,7 +324,7 @@ class ScriptBodyTest {
         assertTrue(warm.invoke(1), errors());
         assertTrue(warm.bool(0));
         Allocations.assertNoAllocationPerOperation(count -> {
-            if (!fixture.call(entity, "patrol").arg((long) count).invoke(1))
+            if (!fixture.call(entity, "patrol").arg(count).invoke(1))
                 throw new AssertionError(errors());
         }, 2_000);
     }

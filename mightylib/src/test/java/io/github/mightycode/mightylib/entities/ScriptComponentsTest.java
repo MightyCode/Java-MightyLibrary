@@ -75,7 +75,7 @@ class ScriptComponentsTest {
         scripts = new EntityScripts(service, EntityScriptsTest.Glue(), EntityScriptsTest.Api(scripting -> scripting
                 .component(Counter.class, "counter")
                 .function("get", ScriptSignature.of("The value").returns("value", EScriptType.INTEGER),
-                        (counter, call) -> call.result((long) counter.value))
+                        (counter, call) -> call.result(counter.value))
                 .function("add", ScriptSignature.of("Adds to the value").argument("n", EScriptType.INTEGER),
                         (counter, call) -> counter.value += call.intValue(0))));
         helpers = service.load("scripts/helpers.lua", HELPERS.getBytes(StandardCharsets.UTF_8));

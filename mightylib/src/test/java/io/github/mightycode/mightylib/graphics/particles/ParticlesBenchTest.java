@@ -33,10 +33,10 @@ class ParticlesBenchTest {
     private static void report(String name, long[] nanos, int alive) {
         Arrays.sort(nanos);
         long median = nanos[nanos.length / 2];
-        System.out.println(String.format(Locale.ROOT,
+        System.out.printf(Locale.ROOT,
                 "{\"bench\": \"particles\", \"case\": \"%s\", \"n\": %d, \"nsPerDraw\": %.1f, \"sendNsPerDraw\": 0.0,"
-                        + " \"msPerFrame\": %.3f}",
-                name, alive, median / (double) alive, median / 1e6));
+                        + " \"msPerFrame\": %.3f}%n",
+                name, alive, median / (double) alive, median / 1e6);
     }
 
     @Test

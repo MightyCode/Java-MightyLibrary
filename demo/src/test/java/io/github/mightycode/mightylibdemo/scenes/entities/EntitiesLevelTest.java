@@ -21,13 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 // The acceptance of the core of the entities: the three rooms of the scene made with Tiled (the files of the demo)
 // played without GL, by commands: a lever opens a door, a box on a plate opens a gate (the bus of signals), a box
@@ -344,7 +338,7 @@ class EntitiesLevelTest {
             assertEquals(C, level.room());
             // The template crate.tj (class Box): ids 1 to 10, the boxes of the game
             for (int id = 1; id <= 10; ++id)
-                assertTrue(level.world().find(new EntityId(C, id)) instanceof Box, "crate " + id);
+                assertInstanceOf(Box.class, level.world().find(new EntityId(C, id)), "crate " + id);
             tick(level, 120);
 
             assertEquals(15.5f, bottom(level.world().find(new EntityId(C, 1))), 1e-3, "on a half tile");

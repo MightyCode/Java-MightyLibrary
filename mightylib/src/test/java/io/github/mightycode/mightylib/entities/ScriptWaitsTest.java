@@ -46,7 +46,7 @@ class ScriptWaitsTest {
         IScriptCall call = fixture.call(entity, function);
         for (Object argument : arguments) {
             if (argument instanceof Double)
-                call.arg((double) (Double) argument);
+                call.arg((Double) argument);
             else
                 call.arg((String) argument);
         }

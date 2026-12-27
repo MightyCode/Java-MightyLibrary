@@ -117,7 +117,7 @@ class MenuScreenGLTest {
         runner.frames(2);
         CommandResult result = runner.execute("screen");
         assertTrue(result.getMessage().contains("MenuScreen \"Pause\""), result.getMessage());
-        JSONObject screen = ((JSONObject) result.getData()).getJSONArray("screens").getJSONObject(0);
+        JSONObject screen = result.getData().getJSONArray("screens").getJSONObject(0);
         assertEquals("Pause", screen.getString("title"));
         assertEquals("Gamepad unplugged", screen.getString("message"));
     }

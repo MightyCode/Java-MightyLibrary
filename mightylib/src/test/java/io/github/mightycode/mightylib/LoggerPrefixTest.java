@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -43,8 +44,8 @@ class LoggerPrefixTest {
         assertTrue(PREFIXED.matcher("Logger.Warn(CATEGORY, \"--Unknown property\");").find());
         assertTrue(PREFIXED.matcher("Logger.Info(Logger.CATEGORY_ENGINE, \"--Start program\");").find());
         assertTrue(PREFIXED.matcher("Logger.Log(ELogLevel.DEBUG, CATEGORY,\n \"--Loading\");").find());
-        assertTrue(!PREFIXED.matcher("Logger.Warn(CATEGORY, \"Unknown property --x\");").find());
-        assertTrue(!PREFIXED.matcher("System.out.println(\"--Load batch\");").find());
+        assertFalse(PREFIXED.matcher("Logger.Warn(CATEGORY, \"Unknown property --x\");").find());
+        assertFalse(PREFIXED.matcher("System.out.println(\"--Load batch\");").find());
     }
 
     // "file:line: start of the call" of every prefixed message

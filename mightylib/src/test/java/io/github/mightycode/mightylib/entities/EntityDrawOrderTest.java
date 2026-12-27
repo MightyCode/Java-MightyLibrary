@@ -41,8 +41,8 @@ class EntityDrawOrderTest {
 
         // A depth changed: sorted again before the next draw
         journal.clear();
-        ((Drawn) world.find("deep")).setDepth(-1);
-        ((Drawn) world.find("front")).setLayer(0);
+        world.find("deep").setDepth(-1);
+        world.find("front").setLayer(0);
         world.draw();
         assertEquals(List.of("back", "front", "deep", "first", "second"), journal);
     }

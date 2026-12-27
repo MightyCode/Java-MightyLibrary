@@ -213,14 +213,12 @@ public final class LuaGenCom extends BaseCommand {
         if (chosen.isEmpty())
             return CommandResult.ok("No script changed since it was read (lua reload <script> or --all to run them "
                     + "again anyway)", data);
-        StringBuilder message = new StringBuilder("Reloading ").append(chosen.size())
-                .append(chosen.size() == 1 ? " script" : " scripts").append(" (")
-                .append(String.join(", ", entities.keySet().stream().limit(SHOWN_FAILED)
-                        .collect(Collectors.toList()))).append(chosen.size() > SHOWN_FAILED ? ", ..." : "")
-                .append("): ").append(total).append(total == 1 ? " entity runs" : " entities run")
-                .append(" the new version from its next update")
-                .append(restart ? ", init run again" : "");
-        return CommandResult.ok(message.toString(), data);
+        String shown = entities.keySet().stream().limit(SHOWN_FAILED).collect(Collectors.joining(", "));
+        String message = "Reloading " + chosen.size() + (chosen.size() == 1 ? " script" : " scripts") + " (" + shown
+                + (chosen.size() > SHOWN_FAILED ? ", ..." : "") + "): " + total
+                + (total == 1 ? " entity runs" : " entities run") + " the new version from its next update"
+                + (restart ? ", init run again" : "");
+        return CommandResult.ok(message, data);
     }
 
     // Why no script runs, for the answer of a command

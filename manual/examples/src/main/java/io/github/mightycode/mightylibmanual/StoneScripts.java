@@ -56,7 +56,7 @@ public final class StoneScripts {
                     // self.health of every entity that has a HealthComponent
                     .component(HealthComponent.class, "health")
                     .function("points", ScriptSignature.of("The points of life left")
-                            .returns("points", EScriptType.INTEGER), (health, call) -> call.result((long) health.points))
+                            .returns("points", EScriptType.INTEGER), (health, call) -> call.result(health.points))
                     .function("hurt", ScriptSignature.of("Takes points of life").argument("amount",
                             EScriptType.INTEGER), (health, call) -> health.points -= call.intValue(0));
             registry.scripting()

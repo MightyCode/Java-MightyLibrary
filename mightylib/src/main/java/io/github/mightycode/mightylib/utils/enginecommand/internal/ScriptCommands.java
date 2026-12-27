@@ -279,7 +279,7 @@ public final class ScriptCommands {
             int index = ++next;
             declared.put(index, made);
             byFile.computeIfAbsent(file, key -> new ArrayList<>()).add(index);
-            call.result((long) index);
+            call.result(index);
             call.result(0L);
         }
 
@@ -294,7 +294,7 @@ public final class ScriptCommands {
             Node parent = made.nodes.get(call.intValue(1));
             parent.children.add(node);
             made.nodes.add(node);
-            call.result((long) (made.nodes.size() - 1));
+            call.result(made.nodes.size() - 1);
             return node;
         }
 
@@ -367,14 +367,14 @@ public final class ScriptCommands {
                 if (value instanceof Integer)
                     arg.arg((long) (Integer) value);
                 else if (value instanceof Double)
-                    arg.arg((double) (Double) value);
+                    arg.arg((Double) value);
                 else if (value instanceof Boolean)
-                    arg.arg((boolean) (Boolean) value);
+                    arg.arg((Boolean) value);
                 else
                     arg.arg(String.valueOf(value));
                 arg.invoke();
             }
-            IScriptCall call = runFunction.call().arg((long) command.index).arg((long) place);
+            IScriptCall call = runFunction.call().arg(command.index).arg(place);
             if (!call.invoke(2))
                 return CommandResult.error(FirstLine(service.lastError()));
             JSONObject data;
@@ -413,7 +413,7 @@ public final class ScriptCommands {
         private void forget(List<Integer> indices) {
             for (int index : indices) {
                 declared.remove(index);
-                forgetFunction.call().arg((long) index).invoke();
+                forgetFunction.call().arg(index).invoke();
             }
         }
 

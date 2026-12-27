@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.scripting.internal;
 
 import io.github.mightycode.mightylib.Allocations;
 import org.junit.jupiter.api.Test;
-import party.iroiro.luajava.JFunction;
 import party.iroiro.luajava.Lua;
 import party.iroiro.luajava.LuaException;
 import party.iroiro.luajava.LuaNatives;
@@ -15,12 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 // Guard of the dependency: the facts about LuaJava and Lua 5.4 the script service is built on. A fact that changes
 // with a new version of LuaJava fails here first, with its name, before any test of the service.
@@ -83,7 +77,7 @@ class LuaJavaProbeTest {
     @Test
     void luaCallsJavaAndJavaCallsLua() {
         try (Lua lua = new Lua54()) {
-            lua.push((JFunction) state -> {
+            lua.push(state -> {
                 state.push(state.toNumber(1) * state.toNumber(2));
                 return 1;
             });
@@ -153,11 +147,11 @@ class LuaJavaProbeTest {
     @Test
     void anErrorOfAJavaFunctionIsALuaError() {
         try (Lua lua = new Lua54()) {
-            lua.push((JFunction) state -> {
+            lua.push(state -> {
                 throw new IllegalStateException("thrown");
             });
             lua.setGlobal("throws");
-            lua.push((JFunction) state -> {
+            lua.push(state -> {
                 state.push("returned");
                 return -1;
             });
@@ -179,7 +173,7 @@ class LuaJavaProbeTest {
             // Not caught by the script: the exception of the Java function is the cause of the one of LuaJava
             lua.getGlobal("throws");
             LuaException error = assertThrows(LuaException.class, () -> lua.pCall(0, 0));
-            assertTrue(error.getCause() instanceof IllegalStateException, String.valueOf(error.getCause()));
+            assertInstanceOf(IllegalStateException.class, error.getCause(), String.valueOf(error.getCause()));
             // The exception is kept in a global until it is read: cleared by the read
             assertNull(lua.getJavaError());
         }
@@ -188,7 +182,7 @@ class LuaJavaProbeTest {
     @Test
     void aReturnedErrorHasNoPosition() {
         try (Lua lua = new Lua54()) {
-            lua.push((JFunction) state -> {
+            lua.push(state -> {
                 state.push("refused");
                 return -1;
             });
@@ -218,7 +212,7 @@ class LuaJavaProbeTest {
                         throw new IllegalStateException("never started");
                     for (int round = 0; round < 20; ++round) {
                         lua.getGlobal("sum");
-                        lua.push((long) seed);
+                        lua.push(seed);
                         lua.pCall(1, 1);
                         if (lua.toInteger(-1) == 20000100000L * seed)
                             correct.incrementAndGet();
@@ -264,7 +258,7 @@ class LuaJavaProbeTest {
             long state = lua.getPointer();
             int registry = natives.getRegistryIndex();
             double[] sum = new double[1];
-            lua.push((JFunction) called -> {
+            lua.push(called -> {
                 // The state given is the wrapper of the main state: no coroutine here
                 long pointer = called.getPointer();
                 double value = natives.lua_tonumber(pointer, 1) + natives.lua_tointeger(pointer, 2);

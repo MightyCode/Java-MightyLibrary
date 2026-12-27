@@ -79,7 +79,7 @@ class CutoutArcadeGridTest {
 
     private static boolean solid(IArcadeGrid base, CutoutSet2D set, ECutoutSide kept, int px, int py) {
         boolean zone = set.contains(px, py);
-        return baseSolid(base, px, py) && (kept == ECutoutSide.OUTSIDE ? !zone : zone);
+        return baseSolid(base, px, py) && ((kept == ECutoutSide.OUTSIDE) != zone);
     }
 
     @Test

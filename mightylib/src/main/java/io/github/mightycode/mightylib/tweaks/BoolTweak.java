@@ -53,7 +53,7 @@ public final class BoolTweak extends Tweak<BoolTweak> {
 
     @Override
     String format(TweakValue value) {
-        return value.i != 0 ? "true" : "false";
+        return Boolean.toString(value.i != 0);
     }
 
     @Override

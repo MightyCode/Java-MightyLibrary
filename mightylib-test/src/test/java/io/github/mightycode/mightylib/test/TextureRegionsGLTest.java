@@ -155,7 +155,7 @@ class TextureRegionsGLTest {
                     rectangle.setPosition(new Vector2f(left(3 + flip), TOP));
                     renderers.add(rectangle);
                 }
-                material = ((RectangleRenderer) renderers.get(renderers.size() - 1)).material();
+                material = renderers.get(renderers.size() - 1).material();
             }
             runner.frames(5);
 

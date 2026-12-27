@@ -39,7 +39,7 @@ public final class Window {
     private final ScreenshotRequests screenshots = new ScreenshotRequests();
 
     // Window this one belongs to, 0 for none
-    private long parentWindowId;
+    private final long parentWindowId;
     // Display applied to the window (its own copy)
     private DisplaySettings display;
     // Last position in WINDOWED mode, to come back there from another mode; null: centered

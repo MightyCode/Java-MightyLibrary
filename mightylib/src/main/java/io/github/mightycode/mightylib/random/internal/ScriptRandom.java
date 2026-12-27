@@ -102,6 +102,6 @@ public final class ScriptRandom {
             place = named.size();
             named.add(stream);
         }
-        call.result((long) place);
+        call.result(place);
     }
 }

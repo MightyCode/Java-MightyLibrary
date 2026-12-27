@@ -131,7 +131,7 @@ public final class SlicedTileMapRenderer {
         if (newer.size() != renderers.size())
             return false;
         for (int slice = 0; slice < newer.size(); ++slice) {
-            if ((newer.get(slice).imageLayer() != null) != (renderers.get(slice) instanceof ImageLayerRenderer))
+            if ((newer.get(slice).imageLayer() == null) == (renderers.get(slice) instanceof ImageLayerRenderer))
                 return false;
         }
         return true;

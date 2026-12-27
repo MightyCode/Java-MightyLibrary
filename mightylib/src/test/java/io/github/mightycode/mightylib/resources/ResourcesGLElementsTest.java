@@ -237,7 +237,7 @@ class ResourcesGLElementsTest extends ResourcesTestBase {
                 continue;
             String way = data.getDataName();
             assertEquals(1, sink.urgent(way + "Before"));
-            data.dependencyToAdd = (FakeData) resources.getResource(FakeData.class, way + "After");
+            data.dependencyToAdd = resources.getResource(FakeData.class, way + "After");
             resources.reload(data);
             pump();
             assertEquals(0, sink.urgent(way + "Before"), way);

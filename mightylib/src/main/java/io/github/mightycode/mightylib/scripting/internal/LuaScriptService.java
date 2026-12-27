@@ -26,7 +26,6 @@ import io.github.mightycode.mightylib.tweaks.IntTweak;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.Logger;
-import party.iroiro.luajava.JFunction;
 import party.iroiro.luajava.Lua;
 import party.iroiro.luajava.LuaNatives;
 import party.iroiro.luajava.lua54.Lua54;
@@ -236,7 +235,7 @@ public final class LuaScriptService implements IScriptService {
             created.setField(-2, "print");
             pushHost(created, "intern", ScriptSignature.of("The integer of a name")
                             .argument("name", EScriptType.STRING).returns("symbol", EScriptType.INTEGER),
-                    call -> call.result((long) symbols.of(call.string(0))), true);
+                    call -> call.result(symbols.of(call.string(0))), true);
             created.setField(-2, "intern");
             // Called by Lua itself in the middle of the script that runs: its error has the line of that script
             pushHost(created, "tick", ScriptSignature.of("Counts the instructions of the script"), call -> tick(),
@@ -338,7 +337,7 @@ public final class LuaScriptService implements IScriptService {
                           boolean behindLua) {
         Binding binding = new Binding(new HostFunction("host", name, signature, body, Identifier.ENGINE_NAMESPACE),
                 behindLua, false);
-        created.push((JFunction) caller -> hostCall(binding));
+        created.push(caller -> hostCall(binding));
     }
 
     // The kernel is on the top of the stack: the module becomes a read-only table of the scripts, each function
@@ -369,7 +368,7 @@ public final class LuaScriptService implements IScriptService {
             else
                 created.push(wrapper);
             Binding binding = new Binding(function, wrapper != null, true);
-            created.push((JFunction) caller -> hostCall(binding));
+            created.push(caller -> hostCall(binding));
             created.pCall(4, 0);
         }
     }
@@ -498,7 +497,7 @@ public final class LuaScriptService implements IScriptService {
         natives.lua_createtable(state, 0, functions.size());
         for (HostFunction function : functions) {
             Binding binding = new Binding(function, true, true);
-            lua.push((JFunction) caller -> hostCall(binding));
+            lua.push(caller -> hostCall(binding));
             lua.setField(-2, function.name());
         }
         if (module == null)
@@ -557,7 +556,7 @@ public final class LuaScriptService implements IScriptService {
         natives.luaJ_rawgeti(state, registry, wrap);
         pushString(method.qualifiedName());
         pushString(LuaBindings.WrapperSource(method));
-        lua.push((JFunction) caller -> hostCall(binding));
+        lua.push(caller -> hostCall(binding));
         if (!protectedCall(call, 3, 1))
             throw new ScriptException(lastError);
         int reference = natives.luaL_ref(state, registry);

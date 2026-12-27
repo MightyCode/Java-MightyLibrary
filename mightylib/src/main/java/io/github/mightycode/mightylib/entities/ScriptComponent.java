@@ -462,7 +462,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         service.setErrorContext(failureContext);
         scripts.enter(entity());
         try {
-            if (!type.update.call().arg(self).arg((double) seconds).invoke())
+            if (!type.update.call().arg(self).arg(seconds).invoke())
                 failed();
         } finally {
             scripts.leave();
@@ -514,7 +514,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         service.setErrorContext(failureContext);
         scripts.enter(entity());
         try {
-            if (!type.onAnimationEvent.call().arg(self).argSymbol(service.symbol(event)).arg((long) frame).invoke())
+            if (!type.onAnimationEvent.call().arg(self).argSymbol(service.symbol(event)).arg(frame).invoke())
                 failed();
         } finally {
             scripts.leave();
@@ -786,7 +786,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
         @Override
         public boolean isNone(int index) {
-            return inner == null ? true : inner.isNone(index);
+            return inner == null || inner.isNone(index);
         }
 
         @Override
@@ -801,7 +801,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
         @Override
         public boolean bool(int index) {
-            return inner == null ? false : inner.bool(index);
+            return inner != null && inner.bool(index);
         }
 
         @Override

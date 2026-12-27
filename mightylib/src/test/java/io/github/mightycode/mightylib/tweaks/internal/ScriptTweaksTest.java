@@ -336,7 +336,7 @@ class ScriptTweaksTest {
 
         TweakGroup group = group("script.mover");
         ITweakEntry height = group.findEntry("height");
-        assertTrue(height instanceof TweakMonitor);
+        assertInstanceOf(TweakMonitor.class, height);
         assertEquals("6", ((TweakMonitor) height).text());
         assertEquals("scripts/mover.lua:1", height.site());
         ITweakEntry jump = group.findEntry("jump");

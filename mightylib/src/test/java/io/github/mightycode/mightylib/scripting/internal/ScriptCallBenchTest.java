@@ -10,7 +10,6 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.extension.ExtendWith;
-import party.iroiro.luajava.JFunction;
 import party.iroiro.luajava.Lua;
 import party.iroiro.luajava.LuaNatives;
 import party.iroiro.luajava.lua54.Lua54;
@@ -68,7 +67,7 @@ class ScriptCallBenchTest {
     }
 
     private static void loop(IScriptFunction function, int count) {
-        if (!function.call().arg((long) count).invoke())
+        if (!function.call().arg(count).invoke())
             throw new IllegalStateException("the loop failed");
     }
 
@@ -88,7 +87,7 @@ class ScriptCallBenchTest {
             });
             bench("java to lua: 3 arguments, 2 results", count -> {
                 for (int index = 0; index < count; ++index) {
-                    IScriptCall call = update.call().arg(0.016).arg((long) index).arg(true);
+                    IScriptCall call = update.call().arg(0.016).arg(index).arg(true);
                     if (call.invoke(2))
                         sum[0] += call.number(0) + call.integer(1);
                 }
@@ -157,9 +156,9 @@ class ScriptCallBenchTest {
             Map<String, Integer> symbols = new HashMap<>();
             symbols.put("walk", 1);
 
-            lua.push((JFunction) caller -> 0);
+            lua.push(caller -> 0);
             lua.setGlobal("nothing");
-            lua.push((JFunction) caller -> {
+            lua.push(caller -> {
                 if (natives.lua_type(state, 1) != LUA_TNUMBER || natives.lua_type(state, 2) != LUA_TNUMBER)
                     throw new IllegalArgumentException("number expected");
                 double sum = natives.lua_tonumber(state, 1) + natives.lua_tonumber(state, 2);
@@ -167,7 +166,7 @@ class ScriptCallBenchTest {
                 return 1;
             });
             lua.setGlobal("add");
-            lua.push((JFunction) caller -> {
+            lua.push(caller -> {
                 if (natives.lua_type(state, 1) != LUA_TNUMBER || natives.luaJ_isinteger(state, 2) == 0
                         || natives.lua_type(state, 3) != LUA_TSTRING)
                     throw new IllegalArgumentException("wrong type");
@@ -188,7 +187,7 @@ class ScriptCallBenchTest {
                 bench("lua to java, bare: " + name, count -> {
                     lua.getGlobal("loops");
                     lua.getField(-1, name);
-                    lua.push((long) count);
+                    lua.push(count);
                     lua.pCall(1, 0);
                     lua.setTop(0);
                 });
