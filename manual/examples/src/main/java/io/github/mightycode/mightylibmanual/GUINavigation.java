@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.gui.EOrientation;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
 import io.github.mightycode.mightylib.graphics.gui.GUITick;
+import io.github.mightycode.mightylib.graphics.gui.ScrollArea;
 import io.github.mightycode.mightylib.graphics.gui.Slider;
 import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
 import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
@@ -16,6 +17,7 @@ import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
@@ -26,6 +28,7 @@ import java.util.List;
 /**
  * The example of the guide Menus with a gamepad: a screen of settings (GUIGroup) with a slider, a check box, a choice,
  * a component of the game (Lives) and two buttons, driven by the keys, a gamepad or the mouse; a neighbor imposed.
+ * Levels: a list of buttons that scrolls.
  */
 public class GUINavigation extends Scene {
     /** The settings of the game: nothing to declare, the actions of the menus are those of the engine. */
@@ -238,5 +241,37 @@ public class GUINavigation extends Scene {
     /** Whether the player left the screen. */
     boolean isClosed() {
         return closed;
+    }
+
+    /** The levels of the game, more than the screen can show. */
+    static final class Levels extends Screen {
+        private ButtonStyle style;
+        private ScrollArea area;
+
+        @Override
+        protected void launch() {
+            style = ButtonStyle.textOnly().setTextColor(EGUIState.NORMAL, new Color4f(1f, 1f, 1f, 1f));
+            // @start region=scroll
+            area = group().scrollArea().setBounds(40, 40, 320, 400);
+            for (int i = 0; i < 50; ++i) {
+                Button level = new Button(context(), style).setText("Level " + (i + 1));
+                // Its place in the content, then where it goes on the screen each time the area scrolls
+                area.add(level, i * 40, 40, top -> level.setPosition(40, top).setSize(300, 40));
+            }
+            // @end
+        }
+
+        @Override
+        protected void unload() {
+            style.unload();
+        }
+
+        String selected() {
+            return ((Button) group().selected()).label();
+        }
+
+        int firstShown() {
+            return area.first();
+        }
     }
 }

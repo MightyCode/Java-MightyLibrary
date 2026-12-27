@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.EOrientation;
@@ -12,6 +13,7 @@ import io.github.mightycode.mightylib.options.ChoiceType;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.Option;
+import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.options.RangeType;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -21,7 +23,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 /**
  * The example of the guide "Options of the player", for its display: an option that is undone unless the player confirms
- * it, a page with it and the mode of the window, the screen that asks.
+ * it, a page that applies it with the mode of the window, the screen that asks.
  */
 public final class DisplayOptions {
     private DisplayOptions() {}
@@ -60,47 +62,59 @@ public final class DisplayOptions {
         private static final float LEFT = 490, WIDTH = 300, HEIGHT = 44;
 
         private EngineOptions options;
+        private OptionDraft draft;
         private ButtonStyle style;
         private SliderStyle sliderStyle;
         private ValueSelector<EWindowMode> mode;
         private Slider size;
-        private int version;
+        private Button apply;
+        private int version, draftVersion;
 
         @Override
         protected void launch() {
             options = engine().options();
+            // What the player chooses, before any effect
+            draft = options.draft();
             style = ButtonStyle.textOnly().setTextColor(EGUIState.NORMAL, new Color4f(1, 1, 1, 1));
             sliderStyle = new SliderStyle();
 
             ChoiceType<EWindowMode> modes =
                     (ChoiceType<EWindowMode>) options.registered(EngineOptionKeys.DISPLAY_MODE).type();
-            mode = group().add(new ValueSelector<>(context(), style, style, modes.choices(options),
+            mode = group().add(new ValueSelector<>(context(), style, style, modes.choices(draft),
                     options.registered(EngineOptionKeys.DISPLAY_MODE)::text));
             mode.setPosition(LEFT, 280).setSize(WIDTH, HEIGHT)
-                    .onChange(value -> options.set(EngineOptionKeys.DISPLAY_MODE, value));
+                    .onChange(value -> draft.set(EngineOptionKeys.DISPLAY_MODE, value));
 
             RangeType sizes = (RangeType) options.registered(INTERFACE_SIZE).type();
             size = group().add(new Slider(context(), sliderStyle, EOrientation.HORIZONTAL, sizes.min(), sizes.max()));
             size.setPosition(LEFT, 340).setSize(WIDTH, HEIGHT).setStep(sizes.step())
-                    .onChange(value -> options.set(INTERFACE_SIZE, (float) value));
+                    .onChange(value -> draft.set(INTERFACE_SIZE, (float) value));
+
+            apply = group().add(new Button(context(), style)).setText("Apply");
+            apply.setPosition(LEFT, 420).setSize(WIDTH, HEIGHT);
             show();
         }
 
         private void show() {
             version = options.version();
-            mode.select(options.get(EngineOptionKeys.DISPLAY_MODE));
-            size.setValue(options.get(INTERFACE_SIZE));
+            draftVersion = draft.version();
+            mode.select(draft.get(EngineOptionKeys.DISPLAY_MODE));
+            size.setValue(draft.get(INTERFACE_SIZE));
+            apply.setEnabled(!draft.isEmpty());
         }
 
         // @start region=confirm
         @Override
         protected void update() {
-            // Undone by the player or by the end of the delay: the widgets show the values given back
-            if (version != options.version())
+            if (group().activated() == apply) {
+                // The mode and the size together: the window changes once
+                draft.apply();
+                if (!options.unconfirmed().isEmpty())
+                    stack().open(new ConfirmOptionsScreen().setQuestion("Keep this display?"));
+            }
+            // Chosen here, or undone by the player or by the end of the delay: the widgets show the values again
+            if (version != options.version() || draftVersion != draft.version())
                 show();
-            // The page is not updated under the question: it is asked once
-            if (!options.unconfirmed().isEmpty())
-                stack().open(new ConfirmOptionsScreen().setQuestion("Keep this display?"));
         }
         // @end
 

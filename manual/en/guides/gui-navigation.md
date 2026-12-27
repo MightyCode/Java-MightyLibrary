@@ -61,6 +61,20 @@ its elements without answering to itself.
 selection skips both. When the selected element is the one that goes, the next one is selected, or the previous one
 after the last.
 
+## More elements than the screen can show
+
+A [[api:ScrollArea]] of the group shows a part of its elements in a rectangle and scrolls the others:
+
+[[example:GUINavigation#scroll]]
+
+It scrolls by whole lines, those at the same height in the content making one: a line that does not fit whole is not
+drawn, so nothing is ever cut. The keyboard and the gamepad go through all the lines; the content follows, with a line
+ahead of the selection. The wheel scrolls without changing the selection, and the bar only shows where you are. The other
+elements of the group stay where they are, such as the buttons under a list.
+
+[[api:ScrollArea#clear|clear]] empties the area and unloads its elements, for another page. To draw something beside an
+element, a label for example, ask [[api:ScrollArea#isShown|isShown]] first.
+
 ## The actions
 
 The group reads the [[api:MenuActions]] of the engine, ready without any declaration:
@@ -71,9 +85,11 @@ The group reads the [[api:MenuActions]] of the engine, ready without any declara
 | Validate | Enter, Space | south button |
 | Back | Escape | east button |
 | Next, previous | Tab, Shift+Tab | |
+| Next page, previous page | Page Down, Page Up | shoulder buttons |
 | Click | left button | |
 
-[[api:GUIGroup#onBack|onBack]] says what Back does, nothing by default. A click validates only the element under the
+[[api:GUIGroup#onBack|onBack]] says what Back does, nothing by default. The two pages are read by a
+screen with tabs, not by the group. A click validates only the element under the
 mouse, so a click beside the elements does nothing.
 
 [[api:GUIGroup#setupActions|setupActions]] replaces them by those of your game, `null` for one you do not want. A group
@@ -110,6 +126,7 @@ in a batch of the scene.
 ## See also
 
 - [Screens over a scene](screens.md): a group over the game, which reads no input meanwhile.
+- [Options of the player](player-options.md#the-screen-of-the-options): a whole screen of these elements, already written.
 - [Text menus](text-menus.md): a column of texts, placed for you.
 - [SVG buttons](svg-buttons.md): the drawings of the states of a button.
 - [Gamepads](gamepads.md): the buttons and the sticks behind the actions.
