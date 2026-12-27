@@ -112,9 +112,9 @@ public final class PlayerOptions {
             unchecked = new ColorDrawable(new Color4f(0.2f, 0.2f, 0.2f, 1));
             look = new OptionWidgetLook(context(), style, sliderStyle, checked, unchecked);
 
-            // Those a mod added to the page too
+            // Those a mod added to the page too, but one to confirm: this page has no button to apply it
             for (Option<?> option : options.page(GAME_PAGE)) {
-                if (!option.isHidden())
+                if (!option.isHidden() && !option.needsConfirmation())
                     addRow(option);
             }
             addRow(options.registered(EngineOptionKeys.MASTER_VOLUME));

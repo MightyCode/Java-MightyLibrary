@@ -149,8 +149,8 @@ has none shows its value and cannot be changed: [[api:IOptionWidget#isReadOnly|i
 it disabled.
 
 [[api:OptionDraft#choose|choose]] does what the player expects of a choice: the value changes at once, or waits in the
-draft when the option is to confirm. It answers `false` when nothing moved, because the value was refused or brought back
-to the one it had: show the values again, since the widget is ahead of them.
+draft when the option is to confirm. It answers `false` when the option does not have this very value, because it was
+refused or brought to the nearest one allowed: show the values again, since the widget is ahead of them.
 [[api:OptionDraft#chooseDefaults|chooseDefaults]] does the same for several options. If the page has options to confirm,
 add a button that calls [[api:OptionDraft#apply|apply]], then open the
 [question](#a-change-to-confirm), and ask what to do of the draft before leaving.
