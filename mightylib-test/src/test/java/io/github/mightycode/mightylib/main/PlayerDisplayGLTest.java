@@ -105,7 +105,7 @@ class PlayerDisplayGLTest {
     // What does not count in the mode is kept for the others, without moving the window
     @Test
     void theVsyncAndTheResolutionDoNotMoveTheWindow() {
-        List<String> resolutions = EngineOptionKeys.DISPLAY_RESOLUTION.type().completions();
+        List<String> resolutions = EngineOptionKeys.DISPLAY_RESOLUTION.type().completions(options);
         options.set(EngineOptionKeys.VSYNC, true);
         assertTrue(window.getDisplay().isVsync());
         assertEquals(List.of(), options.unconfirmed());
@@ -185,7 +185,7 @@ class PlayerDisplayGLTest {
     @Test
     void aScreenPluggedInAgainDoesNotTakeTheWindowBack(SceneRunner runner) {
         List<MonitorInfo> monitors = Monitors.List();
-        List<String> names = EngineOptionKeys.DISPLAY_MONITOR.type().completions();
+        List<String> names = EngineOptionKeys.DISPLAY_MONITOR.type().completions(options);
         options.set(EngineOptionKeys.DISPLAY_MONITOR, names.get(names.size() - 1));
         options.confirm();
         MonitorInfo chosen = window.getDisplay().getMonitor();
@@ -209,7 +209,7 @@ class PlayerDisplayGLTest {
     void anUndoingDoesNotWaitForAScreenUnplugged(SceneRunner runner) {
         List<MonitorInfo> monitors = Monitors.List();
         MonitorInfo primary = WindowScreens.Primary(monitors);
-        List<String> names = EngineOptionKeys.DISPLAY_MONITOR.type().completions();
+        List<String> names = EngineOptionKeys.DISPLAY_MONITOR.type().completions(options);
         String last = names.get(names.size() - 1);
         options.set(EngineOptionKeys.DISPLAY_MONITOR, last);
         options.confirm();

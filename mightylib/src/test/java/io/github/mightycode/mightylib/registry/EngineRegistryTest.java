@@ -242,6 +242,23 @@ class EngineRegistryTest {
                 List.of(plugin("mod", registry -> registry.options().defaultValue(volume, 0.5f)))));
     }
 
+    @Test
+    void aPluginHidesTheOptionOfAnother() {
+        Option<Float> volume = Option.range("game:volume", 1f, 0f, 1f, 0f).label("Volume");
+        IPlugin game = plugin("game", registry -> registry.options().register(volume, (engine, value) -> {}));
+
+        OptionDeclaration<?> declaration = onlyOption(EngineRegistry.Collect(EMPTY_ENGINE, List.of(game,
+                plugin("mod", registry -> registry.options().hide(volume)))));
+        assertTrue(declaration.option().isHidden());
+        assertEquals("Volume", declaration.option().label());
+        assertEquals("game", declaration.plugin());
+        assertNotNull(declaration.effect());
+        assertFalse(volume.isHidden());
+
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(plugin("mod", registry -> registry.options().hide(volume)))));
+    }
+
     // The formats of the batch programs: by shader name, a collision names both plugins, a later plugin replaces
     @Test
     void batchFormatsByShaderName() {

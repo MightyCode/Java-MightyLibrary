@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.options.IOptionEffect;
 import io.github.mightycode.mightylib.options.Option;
+import io.github.mightycode.mightylib.options.RangeType;
 
 /**
  * The options of the player for the sound: a volume of a node of the gain tree, that only the player changes, beside
@@ -18,7 +19,7 @@ public final class SoundOptions {
 
     /** A volume from 0 to 1 by steps of 0.05, 1 by default, in the page {@link #PAGE}. */
     public static Option<Float> volume(String identifier) {
-        return Option.range(identifier, 1f, 0f, 1f, STEP).page(PAGE);
+        return Option.range(identifier, 1f, 0f, 1f, STEP).valueText(RangeType::Percent).page(PAGE);
     }
 
     /**

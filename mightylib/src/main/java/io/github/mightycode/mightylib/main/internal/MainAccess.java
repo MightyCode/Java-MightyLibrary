@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGText
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
@@ -45,7 +46,7 @@ public final class MainAccess {
 
         // The choices of a display option of the player, for the screens connected now; empty for an engine without
         // display options. Main thread
-        List<String> displayChoices(Engine engine, EDisplayChoices choices);
+        List<String> displayChoices(Engine engine, EDisplayChoices choices, IOptionValues values);
 
         // The listener is told of the gamepads connected and disconnected (GLFW thread), with its engine activated
         // (none when null), until the returned Runnable is run. One GLFW callback serves every engine of the process

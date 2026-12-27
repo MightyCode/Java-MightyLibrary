@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.options;
 
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
+import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.HeadlessEngineTestAccess;
@@ -72,6 +73,32 @@ class EngineOptionKeysTest {
         // No gamepads without window: kept all the same
         options.set(EngineOptionKeys.RUMBLE, 0.5f);
         assertEquals(0.5f, options.get(EngineOptionKeys.RUMBLE));
+    }
+
+    @Test
+    void theValuesAreReadableByThePlayer() {
+        start();
+        assertEquals("35 %", EngineOptionKeys.MASTER_VOLUME.text(0.35f));
+        assertEquals("100 %", EngineOptionKeys.RUMBLE.text(1f));
+        assertEquals("Window", EngineOptionKeys.DISPLAY_MODE.text(EWindowMode.WINDOWED));
+        assertEquals("Exclusive fullscreen", EngineOptionKeys.DISPLAY_MODE.text(EWindowMode.FULLSCREEN));
+        assertEquals("Automatic", EngineOptionKeys.DISPLAY_MONITOR.text(EngineOptionKeys.AUTO_MONITOR));
+        assertEquals("1920x1080", EngineOptionKeys.DISPLAY_RESOLUTION.text("1920x1080"));
+        assertEquals("Same as the screen", EngineOptionKeys.DISPLAY_REFRESH_RATE.text(EngineOptionKeys.SCREEN_VALUE));
+        assertEquals("144 Hz", EngineOptionKeys.DISPLAY_REFRESH_RATE.text("144"));
+    }
+
+    // Enabled or not, the value is kept for when it will count
+    @Test
+    void theResolutionCountsInExclusiveFullscreenOnly() {
+        start();
+        EngineOptions options = engine.options();
+        for (EWindowMode mode : EWindowMode.values()) {
+            options.set(EngineOptionKeys.DISPLAY_MODE, mode);
+            assertEquals(mode == EWindowMode.FULLSCREEN, EngineOptionKeys.DISPLAY_RESOLUTION.isEnabled(options));
+            assertEquals(mode == EWindowMode.FULLSCREEN, EngineOptionKeys.DISPLAY_REFRESH_RATE.isEnabled(options));
+        }
+        assertTrue(EngineOptionKeys.DISPLAY_MONITOR.isEnabled(options));
     }
 
     // The picture belongs to the screen of the machine, the sound to the player; back at the next start

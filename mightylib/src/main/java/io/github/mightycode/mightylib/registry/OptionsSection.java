@@ -85,6 +85,19 @@ public final class OptionsSection {
         return this;
     }
 
+    /**
+     * Hides an option of this plugin or of a previous one (the engine included) from the screens of options
+     * ({@link Option#hidden}); its value, its effect and the commands stay.
+     * @throws IllegalStateException if no option has this identifier
+     */
+    public <T> OptionsSection hide(Option<T> option) {
+        OptionDeclaration<T> declaration = registered(option);
+        registrations.options.update(option.identifier(), new OptionDeclaration<>(declaration.option().hidden(),
+                declaration.effect(), declaration.plugin()));
+        Logger.Info(Logger.CATEGORY_ENGINE, "Option " + option + " hidden by " + registry.namespace());
+        return this;
+    }
+
     private <T> OptionDeclaration<T> registered(Option<T> option) {
         registrations.checkOpen();
         OptionDeclaration<?> declaration = registrations.options.get(option.identifier());

@@ -74,7 +74,8 @@ public final class DisplayOptions {
 
             ChoiceType<EWindowMode> modes =
                     (ChoiceType<EWindowMode>) options.registered(EngineOptionKeys.DISPLAY_MODE).type();
-            mode = group().add(new ValueSelector<>(context(), style, style, modes.choices(), modes::id));
+            mode = group().add(new ValueSelector<>(context(), style, style, modes.choices(options),
+                    options.registered(EngineOptionKeys.DISPLAY_MODE)::text));
             mode.setPosition(LEFT, 280).setSize(WIDTH, HEIGHT)
                     .onChange(value -> options.set(EngineOptionKeys.DISPLAY_MODE, value));
 

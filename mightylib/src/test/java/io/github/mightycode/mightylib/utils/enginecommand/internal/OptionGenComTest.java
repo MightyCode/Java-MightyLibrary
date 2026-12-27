@@ -138,10 +138,27 @@ class OptionGenComTest {
         assertEquals("game:rate = 144", ok("option get rate").getMessage().lines().findFirst().orElse(""));
     }
 
+    // What a tool that shows the options needs: the text of the player, the condition, what a screen hides
+    @Test
+    void theDataSayHowAnOptionIsShown() {
+        Option<Integer> rate = Option.integer("game:rate", 60, 1, 500).valueText(value -> value + " Hz")
+                .enabledWhen(values -> values.get(VOLUME) > 0.5f).hidden();
+        options = OptionsAccess.options().create(Engine.current(), List.of(new OptionDeclaration<>(rate, null, "game"),
+                new OptionDeclaration<>(VOLUME, null, "game")),
+                PlayerDataTestAccess.withExecutor(folder, new ManualExecutor()), true);
+        CommandResult shown = ok("option get rate");
+        assertEquals("60 Hz", shown.getData().getString("text"));
+        assertTrue(shown.getData().getBoolean("enabled"));
+        assertTrue(shown.getData().getBoolean("hidden"));
+        ok("option set volume 0.5");
+        assertFalse(ok("option get rate").getData().getBoolean("enabled"));
+        assertFalse(ok("option get volume").getData().getBoolean("hidden"));
+    }
+
     // Any text is read for a list that depends on the machine: the absent ones are refused before the change
     @Test
     void refusesAChoiceTheMachineDoesNotHave() {
-        Option<String> screen = Option.choice("game:screen", "auto", () -> List.of("one", "two"));
+        Option<String> screen = Option.choice("game:screen", "auto", values -> List.of("one", "two"));
         options = OptionsAccess.options().create(Engine.current(), List.of(new OptionDeclaration<>(screen, null, "game")),
                 PlayerDataTestAccess.withExecutor(folder, new ManualExecutor()), true);
         ok("option set screen two");

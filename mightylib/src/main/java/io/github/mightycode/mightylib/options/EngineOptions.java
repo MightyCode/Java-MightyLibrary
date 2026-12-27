@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * engine after a delay, gives the confirmed values back. The values are read from any thread, changed on the main
  * thread.
  */
-public final class EngineOptions {
+public final class EngineOptions implements IOptionValues {
     /** The real seconds given to confirm a change ({@link #setConfirmationSeconds}). */
     public static final float DEFAULT_CONFIRMATION_SECONDS = 15;
 
@@ -126,16 +126,17 @@ public final class EngineOptions {
                 state.value = read;
                 state.unchecked = true;
             } else {
-                Allow(state, read);
+                // Nothing depends on the other options here
+                Allow(state, read, IOptionValues.DEFAULTS);
             }
         } catch (RuntimeException e) {
             Refuse(state, e);
         }
     }
 
-    private static <T> void Allow(State<T> state, T read) {
+    private static <T> void Allow(State<T> state, T read, IOptionValues values) {
         T defaultValue = state.option.defaultValue();
-        T allowed = read.equals(defaultValue) ? read : state.option.type().constrain(read);
+        T allowed = read.equals(defaultValue) ? read : state.option.type().constrain(read, values);
         state.value = allowed == null ? defaultValue : allowed;
         if (allowed == null)
             Logger.Info(Logger.CATEGORY_CONFIG, "The option " + state.option + " is kept at "
@@ -157,7 +158,7 @@ public final class EngineOptions {
         state.unchecked = false;
         T read = state.value;
         try {
-            Allow(state, read);
+            Allow(state, read, this);
         } catch (RuntimeException e) {
             Refuse(state, e);
         }
@@ -171,6 +172,7 @@ public final class EngineOptions {
      * The value of the option now. Any thread, no allocation.
      * @throws IllegalArgumentException if no plugin registered it
      */
+    @Override
     public <T> T get(Option<T> option) {
         return state(option).value;
     }
@@ -186,10 +188,10 @@ public final class EngineOptions {
         checkMainThread();
         State<T> state = state(option);
         Objects.requireNonNull(value, "value");
-        T allowed = value.equals(state.option.defaultValue()) ? value : state.option.type().constrain(value);
+        T allowed = value.equals(state.option.defaultValue()) ? value : state.option.type().constrain(value, this);
         if (allowed == null)
             throw new IllegalArgumentException("The option " + option + " does not allow " + value + ": "
-                    + state.option.type().allowed());
+                    + state.option.type().allowed(this));
         if (change(state, allowed))
             applyEffects(List.of(state));
     }

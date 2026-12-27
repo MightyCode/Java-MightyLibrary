@@ -26,7 +26,7 @@ public final class ToggleType implements OptionType<Boolean> {
     }
 
     @Override
-    public Boolean constrain(Boolean value) { return value; }
+    public Boolean constrain(Boolean value, IOptionValues values) { return value; }
 
     /** "on" or "off", "true" or "false" too. */
     @Override
@@ -47,8 +47,8 @@ public final class ToggleType implements OptionType<Boolean> {
     public String format(Boolean value) { return value ? ON : OFF; }
 
     @Override
-    public List<String> completions() { return List.of(ON, OFF); }
+    public List<String> completions(IOptionValues values) { return List.of(ON, OFF); }
 
     @Override
-    public String allowed() { return "on or off"; }
+    public String allowed(IOptionValues values) { return "on or off"; }
 }

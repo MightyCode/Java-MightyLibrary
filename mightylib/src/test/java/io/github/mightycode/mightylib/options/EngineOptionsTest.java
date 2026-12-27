@@ -92,6 +92,20 @@ class EngineOptionsTest {
         assertEquals(false, next.get(OF_MOD));
     }
 
+    // A list that depends on another option: the value of the engine is the one read
+    @Test
+    void aListReadsTheValuesOfTheEngine() {
+        Option<String> companion = Option.choice("game:companion", "none", values ->
+                values.get(LIVES) > 5 ? List.of("none") : List.of("none", "cat"));
+        EngineOptions options = start(List.of(LIVES, companion));
+        options.set(companion, "cat");
+        options.set(LIVES, 9);
+        // Kept, as a resolution the new screen has not
+        assertEquals("cat", options.get(companion));
+        options.reset(companion);
+        assertThrows(IllegalArgumentException.class, () -> options.set(companion, "cat"));
+    }
+
     // One file by namespace and by scope, with what differs from the defaults only
     @Test
     void onlyTheChangedValuesAreWrittenInTheFileOfTheirScope() throws IOException {
@@ -207,7 +221,7 @@ class EngineOptionsTest {
     @Test
     void aChoiceAbsentFromTheMachineIsNotForgotten() throws IOException {
         List<String> screens = new ArrayList<>(List.of("one", "two"));
-        Option<String> screen = Option.choice("game:screen", "auto", () -> screens).scope(EOptionScope.MACHINE);
+        Option<String> screen = Option.choice("game:screen", "auto", values -> screens).scope(EOptionScope.MACHINE);
         EngineOptions options = start(List.of(screen, GAMMA));
         options.set(screen, "two");
         assertThrows(IllegalArgumentException.class, () -> options.set(screen, "three"));
@@ -231,12 +245,12 @@ class EngineOptionsTest {
     void theChoicesOfTheMachineAreAskedOnceTheWindowIsOpen() throws IOException {
         write(MACHINE_FILE, "{\"screen\": \"two\", \"device\": \"gone\"}");
         List<String> known = new ArrayList<>();
-        Option<String> screen = Option.choice("game:screen", "auto", () -> {
+        Option<String> screen = Option.choice("game:screen", "auto", values -> {
             if (known.isEmpty())
                 throw new IllegalStateException("No window yet");
             return known;
         }).scope(EOptionScope.MACHINE);
-        Option<String> device = Option.choice("game:device", "auto", () -> known).scope(EOptionScope.MACHINE);
+        Option<String> device = Option.choice("game:device", "auto", values -> known).scope(EOptionScope.MACHINE);
         List<String> seen = new ArrayList<>();
         EngineOptions options = OptionsAccess.options().create(Engine.current(), List.of(
                 new OptionDeclaration<>(screen, (engine, value) -> seen.add(value), "game"),
@@ -255,7 +269,7 @@ class EngineOptionsTest {
     @Test
     void aListOfTheMachineThatFailsGivesTheDefault() throws IOException {
         write(MACHINE_FILE, "{\"screen\": \"two\"}");
-        Option<String> screen = Option.choice("game:screen", "auto", () -> {
+        Option<String> screen = Option.choice("game:screen", "auto", values -> {
             throw new IllegalStateException("No list");
         }).scope(EOptionScope.MACHINE);
         assertEquals("auto", start(List.of(screen)).get(screen));
@@ -374,7 +388,7 @@ class EngineOptionsTest {
     @Test
     void anUndoneChangeKeepsTheAbsentChoiceOfTheFile() throws IOException {
         write(MACHINE_FILE, "{\"screen\": \"gone\"}");
-        Option<String> screen = Option.choice("game:screen", "auto", () -> List.of("one")).toConfirm()
+        Option<String> screen = Option.choice("game:screen", "auto", values -> List.of("one")).toConfirm()
                 .scope(EOptionScope.MACHINE);
         EngineOptions options = start(List.of(screen));
         options.set(screen, "one");

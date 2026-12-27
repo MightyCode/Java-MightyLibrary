@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.main.monitors.VideoMode;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
 import org.joml.Vector2i;
 
@@ -77,7 +78,7 @@ final class PlayerDisplay {
 
     // The display of the window about to be created, from the one of the configuration. The screens are known
     DisplaySettings launch(DisplaySettings project) {
-        MonitorInfo screen = screen();
+        MonitorInfo screen = screen(engine.options());
         Values player = values();
         // As the first call of the effects will read them: a value the screen has not gives the default of the option
         String resolution = allowed(EngineOptionKeys.DISPLAY_RESOLUTION, player.resolution, Resolutions(screen));
@@ -146,7 +147,7 @@ final class PlayerDisplay {
         // The size the player gave to it is the one of its display
         window.readPlace();
         DisplaySettings current = window.getDisplay();
-        DisplaySettings wanted = Compose(current, values, screen());
+        DisplaySettings wanted = Compose(current, values, screen(engine.options()));
         // An undoing may give back the name of a screen unplugged since: lost as well
         if (!values.monitor.equals(EngineOptionKeys.AUTO_MONITOR)
                 && Named(values.monitor, engine.contexts().screens().connected()) == null)
@@ -200,10 +201,10 @@ final class PlayerDisplay {
                 options.get(EngineOptionKeys.VSYNC));
     }
 
-    // The screen the options give to the window, null when none is known (engine without window)
-    private MonitorInfo screen() {
+    // The screen these values give to the window, null when none is known (engine without window)
+    private MonitorInfo screen(IOptionValues values) {
         List<MonitorInfo> connected = engine.contexts().screens().connected();
-        String value = engine.options().get(EngineOptionKeys.DISPLAY_MONITOR);
+        String value = values.get(EngineOptionKeys.DISPLAY_MONITOR);
         MonitorInfo chosen;
         if (value.equals(lostMonitor)) {
             WindowContext main = engine.contexts().getMainWindow();
@@ -221,12 +222,13 @@ final class PlayerDisplay {
 
     // ---- Choices of the options ----
 
-    List<String> choices(MainAccess.EDisplayChoices choices) {
+    // For these values: the ones a player is choosing give the resolutions of the screen chosen, not of the one used
+    List<String> choices(MainAccess.EDisplayChoices choices, IOptionValues values) {
         switch (choices) {
             case RESOLUTIONS:
-                return Resolutions(screen());
+                return Resolutions(screen(values));
             case REFRESH_RATES:
-                return RefreshRates(screen(), engine.options().get(EngineOptionKeys.DISPLAY_RESOLUTION));
+                return RefreshRates(screen(values), values.get(EngineOptionKeys.DISPLAY_RESOLUTION));
             default:
                 List<String> monitors = new ArrayList<>(List.of(EngineOptionKeys.AUTO_MONITOR));
                 monitors.addAll(Names(engine.contexts().screens().connected()));

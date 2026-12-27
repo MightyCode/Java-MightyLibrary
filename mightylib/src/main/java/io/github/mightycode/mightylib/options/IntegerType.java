@@ -28,13 +28,15 @@ public final class IntegerType implements OptionType<Integer> {
             throw new IllegalArgumentException("a whole number expected, not " + json);
         double value = ((Number) json).doubleValue();
         if (!(value >= min && value <= max))
-            throw new IllegalArgumentException(json + " is out of " + allowed());
+            throw new IllegalArgumentException(json + " is out of " + bounds());
         return (int) value;
     }
 
     @Override
-    public Integer constrain(Integer value) { return Math.min(max, Math.max(min, value)); }
+    public Integer constrain(Integer value, IOptionValues values) { return Math.min(max, Math.max(min, value)); }
 
     @Override
-    public String allowed() { return min + " to " + max; }
+    public String allowed(IOptionValues values) { return bounds(); }
+
+    private String bounds() { return min + " to " + max; }
 }
