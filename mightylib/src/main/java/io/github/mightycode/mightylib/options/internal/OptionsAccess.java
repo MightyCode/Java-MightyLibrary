@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.options.internal;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDeclaration;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
@@ -14,9 +15,14 @@ public final class OptionsAccess {
 
     public interface IOptionsAccess {
         // The options of an engine with the values of the player, read at once from the files of its folder; strict: an
-        // effect that fails stops the engine
+        // effect that fails stops the engine. The forgotten ones start from their default, and are never written
         EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
-                             boolean strict);
+                             boolean strict, List<Option<?>> forgotten);
+
+        default EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
+                                     boolean strict) {
+            return create(engine, declarations, playerData, strict, List.of());
+        }
 
         // The values kept are checked against the choices of the machine, then the first call of the effects, in the
         // order of the registrations. Once the window is open

@@ -1,0 +1,248 @@
+package io.github.mightycode.mightylib.main;
+
+import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
+import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
+import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
+import io.github.mightycode.mightylib.main.monitors.VideoMode;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
+import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.Option;
+import org.joml.Vector2i;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+
+/*
+ * The display options of the player (EngineOptionKeys, page Display) on the main window of the main context. The effect
+ * of each of them composes the whole display, from the one of the window, and applies it only if it differs: a start, a
+ * reset or an undoing changes the screen once.
+ */
+final class PlayerDisplay {
+    static final List<Option<?>> OPTIONS = List.of(EngineOptionKeys.DISPLAY_MODE, EngineOptionKeys.DISPLAY_MONITOR,
+            EngineOptionKeys.DISPLAY_RESOLUTION, EngineOptionKeys.DISPLAY_REFRESH_RATE, EngineOptionKeys.VSYNC);
+
+    // The values of the options at one moment
+    static final class Values {
+        final EWindowMode mode;
+        final String monitor;
+        final String resolution;
+        final String refreshRate;
+        final boolean vsync;
+
+        Values(EWindowMode mode, String monitor, String resolution, String refreshRate, boolean vsync) {
+            this.mode = mode;
+            this.monitor = monitor;
+            this.resolution = resolution;
+            this.refreshRate = refreshRate;
+            this.vsync = vsync;
+        }
+    }
+
+    private final Engine engine;
+    // The screen of the launch option (MonitorSelectors.PROPERTY), null without it
+    private final IMonitorSelector launchSelector;
+    // The value of the screen option it replaces, null until the values are checked against the screens (first effects)
+    private String replacedMonitor;
+    // The value of the screen option when its screen was unplugged: the window stays where it went until another value,
+    // even if the screen is plugged in again; null otherwise
+    private String lostMonitor;
+
+    PlayerDisplay(Engine engine) {
+        this.engine = engine;
+        String property = System.getProperty(MonitorSelectors.PROPERTY);
+        launchSelector = property == null || property.trim().isEmpty() ? null : MonitorSelectors.FromText(property);
+    }
+
+    // ---- Applied ----
+
+    // The display of the window about to be created, from the one of the configuration. The screens are known
+    DisplaySettings launch(DisplaySettings project) {
+        return Compose(project, values(), screen());
+    }
+
+    // The effect of each display option: nothing without window
+    void apply() {
+        WindowContext main = engine.contexts().getMainWindow();
+        if (main == null)
+            return;
+
+        Values values = values();
+        if (replacedMonitor == null)
+            replacedMonitor = values.monitor;
+        if (lostMonitor != null && !lostMonitor.equals(values.monitor))
+            lostMonitor = null;
+
+        Window window = main.getWindow();
+        DisplaySettings current = window.getDisplay();
+        DisplaySettings wanted = Compose(current, values, screen());
+        // As setDisplay will do: not asked again at each effect
+        DisplaySettings allowed = engine.contexts().windowOnSameScreen(window, wanted) == null ? wanted
+                : wanted.copy().setMode(EWindowMode.BORDERLESS);
+        boolean sameScreen = wanted.getMonitor() == null || wanted.getMonitor().getHandle() == window.screen();
+        if (sameScreen && IsSamePlace(current, allowed))
+            window.keepDisplay(allowed);
+        else
+            main.setDisplay(wanted);
+    }
+
+    // The screen of the main window was unplugged: it is on the primary one
+    void screenLost() {
+        lostMonitor = engine.options().get(EngineOptionKeys.DISPLAY_MONITOR);
+    }
+
+    private Values values() {
+        EngineOptions options = engine.options();
+        return new Values(options.get(EngineOptionKeys.DISPLAY_MODE), options.get(EngineOptionKeys.DISPLAY_MONITOR),
+                options.get(EngineOptionKeys.DISPLAY_RESOLUTION), options.get(EngineOptionKeys.DISPLAY_REFRESH_RATE),
+                options.get(EngineOptionKeys.VSYNC));
+    }
+
+    // The screen the options give to the window, null when none is known (engine without window)
+    private MonitorInfo screen() {
+        List<MonitorInfo> connected = engine.contexts().screens().connected();
+        String value = engine.options().get(EngineOptionKeys.DISPLAY_MONITOR);
+        MonitorInfo chosen;
+        if (value.equals(lostMonitor)) {
+            WindowContext main = engine.contexts().getMainWindow();
+            chosen = main == null ? null : WindowScreens.Find(connected, main.getWindow().screen());
+        } else if (launchSelector != null && (replacedMonitor == null || replacedMonitor.equals(value))) {
+            chosen = launchSelector.select(connected);
+        } else {
+            chosen = Named(value, connected);
+            IMonitorSelector project = engine.config().getMonitorSelector();
+            if (chosen == null && project != null)
+                chosen = project.select(connected);
+        }
+        return chosen == null ? WindowScreens.Primary(connected) : chosen;
+    }
+
+    // ---- Choices of the options ----
+
+    List<String> choices(MainAccess.EDisplayChoices choices) {
+        switch (choices) {
+            case RESOLUTIONS:
+                return Resolutions(screen());
+            case REFRESH_RATES:
+                return RefreshRates(screen(), engine.options().get(EngineOptionKeys.DISPLAY_RESOLUTION));
+            default:
+                List<String> monitors = new ArrayList<>(List.of(EngineOptionKeys.AUTO_MONITOR));
+                monitors.addAll(Names(engine.contexts().screens().connected()));
+                return monitors;
+        }
+    }
+
+    // ---- Without GLFW ----
+
+    // The names of the screens, numbered from the second one when several have the same
+    static List<String> Names(List<MonitorInfo> monitors) {
+        List<String> names = new ArrayList<>(monitors.size());
+        for (MonitorInfo monitor : monitors) {
+            String name = monitor.getName();
+            for (int number = 2; names.contains(name); ++number)
+                name = monitor.getName() + " (" + number + ")";
+            names.add(name);
+        }
+        return names;
+    }
+
+    // Null when no screen has this name
+    static MonitorInfo Named(String name, List<MonitorInfo> monitors) {
+        int index = Names(monitors).indexOf(name);
+        return index < 0 ? null : monitors.get(index);
+    }
+
+    // The one of the screen, then the others from the largest to the smallest, each once whatever its refresh rates
+    static List<String> Resolutions(MonitorInfo screen) {
+        Set<String> choices = new LinkedHashSet<>();
+        choices.add(EngineOptionKeys.SCREEN_VALUE);
+        if (screen != null) {
+            List<VideoMode> modes = new ArrayList<>(screen.getVideoModes());
+            modes.sort((first, second) -> {
+                int byPixels = Long.compare((long) second.getWidth() * second.getHeight(),
+                        (long) first.getWidth() * first.getHeight());
+                return byPixels != 0 ? byPixels : Integer.compare(second.getWidth(), first.getWidth());
+            });
+            for (VideoMode mode : modes)
+                choices.add(Text(mode));
+        }
+        return List.copyOf(choices);
+    }
+
+    // The one of the screen, then those it has in this resolution, from the highest to the lowest
+    static List<String> RefreshRates(MonitorInfo screen, String resolution) {
+        List<String> choices = new ArrayList<>(List.of(EngineOptionKeys.SCREEN_VALUE));
+        if (screen != null) {
+            for (int rate : Rates(screen, resolution).descendingSet())
+                choices.add(Integer.toString(rate));
+        }
+        return choices;
+    }
+
+    // Those of the current resolution of the screen when it has not the one asked
+    private static TreeSet<Integer> Rates(MonitorInfo screen, String resolution) {
+        VideoMode asked = Mode(screen, resolution);
+        int width = asked == null ? screen.getWidth() : asked.getWidth();
+        int height = asked == null ? screen.getHeight() : asked.getHeight();
+        TreeSet<Integer> rates = new TreeSet<>();
+        for (VideoMode mode : screen.getVideoModes()) {
+            if (mode.getWidth() == width && mode.getHeight() == height)
+                rates.add(mode.getRefreshRate());
+        }
+        return rates;
+    }
+
+    // Null when the screen has not this resolution
+    private static VideoMode Mode(MonitorInfo screen, String resolution) {
+        for (VideoMode mode : screen.getVideoModes()) {
+            if (Text(mode).equals(resolution))
+                return mode;
+        }
+        return null;
+    }
+
+    private static String Text(VideoMode mode) { return Size(mode.getWidth(), mode.getHeight()); }
+
+    // A resolution as the option writes it
+    static String Size(int width, int height) { return width + "x" + height; }
+
+    // The base with the values of the player; a resolution or a rate the screen has not gives the ones of the screen
+    static DisplaySettings Compose(DisplaySettings base, Values values, MonitorInfo screen) {
+        DisplaySettings display = base.copy().setMode(values.mode).setVsync(values.vsync).setMonitor(screen)
+                .clearResolution().setRefreshRate(0);
+        if (screen == null)
+            return display;
+
+        VideoMode mode = Mode(screen, values.resolution);
+        if (mode != null)
+            display.setResolution(mode.getWidth(), mode.getHeight());
+        for (int rate : Rates(screen, values.resolution)) {
+            if (Integer.toString(rate).equals(values.refreshRate))
+                display.setRefreshRate(rate);
+        }
+        return display;
+    }
+
+    // On the same screen, nothing to place again: what counts in the mode is equal (the vsync moves no window)
+    static boolean IsSamePlace(DisplaySettings first, DisplaySettings second) {
+        if (first.getMode() != second.getMode())
+            return false;
+
+        switch (first.getMode()) {
+            case WINDOWED:
+                return Objects.equals(first.getWindowedSize(), second.getWindowedSize())
+                        && first.isDecorated() == second.isDecorated() && first.isResizable() == second.isResizable();
+            case FULLSCREEN:
+                Vector2i resolution = first.getResolution();
+                return Objects.equals(resolution, second.getResolution())
+                        && first.getRefreshRate() == second.getRefreshRate()
+                        && first.minimizesOnFocusLoss() == second.minimizesOnFocusLoss();
+            default:
+                return true;
+        }
+    }
+}

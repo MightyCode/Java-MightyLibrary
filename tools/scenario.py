@@ -91,6 +91,8 @@ PORT_FILE = os.path.join(ROOT, "target", f"scenario-{os.getpid()}.port")
 PORT_FILE_PROPERTY = "mightylib.debugServer.portFile"
 MONITOR_PROPERTY = "mightylib.window.monitor"
 PLATFORM_PROPERTY = "mightylib.glfw.platform"
+# Always off: the display the player chose in the game (a fullscreen, a screen) would change every check
+PLAYER_DISPLAY_PROPERTY = "mightylib.window.player_display"
 STRICT_RESOURCES_PROPERTY = "mightylib.resources.strict"
 NO_CURSOR_CAPTURE_PROPERTY = "mightylib.input.noCursorCapture"
 # The engine writes there every problem of its Logger channel, one JSON line each, up to the end of its shutdown
@@ -279,7 +281,8 @@ def launch(game, log_path, monitor, strict=False, capture_mouse=False, platform=
         os.remove(problems_path)
 
     log = open(log_path, "w", encoding="utf-8")
-    options = [f"-D{PORT_FILE_PROPERTY}={PORT_FILE}", f"-D{PROBLEMS_FILE_PROPERTY}={problems_path}"]
+    options = [f"-D{PORT_FILE_PROPERTY}={PORT_FILE}", f"-D{PROBLEMS_FILE_PROPERTY}={problems_path}",
+               f"-D{PLAYER_DISPLAY_PROPERTY}=off"]
     if monitor:
         options.append(f"-D{MONITOR_PROPERTY}={monitor}")
     if platform:

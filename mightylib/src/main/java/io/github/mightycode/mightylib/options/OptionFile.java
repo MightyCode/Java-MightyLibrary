@@ -27,6 +27,15 @@ final class OptionFile {
         read();
     }
 
+    private OptionFile() {
+        playerData = null;
+        path = "";
+        refused = true;
+    }
+
+    // Neither read nor written: the values of one run
+    static OptionFile Forgotten() { return new OptionFile(); }
+
     private void read() {
         Optional<byte[]> content;
         try {

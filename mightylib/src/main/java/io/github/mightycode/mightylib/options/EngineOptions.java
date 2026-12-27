@@ -94,14 +94,15 @@ public final class EngineOptions {
     private boolean delayRestarted;
 
     private EngineOptions(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
-                          boolean strict) {
+                          boolean strict, List<Option<?>> forgotten) {
         this.engine = engine;
         this.strict = strict;
         Map<String, OptionFile> files = new HashMap<>();
         List<Option<?>> list = new ArrayList<>(declarations.size());
         for (OptionDeclaration<?> declaration : declarations) {
             Option<?> option = declaration.option();
-            OptionFile file = files.computeIfAbsent(option.scope().folder + option.identifier().namespace(),
+            OptionFile file = forgotten.contains(option) ? OptionFile.Forgotten()
+                    : files.computeIfAbsent(option.scope().folder + option.identifier().namespace(),
                     key -> new OptionFile(playerData, option.scope(), option.identifier().namespace()));
             State<?> state = new State<>(declaration, file);
             Read(state);
@@ -478,8 +479,8 @@ public final class EngineOptions {
     private static final class Access implements OptionsAccess.IOptionsAccess {
         @Override
         public EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
-                                    boolean strict) {
-            return new EngineOptions(engine, declarations, playerData, strict);
+                                    boolean strict, List<Option<?>> forgotten) {
+            return new EngineOptions(engine, declarations, playerData, strict, forgotten);
         }
 
         @Override

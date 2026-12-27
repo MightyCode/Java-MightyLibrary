@@ -293,22 +293,33 @@ public final class Window {
         place();
     }
 
+    // Settings that change neither the screen nor the place of the window in its mode: kept for the other modes, and
+    // the vsync at once. The size the user gave to the window stays
+    void keepDisplay(DisplaySettings wanted) {
+        if (wanted.isVsync() != display.isVsync() && info.isWindowCreated())
+            glContext.setVsync(wanted.isVsync());
+        display = wanted.copy();
+        info.monitor = display.getMonitor();
+    }
+
     // Border, screen, position and size of the window as its display says
     private void place() {
         long monitorHandle = monitorHandle();
         // No screen left: placed when one is plugged in (WindowScreens)
         if (monitorHandle == NULL)
             return;
-        // Computed again: info.size follows the real window, which a restoring changes meanwhile
-        setSizeInfo(display.sizeOn(ScreenSize(monitorHandle)));
+        // Not info.size, which follows the real window: a restoring changed it, and the border changes it here (the
+        // system bounds a window with a border to the screen)
+        Vector2i size = display.sizeOn(ScreenSize(monitorHandle));
         applyModeAttributes();
+        setSizeInfo(size);
 
         if (display.getMode() == EWindowMode.FULLSCREEN) {
-            glfwSetWindowMonitor(info.windowId, monitorHandle, 0, 0, info.size.x, info.size.y, refreshRate(monitorHandle));
+            glfwSetWindowMonitor(info.windowId, monitorHandle, 0, 0, size.x, size.y, refreshRate(monitorHandle));
         } else {
             // Wayland ignores the position, the parent is not read there
             Vector2i position = WindowPlatform.CanPlaceWindows() ? position(monitorHandle) : new Vector2i();
-            glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, info.size.x, info.size.y, GLFW_DONT_CARE);
+            glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, size.x, size.y, GLFW_DONT_CARE);
         }
 
         // The screen may give a close resolution only

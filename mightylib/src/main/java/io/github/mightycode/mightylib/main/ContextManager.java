@@ -63,6 +63,14 @@ public final class ContextManager {
     // The screens connected, followed from the start of GLFW (Engine) to unload
     WindowScreens screens() { return screens; }
 
+    // The options of the player keep the main window where it went (PlayerDisplay)
+    void screenLost(Window window) {
+        PlayerDisplay playerDisplay = engine.playerDisplay();
+        WindowContext main = getMainWindow();
+        if (playerDisplay != null && main != null && main.getWindow() == window)
+            playerDisplay.screenLost();
+    }
+
     void setInputRegistry(InputRegistry inputRegistry) {
         this.inputRegistry = inputRegistry;
     }
@@ -178,8 +186,19 @@ public final class ContextManager {
      * @param self the window being changed, null for a window being created
      */
     DisplaySettings allowedDisplay(Window self, String title, DisplaySettings wanted) {
-        if (wanted.getMode() != EWindowMode.FULLSCREEN)
+        WindowContext other = windowOnSameScreen(self, wanted);
+        if (other == null)
             return wanted;
+
+        Logger.Warn(Logger.CATEGORY_CONFIG, "Window \"" + title + "\" : its screen already shows \"" + other.getName()
+                + "\" in exclusive fullscreen, borderless instead");
+        return wanted.copy().setMode(EWindowMode.BORDERLESS);
+    }
+
+    // The other window in exclusive fullscreen on the screen of this wanted exclusive fullscreen, null without any
+    WindowContext windowOnSameScreen(Window self, DisplaySettings wanted) {
+        if (wanted.getMode() != EWindowMode.FULLSCREEN)
+            return null;
 
         long screen = Window.ScreenHandle(wanted);
         for (Context context : contexts) {
@@ -189,15 +208,12 @@ public final class ContextManager {
                         || window.getInfo().getWindowMode() != EWindowMode.FULLSCREEN)
                     continue;
 
-                if (window.screen() == screen) {
-                    Logger.Warn(Logger.CATEGORY_CONFIG, "Window \"" + title + "\" : its screen already shows \"" + other.getName()
-                            + "\" in exclusive fullscreen, borderless instead");
-                    return wanted.copy().setMode(EWindowMode.BORDERLESS);
-                }
+                if (window.screen() == screen)
+                    return other;
             }
         }
 
-        return wanted;
+        return null;
     }
 
     // ---- Access ----

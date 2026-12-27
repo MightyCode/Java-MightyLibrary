@@ -50,7 +50,7 @@ final class WindowScreens {
         return monitors.isEmpty() ? null : monitors.get(0);
     }
 
-    private static MonitorInfo Find(List<MonitorInfo> monitors, long handle) {
+    static MonitorInfo Find(List<MonitorInfo> monitors, long handle) {
         for (MonitorInfo monitor : monitors) {
             if (monitor.getHandle() == handle)
                 return monitor;
@@ -89,6 +89,7 @@ final class WindowScreens {
             Logger.Info(Logger.CATEGORY_ENGINE, "Window \"" + windows.get(i).getInfo().getWindowName() + "\" : "
                     + (primary == null ? "no monitor left" : "on the primary monitor " + primary.getName()));
             windows.get(i).changeScreen(moved[i], target);
+            contexts.screenLost(windows.get(i));
         }
     }
 

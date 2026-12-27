@@ -434,6 +434,8 @@ public final class Engine implements IView {
 
     // The values of the options of the player (null before the start)
     private volatile EngineOptions options;
+    // The display options of the player on the main window (null before the start, or EngineConfig.setPlayerDisplay)
+    private PlayerDisplay playerDisplay;
 
     /**
      * The options of the player, with the values kept from the last run: read before the window is open.
@@ -604,6 +606,11 @@ public final class Engine implements IView {
         }
 
         @Override
+        public List<String> displayChoices(Engine engine, MainAccess.EDisplayChoices choices) {
+            return engine.playerDisplay == null ? List.of() : engine.playerDisplay.choices(choices);
+        }
+
+        @Override
         public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
             return GlfwProcess.PROCESS.gamepads().subscribe(engine, listener);
         }
@@ -676,6 +683,9 @@ public final class Engine implements IView {
     }
 
     // ---- Start ----
+
+    // Null without display options (EngineConfig.setPlayerDisplay)
+    PlayerDisplay playerDisplay() { return playerDisplay; }
 
     // GLFW of the process: initialized by the first engine with windows, on the GLFW thread only
     private int loadLibraries() {
@@ -900,8 +910,11 @@ public final class Engine implements IView {
             return ListError.PLUGIN_REGISTRATION_FAIL;
         }
         // Before the window and the services, which may read them
+        // The runs of the test kit and the reproducible ones start from the display of the project
+        boolean displayForgotten = underTest || config.isPlayerDisplayForgotten();
         options = OptionsAccess.options().create(this, registrations.options(), playerData,
-                isStrictResources());
+                isStrictResources(), displayForgotten ? PlayerDisplay.OPTIONS : List.of());
+        playerDisplay = config.isPlayerDisplay() ? new PlayerDisplay(this) : null;
         // Before the shaders and the resources, which read their files in it
         try {
             // The player's configurations (configs/ of its data folder) win over every other source
@@ -995,9 +1008,10 @@ public final class Engine implements IView {
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Create main context.");
 
+        // The window opens as the player wants it: the first call of the effects of the options changes nothing
+        DisplaySettings display = config.getDisplay().setMonitor(chooseMonitor());
         WindowConfig windowConfig = new WindowConfig(config.getProjectName())
-                .setDisplay(config.getDisplay())
-                .setMonitor(chooseMonitor());
+                .setDisplay(playerDisplay == null ? display : playerDisplay.launch(display));
         // Null: the size of the window when it is created
         Vector2i virtualSize = config.getVirtualSize();
         if (virtualSize != null)
