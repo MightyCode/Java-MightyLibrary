@@ -1,0 +1,24 @@
+{
+    "batchs": [
+        {
+            "type": "TextureData",
+            "files": [
+                "greenhouseBeds"
+            ],
+            "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "greenhouseplant",
+                "greenhouseharvest",
+                "greenhouseclear",
+                "greenhouserefuse",
+                "greenhouseorder",
+                "greenhousedeliver",
+                "menumove"
+            ],
+            "regex": []
+        }
+    ]
+}

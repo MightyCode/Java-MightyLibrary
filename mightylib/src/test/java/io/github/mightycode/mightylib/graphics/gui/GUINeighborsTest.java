@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 // The neighbor of a rectangle among others, by their places alone
 class GUINeighborsTest {
+    // The same for every search, as in a group
+    private static final GUINeighbors NEIGHBORS = new GUINeighbors();
+
     // Each rectangle: x, y, width, height
     private static float[] rects(float[]... rects) {
         float[] packed = new float[4 * rects.length];
@@ -33,12 +36,12 @@ class GUINeighborsTest {
 
     private static int nearest(float[] rects, int from, EDirection direction, float anchor) {
         int count = rects.length / 4;
-        return GUINeighbors.Nearest(rects, all(count), count, from, direction, anchor);
+        return NEIGHBORS.nearest(rects, all(count), count, from, direction, anchor);
     }
 
     private static int opposite(float[] rects, int from, EDirection direction, float anchor) {
         int count = rects.length / 4;
-        return GUINeighbors.Opposite(rects, all(count), count, from, direction, anchor);
+        return NEIGHBORS.opposite(rects, all(count), count, from, direction, anchor);
     }
 
     @Test
@@ -116,8 +119,8 @@ class GUINeighborsTest {
     @Test
     void whatIsNoCandidateIsSkipped() {
         float[] column = rects(rect(0, 0, 100, 20), rect(0, 30, 100, 20), rect(0, 60, 100, 20));
-        assertEquals(2, GUINeighbors.Nearest(column, new boolean[]{true, false, true}, 3, 0, EDirection.Down, 50));
-        assertEquals(-1, GUINeighbors.Nearest(column, new boolean[]{true, false, false}, 3, 0, EDirection.Down, 50));
-        assertEquals(1, GUINeighbors.Opposite(column, new boolean[]{false, true, true}, 3, 2, EDirection.Down, 50));
+        assertEquals(2, NEIGHBORS.nearest(column, new boolean[]{true, false, true}, 3, 0, EDirection.Down, 50));
+        assertEquals(-1, NEIGHBORS.nearest(column, new boolean[]{true, false, false}, 3, 0, EDirection.Down, 50));
+        assertEquals(1, NEIGHBORS.opposite(column, new boolean[]{false, true, true}, 3, 2, EDirection.Down, 50));
     }
 }

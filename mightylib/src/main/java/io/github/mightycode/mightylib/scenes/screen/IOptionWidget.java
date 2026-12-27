@@ -30,6 +30,12 @@ public interface IOptionWidget<T> {
      */
     default boolean showsText() { return true; }
 
+    /**
+     * Whether it only shows the value, false by default: the screen keeps its element disabled. So is the widget of a
+     * type of values without any ({@link OptionWidgetLook#widget}). Always the same answer.
+     */
+    default boolean isReadOnly() { return false; }
+
     /** Releases what the element does not unload itself; nothing by default. */
     default void unload() {
         // The element unloads its own renderers

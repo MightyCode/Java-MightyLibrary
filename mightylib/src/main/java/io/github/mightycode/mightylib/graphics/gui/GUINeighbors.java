@@ -13,14 +13,15 @@ final class GUINeighbors {
     // Two rectangles beside each other can overlap by this part of the smaller one and still follow each other
     private static final float OVERLAP = 0.25f;
 
-    private final float[] rects;
-    private final boolean[] candidates;
-    private final int count;
-    private final int from;
-    private final int mainAxis, crossAxis;
-    private final float sign;
+    // Those of the last search: a group keeps one, a direction held allocates nothing
+    private float[] rects;
+    private boolean[] candidates;
+    private int count;
+    private int from;
+    private int mainAxis, crossAxis;
+    private float sign;
 
-    private GUINeighbors(float[] rects, boolean[] candidates, int count, int from, EDirection direction) {
+    private void read(float[] rects, boolean[] candidates, int count, int from, EDirection direction) {
         this.rects = rects;
         this.candidates = candidates;
         this.count = count;
@@ -41,13 +42,15 @@ final class GUINeighbors {
      * @param anchor     the coordinate on the cross axis the moves keep to
      * @return its index, -1 for none
      */
-    static int Nearest(float[] rects, boolean[] candidates, int count, int from, EDirection direction, float anchor) {
-        return new GUINeighbors(rects, candidates, count, from, direction).search(anchor, false);
+    int nearest(float[] rects, boolean[] candidates, int count, int from, EDirection direction, float anchor) {
+        read(rects, candidates, count, from, direction);
+        return search(anchor, false);
     }
 
-    /** Where a move past the end comes back: the farthest candidate on the other side, chosen as by Nearest. */
-    static int Opposite(float[] rects, boolean[] candidates, int count, int from, EDirection direction, float anchor) {
-        return new GUINeighbors(rects, candidates, count, from, direction).search(anchor, true);
+    /** Where a move past the end comes back: the farthest candidate on the other side, chosen as by nearest. */
+    int opposite(float[] rects, boolean[] candidates, int count, int from, EDirection direction, float anchor) {
+        read(rects, candidates, count, from, direction);
+        return search(anchor, true);
     }
 
     private int search(float anchor, boolean behind) {

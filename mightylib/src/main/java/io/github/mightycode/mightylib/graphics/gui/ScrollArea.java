@@ -91,6 +91,7 @@ public final class ScrollArea {
     private Color4f thumbColor = new Color4f(0.5f, 0.5f, 0.5f, 0.8f);
     // Created at their first display
     private RectangleRenderer track, thumb;
+    private final Vector2f place = new Vector2f();
 
     ScrollArea(GUIGroup group) {
         this.group = group;
@@ -361,13 +362,13 @@ public final class ScrollArea {
             thumb = Bar(camera, thumbColor);
         }
         float left = x + width - barWidth;
-        track.setPosition(new Vector2f(left, y));
+        track.setPosition(place.set(left, y));
         track.setSizePix(barWidth, height);
         track.display();
 
         float content = bottoms[lineCount - 1];
         float thumbHeight = Math.max(barWidth, height * Math.min(1, height / content));
-        thumb.setPosition(new Vector2f(left, y + (height - thumbHeight) * first / last));
+        thumb.setPosition(place.set(left, y + (height - thumbHeight) * first / last));
         thumb.setSizePix(barWidth, thumbHeight);
         thumb.display();
     }

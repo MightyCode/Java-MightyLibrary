@@ -112,6 +112,10 @@ public final class DemoScenes {
                     "A throwing contest from its menu to its result: one to four players in turn, a light or a heavy "
                             + "projectile, a wind drawn for each throw and a ground that goes by. A game is played "
                             + "again in the same winds."),
+            scene(Greenhouse2D.class, Greenhouse2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+                    "A greenhouse played in its menus: six hundred beds that scroll, planted and harvested in time, "
+                            + "panels that open while the plants grow, orders to fill before the end of a season, two "
+                            + "screens of options."),
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Lua: a room of Tiled made of scripts (a lever drawn by its "
                             + "tile opens doors, a platform on a route), a sword striking four ways, a dummy, a script "

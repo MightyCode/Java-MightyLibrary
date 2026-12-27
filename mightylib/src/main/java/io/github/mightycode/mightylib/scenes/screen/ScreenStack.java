@@ -147,8 +147,12 @@ public final class ScreenStack {
 
     /**
      * The pause of the scene: a new screen of the factory is opened when the player asks for it
-     * ({@link MenuActions#PAUSE}: Escape, Start) and no screen is open, and the same action goes back from it
-     * ({@link Screen#back}). The scene reads no key for it. None by default ({@link #removePauseScreen}).
+     * ({@link MenuActions#PAUSE}: Escape, Start), unless an open screen pauses the game already or is a pause, and the
+     * same action goes back from it ({@link Screen#back}). The scene reads no key for it. None by default
+     * ({@link #removePauseScreen}).
+     *
+     * <p>It opens over a screen that lets the game run ({@link Screen#setPausesGame}), which is on top again once the
+     * pause is closed; a key that is also {@link MenuActions#BACK} (Escape) only goes back from that screen.
      */
     public ScreenStack setPauseScreen(Supplier<? extends Screen> factory) {
         pauseScreen = Objects.requireNonNull(factory, "factory");
@@ -171,7 +175,7 @@ public final class ScreenStack {
 
     /**
      * Whether the pause screen is also opened when the player leaves the windows of the game for another program
-     * ({@link Context#isFocused}), unless a screen is open or the scene is
+     * ({@link Context#isFocused}), unless an open screen pauses the game already or is a pause, or the scene is
      * loading: false by default. Coming back closes nothing.
      */
     public ScreenStack setPausesOnFocusLost(boolean pausesOnFocusLost) {
@@ -187,8 +191,9 @@ public final class ScreenStack {
      * a pause of the scene: {@link MenuActions#PAUSE} never opens it, but goes back from it. For a moment when that
      * action means something else, a "ready" before a match.
      *
-     * <p>Opened once for each time the player leaves, unless a screen is open; at once if they are away already.
-     * Replaces {@link #setPausesOnFocusLost} while it is set. None by default ({@link #removeFocusLostScreen}).
+     * <p>Opened once for each time the player leaves, unless an open screen pauses the game already or is a pause; at
+     * once if they are away already. Replaces {@link #setPausesOnFocusLost} while it is set. None by default
+     * ({@link #removeFocusLostScreen}).
      */
     public ScreenStack setFocusLostScreen(Supplier<? extends Screen> factory) {
         focusLostScreen = Objects.requireNonNull(factory, "factory");
@@ -211,10 +216,11 @@ public final class ScreenStack {
 
     /**
      * Opens the pause of the scene ({@link #setPauseScreen}) as the player would, at the end of the tick, and returns
-     * it; null, and nothing is opened, when the scene has none or when a screen is open or asked already.
+     * it; null, and nothing is opened, when the scene has none or when a screen open or asked pauses the game already
+     * or is a pause.
      */
     public Screen openPause() {
-        if (left || pauseScreen == null || top != null || isOpeningAsked())
+        if (left || pauseScreen == null || isPausedByAScreen())
             return null;
         return openPause(Objects.requireNonNull(pauseScreen.get(), "The factory of the pause screen gave null"));
     }
@@ -230,8 +236,16 @@ public final class ScreenStack {
         return screen;
     }
 
-    // Before the changes of the tick are applied; read as the scene, which is on top when no screen is open
-    private void updatePause() {
+    // Read by the one that has the inputs, the scene when no screen is open, before the update of the screen on top: it
+    // may close, or an element of it give the inputs back. A pause goes back by itself
+    private boolean isPauseAsked() {
+        if (pauseScreen == null || isPausedByAScreen())
+            return false;
+        return top == null ? host.inputs().inputPressed(MenuActions.PAUSE) : top.isPauseAsked();
+    }
+
+    // Before the changes of the tick are applied
+    private void updatePause(boolean pauseAsked) {
         boolean focusLost = false;
         if (pausesOnFocusLost || focusLostScreen != null || focusLostHandled) {
             boolean focused = host.isFocused();
@@ -245,28 +259,36 @@ public final class ScreenStack {
             }
         }
 
-        if (pauseScreen == null || top != null)
-            return;
-        if (focusLost || host.inputs().inputPressed(MenuActions.PAUSE))
+        if (focusLost || pauseAsked)
             openPause();
     }
 
-    // A screen open meanwhile counts as the pause: nothing at its closing
+    // A screen that pauses the game meanwhile counts as the pause: nothing at its closing
     private void openFocusLostScreen() {
         if (focusLostHandled)
             return;
         focusLostHandled = true;
-        if (top == null && !isOpeningAsked())
+        if (!isPausedByAScreen())
             openPause(Objects.requireNonNull(focusLostScreen.get(), "The factory of the focus lost screen gave null"));
     }
 
-    private boolean isOpeningAsked() {
+    // Open or asked. A pause that lets the game run (played online) counts too: another one never opens over it
+    private boolean isPausedByAScreen() {
+        for (int i = 0; i < open.size(); ++i) {
+            if (IsPause(open.get(i)))
+                return true;
+        }
+        // Without iterator when there is none: at each tick
+        if (requests.isEmpty())
+            return false;
         for (Request request : requests) {
-            if (request.opens)
+            if (request.opens && IsPause(request.screen))
                 return true;
         }
         return false;
     }
+
+    private static boolean IsPause(Screen screen) { return screen.isPausingGame() || screen.isPauseScreen(); }
 
     // ---- State ----
 
@@ -299,9 +321,10 @@ public final class ScreenStack {
                 open.get(i).advance();
             if (!shown.isEmpty())
                 moveTransitions(host.realSeconds());
+            boolean pauseAsked = isPauseAsked();
             if (top != null)
                 top.updateByStack();
-            updatePause();
+            updatePause(pauseAsked);
             applyRequests();
         } finally {
             unloadBatches();

@@ -95,6 +95,7 @@ public final class GUIGroup {
     // Filled at a move, by index of the elements
     private float[] rects = new float[0];
     private boolean[] candidates = new boolean[0];
+    private final GUINeighbors neighbors = new GUINeighbors();
     private final Vector4f rect = new Vector4f();
 
     /** A group that reads the inputs and the mouse of this window. */
@@ -699,23 +700,23 @@ public final class GUIGroup {
         ScrollArea area = GUINeighbors.IsVertical(direction) && selected.cell() != null ? selected.cell().area : null;
         if (area != null) {
             readCandidates(area, null);
-            int inside = GUINeighbors.Nearest(rects, candidates, count, selectedIndex, direction, anchor);
+            int inside = neighbors.nearest(rects, candidates, count, selectedIndex, direction, anchor);
             if (inside >= 0)
                 return inside;
         }
 
         readCandidates(null, area);
-        int target = GUINeighbors.Nearest(rects, candidates, count, selectedIndex, direction, anchor);
+        int target = neighbors.nearest(rects, candidates, count, selectedIndex, direction, anchor);
         if (target >= 0 || !loops)
             return target;
 
         readCandidates(null, null);
-        target = GUINeighbors.Opposite(rects, candidates, count, selectedIndex, direction, anchor);
+        target = neighbors.opposite(rects, candidates, count, selectedIndex, direction, anchor);
         if (area == null || (target >= 0 && !IsIn(elements.get(target), area)))
             return target;
         // The area is what is at the other side: its real end, not the one of the lines shown
         readCandidates(area, null);
-        return GUINeighbors.Opposite(rects, candidates, count, selectedIndex, direction, anchor);
+        return neighbors.opposite(rects, candidates, count, selectedIndex, direction, anchor);
     }
 
     private static boolean IsIn(GUI element, ScrollArea area) {

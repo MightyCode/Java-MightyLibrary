@@ -1,24 +1,34 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.CheckBox;
 import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
+import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.Slider;
 import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
 import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
+import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
+import io.github.mightycode.mightylib.options.OptionType;
 import io.github.mightycode.mightylib.options.RangeType;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.IOptionWidget;
-import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.scenes.screen.OptionWidgetLook;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -27,9 +37,83 @@ import static org.lwjgl.glfw.GLFW.*;
  * The widget the engine gives to each type of options: it shows a value without telling a change, and tells the values
  * the player chooses, always allowed by the option.
  */
-@MightySceneTest(config = SceneRunnerTest.Config.class)
+@MightySceneTest(config = OptionWidgetsGLTest.Config.class)
 class OptionWidgetsGLTest {
     private static final float X = 100, Y = 100, WIDTH = 200, HEIGHT = 40;
+
+    private static class NameType implements OptionType<String> {
+        @Override
+        public Class<String> valueClass() { return String.class; }
+
+        @Override
+        public Object write(String value) { return value; }
+
+        @Override
+        public String read(Object json) { return json.toString(); }
+
+        @Override
+        public String constrain(String value, IOptionValues values) { return value; }
+    }
+
+    // The type of a plugin, that gives it a widget; NameType has none
+    private static final class ShoutedType extends NameType {}
+
+    // A press shouts the name louder
+    private static final class ShoutedWidget implements IOptionWidget<String> {
+        private final Shout button;
+
+        ShoutedWidget(Consumer<String> change) { button = new Shout(change); }
+
+        @Override
+        public GUI element() { return button; }
+
+        @Override
+        public void place(float x, float y, float width, float height) { button.bounds.set(x, y, x + width, y + height); }
+
+        @Override
+        public void show(String value, IOptionValues values) { button.value = value; }
+    }
+
+    private static final class Shout extends GUI {
+        private final Vector4f bounds = new Vector4f();
+        private final Consumer<String> change;
+        private String value = "";
+
+        Shout(Consumer<String> change) { this.change = change; }
+
+        @Override
+        public void bounds(Vector4f destination) { destination.set(bounds); }
+
+        @Override
+        public boolean GUIMouseSelected() { return false; }
+
+        @Override
+        public void validated() { change.accept(value + "!"); }
+
+        @Override
+        public void display() {}
+
+        @Override
+        public void unload() {}
+    }
+
+    static final class Config implements Supplier<EngineConfig> {
+        @Override
+        public EngineConfig get() {
+            return new EngineConfig()
+                    .setResourcesFolder(Paths.get("target", "no-game-folder").toString())
+                    .addPlugin(new IPlugin() {
+                        @Override
+                        public String namespace() { return "optwidgets"; }
+
+                        @Override
+                        public void register(EngineRegistry registry) {
+                            registry.options().widget(ShoutedType.class,
+                                    (option, look, change) -> new ShoutedWidget(change));
+                        }
+                    });
+        }
+    }
 
     private static final class Stage extends Scene {
         @Override
@@ -57,11 +141,12 @@ class OptionWidgetsGLTest {
         protected void launch() {
             look = new OptionWidgetLook(context(), ButtonStyle.textOnly(), new SliderStyle(),
                     new ColorDrawable(ColorList.White()), new ColorDrawable(ColorList.Black())).setFontSize(20);
-            IOptionWidgetFactory<T> factory = engine().registrations().optionWidget(option.type());
-            widget = factory.create(option, look, changes::add);
+            widget = look.widget(option, changes::add);
             group().add(widget.element());
             widget.place(X, Y, WIDTH, HEIGHT);
             widget.show(option.defaultValue(), values);
+            if (widget.isReadOnly())
+                widget.element().setEnabled(false);
         }
 
         @Override
@@ -133,6 +218,33 @@ class OptionWidgetsGLTest {
         page.widget.show(9, IOptionValues.DEFAULTS);
         press(runner, GLFW_KEY_RIGHT);
         assertEquals(List.of(4), page.changes, "nothing told at the end");
+    }
+
+    @Test
+    void theTypeOfAPluginHasItsWidget(SceneRunner runner) {
+        Page<String> page = open(runner, Option.of(Identifier.of("game", "cry"), new ShoutedType(), "Ho"),
+                IOptionValues.DEFAULTS);
+        assertInstanceOf(ShoutedWidget.class, page.widget);
+        assertFalse(page.widget.isReadOnly());
+        press(runner, GLFW_KEY_ENTER);
+        assertEquals(List.of("Ho!"), page.changes);
+    }
+
+    // Nothing registered for the type: read, not chosen
+    @Test
+    void aTypeWithoutWidgetIsATextToRead(SceneRunner runner) {
+        Page<String> page = open(runner, Option.of(Identifier.of("game", "name"), new NameType(), "Ada")
+                .valueText(name -> "Lady " + name), IOptionValues.DEFAULTS);
+        Button text = assertInstanceOf(Button.class, page.widget.element());
+        assertTrue(page.widget.isReadOnly());
+        assertTrue(page.widget.showsText());
+        assertEquals("Lady Ada", text.label());
+        assertNull(page.group().selected());
+        press(runner, GLFW_KEY_ENTER);
+        runner.click(GLFW_MOUSE_BUTTON_LEFT, X + 10, Y + 10).frames(2);
+        assertEquals(List.of(), page.changes);
+        page.widget.show("Grace", IOptionValues.DEFAULTS);
+        assertEquals("Lady Grace", text.label());
     }
 
     // The list follows the other options; a value it has not is shown all the same, before the others

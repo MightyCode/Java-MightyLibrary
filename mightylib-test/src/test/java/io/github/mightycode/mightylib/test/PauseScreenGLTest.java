@@ -102,6 +102,39 @@ class PauseScreenGLTest {
         }
     }
 
+    // A panel over a game that goes on: Start pauses, Escape closes the panel, which finds its selection again
+    @Test
+    void startPausesOverAPanel(SceneRunner runner) {
+        Stage scene = started(runner);
+        MenuScreen panel = new MenuScreen().add("One").add("Two");
+        panel.setPausesGame(false);
+        scene.screens().open(panel);
+        GamepadManager gamepads = scene.inputs().getGamepadManager();
+        Gamepad gamepad = gamepads.connectVirtual();
+        try {
+            runner.frames(2).key(GLFW_KEY_DOWN, 1).frames(2);
+            assertEquals("Two", panel.menu().selected().label());
+            assertFalse(scene.engine().time().game().isPaused());
+
+            gamepad.simulateButton(Gamepad.BUTTON_START, 1);
+            runner.frames(2);
+            assertInstanceOf(Pause.class, scene.screens().top());
+            assertTrue(scene.engine().time().game().isPaused());
+            gamepad.simulateButton(Gamepad.BUTTON_START, 1);
+            runner.frames(2);
+            assertSame(panel, scene.screens().top());
+            assertEquals("Two", panel.menu().selected().label());
+
+            runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+            assertTrue(scene.screens().isEmpty());
+            runner.key(GLFW_KEY_ESCAPE, 1).frames(2);
+            assertInstanceOf(Pause.class, scene.screens().top());
+        } finally {
+            gamepads.disconnectVirtual(gamepad);
+            runner.frames(1);
+        }
+    }
+
     @Test
     void theKeyThatResumesDoesNotJump(SceneRunner runner) {
         runner.start(Game::new).untilLoaded().frames(2);

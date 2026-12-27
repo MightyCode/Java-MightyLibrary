@@ -139,17 +139,26 @@ the whole screen.
 
 ### A page written by hand
 
-For another layout, write the screen on the same options. The engine has the widgets, your game has the look. A widget
-shows an option and changes it, and keeps nothing itself:
+For another layout, write the screen on the same options. The engine has the widgets and the rules of a choice, your
+game has the look:
 
 [[example:PlayerOptions#screen]]
 
-[[api:EngineOptions#version|version]] moves with any value: the page then shows them all again, whoever changed them.
-[[api:EngineOptions#registered|registered]] gives the option as the plugins left it, so the slider has the right
-bounds even if a mod changed them. To build a page from what is registered, go through
-[[api:EngineOptions#pages|pages]] and [[api:EngineOptions#page|page]], and leave out the hidden options
-([[api:io.github.mightycode.mightylib.options.Option#isHidden|isHidden]]). Registered in the place of
-`mightylib:options`, your screen opens wherever the one of the engine did.
+[[api:OptionWidgetLook#widget|widget]] makes the widget of an option from its type, those of the mods too. One whose type
+has none shows its value and cannot be changed: [[api:IOptionWidget#isReadOnly|isReadOnly]] says so, and the page keeps
+it disabled.
+
+[[api:OptionDraft#choose|choose]] does what the player expects of a choice: the value changes at once, or waits in the
+draft when the option is to confirm. It answers `false` when the option does not have this very value, because it was
+refused or brought to the nearest one allowed: show the values again, since the widget is ahead of them.
+[[api:OptionDraft#chooseDefaults|chooseDefaults]] does the same for several options. If the page has options to confirm,
+add a button that calls [[api:OptionDraft#apply|apply]], then open the
+[question](#a-change-to-confirm), and ask what to do of the draft before leaving.
+
+[[api:EngineOptions#version|version]], of the engine and of the draft, moves with any value: the page then shows them all
+again, whoever changed them. [[api:EngineOptions#registered|registered]] gives the option as the plugins left it, so the
+slider has the right bounds even if a mod changed them. For all of them, go through [[api:EngineOptions#pages|pages]].
+Registered in the place of `mightylib:options`, your screen opens wherever the one of the engine did.
 
 ## The options of the engine
 

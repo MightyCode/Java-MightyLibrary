@@ -504,6 +504,15 @@ public abstract class Screen implements IView {
 
     void setPauseScreen() { pauseScreen = true; }
 
+    boolean isPauseScreen() { return pauseScreen; }
+
+    // Whether its player asks for the pause of the scene; the key that also goes back from the screen only does that
+    boolean isPauseAsked() {
+        try (Running ignored = new Running(this)) {
+            return drivers().inputPressed(MenuActions.PAUSE) && !drivers().inputPressed(MenuActions.BACK);
+        }
+    }
+
     // Not seen yet, it would hold the inputs without a way out: going back closes it, without its code, not launched
     private void updateWhileLoading() {
         if (closesOnBack && (drivers().inputPressed(MenuActions.BACK)
