@@ -265,10 +265,6 @@ public final class BatchFormat {
         return instance ? instanceSlotOffsets : vertexSlotOffsets;
     }
 
-    int templateIndexCount() {
-        return templateIndices == null ? 0 : templateIndices.length;
-    }
-
     /**
      * Null when a program with these active attributes reads this format: each active attribute is an attribute of
      * the format, at its location, with its components and a matching GLSL type (float vector for FLOAT and

@@ -81,10 +81,6 @@ final class SVGScanner {
         return true;
     }
 
-    String remaining() {
-        return text.substring(position);
-    }
-
     // Number at the cursor (no whitespace skipped), NaN and cursor unchanged when there is none
     float number() {
         int start = position;

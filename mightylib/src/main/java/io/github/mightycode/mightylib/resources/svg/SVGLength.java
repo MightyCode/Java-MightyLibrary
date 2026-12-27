@@ -19,8 +19,6 @@ final class SVGLength {
     static final int AXIS_Y = 1;
     static final int AXIS_OTHER = 2;
 
-    static final SVGLength ZERO = new SVGLength(0, EUnit.NUMBER);
-
     final float value;
     final EUnit unit;
 

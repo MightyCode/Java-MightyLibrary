@@ -153,10 +153,6 @@ final class DemoEntities {
             level.physics().add(body);
             setPosition(x, y);
         }
-
-        boolean isCarried() {
-            return carrier() != null;
-        }
     }
 
     static final class Lever extends DemoEntity {
