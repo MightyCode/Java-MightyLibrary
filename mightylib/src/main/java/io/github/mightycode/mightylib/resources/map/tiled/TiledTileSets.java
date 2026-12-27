@@ -92,7 +92,7 @@ final class TiledTileSets {
             tileSet.setTile(id, properties, shapes);
 
             JSONArray frames = tile.optJSONArray("animation");
-            if (frames != null && frames.length() > 0) {
+            if (frames != null && !frames.isEmpty()) {
                 TileSet.TileAnimation animation = new TileSet.TileAnimation(id * IDS_PER_TILE, frames.length());
                 for (int f = 0; f < frames.length(); ++f) {
                     JSONObject frame = frames.getJSONObject(f);

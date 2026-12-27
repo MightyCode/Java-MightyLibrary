@@ -134,7 +134,7 @@ public final class ScriptOptions {
         }
         for (Option<?> option : options.get().list()) {
             if (option.identifier().equals(identifier)) {
-                call.result((long) named.size());
+                call.result(named.size());
                 call.result(Kind(option.type().valueClass()));
                 named.add(new Named(option));
                 return;

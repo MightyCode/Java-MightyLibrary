@@ -79,7 +79,7 @@ public final class ShadersGenCom extends BaseCommand {
             entries.put(entry);
 
             message.append("\n  ").append(name);
-            if (entryDefines != null && entryDefines.length() > 0)
+            if (entryDefines != null && !entryDefines.isEmpty())
                 message.append(" (defines: ").append(String.join(", ", new TreeSet<>(entryDefines.keySet())))
                         .append(")");
         }

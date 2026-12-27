@@ -43,15 +43,15 @@ public final class EngineEntityScripting {
 
     public static void Register(ScriptingSection scripting) {
         scripting.entityMethod(Entity.class, "x", ScriptSignature.of("The left side, units")
-                        .returns("x", EScriptType.NUMBER), (entity, call) -> call.result((double) entity.x()))
+                        .returns("x", EScriptType.NUMBER), (entity, call) -> call.result(entity.x()))
                 .entityMethod(Entity.class, "y", ScriptSignature.of("The top side, units")
-                        .returns("y", EScriptType.NUMBER), (entity, call) -> call.result((double) entity.y()))
+                        .returns("y", EScriptType.NUMBER), (entity, call) -> call.result(entity.y()))
                 .entityMethod(Entity.class, "width", ScriptSignature.of("The width, units")
                                 .returns("width", EScriptType.NUMBER),
-                        (entity, call) -> call.result((double) entity.width()))
+                        (entity, call) -> call.result(entity.width()))
                 .entityMethod(Entity.class, "height", ScriptSignature.of("The height, units")
                                 .returns("height", EScriptType.NUMBER),
-                        (entity, call) -> call.result((double) entity.height()))
+                        (entity, call) -> call.result(entity.height()))
                 .entityMethod(Entity.class, "setPosition", ScriptSignature.of("Places the top left corner, units")
                                 .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
                         (entity, call) -> entity.setPosition((float) call.number(0), (float) call.number(1)))
@@ -230,7 +230,7 @@ public final class EngineEntityScripting {
                 .function("frames", ScriptSignature.of("The number of frames of a clip, 0 when the animation has no "
                                 + "clip of this name or its set of animations is not loaded yet")
                                 .argument("clip", EScriptType.SYMBOL).returns("frames", EScriptType.INTEGER),
-                        (animation, call) -> call.result((long) animation.animator().frameCount(Name(call, 0))))
+                        (animation, call) -> call.result(animation.animator().frameCount(Name(call, 0))))
                 .function("clip", ScriptSignature.of("The name of the clip played")
                                 .returnsOptional("clip", EScriptType.STRING),
                         (animation, call) -> call.result(animation.animator().getCurrentName()))
@@ -295,8 +295,8 @@ public final class EngineEntityScripting {
                                 .returns("vx", EScriptType.NUMBER).returns("vy", EScriptType.NUMBER),
                         (body, call) -> {
                             ArcadeBody arcade = Body(body);
-                            call.result((double) arcade.velocityX());
-                            call.result((double) arcade.velocityY());
+                            call.result(arcade.velocityX());
+                            call.result(arcade.velocityY());
                         })
                 .function("setVelocity", ScriptSignature.of("Sets the velocity, units per second")
                                 .argument("vx", EScriptType.NUMBER).argument("vy", EScriptType.NUMBER),
@@ -432,7 +432,7 @@ public final class EngineEntityScripting {
                         })
                 .function("radius", ScriptSignature.of("The radius of its circle, units; 0 for a rectangle")
                                 .returns("radius", EScriptType.NUMBER),
-                        (cutout, call) -> call.result((double) cutout.radius()))
+                        (cutout, call) -> call.result(cutout.radius()))
                 .function("contains", ScriptSignature.of("Whether the point (units) is in the zone (false while "
                                 + "it is disabled)").argument("x", EScriptType.NUMBER)
                                 .argument("y", EScriptType.NUMBER).returns("inside", EScriptType.BOOLEAN),
@@ -540,7 +540,7 @@ public final class EngineEntityScripting {
                 .function("knockbackRemaining", ScriptSignature.of("The time left of the knockback received last, "
                                 + "seconds: a script that sets the velocity waits for 0")
                                 .returns("seconds", EScriptType.NUMBER),
-                        (hurtbox, call) -> call.result((double) hurtbox.knockbackRemaining()))
+                        (hurtbox, call) -> call.result(hurtbox.knockbackRemaining()))
                 .function("setEnabled", ScriptSignature.of("Whether the box can be hit")
                                 .argument("enabled", EScriptType.BOOLEAN),
                         (hurtbox, call) -> hurtbox.setEnabled(call.bool(0)));
@@ -735,8 +735,8 @@ public final class EngineEntityScripting {
             body.follow();
         }
         Entity entity = body.entity();
-        call.result((double) entity.x());
-        call.result((double) entity.y());
+        call.result(entity.x());
+        call.result(entity.y());
         call.result(blocked);
     }
 
@@ -782,8 +782,8 @@ public final class EngineEntityScripting {
     private static void Point(AnimationComponent animation, IHostCall call) {
         Vector2f point = POINT.get();
         if (animation.point(Name(call, 0), point)) {
-            call.result((double) point.x);
-            call.result((double) point.y);
+            call.result(point.x);
+            call.result(point.y);
         } else {
             call.resultNone();
             call.resultNone();
@@ -793,10 +793,10 @@ public final class EngineEntityScripting {
     private static void Box(AnimationComponent animation, IHostCall call) {
         Vector4f box = BOX.get();
         if (animation.box(Name(call, 0), box)) {
-            call.result((double) box.x);
-            call.result((double) box.y);
-            call.result((double) box.z);
-            call.result((double) box.w);
+            call.result(box.x);
+            call.result(box.y);
+            call.result(box.z);
+            call.result(box.w);
         } else {
             for (int i = 0; i < 4; ++i)
                 call.resultNone();
@@ -843,7 +843,7 @@ public final class EngineEntityScripting {
                         })
                 .function("speed", ScriptSignature.of("Units per second where a point gives none (drawn from the "
                                 + "duration when one is given)").returns("speed", EScriptType.NUMBER),
-                        (route, call) -> call.result((double) route.follower().speed()))
+                        (route, call) -> call.result(route.follower().speed()))
                 .function("setDuration", ScriptSignature.of("Seconds of a whole way, pauses not counted: gives the "
                                 + "speed").argument("seconds", EScriptType.NUMBER),
                         (route, call) -> {
@@ -873,10 +873,10 @@ public final class EngineEntityScripting {
                         })
                 .function("direction", ScriptSignature.of("+1 forward along the route, -1 backward (to turn the "
                                 + "image)").returns("direction", EScriptType.INTEGER),
-                        (route, call) -> call.result((long) route.direction()))
+                        (route, call) -> call.result(route.direction()))
                 .function("progress", ScriptSignature.of("The distance from the first point along the route, "
                                 + "units").returns("progress", EScriptType.NUMBER),
-                        (route, call) -> call.result((double) route.progress()))
+                        (route, call) -> call.result(route.progress()))
                 .function("point", ScriptSignature.of("The last point reached or passed, from 1").returns("point",
                                 EScriptType.INTEGER),
                         (route, call) -> call.result((long) route.lastPoint() + 1))
@@ -885,8 +885,8 @@ public final class EngineEntityScripting {
                                 .returns("direction", EScriptType.INTEGER).returns("progress", EScriptType.NUMBER),
                         (route, call) -> {
                             call.result(route.isRunning());
-                            call.result((long) route.direction());
-                            call.result((double) route.progress());
+                            call.result(route.direction());
+                            call.result(route.progress());
                         })
                 .function("restore", ScriptSignature.of("Puts back a state saved, each value left out (nil) kept; "
                                 + "the entity is put there at once").optional("running", EScriptType.BOOLEAN)

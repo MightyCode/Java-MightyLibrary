@@ -200,9 +200,9 @@ final class EntityScripts {
             List<ScriptDeclarable> declarables = api.declarables();
             for (int index = 0; index < declarables.size(); ++index) {
                 ScriptDeclarable entry = declarables.get(index);
-                declarable.call().arg(entry.name()).arg((long) index).invoke();
+                declarable.call().arg(entry.name()).arg(index).invoke();
                 for (ScriptFields.Field field : entry.fields().fields())
-                    declarableField.call().arg(entry.name()).arg(field.name()).arg((long) field.type().ordinal())
+                    declarableField.call().arg(entry.name()).arg(field.name()).arg(field.type().ordinal())
                             .invoke();
             }
             IScriptFunction callback = required("callback");
@@ -234,11 +234,6 @@ final class EntityScripts {
             service.detach(EntityScripts.class, this);
             throw e;
         }
-    }
-
-    /** The methods and the callbacks the scripts of these entities see. */
-    EntityScriptApi api() {
-        return api;
     }
 
     // A method of the registry called by a script: self in its world, of the class of the method
@@ -340,7 +335,7 @@ final class EntityScripts {
             return;
         }
         call.result(componentHandles.handle(found));
-        call.result((long) foundDeclaration);
+        call.result(foundDeclaration);
     }
 
     // The glue makes the functions of the sub-objects of a declaration: its own, then those of the declared classes
@@ -355,7 +350,7 @@ final class EntityScripts {
             List<ScriptedComponent.Function> functions = api.components().get(declared).functions();
             for (int index = 0; index < functions.size(); ++index) {
                 if (given.add(functions.get(index).name()))
-                    componentFunctionFunction.call().arg((long) declaration).arg(functions.get(index).name())
+                    componentFunctionFunction.call().arg(declaration).arg(functions.get(index).name())
                             .arg(componentFunctions.get(declared).get(index)).invoke();
             }
         }
@@ -388,7 +383,7 @@ final class EntityScripts {
         Class<? extends Entity> type = classes.get(id);
         for (int index = 0; index < boundMethods.size(); ++index) {
             if (boundMethods.get(index).type().isAssignableFrom(type))
-                classMethodFunction.call().arg((long) id).arg(boundMethods.get(index).name())
+                classMethodFunction.call().arg(id).arg(boundMethods.get(index).name())
                         .arg(boundFunctions.get(index)).invoke();
         }
     }
@@ -820,12 +815,12 @@ final class EntityScripts {
      * ({@link #LINK} and {@link #LINKS} at the top of self.props only).
      */
     void prop(IScriptRef values, String name, int kind, long integer, double number, String text) {
-        propFunction.call().arg(values).arg(name).arg((long) kind).arg(integer).arg(number).arg(text).invoke();
+        propFunction.call().arg(values).arg(name).arg(kind).arg(integer).arg(number).arg(text).invoke();
     }
 
     /** One element of a list of values of self.props, its index from 1: a kind of {@link #NIL} to {@link #TEXT}. */
     void element(IScriptRef list, int index, int kind, long integer, double number, String text) {
-        propFunction.call().arg(list).arg((long) index).arg((long) kind).arg(integer).arg(number).arg(text).invoke();
+        propFunction.call().arg(list).arg(index).arg(kind).arg(integer).arg(number).arg(text).invoke();
     }
 
     /**
@@ -841,7 +836,7 @@ final class EntityScripts {
 
     /** The same, as the element of a list of values, its index from 1. */
     IScriptRef nested(IScriptRef list, int index, String what) {
-        IScriptCall call = nestedFunction.call().arg(list).arg((long) index).arg(what);
+        IScriptCall call = nestedFunction.call().arg(list).arg(index).arg(what);
         if (!call.invoke(1))
             throw new IllegalStateException(service.lastError());
         return call.ref(0);
@@ -872,7 +867,7 @@ final class EntityScripts {
         declaring = null;
         declaringIndex = -1;
         boolean made = declareFunction.call().arg(type.meta).arg(self).arg(type.data.path())
-                .arg((long) type.data.componentsLine()).invoke();
+                .arg(type.data.componentsLine()).invoke();
         declaring = null;
         declaringIndex = -1;
         if (made) {
@@ -933,7 +928,7 @@ final class EntityScripts {
             throw new IllegalStateException("The reader of the declarable " + declarable.name() + " of "
                     + declarable.plugin() + " made no component");
         declared.add(component);
-        call.result((String) null);
+        call.result(null);
     }
 
     /**
@@ -944,20 +939,20 @@ final class EntityScripts {
     boolean signal(IScriptFunction callback, IScriptRef self, int name, Object value, Entity sender) {
         IScriptCall call = signalFunction.call().arg(callback).arg(self).argSymbol(name);
         if (value == null) {
-            call.arg((long) NIL).arg(0L).arg(0.0).argNone();
+            call.arg(NIL).arg(0L).arg(0.0).argNone();
         } else if (value instanceof Boolean) {
-            call.arg((long) ((Boolean) value ? TRUE : FALSE)).arg(0L).arg(0.0).argNone();
+            call.arg((Boolean) value ? TRUE : FALSE).arg(0L).arg(0.0).argNone();
         } else if (value instanceof Integer || value instanceof Long || value instanceof Short
                 || value instanceof Byte) {
-            call.arg((long) INTEGER).arg(((Number) value).longValue()).arg(0.0).argNone();
+            call.arg(INTEGER).arg(((Number) value).longValue()).arg(0.0).argNone();
         } else if (value instanceof Float || value instanceof Double) {
-            call.arg((long) FLOAT).arg(0L).arg(((Number) value).doubleValue()).argNone();
+            call.arg(FLOAT).arg(0L).arg(((Number) value).doubleValue()).argNone();
         } else if (value instanceof String) {
-            call.arg((long) TEXT).arg(0L).arg(0.0).arg((String) value);
+            call.arg(TEXT).arg(0L).arg(0.0).arg((String) value);
         } else if (value instanceof Entity) {
-            call.arg((long) ENTITY).arg(handle((Entity) value)).arg(0.0).argNone();
+            call.arg(ENTITY).arg(handle((Entity) value)).arg(0.0).argNone();
         } else {
-            call.arg((long) NIL).arg(0L).arg(0.0).argNone();
+            call.arg(NIL).arg(0L).arg(0.0).argNone();
         }
         call.arg(sender == null ? 0L : handle(sender));
         return call.invoke();
@@ -1067,7 +1062,7 @@ final class EntityScripts {
                         .argument("signal", EScriptType.INTEGER)).returns("count", EScriptType.INTEGER),
                 call -> {
                     Entity entity = signaling(call);
-                    call.result((long) entity.emit(nameOf(call, 1), valueOf(call, 2)));
+                    call.result(entity.emit(nameOf(call, 1), valueOf(call, 2)));
                 });
         add(functions, "publish", withValue(withHandle("Publishes a topic of the bus")
                         .argument("topic", EScriptType.INTEGER)),
@@ -1093,7 +1088,7 @@ final class EntityScripts {
                         + "object points at (index 0: an object property, from 1: an element of a list of objects); "
                         + "0 past the end, 1 made, 2 none there").argument("property", EScriptType.INTEGER)
                         .argument("index", EScriptType.INTEGER).returns("status", EScriptType.INTEGER),
-                call -> call.result((long) object(entityOf(call), call.intValue(1), call.intValue(2))));
+                call -> call.result(object(entityOf(call), call.intValue(1), call.intValue(2))));
         add(functions, "savedGet", withHandle("A value of the saved state").argument("key", EScriptType.INTEGER)
                         .returns("kind", EScriptType.INTEGER).returns("integer", EScriptType.INTEGER)
                         .returns("number", EScriptType.NUMBER).returnsOptional("text", EScriptType.STRING),
@@ -1265,30 +1260,30 @@ final class EntityScripts {
 
     private static void savedGet(IHostCall call, Object value) {
         if (value instanceof Boolean) {
-            call.result((long) ((Boolean) value ? TRUE : FALSE));
+            call.result((Boolean) value ? TRUE : FALSE);
             call.result(0L);
             call.result(0.0);
-            call.result((String) null);
+            call.result(null);
         } else if (value instanceof Integer) {
-            call.result((long) INTEGER);
+            call.result(INTEGER);
             call.result(((Integer) value).longValue());
             call.result(0.0);
-            call.result((String) null);
+            call.result(null);
         } else if (value instanceof Float) {
-            call.result((long) FLOAT);
+            call.result(FLOAT);
             call.result(0L);
             call.result(((Float) value).doubleValue());
-            call.result((String) null);
+            call.result(null);
         } else if (value instanceof String) {
-            call.result((long) TEXT);
+            call.result(TEXT);
             call.result(0L);
             call.result(0.0);
             call.result((String) value);
         } else {
-            call.result((long) NIL);
+            call.result(NIL);
             call.result(0L);
             call.result(0.0);
-            call.result((String) null);
+            call.result(null);
         }
     }
 

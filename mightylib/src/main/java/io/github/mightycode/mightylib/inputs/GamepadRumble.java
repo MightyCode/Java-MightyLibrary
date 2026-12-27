@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.Durations;
 
+import java.util.Arrays;
+
 /*
  * The rumble effects of one gamepad, combined by the engine: several at once, each motor at the strongest effect.
  * An effect is a constant intensity on the two motors (low frequency on the left, high frequency on the right) or on
@@ -80,8 +82,7 @@ final class GamepadRumble {
     }
 
     void clear() {
-        for (int i = 0; i < MAX_EFFECTS; ++i)
-            handles[i] = 0;
+        Arrays.fill(handles, 0);
     }
 
     boolean isPlaying(int handle) {
@@ -92,15 +93,6 @@ final class GamepadRumble {
                 return true;
         }
         return false;
-    }
-
-    int count() {
-        int count = 0;
-        for (int handle : handles) {
-            if (handle != 0)
-                ++count;
-        }
-        return count;
     }
 
     // The time of the effects moves on (0 while paused); an effect ends at its duration

@@ -192,7 +192,7 @@ public final class ScriptTweaks {
             int index = ++next;
             groups.put(index, made);
             byFile.put(file, index);
-            call.result((long) index);
+            call.result(index);
         }
 
         private TweakGroup groupOf(IHostCall call) {
@@ -218,8 +218,8 @@ public final class ScriptTweaks {
                                     call.has(8) ? (float) call.number(8) : Float.MAX_VALUE);
                         if (call.has(9))
                             value.step((float) call.number(9));
-                        tweak = value.onChange(() -> set(index, name, (double) value.get()));
-                        call.result((double) value.get());
+                        tweak = value.onChange(() -> set(index, name, value.get()));
+                        call.result(value.get());
                         break;
                     }
                     case INT: {
@@ -229,9 +229,9 @@ public final class ScriptTweaks {
                                     call.has(8) ? (int) call.number(8) : Integer.MAX_VALUE);
                         if (call.has(9))
                             value.step((int) call.number(9));
-                        tweak = value.onChange(() -> set(index, name, (long) value.get()));
+                        tweak = value.onChange(() -> set(index, name, value.get()));
                         call.resultNone();
-                        call.result((long) value.get());
+                        call.result(value.get());
                         break;
                     }
                     case BOOL: {
@@ -289,7 +289,7 @@ public final class ScriptTweaks {
         // Calls of the glue
 
         private IScriptCall setCall(int index, String name) {
-            return set.call().arg((long) index).arg(name);
+            return set.call().arg(index).arg(name);
         }
 
         private void set(int index, String name, double value) {
@@ -309,20 +309,20 @@ public final class ScriptTweaks {
         }
 
         private String read(int index, String name) {
-            IScriptCall call = read.call().arg((long) index).arg(name);
+            IScriptCall call = read.call().arg(index).arg(name);
             if (!call.invoke(1))
                 throw new IllegalStateException(service.lastError());
             return call.string(0);
         }
 
         private void press(int index, String name) {
-            if (!press.call().arg((long) index).arg(name).invoke())
+            if (!press.call().arg(index).arg(name).invoke())
                 Logger.Error(Logger.CATEGORY_SCRIPTS, "The button " + name + " of a script failed: "
                         + service.lastError());
         }
 
         private void forget(int index) {
-            forget.call().arg((long) index).invoke();
+            forget.call().arg(index).invoke();
         }
 
         // The group of a file closed: the file is unloaded, or its new version declares nothing

@@ -155,7 +155,7 @@ class TextureRegionsGLTest {
                     rectangle.setPosition(new Vector2f(left(3 + flip), TOP));
                     renderers.add(rectangle);
                 }
-                material = ((RectangleRenderer) renderers.get(renderers.size() - 1)).material();
+                material = renderers.get(renderers.size() - 1).material();
             }
             runner.frames(5);
 
@@ -251,7 +251,7 @@ class TextureRegionsGLTest {
         Engine engine = Views.engine();
         engine.setBatch2DMode(EBatch2DMode.OFF);
         CapturedDrawing alone = capture.draw(drawing);
-        checkFrames(capture, alone, linear, EBatch2DMode.OFF);
+        checkFrames(alone, linear, EBatch2DMode.OFF);
         for (EBatch2DMode mode : EBatch2DMode.values()) {
             if (mode == EBatch2DMode.OFF)
                 continue;
@@ -259,12 +259,12 @@ class TextureRegionsGLTest {
             engine.setBatch2DMode(mode);
             CapturedDrawing batched = capture.draw(drawing);
             assertTrue(scene.batch2D().lastFrameDraws() > 0, mode + ": nothing batched");
-            checkFrames(capture, batched, linear, mode);
+            checkFrames(batched, linear, mode);
             capture.assertSame(alone, batched, BATCHED, mode.toString());
         }
     }
 
-    private static void checkFrames(Capture capture, CapturedDrawing picture, boolean linear, EBatch2DMode mode) {
+    private static void checkFrames(CapturedDrawing picture, boolean linear, EBatch2DMode mode) {
         CapturedImage image = picture.image();
         for (int draw = 0; draw < DRAWS; ++draw)
             checkFrame(image, draw, linear, mode + ", draw " + draw);

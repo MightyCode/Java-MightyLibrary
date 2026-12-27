@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
-import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

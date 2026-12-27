@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -217,10 +218,8 @@ public final class SVGDrawable implements IGUIDrawable {
             present[state.ordinal()] = id != null && !document.findAll(id).isEmpty();
         }
         // NORMAL absent: no group of a state is told apart, the file is drawn whole
-        if (!present[EGUIState.NORMAL.ordinal()]) {
-            for (int i = 0; i < present.length; ++i)
-                present[i] = false;
-        }
+        if (!present[EGUIState.NORMAL.ordinal()])
+            Arrays.fill(present, false);
         slicePresent = sliceId != null && document.nineSliceMargins(sliceId, margins) != null;
         if (marginsGiven)
             margins.set(givenMargins);

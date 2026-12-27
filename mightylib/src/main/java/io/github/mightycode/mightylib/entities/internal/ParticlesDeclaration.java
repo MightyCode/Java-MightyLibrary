@@ -88,7 +88,7 @@ public final class ParticlesDeclaration {
                                 "particles:setRate"))
                 .function("rate", ScriptSignature.of("What multiplies the rates of the emitters of the effect")
                                 .returns("scale", EScriptType.NUMBER),
-                        (particles, call) -> call.result((double) particles.rate()));
+                        (particles, call) -> call.result(particles.rate()));
         scripting.declarable("particles", FIELDS, ParticlesDeclaration::Make);
     }
 }

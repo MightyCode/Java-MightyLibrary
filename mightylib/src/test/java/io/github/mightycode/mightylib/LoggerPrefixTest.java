@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -14,6 +13,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -43,8 +43,8 @@ class LoggerPrefixTest {
         assertTrue(PREFIXED.matcher("Logger.Warn(CATEGORY, \"--Unknown property\");").find());
         assertTrue(PREFIXED.matcher("Logger.Info(Logger.CATEGORY_ENGINE, \"--Start program\");").find());
         assertTrue(PREFIXED.matcher("Logger.Log(ELogLevel.DEBUG, CATEGORY,\n \"--Loading\");").find());
-        assertTrue(!PREFIXED.matcher("Logger.Warn(CATEGORY, \"Unknown property --x\");").find());
-        assertTrue(!PREFIXED.matcher("System.out.println(\"--Load batch\");").find());
+        assertFalse(PREFIXED.matcher("Logger.Warn(CATEGORY, \"Unknown property --x\");").find());
+        assertFalse(PREFIXED.matcher("System.out.println(\"--Load batch\");").find());
     }
 
     // "file:line: start of the call" of every prefixed message
@@ -57,7 +57,7 @@ class LoggerPrefixTest {
 
         List<String> found = new ArrayList<>();
         for (Path file : files) {
-            String content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+            String content = Files.readString(file);
             Matcher matcher = PREFIXED.matcher(content);
             while (matcher.find()) {
                 int line = 1;

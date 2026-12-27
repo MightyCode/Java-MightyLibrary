@@ -58,7 +58,7 @@ class EntityMethodsTest {
         service = ScriptTestAccess.open();
         scripts = new EntityScripts(service, EntityScriptsTest.Glue(), EntityScriptsTest.Api(scripting -> scripting
                 .entityMethod(Lever.class, "pull", ScriptSignature.of("Pulls the lever")
-                        .returns("pulls", EScriptType.INTEGER), (lever, call) -> call.result((long) ++lever.pulls))
+                        .returns("pulls", EScriptType.INTEGER), (lever, call) -> call.result(++lever.pulls))
                 .callback("onInteract", ScriptSignature.of("Someone interacts").argument("who", EScriptType.ENTITY))));
         helpers = service.load("scripts/helpers.lua", HELPERS.getBytes(StandardCharsets.UTF_8));
     }

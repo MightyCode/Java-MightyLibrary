@@ -262,7 +262,7 @@ class SVGTextureCacheTest {
         cache.drawn(image);
         frame();
         assertTrue(image.isReady());
-        assertEquals(0L + 4L * 18 * 18, cache.bytes());
+        assertEquals(4L * 18 * 18, cache.bytes());
     }
 
     @Test

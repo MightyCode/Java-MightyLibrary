@@ -64,7 +64,7 @@ class SwordFightTest {
                 assertTrue(slime.hurtbox().knockbackRemaining() > 0);
                 assertTrue(SwordFight.bodyOf(slime).velocityX() > 0, "pushed away from the knight");
                 assertTrue(Engine.current().time().game().isFrozen(), "the hit stop");
-                assertTrue(knight.hurtbox().invincibleRemaining() == 0, "the knight was not hit");
+                assertEquals(0, knight.hurtbox().invincibleRemaining(), "the knight was not hit");
 
                 // The sword stays active for 0.1 s: still one hit for this strike
                 for (int tick = 0; tick < 5; ++tick) {

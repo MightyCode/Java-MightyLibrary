@@ -30,7 +30,7 @@ class CutoutCarverTest {
     private static boolean expected(int[] base, CutoutSet2D set, ECutoutSide kept, int left, int top, int px,
                                     int py) {
         boolean zone = set.contains(left + px, top + py);
-        return baseMatter(base, px, py) && (kept == ECutoutSide.OUTSIDE ? !zone : zone);
+        return baseMatter(base, px, py) && ((kept == ECutoutSide.OUTSIDE) != zone);
     }
 
     private static int check(int[] base, CutoutSet2D set, ECutoutSide kept) {

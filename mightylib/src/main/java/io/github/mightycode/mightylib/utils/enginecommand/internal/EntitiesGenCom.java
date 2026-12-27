@@ -281,10 +281,10 @@ public final class EntitiesGenCom extends BaseCommand {
             data.put("scheduler", ScheduledText.Actions(scheduler));
 
         StringBuilder message = new StringBuilder(Line(entity));
-        message.append("\ncomponents: ").append(components.length() == 0 ? "none" : Join(components));
+        message.append("\ncomponents: ").append(components.isEmpty() ? "none" : Join(components));
         if (entity.carrier() != null)
             message.append("\ncarried by ").append(Label(entity.carrier()));
-        if (carried.length() > 0)
+        if (!carried.isEmpty())
             message.append("\ncarries ").append(Join(carried));
         for (String property : links.keySet())
             message.append("\nlink ").append(property).append(" -> ").append(links.get(property));

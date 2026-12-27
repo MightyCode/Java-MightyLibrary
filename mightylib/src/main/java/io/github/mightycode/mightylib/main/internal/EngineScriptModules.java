@@ -281,8 +281,8 @@ public final class EngineScriptModules {
                                 + "units").returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER),
                         call -> {
                             camera(view()).getViewCenter(center);
-                            call.result((double) center.x);
-                            call.result((double) center.y);
+                            call.result(center.x);
+                            call.result(center.y);
                         });
     }
 
@@ -423,12 +423,12 @@ public final class EngineScriptModules {
                         call -> call.result(time().currentTime()))
                 .function("delta", ScriptSignature.of("Seconds the game moved at the last tick (0 in a pause or a "
                         + "freeze)").returns("seconds", EScriptType.NUMBER),
-                        call -> call.result((double) time().deltaTime()))
+                        call -> call.result(time().deltaTime()))
                 .function("real", ScriptSignature.of("The real time at the last tick, seconds since the start of "
                         + "the engine (never paused: menus)").returns("seconds", EScriptType.NUMBER),
                         call -> call.result(time().realTime()))
                 .function("scale", ScriptSignature.of("Speed of the game: 1 normal, 0.5 half, 2 double")
-                        .returns("scale", EScriptType.NUMBER), call -> call.result((double) time().game().scale()))
+                        .returns("scale", EScriptType.NUMBER), call -> call.result(time().game().scale()))
                 .function("setScale", ScriptSignature.of("Sets the speed of the game from the next tick (0 or more: "
                         + "0.5 slow motion)").argument("scale", EScriptType.NUMBER), EngineScriptModules::setScale)
                 .function("freeze", ScriptSignature.of("Stops the game for some real seconds from the next tick (a "

@@ -13,7 +13,7 @@ public final class CutoutPixels {
      * @throws IllegalArgumentException out of the {@code int} pixels (not finite included)
      */
     public static int FloorPixel(float units, float pixelsPerUnit) {
-        double pixel = Math.floor((double) (units * pixelsPerUnit));
+        double pixel = Math.floor(units * pixelsPerUnit);
         if (!(pixel >= Integer.MIN_VALUE && pixel <= Integer.MAX_VALUE))
             throw new IllegalArgumentException("Point out of the pixels: " + units + " units");
         return (int) pixel;

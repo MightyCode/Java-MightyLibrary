@@ -71,7 +71,7 @@ class DebugDraw2DGLTest {
                 // Removed: nothing drawn
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
                 scene.debugDraw().clear();
-                assertTrue(drawn(capture, scene).drawnPixels() == 0);
+                assertEquals(0, drawn(capture, scene).drawnPixels());
 
                 // The materials given back (checked by the leak check of the kit)
                 DebugAccess.debugDraw2D().delete(scene.debugDraw());

@@ -10,8 +10,6 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.List;
 
-import static org.lwjgl.opengl.GL15C.*;
-import static org.lwjgl.opengl.GL30C.*;
 import static org.lwjgl.opengl.GL32C.*;
 
 /**
@@ -189,10 +187,6 @@ final class RingUploader implements IBatchUploader {
     // Blocks waiting for the GPU (tests, command batch)
     int pendingBlocks() {
         return blocks.count();
-    }
-
-    long capacity() {
-        return capacity;
     }
 
     void delete() {

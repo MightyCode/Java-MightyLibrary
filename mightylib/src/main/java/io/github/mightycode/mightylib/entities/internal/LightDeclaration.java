@@ -141,14 +141,14 @@ public final class LightDeclaration {
                                 "light:setIntensity"))
                 .function("intensity", ScriptSignature.of("What its color is multiplied by")
                                 .returns("intensity", EScriptType.NUMBER),
-                        (light, call) -> call.result((double) light.light().getIntensity()))
+                        (light, call) -> call.result(light.light().getIntensity()))
                 .function("setAir", ScriptSignature.of("Its intensity in the air of the lighting (0 or more)")
                                 .argument("intensity", EScriptType.NUMBER),
                         (light, call) -> Check(() -> light.light().setAirIntensity((float) call.number(0)),
                                 "light:setAir"))
                 .function("air", ScriptSignature.of("Its intensity in the air of the lighting")
                                 .returns("intensity", EScriptType.NUMBER),
-                        (light, call) -> call.result((double) light.light().getAirIntensity()))
+                        (light, call) -> call.result(light.light().getAirIntensity()))
                 .function("setRadius", ScriptSignature.of("A circle of this radius, units (more than 0)")
                                 .argument("radius", EScriptType.NUMBER),
                         (light, call) -> SetRadius(Point(light, "setRadius"), call.number(0), "light:setRadius"))
@@ -158,10 +158,10 @@ public final class LightDeclaration {
                                 "light:setSize"))
                 .function("width", ScriptSignature.of("The width of the rectangle it brightens, units")
                                 .returns("width", EScriptType.NUMBER),
-                        (light, call) -> call.result((double) Point(light, "width").getWidth()))
+                        (light, call) -> call.result(Point(light, "width").getWidth()))
                 .function("height", ScriptSignature.of("The height of the rectangle it brightens, units")
                                 .returns("height", EScriptType.NUMBER),
-                        (light, call) -> call.result((double) Point(light, "height").getHeight()))
+                        (light, call) -> call.result(Point(light, "height").getHeight()))
                 .function("setOffset", ScriptSignature.of("Its center at the top left corner of the entity plus "
                                 + "this offset, units").argument("x", EScriptType.NUMBER)
                                 .argument("y", EScriptType.NUMBER),
@@ -179,14 +179,14 @@ public final class LightDeclaration {
                 .function("rotation", ScriptSignature.of("Its turn around its center, degrees")
                                 .returns("degrees", EScriptType.NUMBER),
                         (light, call) -> call.result(
-                                (double) (float) Math.toDegrees(Point(light, "rotation").getRotation())))
+                                (float) Math.toDegrees(Point(light, "rotation").getRotation())))
                 .function("setFalloff", ScriptSignature.of("How it fades from its center to its edge (0 or more, "
                                 + "0: none)").argument("falloff", EScriptType.NUMBER),
                         (light, call) -> Check(() -> Point(light, "setFalloff").setFalloff((float) call.number(0)),
                                 "light:setFalloff"))
                 .function("falloff", ScriptSignature.of("How it fades from its center to its edge")
                                 .returns("falloff", EScriptType.NUMBER),
-                        (light, call) -> call.result((double) Point(light, "falloff").getFalloff()))
+                        (light, call) -> call.result(Point(light, "falloff").getFalloff()))
                 .function("setShadows", ScriptSignature.of("Whether the occluders stop its light")
                                 .argument("shadows", EScriptType.BOOLEAN),
                         (light, call) -> light.light().setShadows(call.bool(0)))
@@ -209,7 +209,7 @@ public final class LightDeclaration {
                             if (depth < 0f)
                                 call.resultNone();
                             else
-                                call.result((double) depth);
+                                call.result(depth);
                         })
                 .function("setTexture", ScriptSignature.of("The texture of its pattern (nil: none), for a light "
                                 + "without set").optional("texture", EScriptType.STRING),
@@ -257,7 +257,7 @@ public final class LightDeclaration {
                         })
                 .function("speed", ScriptSignature.of("The speed of the clips of its set")
                                 .returns("speed", EScriptType.NUMBER),
-                        (light, call) -> call.result((double) Pattern(light, "speed").getCurrentAnimationSpeed()));
+                        (light, call) -> call.result(Pattern(light, "speed").getCurrentAnimationSpeed()));
         scripting.declarable("light", FIELDS, LightDeclaration::Make);
     }
 
@@ -267,8 +267,8 @@ public final class LightDeclaration {
             call.result(entity == null ? 0.0 : entity.width() * 0.5);
             call.result(entity == null ? 0.0 : entity.height() * 0.5);
         } else {
-            call.result((double) light.offsetX());
-            call.result((double) light.offsetY());
+            call.result(light.offsetX());
+            call.result(light.offsetY());
         }
     }
 

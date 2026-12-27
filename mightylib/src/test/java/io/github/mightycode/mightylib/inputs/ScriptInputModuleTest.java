@@ -204,7 +204,7 @@ class ScriptInputModuleTest {
         IScriptFunction loop = helpers.function(helper);
         long[] held = new long[2];
         Allocations.assertNoAllocationPerOperation(count -> {
-            IScriptCall call = loop.call().arg((long) count);
+            IScriptCall call = loop.call().arg(count);
             if (!call.invoke(1))
                 throw new IllegalStateException("the call failed: " + logs);
             held[0] = call.integer(0);

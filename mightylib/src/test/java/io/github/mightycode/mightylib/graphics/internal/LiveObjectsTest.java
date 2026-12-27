@@ -8,8 +8,8 @@ class LiveObjectsTest {
     @Test
     void registeredObjectsAreListedUntilUnregistered() {
         LiveObjects<String> live = new LiveObjects<>();
-        String first = new String("first");
-        String second = new String("second");
+        String first = "first";
+        String second = "second";
         live.register(first);
         live.register(second);
         assertEquals(2, live.count());

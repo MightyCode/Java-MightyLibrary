@@ -273,7 +273,7 @@ class ScriptCombatTest {
     @Test
     void aLeverStruckPublishesIt() {
         List<Object> struck = new ArrayList<>();
-        world.signals().subscribe("struck", (IEntitySignalListener) (signal, value, sender) -> struck.add(value));
+        world.signals().subscribe("struck", (signal, value, sender) -> struck.add(value));
         Entity hero = new Entity("hero").setBox(0, 0, 8, 8);
         hero.add(new Hitbox(8, 0, 8, 8)).setAttack("light");
         world.add(hero);

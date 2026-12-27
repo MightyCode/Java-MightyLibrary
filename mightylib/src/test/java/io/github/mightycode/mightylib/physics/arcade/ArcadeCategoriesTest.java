@@ -149,7 +149,7 @@ class ArcadeCategoriesTest {
         assertEquals(88, rider.pixelY());
         assertTrue(ghost.pixelY() > 88, "falls through: " + ghost.pixelY());
         steps(world, 30, TICK);
-        assertEquals(60 + 32 * 1, rider.pixelX(), "carried by the platform");
+        assertEquals(60 + 32, rider.pixelX(), "carried by the platform");
         assertEquals(70, ghost.pixelX(), "not carried");
 
         // A one-way platform too

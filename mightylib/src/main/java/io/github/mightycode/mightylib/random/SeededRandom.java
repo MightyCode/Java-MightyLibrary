@@ -159,7 +159,7 @@ public final class SeededRandom extends Random {
      * @throws IllegalArgumentException if {@code min} is above {@code max}
      */
     public int range(int min, int max) {
-        return (int) range((long) min, (long) max);
+        return (int) range(min, (long) max);
     }
 
     /**

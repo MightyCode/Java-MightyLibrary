@@ -140,7 +140,7 @@ public final class SoundDeclaration {
                         (sound, call) -> Check(() -> sound.seek((float) call.number(0)), "sound:seek"))
                 .function("position", ScriptSignature.of("The position in the sound, seconds of its file")
                                 .returns("seconds", EScriptType.NUMBER),
-                        (sound, call) -> call.result((double) sound.playedSeconds()))
+                        (sound, call) -> call.result(sound.playedSeconds()))
                 .function("isPlaying", ScriptSignature.of("The sound was launched and is neither over nor stopped")
                                 .returns("playing", EScriptType.BOOLEAN),
                         (sound, call) -> call.result(sound.isPlaying()))
@@ -148,12 +148,12 @@ public final class SoundDeclaration {
                                 + "times").argument("volume", EScriptType.NUMBER),
                         (sound, call) -> Check(() -> sound.setVolume((float) call.number(0)), "sound:setVolume"))
                 .function("volume", ScriptSignature.of("Its volume").returns("volume", EScriptType.NUMBER),
-                        (sound, call) -> call.result((double) sound.volume()))
+                        (sound, call) -> call.result(sound.volume()))
                 .function("setPitch", ScriptSignature.of("Its speed (more than 0, 1: as recorded), kept for the next "
                                 + "times").argument("pitch", EScriptType.NUMBER),
                         (sound, call) -> Check(() -> sound.setPitch((float) call.number(0)), "sound:setPitch"))
                 .function("pitch", ScriptSignature.of("Its speed").returns("pitch", EScriptType.NUMBER),
-                        (sound, call) -> call.result((double) sound.pitch()));
+                        (sound, call) -> call.result(sound.pitch()));
         scripting.declarable("sound", FIELDS, SoundDeclaration::Make);
     }
 }

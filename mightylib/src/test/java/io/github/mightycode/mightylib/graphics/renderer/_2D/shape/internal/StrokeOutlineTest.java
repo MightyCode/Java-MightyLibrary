@@ -63,10 +63,10 @@ class StrokeOutlineTest {
         assertEquals(20 + 2 * 16 * STEP_AREA, area(segment, EStrokeJoin.MITER, EStrokeCap.ROUND, 1), AREA_EPSILON);
         assertEquals(60, area(segment, EStrokeJoin.MITER, EStrokeCap.BUTT, 3), AREA_EPSILON);
         // Nothing for a single point or no width
-        assertTrue(outline.outline(lines(false, new float[]{1, 1, 1, 1}), EStrokeJoin.MITER, EStrokeCap.ROUND,
-                EStrokeCap.ROUND, 4, 1).subpathCount() == 0);
-        assertTrue(outline.outline(segment, EStrokeJoin.MITER, EStrokeCap.ROUND, EStrokeCap.ROUND, 4, 0)
-                .subpathCount() == 0);
+        assertEquals(0, outline.outline(lines(false, new float[]{1, 1, 1, 1}), EStrokeJoin.MITER, EStrokeCap.ROUND,
+                EStrokeCap.ROUND, 4, 1).subpathCount());
+        assertEquals(0, outline.outline(segment, EStrokeJoin.MITER, EStrokeCap.ROUND, EStrokeCap.ROUND, 4, 0)
+                .subpathCount());
     }
 
     @Test
@@ -108,7 +108,7 @@ class StrokeOutlineTest {
         // Dashes [0, 2], [4, 6], [8, 10]
         strokes.fillStroke(line, new float[]{2, 2}, 0, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT,
                 Stroker.DEFAULT_MITER_LIMIT, 0.5f, Collections.emptyList(), TOLERANCE, "test", tessellator, fill);
-        assertEquals(3 * 2 * 1, fill.area(), AREA_EPSILON);
+        assertEquals(3 * 2, fill.area(), AREA_EPSILON);
         // Dashes [0, 2], [3, 5], [6, 8], [9, 10] with square caps of 1: they overlap, [-1, 11] covered once
         strokes.fillStroke(line, new float[]{2, 1}, 0, EStrokeJoin.MITER, EStrokeCap.SQUARE, EStrokeCap.SQUARE,
                 Stroker.DEFAULT_MITER_LIMIT, 1, Collections.emptyList(), TOLERANCE, "test", tessellator, fill);

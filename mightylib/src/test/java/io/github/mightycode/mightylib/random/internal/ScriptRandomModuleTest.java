@@ -112,7 +112,7 @@ class ScriptRandomModuleTest {
                 + "  return sum\n"
                 + "end }").getBytes(StandardCharsets.UTF_8)).function("loop");
         Allocations.assertNoAllocationPerOperation(count -> {
-            IScriptCall call = loop.call().arg((long) count);
+            IScriptCall call = loop.call().arg(count);
             if (!call.invoke(1))
                 throw new IllegalStateException("the call failed");
         }, 2000);

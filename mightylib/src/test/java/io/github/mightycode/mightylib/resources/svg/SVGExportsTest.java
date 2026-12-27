@@ -36,7 +36,7 @@ class SVGExportsTest {
     private static List<String> layers(SVGDocument document) {
         List<String> ids = new ArrayList<>();
         for (SVGNode child : document.root().children()) {
-            assertTrue(child instanceof SVGGroup, child.toString());
+            assertInstanceOf(SVGGroup.class, child, child.toString());
             ids.add(child.id());
         }
         return ids;

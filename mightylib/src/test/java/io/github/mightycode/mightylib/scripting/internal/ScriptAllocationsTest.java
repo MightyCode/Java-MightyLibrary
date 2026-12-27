@@ -41,7 +41,7 @@ class ScriptAllocationsTest {
 
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int index = 0; index < count; ++index) {
-                IScriptCall call = update.call().arg(0.016).arg((long) index).arg(true).argSymbol(walk).arg(script);
+                IScriptCall call = update.call().arg(0.016).arg(index).arg(true).argSymbol(walk).arg(script);
                 if (!call.invoke(4))
                     throw new IllegalStateException("the call failed");
                 sum[0] += call.number(0) + call.integer(1) + (call.bool(2) ? 1 : 0) + (call.isNone(3) ? 1 : 0);
@@ -89,7 +89,7 @@ class ScriptAllocationsTest {
         long[] steps = new long[1];
 
         Allocations.assertNoAllocationPerOperation(count -> {
-            IScriptCall call = loop.call().arg((long) count);
+            IScriptCall call = loop.call().arg(count);
             if (!call.invoke(1))
                 throw new IllegalStateException("the call failed");
             steps[0] = call.integer(0);

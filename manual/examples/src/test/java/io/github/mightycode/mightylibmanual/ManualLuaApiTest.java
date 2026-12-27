@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -34,7 +35,7 @@ class ManualLuaApiTest {
             api = engine.execute("lua api --json");
         }
         assertTrue(api.isSuccess(), api.getMessage());
-        assertTrue(api.getData().getJSONArray("modules").length() > 0, api.getMessage());
+        assertFalse(api.getData().getJSONArray("modules").isEmpty(), api.getMessage());
 
         Path out = Paths.get(System.getProperty(ManualCommandsTest.OUT_PROPERTY));
         Files.createDirectories(out);

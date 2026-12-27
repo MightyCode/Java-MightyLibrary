@@ -121,7 +121,7 @@ public final class TweakMonitor implements ITweakEntry {
 
     static Reader OfBool(BooleanSupplier value) {
         Objects.requireNonNull(value, "value");
-        return () -> value.getAsBoolean() ? "true" : "false";
+        return () -> Boolean.toString(value.getAsBoolean());
     }
 
     static Reader OfVector2(Vector2fc value) {

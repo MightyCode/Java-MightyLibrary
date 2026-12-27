@@ -27,7 +27,7 @@ public final class StackedArcadeGrid implements IArcadeGrid {
     private boolean memoValid;
     private EArcadeCell memoKind;
     private boolean memoWhole;
-    private int[] memoLayers;
+    private final int[] memoLayers;
     private int memoLayerCount;
 
     /**

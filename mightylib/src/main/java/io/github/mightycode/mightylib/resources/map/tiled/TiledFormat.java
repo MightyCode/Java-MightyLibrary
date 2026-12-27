@@ -102,7 +102,7 @@ final class TiledFormat {
         String className = objectClass(object);
         if (shape == EMapObjectShape.POLYGON || shape == EMapObjectShape.POLYLINE) {
             JSONArray points = object.getJSONArray(shape == EMapObjectShape.POLYGON ? "polygon" : "polyline");
-            if (points.length() == 0)
+            if (points.isEmpty())
                 throw error(file, what + ": a " + shape + " without point");
             return TileShape.path(shape, x, y, points(points, file, what), name,
                     TiledProperties.read(object, className, file, classes));

@@ -181,7 +181,7 @@ class ArcadeFitsTest {
         ArcadeWorld2D world = world();
         ArcadeBody other = new ArcadeWorld2D().createActor(0, 0, 8, 8);
         assertThrows(IllegalArgumentException.class, () -> world.fits(other));
-        assertThrows(NullPointerException.class, () -> world.fits((ArcadeBody) null));
+        assertThrows(NullPointerException.class, () -> world.fits(null));
     }
 
     @Test

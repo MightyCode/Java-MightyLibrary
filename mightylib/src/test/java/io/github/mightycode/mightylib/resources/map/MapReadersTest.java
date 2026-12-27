@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.resources.ResourceException;
-import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.ResourceReaders;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.LoaderTestAccess;
@@ -46,7 +45,7 @@ class MapReadersTest {
         MapReadersTestAccess.FakeMapReader fake = new MapReadersTestAccess.FakeMapReader();
         TileMapLoader loader = new TileMapLoader();
         Resources resources = new Resources(new Resources.AllResourcesMethod(), 1, LoaderTestAccess.sources(folder),
-                List.<ResourceLoader>of(loader),
+                List.of(loader),
                 ResourceReaders.builder().add(fake).add(new TextTileMapReader()).build());
         resources.init();
 

@@ -123,9 +123,9 @@ class ScriptComponentTest {
             else if (argument instanceof Integer)
                 call.arg((long) (Integer) argument);
             else if (argument instanceof Double)
-                call.arg((double) (Double) argument);
+                call.arg((Double) argument);
             else if (argument instanceof Boolean)
-                call.arg((boolean) (Boolean) argument);
+                call.arg((Boolean) argument);
             else
                 call.argNone();
         }
@@ -436,7 +436,7 @@ class ScriptComponentTest {
         assertEquals("me", state.get("who"));
         assertEquals(3, invoke(10, "read", "count").integer(0));
         assertEquals("me", invoke(10, "read", "who").string(0));
-        invoke(10, "save", "who", (Object) null);
+        invoke(10, "save", "who", null);
         assertFalse(state.has("who"), "nil removes");
         assertTrue(invoke(10, "read", "absent").isNone(0));
 

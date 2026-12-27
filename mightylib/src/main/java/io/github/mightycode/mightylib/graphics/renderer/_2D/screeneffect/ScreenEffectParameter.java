@@ -274,7 +274,7 @@ public final class ScreenEffectParameter {
      * the nearest of the two (two tables are mixed, not three).
      */
     void fadeTo(String target) {
-        if (fromTexture != null && target.equals(fromTexture)) {
+        if (target.equals(fromTexture)) {
             fromTexture = texture;
             texture = target;
             mix = 1f - mix;

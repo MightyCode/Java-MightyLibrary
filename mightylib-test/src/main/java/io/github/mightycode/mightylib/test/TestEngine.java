@@ -685,10 +685,6 @@ public final class TestEngine implements AutoCloseable {
         return config;
     }
 
-    boolean isHeadless() {
-        return headless;
-    }
-
     boolean isClosed() {
         return closed;
     }
@@ -894,7 +890,7 @@ public final class TestEngine implements AutoCloseable {
             return;
 
         try {
-            Files.walkFileTree(folder, new SimpleFileVisitor<Path>() {
+            Files.walkFileTree(folder, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                     Files.delete(file);
@@ -936,7 +932,7 @@ public final class TestEngine implements AutoCloseable {
         private final List<Path> folders;
 
         SourcesPlugin(List<Path> folders) {
-            this.folders = Collections.unmodifiableList(new ArrayList<>(folders));
+            this.folders = List.copyOf(folders);
         }
 
         @Override

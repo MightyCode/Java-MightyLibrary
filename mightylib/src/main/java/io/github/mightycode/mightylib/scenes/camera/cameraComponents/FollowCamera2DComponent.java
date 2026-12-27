@@ -162,7 +162,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     /** Follows this point, read at each tick (the vector is kept, not copied); null: the camera stays where it is. */
     public FollowCamera2DComponent setTarget(Vector2fc point) {
-        return setTarget(point == null ? null : (ITarget2D) out -> out.set(point));
+        return setTarget(point == null ? null : out -> out.set(point));
     }
 
     public ITarget2D getTarget() {

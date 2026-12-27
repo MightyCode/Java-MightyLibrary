@@ -18,13 +18,10 @@ import org.json.JSONObject;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The scenes of the demo the smoke test (DemoScenesSmokeGLTest) treats in a particular way, each with its reason. A
@@ -111,7 +108,7 @@ final class SmokeCases {
     // More than the countdown of Duel2D and the way of a shell
     private static final int DUEL_STEPS = 1000;
 
-    static final List<Case> ALL = Collections.unmodifiableList(List.of(
+    static final List<Case> ALL = List.of(
             scene(Resources2D.class, "L loads big textures while the scene runs, P preloads Sprites2D, then Enter "
                     + "switches to it with the textures still loaded: the change of a preloaded scene")
                     .afterSteps(runner -> {
@@ -199,15 +196,15 @@ final class SmokeCases {
                                 .key(SoundMap2D.WALK_RIGHT, 5).frames(5);
                         double position = MusicPosition(runner, "combat");
                         runner.key(SoundMap2D.OTHER_SCENE, 1).frames(2).untilLoaded().frames(5);
-                        assertTrue(runner.scene() instanceof Sound2D, () -> runner.scene().toString());
+                        assertInstanceOf(Sound2D.class, runner.scene(), () -> runner.scene().toString());
                         double other = MusicPosition(runner, "combat");
                         assertTrue(other > position, position + " then " + other);
                         runner.key(SoundMap2D.OTHER_SCENE, 1).frames(2).untilLoaded().frames(5);
-                        assertTrue(runner.scene() instanceof SoundMap2D, () -> runner.scene().toString());
+                        assertInstanceOf(SoundMap2D.class, runner.scene(), () -> runner.scene().toString());
                         double back = MusicPosition(runner, "combat");
                         assertTrue(back > other, other + " then " + back);
                         runner.press(ActionId.ESCAPE, 1).frames(2).untilLoaded().frames(2);
-                        assertTrue(runner.scene() instanceof Menu2D, () -> runner.scene().toString());
+                        assertInstanceOf(Menu2D.class, runner.scene(), () -> runner.scene().toString());
                         JSONObject music = runner.execute("music").getData();
                         assertTrue(music.isNull("current"), music::toString);
                     }),
@@ -217,18 +214,18 @@ final class SmokeCases {
                     .afterSteps(runner -> {
                         runner.key(MusicZone.NEXT, 1).frames(5).key(MusicZone.NEXT, 1).untilLoaded().frames(5);
                         runner.key(SoundMap2D.OTHER_SCENE, 1).frames(2).untilLoaded().frames(5);
-                        assertTrue(runner.scene() instanceof SoundMap2D, () -> runner.scene().toString());
+                        assertInstanceOf(SoundMap2D.class, runner.scene(), () -> runner.scene().toString());
                         JSONObject music = runner.execute("music").getData();
                         assertEquals(TravellingMusic.GENERATED, music.getString("current"));
 
                         runner.key(SoundMap2D.OTHER_SCENE, 1).frames(1).press(ActionId.ESCAPE, 1).frames(1);
-                        assertTrue(runner.scene() instanceof Sound2D, () -> runner.scene().toString());
+                        assertInstanceOf(Sound2D.class, runner.scene(), () -> runner.scene().toString());
                         // Added by its launch
                         assertFalse(runner.execute("zone").isSuccess(), "Sound2D is launched already");
                         assertEquals(TravellingMusic.GENERATED,
                                 runner.execute("music").getData().getString("current"));
                         runner.untilLoaded().frames(2);
-                        assertTrue(runner.scene() instanceof Menu2D, () -> runner.scene().toString());
+                        assertInstanceOf(Menu2D.class, runner.scene(), () -> runner.scene().toString());
                         music = runner.execute("music").getData();
                         assertTrue(music.isNull("current"), music::toString);
                         assertFalse(runner.scene().engine().resources().isExistingResource(MusicData.class,
@@ -245,7 +242,7 @@ final class SmokeCases {
                         runner.press(ActionId.ZONE_NEXT, 1).frames(2).press(ActionId.SPLIT_VIEW, 1).frames(2);
                         assertEquals("models", runner.execute("zone").getData().getString("current"));
                     })
-    ));
+    );
 
     private SmokeCases() {}
 

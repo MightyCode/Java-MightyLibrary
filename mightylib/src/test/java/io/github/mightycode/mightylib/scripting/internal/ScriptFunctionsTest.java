@@ -211,7 +211,7 @@ class ScriptFunctionsTest {
                                 call.result("ada");
                                 call.result(2L);
                             } else {
-                                call.result((String) null);
+                                call.result(null);
                             }
                         }),
                 // An integer given to a result declared as a number
@@ -505,7 +505,7 @@ class ScriptFunctionsTest {
 
         IScriptCall call = script.function("sum").call();
         for (int index = 0; index < 40; ++index)
-            call.arg((long) index);
+            call.arg(index);
         assertTrue(call.invoke(41));
         assertEquals(40 * 39 / 2 + 40, call.integer(0));
         assertEquals(39L, call.integer(40));

@@ -262,7 +262,7 @@ final class TiledObjects {
             case POLYGON:
             case POLYLINE: {
                 JSONArray points = merged.getJSONArray(shape == EMapObjectShape.POLYGON ? "polygon" : "polyline");
-                if (points.length() == 0)
+                if (points.isEmpty())
                     throw TiledFormat.error(context.file, what + ": a " + shape + " without point");
                 float[] coordinates = TiledFormat.points(points, context.file, what);
                 if (shape == EMapObjectShape.POLYGON)

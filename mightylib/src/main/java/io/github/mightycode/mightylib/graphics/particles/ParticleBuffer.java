@@ -35,7 +35,6 @@ public final class ParticleBuffer {
 
     // Words of the instance of a particle, in instances: the values of the batch format, ready but its center, its
     // rotation and its region
-    static final int INSTANCE_SIZE = 4 * 2 + 4;
     static final int INSTANCE_WORDS = 10;
     static final int INSTANCE_COLOR = 9;
 

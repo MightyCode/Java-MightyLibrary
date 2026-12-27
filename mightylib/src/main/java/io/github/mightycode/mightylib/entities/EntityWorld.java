@@ -991,11 +991,11 @@ public final class EntityWorld {
     // Where the scripts of the entities come from: the engine of the thread when null (a test sets its own)
     private ScriptSource scriptSource;
 
-    final ScriptSource scriptSource() {
+    ScriptSource scriptSource() {
         return scriptSource;
     }
 
-    final void setScriptSource(ScriptSource source) {
+    void setScriptSource(ScriptSource source) {
         scriptSource = source;
     }
 

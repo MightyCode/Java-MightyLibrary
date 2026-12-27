@@ -124,7 +124,7 @@ final class DemoEntities {
     }
 
     static final class Box extends DemoEntity {
-        private ArcadeBody body;
+        private final ArcadeBody body;
 
         Box(EntitiesLevel level, String name, float x, float y, float width, float height) {
             super(level, name);
@@ -152,10 +152,6 @@ final class DemoEntities {
             body.setVelocity(0, 0);
             level.physics().add(body);
             setPosition(x, y);
-        }
-
-        boolean isCarried() {
-            return carrier() != null;
         }
     }
 

@@ -117,7 +117,7 @@ class SVGValuesTest {
         String[] invalid = {"#ff", "#ggg", "#12345", "rgb(1,2)", "rgb(1,2,3", "rgb(1,2,3) x", "hsl(1,2,3)",
                 "notacolor", "", "   ", null};
         for (String text : invalid)
-            assertEquals(SVGColors.INVALID, SVGColors.parse(text), String.valueOf(text));
+            assertEquals(SVGColors.INVALID, SVGColors.parse(text), text);
     }
 
     @Test
@@ -146,7 +146,7 @@ class SVGValuesTest {
                 "matrix(1 2 3 4 5)", "translate(1 2 3)", "skewX(1 2)", "translate 1",
                 "Translate(1)", "skewx(10)", "SCALE(2)", null};
         for (String text : invalid)
-            assertNull(SVGValues.transform(text), String.valueOf(text));
+            assertNull(SVGValues.transform(text), text);
     }
 
     private static void assertPoint(float x, float y, String transform, float px, float py) {

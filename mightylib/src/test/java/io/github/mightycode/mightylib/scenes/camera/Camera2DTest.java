@@ -10,9 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 // A 2D camera without window: screen to world under translation, zoom and rotation, the point kept by the zoom
 class Camera2DTest {
@@ -270,7 +268,7 @@ class Camera2DTest {
 
         // The same output vector is written and returned
         Vector2f out = new Vector2f(-1f, -1f);
-        assertTrue(out == camera.getViewCenter(out));
+        assertSame(out, camera.getViewCenter(out));
     }
 
     // A zoom around the center keeps the center; around a corner it keeps the corner and moves the center

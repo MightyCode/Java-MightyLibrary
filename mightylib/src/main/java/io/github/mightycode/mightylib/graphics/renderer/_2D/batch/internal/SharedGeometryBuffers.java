@@ -93,11 +93,6 @@ public final class SharedGeometryBuffers implements IGLSharedState {
         }
     }
 
-    // The geometry of this format, null when none was made
-    Geometry geometryOrNull(BatchFormat format) {
-        return geometries.get(format);
-    }
-
     // The frame of the engine (the frames in flight of a range given back)
     long frame() {
         if (batches == null)

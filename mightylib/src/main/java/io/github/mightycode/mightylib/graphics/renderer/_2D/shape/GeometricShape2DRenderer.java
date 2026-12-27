@@ -254,11 +254,6 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         strokeMesh.addStrokeFillFringe(strokeFringe.build(), -1f, StrokeMesh.STROKE_COLOR);
     }
 
-    // Number of builds of the geometry, for the tests
-    final int geometryBuilds() {
-        return strokeBuild.builds();
-    }
-
     @Override
     BatchFormat batchFormat() {
         return BatchFormats.STROKE;

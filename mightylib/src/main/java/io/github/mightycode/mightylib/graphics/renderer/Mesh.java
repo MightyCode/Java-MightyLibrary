@@ -586,11 +586,6 @@ public class Mesh {
         return cpuData;
     }
 
-    // The rank of the vbo of this channel, -1 when none
-    int vboOfChannel(int channel) {
-        return vbosChannel.indexOf(channel);
-    }
-
     int vboChannel(int vbo) {
         return vbosChannel.get(vbo);
     }
