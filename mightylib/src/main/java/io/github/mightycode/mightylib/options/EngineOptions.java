@@ -187,13 +187,48 @@ public final class EngineOptions implements IOptionValues {
     public <T> void set(Option<T> option, T value) {
         checkMainThread();
         State<T> state = state(option);
+        if (change(state, Allowed(state.option, value, this)))
+            applyEffects(List.of(state));
+    }
+
+    // The nearest value the registered option allows with these values of the others
+    static <T> T Allowed(Option<T> option, T value, IOptionValues values) {
         Objects.requireNonNull(value, "value");
-        T allowed = value.equals(state.option.defaultValue()) ? value : state.option.type().constrain(value, this);
+        T allowed = value.equals(option.defaultValue()) ? value : option.type().constrain(value, values);
         if (allowed == null)
             throw new IllegalArgumentException("The option " + option + " does not allow " + value + ": "
-                    + state.option.type().allowed(this));
-        if (change(state, allowed))
-            applyEffects(List.of(state));
+                    + option.type().allowed(values));
+        return allowed;
+    }
+
+    /**
+     * Values to choose without changing anything, then to apply together ({@link OptionDraft#apply}): a screen of
+     * options does it for those that change the display. Empty at first. Main thread.
+     */
+    public OptionDraft draft() {
+        checkMainThread();
+        return new OptionDraft(this);
+    }
+
+    // By OptionDraft: values already allowed, of the class of their option
+    void setAll(Map<Option<?>, Object> values) {
+        List<State<?>> changed = new ArrayList<>();
+        for (Map.Entry<Option<?>, Object> entry : values.entrySet()) {
+            State<?> state = state(entry.getKey());
+            if (changeTo(state, entry.getValue()))
+                changed.add(state);
+        }
+        applyEffects(changed);
+    }
+
+    private <T> boolean changeTo(State<T> state, Object value) {
+        return change(state, state.option.type().valueClass().cast(value));
+    }
+
+    // Before the first change of several
+    void checkNotApplying(Collection<Option<?>> toChange) {
+        for (Option<?> option : toChange)
+            state(option).checkNotApplying();
     }
 
     /**
@@ -472,7 +507,7 @@ public final class EngineOptions implements IOptionValues {
         return same;
     }
 
-    private void checkMainThread() {
+    void checkMainThread() {
         if (!engine.mainThread().isCurrent())
             throw new IllegalStateException("The options change on the main thread of their engine");
     }
