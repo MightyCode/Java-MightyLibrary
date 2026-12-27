@@ -17,6 +17,7 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -446,6 +447,39 @@ class SVGGeometryTest {
             assertEquals(KIND_FILL, SVGGeometry.ShaderKind(KIND_STROKE_FILL));
             assertEquals(SVGGeometry.SHADER_STROKE_FRINGE, SVGGeometry.ShaderKind(KIND_STROKE_FRINGE));
             assertEquals(KIND_STROKE, SVGGeometry.ShaderKind(KIND_STROKE));
+        }
+    }
+
+    // Small closed shapes under a stroke ten times as wide, up to the finest levels: a circle, then clipped, then with
+    // dashes, a star (not convex). The joins of all their points meet in one place: once seconds, or refused
+    @Test
+    void aStrokeMuchWiderThanItsShape() {
+        String stroke = " stroke='black' stroke-width='6' fill='none'";
+        String circle = "<circle cx='5' cy='5' r='0.3'" + stroke;
+        String star = "<path d='M5 4.7 L5.1 4.9 L5.3 5 L5.1 5.1 L5 5.3 L4.9 5.1 L4.7 5 L4.9 4.9 Z'"
+                + " stroke-linejoin='round'" + stroke + "/>";
+        String clip = "<clipPath id='c'><rect x='5' width='10' height='10'/></clipPath>";
+        for (int level : new int[]{4, 10, 12}) {
+            double disc = Math.PI * Math.pow(0.3 + drawnHalfWidth(6, level, 1), 2);
+            List<LogEntry> problems = new CopyOnWriteArrayList<>();
+            ILogListener listener = entry -> {
+                if (entry.level().isProblem())
+                    problems.add(entry);
+            };
+            Logger.AddListener(listener);
+            try {
+                assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                    assertEquals(disc, areaOfKind(build(circle + "/>", level), KIND_STROKE_FILL), disc * 0.01);
+                    assertEquals(disc / 2, areaOfKind(build(clip + circle + " clip-path='url(#c)'/>", level),
+                            KIND_STROKE_FILL), disc * 0.01);
+                    assertTrue(areaOfKind(build(circle + " stroke-dasharray='0.2 0.05'/>", level),
+                            KIND_STROKE_FILL) > disc * 0.7);
+                    assertTrue(areaOfKind(build(star, level), KIND_STROKE_FILL) > disc * 0.9);
+                });
+            } finally {
+                Logger.RemoveListener(listener);
+            }
+            assertEquals(List.of(), problems);
         }
     }
 

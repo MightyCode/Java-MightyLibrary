@@ -170,6 +170,64 @@ class StrokeOutlineTest {
         }
     }
 
+    // Small closed polylines under a stroke about as wide as them: convex, concave or crossing themselves, in both
+    // directions, against the distance to the line; the inner side left out only when nothing stays uncovered
+    @Test
+    void smallClosedShapesUnderAWideStroke() {
+        Random random = new Random(20261227L);
+        for (int test = 0; test < 150; test++) {
+            int points = 3 + random.nextInt(8);
+            boolean onAnEllipse = test % 2 == 0;
+            float radiusX = 2 + random.nextFloat() * 8, radiusY = 2 + random.nextFloat() * 8;
+            int direction = random.nextBoolean() ? 1 : -1;
+            float[] coordinates = new float[points * 2];
+            for (int i = 0; i < points; i++) {
+                double angle = direction * 2 * Math.PI * (i + 0.8 * random.nextDouble()) / points;
+                float reach = onAnEllipse ? 1 : 0.2f + 0.8f * random.nextFloat();
+                coordinates[i * 2] = 500 + reach * radiusX * (float) Math.cos(angle);
+                coordinates[i * 2 + 1] = -300 + reach * radiusY * (float) Math.sin(angle);
+            }
+            float halfWidth = (0.3f + random.nextFloat()) * Math.min(radiusX, radiusY);
+            area(lines(true, coordinates), EStrokeJoin.ROUND, EStrokeCap.ROUND, halfWidth);
+            for (int sample = 0; sample < 100; sample++) {
+                double x = 500 + (random.nextDouble() * 2 - 1) * 20, y = -300 + (random.nextDouble() * 2 - 1) * 20;
+                double distance = distance(coordinates, true, x, y);
+                String where = "case " + test + ", point " + x + ", " + y + " at " + distance + " for a half width "
+                        + halfWidth;
+                if (distance < halfWidth * 0.99 - 0.02)
+                    assertTrue(FillChecks.covers(fill, x, y), "not covered: " + where);
+                else if (distance > halfWidth * 1.01 + 0.02)
+                    assertFalse(FillChecks.covers(fill, x, y), "covered: " + where);
+            }
+        }
+    }
+
+    @Test
+    void theInnerSideIsLeftOutWhenTheStrokeCoversAConvexShape() {
+        // A square of side 10: its largest circle inside has a radius of 5
+        for (float[] square : new float[][]{{0, 0, 10, 0, 10, 10, 0, 10}, {0, 0, 0, 10, 10, 10, 10, 0}}) {
+            Polylines lines = lines(true, square);
+            assertEquals(2, subpaths(lines, 4.9f));
+            assertEquals(1, subpaths(lines, 5.1f));
+            assertEquals(20 * 20, area(lines, EStrokeJoin.MITER, EStrokeCap.BUTT, 5), AREA_EPSILON);
+        }
+        // A pentagram turns always to the same side, twice around: not convex; nor is a bow tie, of no area
+        float[] pentagram = new float[10];
+        for (int i = 0; i < 5; i++) {
+            pentagram[i * 2] = 10 * (float) Math.cos(4 * Math.PI * i / 5);
+            pentagram[i * 2 + 1] = 10 * (float) Math.sin(4 * Math.PI * i / 5);
+        }
+        assertEquals(2, subpaths(lines(true, pentagram), 50));
+        assertEquals(2, subpaths(lines(true, new float[]{0, 0, 10, 10, 10, 0, 0, 10}), 50));
+        // A segment walked there and back
+        assertEquals(2, subpaths(lines(true, new float[]{0, 0, 10, 0}), 50));
+    }
+
+    private int subpaths(Polylines lines, float halfWidth) {
+        return outline.outline(lines, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT,
+                Stroker.DEFAULT_MITER_LIMIT, halfWidth).subpathCount();
+    }
+
     private static double distance(float[] coordinates, boolean closed, double x, double y) {
         int points = coordinates.length / 2;
         double best = Double.MAX_VALUE;

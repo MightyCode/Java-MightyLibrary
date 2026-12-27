@@ -17,10 +17,12 @@ Steps are game commands (see `help` in the game) plus:
     leakcheck SCENE [N] [VIA]       load SCENE, do one round trip through VIA (default Menu2D) to warm up,
                                     count, do N round trips (default 2), count again and
                                     print "no leak" or only the counters that changed (OpenGL objects,
-                                    sounds across scenes); a scene with its words between quotes:
+                                    sounds across scenes) and change again over N more round trips; a scene
+                                    with its words between quotes:
                                     leakcheck 'room prototype 0' 3 menu
                                     (the window of the tweaks is closed during the check, opened again after;
-                                    each scene stays until its SVG geometries and images are made)
+                                    each scene stays until its SVG geometries and images are made; the cursor is
+                                    simulated out of the window, where it stays until the mouse moves)
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
                                     ("log level ..." and "log file" are the command log of the game)
     drag X1 Y1 X2 Y2 [--hold S]     press the left button at X1 Y1, move to X2 Y2 in steps during S seconds
@@ -452,11 +454,23 @@ def leak_check_arguments(step):
     return " ".join(words[1].split()), trips, " ".join(via.split())
 
 
+# Out of any window, in window pixels
+CURSOR_AWAY = "input mouse -10000 -10000"
+
+
+def change_scene_unhovered(connection, reader, timeout, scene):
+    # The cursor away first: an element under it draws its hovered look, whose objects are made at its first draw (a
+    # renderer for each look of an SVG button or row), so the mouse of the user would change the counts. Asked again
+    # at each scene: a real move takes the cursor back
+    mighty.send(connection, reader, CURSOR_AWAY)
+    return change_scene(connection, reader, timeout, scene)
+
+
 def round_trips(connection, reader, timeout, scene, via, trips):
     # trips round trips from scene to via and back; False, the error printed, when a scene does not load
     for _ in range(trips):
         for target in (via, scene):
-            answer, loaded = change_scene(connection, reader, timeout, target)
+            answer, loaded = change_scene_unhovered(connection, reader, timeout, target)
             if not loaded:
                 print(f"> leakcheck {scene}\n  ERR loading {target}: {compact(answer)}")
                 return False
@@ -491,8 +505,12 @@ def leak_check(connection, reader, timeout, step):
             mighty.send(connection, reader, "tweak window")
 
 
+def changed_counters(before, after):
+    return [key for key in sorted(set(before) | set(after)) if before.get(key, 0) != after.get(key, 0)]
+
+
 def leak_check_counts(connection, reader, timeout, scene, trips, via):
-    answer, loaded = change_scene(connection, reader, timeout, scene)
+    answer, loaded = change_scene_unhovered(connection, reader, timeout, scene)
     if not loaded:
         print(f"> leakcheck {scene}\n  ERR {compact(answer)}")
         return False
@@ -506,12 +524,22 @@ def leak_check_counts(connection, reader, timeout, scene, trips, via):
         return False
     after = leak_snapshot(connection, reader, timeout)
 
-    changes = [f"{key} {before.get(key, 0)}->{after.get(key, 0)}"
-               for key in sorted(set(before) | set(after)) if before.get(key, 0) != after.get(key, 0)]
-    if changes:
-        print(f"> leakcheck {scene}\n  LEAK after {trips} round trip(s) via {via}: " + ", ".join(changes))
-        return False
-    print(f"> leakcheck {scene}  no leak ({trips} round trip(s) via {via})")
+    note = ""
+    changed = changed_counters(before, after)
+    if changed:
+        # A leak grows at each round trip: counted again after as many. What changed once (the mouse moved by the user
+        # over the scene during a count) is only noted
+        if not round_trips(connection, reader, timeout, scene, via, trips):
+            return False
+        last = leak_snapshot(connection, reader, timeout)
+        trips *= 2
+        leaks = [key for key in changed_counters(after, last) if last.get(key, 0) != before.get(key, 0)]
+        if leaks:
+            print(f"> leakcheck {scene}\n  LEAK after {trips} round trip(s) via {via}: "
+                  + ", ".join(f"{key} {before.get(key, 0)}->{last.get(key, 0)}" for key in leaks))
+            return False
+        note = "; changed once: " + ", ".join(f"{key} {before.get(key, 0)}->{after.get(key, 0)}" for key in changed)
+    print(f"> leakcheck {scene}  no leak ({trips} round trip(s) via {via}{note})")
     return True
 
 

@@ -8,10 +8,10 @@ import java.util.List;
 /**
  * Fills polylines (every subpath closed) under a fill rule: triangles without overlap, the outline of the filled area
  * on its real edges, any crossing, overlap, hole or nesting resolved. Three steps: the edges are cut at their
- * crossings (a grid of cells tests only neighbor edges), then the faces of the planar graph they make are kept by
- * their winding number and the rule, their edges gathered into outer edges and holes, and each outer edge with its
- * holes is cut into ears, the holes joined by bridges. A single closed subpath that touches nothing goes straight to
- * the ears.
+ * crossings (a grid of cells tests only neighbor edges, in a crowded cell only those that overlap along an axis),
+ * then the faces of the planar graph they make are kept by their winding number and the rule, their edges gathered
+ * into outer edges and holes, and each outer edge with its holes is cut into ears, the holes joined by bridges. A
+ * single closed subpath that touches nothing goes straight to the ears.
  * <p>
  * {@link #fillClipped} fills the intersection of the polylines with regions (clips) in the same graph: each edge and
  * each face keeps a winding number per path, and a face is filled when it is inside every path under the rule of
@@ -45,6 +45,8 @@ public final class PathTessellator {
     // Most pairs of edges tested by one pass (about 5 ns each, 15 when they meet): many edges in a few cells would
     // otherwise take minutes; beyond them the fill is dropped with a WARNING
     private static final long MAX_PAIRS = 2_000_000_000L;
+    // A cell of this many edges or more is swept: its edges sorted along an axis, only those that overlap on it tested
+    private static final int SWEEP_MIN = 64;
     private static final int MAX_CELLS_PER_SIDE = 1024;
     // Most entries of the edges in the cells of the grid (an edge in every cell it passes through): long edges across
     // the grid would otherwise ask for gigabytes before any other bound; beyond them the fill is dropped with a WARNING
@@ -91,6 +93,8 @@ public final class PathTessellator {
     private int[] cellStart = new int[2], cellEdges = new int[64];
     private int cellsX, cellsY;
     private long cellWidth, cellHeight;
+    // For each cell of SWEEP_MIN edges or more, whether its edges are sorted along y (else along x)
+    private boolean[] cellAlongY = new boolean[1];
     // Whether the cells of the last pass gave more than MAX_PAIRS pairs of edges to test (none tested)
     private boolean tooManyPairs;
     // Entries counted by the first pass of buildCells, and whether they went beyond MAX_CELL_ENTRIES (nothing placed)
@@ -407,7 +411,7 @@ public final class PathTessellator {
         if (!buildCells())
             return true;
         int cells = cellsX * cellsY;
-        if (pairs(cells) > MAX_PAIRS) {
+        if (sortFullCells(cells) > MAX_PAIRS) {
             tooManyPairs = true;
             return true;
         }
@@ -417,9 +421,14 @@ public final class PathTessellator {
         for (int cell = 0; cell < cells; cell++) {
             int from = cellStart[cell];
             int to = cellStart[cell + 1];
+            boolean swept = to - from >= SWEEP_MIN;
+            boolean alongY = swept && cellAlongY[cell];
             for (int i = from; i < to; i++) {
                 int e = cellEdges[i];
+                int end = swept ? maxAlong(e, alongY) : 0;
                 for (int j = i + 1; j < to; j++) {
+                    if (swept && minAlong(cellEdges[j], alongY) > end)
+                        break;
                     testPair(e, cellEdges[j]);
                     if (splitCount > mergeAt) {
                         mergeSplits();
@@ -434,12 +443,77 @@ public final class PathTessellator {
         return splitCount > 0;
     }
 
-    // The pairs of edges the cells give to test
-    private long pairs(int cells) {
+    // Sorts the edges of the cells to sweep; the pairs of edges the cells give to test (the count stops past MAX_PAIRS)
+    private long sortFullCells(int cells) {
+        if (cellAlongY.length < cells)
+            cellAlongY = new boolean[cells];
         long pairs = 0;
-        for (int cell = 0; cell < cells; cell++) {
-            long edges = cellStart[cell + 1] - cellStart[cell];
-            pairs += edges * (edges - 1) / 2;
+        for (int cell = 0; cell < cells && pairs <= MAX_PAIRS; cell++) {
+            int from = cellStart[cell], to = cellStart[cell + 1];
+            long edges = to - from;
+            if (edges < SWEEP_MIN) {
+                pairs += edges * (edges - 1) / 2;
+                continue;
+            }
+            boolean alongY = overlapAlong(cell, true) < overlapAlong(cell, false);
+            cellAlongY[cell] = alongY;
+            pairs += sortCell(from, to, alongY);
+        }
+        return pairs;
+    }
+
+    private int minAlong(int e, boolean alongY) {
+        return alongY ? Math.min(ey0[e], ey1[e]) : Math.min(ex0[e], ex1[e]);
+    }
+
+    private int maxAlong(int e, boolean alongY) {
+        return alongY ? Math.max(ey0[e], ey1[e]) : Math.max(ex0[e], ex1[e]);
+    }
+
+    // How much the edges of a cell overlap on an axis: the mean length of their parts in the cell over the length they
+    // all cover there (1: each one all along it, near 0: short ones after one another)
+    private double overlapAlong(int cell, boolean alongY) {
+        long cellFrom = alongY ? cell / cellsX * cellHeight : cell % cellsX * cellWidth;
+        long cellTo = cellFrom + (alongY ? cellHeight : cellWidth);
+        long lowest = cellTo, highest = cellFrom, sum = 0;
+        int from = cellStart[cell], to = cellStart[cell + 1];
+        for (int i = from; i < to; i++) {
+            long low = Math.max(cellFrom, minAlong(cellEdges[i], alongY));
+            long high = Math.min(cellTo, maxAlong(cellEdges[i], alongY));
+            // A cell a segment only passes beside (registerEdge takes a row more)
+            if (low > high)
+                continue;
+            lowest = Math.min(lowest, low);
+            highest = Math.max(highest, high);
+            sum += high - low;
+        }
+        return highest > lowest ? (double) sum / (highest - lowest) / (to - from) : 1;
+    }
+
+    // Sorts the edges of a cell by their start along an axis; the pairs of them that overlap on it
+    private long sortCell(int from, int to, boolean alongY) {
+        int count = to - from;
+        ensureKeys(count);
+        for (int i = 0; i < count; i++) {
+            int e = cellEdges[from + i];
+            keys[i] = ((long) minAlong(e, alongY) << 32) | e;
+        }
+        sortKeys(count);
+        long pairs = 0;
+        for (int i = 0; i < count; i++) {
+            int e = (int) keys[i];
+            cellEdges[from + i] = e;
+            // The edges after it that start at its end or before
+            long end = ((long) maxAlong(e, alongY) << 32) | 0xFFFFFFFFL;
+            int low = i + 1, high = count;
+            while (low < high) {
+                int middle = (low + high) >>> 1;
+                if (keys[middle] <= end)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+            pairs += low - i - 1;
         }
         return pairs;
     }
