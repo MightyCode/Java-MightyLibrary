@@ -154,7 +154,8 @@ class MenuScreenGLTest {
         assertTrue(scene.screens().isEmpty());
 
         // An entry that closes is validated
-        scene.screens().open(new MenuScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back").add("Resume"));
+        scene.screens().open(new MenuScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back")
+                .add("Resume"));
         runner.frames(2);
         key(runner, GLFW_KEY_ENTER);
         assertHeard("validate");

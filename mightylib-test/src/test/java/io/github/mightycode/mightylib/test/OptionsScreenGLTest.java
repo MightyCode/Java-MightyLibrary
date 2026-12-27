@@ -768,7 +768,8 @@ class OptionsScreenGLTest {
         assertSame(screen, runner.scene().screens().top());
 
         MenuScreen own = new MenuScreen().setTitle("Mine").add("Keep").add("Undo");
-        openAt(runner, "Image", new OptionsScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back").setConfirmScreen(() -> own));
+        openAt(runner, "Image", new OptionsScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back")
+                .setConfirmScreen(() -> own));
         press(GLFW_KEY_RIGHT);
         click(button("Apply"));
         assertSame(own, runner.scene().screens().top());
