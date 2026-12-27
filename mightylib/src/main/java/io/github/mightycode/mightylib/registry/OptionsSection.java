@@ -1,15 +1,18 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.options.ChoiceType;
 import io.github.mightycode.mightylib.options.IOptionEffect;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDeclaration;
+import io.github.mightycode.mightylib.options.OptionType;
+import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.Objects;
 
 /**
  * The options of the player a plugin declares (EngineRegistry.options), and the defaults it changes in those of the
- * previous plugins. Their values are read and changed in Engine.options.
+ * previous plugins; the widgets of its types of options. Their values are read and changed in Engine.options.
  */
 public final class OptionsSection {
     private final Registrations registrations;
@@ -95,6 +98,30 @@ public final class OptionsSection {
         registrations.options.update(option.identifier(), new OptionDeclaration<>(declaration.option().hidden(),
                 declaration.effect(), declaration.plugin()));
         Logger.Info(Logger.CATEGORY_ENGINE, "Option " + option + " hidden by " + registry.namespace());
+        return this;
+    }
+
+    /**
+     * Gives the options of this type their widget in the screens of options. A type extending another one takes its
+     * widget unless it has its own; without any, a screen only shows the text of the value.
+     * @param type the class of {@link Option#type}; {@link ChoiceType#TypeClass} for the choices
+     * @throws IllegalStateException if this type has a widget
+     */
+    public <T> OptionsSection widget(Class<? extends OptionType<T>> type, IOptionWidgetFactory<T> widget) {
+        registrations.checkOpen();
+        registrations.optionWidgets.register(registry.namespace(), Objects.requireNonNull(type, "type"),
+                Objects.requireNonNull(widget, "widget"));
+        return this;
+    }
+
+    /**
+     * Replaces the widget a previous plugin (the engine included) gave to the options of this type.
+     * @throws IllegalStateException if this type has no widget
+     */
+    public <T> OptionsSection replaceWidget(Class<? extends OptionType<T>> type, IOptionWidgetFactory<T> widget) {
+        registrations.checkOpen();
+        registrations.optionWidgets.replace(registry.namespace(), Objects.requireNonNull(type, "type"),
+                Objects.requireNonNull(widget, "widget"));
         return this;
     }
 

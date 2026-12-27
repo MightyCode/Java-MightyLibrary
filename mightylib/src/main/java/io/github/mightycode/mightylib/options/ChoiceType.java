@@ -24,6 +24,15 @@ public final class ChoiceType<T> implements OptionType<T> {
         this.dynamic = dynamic;
     }
 
+    /**
+     * This class as the one of a type of values, for what asks it (EngineRegistry.options().replaceWidget): one widget
+     * for the choices of every class of values.
+     */
+    @SuppressWarnings("unchecked") // One class at run time, whatever its values
+    public static <T> Class<ChoiceType<T>> TypeClass() {
+        return (Class<ChoiceType<T>>) (Class<?>) ChoiceType.class;
+    }
+
     static <E extends Enum<E>> ChoiceType<E> OfEnum(Class<E> type) {
         List<E> constants = List.copyOf(EnumSet.allOf(type));
         return new ChoiceType<>(type, values -> constants, false);

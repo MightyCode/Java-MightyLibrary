@@ -27,6 +27,10 @@ public final class MenuActions {
     public static final InputAction NEXT = Of("next");
     /** Shift and Tab. */
     public static final InputAction PREVIOUS = Of("previous");
+    /** Page Up, or the left shoulder button: the page before, the tab at the left. */
+    public static final InputAction PREVIOUS_PAGE = Of("previous_page");
+    /** Page Down, or the right shoulder button: the page after, the tab at the right. */
+    public static final InputAction NEXT_PAGE = Of("next_page");
     /** Left click. */
     public static final InputAction CLICK = Of("click");
 

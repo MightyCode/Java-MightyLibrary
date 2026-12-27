@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
@@ -135,6 +136,7 @@ final class EnginePlugin implements IPlugin {
         if (config.isPlayerDisplay())
             RegisterDisplayOptions(registry.options(), config.getDisplay());
         RegisterOptions(registry.options());
+        EngineOptionWidgets.Register(registry.options());
 
         registry.services().register(EngineServices.SOUND,
                         engine -> new SoundService(engine.resources(), GainTree(engine), OpenALSoundDevice.Open(),
@@ -226,6 +228,8 @@ final class EnginePlugin implements IPlugin {
                 .action(MenuActions.NEXT, key(GLFW_KEY_TAB))
                 .action(MenuActions.PREVIOUS, all(any(key(GLFW_KEY_LEFT_SHIFT), key(GLFW_KEY_RIGHT_SHIFT)),
                         key(GLFW_KEY_TAB)))
+                .action(MenuActions.PREVIOUS_PAGE, any(key(GLFW_KEY_PAGE_UP), button(Gamepad.BUTTON_LEFT_SHOULDER)))
+                .action(MenuActions.NEXT_PAGE, any(key(GLFW_KEY_PAGE_DOWN), button(Gamepad.BUTTON_RIGHT_SHOULDER)))
                 .action(MenuActions.CLICK, mouse(GLFW_MOUSE_BUTTON_LEFT));
     }
 
