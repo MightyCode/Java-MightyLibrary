@@ -367,6 +367,40 @@ class RunStepsTest(unittest.TestCase):
         self.assertEqual(3, len([i for i in scenes if i < counts[0]]))
         self.assertEqual(2, len([i for i in scenes if counts[0] < i < counts[1]]))
 
+    def test_leakcheck_keeps_the_cursor_away_from_each_scene(self):
+        # An element under the mouse of the user makes the objects of its hovered look: one more in the counts
+        game = FakeGame()
+        success, _ = self.run_steps(game, ["leakcheck GUIWidgets2D 1"])
+        self.assertTrue(success)
+        scenes = [i for i, command in enumerate(game.commands) if command.startswith("scene ")]
+        self.assertEqual(5, len(scenes))
+        self.assertEqual([scenario.CURSOR_AWAY] * 5, [game.commands[i - 1] for i in scenes])
+
+    def leakcheck_counting(self, *counts):
+        # A check of one round trip whose counts of a shader are these, in turn
+        game = FakeGame(answers={"gl": [{"sharedElements": {"Shader": {"svg2D": count}}} for count in counts]})
+        success, output = self.run_steps(game, ["leakcheck GUIWidgets2D 1"])
+        return success, output, game.commands.count("sounds")
+
+    def test_leakcheck_reports_what_changes_at_each_round_trip(self):
+        success, output, counts = self.leakcheck_counting(9, 10, 11)
+        self.assertFalse(success)
+        self.assertIn("LEAK after 2 round trip(s) via Menu2D: Shader.svg2D 9->11", output)
+        self.assertEqual(3, counts)
+
+    def test_leakcheck_only_notes_what_changed_once(self):
+        # The mouse over an element at the first count, then at the second one, and no longer after
+        for taken in ((10, 9, 9), (9, 10, 9), (9, 10, 10)):
+            success, output, counts = self.leakcheck_counting(*taken)
+            self.assertTrue(success, taken)
+            self.assertIn(f"no leak (2 round trip(s) via Menu2D; changed once: Shader.svg2D {taken[0]}->{taken[1]})",
+                          output)
+            self.assertEqual(3, counts)
+        success, output, counts = self.leakcheck_counting(9, 9)
+        self.assertTrue(success)
+        self.assertIn("no leak (1 round trip(s) via Menu2D)", output)
+        self.assertEqual(2, counts)
+
     def test_leakcheck_waits_for_the_svg_images_of_each_scene(self):
         # The images of a scene are made a few per frame: the objects of their making exist from the same round trip
         # on only if the scene stays until they are made
