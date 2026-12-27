@@ -13,7 +13,6 @@ import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
-import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -22,8 +21,6 @@ import java.util.concurrent.CompletableFuture;
  * (ListError).
  */
 public final class MainLoop {
-    private final static float NANO_IN_SECOND = 1000000000.0f;
-
     // Turns off the drawing between two ticks in a game that runs (EngineConfig.setInterpolation), to compare
     private static final BoolTweak INTERPOLATION = Tweaks.boolValue("mightylib:render.interpolation", true)
             .describe("Draws what moves between its two last ticks (off: the state of the tick)");

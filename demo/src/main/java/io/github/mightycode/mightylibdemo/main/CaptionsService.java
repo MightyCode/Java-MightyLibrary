@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.sounds.ISoundListener;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -42,8 +43,7 @@ public final class CaptionsService implements IEngineService {
     public void setRecording(boolean recording) {
         this.recording = recording;
         launched.clear();
-        for (int i = 0; i < LINES; ++i)
-            names[i] = null;
+        Arrays.fill(names, null);
         ++changes;
     }
 

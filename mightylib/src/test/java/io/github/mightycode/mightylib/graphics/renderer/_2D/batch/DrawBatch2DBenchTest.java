@@ -38,18 +38,8 @@ class DrawBatch2DBenchTest {
         }
 
         @Override
-        public BatchFormat instancedFormat() {
-            return null;
-        }
-
-        @Override
         public void apply(boolean linear, int lightMode, IViewLight light, IViewCutout cutout, Matrix4f projection,
                           Matrix4f view) {
-        }
-
-        @Override
-        public boolean hasInstanced() {
-            return false;
         }
 
         @Override

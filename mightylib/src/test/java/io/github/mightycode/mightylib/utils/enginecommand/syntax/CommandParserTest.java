@@ -102,7 +102,7 @@ class CommandParserTest {
     // A type that knows a better usage than the branch: its message is given as it is
     @Test
     void aRefusalWithItsOwnUsageGetsNoUsageOfTheBranch() {
-        ArgumentType<String> own = new ArgumentType<String>() {
+        ArgumentType<String> own = new ArgumentType<>() {
             @Override
             public String parse(String word, CommandContext context) {
                 throw CommandSyntaxException.withUsage("Refused ->" + word + "<-. Usage of the type: cmd <own>");

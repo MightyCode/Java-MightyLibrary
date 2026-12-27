@@ -203,7 +203,7 @@ class ResourceDescriber {
                 item.put("sourceFiles", describeSourceFiles(data));
             JSONObject details = new JSONObject();
             data.describeDetails(details);
-            if (details.length() > 0)
+            if (!details.isEmpty())
                 item.put("details", details);
             list.put(item);
         });

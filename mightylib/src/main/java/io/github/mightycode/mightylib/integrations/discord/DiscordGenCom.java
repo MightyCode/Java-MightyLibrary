@@ -25,7 +25,7 @@ final class DiscordGenCom extends BaseCommand {
     static final String COMMAND_NAME = "discord";
 
     // A text of the activity: 2 to 128 characters (quoted when it has spaces)
-    private static final ArgumentType<String> ACTIVITY_TEXT = new ArgumentType<String>() {
+    private static final ArgumentType<String> ACTIVITY_TEXT = new ArgumentType<>() {
         @Override
         public String parse(String word, CommandContext context) {
             int length = word.codePointCount(0, word.length());
