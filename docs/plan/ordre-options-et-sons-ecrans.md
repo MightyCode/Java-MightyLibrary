@@ -147,3 +147,25 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/options-order-and-sounds`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (2026-12-28)
+Branche `feature/options-order-and-sounds`, poussée, sans PR.
+
+**Fait** : les cinq étapes, un commit chacune (`8e6c5c53`, `6d441215`, `cd634eff`, `b864a6b6`, `aa64d0c9`). Notes écrites, non commitées, dans `docs/` de Dualz (`manques-moteur.md` vidé de ses deux lignes, `notes-moteur.md`) et d'Historia (`notes-moteur.md`).
+
+**Écarts au plan** :
+- `EngineOptions.resetPage` et `reset(collection)` appellent toujours les effets dans l'ordre d'enregistrement : sans cela, l'ordre montré aurait changé celui des effets.
+- Démo : une petite classe `MenuSounds` donne les trois sons à un écran, au lieu de les répéter ; aussi sur l'écran de fin de saison et les questions de la serre. Les panneaux de jeu de la serre (`GreenhousePanel`) restent muets.
+- Manuel : `OptionsMenu` a une option « Music », un arbre de gains et un son à lui (`assets/cards`), pour montrer `moveAfter` et `setMoveSound` sur un exemple qui marche. Le son a sa ligne dans `licence.md`.
+
+**Vérifié** :
+- Sur `aa64d0c9` : suite complète (`mvn -o -q test`), 6 441 tests, 0 échec, 26 sautés ; `manual.py build` ; `scenario.py` : écran du moteur dans `GUIWidgets2D` (zone `screens`), pause, `greenhouse:options` et `mightylib:options` dans `Greenhouse2D`, ouverts et quittés au clavier, 0 erreur, 0 avertissement, aucune fuite dans les deux scènes.
+- Les écrans du scénario sont ouverts par la commande `screen open`, pas par les boutons « Stack », « Options » et « Engine options ».
+- Ordre et survol dans les deux écrans : `GreenhouseOptionsScreenTest` ; sons demandés : tests du kit. Aucun son n'a été écouté.
+- Couverture (`tools/coverage.py`) non mesurée, plancher non relevé.
+
+**À vérifier à la main** :
+- `GUIWidgets2D`, zone `screens`, « Stack » puis « Options » : son en changeant de ligne, en changeant de page (Page Up, Page Down, gâchettes hautes), en validant et avec Échap ; page « Sound » dans l'ordre Volume, Music, Sounds, puis les autres.
+- Même écran, à la souris : passer sur un libellé choisit la ligne ; cliquer le libellé d'un slider ne change pas sa valeur.
+- `Greenhouse2D`, pause, « Options » puis « Engine options » : même ordre des pages et des options dans les deux.
+- Un menu à texte blanc sur fond sombre : l'élément choisi se lit bien (gris clair).
