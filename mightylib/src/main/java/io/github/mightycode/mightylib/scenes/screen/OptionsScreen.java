@@ -239,6 +239,32 @@ public final class OptionsScreen extends Screen {
         return this;
     }
 
+    // ---- Sounds: before the opening ----
+
+    /**
+     * {@inheritDoc} Also played when an action changes the page. The questions of this screen and its default
+     * confirmation have the sounds of this one.
+     */
+    @Override
+    public OptionsScreen setMoveSound(String name) {
+        super.setMoveSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public OptionsScreen setValidateSound(String name) {
+        super.setValidateSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public OptionsScreen setBackSound(String name) {
+        super.setBackSound(name);
+        return this;
+    }
+
     /** The page shown; null before the screen is launched, or without any option. */
     public String page() { return page < 0 ? null : pages.get(page); }
 
@@ -610,7 +636,7 @@ public final class OptionsScreen extends Screen {
     }
 
     private Screen ownConfirmScreen() {
-        ConfirmOptionsScreen confirm = new ConfirmOptionsScreen().setTextColor(textColor);
+        ConfirmOptionsScreen confirm = giveSounds(new ConfirmOptionsScreen().setTextColor(textColor));
         if (fontName != null)
             confirm.setFont(fontName);
         if (fontSize > 0)
@@ -655,7 +681,7 @@ public final class OptionsScreen extends Screen {
     protected void onUncovered() { asked = false; }
 
     private MenuScreen question(String words) {
-        MenuScreen question = new MenuScreen().setMessage(words).setTextColor(textColor);
+        MenuScreen question = giveSounds(new MenuScreen().setMessage(words).setTextColor(textColor));
         question.setInputs(drivers());
         if (fontName != null)
             question.setFont(fontName);
@@ -704,6 +730,7 @@ public final class OptionsScreen extends Screen {
         if (way == 0)
             return;
         choosePage(Math.floorMod(page + way, pages.size()));
+        playMoveSound();
         if (!selectFirstRow())
             group().select(tabs.get(page));
     }

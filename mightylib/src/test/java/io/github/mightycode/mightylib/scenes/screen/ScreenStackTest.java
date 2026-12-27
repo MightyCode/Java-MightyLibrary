@@ -11,13 +11,19 @@ import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.screen.internal.ScreensAccess;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -427,6 +433,98 @@ class ScreenStackTest {
         assertTrue(pause.isOpen());
         press(MenuActions.PAUSE);
         assertFalse(pause.isOpen());
+    }
+
+    private Screen withBackSound(Screen screen) {
+        host.sounds.put("back", new SoundData("back", "sounds/back.wav"));
+        return screen.setMoveSound("back").setBackSound("back");
+    }
+
+    private void assertPlayed(int times) {
+        assertEquals(Collections.nCopies(times, "back"), host.played);
+        host.played.clear();
+    }
+
+    @Test
+    void goingBackIsHeard() {
+        stack.open(withBackSound(new Recorded("a")));
+        stack.update();
+        assertPlayed(0);
+        press(MenuActions.BACK);
+        assertTrue(stack.isEmpty());
+        assertPlayed(1);
+
+        stack.setPauseScreen(() -> withBackSound(new Recorded("pause")));
+        press(MenuActions.PAUSE);
+        assertPlayed(0);
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty());
+        assertPlayed(1);
+
+        // The same key for both, as Escape
+        press(MenuActions.PAUSE);
+        press(MenuActions.PAUSE, MenuActions.BACK);
+        assertTrue(stack.isEmpty());
+        assertPlayed(1);
+
+        // The code closes it, or nothing gives it a sound
+        stack.open(withBackSound(new Recorded("b"))).close();
+        stack.update();
+        stack.open(new Recorded("silent"));
+        stack.update();
+        press(MenuActions.BACK);
+        assertTrue(stack.isEmpty());
+        assertPlayed(0);
+    }
+
+    @Test
+    void whatDoesNotGoBackIsNotHeard() {
+        Screen kept = stack.open(withBackSound(new Recorded("a")).setClosesOnBack(false));
+        stack.update();
+        press(MenuActions.BACK);
+        assertTrue(kept.isOpen());
+        assertPlayed(0);
+        kept.close();
+        stack.update();
+
+        // Its sounds may not be there while it loads
+        host.loading.add("menu");
+        Recorded loading = new Recorded("b");
+        loading.needed = new String[]{"menu"};
+        stack.open(withBackSound(loading));
+        stack.update();
+        press(MenuActions.BACK);
+        assertTrue(stack.isEmpty());
+        assertPlayed(0);
+    }
+
+    // Another screen says it again: its name may be another mistake
+    @Test
+    void aSoundThatIsNotFoundIsReportedOnceByScreen() {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING && entry.message().contains("no_such_back"))
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            for (int i = 1; i <= 2; ++i) {
+                Screen screen = stack.open(new Screen() {
+                    @Override
+                    protected void back() {}
+                }.setBackSound("no_such_back"));
+                stack.update();
+                assertEquals(i - 1, warnings.size(), "looked for when it is used");
+                press(MenuActions.BACK);
+                press(MenuActions.BACK);
+                assertEquals(i, warnings.size());
+                screen.close();
+                stack.update();
+            }
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(List.of(), host.played);
     }
 
     // Unloaded in between, its GL elements would be sent again

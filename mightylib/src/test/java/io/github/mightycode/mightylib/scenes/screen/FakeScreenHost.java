@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
 import java.util.ArrayList;
@@ -27,6 +28,9 @@ final class FakeScreenHost implements IScreenHost {
     final Map<Object, Integer> waiting = new HashMap<>();
     // Those that nobody held any more at some point
     final List<String> dropped = new ArrayList<>();
+    // The sounds by name, and the names of those played, in order
+    final Map<String, SoundData> sounds = new HashMap<>();
+    final List<String> played = new ArrayList<>();
     float realSeconds = 0.1f;
     ScreenRegistry registry = new ScreenRegistry();
 
@@ -79,6 +83,12 @@ final class FakeScreenHost implements IScreenHost {
 
     @Override
     public Map<Object, Integer> waitingElements() { return Map.copyOf(waiting); }
+
+    @Override
+    public SoundData findSound(String name) { return sounds.get(name); }
+
+    @Override
+    public void playSound(SoundData sound) { played.add(sound.getDataName()); }
 
     @Override
     public void showCursor(boolean shown) { cursorShown = shown; }

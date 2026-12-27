@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -22,9 +24,19 @@ import static org.lwjgl.glfw.GLFW.*;
  * A pause and its confirmation, driven by the keyboard, the mouse or a gamepad alone: an entry closes its screen before
  * its action, the selection waits under the confirmation, the menu is in the middle of the screen over its veil.
  */
-@MightySceneTest(config = SceneRunnerTest.Config.class)
+@MightySceneTest(config = MenuScreenGLTest.Config.class, sources = HeardSounds.SCREEN_SOUNDS)
 class MenuScreenGLTest {
     private static final float SPACING = 40f;
+    // The names of the sounds asked to the service
+    private static final List<String> HEARD = new ArrayList<>();
+
+    static final class Config implements Supplier<EngineConfig> {
+        @Override
+        public EngineConfig get() {
+            return new SceneRunnerTest.Config().get()
+                    .addPlugin(HeardSounds.Plugin("menuscreen", sound -> HEARD.add(sound.getDataName())));
+        }
+    }
 
     // Red: the veil is seen over it
     private static final class Stage extends Scene {
@@ -108,6 +120,59 @@ class MenuScreenGLTest {
         key(runner, GLFW_KEY_ENTER);
         assertTrue(scene.screens().isEmpty(), "Yes");
         assertEquals(List.of("restart, 1 open", "quit"), scene.done);
+    }
+
+    private static void assertHeard(String... expected) {
+        assertEquals(List.of(expected), HEARD);
+        HEARD.clear();
+    }
+
+    @Test
+    void theSoundsOfTheScreen(SceneRunner runner) {
+        Stage scene = started(runner);
+        HEARD.clear();
+        MenuScreen silent = scene.pause();
+        scene.screens().open(silent);
+        runner.frames(2);
+        key(runner, GLFW_KEY_DOWN);
+        key(runner, GLFW_KEY_ESCAPE);
+        assertHeard();
+
+        scene.screens().open(scene.pause().setMoveSound("move").setValidateSound("validate").setBackSound("back"));
+        runner.frames(2);
+        assertHeard();
+        key(runner, GLFW_KEY_DOWN);
+        assertHeard("move");
+        clickOnRow(runner, scene, 2);
+        assertHeard("move", "validate");
+        assertEquals(2, scene.screens().screens().size());
+        // The one over it has none
+        key(runner, GLFW_KEY_ESCAPE);
+        assertHeard();
+        key(runner, GLFW_KEY_ESCAPE);
+        assertHeard("back");
+        assertTrue(scene.screens().isEmpty());
+
+        // An entry that closes is validated
+        scene.screens().open(new MenuScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back").add("Resume"));
+        runner.frames(2);
+        key(runner, GLFW_KEY_ENTER);
+        assertHeard("validate");
+        assertTrue(scene.screens().isEmpty());
+    }
+
+    @Test
+    void theMenuSetUpByTheGameKeepsItsSounds(SceneRunner runner) {
+        Stage scene = started(runner);
+        HEARD.clear();
+        scene.screens().open(new MenuScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back")
+                .add("Resume").addKeepingOpen("Other", () -> {})
+                .setupMenu(menu -> menu.setMoveSound(null)));
+        runner.frames(2);
+        key(runner, GLFW_KEY_DOWN);
+        assertHeard();
+        key(runner, GLFW_KEY_ENTER);
+        assertHeard("validate");
     }
 
     @Test

@@ -117,7 +117,31 @@ public final class ConfirmOptionsScreen extends Screen {
         return this;
     }
 
-    /** What else to change in the menu, once it is made with its two entries: its sounds, its spacing. */
+    /** {@inheritDoc} */
+    @Override
+    public ConfirmOptionsScreen setMoveSound(String name) {
+        super.setMoveSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public ConfirmOptionsScreen setValidateSound(String name) {
+        super.setValidateSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public ConfirmOptionsScreen setBackSound(String name) {
+        super.setBackSound(name);
+        return this;
+    }
+
+    /**
+     * What else to change in the menu, once it is made with its two entries: its spacing. A sound given to the menu there
+     * wins over the one of the screen.
+     */
     public ConfirmOptionsScreen setupMenu(Consumer<TextMenu> setup) {
         this.setup = Objects.requireNonNull(setup, "setup");
         return this;
@@ -145,6 +169,7 @@ public final class ConfirmOptionsScreen extends Screen {
         menu.add(keepLabel, this::keep);
         // A player who sees nothing validates nothing by mistake
         menu.select(menu.add(revertLabel, this::revert));
+        menu.setMoveSound(moveSound()).setValidateSound(validateSound());
         giveInputs();
         if (setup != null)
             setup.accept(menu);

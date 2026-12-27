@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -88,6 +89,10 @@ public abstract class Screen implements IView {
 
     // Null: those of the window
     private IInputs inputs;
+    // Names of sounds, null for none
+    private String moveSound, validateSound, backSound;
+    // Those reported as not found; null before the first one
+    private Set<String> unknownSounds;
     // Made when it is first asked for
     private GUIGroup group;
 
@@ -187,9 +192,10 @@ public abstract class Screen implements IView {
 
         if (group == null) {
             try (Running ignored = new Running(this)) {
-                group = new GUIGroup(context()).onBack(this::back);
+                group = new GUIGroup(context()).onBack(this::goBackByInput);
                 if (inputs != null)
                     group.setInputs(inputs);
+                group.setMoveSound(moveSound()).setValidateSound(validateSound());
                 // Inactive first: made active, it looks at what is held (the press that opened the screen)
                 group.setActive(false);
                 group.setActive(!covered && isOpen());
@@ -208,6 +214,74 @@ public abstract class Screen implements IView {
         if (group != null)
             group.setInputs(inputs);
         return this;
+    }
+
+    // ---- Sounds ----
+
+    /**
+     * The sound played when the selection of the screen moves, by the name of its resource, null for none (the default).
+     * A batch of the scene or of the screen loads it; a name that is not found is reported, and nothing is played. Give
+     * it before the opening, or in launch.
+     */
+    public Screen setMoveSound(String name) {
+        moveSound = name;
+        if (group != null)
+            group.setMoveSound(moveSound());
+        return this;
+    }
+
+    /**
+     * The sound played when an element or an entry of the screen is validated, also one that closes it; given as the one
+     * of {@link #setMoveSound}.
+     */
+    public Screen setValidateSound(String name) {
+        validateSound = name;
+        if (group != null)
+            group.setValidateSound(validateSound());
+        return this;
+    }
+
+    /**
+     * The sound played when the player goes back by an action ({@link #back}), not by a button of the screen, which has
+     * the one of a validation; given as the one of {@link #setMoveSound}. None while the screen loads, nor when it does
+     * not close on back ({@link #setClosesOnBack}).
+     */
+    public Screen setBackSound(String name) {
+        backSound = name;
+        return this;
+    }
+
+    // Null for none, or for one that is not found
+    final SoundData moveSound() { return findSound(moveSound); }
+
+    final SoundData validateSound() { return findSound(validateSound); }
+
+    private SoundData findSound(String name) {
+        if (name == null)
+            return null;
+
+        SoundData sound = host().findSound(name);
+        if (sound == null) {
+            if (unknownSounds == null)
+                unknownSounds = new HashSet<>();
+            if (unknownSounds.add(name))
+                Logger.Warn(Logger.CATEGORY_SOUND, "No sound \"" + name + "\" for the " + this);
+        }
+        return sound;
+    }
+
+    // A move of the selection made by the code, on an action of the player
+    final void playMoveSound() { play(moveSound()); }
+
+    private void play(SoundData sound) {
+        if (sound != null)
+            host().playSound(sound);
+    }
+
+    // To a screen this one opens
+    final <S extends Screen> S giveSounds(S opened) {
+        opened.setMoveSound(moveSound).setValidateSound(validateSound).setBackSound(backSound);
+        return opened;
     }
 
     // Those it was given, else those of the window
@@ -520,6 +594,13 @@ public abstract class Screen implements IView {
             close();
     }
 
+    // The player goes back by an action, the screen being loaded
+    private void goBackByInput() {
+        if (closesOnBack)
+            play(findSound(backSound));
+        back();
+    }
+
     void updateByStack() {
         if (!ready) {
             try (Running ignored = new Running(this)) {
@@ -537,11 +618,11 @@ public abstract class Screen implements IView {
             boolean pauseAgain = pauseScreen && drivers().inputPressed(MenuActions.PAUSE)
                     && !drivers().inputPressed(MenuActions.BACK);
             if (pauseAgain)
-                back();
+                goBackByInput();
             if (group != null)
                 group.update();
             else if (drivers().inputPressed(MenuActions.BACK))
-                back();
+                goBackByInput();
             update();
         }
     }

@@ -14,11 +14,8 @@ import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
-import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.sounds.ForwardingSoundService;
-import io.github.mightycode.mightylib.sounds.ISoundService;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -52,17 +49,6 @@ class TextMenuGLTest {
     // What the menu asked to the service of sound since the start of the test
     private static final List<SoundData> PLAYED = new ArrayList<>();
 
-    private static final class HeardSounds extends ForwardingSoundService {
-        HeardSounds(ISoundService wrapped) {
-            super(wrapped);
-        }
-
-        @Override
-        public void playOnce(SoundData sound, String gainNode, float volume, float pitch) {
-            PLAYED.add(sound);
-        }
-    }
-
     static final class Config implements Supplier<EngineConfig> {
         @Override
         public EngineConfig get() {
@@ -78,7 +64,7 @@ class TextMenuGLTest {
                     registry.inputs().action(UP, new InputSimple(GLFW_KEY_UP, EInputType.Keyboard));
                     registry.inputs().action(DOWN, new InputSimple(GLFW_KEY_DOWN, EInputType.Keyboard));
                     registry.inputs().action(ENTER, new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard));
-                    registry.services().wrap(EngineServices.SOUND, (engine, sound) -> new HeardSounds(sound));
+                    HeardSounds.Wrap(registry, PLAYED::add);
                 }
             });
         }
