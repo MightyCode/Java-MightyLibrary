@@ -914,7 +914,7 @@ public final class Engine implements IView {
         boolean displayForgotten = underTest || config.isPlayerDisplayForgotten();
         options = OptionsAccess.options().create(this, registrations.options(), playerData,
                 isStrictResources(), displayForgotten ? PlayerDisplay.OPTIONS : List.of());
-        playerDisplay = config.isPlayerDisplay() ? new PlayerDisplay(this) : null;
+        playerDisplay = config.isPlayerDisplay() ? new PlayerDisplay(this, displayForgotten) : null;
         // Before the shaders and the resources, which read their files in it
         try {
             // The player's configurations (configs/ of its data folder) win over every other source
@@ -1012,8 +1012,15 @@ public final class Engine implements IView {
         DisplaySettings display = config.getDisplay().setMonitor(chooseMonitor());
         WindowConfig windowConfig = new WindowConfig(config.getProjectName())
                 .setDisplay(playerDisplay == null ? display : playerDisplay.launch(display));
-        // Null: the size of the window when it is created
+        // Null: the size of the window when it is created, as the project shows it
         Vector2i virtualSize = config.getVirtualSize();
+        if (playerDisplay != null) {
+            windowConfig.setPosition(playerDisplay.launchPosition());
+            // The scene does not depend on the mode nor on the size the player chose
+            if (virtualSize == null)
+                virtualSize = display.sizeOn(display.getMonitor() == null ? null
+                        : new Vector2i(display.getMonitor().getWidth(), display.getMonitor().getHeight()));
+        }
         if (virtualSize != null)
             windowConfig.setVirtualSize(virtualSize.x, virtualSize.y);
 
@@ -1461,6 +1468,8 @@ public final class Engine implements IView {
         // The last pass: a task posted from now on (a worker that ends late) is dropped, counted at the end
         mainThread.close();
 
+        if (playerDisplay != null)
+            playerDisplay.savePlace(contexts.getMainWindow());
         contexts.unload();
 
         // The values of the file of the changes never declared are reported; the file is no more followed

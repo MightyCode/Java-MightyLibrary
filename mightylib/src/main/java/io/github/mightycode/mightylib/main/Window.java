@@ -62,6 +62,7 @@ public final class Window {
         info.windowName = wci.WindowName;
         parentWindowId = wci.ParentWindowId;
         display = wci.Display.copy();
+        windowedPosition = wci.Position == null ? null : new Vector2i(wci.Position);
         info.mode = display.getMode();
         info.monitor = display.getMonitor();
 
@@ -168,6 +169,7 @@ public final class Window {
         if (!fullscreen && WindowPlatform.CanPlaceWindows()) {
             Vector2i position = position(monitorHandle);
             glfwSetWindowPos(info.windowId, position.x, position.y);
+            keepWindowedPosition(position);
         }
 
         // Above its parent, not in the task bar
@@ -258,7 +260,6 @@ public final class Window {
      * WindowContext.setDisplay, which keeps a single exclusive fullscreen window per screen.
      */
     void applyDisplay(DisplaySettings wanted) {
-        DisplaySettings previous = display;
         long previousScreen = screen;
         display = wanted.copy();
         info.mode = display.getMode();
@@ -275,11 +276,9 @@ public final class Window {
 
         boolean minimized = isMinimized();
 
-        // Where the window was, to come back there (a minimized one has no real position); a new screen centers it
+        // Where the window was (readPlace), to come back there; a new screen centers it
         if (previousScreen != monitorHandle)
             windowedPosition = null;
-        else if (previous.getMode() == EWindowMode.WINDOWED && !minimized && WindowPlatform.CanPlaceWindows())
-            windowedPosition = currentPosition();
 
         if (minimized) {
             // The system gives a restored window its former placement back, after any change made now: the display
@@ -320,12 +319,45 @@ public final class Window {
             // Wayland ignores the position, the parent is not read there
             Vector2i position = WindowPlatform.CanPlaceWindows() ? position(monitorHandle) : new Vector2i();
             glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, size.x, size.y, GLFW_DONT_CARE);
+            keepWindowedPosition(position);
         }
 
         // The screen may give a close resolution only
         readFramebufferSize();
         Logger.Info(Logger.CATEGORY_ENGINE, "Window \"" + info.windowName + "\" : " + display + ", " + info.size.x + "x" + info.size.y);
     }
+
+    private void keepWindowedPosition(Vector2i position) {
+        if (display.getMode() == EWindowMode.WINDOWED && WindowPlatform.CanPlaceWindows())
+            windowedPosition = position;
+    }
+
+    /**
+     * Where the player put the window, and its size if they can resize it: the ones of its WINDOWED mode from now on.
+     * Read before the display changes and at the end; nothing in the other modes, nor while it is minimized or
+     * maximized, which has a place of the system.
+     */
+    void readPlace() {
+        if (!info.isWindowCreated() || display.getMode() != EWindowMode.WINDOWED || isMinimized()
+                || glfwGetWindowAttrib(info.windowId, GLFW_MAXIMIZED) == GLFW_TRUE)
+            return;
+
+        if (WindowPlatform.CanPlaceWindows())
+            windowedPosition = currentPosition();
+        if (display.isResizable()) {
+            try (MemoryStack stack = stackPush()) {
+                IntBuffer width = stack.mallocInt(1), height = stack.mallocInt(1);
+                glfwGetWindowSize(info.windowId, width, height);
+                display.setWindowedSize(width.get(0), height.get(0));
+            }
+        }
+    }
+
+    // Its place in WINDOWED mode, whatever its mode now; null: centered the next time
+    Vector2i windowedPosition() { return windowedPosition == null ? null : new Vector2i(windowedPosition); }
+
+    // Centered on its screen the next time it is placed in WINDOWED mode
+    void forgetPosition() { windowedPosition = null; }
 
     // Called while the system restores the window: placed out of it, at the next frame
     private void onIconified(boolean iconified) {

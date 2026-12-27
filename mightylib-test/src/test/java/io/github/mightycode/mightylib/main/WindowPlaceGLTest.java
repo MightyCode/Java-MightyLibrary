@@ -1,0 +1,114 @@
+package io.github.mightycode.mightylib.main;
+
+import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
+import io.github.mightycode.mightylib.main.monitors.Monitors;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
+import io.github.mightycode.mightylib.test.MightySceneTest;
+import io.github.mightycode.mightylib.test.SceneRunner;
+import org.joml.Vector2i;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Paths;
+import java.util.function.Supplier;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.glfw.GLFW.*;
+
+// The place of a hidden window, moved and resized as a player does. The engine of the kit forgets it: the tests keep it
+// with a display of the player of their own
+@MightySceneTest(config = WindowPlaceGLTest.Config.class)
+class WindowPlaceGLTest {
+    private static final Vector2i SIZE = new Vector2i(400, 240);
+
+    static final class Config implements Supplier<EngineConfig> {
+        @Override
+        public EngineConfig get() {
+            return new EngineConfig()
+                    .setResourcesFolder(Paths.get("target", "no-game-folder").toString())
+                    .setDisplay(new DisplaySettings().setWindowedSize(320, 180).setResizable(true));
+        }
+    }
+
+    private Engine engine;
+    private WindowContext window;
+    private long id;
+    private Vector2i moved;
+
+    @BeforeEach
+    void setUp(SceneRunner runner) {
+        engine = runner.engine().engine();
+        window = engine.contexts().requireMainWindow();
+        window.setDisplay(engine.config().getDisplay());
+        id = window.getWindow().getInfo().getWindowId();
+        MonitorInfo primary = WindowScreens.Primary(Monitors.List());
+        moved = new Vector2i(primary.getWorkX() + 60, primary.getWorkY() + 70);
+        glfwSetWindowSize(id, SIZE.x, SIZE.y);
+        glfwSetWindowPos(id, moved.x, moved.y);
+        runner.frames(1);
+    }
+
+    private Vector2i position() {
+        int[] x = new int[1], y = new int[1];
+        glfwGetWindowPos(id, x, y);
+        return new Vector2i(x[0], y[0]);
+    }
+
+    private Vector2i size() {
+        int[] width = new int[1], height = new int[1];
+        glfwGetWindowSize(id, width, height);
+        return new Vector2i(width[0], height[0]);
+    }
+
+    @Test
+    void theWindowComesBackWhereThePlayerPutIt() {
+        window.setWindowMode(EWindowMode.BORDERLESS);
+        assertNotEquals(SIZE, size());
+        window.setWindowMode(EWindowMode.WINDOWED);
+        assertEquals(moved, position());
+        assertEquals(SIZE, size());
+
+        // An option that does not move it neither gives it its first size back
+        engine.options().set(EngineOptionKeys.VSYNC, true);
+        assertEquals(SIZE, size());
+        engine.options().reset(EngineOptionKeys.VSYNC);
+        // The virtual size is the one of the project
+        assertEquals(new Vector2i(320, 180), window.getWindow().getInfo().getVirtualSizeCopy());
+    }
+
+    @Test
+    void thePlaceIsKeptForTheNextRun() {
+        PlayerDisplay display = new PlayerDisplay(engine, false);
+        display.savePlace(window);
+        PlayerDisplay next = new PlayerDisplay(engine, false);
+        DisplaySettings launched = next.launch(engine.config().getDisplay());
+        assertEquals(moved, next.launchPosition());
+        assertEquals(SIZE, launched.getWindowedSize());
+
+        // The size and the place of the window stay those of its windowed mode in another one
+        window.setWindowMode(EWindowMode.BORDERLESS);
+        display.savePlace(window);
+        next = new PlayerDisplay(engine, false);
+        assertEquals(SIZE, next.launch(engine.config().getDisplay()).getWindowedSize());
+        assertEquals(moved, next.launchPosition());
+
+        PlayerDisplay forgotten = new PlayerDisplay(engine, true);
+        assertEquals(new Vector2i(320, 180), forgotten.launch(engine.config().getDisplay()).getWindowedSize());
+        assertNull(forgotten.launchPosition());
+    }
+
+    @Test
+    void aScreenChosenCentersTheWindowOnIt() {
+        // The first effect: what is chosen before the window is open moves nothing
+        PlayerDisplay display = engine.playerDisplay();
+        display.apply();
+        assertEquals(moved, position());
+
+        String chosen = PlayerDisplay.Names(Monitors.List()).get(0);
+        engine.options().set(EngineOptionKeys.DISPLAY_MONITOR, chosen);
+        assertNotEquals(moved, position());
+        assertEquals(SIZE, size());
+        engine.options().revert();
+        assertEquals(EWindowMode.WINDOWED, window.getDisplay().getMode());
+    }
+}

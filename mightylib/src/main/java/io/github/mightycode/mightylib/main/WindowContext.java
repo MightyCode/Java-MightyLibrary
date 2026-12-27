@@ -72,16 +72,31 @@ public final class WindowContext {
      * the window stays on its own; a screen unplugged since is replaced by the primary one. A second exclusive fullscreen window on a screen becomes borderless.
      */
     public void setDisplay(DisplaySettings display) {
+        setDisplay(display, false);
+    }
+
+    // Centered: not where the player left it
+    void setDisplay(DisplaySettings display, boolean centered) {
+        boolean leavesWindowed = window.getInfo().getWindowMode() == EWindowMode.WINDOWED
+                && display.getMode() != EWindowMode.WINDOWED;
+        window.readPlace();
+        if (centered)
+            window.forgetPosition();
         ContextManager contexts = owner.engine().contexts();
         DisplaySettings wanted = contexts.screens().withoutUnplugged(display).copy();
         if (display.getMonitor() == null)
             wanted.setMonitor(contexts.screens().screenOf(window));
 
         window.applyDisplay(contexts.allowedDisplay(window, name, wanted));
+        PlayerDisplay playerDisplay = owner.engine().playerDisplay();
+        if (leavesWindowed && playerDisplay != null)
+            playerDisplay.savePlace(this);
     }
 
     // Only the mode changes, the other settings of the window stay
     public void setWindowMode(EWindowMode mode) {
+        // The size the player gave to it stays the one to come back to
+        window.readPlace();
         setDisplay(window.getDisplay().setMode(mode));
     }
 

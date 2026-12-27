@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
 
 /*
  * The display options of the player (EngineOptionKeys, page Display) on the main window of the main context. The effect
@@ -44,6 +45,14 @@ final class PlayerDisplay {
     }
 
     private final Engine engine;
+    // Its place is kept from one run to the next. Never with the screen of the launch option: that run is apart
+    private final boolean placeKept;
+    // The last one read or written, null before the first reading
+    private String savedPlace;
+    // Given to the window created, null: centered
+    private Vector2i launchPosition;
+    // The value of the screen option at the last effect: another one centers the window on its screen
+    private String appliedMonitor;
     // The screen of the launch option (MonitorSelectors.PROPERTY), null without it
     private final IMonitorSelector launchSelector;
     // The value of the screen option it replaces, null until the values are checked against the screens (first effects)
@@ -52,17 +61,56 @@ final class PlayerDisplay {
     // even if the screen is plugged in again; null otherwise
     private String lostMonitor;
 
-    PlayerDisplay(Engine engine) {
+    // Forgotten: neither the values of the options nor the place are those of the player (EngineOptions.create)
+    PlayerDisplay(Engine engine, boolean forgotten) {
         this.engine = engine;
         String property = System.getProperty(MonitorSelectors.PROPERTY);
         launchSelector = property == null || property.trim().isEmpty() ? null : MonitorSelectors.FromText(property);
+        placeKept = !forgotten && launchSelector == null;
     }
 
     // ---- Applied ----
 
     // The display of the window about to be created, from the one of the configuration. The screens are known
     DisplaySettings launch(DisplaySettings project) {
-        return Compose(project, values(), screen());
+        MonitorInfo screen = screen();
+        DisplaySettings display = Compose(project, values(), screen);
+        if (!placeKept)
+            return display;
+
+        WindowPlace read = WindowPlace.Read(engine.playerData());
+        savedPlace = read.toJson();
+        WindowPlace place = read.on(engine.contexts().screens().connected(), project, screen);
+        launchPosition = place.position;
+        if (place.size != null)
+            display.setWindowedSize(place.size.x, place.size.y);
+        return display;
+    }
+
+    // Of the window created with launch, in WINDOWED mode or for its next one; null: centered
+    Vector2i launchPosition() { return launchPosition; }
+
+    // The window leaves the WINDOWED mode, or the engine stops: only the main one is kept
+    void savePlace(WindowContext window) {
+        if (!placeKept || window == null || window != engine.contexts().getMainWindow()
+                || !window.getWindow().getInfo().isWindowCreated())
+            return;
+
+        window.getWindow().readPlace();
+        DisplaySettings display = window.getDisplay();
+        Vector2i position = window.getWindow().windowedPosition();
+        Vector2i size = display.isResizable() ? display.getWindowedSize() : null;
+        String monitor = position == null ? null : NameAt(position,
+                display.setMode(EWindowMode.WINDOWED).sizeOn(null), engine.contexts().screens().connected());
+        WindowPlace place = new WindowPlace(position, size, monitor);
+        String json = place.toJson();
+        if (json.equals(savedPlace))
+            return;
+
+        savedPlace = json;
+        // A failure is reported by the data of the player
+        CompletableFuture<Void> ignored = place.isEmpty() ? engine.playerData().delete(WindowPlace.PATH)
+                : engine.playerData().write(WindowPlace.PATH, json);
     }
 
     // The effect of each display option: nothing without window
@@ -77,17 +125,24 @@ final class PlayerDisplay {
         if (lostMonitor != null && !lostMonitor.equals(values.monitor))
             lostMonitor = null;
 
+        boolean screenChosen = appliedMonitor != null && !appliedMonitor.equals(values.monitor);
+        appliedMonitor = values.monitor;
+
         Window window = main.getWindow();
+        // The size the player gave to it is the one of its display
+        window.readPlace();
         DisplaySettings current = window.getDisplay();
         DisplaySettings wanted = Compose(current, values, screen());
         // As setDisplay will do: not asked again at each effect
         DisplaySettings allowed = engine.contexts().windowOnSameScreen(window, wanted) == null ? wanted
                 : wanted.copy().setMode(EWindowMode.BORDERLESS);
         boolean sameScreen = wanted.getMonitor() == null || wanted.getMonitor().getHandle() == window.screen();
-        if (sameScreen && IsSamePlace(current, allowed))
+        // In a window dragged to another screen, the screen chosen may be the one it was placed on
+        boolean brought = screenChosen && wanted.getMode() == EWindowMode.WINDOWED;
+        if (sameScreen && !brought && IsSamePlace(current, allowed))
             window.keepDisplay(allowed);
         else
-            main.setDisplay(wanted);
+            main.setDisplay(wanted, screenChosen);
     }
 
     // The screen of the main window was unplugged: it is on the primary one
@@ -148,6 +203,18 @@ final class PlayerDisplay {
             names.add(name);
         }
         return names;
+    }
+
+    // The name of the screen that shows the middle of the window, null if none does
+    static String NameAt(Vector2i position, Vector2i size, List<MonitorInfo> monitors) {
+        int x = position.x + size.x / 2, y = position.y + size.y / 2;
+        for (int i = 0; i < monitors.size(); ++i) {
+            MonitorInfo monitor = monitors.get(i);
+            if (x >= monitor.getX() && x < monitor.getX() + monitor.getWidth()
+                    && y >= monitor.getY() && y < monitor.getY() + monitor.getHeight())
+                return Names(monitors).get(i);
+        }
+        return null;
     }
 
     // Null when no screen has this name

@@ -5,6 +5,8 @@ import org.joml.Vector2i;
 
 final class WindowCreationInfo {
     public DisplaySettings Display;
+    // In WINDOWED mode, the corner of the content in the virtual desktop. Null: centered
+    public Vector2i Position;
     // Null: the size of the window when it is created
     public Vector2i VirtualSize;
     // Null: FIT
