@@ -89,6 +89,20 @@ public final class OptionDraft implements IOptionValues {
         return version;
     }
 
+    /**
+     * Forgets the value chosen here for this option: the one of the engine again. The other values it makes impossible
+     * change too, as with {@link #set}.
+     * @throws IllegalArgumentException if no plugin registered the option
+     */
+    public void discard(Option<?> option) {
+        options.checkMainThread();
+        follow();
+        if (values.remove(options.registered(option)) == null)
+            return;
+        ++version;
+        settle();
+    }
+
     /** Forgets the values chosen here: those of the engine again. */
     public void discard() {
         options.checkMainThread();

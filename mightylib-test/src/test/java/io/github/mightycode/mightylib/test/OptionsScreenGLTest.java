@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.CheckBox;
+import io.github.mightycode.mightylib.graphics.gui.EOrientation;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.Slider;
 import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
@@ -20,7 +21,9 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.ConfirmOptionsScreen;
+import io.github.mightycode.mightylib.scenes.screen.IOptionWidget;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
+import io.github.mightycode.mightylib.scenes.screen.OptionWidgetLook;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +33,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -66,6 +70,43 @@ class OptionsScreenGLTest {
             .page("Game").hidden();
     private static final Option<String> NAME = Option.of(Identifier.of("optscreen", "name"), new NameType(), "Ada")
             .label("Name").page("Game");
+    // A game type, whose widget tells values its type does not allow
+    private static final class EvenType implements OptionType<Integer> {
+        @Override
+        public Class<Integer> valueClass() { return Integer.class; }
+
+        @Override
+        public Object write(Integer value) { return value; }
+
+        @Override
+        public Integer read(Object json) { return (Integer) json; }
+
+        @Override
+        public Integer constrain(Integer value, IOptionValues values) { return value / 2 * 2; }
+    }
+
+    private static final class EvenWidget implements IOptionWidget<Integer> {
+        private final Slider slider;
+
+        EvenWidget(OptionWidgetLook look, Consumer<Integer> change) {
+            slider = new Slider(look.context(), look.sliderStyle(), EOrientation.HORIZONTAL, 0, 10);
+            slider.setStep(1).onChange(value -> change.accept((int) value));
+        }
+
+        @Override
+        public GUI element() { return slider; }
+
+        @Override
+        public void place(float x, float y, float width, float height) {
+            slider.setPosition(x, y).setSize(width, height);
+        }
+
+        @Override
+        public void show(Integer value, IOptionValues values) { slider.setValue(value); }
+    }
+
+    private static final Option<Integer> EVEN = Option.of(Identifier.of("optscreen", "even"), new EvenType(), 4)
+            .label("Even").page("Even");
     private static final Option<Boolean> BURIED = Option.toggle("optscreen:buried", false).page("Buried").hidden();
     // Two options to confirm, a list that depends on one of them, and one written at once
     private static final Option<String> SIZE = Option.choice("optscreen:size", "small", List.of("small", "medium", "large"))
@@ -100,6 +141,8 @@ class OptionsScreenGLTest {
                         public void register(EngineRegistry registry) {
                             registry.options().register(HINTS).register(HINT_DELAY).register(DIFFICULTY)
                                     .register(SECRET).register(NAME).register(BURIED);
+                            registry.options().register(EVEN)
+                                    .widget(EvenType.class, (option, look, change) -> new EvenWidget(look, change));
                             for (Option<Boolean> line : LINES)
                                 registry.options().register(line);
                             registry.options()
@@ -238,6 +281,28 @@ class OptionsScreenGLTest {
         assertInstanceOf(Slider.class, selected());
     }
 
+    // Nothing changed, so no version moved: the widget is told all the same. It writes its value: no text beside it
+    @Test
+    void aWidgetShowsTheValueKeptAndNotTheOneItTold(SceneRunner runner) {
+        open(runner, new OptionsScreen().setPages("Even"));
+        assertFalse(texts().contains("4"));
+        press(GLFW_KEY_RIGHT);
+        assertEquals(4, options.get(EVEN));
+        assertEquals(4, ((Slider) selected()).getCurrentValue());
+    }
+
+    // A check box does not take the sides: a tab or a button must not either
+    @Test
+    void theSidesDoNotLeaveARow(SceneRunner runner) {
+        open(runner);
+        GUI hints = selected();
+        assertInstanceOf(CheckBox.class, hints);
+        press(GLFW_KEY_LEFT);
+        assertSame(hints, selected());
+        press(GLFW_KEY_RIGHT);
+        assertSame(hints, selected());
+    }
+
     @Test
     void aValueChangedElsewhereIsShown(SceneRunner runner) {
         open(runner);
@@ -312,6 +377,12 @@ class OptionsScreenGLTest {
         press(GLFW_KEY_ENTER);
         assertSame(button(screen.page()), selected());
         assertNotEquals("Game", screen.page());
+
+        // And all the way back
+        for (int i = 0; i < 10; ++i)
+            press(GLFW_KEY_LEFT);
+        assertSame(button("Game"), selected());
+        assertTrue(button("Game").isVisible());
     }
 
     // ---- Options to confirm ----
@@ -395,6 +466,16 @@ class OptionsScreenGLTest {
         press(GLFW_KEY_UP, GLFW_KEY_ENTER);
         assertSame(screen, runner.scene().screens().top(), "still open under the confirmation");
         press(GLFW_KEY_ESCAPE);
+        assertTrue(isClosed());
+    }
+
+    // The screen closes at the end of the tick: nothing opens over it meanwhile
+    @Test
+    void noQuestionOpensOverAScreenThatCloses(SceneRunner runner) {
+        open(runner);
+        screen.group().select(button("Defaults"));
+        runner.frames(1);
+        runner.press(MenuActions.BACK, 1).press(MenuActions.VALIDATE, 1).frames(3);
         assertTrue(isClosed());
     }
 

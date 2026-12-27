@@ -24,6 +24,12 @@ public interface IOptionWidget<T> {
      */
     void show(T value, IOptionValues values);
 
+    /**
+     * Whether the element writes the text of the value itself, true by default; else the screen writes it at its right,
+     * as for a slider. Read once.
+     */
+    default boolean showsText() { return true; }
+
     /** Releases what the element does not unload itself; nothing by default. */
     default void unload() {
         // The element unloads its own renderers

@@ -100,6 +100,12 @@ public class OptionsMenu extends Scene {
         }
 
         @Override
+        public boolean showsText() {
+            // The screen writes the number beside the slider
+            return false;
+        }
+
+        @Override
         public void unload() {
             // The screen unloads the slider, not a style that is ours
             style.unload();

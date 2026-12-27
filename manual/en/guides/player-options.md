@@ -125,7 +125,8 @@ A type says how a value is written, read and kept within its bounds:
 
 The screen shows the text of the value, that the player cannot change, until the type has a widget. An
 [[api:IOptionWidget]] shows a value and tells the ones the player chooses. It keeps nothing: the screen calls
-[[api:IOptionWidget#show|show]] each time an option changes, whoever changed it.
+[[api:IOptionWidget#show|show]] each time an option changes, whoever changed it. A widget that does not write its value,
+such as a slider, says so with [[api:IOptionWidget#showsText|showsText]]: the screen writes it beside.
 
 [[example:OptionsMenu#widget]]
 

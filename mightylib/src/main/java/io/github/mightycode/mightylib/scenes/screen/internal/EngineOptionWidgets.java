@@ -153,6 +153,9 @@ public final class EngineOptionWidgets {
             shown = value;
             slider.setValue(value.doubleValue());
         }
+
+        @Override
+        public boolean showsText() { return false; }
     }
 
     // One of a list, read again at each show: it may follow the other options

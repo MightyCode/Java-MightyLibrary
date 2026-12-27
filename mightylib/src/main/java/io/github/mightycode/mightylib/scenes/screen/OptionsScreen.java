@@ -58,8 +58,8 @@ public final class OptionsScreen extends Screen {
     private static final float TITLE_SCALE = 2;
     // Of the virtual size
     private static final float CONTENT_WIDTH = 0.9f, MARGIN = 0.04f;
-    // Of the width of a line: its label, and the text of a number
-    private static final float LABEL_PART = 0.42f, NUMBER_PART = 0.16f;
+    // Of the width of a line: its label, and the text of the value beside a slider
+    private static final float LABEL_PART = 0.42f, TEXT_PART = 0.16f;
     // Of the height of a line of text: a row of the screen, and the space between its parts
     private static final float ROW = 1.4f, GAP = 0.4f;
     // Of the opacity of the texts
@@ -109,13 +109,14 @@ public final class OptionsScreen extends Screen {
     private float laidWidth, laidHeight, laidLine;
     private int shownOptions, shownDraft;
     private GUI described;
-    // A question is about to cover the screen, or does
+    // A question is about to cover the screen, or does, or the screen is about to close
     private boolean asked;
 
     // The layout, in units of the camera
     private float size, line, left, width, tabsTop, areaTop, areaHeight, descriptionTop, buttonsTop;
-    // The first tab shown when they do not fit
-    private int firstTab;
+    // The first tab shown when they do not fit, the one they slid to, and whether it came from one after it
+    private int firstTab, slidTo;
+    private boolean slidBack;
     private final Vector2f place = new Vector2f();
 
     /** The screen with its English texts. */
@@ -278,11 +279,12 @@ public final class OptionsScreen extends Screen {
             group().setNeighbor(tabs.get(tabs.size() - 1), EDirection.Right, null);
         }
         area = group().scrollArea();
-        defaults = button(defaultsLabel);
+        // In the group at once, which unloads them if a page can't be made
+        defaults = group().add(button(defaultsLabel));
         defaults.setVisible(!pages.isEmpty());
-        apply = button(applyLabel);
+        apply = group().add(button(applyLabel));
         apply.setVisible(asksToConfirm());
-        back = button(backLabel);
+        back = group().add(button(backLabel));
         page = pages.isEmpty() ? -1 : 0;
         layout();
         if (!selectFirstRow())
@@ -441,10 +443,15 @@ public final class OptionsScreen extends Screen {
                 + style.textSuffix(EGUIState.HOVERED)) + style.paddingLeft() + style.paddingRight();
     }
 
-    // The tabs in a line, which slides to show this one with a neighbor on each side when they do not fit
+    // The tabs in a line, which slides when they do not fit: this one with a neighbor on each side, else with the one
+    // further the same way, so that a player can go through all of them both ways
     private void showTab(int shown) {
         if (tabs.isEmpty())
             return;
+
+        if (shown != slidTo)
+            slidBack = shown < slidTo;
+        slidTo = shown;
 
         float room = width;
         boolean fit = widthOfTabs(0, tabs.size() - 1) <= room;
@@ -455,7 +462,10 @@ public final class OptionsScreen extends Screen {
             room -= size * 2;
             int next = Math.min(shown + 1, tabs.size() - 1);
             firstTab = Math.min(firstTab, Math.max(0, shown - 1));
-            while (firstTab < shown && widthOfTabs(firstTab, next) > room)
+            int kept = slidBack ? Math.max(0, shown - 1) : shown;
+            while (firstTab < kept && widthOfTabs(firstTab, next) > room)
+                ++firstTab;
+            while (firstTab < shown && widthOfTabs(firstTab, shown) > room)
                 ++firstTab;
         }
 
@@ -512,6 +522,9 @@ public final class OptionsScreen extends Screen {
             rows.add(row);
             row.add(top);
             top += row.height;
+            // Beside a widget that does not take them, a tab or a button would be the nearest
+            group().setNeighbor(row.widget.element(), EDirection.Left, null);
+            group().setNeighbor(row.widget.element(), EDirection.Right, null);
         }
         // Tab goes to them after the rows
         for (Button button : new Button[]{ defaults, apply, back }) {
@@ -615,11 +628,14 @@ public final class OptionsScreen extends Screen {
         // One that is only possible with the values that wait does too
         if (option.needsConfirmation() || !allows(options, option, value)) {
             draft.set(option, value);
-            return;
+        } else {
+            options.set(option, value);
+            // It may have waited before
+            draft.discard(option);
         }
-        options.set(option, value);
-        // It may have waited before
-        draft.set(option, options.get(option));
+        // Brought to the nearest one allowed, maybe the one it had: no version moves then
+        if (!draft.get(option).equals(value))
+            showValues();
     }
 
     private static <T> boolean allows(IOptionValues values, Option<T> option, T value) {
@@ -628,7 +644,8 @@ public final class OptionsScreen extends Screen {
 
     private void setDefaults() {
         List<Option<?>> shown = optionsOf(pages.get(page)), atOnce = new ArrayList<>(shown);
-        atOnce.removeIf(Option::needsConfirmation);
+        // One already at its default has nothing to confirm: its value that was refused in the file is forgotten
+        atOnce.removeIf(option -> option.needsConfirmation() && !options.isDefault(option));
         options.reset(atOnce);
         for (Option<?> option : shown)
             draft.reset(option);
@@ -652,11 +669,14 @@ public final class OptionsScreen extends Screen {
     }
 
     private void goBack() {
-        if (draft.isEmpty())
-            close();
-        else
+        if (!draft.isEmpty()) {
             ask(question(leaveQuestion).add(applyLabel, this::applyDraft).add(discardLabel, this::close)
                     .add(stayLabel));
+            return;
+        }
+        // Open until the end of the tick: no question over a screen that closes
+        asked = true;
+        close();
     }
 
     /** Asks what to do of the values that wait to be applied, if any, then closes the screen. */
@@ -798,7 +818,7 @@ public final class OptionsScreen extends Screen {
         }
     }
 
-    // An option: its label, its widget, and the text of a number
+    // An option: its label, its widget, and the text of its value beside a slider
     private final class Row<T> {
         final Option<T> option;
         final IOptionWidget<T> widget;
@@ -806,7 +826,7 @@ public final class OptionsScreen extends Screen {
         final boolean fixed;
         final Text label;
         // Null when the widget writes the value itself
-        final Text number;
+        final Text text;
         final float height;
         // Where the area is scrolled now
         private float drawnTop;
@@ -819,8 +839,7 @@ public final class OptionsScreen extends Screen {
                     : factory.create(option, look, value -> choose(option, value));
             label = text(EDirection.Left, ETextAlignment.Left).setFontSize(size)
                     .setMaxWidth(rowWidth() * LABEL_PART).setText(option.label());
-            number = !fixed && option.defaultValue() instanceof Number
-                    ? text(EDirection.Right, ETextAlignment.Right).setFontSize(size) : null;
+            text = widget.showsText() ? null : text(EDirection.Right, ETextAlignment.Right).setFontSize(size);
             height = Math.max(line, label.size().y) + line * (ROW - 1);
         }
 
@@ -833,9 +852,9 @@ public final class OptionsScreen extends Screen {
             float middle = top + height * 0.5f, start = left + size * GAP, end = left + rowWidth();
             float widgetStart = start + rowWidth() * LABEL_PART + size;
             label.setPosition(place.set(start, middle));
-            if (number != null) {
-                number.setPosition(place.set(end - size * GAP, middle));
-                end -= rowWidth() * NUMBER_PART;
+            if (text != null) {
+                text.setPosition(place.set(end - size * GAP, middle));
+                end -= rowWidth() * TEXT_PART;
             }
             widget.place(widgetStart, top, end - widgetStart, height);
             drawnTop = top;
@@ -847,23 +866,23 @@ public final class OptionsScreen extends Screen {
             boolean enabled = option.isEnabled(draft);
             widget.element().setEnabled(enabled && !fixed);
             label.setColor(enabled ? textColor : faded(DIMMED));
-            if (number != null)
-                number.setText(option.text(value)).setColor(enabled ? textColor : faded(DIMMED));
+            if (text != null)
+                text.setText(option.text(value)).setColor(enabled ? textColor : faded(DIMMED));
         }
 
         void display(boolean selected) {
             if (selected)
                 highlight.draw(screenCamera2D(), left, drawnTop, rowWidth(), height, EGUIState.NORMAL);
             label.display();
-            if (number != null)
-                number.display();
+            if (text != null)
+                text.display();
         }
 
         void unload() {
             widget.unload();
             label.unload();
-            if (number != null)
-                number.unload();
+            if (text != null)
+                text.unload();
         }
     }
 

@@ -164,6 +164,25 @@ class OptionDraftTest {
         assertEquals("same", draft.get(RESOLUTION));
     }
 
+    // Alone, and what was only possible with it goes too
+    @Test
+    void oneOptionIsForgotten() {
+        OptionDraft draft = options.draft();
+        draft.set(VOLUME, 0.5f);
+        draft.set(RESOLUTION, "1080");
+        draft.set(RATE, "144");
+        int version = draft.version();
+        draft.discard(RESOLUTION);
+        assertEquals(List.of(VOLUME), draft.options());
+        assertEquals("same", draft.get(RATE));
+        assertNotEquals(version, draft.version());
+
+        int after = draft.version();
+        draft.discard(RESOLUTION);
+        assertEquals(after, draft.version(), "nothing to forget");
+        assertThrows(IllegalArgumentException.class, () -> draft.discard(Option.toggle("game:other", true)));
+    }
+
     @Test
     void whatIsToConfirmWaitsForItOnceApplied() {
         Option<String> screen = SCREEN.toConfirm();
