@@ -20,12 +20,16 @@
 - `ecrans.md` (`scenes/screen`) : pile d'écrans sur une scène : pause, confirmation, transitions, registre.
 - `donnees-joueur.md` (`main`) : `PlayerData`, dossier du joueur, écritures.
 - `options.md` (`options`) : options du joueur : types, déclaration, valeurs, fichiers par portée, effets, options du moteur.
-- `ressources-cpu.md` (`resources`) : types, sources, états, priorités, références par lot et par propriétaire, échecs, rechargement à chaud.
+- `ressources-cpu.md` (`resources`) : types, sources, états, priorités, références par lot et par propriétaire, échecs.
+- `ressources-rechargement.md` (`resources`) : rechargement à chaud, copies, observateur de fichiers.
 - `ressources-gpu.md` (`graphics`) : `GLResources`, éléments GL comptés, contextes.
 - `cartes.md` (`resources/map`) : `TileMap`, Tiled, monde de cartes, préchargement des voisines.
 - `chemins-vectoriels.md` (`graphics/path`) : chemins, aplatissement, contours.
 - `svg.md` (`resources/svg`) : lecture des SVG.
-- `rendu-svg.md` (`graphics/renderer/_2D/svg`) : dessin des SVG, dégradés.
+- `rendu-svg.md` (`graphics/renderer/_2D/svg`) : dessin des SVG : renderer, poignées, limites.
+- `rendu-svg-geometrie.md` : géométrie d'un SVG, cache, régions rognées, dégradés.
+- `rendu-svg-texture.md` : SVG dessinés par une image, atlas, calques.
+- `rendu-svg-animations.md` : animations SMIL.
 - `rendu-materiaux.md` (`graphics/renderer`, `graphics/shader`) : `Mesh`, uniforms, shaders, GLSL, `Material`, cache d'état GL.
 - `rendu-couleur.md` (`graphics/color`) : gamma, espaces de couleur, passe finale.
 - `rendu-formes-2d.md` (`graphics/renderer/_2D/shape`) : sprites, formes vectorielles, tirets, images répétées et défilement, jauges.

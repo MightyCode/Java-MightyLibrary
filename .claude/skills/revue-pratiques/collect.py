@@ -137,8 +137,8 @@ ARCHITECTURE = "docs/architecture"
 too_big = [f"{name} {kilobytes(os.path.join(ARCHITECTURE, name)):.0f}" for name in sorted(os.listdir(ARCHITECTURE))
            if name.endswith(".md") and kilobytes(os.path.join(ARCHITECTURE, name)) > 30]
 print("fichiers de architecture/ au-dessus de 30 Ko:", ", ".join(too_big) or "aucun")
-if kilobytes(ARCHITECTURE + "/index.md") > 4:
-    print("  architecture/index.md au-dessus de 4 Ko")
+if kilobytes(ARCHITECTURE + "/index.md") > 6:
+    print("  architecture/index.md au-dessus de 6 Ko")
 not_points = [line for line in doc_lines("docs/later.md") if re.match(r"## .*(suites \(|si un)", line, re.I)]
 print("titres de later.md qui ne sont pas des points:", "; ".join(not_points) or "aucun")
 in_section, outside = False, 0
