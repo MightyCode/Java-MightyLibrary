@@ -74,6 +74,9 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Caches du thread courant uniques par processus** : l'entrée en cache (thread, valeur) de `ThreadValue` (vue courante, moteur du thread, contexte GL courant) est unique par valeur et par processus : correct, mais deux moteurs qui alternent sur leurs threads repassent par le `ThreadLocal` à chaque lecture (comptage des compteurs, contexte courant à chaque dessin) ; les appels du kit de test, qui activent leur moteur à chaque appel, alternent aussi ; à revoir avec le rendu de chaque moteur sur son thread (« Fenêtre redimensionnée ») : cache par thread, ou moteur et contexte portés par les objets du chemin chaud, mesuré sur deux moteurs qui rendent en même temps.
 - Sous Wayland, une sous-fenêtre n'est liée à son parent ni par la position ni par l'empilement (GLFW n'expose pas `xdg_toplevel.set_parent`) : un dialogue peut passer derrière la fenêtre principale ; `BORDERLESS` ne choisit pas son écran.
 - **Agrandissement net non entier** : une surface virtuelle de 640 × 480 sur un écran de 1280 × 800 donne ×1 en `INTEGER` et une image floue en `FIT`. Cible : un mode net (agrandissement entier puis réduction filtrée, ou filtre net).
+- **Résolution du bureau changée par le système en cours de jeu** : GLFW ne prévient que des écrans branchés et débranchés ; une fenêtre sans bordure garde l'ancienne taille jusqu'au prochain changement d'affichage.
+- **Écran rebranché** : la fenêtre n'y revient qu'au lancement suivant, ou quand le joueur change l'option de l'écran.
+- **Fenêtre agrandie** : ni cet état ni la place d'avant l'agrandissement ne sont retenus d'un lancement à l'autre.
 
 ## Ressources et chargement (`architecture/ressources-cpu.md`, `ressources-rechargement.md`, `ressources-gpu.md`)
 ### Chargement : optimisations seulement si les mesures ou un vrai jeu l'exigent

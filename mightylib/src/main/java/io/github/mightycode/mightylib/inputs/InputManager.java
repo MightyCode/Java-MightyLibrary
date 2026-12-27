@@ -53,6 +53,12 @@ public final class InputManager implements IInputManager {
                 if (inputs instanceof InputManager)
                     ((InputManager) inputs).hideHeld();
             }
+
+            @Override
+            public void hideHeld(IInputManager inputs, InputAction action) {
+                if (inputs instanceof InputManager)
+                    ((InputManager) inputs).hideHeld(action);
+            }
         });
     }
 
@@ -284,21 +290,35 @@ public final class InputManager implements IInputManager {
     HeldGamepads heldGamepads() { return rawRead ? HeldGamepads.NONE : heldGamepads; }
 
     void hideHeld() {
-        for (InputAction action : LEAVING_ACTIONS) {
-            ActionInput binding = actionConfigurations.get(action);
-            // Not bound, or not declared (a registry without the plugin of the engine)
-            if (binding == null)
-                continue;
+        for (InputAction action : LEAVING_ACTIONS)
+            hideHolders(action);
+        forgetPresses();
+    }
 
-            hideHeld(binding, null);
-            if (players.gamepads() != null) {
-                for (Gamepad gamepad : players.gamepads().getConnectedGamepads())
-                    hideHeld(binding, gamepad);
-            }
-            for (PlayerInputs player : playerInputs)
-                player.simulation().hideHeld(registry.index(action));
+    void hideHeld(InputAction action) {
+        hideHolders(action);
+        if (keyManager != null)
+            keyManager.dropHeldBackEvents();
+        forgetPresses();
+    }
+
+    private void hideHolders(InputAction action) {
+        ActionInput binding = actionConfigurations.get(action);
+        // Not bound, or not declared (a registry without the plugin of the engine)
+        if (binding == null)
+            return;
+
+        hideHeld(binding, null);
+        if (players.gamepads() != null) {
+            for (Gamepad gamepad : players.gamepads().getConnectedGamepads())
+                hideHeld(binding, gamepad);
         }
-        // One of the same button, made just before
+        for (PlayerInputs player : playerInputs)
+            player.simulation().hideHeld(registry.index(action));
+    }
+
+    // Those of a button just hidden, made just before
+    private void forgetPresses() {
         everyone.forgetPresses();
         for (PlayerInputs player : playerInputs)
             player.forgetPresses();

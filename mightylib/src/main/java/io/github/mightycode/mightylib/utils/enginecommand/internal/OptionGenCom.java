@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -63,7 +64,11 @@ public final class OptionGenCom extends BaseCommand {
                                 ? resetAll() : CommandResult.error("Name an option, or --all for every one"))
                         .then(name().executes("An option back to its default", context -> context.has(ALL)
                                 ? CommandResult.error("An option or --all, not both")
-                                : withOption(context, this::reset))));
+                                : withOption(context, this::reset))))
+                .then(literal("confirm").executes("Keep the changes that wait for a confirmation",
+                        context -> endConfirmation("kept", EngineOptions::confirm)))
+                .then(literal("revert").executes("Undo the changes that wait for a confirmation, as after its delay",
+                        context -> endConfirmation("back to their previous value", EngineOptions::revert)));
     }
 
     private CommandNode name() {
@@ -116,6 +121,24 @@ public final class OptionGenCom extends BaseCommand {
         return CommandResult.ok(count + " option(s) back to their default", new JSONObject().put("count", count));
     }
 
+    private CommandResult endConfirmation(String done, Consumer<EngineOptions> end) {
+        List<Option<?>> waiting = options.get().unconfirmed();
+        if (waiting.isEmpty())
+            return CommandResult.error("No option waits for a confirmation");
+        end.accept(options.get());
+        JSONArray list = new JSONArray();
+        StringBuilder message = new StringBuilder(waiting.size() + " option(s) " + done);
+        for (Option<?> option : waiting) {
+            list.put(json(option));
+            message.append('\n').append(line(option));
+        }
+        return CommandResult.ok(message.toString(), new JSONObject().put("count", waiting.size()).put("options", list));
+    }
+
+    private boolean isUnconfirmed(Option<?> option) {
+        return options.get().unconfirmed().contains(option);
+    }
+
     private CommandResult list(String namespace) {
         JSONArray list = new JSONArray();
         StringBuilder message = new StringBuilder();
@@ -131,7 +154,9 @@ public final class OptionGenCom extends BaseCommand {
 
     private <T> String line(Option<T> option) {
         return option + " = " + option.type().format(options.get().get(option))
-                + (options.get().isDefault(option) ? " (default)" : "");
+                + (options.get().isDefault(option) ? " (default)" : "")
+                + (isUnconfirmed(option) ? String.format(Locale.ROOT, " (to confirm, %.0f s left)",
+                Math.ceil(options.get().confirmationTimeLeft())) : "");
     }
 
     private <T> String describe(Option<T> option) {
@@ -150,7 +175,9 @@ public final class OptionGenCom extends BaseCommand {
                 .put("label", option.label())
                 .put("description", option.description())
                 .put("page", option.page())
-                .put("scope", option.scope().name().toLowerCase(Locale.ROOT));
+                .put("scope", option.scope().name().toLowerCase(Locale.ROOT))
+                .put("needsConfirmation", option.needsConfirmation())
+                .put("unconfirmed", isUnconfirmed(option));
     }
 
     // Any word, read by the option named before; completed by it

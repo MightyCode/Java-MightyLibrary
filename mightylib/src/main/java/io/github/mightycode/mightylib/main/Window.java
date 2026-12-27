@@ -2,8 +2,11 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
+import io.github.mightycode.mightylib.main.internal.DesktopModes;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
+import io.github.mightycode.mightylib.main.monitors.Monitors;
+import io.github.mightycode.mightylib.main.monitors.VideoMode;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -11,7 +14,6 @@ import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.Callbacks;
 import org.lwjgl.glfw.GLFWImage;
-import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
@@ -42,6 +44,8 @@ public final class Window {
     private final long parentWindowId;
     // Display applied to the window (its own copy)
     private DisplaySettings display;
+    // Handle of the screen it was last placed on (of its display, else the primary one then); NULL when none is left
+    private long screen;
     // Last position in WINDOWED mode, to come back there from another mode; null: centered
     private Vector2i windowedPosition;
     // The display was changed while the window was minimized: placed when it is restored
@@ -59,10 +63,12 @@ public final class Window {
         info.windowName = wci.WindowName;
         parentWindowId = wci.ParentWindowId;
         display = wci.Display.copy();
+        windowedPosition = wci.Position == null ? null : new Vector2i(wci.Position);
         info.mode = display.getMode();
         info.monitor = display.getMonitor();
 
-        setSizeInfo(display.sizeOn(ScreenSize(monitorHandle())));
+        screen = monitorHandle();
+        setSizeInfo(display.sizeOn(ScreenSize(screen)));
         info.virtualSize = wci.VirtualSize != null ? new Vector2i(wci.VirtualSize) : new Vector2i(info.size);
         info.virtualRatio = (float) info.virtualSize.x / (float) info.virtualSize.y;
         if (wci.ScaleMode != null)
@@ -83,19 +89,50 @@ public final class Window {
         return ScreenHandle(display);
     }
 
-    // Current video mode of the screen, null if unknown
-    private static Vector2i ScreenSize(long monitorHandle) {
-        GLFWVidMode mode = monitorHandle == NULL ? null : glfwGetVideoMode(monitorHandle);
-        return mode == null ? null : new Vector2i(mode.width(), mode.height());
+    long screen() { return screen; }
+
+    /**
+     * Its screen was unplugged: the primary one from now on, NULL when none is left (the window then waits for one).
+     * Placed there out of the callback of GLFW, at the next frame; a window still visible on another screen stays.
+     */
+    void changeScreen(EWindowMode mode, long newScreen) {
+        display.setMode(mode).setMonitor(null);
+        info.mode = mode;
+        info.monitor = null;
+        screen = newScreen;
+        windowedPosition = null;
+        DesktopModes.PROCESS.leave(info.windowId);
+        if (newScreen == NULL)
+            return;
+
+        MainThread.Execute(() -> {
+            if (!info.isWindowCreated() || (display.getMode() == EWindowMode.WINDOWED
+                    && Monitors.OfWindow(info.windowId, Monitors.List()) != null))
+                return;
+            if (isMinimized())
+                displayWaitsRestore = true;
+            else
+                place();
+        });
     }
 
-    // Refresh rate asked in fullscreen: the given one, else the current one of the screen
+    private boolean isMinimized() {
+        return glfwGetWindowAttrib(info.windowId, GLFW_ICONIFIED) == GLFW_TRUE;
+    }
+
+    // Resolution of the desktop on the screen, null if unknown
+    private static Vector2i ScreenSize(long monitorHandle) {
+        VideoMode mode = DesktopModes.PROCESS.of(monitorHandle);
+        return mode == null ? null : new Vector2i(mode.getWidth(), mode.getHeight());
+    }
+
+    // Refresh rate asked in fullscreen: the given one, else the one of the desktop on the screen
     private int refreshRate(long monitorHandle) {
         if (display.getRefreshRate() > 0)
             return display.getRefreshRate();
 
-        GLFWVidMode mode = monitorHandle == NULL ? null : glfwGetVideoMode(monitorHandle);
-        return mode == null ? GLFW_DONT_CARE : mode.refreshRate();
+        VideoMode mode = DesktopModes.PROCESS.of(monitorHandle);
+        return mode == null ? GLFW_DONT_CARE : mode.getRefreshRate();
     }
 
     // ---- Creation ----
@@ -121,6 +158,7 @@ public final class Window {
         glfwWindowHint(GLFW_SAMPLES, 4);
 
         long share = shareWith != null ? shareWith.getWindowHandle() : NULL;
+        VideoMode desktop = DesktopModes.PROCESS.of(monitorHandle);
         info.windowId = glfwCreateWindow(info.size.x, info.size.y, info.windowName, fullscreen ? monitorHandle : NULL, share);
 
         if (info.windowId == NULL) {
@@ -128,12 +166,16 @@ public final class Window {
             return;
         }
 
+        if (fullscreen)
+            DesktopModes.PROCESS.enter(info.windowId, monitorHandle, desktop);
+
         Logger.Info(Logger.CATEGORY_ENGINE, "Window with id : " + info.windowId + " created (" + display + ")");
 
         // Placed while still hidden (on Wayland the compositor places it)
         if (!fullscreen && WindowPlatform.CanPlaceWindows()) {
             Vector2i position = position(monitorHandle);
             glfwSetWindowPos(info.windowId, position.x, position.y);
+            keepWindowedPosition(position);
         }
 
         // Above its parent, not in the task bar
@@ -224,12 +266,13 @@ public final class Window {
      * WindowContext.setDisplay, which keeps a single exclusive fullscreen window per screen.
      */
     void applyDisplay(DisplaySettings wanted) {
-        DisplaySettings previous = display;
+        long previousScreen = screen;
         display = wanted.copy();
         info.mode = display.getMode();
         info.monitor = display.getMonitor();
 
         long monitorHandle = monitorHandle();
+        screen = monitorHandle;
         setSizeInfo(display.sizeOn(ScreenSize(monitorHandle)));
 
         if (!info.isWindowCreated())
@@ -237,13 +280,11 @@ public final class Window {
 
         glContext.setVsync(display.isVsync());
 
-        boolean minimized = glfwGetWindowAttrib(info.windowId, GLFW_ICONIFIED) == GLFW_TRUE;
+        boolean minimized = isMinimized();
 
-        // Where the window was, to come back there (a minimized one has no real position); a new screen centers it
-        if (ScreenHandle(previous) != monitorHandle)
+        // Where the window was (readPlace), to come back there; a new screen centers it
+        if (previousScreen != monitorHandle)
             windowedPosition = null;
-        else if (previous.getMode() == EWindowMode.WINDOWED && !minimized && WindowPlatform.CanPlaceWindows())
-            windowedPosition = currentPosition();
 
         if (minimized) {
             // The system gives a restored window its former placement back, after any change made now: the display
@@ -257,25 +298,91 @@ public final class Window {
         place();
     }
 
+    // Settings that change neither the screen nor the place of the window in its mode: kept for the other modes, and
+    // the vsync at once. The size the user gave to the window stays
+    void keepDisplay(DisplaySettings wanted) {
+        if (wanted.isVsync() != display.isVsync() && info.isWindowCreated())
+            glContext.setVsync(wanted.isVsync());
+        display = wanted.copy();
+        info.monitor = display.getMonitor();
+    }
+
     // Border, screen, position and size of the window as its display says
     private void place() {
         long monitorHandle = monitorHandle();
-        // Computed again: info.size follows the real window, which a restoring changes meanwhile
-        setSizeInfo(display.sizeOn(ScreenSize(monitorHandle)));
+        // No screen left: placed when one is plugged in (WindowScreens)
+        if (monitorHandle == NULL)
+            return;
+        if (display.getMode() != EWindowMode.FULLSCREEN)
+            leaveFullscreen();
+        // Not info.size, which follows the real window: a restoring changed it, and the border changes it here (the
+        // system bounds a window with a border to the screen)
+        Vector2i size = display.sizeOn(ScreenSize(monitorHandle));
         applyModeAttributes();
+        setSizeInfo(size);
 
         if (display.getMode() == EWindowMode.FULLSCREEN) {
-            glfwSetWindowMonitor(info.windowId, monitorHandle, 0, 0, info.size.x, info.size.y, refreshRate(monitorHandle));
+            int refreshRate = refreshRate(monitorHandle);
+            DesktopModes.PROCESS.enter(info.windowId, monitorHandle, DesktopModes.PROCESS.of(monitorHandle));
+            glfwSetWindowMonitor(info.windowId, monitorHandle, 0, 0, size.x, size.y, refreshRate);
         } else {
             // Wayland ignores the position, the parent is not read there
             Vector2i position = WindowPlatform.CanPlaceWindows() ? position(monitorHandle) : new Vector2i();
-            glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, info.size.x, info.size.y, GLFW_DONT_CARE);
+            glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, size.x, size.y, GLFW_DONT_CARE);
+            keepWindowedPosition(position);
         }
 
         // The screen may give a close resolution only
         readFramebufferSize();
         Logger.Info(Logger.CATEGORY_ENGINE, "Window \"" + info.windowName + "\" : " + display + ", " + info.size.x + "x" + info.size.y);
     }
+
+    // The screen takes the mode of the desktop back before anything is read: its size, and the place of every screen
+    private void leaveFullscreen() {
+        if (glfwGetWindowMonitor(info.windowId) != NULL) {
+            Vector2i position = WindowPlatform.CanPlaceWindows() ? currentPosition() : new Vector2i();
+            glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, info.size.x, info.size.y, GLFW_DONT_CARE);
+        }
+        DesktopModes.PROCESS.leave(info.windowId);
+    }
+
+    private void keepWindowedPosition(Vector2i position) {
+        if (display.getMode() == EWindowMode.WINDOWED && WindowPlatform.CanPlaceWindows())
+            windowedPosition = position;
+    }
+
+    /**
+     * Where the player put the window, and its size if they can resize it: the ones of its WINDOWED mode from now on.
+     * Read before the display changes and at the end; nothing in the other modes, nor while it is minimized or
+     * maximized, which has a place of the system.
+     */
+    void readPlace() {
+        if (hasPlaceOfPlayer() && WindowPlatform.CanPlaceWindows())
+            windowedPosition = currentPosition();
+        readSize();
+    }
+
+    // The size alone
+    void readSize() {
+        if (!hasPlaceOfPlayer() || !display.isResizable())
+            return;
+        try (MemoryStack stack = stackPush()) {
+            IntBuffer width = stack.mallocInt(1), height = stack.mallocInt(1);
+            glfwGetWindowSize(info.windowId, width, height);
+            display.setWindowedSize(width.get(0), height.get(0));
+        }
+    }
+
+    private boolean hasPlaceOfPlayer() {
+        return info.isWindowCreated() && display.getMode() == EWindowMode.WINDOWED && !isMinimized()
+                && glfwGetWindowAttrib(info.windowId, GLFW_MAXIMIZED) != GLFW_TRUE;
+    }
+
+    // Its place in WINDOWED mode, whatever its mode now; null: centered the next time
+    Vector2i windowedPosition() { return windowedPosition == null ? null : new Vector2i(windowedPosition); }
+
+    // Centered on its screen the next time it is placed in WINDOWED mode
+    void forgetPosition() { windowedPosition = null; }
 
     // Called while the system restores the window: placed out of it, at the next frame
     private void onIconified(boolean iconified) {
@@ -402,6 +509,7 @@ public final class Window {
             // Callbacks set on this window (inputs, framebuffer size): their native part is freed with it
             Callbacks.glfwFreeCallbacks(info.windowId);
             glfwDestroyWindow(info.windowId);
+            DesktopModes.PROCESS.leave(info.windowId);
             Logger.Info(Logger.CATEGORY_ENGINE, "Window with id : " + info.windowId + " deleted");
             info.windowId = 0;
         }

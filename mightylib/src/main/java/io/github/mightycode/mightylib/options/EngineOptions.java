@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.IdentifierNames;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,10 +20,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * The values of the options of an engine (Engine.options): the ones the player changed, read from the folder of the
  * player before the window is open, and the defaults of the others. A change is kept at once: options/player and
- * options/machine hold a file by namespace, with the values that differ from their default only. The values are read
- * from any thread, changed on the main thread.
+ * options/machine hold a file by namespace, with the values that differ from their default only. A change of an option
+ * to confirm ({@link Option#toConfirm}) is applied but kept only by {@link #confirm}: {@link #revert}, called by the
+ * engine after a delay, gives the confirmed values back. The values are read from any thread, changed on the main
+ * thread.
  */
 public final class EngineOptions {
+    /** The real seconds given to confirm a change ({@link #setConfirmationSeconds}). */
+    public static final float DEFAULT_CONFIRMATION_SECONDS = 15;
+
     static {
         OptionsAccess.setOptions(new Access());
     }
@@ -41,6 +47,8 @@ public final class EngineOptions {
         private boolean applying;
         // Boxed once: read without allocation nor lock
         volatile T value;
+        // The value to come back to, of a change not confirmed yet; null when nothing waits
+        T confirmed;
 
         State(OptionDeclaration<T> declaration, OptionFile file) {
             option = declaration.option();
@@ -77,15 +85,24 @@ public final class EngineOptions {
     private final List<Option<?>> options;
     private final AtomicInteger version = new AtomicInteger();
 
+    // The effects had their first round: a change before it (a service, a plugin) is not one the player looks at
+    private boolean effectsCalled;
+    private float confirmationSeconds = DEFAULT_CONFIRMATION_SECONDS;
+    // Real seconds before the changes to confirm are undone, 0 when none waits
+    private volatile float confirmationTimeLeft;
+    // The next tick lasts as long as the change itself (seconds for a video mode): not taken from the delay
+    private boolean delayRestarted;
+
     private EngineOptions(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
-                          boolean strict) {
+                          boolean strict, List<Option<?>> forgotten) {
         this.engine = engine;
         this.strict = strict;
         Map<String, OptionFile> files = new HashMap<>();
         List<Option<?>> list = new ArrayList<>(declarations.size());
         for (OptionDeclaration<?> declaration : declarations) {
             Option<?> option = declaration.option();
-            OptionFile file = files.computeIfAbsent(option.scope().folder + option.identifier().namespace(),
+            OptionFile file = forgotten.contains(option) ? OptionFile.Forgotten()
+                    : files.computeIfAbsent(option.scope().folder + option.identifier().namespace(),
                     key -> new OptionFile(playerData, option.scope(), option.identifier().namespace()));
             State<?> state = new State<>(declaration, file);
             Read(state);
@@ -160,7 +177,8 @@ public final class EngineOptions {
 
     /**
      * Changes the option and keeps the value for the next runs: the nearest value allowed (bounds, step). Its effect is
-     * called if the value changes. Main thread.
+     * called if the value changes. An option to confirm ({@link Option#toConfirm}) is kept by {@link #confirm} only, and
+     * its change starts the delay again. Main thread.
      * @throws IllegalArgumentException if no plugin registered the option, or the value is not one of its choices
      * @throws IllegalStateException    from the effect of this option
      */
@@ -172,55 +190,104 @@ public final class EngineOptions {
         if (allowed == null)
             throw new IllegalArgumentException("The option " + option + " does not allow " + value + ": "
                     + state.option.type().allowed());
-        change(state, allowed);
+        if (change(state, allowed))
+            applyEffects(List.of(state));
     }
 
     /**
      * Gives the option its default back and forgets the value of the player: the default of a next version of the game
-     * is then followed. Main thread.
+     * is then followed. An option to confirm waits for {@link #confirm}, as in {@link #set}. Main thread.
      */
     public void reset(Option<?> option) {
         checkMainThread();
-        resetState(state(option));
+        reset(List.of(state(option)));
     }
 
     /**
-     * {@link #reset} on the options of a page. Main thread.
+     * {@link #reset} on the options of a page: all their values change before the first effect is called. Main thread.
      * @throws IllegalArgumentException if no option is in this page
      */
     public void resetPage(String page) {
         checkMainThread();
+        List<State<?>> ofPage = new ArrayList<>();
         for (Option<?> option : page(page))
-            resetState(state(option));
+            ofPage.add(state(option));
+        reset(ofPage);
     }
 
-    /** {@link #reset} on every option. Main thread. */
+    /** {@link #reset} on every option: all the values change before the first effect is called. Main thread. */
     public void resetAll() {
         checkMainThread();
-        for (State<?> state : states.values())
-            resetState(state);
+        reset(states.values());
     }
 
-    private <T> void resetState(State<T> state) {
-        change(state, state.option.defaultValue());
+    private void reset(Collection<State<?>> toReset) {
+        List<State<?>> changed = new ArrayList<>();
+        for (State<?> state : toReset) {
+            if (setToDefault(state))
+                changed.add(state);
+        }
+        applyEffects(changed);
     }
 
-    private <T> void change(State<T> state, T value) {
+    private <T> boolean setToDefault(State<T> state) {
+        return change(state, state.option.defaultValue());
+    }
+
+    // The value only: true if it changed, for its effect to be called
+    private <T> boolean change(State<T> state, T value) {
         state.checkNotApplying();
         boolean changed = !value.equals(state.value);
-        boolean isDefault = value.equals(state.option.defaultValue());
-        // The default is not written; another value is, also over one that was refused
-        if (isDefault || changed)
-            state.file.set(state.key(), isDefault ? null : state.option.type().write(value));
+        if (state.option.needsConfirmation() && effectsCalled && (changed || state.confirmed != null)) {
+            if (changed)
+                waitForConfirmation(state, value);
+        } else if (changed || value.equals(state.option.defaultValue())) {
+            // Another value than the default is written, also over one that was refused
+            Keep(state, value);
+        }
         if (!changed)
-            return;
+            return false;
 
         state.value = value;
         state.unchecked = false;
         version.incrementAndGet();
-        // Before the first call of the effects, only the value changes: that call reads it
-        if (state.started)
-            applyEffect(state);
+        return true;
+    }
+
+    // Before the first call of the effects, only the value changes: that call reads it
+    private void applyEffects(List<State<?>> changed) {
+        for (State<?> state : changed) {
+            if (state.started)
+                applyEffect(state);
+        }
+    }
+
+    // The default is not written
+    private static <T> void Keep(State<T> state, T value) {
+        state.file.set(state.key(), value.equals(state.option.defaultValue()) ? null
+                : state.option.type().write(value));
+    }
+
+    // Before the value changes. Back to the confirmed value, the option waits no more
+    private <T> void waitForConfirmation(State<T> state, T value) {
+        if (state.confirmed == null) {
+            state.confirmed = state.value;
+        } else if (value.equals(state.confirmed)) {
+            state.confirmed = null;
+            // The default asked for again: a value that was refused is forgotten, as without confirmation
+            if (value.equals(state.option.defaultValue()))
+                Keep(state, value);
+        }
+        delayRestarted = true;
+        confirmationTimeLeft = isAnyUnconfirmed() ? confirmationSeconds : 0;
+    }
+
+    private boolean isAnyUnconfirmed() {
+        for (State<?> state : states.values()) {
+            if (state.confirmed != null)
+                return true;
+        }
+        return false;
     }
 
     // A failure is reported and the engine goes on, unless it is strict
@@ -242,6 +309,102 @@ public final class EngineOptions {
 
     /** A number that changes with any value: what shows the options reads them again when it moves. Any thread. */
     public int version() { return version.get(); }
+
+    // ---- Changes to confirm ----
+
+    /**
+     * The options changed and not confirmed yet, in the order of the registrations; empty when nothing waits. Main
+     * thread.
+     */
+    public List<Option<?>> unconfirmed() {
+        checkMainThread();
+        List<Option<?>> result = new ArrayList<>();
+        for (State<?> state : states.values()) {
+            if (state.confirmed != null)
+                result.add(state.option);
+        }
+        return result;
+    }
+
+    /** Keeps the changes that wait for a confirmation for the next runs; nothing without any. Main thread. */
+    public void confirm() {
+        checkMainThread();
+        for (State<?> state : states.values())
+            confirm(state);
+        confirmationTimeLeft = 0;
+    }
+
+    private static <T> void confirm(State<T> state) {
+        if (state.confirmed == null)
+            return;
+        state.confirmed = null;
+        Keep(state, state.value);
+    }
+
+    /**
+     * Undoes the changes that wait for a confirmation: every option gets its confirmed value back, then the effects of
+     * these options are called; nothing without any. The engine does it at the end of the delay. Main thread.
+     * @throws IllegalStateException from the effect of one of these options
+     */
+    public void revert() {
+        checkMainThread();
+        List<State<?>> waiting = new ArrayList<>();
+        for (State<?> state : states.values()) {
+            if (state.confirmed != null) {
+                state.checkNotApplying();
+                waiting.add(state);
+            }
+        }
+        if (waiting.isEmpty())
+            return;
+
+        // All the values first: an effect that reads several options never sees a mix of the two sets
+        for (State<?> state : waiting)
+            GiveBack(state);
+        confirmationTimeLeft = 0;
+        version.incrementAndGet();
+        applyEffects(waiting);
+    }
+
+    private static <T> void GiveBack(State<T> state) {
+        state.value = state.confirmed;
+        state.confirmed = null;
+    }
+
+    /**
+     * The real seconds left before the engine undoes the changes that wait for a confirmation, whatever the pause and
+     * the speed of the game; 0 when nothing waits. Any thread.
+     */
+    public float confirmationTimeLeft() { return confirmationTimeLeft; }
+
+    /**
+     * The real seconds given to confirm a change ({@link #DEFAULT_CONFIRMATION_SECONDS} otherwise), from the next change
+     * on. Main thread.
+     * @throws IllegalArgumentException if they are not above 0
+     */
+    public void setConfirmationSeconds(float seconds) {
+        checkMainThread();
+        if (!(seconds > 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("The time to confirm an option must be above 0 second: " + seconds);
+        confirmationSeconds = seconds;
+    }
+
+    private void tick(float realSeconds) {
+        if (confirmationTimeLeft == 0)
+            return;
+        if (delayRestarted) {
+            delayRestarted = false;
+            return;
+        }
+        float left = confirmationTimeLeft - realSeconds;
+        if (left > 0) {
+            confirmationTimeLeft = left;
+            return;
+        }
+        Logger.Info(Logger.CATEGORY_CONFIG, "Options not confirmed in time, back to their previous value: "
+                + unconfirmed());
+        revert();
+    }
 
     // ---- Options ----
 
@@ -316,8 +479,8 @@ public final class EngineOptions {
     private static final class Access implements OptionsAccess.IOptionsAccess {
         @Override
         public EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
-                                    boolean strict) {
-            return new EngineOptions(engine, declarations, playerData, strict);
+                                    boolean strict, List<Option<?>> forgotten) {
+            return new EngineOptions(engine, declarations, playerData, strict, forgotten);
         }
 
         @Override
@@ -327,6 +490,10 @@ public final class EngineOptions {
                 options.checkChoice(state);
             for (State<?> state : options.states.values())
                 options.applyEffect(state);
+            options.effectsCalled = true;
         }
+
+        @Override
+        public void tick(EngineOptions options, float realSeconds) { options.tick(realSeconds); }
     }
 }

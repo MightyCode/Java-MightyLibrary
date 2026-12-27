@@ -54,6 +54,7 @@ public final class EngineConfig {
 
     // Display of the main window; its screen is the one of the monitor selector
     private DisplaySettings display = new DisplaySettings();
+    private boolean playerDisplay = true;
     // Null: the size of the window when it is created
     private Vector2i virtualSize;
     private EScaleMode scaleMode = EScaleMode.FIT;
@@ -170,6 +171,16 @@ public final class EngineConfig {
     /** Mode and fine settings of the display of the main window (a copy is kept). */
     public EngineConfig setDisplay(DisplaySettings display) {
         this.display = display.copy();
+        return this;
+    }
+
+    /**
+     * The player chooses the display of the main window (true by default): the options of the page Display
+     * ({@code EngineOptionKeys}), whose defaults are {@link #setDisplay}. False for a game whose display is fixed (an
+     * arcade cabinet, a tool): these options do not exist.
+     */
+    public EngineConfig setPlayerDisplay(boolean playerDisplay) {
+        this.playerDisplay = playerDisplay;
         return this;
     }
 
@@ -473,6 +484,8 @@ public final class EngineConfig {
     public static final String LOG_LEVEL_PROPERTY = "mightylib.logs.level";
     // true or false: the log file of the session (see setLogFile)
     public static final String LOG_FILE_PROPERTY = "mightylib.logs.file";
+    // off: the display options start from the display of the project, nothing of them is kept (see setPlayerDisplay)
+    public static final String PLAYER_DISPLAY_PROPERTY = "mightylib.window.player_display";
     // silent: the silent sound service, whatever plugin provides the sound (see isSoundForcedSilent)
     public static final String SOUND_PROPERTY = "mightylib.sound";
     // off: no script state, whatever plugin provides the scripts (see isScriptingOff)
@@ -757,6 +770,7 @@ public final class EngineConfig {
     public float getLoadingScreenMinimumTime() { return loadingScreenMinimumTime; }
     // A copy
     public DisplaySettings getDisplay() { return display.copy(); }
+    public boolean isPlayerDisplay() { return playerDisplay; }
     // Null when not given: the size of the window when it is created
     public Vector2i getVirtualSize() { return virtualSize != null ? new Vector2i(virtualSize) : null; }
     public EScaleMode getScaleMode() { return scaleMode; }
@@ -1097,6 +1111,21 @@ public final class EngineConfig {
                         + "<-, expected on or off");
                 return debugDraw;
         }
+    }
+
+    // Launch option -Dmightylib.window.player_display=off, for a run that does not depend on what the player chose
+    // (screenshots, scripts); another value is ignored, with a line in the log
+    public boolean isPlayerDisplayForgotten() {
+        String property = System.getProperty(PLAYER_DISPLAY_PROPERTY);
+        if (property == null)
+            return false;
+
+        if (property.trim().equalsIgnoreCase("off"))
+            return true;
+
+        Logger.Warn(Logger.CATEGORY_CONFIG, PLAYER_DISPLAY_PROPERTY + " : unknown value ->" + property
+                + "<-, expected off");
+        return false;
     }
 
     // Launch option -Dmightylib.sound=silent: no device is opened; another value is ignored, with a line in the log

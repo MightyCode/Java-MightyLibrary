@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * Description of a connected screen, read with GLFW (Monitors.List).
- * Positions are in the virtual desktop, the work area excludes the task bar.
+ * Positions are in the virtual desktop, the work area excludes the task bar. The size and the refresh rate are those of
+ * the desktop, also while a window of the game shows another resolution in exclusive fullscreen.
  */
 public final class MonitorInfo {
     private final int index;

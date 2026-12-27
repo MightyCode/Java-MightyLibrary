@@ -64,24 +64,41 @@ public final class WindowContext {
 
     public Window getWindow() { return window; }
 
-    // A copy of the display applied to the window
-    public DisplaySettings getDisplay() { return window.getDisplay(); }
+    /** A copy of the display of the window, with the size the player gave to it in WINDOWED mode. Main thread. */
+    public DisplaySettings getDisplay() {
+        window.readSize();
+        return window.getDisplay();
+    }
 
     /**
      * Show the window as the settings say, at once (its OpenGL context, objects and inputs stay). Without a screen,
-     * the window stays on its own. A second exclusive fullscreen window on a screen becomes borderless.
+     * the window stays on its own; a screen unplugged since is replaced by the primary one. A second exclusive fullscreen window on a screen becomes borderless.
      */
     public void setDisplay(DisplaySettings display) {
-        DisplaySettings wanted = display.copy();
-        if (wanted.getMonitor() == null)
-            wanted.setMonitor(window.getInfo().getMonitor());
+        setDisplay(display, false);
+    }
 
-        window.applyDisplay(owner.engine().contexts().allowedDisplay(window, name, wanted));
+    // Centered: not where the player left it
+    void setDisplay(DisplaySettings display, boolean centered) {
+        boolean leavesWindowed = window.getInfo().getWindowMode() == EWindowMode.WINDOWED
+                && display.getMode() != EWindowMode.WINDOWED;
+        window.readPlace();
+        if (centered)
+            window.forgetPosition();
+        ContextManager contexts = owner.engine().contexts();
+        DisplaySettings wanted = contexts.screens().withoutUnplugged(display).copy();
+        if (display.getMonitor() == null)
+            wanted.setMonitor(contexts.screens().screenOf(window));
+
+        window.applyDisplay(contexts.allowedDisplay(window, name, wanted));
+        PlayerDisplay playerDisplay = owner.engine().playerDisplay();
+        if (leavesWindowed && playerDisplay != null)
+            playerDisplay.savePlace(this);
     }
 
     // Only the mode changes, the other settings of the window stay
     public void setWindowMode(EWindowMode mode) {
-        setDisplay(window.getDisplay().setMode(mode));
+        setDisplay(getDisplay().setMode(mode));
     }
 
     /** How the virtual scene is scaled to the window, from the next frame. */

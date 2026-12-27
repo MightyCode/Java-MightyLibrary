@@ -43,6 +43,7 @@ import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ListGeneralCommand;
+import org.joml.Vector2i;
 
 import org.json.JSONObject;
 
@@ -116,7 +117,9 @@ final class EnginePlugin implements IPlugin {
         registry.inputs()
                 .action(EngineActions.TOGGLE_CONSOLE, new InputSimple(GLFW_KEY_GRAVE_ACCENT, EInputType.Keyboard))
                 .action(EngineActions.DETACH_CONSOLE, new InputSimple(GLFW_KEY_F2, EInputType.Keyboard))
-                .action(EngineActions.RELOAD_TEXTURE, new InputSimple(GLFW_KEY_F5, EInputType.Keyboard));
+                .action(EngineActions.RELOAD_TEXTURE, new InputSimple(GLFW_KEY_F5, EInputType.Keyboard))
+                .action(EngineActions.TOGGLE_FULLSCREEN, all(any(key(GLFW_KEY_LEFT_ALT), key(GLFW_KEY_RIGHT_ALT)),
+                        key(GLFW_KEY_ENTER)));
         RegisterMenuActions(registry.inputs());
 
         registry.services().sceneManager(SceneManager::new).inputManager(InputManager::new);
@@ -129,6 +132,8 @@ final class EnginePlugin implements IPlugin {
 
         // No fallback: it can't fail
         registry.services().register(EngineServices.COLORS, engine -> new ColorService(engine.config().getColorSpace()));
+        if (config.isPlayerDisplay())
+            RegisterDisplayOptions(registry.options(), config.getDisplay());
         RegisterOptions(registry.options());
 
         registry.services().register(EngineServices.SOUND,
@@ -165,6 +170,24 @@ final class EnginePlugin implements IPlugin {
     // No script: fallback of the Lua service, forced by -Dmightylib.scripting=off
     static IServiceFactory<IScriptService> NoScripts(String reason) {
         return engine -> new NoScriptService(reason);
+    }
+
+    // Their defaults are the display of the project
+    private static void RegisterDisplayOptions(OptionsSection options, DisplaySettings project) {
+        Vector2i resolution = project.getResolution();
+        int refreshRate = project.getRefreshRate();
+        options.register(EngineOptionKeys.DISPLAY_MODE.defaultValue(project.getMode()),
+                        (engine, mode) -> engine.playerDisplay().apply())
+                .register(EngineOptionKeys.DISPLAY_MONITOR, (engine, monitor) -> engine.playerDisplay().apply())
+                .register(resolution == null ? EngineOptionKeys.DISPLAY_RESOLUTION
+                                : EngineOptionKeys.DISPLAY_RESOLUTION.defaultValue(
+                                        PlayerDisplay.Size(resolution.x, resolution.y)),
+                        (engine, size) -> engine.playerDisplay().apply())
+                .register(refreshRate == 0 ? EngineOptionKeys.DISPLAY_REFRESH_RATE
+                                : EngineOptionKeys.DISPLAY_REFRESH_RATE.defaultValue(Integer.toString(refreshRate)),
+                        (engine, rate) -> engine.playerDisplay().apply())
+                .register(EngineOptionKeys.VSYNC.defaultValue(project.isVsync()),
+                        (engine, vsync) -> engine.playerDisplay().apply());
     }
 
     // Each effect works without window: no gamepads there

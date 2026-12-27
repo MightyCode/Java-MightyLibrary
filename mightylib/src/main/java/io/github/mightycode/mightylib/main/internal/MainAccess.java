@@ -23,6 +23,9 @@ import java.util.function.Supplier;
 public final class MainAccess {
     private MainAccess() {}
 
+    // The lists of the display options that depend on the screens
+    public enum EDisplayChoices { MONITORS, RESOLUTIONS, REFRESH_RATES }
+
     public interface IEngineAccess {
         // What the console shows: program output and commands of every source; null without console nor debug mode
         ConsoleLog consoleLog(Engine engine);
@@ -39,6 +42,10 @@ public final class MainAccess {
         // Runs the task on the current thread with the engine activated (bound to the thread and current view), the
         // previous ones restored; as is when the engine is null. The GLFW callbacks of a window run its engine's code so
         void runActivated(Engine engine, Runnable task);
+
+        // The choices of a display option of the player, for the screens connected now; empty for an engine without
+        // display options. Main thread
+        List<String> displayChoices(Engine engine, EDisplayChoices choices);
 
         // The listener is told of the gamepads connected and disconnected (GLFW thread), with its engine activated
         // (none when null), until the returned Runnable is run. One GLFW callback serves every engine of the process

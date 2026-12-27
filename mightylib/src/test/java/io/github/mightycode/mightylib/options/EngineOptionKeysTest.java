@@ -47,7 +47,7 @@ class EngineOptionKeysTest {
         assertEquals(1, engine.sound().getMasterVolume());
         assertEquals(ISoundService.DEFAULT_PAN_STRENGTH, engine.sound().getPanStrength());
         assertFalse(engine.sound().isMutedWithoutFocus());
-        assertEquals(7, engine.options().list().size());
+        assertEquals(12, engine.options().list().size());
         // Nothing written by a start
         assertFalse(Files.exists(player.resolve("options")));
     }

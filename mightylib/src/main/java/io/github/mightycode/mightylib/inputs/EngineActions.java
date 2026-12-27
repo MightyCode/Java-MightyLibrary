@@ -17,8 +17,13 @@ public final class EngineActions {
     public static final InputAction DETACH_CONSOLE = InputAction.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "detach_console"));
     // F5: reload the textures
     public static final InputAction RELOAD_TEXTURE = InputAction.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "reload_texture"));
+    // Alt and Enter: the main window between a window and the last fullscreen mode of the player (EngineOptionKeys.
+    // DISPLAY_MODE), kept without confirmation. Nothing while options wait for one, nor without the display options
+    // (EngineConfig.setPlayerDisplay)
+    public static final InputAction TOGGLE_FULLSCREEN = InputAction.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "toggle_fullscreen"));
 
-    private static final Set<InputAction> SEEN_UNDER_FOCUS = Set.of(TOGGLE_CONSOLE, DETACH_CONSOLE, RELOAD_TEXTURE);
+    private static final Set<InputAction> SEEN_UNDER_FOCUS =
+            Set.of(TOGGLE_CONSOLE, DETACH_CONSOLE, RELOAD_TEXTURE, TOGGLE_FULLSCREEN);
 
     private EngineActions() {}
 

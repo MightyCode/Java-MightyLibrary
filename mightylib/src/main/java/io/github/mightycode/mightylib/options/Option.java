@@ -23,9 +23,10 @@ public final class Option<T> {
     private final String description;
     private final String page;
     private final EOptionScope scope;
+    private final boolean toConfirm;
 
     private Option(Identifier identifier, OptionType<T> type, T defaultValue, String label, String description,
-                   String page, EOptionScope scope) {
+                   String page, EOptionScope scope, boolean toConfirm) {
         this.identifier = identifier;
         this.type = type;
         this.defaultValue = defaultValue;
@@ -33,6 +34,7 @@ public final class Option<T> {
         this.description = description;
         this.page = page;
         this.scope = scope;
+        this.toConfirm = toConfirm;
     }
 
     // ---- Kinds of options ----
@@ -88,7 +90,8 @@ public final class Option<T> {
         Objects.requireNonNull(identifier, "identifier");
         Objects.requireNonNull(type, "type of the option " + identifier);
         CheckDefault(identifier, type, defaultValue);
-        return new Option<>(identifier, type, defaultValue, identifier.path(), "", DEFAULT_PAGE, EOptionScope.PLAYER);
+        return new Option<>(identifier, type, defaultValue, identifier.path(), "", DEFAULT_PAGE, EOptionScope.PLAYER,
+                false);
     }
 
     private static <T> void CheckDefault(Identifier identifier, OptionType<T> type, T value) {
@@ -105,24 +108,34 @@ public final class Option<T> {
 
     /** This option with the name the player reads (the path of its identifier otherwise). */
     public Option<T> label(String label) {
-        return new Option<>(identifier, type, defaultValue, NotEmpty(label, "label"), description, page, scope);
+        return new Option<>(identifier, type, defaultValue, NotEmpty(label, "label"), description, page, scope,
+                toConfirm);
     }
 
     /** This option with the sentence that explains it to the player (empty otherwise). */
     public Option<T> description(String description) {
         return new Option<>(identifier, type, defaultValue, label, Objects.requireNonNull(description, "description"),
-                page, scope);
+                page, scope, toConfirm);
     }
 
     /** This option in a page of the options, by its title ({@link #DEFAULT_PAGE} otherwise). */
     public Option<T> page(String page) {
-        return new Option<>(identifier, type, defaultValue, label, description, NotEmpty(page, "page"), scope);
+        return new Option<>(identifier, type, defaultValue, label, description, NotEmpty(page, "page"), scope,
+                toConfirm);
     }
 
     /** This option with its value kept for the player or for the machine ({@link EOptionScope#PLAYER} otherwise). */
     public Option<T> scope(EOptionScope scope) {
         return new Option<>(identifier, type, defaultValue, label, description, page,
-                Objects.requireNonNull(scope, "scope"));
+                Objects.requireNonNull(scope, "scope"), toConfirm);
+    }
+
+    /**
+     * This option applied at each change but kept only once the player confirms it ({@link EngineOptions#confirm}): a
+     * change that makes the game unusable (a mode the screen can't show) is undone after a delay, or by the next run.
+     */
+    public Option<T> toConfirm() {
+        return new Option<>(identifier, type, defaultValue, label, description, page, scope, true);
     }
 
     /**
@@ -131,7 +144,7 @@ public final class Option<T> {
      */
     public Option<T> defaultValue(T defaultValue) {
         CheckDefault(identifier, type, defaultValue);
-        return new Option<>(identifier, type, defaultValue, label, description, page, scope);
+        return new Option<>(identifier, type, defaultValue, label, description, page, scope, toConfirm);
     }
 
     private static String NotEmpty(String text, String what) {
@@ -154,6 +167,9 @@ public final class Option<T> {
     public String page() { return page; }
 
     public EOptionScope scope() { return scope; }
+
+    /** Its changes are kept once the player confirms them ({@link #toConfirm}). */
+    public boolean needsConfirmation() { return toConfirm; }
 
     @Override
     public boolean equals(Object other) {

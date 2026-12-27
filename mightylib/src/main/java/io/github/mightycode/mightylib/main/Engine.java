@@ -434,6 +434,8 @@ public final class Engine implements IView {
 
     // The values of the options of the player (null before the start)
     private volatile EngineOptions options;
+    // The display options of the player on the main window (null before the start, or EngineConfig.setPlayerDisplay)
+    private PlayerDisplay playerDisplay;
 
     /**
      * The options of the player, with the values kept from the last run: read before the window is open.
@@ -604,6 +606,11 @@ public final class Engine implements IView {
         }
 
         @Override
+        public List<String> displayChoices(Engine engine, MainAccess.EDisplayChoices choices) {
+            return engine.playerDisplay == null ? List.of() : engine.playerDisplay.choices(choices);
+        }
+
+        @Override
         public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
             return GlfwProcess.PROCESS.gamepads().subscribe(engine, listener);
         }
@@ -677,6 +684,9 @@ public final class Engine implements IView {
 
     // ---- Start ----
 
+    // Null without display options (EngineConfig.setPlayerDisplay)
+    PlayerDisplay playerDisplay() { return playerDisplay; }
+
     // GLFW of the process: initialized by the first engine with windows, on the GLFW thread only
     private int loadLibraries() {
         try {
@@ -695,7 +705,7 @@ public final class Engine implements IView {
 
     // Decide the screen of the window before its creation: system property, else the selector of the project
     private MonitorInfo chooseMonitor() {
-        List<MonitorInfo> monitors = Monitors.List();
+        List<MonitorInfo> monitors = contexts.screens().connected();
         StringBuilder list = new StringBuilder("Monitors :");
         for (MonitorInfo monitor : monitors)
             list.append("\n  ").append(monitor);
@@ -900,8 +910,11 @@ public final class Engine implements IView {
             return ListError.PLUGIN_REGISTRATION_FAIL;
         }
         // Before the window and the services, which may read them
+        // The runs of the test kit and the reproducible ones start from the display of the project
+        boolean displayForgotten = underTest || config.isPlayerDisplayForgotten();
         options = OptionsAccess.options().create(this, registrations.options(), playerData,
-                isStrictResources());
+                isStrictResources(), displayForgotten ? PlayerDisplay.OPTIONS : List.of());
+        playerDisplay = config.isPlayerDisplay() ? new PlayerDisplay(this, displayForgotten) : null;
         // Before the shaders and the resources, which read their files in it
         try {
             // The player's configurations (configs/ of its data folder) win over every other source
@@ -991,14 +1004,25 @@ public final class Engine implements IView {
 
         if (loadLibraries() == -1)
             return ListError.LIBRARIES_LOAD_FAIL;
+        contexts.screens().start(this);
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Create main context.");
 
+        // The window opens as the player wants it: the first call of the effects of the options changes nothing
+        DisplaySettings display = config.getDisplay().setMonitor(chooseMonitor());
         WindowConfig windowConfig = new WindowConfig(config.getProjectName())
-                .setDisplay(config.getDisplay())
-                .setMonitor(chooseMonitor());
-        // Null: the size of the window when it is created
+                .setDisplay(playerDisplay == null ? display : playerDisplay.launch(display));
+        // Null: the size of the window when it is created, as the project shows it
         Vector2i virtualSize = config.getVirtualSize();
+        if (playerDisplay != null) {
+            windowConfig.setPosition(playerDisplay.launchPosition());
+            // The scene does not depend on the mode nor on the size the player chose
+            if (virtualSize == null) {
+                MonitorInfo screen = display.getMonitor() != null ? display.getMonitor()
+                        : WindowScreens.Primary(contexts.screens().connected());
+                virtualSize = display.sizeOn(screen == null ? null : new Vector2i(screen.getWidth(), screen.getHeight()));
+            }
+        }
         if (virtualSize != null)
             windowConfig.setVirtualSize(virtualSize.x, virtualSize.y);
 
@@ -1241,6 +1265,13 @@ public final class Engine implements IView {
         // meanwhile): a key read by the last frame acts in the next tick, not one tick later
         contexts.updateInputs();
 
+        // The delay of the options to confirm goes on whatever the pause, with or without a screen that shows it
+        OptionsAccess.options().tick(options, time.realDeltaTime());
+
+        // Before the services: neither the console nor the scenes see the Enter of Alt+Enter
+        if (playerDisplay != null)
+            playerDisplay.update();
+
         // Before the scenes: the console captures the inputs and runs what is typed in this tick
         services.update();
 
@@ -1443,6 +1474,8 @@ public final class Engine implements IView {
         // The last pass: a task posted from now on (a worker that ends late) is dropped, counted at the end
         mainThread.close();
 
+        if (playerDisplay != null)
+            playerDisplay.savePlace(contexts.getMainWindow());
         contexts.unload();
 
         // The values of the file of the changes never declared are reported; the file is no more followed

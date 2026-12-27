@@ -54,9 +54,21 @@ public final class ContextManager {
     // The engine of these contexts: its gamepads are read as its configuration says, whatever engine the thread that
     // asks for them first rests on
     private final Engine engine;
+    private final WindowScreens screens = new WindowScreens(this);
 
     ContextManager(Engine engine) {
         this.engine = engine;
+    }
+
+    // The screens connected, followed from the start of GLFW (Engine) to unload
+    WindowScreens screens() { return screens; }
+
+    // The options of the player keep the main window where it went (PlayerDisplay)
+    void screenLost(Window window) {
+        PlayerDisplay playerDisplay = engine.playerDisplay();
+        WindowContext main = getMainWindow();
+        if (playerDisplay != null && main != null && main.getWindow() == window)
+            playerDisplay.screenLost();
     }
 
     void setInputRegistry(InputRegistry inputRegistry) {
@@ -115,7 +127,7 @@ public final class ContextManager {
     // when the window has the inputs of the game: WindowConfig.hasProjectInputs).
     WindowContext createWindowContext(Context owner, String name, boolean closesEngine, WindowView view,
                                       WindowConfig config, long parentWindowId) {
-        DisplaySettings display = config.getDisplay();
+        DisplaySettings display = screens.withoutUnplugged(config.getDisplay());
         if (display.getMonitor() == null)
             display.setMonitor(defaultMonitor(parentWindowId));
         display = allowedDisplay(null, config.getTitle(), display);
@@ -159,12 +171,12 @@ public final class ContextManager {
         for (Context context : contexts) {
             for (WindowContext window : context.getWindows()) {
                 if (parentWindowId != 0 && window.getWindow().getInfo().getWindowId() == parentWindowId)
-                    return window.getWindow().getInfo().getMonitor();
+                    return screens.screenOf(window.getWindow());
             }
         }
 
         WindowContext main = getMainWindow();
-        return main == null ? null : main.getWindow().getInfo().getMonitor();
+        return main == null ? null : screens.screenOf(main.getWindow());
     }
 
     /**
@@ -174,8 +186,19 @@ public final class ContextManager {
      * @param self the window being changed, null for a window being created
      */
     DisplaySettings allowedDisplay(Window self, String title, DisplaySettings wanted) {
-        if (wanted.getMode() != EWindowMode.FULLSCREEN)
+        WindowContext other = windowOnSameScreen(self, wanted);
+        if (other == null)
             return wanted;
+
+        Logger.Warn(Logger.CATEGORY_CONFIG, "Window \"" + title + "\" : its screen already shows \"" + other.getName()
+                + "\" in exclusive fullscreen, borderless instead");
+        return wanted.copy().setMode(EWindowMode.BORDERLESS);
+    }
+
+    // The other window in exclusive fullscreen on the screen of this wanted exclusive fullscreen, null without any
+    WindowContext windowOnSameScreen(Window self, DisplaySettings wanted) {
+        if (wanted.getMode() != EWindowMode.FULLSCREEN)
+            return null;
 
         long screen = Window.ScreenHandle(wanted);
         for (Context context : contexts) {
@@ -185,15 +208,12 @@ public final class ContextManager {
                         || window.getInfo().getWindowMode() != EWindowMode.FULLSCREEN)
                     continue;
 
-                if (Window.ScreenHandle(window.getDisplay()) == screen) {
-                    Logger.Warn(Logger.CATEGORY_CONFIG, "Window \"" + title + "\" : its screen already shows \"" + other.getName()
-                            + "\" in exclusive fullscreen, borderless instead");
-                    return wanted.copy().setMode(EWindowMode.BORDERLESS);
-                }
+                if (window.screen() == screen)
+                    return other;
             }
         }
 
-        return wanted;
+        return null;
     }
 
     // ---- Access ----
@@ -362,6 +382,7 @@ public final class ContextManager {
 
     // The windows and the shared OpenGL context are destroyed after everything they show
     void unload() {
+        screens.stop();
         for (Context context : contexts)
             context.destroyMainWindow();
 

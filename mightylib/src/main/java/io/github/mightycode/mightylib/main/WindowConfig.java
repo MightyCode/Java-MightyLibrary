@@ -17,6 +17,9 @@ public final class WindowConfig {
     private EScaleMode scaleMode;
     private Color4f borderColor = new Color4f(0, 0, 0, 1);
 
+    // In WINDOWED mode; null: centered (PlayerDisplay)
+    private Vector2i position;
+
     // Null: the main window of the context
     private WindowContext parent;
     private boolean modal;
@@ -138,10 +141,16 @@ public final class WindowConfig {
 
     public boolean hasProjectInputs() { return projectInputs; }
 
+    WindowConfig setPosition(Vector2i position) {
+        this.position = position;
+        return this;
+    }
+
     // The display may differ from the asked one (ContextManager.allowedDisplay)
     WindowCreationInfo toCreationInfo(long parentWindowId, DisplaySettings display, EScaleMode defaultScaleMode) {
         WindowCreationInfo info = new WindowCreationInfo();
         info.Display = display.copy();
+        info.Position = position;
         info.VirtualSize = getVirtualSize();
         info.ScaleMode = scaleMode != null ? scaleMode : defaultScaleMode;
         info.BorderColor = getBorderColor();

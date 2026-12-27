@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class OptionEffectsTest {
     private static final Option<Integer> FIRST = Option.integer("game:first", 1, 0, 9);
     private static final Option<Integer> SECOND = Option.integer("game:second", 2, 0, 9);
+    private static final Option<Integer> FIRST_TO_CONFIRM = FIRST.toConfirm();
+    private static final Option<Integer> SECOND_TO_CONFIRM = SECOND.toConfirm();
 
     @TempDir
     Path folder;
@@ -34,8 +36,18 @@ class OptionEffectsTest {
     }
 
     private EngineOptions create(boolean strict, IOptionEffect<Integer> first, IOptionEffect<Integer> second) {
+        return create(strict, FIRST, first, SECOND, second);
+    }
+
+    private EngineOptions createToConfirm(boolean strict, IOptionEffect<Integer> first, IOptionEffect<Integer> second) {
+        return create(strict, FIRST_TO_CONFIRM, first, SECOND_TO_CONFIRM, second);
+    }
+
+    private EngineOptions create(boolean strict, Option<Integer> firstOption, IOptionEffect<Integer> first,
+                                 Option<Integer> secondOption, IOptionEffect<Integer> second) {
         return OptionsAccess.options().create(Engine.current(),
-                List.of(new OptionDeclaration<>(FIRST, first, "game"), new OptionDeclaration<>(SECOND, second, "game")),
+                List.of(new OptionDeclaration<>(firstOption, first, "game"),
+                        new OptionDeclaration<>(secondOption, second, "game")),
                 PlayerDataTestAccess.withExecutor(folder, new ManualExecutor()), strict);
     }
 
@@ -91,6 +103,82 @@ class OptionEffectsTest {
         // The effect is over: the option can still change
         options.set(FIRST, 0);
         assertEquals(0, options.get(FIRST));
+    }
+
+    // An effect that composes several options: never called between two values of the same reset or undoing
+    @Test
+    void theValuesOfABatchChangeBeforeTheEffects() {
+        EngineOptions[] options = new EngineOptions[1];
+        IOptionEffect<Integer> both = (engine, value) -> calls.add(options[0].get(FIRST) + " " + options[0].get(SECOND));
+        options[0] = createToConfirm(true, both, both);
+        OptionsAccess.options().applyEffects(options[0]);
+        options[0].set(FIRST, 5);
+        options[0].set(SECOND, 6);
+
+        calls.clear();
+        options[0].revert();
+        assertEquals(List.of("1 2", "1 2"), calls);
+
+        options[0].set(FIRST, 5);
+        options[0].set(SECOND, 6);
+        options[0].confirm();
+        calls.clear();
+        options[0].resetPage(Option.DEFAULT_PAGE);
+        assertEquals(List.of("1 2", "1 2"), calls);
+        options[0].revert();
+        assertEquals(List.of("1 2", "1 2", "5 6", "5 6"), calls);
+    }
+
+    // A service or the effect of another option at the start: the player did not change anything
+    @Test
+    void aChangeOfTheStartAsksForNoConfirmation() {
+        EngineOptions[] options = new EngineOptions[1];
+        options[0] = createToConfirm(true, recorded("first"), (engine, value) -> options[0].set(FIRST, value));
+        options[0].set(SECOND, 7);
+        assertEquals(List.of(), options[0].unconfirmed());
+        OptionsAccess.options().applyEffects(options[0]);
+        assertEquals(List.of("first 1", "first 7"), calls);
+        assertEquals(List.of(), options[0].unconfirmed());
+        assertEquals(0, options[0].confirmationTimeLeft());
+    }
+
+    @Test
+    void aFailureWhileUndoingLeavesTheConfirmedValues() {
+        IOptionEffect<Integer> failing = (engine, value) -> {
+            if (!calls.isEmpty())
+                throw new IllegalArgumentException("Failure of the test");
+        };
+        for (boolean strict : new boolean[]{false, true}) {
+            calls.clear();
+            EngineOptions options = createToConfirm(strict, failing, recorded("second"));
+            OptionsAccess.options().applyEffects(options);
+            calls.clear();
+            options.set(FIRST, 5);
+            options.set(SECOND, 6);
+
+            if (strict)
+                assertThrows(IllegalArgumentException.class, options::revert);
+            else
+                options.revert();
+            assertEquals(strict ? List.of("second 6") : List.of("second 6", "second 2"), calls);
+            assertEquals(1, options.get(FIRST));
+            assertEquals(2, options.get(SECOND));
+            assertEquals(List.of(), options.unconfirmed());
+        }
+    }
+
+    @Test
+    void anEffectCanNotUndoItsOwnChange() {
+        EngineOptions[] options = new EngineOptions[1];
+        options[0] = createToConfirm(true, (engine, value) -> {
+            if (value == 5)
+                options[0].revert();
+        }, recorded("second"));
+        OptionsAccess.options().applyEffects(options[0]);
+        assertThrows(IllegalStateException.class, () -> options[0].set(FIRST, 5));
+        assertEquals(List.of(FIRST), options[0].unconfirmed());
+        options[0].revert();
+        assertEquals(1, options[0].get(FIRST));
     }
 
     // One option follows another; an option never changes itself, directly or by the effect of another one
