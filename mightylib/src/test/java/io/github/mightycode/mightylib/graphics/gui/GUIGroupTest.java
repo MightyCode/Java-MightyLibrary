@@ -501,6 +501,108 @@ class GUIGroupTest {
         assertSelected(under);
     }
 
+    // A label at the left of its element: 50 wide, at the same height
+    private void giveLabel(Element element) {
+        element.setHoverArea(element.x - 50, element.y, 50, element.height);
+    }
+
+    private void pointAtLabel(Element element) {
+        actions.mouse.move(element.x - 25, element.y + element.height / 2);
+    }
+
+    @Test
+    void theMouseSelectsFromTheHoverAreaWithoutBeingOnTheElement() {
+        Element first = group.add(new Element("first", 100, 0, 100, 20));
+        Element second = group.add(new Element("second", 100, 30, 100, 20));
+        giveLabel(first);
+        giveLabel(second);
+        pointAtLabel(second);
+        tick();
+        assertSelected(second);
+        assertEquals(List.of(MOVE), played);
+
+        // A click there does nothing to it, and does not show it pressed
+        actions.key(MenuActions.CLICK).down();
+        tick();
+        assertNull(group.activated());
+        assertEquals(EGUIState.HOVERED, second.state());
+        actions.key(MenuActions.CLICK).up();
+        tick();
+        assertEquals(List.of(), log);
+        assertEquals(List.of(MOVE), played);
+
+        // At rest, the selection is left to the keyboard, until a click
+        press(MenuActions.UP);
+        tick();
+        assertSelected(first);
+        press(MenuActions.CLICK);
+        assertSelected(second);
+        assertEquals(List.of(), log);
+
+        second.removeHoverArea();
+        press(MenuActions.UP);
+        actions.mouse.move(second.x - 20, second.y + 5);
+        tick();
+        assertSelected(first);
+    }
+
+    @Test
+    void whatIsUnderTheMouseGoesBeforeAHoverArea() {
+        Element button = group.add(new Element("button", 0, 0, 50, 20));
+        Element row = group.add(new Element("row", 100, 0, 100, 20));
+        row.setHoverArea(0, 0, 200, 20);
+        assertSelected(button);
+        actions.mouse.move(75, 10);
+        tick();
+        assertSelected(row);
+        pointAt(button);
+        tick();
+        assertSelected(button);
+
+        // Off: nothing behind it is selected through it
+        button.setEnabled(false);
+        Element other = group.add(new Element("other", 0, 50, 50, 20));
+        group.select(other);
+        actions.mouse.move(button.x + 1, button.y + 1);
+        tick();
+        assertSelected(other);
+    }
+
+    @Test
+    void theHoverAreaOfWhatCannotBeSelectedIsOff() {
+        Element first = group.add(new Element("first", 100, 0, 100, 20));
+        Element second = group.add(new Element("second", 100, 30, 100, 20));
+        giveLabel(second);
+        second.setEnabled(false);
+        pointAtLabel(second);
+        tick();
+        assertSelected(first);
+        second.setEnabled(true).setVisible(false);
+        actions.mouse.move(60, 35);
+        tick();
+        assertSelected(first);
+        second.setVisible(true);
+        actions.mouse.move(61, 35);
+        tick();
+        assertSelected(second);
+        assertThrows(IllegalArgumentException.class, () -> first.setHoverArea(0, 0, -1, 10));
+    }
+
+    @Test
+    void theHoverAreaIsInUnitsOfTheCamera() {
+        Camera2D camera = new Camera2D(WindowInfoTestAccess.create(100, 100), new Vector2f(500, 300));
+        Vector2f place = new Vector2f();
+        camera.screenToWorld(10, 10, place);
+        assertNotEquals(10, place.x);
+        Element first = group.add(new Element("first", 1000, 1000, 10, 10, camera));
+        Element second = group.add(new Element("second", 1000, 1100, 10, 10, camera));
+        first.setHoverArea(5, 5, 10, 10);
+        second.setHoverArea(place.x - 5, place.y - 5, 10, 10);
+        actions.mouse.move(10, 10);
+        tick();
+        assertSelected(second);
+    }
+
     @Test
     void anElementThatFollowsTheMouseKeepsIt() {
         Element first = cell(0, 0);

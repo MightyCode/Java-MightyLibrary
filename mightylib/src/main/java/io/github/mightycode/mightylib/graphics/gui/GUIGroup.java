@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
@@ -29,9 +30,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
 
 /**
  * The elements of a screen of interface, one of them always selected as long as one is visible and enabled. The mouse
- * moving over an element selects it and keeps it on leaving; the directions of the keyboard or of a gamepad go to the
- * nearest element that way, found by the rectangles, and Tab to the next one added. The selected element takes a
- * direction first (a slider). The actions are those of {@link MenuActions} unless others are given.
+ * moving over an element (or over its {@link GUI#setHoverArea}) selects it and keeps it on leaving; the directions of
+ * the keyboard or of a gamepad go to the nearest element that way, found by the rectangles, and Tab to the next one
+ * added. The selected element takes a direction first (a slider). The actions are those of {@link MenuActions} unless
+ * others are given.
  *
  * <p>The scene calls update once a tick, then display, and unload at its end. Main thread of the engine. Setters
  * return this group.
@@ -97,6 +99,7 @@ public final class GUIGroup {
     private boolean[] candidates = new boolean[0];
     private final GUINeighbors neighbors = new GUINeighbors();
     private final Vector4f rect = new Vector4f();
+    private final Vector2f cursor = new Vector2f();
 
     /** A group that reads the inputs and the mouse of this window. */
     public GUIGroup(WindowContext context) {
@@ -790,6 +793,18 @@ public final class GUIGroup {
             areas.get(i).scrollByWheel(mouse);
     }
 
+    // Beside the elements, where one of them is also selected from. It is not under the mouse: the click is not for it
+    private void selectByHoverArea(boolean moved) {
+        for (int i = elements.size() - 1; i >= 0; --i) {
+            GUI element = elements.get(i);
+            if (element.isUsable() && element.isInView() && element.isInHoverArea(mouse, cursor)) {
+                if (element != selected && (moved || isClicked(element)))
+                    setSelected(i);
+                return;
+            }
+        }
+    }
+
     // The mouse moving over an element, or a click on it, selects it
     private void moveByMouse() {
         if (mouse == null || staleClick)
@@ -812,7 +827,11 @@ public final class GUIGroup {
             if (element.isVisible() && element.isInView() && element.GUIMouseSelected())
                 under = element;
         }
-        if (under == null || !under.isUsable())
+        if (under == null) {
+            selectByHoverArea(moved);
+            return;
+        }
+        if (!under.isUsable())
             return;
         if (under != selected && (moved || isClicked(under)))
             setSelected(index);

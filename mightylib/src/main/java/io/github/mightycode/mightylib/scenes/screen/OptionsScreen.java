@@ -831,6 +831,8 @@ public final class OptionsScreen extends Screen {
                 end -= rowWidth() * TEXT_PART;
             }
             widget.place(widgetStart, top, end - widgetStart, height);
+            // From its label too, and from the text of its value
+            widget.element().setHoverArea(left, top, rowWidth(), height);
             drawnTop = top;
         }
 

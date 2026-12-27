@@ -175,6 +175,7 @@ class OptionsScreenGLTest {
     private SceneRunner runner;
     private EngineOptions options;
     private OptionsScreen screen;
+    private int labelX;
 
     private OptionsScreen open(SceneRunner runner) {
         return open(runner, new OptionsScreen());
@@ -632,6 +633,75 @@ class OptionsScreenGLTest {
         assertTrue(isClosed());
     }
 
+    // Over the label of a row, at the left of its widget; at another place each time, for the mouse to move
+    private void pointAtLabel(GUI element) {
+        Vector4f bounds = new Vector4f();
+        element.bounds(bounds);
+        labelX = labelX == 100 ? 110 : 100;
+        assertTrue(labelX < bounds.x, "at the left of " + bounds);
+        runner.mouse(labelX, (bounds.y + bounds.w) / 2).frames(2);
+    }
+
+    private void clickLabel(GUI element) {
+        pointAtLabel(element);
+        assertSame(element, selected());
+        Vector4f bounds = new Vector4f();
+        element.bounds(bounds);
+        runner.click(GLFW_MOUSE_BUTTON_LEFT, labelX, (bounds.y + bounds.w) / 2).frames(2);
+        assertSame(element, selected());
+    }
+
+    private <T extends GUI> T widget(Class<T> type) {
+        for (GUI element : screen.group().elements()) {
+            if (type.isInstance(element))
+                return type.cast(element);
+        }
+        return fail("No " + type.getSimpleName());
+    }
+
+    // Its label shows it; a slider clicked there would go to its minimum
+    @Test
+    void theMouseChoosesARowByItsLabelWithoutChangingIt(SceneRunner runner) {
+        open(runner);
+        clickLabel(widget(Slider.class));
+        assertEquals(5, options.get(HINT_DELAY));
+        clickLabel(widget(ValueSelector.class));
+        assertEquals(EDifficulty.NORMAL, options.get(DIFFICULTY));
+        clickLabel(widget(CheckBox.class));
+        assertTrue(options.get(HINTS));
+
+        // Without effect, or read only
+        options.set(HINTS, false);
+        runner.frames(1);
+        pointAtLabel(widget(Slider.class));
+        assertSame(widget(CheckBox.class), selected());
+        pointAtLabel(button("Ada"));
+        assertSame(widget(CheckBox.class), selected());
+    }
+
+    @Test
+    void theLabelFollowsItsRowWhenThePageScrolls(SceneRunner runner) {
+        open(runner);
+        goTo("Long");
+        GUI first = selected();
+        pointAtLabel(first);
+        for (int i = 0; i < LONG; ++i)
+            runner.scroll(0, -1).frames(1);
+        runner.frames(1);
+        assertSame(first, selected(), "the mouse is at rest");
+        // Another line is where the first one was
+        runner.mouse(labelX + 5, 0).frames(1);
+        GUI last = null;
+        for (GUI element : screen.group().elements()) {
+            if (element instanceof CheckBox)
+                last = element;
+        }
+        clickLabel(last);
+        assertFalse(options.get(LINES.get(LONG - 1)));
+        press(GLFW_KEY_ENTER);
+        assertTrue(options.get(LINES.get(LONG - 1)));
+    }
+
     // ---- Sounds ----
 
     private void openWithSounds(SceneRunner runner) {
@@ -657,6 +727,12 @@ class OptionsScreenGLTest {
         press(GLFW_KEY_ENTER);
         assertHeard("validate");
         assertEquals("Long", screen.page());
+
+        // From a label too, and a click there validates nothing
+        goTo("Game");
+        HEARD.clear();
+        clickLabel(widget(Slider.class));
+        assertHeard("move");
 
         // The mouse comes over the button, then validates it
         click(button("Back"));
