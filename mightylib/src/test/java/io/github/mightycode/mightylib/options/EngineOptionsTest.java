@@ -202,6 +202,8 @@ class EngineOptionsTest {
         assertTrue(options.isDefault(VOLUME));
         assertEquals(2f, options.get(GAMMA));
         assertThrows(IllegalArgumentException.class, () -> options.resetPage("Nowhere"));
+        options.reset(List.of(LIVES, GAMMA));
+        assertTrue(options.isDefault(GAMMA));
 
         assertEquals(7, start(List.of(LIVES.defaultValue(7))).get(LIVES));
     }

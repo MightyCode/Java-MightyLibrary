@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
@@ -137,6 +138,8 @@ final class EnginePlugin implements IPlugin {
             RegisterDisplayOptions(registry.options(), config.getDisplay());
         RegisterOptions(registry.options());
         EngineOptionWidgets.Register(registry.options());
+        registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
+                "The options of the player, by page");
 
         registry.services().register(EngineServices.SOUND,
                         engine -> new SoundService(engine.resources(), GainTree(engine), OpenALSoundDevice.Open(),

@@ -237,7 +237,19 @@ public final class EngineOptions implements IOptionValues {
      */
     public void reset(Option<?> option) {
         checkMainThread();
-        reset(List.of(state(option)));
+        resetStates(List.of(state(option)));
+    }
+
+    /**
+     * {@link #reset} on several options: all their values change before the first effect is called. Main thread.
+     * @throws IllegalArgumentException if no plugin registered one of them
+     */
+    public void reset(Collection<? extends Option<?>> options) {
+        checkMainThread();
+        List<State<?>> toReset = new ArrayList<>(options.size());
+        for (Option<?> option : options)
+            toReset.add(state(option));
+        resetStates(toReset);
     }
 
     /**
@@ -245,20 +257,16 @@ public final class EngineOptions implements IOptionValues {
      * @throws IllegalArgumentException if no option is in this page
      */
     public void resetPage(String page) {
-        checkMainThread();
-        List<State<?>> ofPage = new ArrayList<>();
-        for (Option<?> option : page(page))
-            ofPage.add(state(option));
-        reset(ofPage);
+        reset(page(page));
     }
 
     /** {@link #reset} on every option: all the values change before the first effect is called. Main thread. */
     public void resetAll() {
         checkMainThread();
-        reset(states.values());
+        resetStates(states.values());
     }
 
-    private void reset(Collection<State<?>> toReset) {
+    private void resetStates(Collection<State<?>> toReset) {
         List<State<?>> changed = new ArrayList<>();
         for (State<?> state : toReset) {
             if (setToDefault(state))
