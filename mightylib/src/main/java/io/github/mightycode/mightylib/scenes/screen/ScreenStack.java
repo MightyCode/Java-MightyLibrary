@@ -50,6 +50,7 @@ public final class ScreenStack {
             public void reopen(ScreenStack stack) {
                 stack.left = false;
                 stack.hadFocus = false;
+                stack.focusLostHandled = false;
             }
         });
     }
@@ -89,6 +90,10 @@ public final class ScreenStack {
     private boolean pausesOnFocusLost;
     // At the previous tick; false until the first one of the scene: a focus lost while it loads opens nothing
     private boolean hadFocus;
+    // The one of its own for a player who is away, null without
+    private Supplier<? extends Screen> focusLostScreen;
+    // Once for each time they leave
+    private boolean focusLostHandled;
 
     ScreenStack(IScreenHost host) {
         this.host = host;
@@ -178,6 +183,33 @@ public final class ScreenStack {
     public boolean isPausingOnFocusLost() { return pausesOnFocusLost; }
 
     /**
+     * The pause opened when the player is away from the windows of the game ({@link Context#isFocused}), with or without
+     * a pause of the scene: {@link MenuActions#PAUSE} never opens it, but goes back from it. For a moment when that
+     * action means something else, a "ready" before a match.
+     *
+     * <p>Opened once for each time the player leaves, unless a screen is open; at once if they are away already.
+     * Replaces {@link #setPausesOnFocusLost} while it is set. None by default ({@link #removeFocusLostScreen}).
+     */
+    public ScreenStack setFocusLostScreen(Supplier<? extends Screen> factory) {
+        focusLostScreen = Objects.requireNonNull(factory, "factory");
+        return this;
+    }
+
+    /**
+     * The registered screen opened when the player is away ({@link #setFocusLostScreen(Supplier)}): a mod replaces it.
+     * @throws IllegalArgumentException if none is registered under this identifier
+     */
+    public ScreenStack setFocusLostScreen(Identifier identifier) {
+        return setFocusLostScreen(host.registry().require(identifier)::create);
+    }
+
+    /** {@link #setPausesOnFocusLost} decides again when the player leaves; the screen that is open stays. */
+    public ScreenStack removeFocusLostScreen() {
+        focusLostScreen = null;
+        return this;
+    }
+
+    /**
      * Opens the pause of the scene ({@link #setPauseScreen}) as the player would, at the end of the tick, and returns
      * it; null, and nothing is opened, when the scene has none or when a screen is open or asked already.
      */
@@ -201,16 +233,31 @@ public final class ScreenStack {
     // Before the changes of the tick are applied; read as the scene, which is on top when no screen is open
     private void updatePause() {
         boolean focusLost = false;
-        if (pausesOnFocusLost) {
+        if (pausesOnFocusLost || focusLostScreen != null || focusLostHandled) {
             boolean focused = host.isFocused();
-            focusLost = hadFocus && !focused;
+            focusLost = pausesOnFocusLost && hadFocus && !focused;
             hadFocus = focused;
+            if (focused) {
+                focusLostHandled = false;
+            } else if (focusLostScreen != null) {
+                focusLost = false;
+                openFocusLostScreen();
+            }
         }
 
         if (pauseScreen == null || top != null)
             return;
         if (focusLost || host.inputs().inputPressed(MenuActions.PAUSE))
             openPause();
+    }
+
+    // A screen open meanwhile counts as the pause: nothing at its closing
+    private void openFocusLostScreen() {
+        if (focusLostHandled)
+            return;
+        focusLostHandled = true;
+        if (top == null && !isOpeningAsked())
+            openPause(Objects.requireNonNull(focusLostScreen.get(), "The factory of the focus lost screen gave null"));
     }
 
     private boolean isOpeningAsked() {

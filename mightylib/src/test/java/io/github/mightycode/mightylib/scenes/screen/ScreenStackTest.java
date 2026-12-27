@@ -733,6 +733,95 @@ class ScreenStackTest {
         assertTrue(stack.isEmpty());
     }
 
+    @Test
+    void theFocusLostScreenOpensWithoutThePauseAction() {
+        stack.setFocusLostScreen(() -> new Recorded("away"));
+        stack.update();
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty(), "the action is the one of the scene");
+
+        host.focused = false;
+        stack.update();
+        assertEquals("away", stack.top().toString());
+        assertTrue(host.clock.isPaused());
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty(), "closed as a pause");
+        stack.update();
+        assertTrue(stack.isEmpty(), "once for each time they leave");
+
+        host.focused = true;
+        stack.update();
+        host.focused = false;
+        stack.update();
+        assertEquals("away", stack.top().toString());
+    }
+
+    @Test
+    void theFocusLostScreenOpensForAPlayerAlreadyAway() {
+        host.focused = false;
+        stack.update();
+        stack.setFocusLostScreen(() -> new Recorded("away"));
+        stack.update();
+        assertEquals("away", stack.top().toString());
+
+        // Removed then set again while they are away: the same absence
+        stack.closeAll();
+        stack.removeFocusLostScreen();
+        stack.update();
+        stack.setFocusLostScreen(() -> new Recorded("away"));
+        stack.update();
+        assertTrue(stack.isEmpty());
+
+        // The scene set again starts afresh
+        leaveScene();
+        ScreensAccess.stack().reopen(stack);
+        stack.update();
+        assertEquals("away", stack.top().toString());
+    }
+
+    @Test
+    void theFocusLostUnderAScreenOpensNothingAtItsClosing() {
+        stack.setFocusLostScreen(() -> new Recorded("away"));
+        Recorded inventory = opened("inventory");
+        host.focused = false;
+        stack.update();
+        assertSame(inventory, stack.top());
+        inventory.close();
+        stack.update();
+        stack.update();
+        assertTrue(stack.isEmpty());
+
+        // Nor over the pause the code asks for in the same tick
+        host.focused = true;
+        stack.update();
+        host.focused = false;
+        Recorded unplugged = stack.openPause(new Recorded("unplugged"));
+        stack.update();
+        assertEquals(List.of(unplugged), stack.screens());
+    }
+
+    @Test
+    void theFocusLostScreenReplacesThePauseOfTheScene() {
+        stack.setPauseScreen(() -> new Recorded("pause")).setPausesOnFocusLost(true)
+                .setFocusLostScreen(() -> new Recorded("away"));
+        stack.update();
+        host.focused = false;
+        stack.update();
+        assertEquals("[away]", stack.screens().toString());
+        stack.closeAll();
+        host.focused = true;
+        stack.update();
+        press(MenuActions.PAUSE);
+        assertEquals("[pause]", stack.screens().toString());
+        stack.closeAll();
+        stack.update();
+
+        stack.removeFocusLostScreen();
+        host.focused = false;
+        stack.update();
+        assertEquals("[pause]", stack.screens().toString());
+    }
+
     // Steps of a tenth of a second (FakeScreenHost)
     private Recorded sliding(String name, float seconds) {
         Recorded screen = new Recorded(name);

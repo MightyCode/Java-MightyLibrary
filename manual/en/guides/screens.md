@@ -27,6 +27,10 @@ To open the pause as well when the player goes to another program:
 Coming back closes nothing: the player resumes when they are ready. A second window of the game, or the console in its
 own window, does not count as another program.
 
+That one follows the pause of the scene: no pause, nothing opened. When Start means something else for a moment, the
+"ready" before a match, [[api:ScreenStack#setFocusLostScreen(Supplier<? extends Screen>)|setFocusLostScreen]] gives a
+pause that only opens for a player who is away, even if they were before the call.
+
 The game opens the pause too: `screens().openPause()` opens the one of the scene as the player would, and does nothing
 when a screen is open already. Given a screen, [[api:ScreenStack#openPause(T)|openPause(screen)]] opens that one, to say
 what happened, and Start closes it as well:
