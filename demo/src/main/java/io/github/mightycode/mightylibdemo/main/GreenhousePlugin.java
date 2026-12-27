@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScreen;
 
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.button;
@@ -15,8 +16,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
 import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT;
 
 /**
- * What Greenhouse2D adds, in its own namespace beside {@link DemoPlugin} as a mod or an extension would: its options and
- * its actions.
+ * What Greenhouse2D adds, in its own namespace beside {@link DemoPlugin} as a mod or an extension would: its options,
+ * its actions and its screen of options.
  */
 public final class GreenhousePlugin implements IPlugin {
     public static final String NAMESPACE = "greenhouse";
@@ -36,5 +37,7 @@ public final class GreenhousePlugin implements IPlugin {
                 .action(CATALOG, any(key(GLFW_KEY_C), button(Gamepad.BUTTON_NORTH)))
                 .action(ORDERS, any(key(GLFW_KEY_O), button(Gamepad.BUTTON_BACK)));
         GreenhouseOptions.Register(registry);
+        registry.screens().register(GreenhouseOptionsScreen.IDENTIFIER, GreenhouseOptionsScreen.class,
+                GreenhouseOptionsScreen::new, "Every option in one list, in the layout of Greenhouse2D");
     }
 }

@@ -34,6 +34,7 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.ESeed;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseHud;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLook;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScreen;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.Order;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.OrdersScreen;
 import org.json.JSONObject;
@@ -251,6 +252,7 @@ public class Greenhouse2D extends Scene {
     private Screen pauseScreen() {
         return new MenuScreen().setTitle("Pause")
                 .add("Resume")
+                .addKeepingOpen("Options", () -> screens().open(GreenhouseOptionsScreen.IDENTIFIER))
                 .addKeepingOpen("Engine options", () -> screens().open(OptionsScreen.IDENTIFIER))
                 .add("Leave", this::leave);
     }
