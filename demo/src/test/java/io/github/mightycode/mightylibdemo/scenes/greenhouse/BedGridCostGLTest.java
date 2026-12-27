@@ -14,6 +14,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.IntConsumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -85,12 +86,21 @@ class BedGridCostGLTest {
                 // drawn until the next frame, and none begins here
                 glEnable(GL_RASTERIZER_DISCARD);
                 try {
-                    Allocations.assertNoAllocationPerOperation(count -> {
+                    IntConsumer draw = count -> {
                         for (int i = 0; i < count; ++i) {
                             group.display();
                             grid.displaySelection(false);
                         }
-                    }, 100);
+                    };
+                    // Sent as at the end of a frame, out of the measure. Few at a time: the buffers of the window keep
+                    // the size of the largest sending, and all of it is allocated again at each one. Hundreds of
+                    // frames in one made the tests that come after ten times slower without a card
+                    Runnable send = scene.batch2D()::flush;
+                    for (int i = 0; i < 200; ++i) {
+                        draw.accept(1);
+                        send.run();
+                    }
+                    Allocations.assertNoAllocationPerOperation(draw, send, 1);
                 } finally {
                     glDisable(GL_RASTERIZER_DISCARD);
                 }
