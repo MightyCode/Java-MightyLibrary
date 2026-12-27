@@ -69,6 +69,8 @@ last confirmed value. [[api:EngineOptions#unconfirmed|unconfirmed]] lists what w
 
 [[example:DisplayOptions#confirm]]
 
+A scene, unlike a page, is still updated under its screens: open the question there only when `screens().isEmpty()`.
+
 "Revert" is selected at first, going back reverts, and the screen closes by itself once nothing waits. Its texts are
 yours to give: [[api:ConfirmOptionsScreen#setQuestion|setQuestion]],
 [[api:ConfirmOptionsScreen#setCountdown|setCountdown]], [[api:ConfirmOptionsScreen#setKeepLabel|setKeepLabel]],

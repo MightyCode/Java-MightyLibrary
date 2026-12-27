@@ -115,8 +115,8 @@ public final class ModesZone {
                     .setResizable(launchDisplay.isResizable());
             showOptions();
         }
-        // The zone is not updated under it: opened once
-        if (!options.unconfirmed().isEmpty())
+        // The scene is still updated under its screens: the question is opened once
+        if (scene.screens().isEmpty() && !options.unconfirmed().isEmpty())
             scene.screens().open(new ConfirmOptionsScreen().setQuestion("Keep this display?"));
     }
 

@@ -25,9 +25,12 @@ import java.util.function.IntFunction;
  * {@link Screen}.
  *
  * <pre>{@code
+ * // In the update of the screen of the options, which is not called under another one
  * if (!engine().options().unconfirmed().isEmpty())
- *     screens().open(new ConfirmOptionsScreen());
+ *     stack().open(new ConfirmOptionsScreen());
  * }</pre>
+ *
+ * <p>A scene is updated under its screens: there, open it only if {@code screens().isEmpty()}.</p>
  */
 public final class ConfirmOptionsScreen extends Screen {
     private static final float VEIL_OPACITY = 0.8f;
@@ -37,7 +40,7 @@ public final class ConfirmOptionsScreen extends Screen {
     private static final float TEXT_WIDTH = 0.8f;
 
     private String question = "Keep these settings?";
-    private IntFunction<String> countdown = seconds -> "Back to the previous ones in " + seconds + " s";
+    private IntFunction<String> countdown = seconds -> "Reverting in " + seconds + " s";
     private String keepLabel = "Keep", revertLabel = "Revert";
     private final Color4f textColor = ColorList.White();
     // null: the font of the interface of the engine; 0: by the virtual height
