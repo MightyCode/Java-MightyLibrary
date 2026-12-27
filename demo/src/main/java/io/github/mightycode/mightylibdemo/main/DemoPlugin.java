@@ -32,6 +32,7 @@ import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
+import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.services.EngineServices;
@@ -43,6 +44,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.Menu2D;
+import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
 import io.github.mightycode.mightylibdemo.scenes.lighting.ConeLight;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 import org.json.JSONObject;
@@ -114,6 +116,9 @@ public class DemoPlugin implements IPlugin {
 
         registerInputs(registry);
         DemoOptions.Register(registry);
+        // The one of the engine, with the sounds of the other menus
+        registry.screens().replace(OptionsScreen.IDENTIFIER, OptionsScreen.class,
+                () -> MenuSounds.On(new OptionsScreen()), "The options of the player");
         DemoScenes.Register(registry);
         // Requires the sound, after the console when the game has one (it is then created without it otherwise)
         registry.services().register(TickCounterService.KEY, TickCounterService::new)

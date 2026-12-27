@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylibdemo.main;
 
 import io.github.mightycode.mightylib.options.EOptionScope;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.RangeType;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -43,6 +44,9 @@ public final class DemoOptions {
                 .register(SUBTITLE_OPACITY)
                 .register(SUBTITLE_COLOR)
                 .register(MUSIC_VOLUME, SoundOptions.nodeVolume("music"))
-                .register(EFFECTS_VOLUME, SoundOptions.nodeVolume("sfx"));
+                .register(EFFECTS_VOLUME, SoundOptions.nodeVolume("sfx"))
+                // In every screen of options: beside the volume of the engine, and before the pages of the engine
+                .moveAfter(EngineOptionKeys.MASTER_VOLUME, MUSIC_VOLUME, EFFECTS_VOLUME)
+                .pages(SUBTITLES_PAGE, SoundOptions.PAGE);
     }
 }

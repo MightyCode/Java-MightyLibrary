@@ -14,11 +14,13 @@ import io.github.mightycode.mightylib.options.OptionType;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.IOptionWidget;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionWidgetLook;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
+import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 import java.awt.Color;
@@ -26,7 +28,8 @@ import java.util.function.Consumer;
 
 /**
  * The example of the guide "Options of the player", for its screen: that of the engine opened from the pause, with a
- * text and a condition for its options, and a type of options of the game with its own widget.
+ * text and a condition for its options, their order, a sound (assets/cards), and a type of options of the game with its
+ * own widget.
  */
 public class OptionsMenu extends Scene {
     // @start region=declare
@@ -39,6 +42,8 @@ public class OptionsMenu extends Scene {
             // Dimmed, and skipped by the selection, while it changes nothing
             .enabledWhen(values -> values.get(TIMED));
     // @end
+
+    static final Option<Float> MUSIC_VOLUME = SoundOptions.volume("cards:sound.music").label("Music");
 
     // @start region=type
     /** The color of the back of the cards: a hue, from 0 to 350 by steps of 10. */
@@ -121,24 +126,39 @@ public class OptionsMenu extends Scene {
 
         @Override
         public void register(EngineRegistry registry) {
+            // The sounds of the game: assets/cards/sounds
+            registry.resources().classpath().add(new SoundLoader());
+
             // @start region=register
             registry.options()
                     .register(TIMED).register(TURN_SECONDS).register(CARD_BACK)
-                    .widget(HueType.class, HueWidget::new)
+                    .widget(HueType.class, HueWidget::new);
+            // @end
+
+            // @start region=order
+            registry.options().register(MUSIC_VOLUME, SoundOptions.nodeVolume("music"))
+                    // In the page of the engine for the sound, just under its volume
+                    .moveAfter(EngineOptionKeys.MASTER_VOLUME, MUSIC_VOLUME)
                     // Shown first; the other pages follow, those of a mod too
                     .pages("Game", EngineOptionKeys.DISPLAY_PAGE);
             // @end
 
             // @start region=look
             registry.screens().replace(OptionsScreen.IDENTIFIER, OptionsScreen.class,
-                    () -> new OptionsScreen().setTitle("Settings"),
+                    () -> new OptionsScreen().setTitle("Settings").setMoveSound("card-move"),
                     "The settings of the game of cards");
             // @end
         }
     }
 
     public static EngineConfig config() {
-        return new EngineConfig().addPlugin(new CardsPlugin());
+        return new EngineConfig().addPlugin(new CardsPlugin()).setGainTreePath("sounds/cards.gaintree");
+    }
+
+    // The sound of the screen of options: assets/cards/batchs/cards.batch
+    @Override
+    protected String[] getInvolvedBatch() {
+        return new String[]{"cards"};
     }
 
     // @start region=pause

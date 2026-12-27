@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -64,18 +65,18 @@ public final class ScreensZone {
     }
 
     private static MenuScreen notice(String title) {
-        return new MenuScreen().setTitle(title).add("Close");
+        return MenuSounds.On(new MenuScreen().setTitle(title).add("Close"));
     }
 
     private Screen menu() {
-        return new MenuScreen().setTitle("Menu").add("Resume")
+        return MenuSounds.On(new MenuScreen().setTitle("Menu").add("Resume")
                 .addKeepingOpen("Options", () -> scene.screens().open(OptionsScreen.IDENTIFIER))
-                .addKeepingOpen("Close all", () -> scene.screens().open(confirmation()));
+                .addKeepingOpen("Close all", () -> scene.screens().open(confirmation())));
     }
 
     private Screen confirmation() {
-        return new MenuScreen().setMessage("Close the menu too?")
-                .add("Yes", () -> scene.screens().closeAll()).add("No");
+        return MenuSounds.On(new MenuScreen().setMessage("Close the menu too?")
+                .add("Yes", () -> scene.screens().closeAll()).add("No"));
     }
 
     /** The arrows, Enter and the gamepad drive the buttons, or the mouse only. */

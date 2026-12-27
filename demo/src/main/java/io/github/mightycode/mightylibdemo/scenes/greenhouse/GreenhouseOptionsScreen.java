@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.scenes.screen.OptionWidgetLook;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
+import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -98,8 +99,8 @@ public final class GreenhouseOptionsScreen extends Screen {
         else if (activated == apply)
             apply();
         else if (activated == defaults)
-            stack().open(new MenuScreen().setMessage("Set every option to its default?").add("Cancel")
-                    .add("Defaults", () -> draft.chooseDefaults(shown())));
+            stack().open(MenuSounds.On(new MenuScreen().setMessage("Set every option to its default?").add("Cancel")
+                    .add("Defaults", () -> draft.chooseDefaults(shown()))));
         leaving = false;
         // By a widget, a question, a command or the end of a confirmation
         if (shownOptions != options.version() || shownDraft != draft.version())
@@ -109,7 +110,7 @@ public final class GreenhouseOptionsScreen extends Screen {
     private void apply() {
         draft.apply();
         if (!options.unconfirmed().isEmpty())
-            stack().open(new ConfirmOptionsScreen());
+            stack().open(MenuSounds.On(new ConfirmOptionsScreen()));
     }
 
     // Read by update: once, even with a click on the button at the same tick
@@ -120,8 +121,8 @@ public final class GreenhouseOptionsScreen extends Screen {
         if (draft.isEmpty())
             close();
         else
-            stack().open(new MenuScreen().setMessage("Apply the changes?").add("Apply", this::apply)
-                    .add("Discard", this::close).add("Stay"));
+            stack().open(MenuSounds.On(new MenuScreen().setMessage("Apply the changes?").add("Apply", this::apply)
+                    .add("Discard", this::close).add("Stay")));
     }
 
     private List<Option<?>> shown() {
@@ -162,6 +163,8 @@ public final class GreenhouseOptionsScreen extends Screen {
             top = screenTop;
             widget.place(WIDGET, top + (ROW - WIDGET_HEIGHT) / 2, value == null ? WIDGET_WIDTH : SLIDER_WIDTH,
                     WIDGET_HEIGHT);
+            // What display highlights: the mouse selects the row from its label
+            widget.element().setHoverArea(LEFT, top, WIDTH - 12, ROW);
             label.setPosition(new Vector2f(LEFT + 12, top + 14));
             if (value != null)
                 value.setPosition(new Vector2f(WIDGET + SLIDER_WIDTH + 16, top + 14));

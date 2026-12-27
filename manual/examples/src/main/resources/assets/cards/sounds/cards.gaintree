@@ -1,0 +1,7 @@
+{
+    "global": {
+        "value": 0.8,
+        "music": { "value": 0.7 },
+        "sfx": { "value": 1 }
+    }
+}

@@ -92,6 +92,17 @@ opening to its closing, and the scene may hold the same ones. While they load, t
 game, but nothing of it is drawn; going back closes it. It waits for its own batches only, whatever the scene is loading
 at that moment. A pause should open at once: keep its images in a batch of the scene.
 
+## Its sounds
+
+Every screen, those of the engine too, takes three sounds by their names, before it opens or in `launch()`:
+
+- [[api:Screen#setMoveSound|setMoveSound]]: the player selects another element;
+- [[api:Screen#setValidateSound|setValidateSound]]: they validate one, even if it closes the screen;
+- [[api:Screen#setBackSound|setBackSound]]: they go back with Escape or the east button.
+
+There is none by default. Load them in a batch of the scene, or of the screen: a sound that is not loaded is reported in
+the log and the screen stays silent.
+
 ## Veil and slide
 
 [[api:Screen#setVeil(Color4f, float)|setVeil]] draws a color between the screen and what is below, fading in and out
