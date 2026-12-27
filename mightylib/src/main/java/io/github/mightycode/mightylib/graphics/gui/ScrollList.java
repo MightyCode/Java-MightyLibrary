@@ -102,7 +102,7 @@ public final class ScrollList extends GUI {
         scrollThumb.setSizePix(SCROLLBAR_WIDTH, height);
     }
 
-    // A text, gray (0.3) on a faintly darkened band while hovered or pressed
+    // A text on a faintly darkened band while hovered or pressed, gray (0.3) then as it is black
     private static ButtonStyle DefaultRowStyle() {
         return ButtonStyle.textOnly().setBackground(new ColorDrawable(new Color4f(0f, 0f, 0f, 0f))
                 .setColor(EGUIState.HOVERED, new Color4f(0f, 0f, 0f, 0.08f))
