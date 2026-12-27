@@ -189,10 +189,6 @@ final class RingUploader implements IBatchUploader {
         return blocks.count();
     }
 
-    long capacity() {
-        return capacity;
-    }
-
     void delete() {
         arrays.delete(true);
         deleteBuffers();

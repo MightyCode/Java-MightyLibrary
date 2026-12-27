@@ -95,15 +95,6 @@ final class GamepadRumble {
         return false;
     }
 
-    int count() {
-        int count = 0;
-        for (int handle : handles) {
-            if (handle != 0)
-                ++count;
-        }
-        return count;
-    }
-
     // The time of the effects moves on (0 while paused); an effect ends at its duration
     void advance(float seconds) {
         for (int i = 0; i < MAX_EFFECTS; ++i) {

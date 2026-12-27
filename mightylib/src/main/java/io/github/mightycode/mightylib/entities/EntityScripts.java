@@ -236,11 +236,6 @@ final class EntityScripts {
         }
     }
 
-    /** The methods and the callbacks the scripts of these entities see. */
-    EntityScriptApi api() {
-        return api;
-    }
-
     // A method of the registry called by a script: self in its world, of the class of the method
     private void invoke(EntityMethod method, IHostCall call) {
         Entity entity = handles.get(call.receiver());
