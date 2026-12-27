@@ -63,4 +63,13 @@ class SliderPrecisionTest {
         assertEquals(9.0, Slider.Stepped(10, 10, 0, 1, 1));
         assertEquals(10.0, Slider.Stepped(9, 10, 0, 1, -1));
     }
+
+    // The last step is shorter: back from the end, none is skipped
+    @Test
+    void theEndMayBeBetweenTwoSteps() {
+        assertEquals(0.9, Slider.Stepped(1, 0, 1, 0.3, -1), 1e-12);
+        assertEquals(0.6, Slider.Stepped(0.9, 0, 1, 0.3, -1), 1e-12);
+        assertEquals(1.0, Slider.Stepped(0, 10, 0, 3, -1), 1e-12, "along inverted values");
+        assertEquals(0.75, Slider.Stepped(1, 0, 1, 0.25, -1), 1e-12);
+    }
 }

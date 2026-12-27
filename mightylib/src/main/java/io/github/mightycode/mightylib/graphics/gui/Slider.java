@@ -194,6 +194,9 @@ public final class Slider extends GUI {
         double along = max > min ? step : -step;
         double steps = (value - min) / along;
         double nearest = Math.rint(steps);
+        // The last step may be shorter than the others: back from the end, only that one
+        if (way < 0 && value == max && Math.abs(steps - nearest) >= SNAP)
+            return min + Math.floor(steps) * along;
         return min + ((Math.abs(steps - nearest) < SNAP ? nearest : steps) + way) * along;
     }
 

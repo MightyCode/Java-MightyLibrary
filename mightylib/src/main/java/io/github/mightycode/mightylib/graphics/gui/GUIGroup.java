@@ -510,8 +510,9 @@ public final class GUIGroup {
         }
         if (selected != null && selected.isActivated()) {
             activated = selected;
-            // Left out of view by the wheel: the player sees what they change
-            reveal();
+            // Left out of view by the wheel: the player sees what they change. In view, it stays under the click
+            if (!selected.isInView())
+                reveal();
         }
         // After the reading: the tick of the release is still ignored
         staleValidation = staleValidation && isHeld(validateActions);

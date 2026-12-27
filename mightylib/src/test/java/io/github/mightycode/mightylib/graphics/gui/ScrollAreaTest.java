@@ -309,6 +309,24 @@ class ScrollAreaTest {
         assertTrue(area.isShown(rows.get(8)));
     }
 
+    // The selection skips them: they are shown when it comes to the last line before them, or back to the first after
+    @Test
+    void theLinesWithoutAnyElementToSelectAreShownOnTheWay() {
+        List<Element> rows = rows(10);
+        for (int i : new int[]{ 0, 1, 7, 8, 9 })
+            rows.get(i).setEnabled(false);
+        press(MenuActions.NEXT, 3);
+        assertSame(rows.get(5), group.selected());
+        assertShown(rows, 2, 6);
+        press(MenuActions.DOWN);
+        assertSame(rows.get(6), group.selected());
+        assertShown(rows, 5, 9);
+
+        press(MenuActions.UP, 4);
+        assertSame(rows.get(2), group.selected());
+        assertShown(rows, 0, 4);
+    }
+
     @Test
     void theCodeAndTabBringALineIntoView() {
         List<Element> rows = rows(10);
@@ -356,6 +374,16 @@ class ScrollAreaTest {
         assertEquals(5, area.first());
         wheel(0.4f);
         assertEquals(4, area.first());
+    }
+
+    // The line ahead is for the keyboard: the element clicked must not leave the mouse
+    @Test
+    void aClickOnTheLastLineShownKeepsTheContentStill() {
+        List<Element> rows = rows(10);
+        actions.mouse.move(LEFT + 10, TOP + HEIGHT - 10);
+        press(MenuActions.CLICK, 2);
+        assertEquals(2, rows.get(4).validations);
+        assertShown(rows, 0, 4);
     }
 
     // The direction moves from the element selected, which comes back into view

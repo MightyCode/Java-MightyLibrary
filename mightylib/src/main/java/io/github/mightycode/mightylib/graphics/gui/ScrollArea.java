@@ -165,7 +165,8 @@ public final class ScrollArea {
     // ---- Scrolling ----
 
     /**
-     * Scrolls just enough to show the element, with a line more on each side when it fits. The selection stays.
+     * Scrolls just enough to show the element, with a line more on each side when it fits, and the lines that can't be
+     * selected until the next one that can. The selection stays.
      * @throws IllegalArgumentException if the element is not in this area
      */
     public ScrollArea scrollTo(GUI element) {
@@ -212,7 +213,31 @@ public final class ScrollArea {
         int previous = Math.max(line - 1, 0);
         if (target > previous)
             target = fits(line, previous) ? previous : line;
+
+        // The lines the selection skips are read on the way: those after this one first, then those before it, while
+        // the lines just beside stay shown
+        int ahead = usableFrom(line, 1), behind = usableFrom(line, -1);
+        while (target < previous && !fits(ahead, target))
+            ++target;
+        while (target > behind && fits(ahead, target - 1))
+            --target;
         scroll(target);
+    }
+
+    // The next line in this way (1 or -1) with an element to select, else the last one in this way
+    private int usableFrom(int line, int way) {
+        int found = line + way;
+        while (found > 0 && found < lineCount - 1 && !isUsable(found))
+            found += way;
+        return Math.max(0, Math.min(found, lineCount - 1));
+    }
+
+    private boolean isUsable(int line) {
+        for (int i = 0; i < cells.size(); ++i) {
+            if (cells.get(i).line == line && cells.get(i).element.isUsable())
+                return true;
+        }
+        return false;
     }
 
     private void scroll(int line) {
