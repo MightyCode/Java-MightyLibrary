@@ -2,6 +2,8 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
@@ -13,11 +15,15 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.main.GreenhouseOptions;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.BedGrid;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.BedScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.CatalogScreen;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedState;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EGreenhousePhase;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.ESeed;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.Order;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.OrdersScreen;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -155,6 +161,165 @@ class Greenhouse2DTest {
         runner.frames(2);
         assertEquals(EBedSize.SMALL, grid.size());
         assertEquals(bed + EBedSize.LARGE.columns(), grid.selectedBed());
+    }
+
+    // ---- The panels ----
+
+    @Test
+    void theTimeGoesByUnderTwoPanels(SceneRunner runner) {
+        open(runner);
+        press(GLFW_KEY_RIGHT, GLFW_KEY_RIGHT, GLFW_KEY_E);
+        BedScreen sheet = assertInstanceOf(BedScreen.class, screens.top());
+        assertEquals(2, sheet.bed());
+        press(GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+        assertInstanceOf(CatalogScreen.class, screens.top());
+        assertEquals(2, screens.screens().size());
+        float left = level.secondsLeft();
+        pass(1);
+        assertFalse(game().isPaused());
+        assertEquals(left - 1, level.secondsLeft(), 0.05f);
+
+        press(GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+        assertEquals(ESeed.CARROT, level.hand());
+        assertSame(sheet, screens.top());
+        assertSame(sheet.seed(), sheet.group().selected(), "as the player left it");
+        press(GLFW_KEY_ESCAPE);
+        assertTrue(screens.isEmpty());
+        assertEquals(2, grid.selectedBed());
+        press(GLFW_KEY_ENTER);
+        assertEquals(ESeed.CARROT, level.planted(2));
+    }
+
+    // The button goes and comes back as the plant grows, the selection with it
+    @Test
+    void theSheetLivesWithItsBed(SceneRunner runner) {
+        open(runner);
+        press(GLFW_KEY_E);
+        BedScreen sheet = assertInstanceOf(BedScreen.class, screens.top());
+        assertSame(sheet.action(), sheet.group().selected());
+        press(GLFW_KEY_ENTER);
+        assertEquals(EBedState.GROWING, level.state(0));
+        assertEquals("Growing", sheet.action().label());
+        assertFalse(sheet.action().isEnabled());
+        assertSame(sheet.seed(), sheet.group().selected(), "disabled under the selection: the next one");
+
+        pass(ESeed.LETTUCE.growth());
+        assertEquals("Harvest", sheet.action().label());
+        assertSame(sheet.seed(), sheet.group().selected());
+        press(GLFW_KEY_UP, GLFW_KEY_ENTER);
+        assertEquals(1, level.stock(ESeed.LETTUCE));
+        assertEquals("Plant: Lettuce -2", sheet.action().label());
+        // The action that opened it
+        press(GLFW_KEY_E);
+        assertTrue(screens.isEmpty());
+    }
+
+    // Two lettuces for the first order of lettuces: grown until one comes, whatever the draws
+    private OrdersScreen openWithADelivery() {
+        for (int bed = 0; bed < 8; ++bed)
+            level.act(bed);
+        pass(ESeed.LETTUCE.growth());
+        for (int bed = 0; bed < 8; ++bed)
+            level.act(bed);
+        for (int second = 0; second < 150 && level.orders().stream().noneMatch(level::canDeliver); ++second)
+            pass(1);
+        press(GLFW_KEY_O);
+        return assertInstanceOf(OrdersScreen.class, screens.top());
+    }
+
+    private int selectedOrder(OrdersScreen panel) { return panel.buttons().indexOf(panel.group().selected()); }
+
+    @Test
+    void anOrderIsDeliveredFromItsPanel(SceneRunner runner) {
+        open(runner);
+        OrdersScreen panel = openWithADelivery();
+        int index = selectedOrder(panel);
+        assertTrue(index >= 0, "the first that can be delivered");
+        Order order = level.orders().get(index);
+        for (int i = 0; i < level.orders().size(); ++i)
+            assertEquals(level.canDeliver(level.orders().get(i)), panel.buttons().get(i).isEnabled());
+        int coins = level.coins();
+        press(GLFW_KEY_ENTER);
+        assertEquals(coins + order.pays(), level.coins());
+        assertEquals(1, level.delivered());
+        assertEquals(level.orders().size(), panel.buttons().size());
+    }
+
+    @Test
+    void anOrderThatEndsLeavesItsPanel(SceneRunner runner) {
+        open(runner);
+        OrdersScreen panel = openWithADelivery();
+        Order order = level.orders().get(selectedOrder(panel));
+        pass(level.secondsLeft(order) + 0.1f);
+        assertFalse(level.orders().contains(order));
+        assertEquals(level.orders().size(), panel.buttons().size());
+        assertNotNull(panel.group().selected(), "removed under the selection: another one");
+        int coins = level.coins();
+        int stock = level.stockValue();
+        panel.group().elements().forEach(element -> assertTrue(element.isEnabled() || element != panel.group().selected()));
+        // The stock is still there to be sold
+        for (int i = 0; i < 6 && level.stockValue() == stock; ++i)
+            press(GLFW_KEY_DOWN, selectedOrder(panel) < 0 ? GLFW_KEY_ENTER : GLFW_KEY_DOWN);
+        assertNotEquals(coins, level.coins());
+    }
+
+    @Test
+    void thePauseOpensOverAPanel(SceneRunner runner) {
+        open(runner);
+        press(GLFW_KEY_C, GLFW_KEY_DOWN);
+        CatalogScreen panel = assertInstanceOf(CatalogScreen.class, screens.top());
+        GUI selected = panel.group().selected();
+        GamepadManager gamepads = runner.inputs().getGamepadManager();
+        Gamepad gamepad = gamepads.connectVirtual();
+        try {
+            runner.frames(1);
+            gamepad.simulateButton(Gamepad.BUTTON_START, 1);
+            runner.frames(2);
+            assertEquals(2, screens.screens().size());
+            assertTrue(game().isPaused());
+            gamepad.simulateButton(Gamepad.BUTTON_START, 1);
+            runner.frames(2);
+        } finally {
+            gamepads.disconnectVirtual(gamepad);
+            runner.frames(1);
+        }
+        assertSame(panel, screens.top());
+        assertSame(selected, panel.group().selected());
+        assertFalse(game().isPaused());
+
+        runner.loseFocus().frames(2);
+        assertInstanceOf(MenuScreen.class, screens.top());
+        assertTrue(game().isPaused());
+        runner.focusMainWindow().frames(2);
+        press(GLFW_KEY_ENTER);
+        assertSame(panel, screens.top());
+        // Escape closes the panel, and pauses only after
+        press(GLFW_KEY_ESCAPE);
+        assertTrue(screens.isEmpty());
+        press(GLFW_KEY_ESCAPE);
+        assertInstanceOf(MenuScreen.class, screens.top());
+    }
+
+    @Test
+    void aRightClickIsForTheBedUnderTheMouse(SceneRunner runner) {
+        open(runner);
+        click(scene.group().elements().get(4), GLFW_MOUSE_BUTTON_RIGHT);
+        assertEquals(4, assertInstanceOf(BedScreen.class, screens.top()).bed());
+        press(GLFW_KEY_ESCAPE);
+        runner.click(GLFW_MOUSE_BUTTON_RIGHT, 1270, 700).frames(2);
+        assertTrue(screens.isEmpty(), "beside the beds");
+    }
+
+    @Test
+    void theSeasonClosesItsPanels(SceneRunner runner) {
+        runner.engine().run(() -> runner.engine().engine().options().set(GreenhouseOptions.SEASON, 60));
+        open(runner);
+        press(GLFW_KEY_E, GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+        assertEquals(2, screens.screens().size());
+        pass(60);
+        runner.frames(2);
+        assertEquals(1, screens.screens().size());
+        assertInstanceOf(MenuScreen.class, screens.top());
     }
 
     // ---- The season ----

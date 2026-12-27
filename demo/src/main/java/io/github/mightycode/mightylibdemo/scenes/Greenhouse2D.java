@@ -3,12 +3,14 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
+import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -20,7 +22,10 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.main.GreenhouseOptions;
+import io.github.mightycode.mightylibdemo.main.GreenhousePlugin;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.BedGrid;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.BedScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.CatalogScreen;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedAct;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedState;
@@ -29,20 +34,26 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.ESeed;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseHud;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLook;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.Order;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.OrdersScreen;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP;
+import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT;
 
 /**
  * A greenhouse to plant and to harvest in time, the acceptance test of the menus: the game is played in them. Its ground
  * is a grid of six hundred elements in the group of the scene ({@link BedGrid}), over the rules of
- * {@link GreenhouseLevel}, without GL. A fixed interface: no free camera.
+ * {@link GreenhouseLevel}, without GL, and its panels let the time go by. A fixed interface: no free camera.
  * Check: python tools/scenario.py "scene Greenhouse2D" wait-loaded "input key ENTER" "greenhouse" "?gl text"
  */
 public class Greenhouse2D extends Scene {
@@ -57,10 +68,10 @@ public class Greenhouse2D extends Scene {
     private GUIGroup group;
     private BedGrid grid;
     private final List<Button> buttons = new ArrayList<>();
-    private Button pause;
+    private Button catalog, orders, pause;
     private DemoHelp demoHelp;
     // Those the grid was drawn with, and the orders already heard
-    private int shownOptions, heardOrders;
+    private int shownOptions, heardOrders, shownOrders;
     private boolean ended;
 
     @Override
@@ -73,7 +84,11 @@ public class Greenhouse2D extends Scene {
         demoHelp.keys("Arrows, left stick, DPAD or mouse: the bed; " + demoHelp.key(GLFW_KEY_PAGE_UP) + " "
                                 + demoHelp.key(GLFW_KEY_PAGE_DOWN) + " or shoulders: a view at once",
                         demoHelp.key(GLFW_KEY_ENTER) + ", SOUTH or click: plants, harvests or clears",
-                        demoHelp.key(GLFW_KEY_ESCAPE) + " or START pauses")
+                        demoHelp.key(GLFW_KEY_E) + ", WEST or right click: the sheet of the bed",
+                        demoHelp.key(GLFW_KEY_C) + " or NORTH: the catalog; " + demoHelp.key(GLFW_KEY_O)
+                                + " or BACK: the orders",
+                        demoHelp.key(GLFW_KEY_ESCAPE) + " or EAST closes a panel, " + demoHelp.key(GLFW_KEY_ESCAPE)
+                                + " or START pauses")
                 .commands("greenhouse (the state of the game)", "option greenhouse:bed_size large",
                         "option greenhouse:marker cyan");
 
@@ -83,6 +98,9 @@ public class Greenhouse2D extends Scene {
         hud = new GreenhouseHud(level, screenCamera2D(), SIDE);
         group = new GUIGroup(context()).setMoveSound(resources().getResource(SoundData.class, "menumove"));
         grid = new BedGrid(group, level, screenCamera2D(), context().getMouseManager(), this::act);
+        catalog = button("Catalog");
+        orders = button("");
+        shownOrders = -1;
         pause = button("Pause");
         followOptions();
         grid.select(0);
@@ -154,16 +172,51 @@ public class Greenhouse2D extends Scene {
         if (group.isActive())
             readActions();
         hud.update(seconds);
+        showOrders();
+    }
+
+    private void showOrders() {
+        if (shownOrders == level.orders().size())
+            return;
+        shownOrders = level.orders().size();
+        orders.setText("Orders (" + shownOrders + ")");
     }
 
     private void readActions() {
-        if (group.activated() == pause)
+        IInputs inputs = context().getInputManager();
+        GUI activated = group.activated();
+        if (activated == pause)
             screens().openPause();
-        else if (context().getInputManager().inputPressed(MenuActions.NEXT_PAGE))
+        else if (activated == catalog || inputs.inputPressed(GreenhousePlugin.CATALOG))
+            openCatalog();
+        else if (activated == orders || inputs.inputPressed(GreenhousePlugin.ORDERS))
+            screens().open(new OrdersScreen(level, look, this::deliver, this::sell));
+        else if (inputs.inputPressed(GreenhousePlugin.DETAILS))
+            openSheet();
+        else if (inputs.inputPressed(MenuActions.NEXT_PAGE))
             grid.turnPage(1);
-        else if (context().getInputManager().inputPressed(MenuActions.PREVIOUS_PAGE))
+        else if (inputs.inputPressed(MenuActions.PREVIOUS_PAGE))
             grid.turnPage(-1);
     }
+
+    private void openCatalog() { screens().open(new CatalogScreen(level, look)); }
+
+    // A right click is for the bed under the mouse, not for the one the keys left selected
+    private void openSheet() {
+        boolean clicked = context().getMouseManager().buttonPressed(GLFW_MOUSE_BUTTON_RIGHT);
+        int bed = grid.selectedBed();
+        if (bed >= 0 && (!clicked || grid.isMouseOnSelection()))
+            screens().open(new BedScreen(level, look, bed, this::act, this::openCatalog));
+    }
+
+    private void deliver(Order order) {
+        if (level.deliver(order))
+            tell("greenhousedeliver", "Delivered: +" + order.pays());
+        else
+            tell("greenhouserefuse", "Too late");
+    }
+
+    private void sell() { tell("greenhousedeliver", "Sold: +" + level.sellStock()); }
 
     private void act(int bed) {
         ESeed seed = level.planted(bed);
@@ -198,6 +251,7 @@ public class Greenhouse2D extends Scene {
     private Screen pauseScreen() {
         return new MenuScreen().setTitle("Pause")
                 .add("Resume")
+                .addKeepingOpen("Engine options", () -> screens().open(OptionsScreen.IDENTIFIER))
                 .add("Leave", this::leave);
     }
 
