@@ -695,7 +695,7 @@ public final class Engine implements IView {
 
     // Decide the screen of the window before its creation: system property, else the selector of the project
     private MonitorInfo chooseMonitor() {
-        List<MonitorInfo> monitors = Monitors.List();
+        List<MonitorInfo> monitors = contexts.screens().connected();
         StringBuilder list = new StringBuilder("Monitors :");
         for (MonitorInfo monitor : monitors)
             list.append("\n  ").append(monitor);
@@ -991,6 +991,7 @@ public final class Engine implements IView {
 
         if (loadLibraries() == -1)
             return ListError.LIBRARIES_LOAD_FAIL;
+        contexts.screens().start(this);
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Create main context.");
 

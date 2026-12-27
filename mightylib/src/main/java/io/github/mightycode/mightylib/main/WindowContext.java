@@ -69,14 +69,15 @@ public final class WindowContext {
 
     /**
      * Show the window as the settings say, at once (its OpenGL context, objects and inputs stay). Without a screen,
-     * the window stays on its own. A second exclusive fullscreen window on a screen becomes borderless.
+     * the window stays on its own; a screen unplugged since is replaced by the primary one. A second exclusive fullscreen window on a screen becomes borderless.
      */
     public void setDisplay(DisplaySettings display) {
-        DisplaySettings wanted = display.copy();
-        if (wanted.getMonitor() == null)
-            wanted.setMonitor(window.getInfo().getMonitor());
+        ContextManager contexts = owner.engine().contexts();
+        DisplaySettings wanted = contexts.screens().withoutUnplugged(display).copy();
+        if (display.getMonitor() == null)
+            wanted.setMonitor(contexts.screens().screenOf(window));
 
-        window.applyDisplay(owner.engine().contexts().allowedDisplay(window, name, wanted));
+        window.applyDisplay(contexts.allowedDisplay(window, name, wanted));
     }
 
     // Only the mode changes, the other settings of the window stay

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
+import io.github.mightycode.mightylib.main.monitors.Monitors;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -42,6 +43,8 @@ public final class Window {
     private final long parentWindowId;
     // Display applied to the window (its own copy)
     private DisplaySettings display;
+    // Handle of the screen it was last placed on (of its display, else the primary one then); NULL when none is left
+    private long screen;
     // Last position in WINDOWED mode, to come back there from another mode; null: centered
     private Vector2i windowedPosition;
     // The display was changed while the window was minimized: placed when it is restored
@@ -62,7 +65,8 @@ public final class Window {
         info.mode = display.getMode();
         info.monitor = display.getMonitor();
 
-        setSizeInfo(display.sizeOn(ScreenSize(monitorHandle())));
+        screen = monitorHandle();
+        setSizeInfo(display.sizeOn(ScreenSize(screen)));
         info.virtualSize = wci.VirtualSize != null ? new Vector2i(wci.VirtualSize) : new Vector2i(info.size);
         info.virtualRatio = (float) info.virtualSize.x / (float) info.virtualSize.y;
         if (wci.ScaleMode != null)
@@ -81,6 +85,36 @@ public final class Window {
 
     private long monitorHandle() {
         return ScreenHandle(display);
+    }
+
+    long screen() { return screen; }
+
+    /**
+     * Its screen was unplugged: the primary one from now on, NULL when none is left (the window then waits for one).
+     * Placed there out of the callback of GLFW, at the next frame; a window still visible on another screen stays.
+     */
+    void changeScreen(EWindowMode mode, long newScreen) {
+        display.setMode(mode).setMonitor(null);
+        info.mode = mode;
+        info.monitor = null;
+        screen = newScreen;
+        windowedPosition = null;
+        if (newScreen == NULL)
+            return;
+
+        MainThread.Execute(() -> {
+            if (!info.isWindowCreated() || (display.getMode() == EWindowMode.WINDOWED
+                    && Monitors.OfWindow(info.windowId, Monitors.List()) != null))
+                return;
+            if (isMinimized())
+                displayWaitsRestore = true;
+            else
+                place();
+        });
+    }
+
+    private boolean isMinimized() {
+        return glfwGetWindowAttrib(info.windowId, GLFW_ICONIFIED) == GLFW_TRUE;
     }
 
     // Current video mode of the screen, null if unknown
@@ -225,11 +259,13 @@ public final class Window {
      */
     void applyDisplay(DisplaySettings wanted) {
         DisplaySettings previous = display;
+        long previousScreen = screen;
         display = wanted.copy();
         info.mode = display.getMode();
         info.monitor = display.getMonitor();
 
         long monitorHandle = monitorHandle();
+        screen = monitorHandle;
         setSizeInfo(display.sizeOn(ScreenSize(monitorHandle)));
 
         if (!info.isWindowCreated())
@@ -237,10 +273,10 @@ public final class Window {
 
         glContext.setVsync(display.isVsync());
 
-        boolean minimized = glfwGetWindowAttrib(info.windowId, GLFW_ICONIFIED) == GLFW_TRUE;
+        boolean minimized = isMinimized();
 
         // Where the window was, to come back there (a minimized one has no real position); a new screen centers it
-        if (ScreenHandle(previous) != monitorHandle)
+        if (previousScreen != monitorHandle)
             windowedPosition = null;
         else if (previous.getMode() == EWindowMode.WINDOWED && !minimized && WindowPlatform.CanPlaceWindows())
             windowedPosition = currentPosition();
@@ -260,6 +296,9 @@ public final class Window {
     // Border, screen, position and size of the window as its display says
     private void place() {
         long monitorHandle = monitorHandle();
+        // No screen left: placed when one is plugged in (WindowScreens)
+        if (monitorHandle == NULL)
+            return;
         // Computed again: info.size follows the real window, which a restoring changes meanwhile
         setSizeInfo(display.sizeOn(ScreenSize(monitorHandle)));
         applyModeAttributes();

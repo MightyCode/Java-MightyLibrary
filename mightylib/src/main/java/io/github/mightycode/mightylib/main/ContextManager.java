@@ -54,10 +54,14 @@ public final class ContextManager {
     // The engine of these contexts: its gamepads are read as its configuration says, whatever engine the thread that
     // asks for them first rests on
     private final Engine engine;
+    private final WindowScreens screens = new WindowScreens(this);
 
     ContextManager(Engine engine) {
         this.engine = engine;
     }
+
+    // The screens connected, followed from the start of GLFW (Engine) to unload
+    WindowScreens screens() { return screens; }
 
     void setInputRegistry(InputRegistry inputRegistry) {
         this.inputRegistry = inputRegistry;
@@ -115,7 +119,7 @@ public final class ContextManager {
     // when the window has the inputs of the game: WindowConfig.hasProjectInputs).
     WindowContext createWindowContext(Context owner, String name, boolean closesEngine, WindowView view,
                                       WindowConfig config, long parentWindowId) {
-        DisplaySettings display = config.getDisplay();
+        DisplaySettings display = screens.withoutUnplugged(config.getDisplay());
         if (display.getMonitor() == null)
             display.setMonitor(defaultMonitor(parentWindowId));
         display = allowedDisplay(null, config.getTitle(), display);
@@ -185,7 +189,7 @@ public final class ContextManager {
                         || window.getInfo().getWindowMode() != EWindowMode.FULLSCREEN)
                     continue;
 
-                if (Window.ScreenHandle(window.getDisplay()) == screen) {
+                if (window.screen() == screen) {
                     Logger.Warn(Logger.CATEGORY_CONFIG, "Window \"" + title + "\" : its screen already shows \"" + other.getName()
                             + "\" in exclusive fullscreen, borderless instead");
                     return wanted.copy().setMode(EWindowMode.BORDERLESS);
@@ -362,6 +366,7 @@ public final class ContextManager {
 
     // The windows and the shared OpenGL context are destroyed after everything they show
     void unload() {
+        screens.stop();
         for (Context context : contexts)
             context.destroyMainWindow();
 
