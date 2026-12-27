@@ -588,7 +588,7 @@ class ScreenStackTest {
     }
 
     @Test
-    void thePauseOpensOverNoScreenNorOneAskedMeanwhile() {
+    void thePauseOpensOverNoScreenThatPausesNorOneAskedMeanwhile() {
         stack.setPauseScreen(() -> new Recorded("pause"));
         Recorded inventory = opened("inventory");
         press(MenuActions.PAUSE);
@@ -611,6 +611,111 @@ class ScreenStackTest {
         stack.update();
         press(MenuActions.PAUSE);
         assertTrue(stack.isEmpty());
+    }
+
+    private Recorded openedPanel(String name) {
+        Recorded panel = new Recorded(name);
+        panel.setPausesGame(false);
+        stack.open(panel);
+        stack.update();
+        return panel;
+    }
+
+    @Test
+    void thePauseOpensOverAScreenThatLetsTheGameRun() {
+        stack.setPauseScreen(() -> new Recorded("pause"));
+        Recorded panel = openedPanel("panel");
+        events.clear();
+        press(MenuActions.PAUSE);
+        assertEquals("[panel, pause]", stack.screens().toString());
+        assertTrue(host.clock.isPaused());
+        press(MenuActions.PAUSE);
+        assertEquals(List.of(panel), stack.screens(), "given back");
+        assertFalse(host.clock.isPaused());
+        assertEvents("panel.covered", "pause.launch", "pause.unload", "panel.uncovered");
+
+        // Asked in the same tick as the panel: over it
+        panel.close();
+        stack.update();
+        Recorded asked = new Recorded("asked");
+        asked.setPausesGame(false);
+        stack.open(asked);
+        press(MenuActions.PAUSE);
+        assertEquals("[asked, pause]", stack.screens().toString());
+    }
+
+    // Escape is both actions
+    @Test
+    void theKeyThatGoesBackClosesTheScreenBeforeItPauses() {
+        stack.setPauseScreen(() -> new Recorded("pause"));
+        Recorded panel = openedPanel("panel");
+        press(MenuActions.PAUSE, MenuActions.BACK);
+        assertTrue(stack.isEmpty());
+        press(MenuActions.PAUSE, MenuActions.BACK);
+        assertEquals("[pause]", stack.screens().toString());
+        press(MenuActions.PAUSE, MenuActions.BACK);
+
+        panel = openedPanel("question");
+        panel.setClosesOnBack(false);
+        press(MenuActions.PAUSE, MenuActions.BACK);
+        assertEquals(List.of(panel), stack.screens());
+        press(MenuActions.PAUSE);
+        assertEquals("[question, pause]", stack.screens().toString());
+    }
+
+    // The screen may close in the update that sees the press, or still be loading
+    @Test
+    void thePauseIsReadBeforeTheScreenThatLetsTheGameRunChanges() {
+        stack.setPauseScreen(() -> new Recorded("pause"));
+        Recorded panel = openedPanel("panel");
+        panel.on("update", panel::close);
+        press(MenuActions.PAUSE);
+        assertEquals("[pause]", stack.screens().toString());
+        stack.closeAll();
+        stack.update();
+
+        Recorded loading = new Recorded("loading");
+        loading.needed = new String[]{"level"};
+        host.loading.add("level");
+        loading.setPausesGame(false);
+        stack.open(loading);
+        stack.update();
+        press(MenuActions.PAUSE);
+        assertEquals("[loading, pause]", stack.screens().toString());
+    }
+
+    @Test
+    void thePauseNeverOpensOverAPauseAlreadyThere() {
+        stack.setPauseScreen(() -> new Recorded("pause")).setPausesOnFocusLost(true);
+        // Its scene is paused by the one below
+        Recorded shop = opened("shop");
+        Recorded panel = openedPanel("panel");
+        press(MenuActions.PAUSE);
+        assertNull(stack.openPause());
+        host.focused = false;
+        stack.update();
+        assertEquals(List.of(shop, panel), stack.screens());
+        stack.closeAll();
+        host.focused = true;
+        stack.update();
+
+        // The pause of a game played online, which goes on
+        stack.setPauseScreen(() -> {
+            Recorded pause = new Recorded("online");
+            pause.setPausesGame(false);
+            return pause;
+        });
+        press(MenuActions.PAUSE);
+        Recorded options = openedPanel("options");
+        press(MenuActions.PAUSE);
+        host.focused = false;
+        stack.update();
+        assertNull(stack.openPause());
+        assertEquals("[online, options]", stack.screens().toString());
+        options.close();
+        stack.update();
+        press(MenuActions.PAUSE);
+        assertTrue(stack.isEmpty(), "it goes back from it, and opens no other");
     }
 
     // The button that closes a screen: hidden from the screen below and from the scene until it is released
@@ -665,8 +770,14 @@ class ScreenStackTest {
         press(MenuActions.PAUSE);
         assertTrue(stack.isEmpty());
 
-        opened("inventory");
+        Recorded inventory = opened("inventory");
         assertNull(stack.openPause());
+        inventory.close();
+        openedPanel("panel");
+        pause = stack.openPause();
+        assertNull(stack.openPause(), "asked already");
+        stack.update();
+        assertSame(pause, stack.top());
         leaveScene();
         assertNull(stack.openPause(), "the scene is left");
     }
@@ -719,6 +830,27 @@ class ScreenStackTest {
         stack.update();
         stack.update();
         assertTrue(stack.isEmpty());
+    }
+
+    @Test
+    void theFocusLostPausesOverAScreenThatLetsTheGameRun() {
+        stack.setPauseScreen(() -> new Recorded("pause")).setPausesOnFocusLost(true);
+        Recorded panel = openedPanel("panel");
+        host.focused = false;
+        stack.update();
+        assertEquals("[panel, pause]", stack.screens().toString());
+        host.focused = true;
+        stack.update();
+        press(MenuActions.PAUSE);
+        assertEquals(List.of(panel), stack.screens());
+
+        stack.setFocusLostScreen(() -> new Recorded("away"));
+        host.focused = false;
+        stack.update();
+        assertEquals("[panel, away]", stack.screens().toString());
+        press(MenuActions.PAUSE);
+        stack.update();
+        assertEquals(List.of(panel), stack.screens(), "once for each time they leave");
     }
 
     // The first tick of a scene set again: the focus was lost while it was left or loading
