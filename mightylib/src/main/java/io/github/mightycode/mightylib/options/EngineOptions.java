@@ -294,11 +294,11 @@ public final class EngineOptions implements IOptionValues {
     /** {@link #reset} on every option: all the values change before the first effect is called. Main thread. */
     public void resetAll() {
         checkMainThread();
-        resetStates(states.values());
+        resetStates(new HashSet<>(states.values()));
     }
 
     // The effects in the order of the registrations, whatever the one of the page
-    private void resetStates(Collection<State<?>> toReset) {
+    private void resetStates(Set<State<?>> toReset) {
         List<State<?>> changed = new ArrayList<>();
         for (State<?> state : states.values()) {
             if (toReset.contains(state) && setToDefault(state))
