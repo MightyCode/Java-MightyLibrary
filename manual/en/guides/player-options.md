@@ -118,8 +118,9 @@ window opens directly as the player left it.
 All but the vsync wait for a confirmation. The place and the size of the window are found again too, and a window
 whose screen is unplugged goes to the primary one.
 
-Alt+Enter switches between a window and the last fullscreen mode, without a question: the same keys undo it. It is the
-action [[api:EngineActions#TOGGLE_FULLSCREEN|TOGGLE_FULLSCREEN]], whose keys a plugin can replace.
+Alt+Enter switches between a window and the last fullscreen mode of the run (borderless until the player keeps the
+other one), without a question: the same keys undo it. It is the action
+[[api:EngineActions#TOGGLE_FULLSCREEN|TOGGLE_FULLSCREEN]], whose keys a plugin can replace.
 
 To change the display for good from your code, set the option. `setDisplay` on the window writes nothing, and holds only
 until one of these options changes. A game whose display is not up to the player removes them:
