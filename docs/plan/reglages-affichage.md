@@ -129,3 +129,35 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/player-display`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Les six étapes sont faites, dans l'ordre, sur `feature/player-display`.
+
+### Écarts au plan et raison
+- **Délai** : le tick qui suit un changement ne compte pas ; un changement d'écran peut durer plusieurs secondes, le joueur les perdrait.
+- **`-Dmightylib.window.player_display=off`** (et le kit) : les options d'affichage restent utilisables pendant l'exécution, seules la lecture et l'écriture sont coupées ; sinon `scenario.py` et les tests ne pourraient pas les vérifier.
+- **Taille virtuelle** : sans `setVirtualSize`, c'est la taille fenêtrée du projet. Elle suivait sinon la taille retenue ou le mode du joueur.
+- **Écran débranché** : l'option de l'écran n'agit plus jusqu'à ce que sa valeur change ; sans aucun écran, les fenêtres en attendent un.
+- **Place** : ni lue ni écrite avec `-Dmightylib.window.monitor` (lancement à part) ; une fenêtre agrandie ou réduite n'écrit pas la sienne.
+- **Alt+Entrée** : le « dernier mode plein écran » est le dernier gardé, jamais un mode essayé puis annulé. L'action est toujours déclarée, mais ne fait rien avec `setPlayerDisplay(false)`. Les frappes répétées d'une touche cachée ne vont plus ni aux champs ni à la console : Entrée tenue y aurait validé.
+- **Bug corrigé en route** (`Window.place`) : passer de sans bordure à fenêtré gardait la taille de l'écran.
+- **Bug trouvé en jeu, corrigé** : la zone de la démo ouvrait un `ConfirmOptionsScreen` par tick, car une scène reste mise à jour sous ses écrans. Une page `Screen` n'a pas ce défaut ; Javadoc, manuel et notes des jeux le disent, test `Windows2DGLTest`.
+- Les commits des étapes 1 à 4 étaient d'abord partis sur `dev` local (une autre discussion avait changé la branche du dossier) ; replacés avant tout push, contenu identique.
+
+### Vérifié
+- Suite complète (`mvn -o -q test`) verte sur le commit « Docs: display of the player… ». Depuis : la zone de la démo, la Javadoc et un texte de `ConfirmOptionsScreen`, `Windows2DGLTest`. Relancés après ces changements : `DemoScenesTest`, `Windows2DGLTest`, `PublicJavadocTest`, `ConfirmOptionsScreenGLTest`.
+- `python -m unittest discover -s tools/tests` et `python tools/manual.py build` (relancé après la dernière page changée) : verts.
+- En jeu, `scenario.py` sur `Windows2D` : vsync, sans bordure, un seul écran de confirmation, « Revert » à l'Entrée, Alt gauche puis Alt droit + Entrée, `leakcheck` sans fuite, 0 erreur ; deux captures relues.
+- Le plein écran exclusif n'a jamais été lancé, ni par les tests ni en jeu (il change l'écran de l'utilisateur).
+
+### À vérifier à la main (sans `scenario.py`, qui ignore les valeurs du joueur)
+Démo, scène `Windows2D`, zone `modes` : 4 mode, 5 écran, 6 résolution, 7 fréquence, 8 vsync.
+- Débrancher un écran pendant un plein écran exclusif, puis sans bordure : la fenêtre passe sur l'écran principal ; rebranché, elle n'y revient qu'au lancement suivant.
+- Laisser passer les 15 s : l'affichage revient seul.
+- Fermer le jeu de force pendant l'attente, puis le relancer : il s'ouvre dans l'affichage d'avant.
+- Déplacer la fenêtre sur le second écran, quitter, relancer : elle s'y ouvre à la même place.
+- Alt+Entrée dans un menu : l'affichage change, rien n'est validé.
+- Une résolution et une fréquence autres que celles de l'écran en plein écran exclusif.
+
+### Notes des jeux
+Section « Options » (Dualz) et ligne du menu Options (Historia) de leur `docs/notes-moteur.md` : écrites, **non commitées** dans ces deux dépôts.
