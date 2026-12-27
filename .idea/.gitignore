@@ -1,3 +1,5 @@
 # Default ignored files
 /shelf/
 /workspace.xml
+# The files of the current branch: python tools/inspection_scope.py
+/scopes/Branche.xml
