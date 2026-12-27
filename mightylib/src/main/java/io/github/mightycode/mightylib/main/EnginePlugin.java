@@ -117,7 +117,9 @@ final class EnginePlugin implements IPlugin {
         registry.inputs()
                 .action(EngineActions.TOGGLE_CONSOLE, new InputSimple(GLFW_KEY_GRAVE_ACCENT, EInputType.Keyboard))
                 .action(EngineActions.DETACH_CONSOLE, new InputSimple(GLFW_KEY_F2, EInputType.Keyboard))
-                .action(EngineActions.RELOAD_TEXTURE, new InputSimple(GLFW_KEY_F5, EInputType.Keyboard));
+                .action(EngineActions.RELOAD_TEXTURE, new InputSimple(GLFW_KEY_F5, EInputType.Keyboard))
+                .action(EngineActions.TOGGLE_FULLSCREEN, all(any(key(GLFW_KEY_LEFT_ALT), key(GLFW_KEY_RIGHT_ALT)),
+                        key(GLFW_KEY_ENTER)));
         RegisterMenuActions(registry.inputs());
 
         registry.services().sceneManager(SceneManager::new).inputManager(InputManager::new);

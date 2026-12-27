@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.inputs.EngineActions;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
@@ -60,6 +62,8 @@ final class PlayerDisplay {
     // The value of the screen option when its screen was unplugged: the window stays where it went until another value,
     // even if the screen is plugged in again; null otherwise
     private String lostMonitor;
+    // The last one kept, for EngineActions.TOGGLE_FULLSCREEN
+    private EWindowMode lastFullscreen = EWindowMode.BORDERLESS;
 
     // Forgotten: neither the values of the options nor the place are those of the player (EngineOptions.create)
     PlayerDisplay(Engine engine, boolean forgotten) {
@@ -143,6 +147,28 @@ final class PlayerDisplay {
             window.keepDisplay(allowed);
         else
             main.setDisplay(wanted, screenChosen);
+    }
+
+    // Once a tick, before what reads the inputs: EngineActions.TOGGLE_FULLSCREEN
+    void update() {
+        EngineOptions options = engine.options();
+        boolean waiting = options.confirmationTimeLeft() > 0;
+        EWindowMode mode = options.get(EngineOptionKeys.DISPLAY_MODE);
+        // A mode only tried may show nothing: it is not the one to come back to
+        if (!waiting && mode != EWindowMode.WINDOWED)
+            lastFullscreen = mode;
+
+        WindowContext main = engine.contexts().getMainWindow();
+        if (main == null || !main.getInputManager().inputPressed(EngineActions.TOGGLE_FULLSCREEN))
+            return;
+
+        InputsAccess.layers().hideHeld(main.getInputManager(), EngineActions.TOGGLE_FULLSCREEN);
+        if (waiting)
+            return;
+        options.set(EngineOptionKeys.DISPLAY_MODE,
+                mode == EWindowMode.WINDOWED ? lastFullscreen : EWindowMode.WINDOWED);
+        // Nothing else waited: the mode alone is kept
+        options.confirm();
     }
 
     // The screen of the main window was unplugged: it is on the primary one

@@ -135,6 +135,15 @@ public final class KeyboardManager {
 
     HeldBack heldBack() { return heldBack; }
 
+    // Neither the press that hid them nor its repetitions reach a text field or the console
+    void dropHeldBackEvents() {
+        if (heldBack.isEmpty() || keyEvents.isEmpty())
+            return;
+        List<KeyEvent> kept = new ArrayList<>(keyEvents);
+        kept.removeIf(event -> event.key() < KEYS && heldBack.hides(event.key()));
+        keyEvents = Collections.unmodifiableList(kept);
+    }
+
     private boolean isHeldBack(int keyID) { return !rawRead && heldBack.hides(keyID); }
 
     private boolean hidden() { return captured && !rawRead; }
@@ -259,6 +268,7 @@ public final class KeyboardManager {
         heldBack.update(oldState);
 
         keyEvents = blocked ? Collections.emptyList() : Collections.unmodifiableList(events);
+        dropHeldBackEvents();
     }
 
     // Whether a key is held, or was typed since the previous tick, whatever the focus (InputManager.idleTime)

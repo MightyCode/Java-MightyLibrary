@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.glfw.GLFW.*;
 
 // The display options on a hidden window: created as they say, changed once by a start, a reset or an undoing. Never in
 // exclusive fullscreen, which would change the mode of the screen
@@ -123,6 +126,58 @@ class PlayerDisplayGLTest {
         options.set(EngineOptionKeys.VSYNC, true);
         assertEquals(EWindowMode.BORDERLESS, window.getDisplay().getMode());
         assertEquals(2, PLACED.size());
+    }
+
+    private static final class Stage extends Scene {
+        @Override
+        public void display() {
+            setVirtualScene();
+            clear();
+            setAndDisplayRealScene();
+        }
+    }
+
+    // Both keys, down for two ticks then up
+    private static void altEnter(SceneRunner runner, int alt) {
+        runner.keyHold(alt).ticks(1);
+        runner.keyHold(GLFW_KEY_ENTER).ticks(2);
+        runner.keyRelease(GLFW_KEY_ENTER).keyRelease(alt).ticks(3);
+    }
+
+    private void assertMode(EWindowMode mode) {
+        assertEquals(mode, options.get(EngineOptionKeys.DISPLAY_MODE));
+        assertEquals(mode, window.getDisplay().getMode());
+    }
+
+    // The mode alone, kept at once; the menu open validates nothing
+    @Test
+    void altEnterChangesTheModeAndNothingElse(SceneRunner runner) {
+        runner.start(Stage::new).untilLoaded();
+        List<String> validated = new ArrayList<>();
+        runner.scene().screens().open(new MenuScreen().add("Quit", () -> validated.add("quit")));
+        runner.ticks(3);
+
+        altEnter(runner, GLFW_KEY_LEFT_ALT);
+        assertMode(EWindowMode.WINDOWED);
+        assertEquals(List.of(), options.unconfirmed());
+        altEnter(runner, GLFW_KEY_RIGHT_ALT);
+        assertMode(EWindowMode.BORDERLESS);
+        assertEquals(List.of(), options.unconfirmed());
+        assertEquals(2, PLACED.size());
+        assertEquals(List.of(), validated);
+
+        runner.key(GLFW_KEY_ENTER, 1).ticks(3);
+        assertEquals(List.of("quit"), validated, "Enter alone");
+    }
+
+    @Test
+    void altEnterDoesNothingWhileAnOptionWaits(SceneRunner runner) {
+        options.set(EngineOptionKeys.DISPLAY_MODE, EWindowMode.WINDOWED);
+        altEnter(runner, GLFW_KEY_LEFT_ALT);
+        assertMode(EWindowMode.WINDOWED);
+        assertEquals(List.of(EngineOptionKeys.DISPLAY_MODE), options.unconfirmed());
+        options.revert();
+        assertMode(EWindowMode.BORDERLESS);
     }
 
     // Unplugged then plugged in again: another option does not send the window back there

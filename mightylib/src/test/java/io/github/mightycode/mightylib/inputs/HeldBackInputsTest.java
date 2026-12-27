@@ -108,6 +108,23 @@ class HeldBackInputsTest {
                 () -> keyboard.simulateKey(GLFW_KEY_SPACE, Simulation.UNTIL_RELEASE));
     }
 
+    // Alt+Enter: neither the actions, nor a text field, nor the console see the key it was read from
+    @Test
+    void theKeyOfAnEngineActionIsHiddenFromTheOthers() {
+        InputsAccess.layers().setTop(inputs, null);
+        keyboard.simulateKey(GLFW_KEY_SPACE, Simulation.UNTIL_RELEASE);
+        keyboard.simulateKey(GLFW_KEY_A, 1);
+        tick();
+        assertTrue(inputs.inputPressed(CONSOLE));
+        assertTrue(inputs.inputPressed(FIRE));
+        InputsAccess.layers().hideHeld(inputs, CONSOLE);
+        assertEquals(1, keyboard.getRawKeyEvents().size(), "the other key is typed");
+        assertEquals(GLFW_KEY_A, keyboard.getRawKeyEvents().get(0).key());
+        assertTrue(inputs.getState(CONSOLE), "the raw reads change nothing");
+        assertSeenAfterItsRelease(() -> keyboard.simulateKeyRelease(GLFW_KEY_SPACE),
+                () -> keyboard.simulateKey(GLFW_KEY_SPACE, Simulation.UNTIL_RELEASE));
+    }
+
     @Test
     void theButtonThatValidatesDoesNotFire() {
         boolean[] buttons = source.buttons.get(0);

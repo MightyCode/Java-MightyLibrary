@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.inputs.internal;
 
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
@@ -32,6 +33,9 @@ public final class InputsAccess {
         // A layer closed, or the scene changes: what validates, goes back, pauses or clicks (MenuActions) and is still
         // held reads released until it is, and the presses remembered are forgotten
         void hideHeld(IInputManager inputs);
+
+        // What holds this action reads released until it is, for every other reader, the keys typed included
+        void hideHeld(IInputManager inputs, InputAction action);
     }
 
     private static final AccessSlot<ILayers> LAYERS = new AccessSlot<>(InputManager.class);

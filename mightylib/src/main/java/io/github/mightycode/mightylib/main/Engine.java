@@ -1266,6 +1266,10 @@ public final class Engine implements IView {
         // The delay of the options to confirm goes on whatever the pause, with or without a screen that shows it
         OptionsAccess.options().tick(options, time.realDeltaTime());
 
+        // Before the services: neither the console nor the scenes see the Enter of Alt+Enter
+        if (playerDisplay != null)
+            playerDisplay.update();
+
         // Before the scenes: the console captures the inputs and runs what is typed in this tick
         services.update();
 
