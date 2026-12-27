@@ -78,7 +78,13 @@ final class PlayerDisplay {
     // The display of the window about to be created, from the one of the configuration. The screens are known
     DisplaySettings launch(DisplaySettings project) {
         MonitorInfo screen = screen();
-        DisplaySettings display = Compose(project, values(), screen);
+        Values player = values();
+        // As the first call of the effects will read them: a value the screen has not gives the default of the option
+        String resolution = allowed(EngineOptionKeys.DISPLAY_RESOLUTION, player.resolution, Resolutions(screen));
+        String refreshRate = allowed(EngineOptionKeys.DISPLAY_REFRESH_RATE, player.refreshRate,
+                RefreshRates(screen, resolution));
+        DisplaySettings display = Compose(project,
+                new Values(player.mode, player.monitor, resolution, refreshRate, player.vsync), screen);
         if (!placeKept)
             return display;
 
@@ -89,6 +95,10 @@ final class PlayerDisplay {
         if (place.size != null)
             display.setWindowedSize(place.size.x, place.size.y);
         return display;
+    }
+
+    private String allowed(Option<String> option, String value, List<String> choices) {
+        return choices.contains(value) ? value : engine.options().registered(option).defaultValue();
     }
 
     // Of the window created with launch, in WINDOWED mode or for its next one; null: centered
@@ -119,13 +129,13 @@ final class PlayerDisplay {
 
     // The effect of each display option: nothing without window
     void apply() {
+        Values values = values();
+        if (replacedMonitor == null)
+            replacedMonitor = values.monitor;
         WindowContext main = engine.contexts().getMainWindow();
         if (main == null)
             return;
 
-        Values values = values();
-        if (replacedMonitor == null)
-            replacedMonitor = values.monitor;
         if (lostMonitor != null && !lostMonitor.equals(values.monitor))
             lostMonitor = null;
 
@@ -137,6 +147,10 @@ final class PlayerDisplay {
         window.readPlace();
         DisplaySettings current = window.getDisplay();
         DisplaySettings wanted = Compose(current, values, screen());
+        // An undoing may give back the name of a screen unplugged since: lost as well
+        if (!values.monitor.equals(EngineOptionKeys.AUTO_MONITOR)
+                && Named(values.monitor, engine.contexts().screens().connected()) == null)
+            lostMonitor = values.monitor;
         // As setDisplay will do: not asked again at each effect
         DisplaySettings allowed = engine.contexts().windowOnSameScreen(window, wanted) == null ? wanted
                 : wanted.copy().setMode(EWindowMode.BORDERLESS);
@@ -170,6 +184,9 @@ final class PlayerDisplay {
         // Nothing else waited: the mode alone is kept
         options.confirm();
     }
+
+    // The mode TOGGLE_FULLSCREEN goes to from a window
+    EWindowMode lastFullscreen() { return lastFullscreen; }
 
     // The screen of the main window was unplugged: it is on the primary one
     void screenLost() {

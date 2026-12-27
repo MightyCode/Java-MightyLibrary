@@ -1017,9 +1017,11 @@ public final class Engine implements IView {
         if (playerDisplay != null) {
             windowConfig.setPosition(playerDisplay.launchPosition());
             // The scene does not depend on the mode nor on the size the player chose
-            if (virtualSize == null)
-                virtualSize = display.sizeOn(display.getMonitor() == null ? null
-                        : new Vector2i(display.getMonitor().getWidth(), display.getMonitor().getHeight()));
+            if (virtualSize == null) {
+                MonitorInfo screen = display.getMonitor() != null ? display.getMonitor()
+                        : WindowScreens.Primary(contexts.screens().connected());
+                virtualSize = display.sizeOn(screen == null ? null : new Vector2i(screen.getWidth(), screen.getHeight()));
+            }
         }
         if (virtualSize != null)
             windowConfig.setVirtualSize(virtualSize.x, virtualSize.y);

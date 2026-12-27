@@ -64,8 +64,11 @@ public final class WindowContext {
 
     public Window getWindow() { return window; }
 
-    // A copy of the display applied to the window
-    public DisplaySettings getDisplay() { return window.getDisplay(); }
+    /** A copy of the display of the window, with the size the player gave to it in WINDOWED mode. Main thread. */
+    public DisplaySettings getDisplay() {
+        window.readSize();
+        return window.getDisplay();
+    }
 
     /**
      * Show the window as the settings say, at once (its OpenGL context, objects and inputs stay). Without a screen,
@@ -95,9 +98,7 @@ public final class WindowContext {
 
     // Only the mode changes, the other settings of the window stay
     public void setWindowMode(EWindowMode mode) {
-        // The size the player gave to it stays the one to come back to
-        window.readPlace();
-        setDisplay(window.getDisplay().setMode(mode));
+        setDisplay(getDisplay().setMode(mode));
     }
 
     /** How the virtual scene is scaled to the window, from the next frame. */

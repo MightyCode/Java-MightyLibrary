@@ -182,16 +182,60 @@ class PlayerDisplayTest {
     }
 
     @Test
-    void theLaunchOptionWinsOverTheScreenOfThePlayerUntilAnotherOne() throws IOException {
-        Files.createDirectories(player.resolve("options/machine"));
-        Path file = player.resolve("options/machine/mightylib.json");
-        Files.writeString(file, "{\"display.vsync\": true}");
+    void theLaunchOptionWinsUntilThePlayerChoosesAScreen() throws IOException {
+        Path file = playerFile("{\"display.vsync\": true}");
         System.setProperty(MonitorSelectors.PROPERTY, "TV");
-        EngineOptions options = start(new EngineConfig(), MAIN, SIDE, BARE);
-        assertSame(BARE, launchScreen());
+        EngineConfig config = new EngineConfig().setMonitorSelector(MonitorSelectors.Secondary());
+        EngineOptions options = start(config, MAIN, SIDE, BARE);
+        assertSame(BARE, launchScreen(), "neither the screen of the project nor the primary one");
         assertEquals(AUTO, options.get(EngineOptionKeys.DISPLAY_MONITOR));
+
+        options.set(EngineOptionKeys.DISPLAY_MONITOR, "DELL");
+        assertSame(MAIN, launchScreen());
+        options.revert();
+        assertSame(BARE, launchScreen());
         stop();
         assertFalse(Files.readString(file).contains("monitor"));
+    }
+
+    private Path playerFile(String json) throws IOException {
+        Files.createDirectories(player.resolve("options/machine"));
+        return Files.writeString(player.resolve("options/machine/mightylib.json"), json);
+    }
+
+    // As the effects will read it: otherwise the screen would change twice at the start
+    @Test
+    void aResolutionTheScreenHasNoMoreOpensInTheOneOfTheProject() {
+        EngineOptions options = start(new EngineConfig().setDisplay(new DisplaySettings(FULLSCREEN)
+                .setResolution(1280, 720).setRefreshRate(60)), MAIN, SIDE);
+        options.set(EngineOptionKeys.DISPLAY_RESOLUTION, "1920x1080");
+        options.set(EngineOptionKeys.DISPLAY_REFRESH_RATE, "144");
+        engine.contexts().screens().changed(1, false, List.of(SIDE));
+        DisplaySettings display = engine.playerDisplay().launch(engine.config().getDisplay());
+        assertEquals(new Vector2i(1280, 720), display.getResolution());
+        assertEquals(60, display.getRefreshRate());
+    }
+
+    // Where Alt+Enter goes: a mode only tried may show nothing
+    @Test
+    void theLastFullscreenModeIsOneThatWasKept() {
+        EngineOptions options = start(new EngineConfig(), MAIN);
+        PlayerDisplay display = engine.playerDisplay();
+        assertEquals(BORDERLESS, display.lastFullscreen());
+        options.set(EngineOptionKeys.DISPLAY_MODE, FULLSCREEN);
+        display.update();
+        assertEquals(BORDERLESS, display.lastFullscreen());
+        options.revert();
+        display.update();
+        assertEquals(BORDERLESS, display.lastFullscreen());
+
+        options.set(EngineOptionKeys.DISPLAY_MODE, FULLSCREEN);
+        options.confirm();
+        display.update();
+        options.set(EngineOptionKeys.DISPLAY_MODE, WINDOWED);
+        options.confirm();
+        display.update();
+        assertEquals(FULLSCREEN, display.lastFullscreen());
     }
 
     @Test

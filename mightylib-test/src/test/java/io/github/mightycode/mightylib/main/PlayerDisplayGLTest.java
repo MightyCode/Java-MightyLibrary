@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.joml.Vector2i;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -201,5 +202,48 @@ class PlayerDisplayGLTest {
         assertEquals(names.get(names.size() - 1), options.get(EngineOptionKeys.DISPLAY_MONITOR));
         options.set(EngineOptionKeys.DISPLAY_MONITOR, EngineOptionKeys.AUTO_MONITOR);
         assertEquals(primary.getHandle(), window.getWindow().screen());
+    }
+
+    // The same when the name of the screen comes back by an undoing, while the screen is unplugged
+    @Test
+    void anUndoingDoesNotWaitForAScreenUnplugged(SceneRunner runner) {
+        List<MonitorInfo> monitors = Monitors.List();
+        MonitorInfo primary = WindowScreens.Primary(monitors);
+        List<String> names = EngineOptionKeys.DISPLAY_MONITOR.type().completions();
+        String last = names.get(names.size() - 1);
+        options.set(EngineOptionKeys.DISPLAY_MONITOR, last);
+        options.confirm();
+        MonitorInfo chosen = window.getDisplay().getMonitor();
+        WindowScreens screens = runner.engine().engine().contexts().screens();
+        // Under one screen only, "unplugged" leaves none: the name is then absent all the same
+        List<MonitorInfo> left = new ArrayList<>(monitors);
+        left.remove(chosen);
+        screens.changed(chosen.getHandle(), false, left);
+        runner.frames(2);
+        options.set(EngineOptionKeys.DISPLAY_MONITOR, EngineOptionKeys.AUTO_MONITOR);
+        options.revert();
+        assertEquals(last, options.get(EngineOptionKeys.DISPLAY_MONITOR));
+        long screen = window.getWindow().screen();
+
+        screens.changed(chosen.getHandle(), true, monitors);
+        runner.frames(2);
+        PLACED.clear();
+        options.set(EngineOptionKeys.VSYNC, true);
+        assertEquals(List.of(), PLACED);
+        assertEquals(left.isEmpty() ? primary.getHandle() : screen, window.getWindow().screen());
+    }
+
+    // What the player did with the mouse is not undone by a change of the code that reads the display first
+    @Test
+    void theDisplayReadHasTheSizeGivenByThePlayer(SceneRunner runner) {
+        window.setDisplay(window.getDisplay().setMode(EWindowMode.WINDOWED).setResizable(true));
+        glfwSetWindowSize(window.getWindow().getInfo().getWindowId(), 400, 300);
+        runner.frames(2);
+        assertEquals(new Vector2i(400, 300), window.getDisplay().getWindowedSize());
+        window.setDisplay(window.getDisplay().setMode(EWindowMode.BORDERLESS));
+        window.setWindowMode(EWindowMode.WINDOWED);
+        assertEquals(400, window.getWindow().getInfo().getSizeCopy().x);
+        window.setDisplay(window.getDisplay().setMode(EWindowMode.BORDERLESS).setResizable(false)
+                .setWindowedSize(320, 180));
     }
 }

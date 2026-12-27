@@ -357,19 +357,25 @@ public final class Window {
      * maximized, which has a place of the system.
      */
     void readPlace() {
-        if (!info.isWindowCreated() || display.getMode() != EWindowMode.WINDOWED || isMinimized()
-                || glfwGetWindowAttrib(info.windowId, GLFW_MAXIMIZED) == GLFW_TRUE)
-            return;
-
-        if (WindowPlatform.CanPlaceWindows())
+        if (hasPlaceOfPlayer() && WindowPlatform.CanPlaceWindows())
             windowedPosition = currentPosition();
-        if (display.isResizable()) {
-            try (MemoryStack stack = stackPush()) {
-                IntBuffer width = stack.mallocInt(1), height = stack.mallocInt(1);
-                glfwGetWindowSize(info.windowId, width, height);
-                display.setWindowedSize(width.get(0), height.get(0));
-            }
+        readSize();
+    }
+
+    // The size alone
+    void readSize() {
+        if (!hasPlaceOfPlayer() || !display.isResizable())
+            return;
+        try (MemoryStack stack = stackPush()) {
+            IntBuffer width = stack.mallocInt(1), height = stack.mallocInt(1);
+            glfwGetWindowSize(info.windowId, width, height);
+            display.setWindowedSize(width.get(0), height.get(0));
         }
+    }
+
+    private boolean hasPlaceOfPlayer() {
+        return info.isWindowCreated() && display.getMode() == EWindowMode.WINDOWED && !isMinimized()
+                && glfwGetWindowAttrib(info.windowId, GLFW_MAXIMIZED) != GLFW_TRUE;
     }
 
     // Its place in WINDOWED mode, whatever its mode now; null: centered the next time

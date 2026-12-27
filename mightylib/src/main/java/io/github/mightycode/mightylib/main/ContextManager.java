@@ -171,12 +171,12 @@ public final class ContextManager {
         for (Context context : contexts) {
             for (WindowContext window : context.getWindows()) {
                 if (parentWindowId != 0 && window.getWindow().getInfo().getWindowId() == parentWindowId)
-                    return window.getWindow().getInfo().getMonitor();
+                    return screens.screenOf(window.getWindow());
             }
         }
 
         WindowContext main = getMainWindow();
-        return main == null ? null : main.getWindow().getInfo().getMonitor();
+        return main == null ? null : screens.screenOf(main.getWindow());
     }
 
     /**
