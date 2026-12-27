@@ -2,12 +2,14 @@ package io.github.mightycode.mightylibdemo.main;
 
 import io.github.mightycode.mightylib.options.EOptionScope;
 import io.github.mightycode.mightylib.options.Option;
+import io.github.mightycode.mightylib.options.RangeType;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.sounds.SoundOptions;
 
 /**
  * The options of the demo, as a game declares its own: one of each type for its subtitles (SaveSlots2D, zone options),
- * and the volume of two nodes of its gains (SoundMap2D, Sound2D). Kept in options/ of the folder of the player.
+ * and the volume of two nodes of its gains (SoundMap2D, Sound2D). The screen of the options of the engine shows them all
+ * (GUIWidgets2D, zone screens). Kept in options/ of the folder of the player.
  */
 public final class DemoOptions {
     private DemoOptions() {}
@@ -23,11 +25,13 @@ public final class DemoOptions {
     // Kept apart from the others: it suits the screen, not the player
     public static final Option<Integer> SUBTITLE_SIZE = Option.integer("demo:subtitles.size", 24, SMALLEST_SIZE,
             BIGGEST_SIZE).label("Size").description("Height of the subtitles, for this screen").page(SUBTITLES_PAGE)
-            .scope(EOptionScope.MACHINE);
+            .scope(EOptionScope.MACHINE).valueText(size -> size + " px").enabledWhen(values -> values.get(SUBTITLES));
     public static final Option<Float> SUBTITLE_OPACITY = Option.range("demo:subtitles.opacity", 1f, 0.2f, 1f, 0.05f)
-            .label("Opacity").description("Opacity of the subtitles").page(SUBTITLES_PAGE);
+            .label("Opacity").description("Opacity of the subtitles").page(SUBTITLES_PAGE)
+            .valueText(RangeType::Percent).enabledWhen(values -> values.get(SUBTITLES));
     public static final Option<ESubtitleColor> SUBTITLE_COLOR = Option.choice("demo:subtitles.color",
-            ESubtitleColor.WHITE).label("Color").description("Color of the subtitles").page(SUBTITLES_PAGE);
+            ESubtitleColor.WHITE).label("Color").description("Color of the subtitles").page(SUBTITLES_PAGE)
+            .enabledWhen(values -> values.get(SUBTITLES));
 
     public static final Option<Float> MUSIC_VOLUME = SoundOptions.volume("demo:sound.music").label("Music");
     public static final Option<Float> EFFECTS_VOLUME = SoundOptions.volume("demo:sound.sfx").label("Sounds");

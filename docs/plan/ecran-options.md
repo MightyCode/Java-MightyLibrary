@@ -171,3 +171,11 @@ Limites à ranger dans `limites.md` à l'étape 8 : pas d'accès aux sons du gro
 
 Vérifié : tests des classes touchées à chaque étape, `OptionsScreenGLTest` (20 tests : clavier, manette virtuelle et souris seuls, brouillon, délai, questions, fuites), et une image de l'écran en 480 × 270 relue (page du jeu, page qui défile, page Display).
 Pas encore lancé : suite complète, `scenario.py`, `manual.py build`, couverture. Pas vérifié : une vraie manette, un vrai changement de résolution depuis l'écran.
+
+### Étape 7 : faite
+- `ScreensZone` ouvre `mightylib:options` ; `scenes/gui/OptionsScreen.java` et `demo:options` supprimés. `screen open options` (aide de `GUIWidgets2D`) désigne maintenant l'écran du moteur.
+- `DemoOptions` : « 24 px », « 35 % », et taille, opacité et couleur sans effet quand les sous-titres sont coupés. En plus du plan, `OptionsZone` suit ces textes et cette condition (ses composants sont désactivés).
+- Champ de texte qui prend le premier Échap dans un écran : déjà couvert par `ScreenGroupGLTest.theEscapeThatEndsATypingDoesNotCloseTheScreen`, rien ajouté.
+- `SmokeCases` : `GUIWidgets2D#options` (menu, écran, pages, une option changée, retour) ; `SaveSlots2D#options` adapté à la condition.
+- Vérifié : `DemoScenesSmokeGLTest` (47 cas), `SmokeCasesTest`, `DemoScenesTest`, `DemoHeadlessTest` ; `scenario.py` sur `GUIWidgets2D` : écran ouvert au clavier, `leakcheck` sans fuite, 0 erreur, 0 avertissement.
+- Reste à l'étape 8 : `docs/architecture/demo.md` et `ecrans.md` (ils citent encore l'ancien écran), `docs/tests.md` (les deux cas de fumée).
