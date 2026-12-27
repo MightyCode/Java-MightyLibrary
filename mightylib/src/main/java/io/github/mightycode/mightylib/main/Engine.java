@@ -914,8 +914,9 @@ public final class Engine implements IView {
         // Before the window and the services, which may read them
         // The runs of the test kit and the reproducible ones start from the display of the project
         boolean displayForgotten = underTest || config.isPlayerDisplayForgotten();
-        options = OptionsAccess.options().create(this, registrations.options(), playerData,
-                isStrictResources(), displayForgotten ? PlayerDisplay.OPTIONS : List.of());
+        options = OptionsAccess.options().create(this, registrations.options(), registrations.optionOrder(),
+                registrations.optionPages(), playerData, isStrictResources(),
+                displayForgotten ? PlayerDisplay.OPTIONS : List.of());
         playerDisplay = config.isPlayerDisplay() ? new PlayerDisplay(this, displayForgotten) : null;
         // Before the shaders and the resources, which read their files in it
         try {

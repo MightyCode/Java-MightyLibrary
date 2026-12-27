@@ -26,13 +26,15 @@ public final class ButtonStyle {
     private float paddingLeft = 4f, paddingTop = 4f, paddingRight = 4f, paddingBottom = 4f;
 
     /**
-     * A text without background, gray (0.3) while hovered or pressed: the look of a plain text button, the menus of
-     * the demo.
+     * A text without background: the look of a plain text button. While hovered or pressed, its color is the NORMAL one
+     * made lighter if it is dark, darker if it is light (gray 0.3 for a black text, 0.7 for a white one), also when the
+     * NORMAL one is given later; {@link #setTextColor} gives these states another one, or none with null.
      */
     public static ButtonStyle textOnly() {
-        Color4f selected = new Color4f(0.3f);
-        return new ButtonStyle().setPadding(0, 0, 0, 0).setTextColor(EGUIState.HOVERED, selected)
-                .setTextColor(EGUIState.PRESSED, selected);
+        ButtonStyle style = new ButtonStyle().setPadding(0, 0, 0, 0);
+        style.textColors.deduce(EGUIState.HOVERED);
+        style.textColors.deduce(EGUIState.PRESSED);
+        return style;
     }
 
     /** The background drawn in the whole rectangle of the button, null for none (the default). */
@@ -94,7 +96,7 @@ public final class ButtonStyle {
 
     /**
      * The color of the text in a state (copied); null removes it, except for NORMAL (black by default). A state
-     * without its own color takes the NORMAL one, DISABLED the NORMAL one faded.
+     * without its own color takes the NORMAL one, DISABLED the NORMAL one faded; see also {@link #textOnly}.
      */
     public ButtonStyle setTextColor(EGUIState state, Color4f color) {
         textColors.set(state, color);

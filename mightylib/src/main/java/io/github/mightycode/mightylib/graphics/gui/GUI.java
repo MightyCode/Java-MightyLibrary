@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 /**
@@ -145,6 +146,51 @@ public abstract class GUI {
             interrupted();
         if (group != null && wasUsable != isUsable())
             group.usableChanged();
+    }
+
+    // Where the mouse selects it too, in units of its camera; nowhere while there is none
+    private boolean hasHoverArea;
+    private float hoverX, hoverY, hoverWidth, hoverHeight;
+
+    /**
+     * A rectangle the mouse selects the element from in its group, besides its own: its label, its icon or its whole
+     * line, drawn by the game beside it. From its top left corner, in units of the camera of the element; give it again
+     * when it moves. It only selects: a click in it does nothing to the element. What is right under the mouse goes
+     * before it, and it is off while the element is disabled, hidden or out of the view of its scroll area. None by
+     * default.
+     */
+    public final GUI setHoverArea(float x, float y, float width, float height) {
+        if (!(width >= 0 && height >= 0))
+            throw new IllegalArgumentException("A hover area of " + width + " x " + height);
+
+        hasHoverArea = true;
+        hoverX = x;
+        hoverY = y;
+        hoverWidth = width;
+        hoverHeight = height;
+        return this;
+    }
+
+    /** Only the element itself is selected by the mouse again. */
+    public final GUI removeHoverArea() {
+        hasHoverArea = false;
+        return this;
+    }
+
+    // cursor: written, for nothing to be made at each tick
+    final boolean isInHoverArea(MouseManager mouse, Vector2f cursor) {
+        if (!hasHoverArea)
+            return false;
+        PlaceOf(mouse, referenceCamera, cursor);
+        return Button.Contains(hoverX, hoverY, hoverWidth, hoverHeight, cursor.x, cursor.y);
+    }
+
+    // In units of the camera; without one (the tests), as the mouse gives it
+    static void PlaceOf(MouseManager mouse, Camera2D camera, Vector2f destination) {
+        if (camera == null)
+            destination.set(mouse.posX(), mouse.posY());
+        else
+            camera.screenToWorld(mouse.posX(), mouse.posY(), destination);
     }
 
     // Under the mouse, or selected (keyboard, gamepad) and not forced unselected; never when disabled or hidden

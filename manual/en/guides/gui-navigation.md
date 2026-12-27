@@ -117,11 +117,19 @@ its drawing, and what it unloads. The others are hooks to override when you need
 All the elements of a group are drawn with the same camera, the one of the screen by default, because their places are
 compared.
 
+## A label beside an element
+
+The mouse selects an element when it is over it. In a page of settings, the name written beside a slider should select
+it too: [[api:GUI#setHoverArea|setHoverArea]] gives the element a second rectangle, usually its whole row. A click there
+selects the element and does nothing more: the slider does not jump to a value the player did not point at. Give the area
+again each time you move the element; [[api:GUI#removeHoverArea|removeHoverArea]] takes it away.
+
 ## Sounds
 
 [[api:GUIGroup#setMoveSound|setMoveSound]] is played when the player moves the selection, and
 [[api:GUIGroup#setValidateSound|setValidateSound]] when an element is validated. The group does not load them: they are
-in a batch of the scene.
+in a batch of the scene. In the group of a [screen](screens.md#its-sounds), give them to the screen instead, by their
+names.
 
 ## See also
 

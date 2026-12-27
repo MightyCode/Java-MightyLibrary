@@ -16,7 +16,8 @@
                 "greenhouserefuse",
                 "greenhouseorder",
                 "greenhousedeliver",
-                "menumove"
+                "menumove",
+                "menuvalidate"
             ],
             "regex": []
         }

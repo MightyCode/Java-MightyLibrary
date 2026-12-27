@@ -3,20 +3,24 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
+import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 // The example of the guide "Options of the player", for its screen: opened from the pause, with an option that follows
-// another one and one of a type of the game
+// another one, one of a type of the game, and one placed in a page of the engine
 @MightySceneTest(config = OptionsMenuTest.Config.class)
 class OptionsMenuTest {
     static final class Config implements Supplier<EngineConfig> {
@@ -53,6 +57,15 @@ class OptionsMenuTest {
         options.resetAll();
         runner.toEmptyScene();
         runner.assertNoLeak(before);
+    }
+
+    @Test
+    void theOrderIsTheOneOfThePlugin(SceneRunner runner) {
+        EngineOptions options = runner.engine().engine().options();
+        assertEquals(List.of("Game", EngineOptionKeys.DISPLAY_PAGE), options.pages().subList(0, 2));
+        assertEquals(List.of(EngineOptionKeys.MASTER_VOLUME, OptionsMenu.MUSIC_VOLUME),
+                options.page(SoundOptions.PAGE).subList(0, 2));
+        assertTrue(runner.engine().engine().resources().isExistingResource(SoundData.class, "card-move"));
     }
 
     @Test

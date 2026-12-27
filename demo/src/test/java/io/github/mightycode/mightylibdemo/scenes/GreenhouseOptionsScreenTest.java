@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.scenes.screen.ScreenStack;
+import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.DemoOptions;
@@ -21,11 +22,13 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EMarker;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EPalette;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScreen;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -151,6 +154,71 @@ class GreenhouseOptionsScreenTest {
         }
         for (Option<?> option : List.of(EngineOptionKeys.MASTER_VOLUME, DemoOptions.SUBTITLES, GreenhouseOptions.MARKER))
             assertTrue(ours.contains(options.registered(option).description()), option.toString());
+    }
+
+    // The labels of the options from the top to the bottom, as they are drawn
+    private List<String> drawnLabels(String page) {
+        runner.frames(2);
+        List<String> labels = new ArrayList<>();
+        shown(page).forEach(option -> labels.add(option.label()));
+        List<DrawnTexts.Entry> drawn = new ArrayList<>(runner.engine().engine().drawnTexts().last());
+        drawn.removeIf(entry -> !labels.contains(entry.text()));
+        drawn.sort(Comparator.comparingDouble(DrawnTexts.Entry::y));
+        List<String> texts = new ArrayList<>();
+        drawn.forEach(entry -> texts.add(entry.text()));
+        return texts;
+    }
+
+    // Neither screen has a line of code for it: two plugins and the engine say it in the registry
+    @Test
+    void bothScreensFollowTheOrderOfTheRegistry(SceneRunner runner) {
+        List<String> first = List.of(DemoOptions.SUBTITLES_PAGE, GreenhouseOptions.RULES_PAGE,
+                GreenhouseOptions.VIEW_PAGE, SoundOptions.PAGE);
+        List<String> volumes = List.of("Volume", "Music", "Sounds");
+
+        open(runner, true);
+        assertEquals(first, options.pages().subList(0, first.size()));
+        assertTrue(options.pages().size() > first.size(), "the other pages follow");
+        for (String page : options.pages()) {
+            assertEquals(page, ((OptionsScreen) screen).page());
+            if (page.equals(SoundOptions.PAGE))
+                assertEquals(volumes, drawnLabels(page).subList(0, volumes.size()));
+            press(GLFW_KEY_PAGE_DOWN);
+        }
+        press(GLFW_KEY_ESCAPE);
+
+        open(runner, false);
+        List<String> headings = new ArrayList<>();
+        for (GUI element : screen.group().elements()) {
+            if (element instanceof Button && options.pages().contains(((Button) element).label()))
+                headings.add(((Button) element).label());
+        }
+        assertEquals(options.pages(), headings);
+        screen.group().select(widget(DemoOptions.EFFECTS_VOLUME));
+        assertEquals(volumes, drawnLabels(SoundOptions.PAGE).subList(0, volumes.size()));
+    }
+
+    @Test
+    void theMouseSelectsARowFromItsLabelInBoth(SceneRunner runner) {
+        for (boolean ofTheEngine : new boolean[]{true, false}) {
+            open(runner, ofTheEngine);
+            GUI slider = widget(DemoOptions.SUBTITLE_OPACITY);
+            assertNotSame(slider, screen.group().selected());
+            Vector4f bounds = new Vector4f();
+            slider.bounds(bounds);
+            float x = 110, y = (bounds.y + bounds.w) / 2;
+            assertTrue(x < bounds.x, "at the left of " + bounds);
+            runner.mouse(x, y).frames(2);
+            assertSame(slider, screen.group().selected());
+            runner.click(GLFW_MOUSE_BUTTON_LEFT, x, y).frames(2);
+            assertSame(slider, screen.group().selected());
+            assertTrue(options.isDefault(DemoOptions.SUBTITLE_OPACITY), "a click on a label changes nothing");
+            press(GLFW_KEY_LEFT);
+            assertFalse(options.isDefault(DemoOptions.SUBTITLE_OPACITY));
+            options.reset(DemoOptions.SUBTITLE_OPACITY);
+            press(GLFW_KEY_ESCAPE);
+            assertTrue(screens.isEmpty());
+        }
     }
 
     @Test

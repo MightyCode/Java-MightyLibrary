@@ -269,11 +269,7 @@ public final class ScrollArea {
     }
 
     private boolean isOver(MouseManager mouse) {
-        Camera2D camera = cells.get(0).element.referenceCamera();
-        if (camera == null)
-            cursor.set(mouse.posX(), mouse.posY());
-        else
-            camera.screenToWorld(mouse.posX(), mouse.posY(), cursor);
+        GUI.PlaceOf(mouse, cells.get(0).element.referenceCamera(), cursor);
         return Button.Contains(x, y, width, height, cursor.x, cursor.y);
     }
 

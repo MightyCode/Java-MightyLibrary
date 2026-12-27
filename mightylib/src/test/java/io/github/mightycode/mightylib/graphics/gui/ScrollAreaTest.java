@@ -459,15 +459,44 @@ class ScrollAreaTest {
         assertShown(rows, 0, 1);
     }
 
+    // Its label is where its line would be, out of the area
+    @Test
+    void theHoverAreaOfALineOutOfViewIsOff() {
+        List<Element> rows = rows(6);
+        Element below = outside("below", TOP + HEIGHT + 100);
+        for (Element row : rows)
+            row.setHoverArea(0, TOP + HEIGHT + 10, LEFT, ROW);
+        assertShown(rows, 0, 4);
+        rows.get(4).removeHoverArea();
+        rows.get(5).setHoverArea(0, TOP, 50, ROW);
+        group.select(below);
+        actions.mouse.move(10, TOP + 5);
+        tick();
+        assertSame(below, group.selected());
+
+        actions.mouse.move(10, TOP + HEIGHT + 15);
+        tick();
+        assertSame(rows.get(3), group.selected(), "the last one in view that has one");
+    }
+
     @Test
     void hundredsOfElementsCostNoAllocationPerTick() {
         List<Element> rows = rows(500);
+        // The mouse never at rest beside them: each one is asked
+        for (Element row : rows)
+            row.setHoverArea(0, 0, 1, 1);
         actions.mouse.move(LEFT + 10, TOP + 10);
         tick();
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int i = 0; i < count; ++i)
                 group.update(0.01f);
         }, 500);
+        actions.mouse.move(2, 2);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                group.update(0.01f);
+        }, 500);
+        tick();
 
         press(MenuActions.UP);
         assertSame(rows.get(499), group.selected());

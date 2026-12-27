@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.gui.TextMenu;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -15,16 +16,19 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 // An option to confirm is kept, undone or left to the delay on its screen, by the keyboard, the mouse or a gamepad alone
-@MightySceneTest(config = ConfirmOptionsScreenGLTest.Config.class)
+@MightySceneTest(config = ConfirmOptionsScreenGLTest.Config.class, sources = HeardSounds.SCREEN_SOUNDS)
 class ConfirmOptionsScreenGLTest {
     private static final Option<Boolean> BRIGHT = Option.toggle("confirm_screen:bright", false).toConfirm();
     private static final float SPACING = 40;
+    // The names of the sounds asked to the service
+    private static final List<String> HEARD = new ArrayList<>();
 
     static final class Config implements Supplier<EngineConfig> {
         @Override
@@ -36,7 +40,10 @@ class ConfirmOptionsScreenGLTest {
                         public String namespace() { return "confirm_screen"; }
 
                         @Override
-                        public void register(EngineRegistry registry) { registry.options().register(BRIGHT); }
+                        public void register(EngineRegistry registry) {
+                            registry.options().register(BRIGHT);
+                            HeardSounds.Wrap(registry, sound -> HEARD.add(sound.getDataName()));
+                        }
                     });
         }
     }
@@ -56,7 +63,9 @@ class ConfirmOptionsScreenGLTest {
     private ConfirmOptionsScreen screen;
 
     // The option changed, then the screen open over the scene
-    private void open(SceneRunner runner) {
+    private void open(SceneRunner runner) { open(runner, menu -> {}); }
+
+    private void open(SceneRunner runner, Consumer<TextMenu> setup) {
         options = runner.engine().engine().options();
         if (scene == null) {
             runner.start(Stage::new).untilLoaded();
@@ -67,10 +76,14 @@ class ConfirmOptionsScreenGLTest {
         screen = scene.screens().open(new ConfirmOptionsScreen().setCountdown(seconds -> {
             countdowns.add(Integer.toString(seconds));
             return seconds + " s";
-        }).setupMenu(menu -> menu.setSpacing(SPACING).setRowSize(200, 30)));
+        }).setMoveSound("move").setValidateSound("validate").setBackSound("back").setupMenu(menu -> {
+            menu.setSpacing(SPACING).setRowSize(200, 30);
+            setup.accept(menu);
+        }));
         runner.frames(2);
         assertTrue(screen.isLaunched());
         assertEquals("Revert", screen.menu().selected().label());
+        HEARD.clear();
     }
 
     private void assertClosed(boolean kept) {
@@ -146,6 +159,25 @@ class ConfirmOptionsScreenGLTest {
         assertTrue(keep > 0, "under the mouse");
         runner.click(GLFW_MOUSE_BUTTON_LEFT, middle, keep + 5).frames(2);
         assertClosed(true);
+    }
+
+    @Test
+    void theSoundsOfTheScreen(SceneRunner runner) {
+        open(runner);
+        key(runner, GLFW_KEY_ESCAPE);
+        assertEquals(List.of("back"), HEARD);
+
+        open(runner);
+        key(runner, GLFW_KEY_UP);
+        key(runner, GLFW_KEY_DOWN);
+        key(runner, GLFW_KEY_ENTER);
+        assertEquals(List.of("move", "move", "validate"), HEARD);
+
+        // The menu set up by the game wins
+        open(runner, menu -> menu.setMoveSound(null));
+        key(runner, GLFW_KEY_UP);
+        key(runner, GLFW_KEY_ENTER);
+        assertEquals(List.of("validate"), HEARD);
     }
 
     @Test

@@ -7,6 +7,8 @@ import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
@@ -79,6 +81,16 @@ final class SceneHost implements IScreenHost {
             waiting.put(element, element.getNumberUrgentReference());
         return waiting;
     }
+
+    @Override
+    public SoundData findSound(String name) {
+        Resources resources = scene.engine().resources();
+        return resources.isExistingResource(SoundData.class, name)
+                ? resources.getResource(SoundData.class, name) : null;
+    }
+
+    @Override
+    public void playSound(SoundData sound) { scene.engine().sound().playOnce(sound); }
 
     @Override
     public void showCursor(boolean shown) {

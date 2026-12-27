@@ -103,14 +103,26 @@ the other options from the values it gives you, not from the engine: they hold w
 [[api:io.github.mightycode.mightylib.options.Option#hidden|hidden]] keeps an option out of the screen, and
 [[api:OptionsSection#hide|hide]] does it for an option of the engine or of another plugin.
 
-### Its order, its texts and its look
+### Its order
+
+The options are shown in the order of their registration: those of the engine, of your game, then of the mods. Say in
+your plugin what goes elsewhere:
+
+[[example:OptionsMenu#order]]
+
+[[api:OptionsSection#moveAfter|moveAfter]] and [[api:OptionsSection#moveBefore|moveBefore]] place options beside another
+one of the same page, and [[api:OptionsSection#pages|pages]] gives the first pages. Each plugin says only where its own
+go, and the rest keeps its order: a mod places its page after your first one with `pages("Game", "Mod")`, without
+repeating your list. The order is in the registry, not in the screen, so a page written by hand has it too.
+
+### Its texts, its sounds and its look
 
 Replace the screen by one you set up:
 
 [[example:OptionsMenu#look]]
 
-[[api:OptionsScreen#setPages|setPages]] gives the first pages; the others follow, so that a mod can add its own. Every
-text has its setter ([[api:OptionsScreen#setApplyLabel|setApplyLabel]],
+[[api:OptionsScreen#setMoveSound|setMoveSound]] is one of the three [sounds of a screen](screens.md#its-sounds), given to
+the questions it opens too. Every text has its setter ([[api:OptionsScreen#setApplyLabel|setApplyLabel]],
 [[api:OptionsScreen#setLeaveQuestion|setLeaveQuestion]]…). The look is the one of the other screens:
 [[api:OptionsScreen#setFont|setFont]], [[api:OptionsScreen#setFontSize|setFontSize]],
 [[api:OptionsScreen#setTextColor|setTextColor]], [[api:OptionsScreen#setStyle|setStyle]] for the buttons and the widgets,
@@ -157,7 +169,9 @@ add a button that calls [[api:OptionDraft#apply|apply]], then open the
 
 [[api:EngineOptions#version|version]], of the engine and of the draft, moves with any value: the page then shows them all
 again, whoever changed them. [[api:EngineOptions#registered|registered]] gives the option as the plugins left it, so the
-slider has the right bounds even if a mod changed them. For all of them, go through [[api:EngineOptions#pages|pages]].
+slider has the right bounds even if a mod changed them. For all of them, go through [[api:EngineOptions#pages|pages]],
+then the options of each [[api:EngineOptions#page|page]]: they come in [their order](#its-order).
+[[api:GUI#setHoverArea|setHoverArea]] lets the mouse select a row [from its label](gui-navigation.md#a-label-beside-an-element).
 Registered in the place of `mightylib:options`, your screen opens wherever the one of the engine did.
 
 ## The options of the engine

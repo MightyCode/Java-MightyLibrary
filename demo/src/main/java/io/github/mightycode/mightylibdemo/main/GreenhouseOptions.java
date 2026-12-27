@@ -39,6 +39,8 @@ public final class GreenhouseOptions {
                 .register(PALETTE)
                 .register(BED_SIZE)
                 .register(MARKER)
-                .widget(MarkerType.class, (option, look, change) -> new MarkerWidget(look, change));
+                .widget(MarkerType.class, (option, look, change) -> new MarkerWidget(look, change))
+                // Between two pages of the demo, whose order stays its own
+                .pages(DemoOptions.SUBTITLES_PAGE, RULES_PAGE, VIEW_PAGE);
     }
 }

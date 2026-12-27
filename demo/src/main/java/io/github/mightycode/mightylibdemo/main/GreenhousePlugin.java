@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScreen;
 
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
@@ -38,6 +39,7 @@ public final class GreenhousePlugin implements IPlugin {
                 .action(ORDERS, any(key(GLFW_KEY_O), button(Gamepad.BUTTON_BACK)));
         GreenhouseOptions.Register(registry);
         registry.screens().register(GreenhouseOptionsScreen.IDENTIFIER, GreenhouseOptionsScreen.class,
-                GreenhouseOptionsScreen::new, "Every option in one list, in the layout of Greenhouse2D");
+                () -> MenuSounds.On(new GreenhouseOptionsScreen()),
+                "Every option in one list, in the layout of Greenhouse2D");
     }
 }

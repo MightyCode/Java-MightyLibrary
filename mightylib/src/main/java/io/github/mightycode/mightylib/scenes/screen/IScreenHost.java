@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
 import java.util.Map;
@@ -40,6 +41,11 @@ interface IScreenHost {
 
     // The GL elements that wait to be sent, whoever asked for them, each with how many ask for it now
     Map<Object, Integer> waitingElements();
+
+    // The sound of this name, null for none
+    SoundData findSound(String name);
+
+    void playSound(SoundData sound);
 
     // The cursor of the window is shown for the screens, or is as the game wants it
     void showCursor(boolean shown);

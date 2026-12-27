@@ -250,11 +250,11 @@ public class Greenhouse2D extends Scene {
     // ---- Screens ----
 
     private Screen pauseScreen() {
-        return new MenuScreen().setTitle("Pause")
+        return MenuSounds.On(new MenuScreen().setTitle("Pause")
                 .add("Resume")
                 .addKeepingOpen("Options", () -> screens().open(GreenhouseOptionsScreen.IDENTIFIER))
                 .addKeepingOpen("Engine options", () -> screens().open(OptionsScreen.IDENTIFIER))
-                .add("Leave", this::leave);
+                .add("Leave", this::leave));
     }
 
     private void leave() { DemoScenes.OpenMenu(sceneManager()); }
@@ -270,7 +270,7 @@ public class Greenhouse2D extends Scene {
                 .add("Leave", this::leave);
         // To be answered
         result.setClosesOnBack(false);
-        screens().open(result);
+        screens().open(MenuSounds.On(result));
     }
 
     // ---- Command ----

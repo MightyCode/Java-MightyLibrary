@@ -18,22 +18,20 @@ import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * The options of the player ({@link EngineOptions}), those of the engine, of the game and of its mods: a tab by page,
- * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}). A value changes at once, but the
+ * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}), in the order the plugins gave them
+ * ({@code registry.options().pages}, {@code moveAfter}). A value changes at once, but the
  * one of an option to confirm ({@link Option#needsConfirmation}): it waits for a button that applies them together, then
  * opens the screen that confirms them. Used by the keyboard, the mouse or a gamepad alone;
  * {@link MenuActions#PREVIOUS_PAGE} and {@link MenuActions#NEXT_PAGE} change the page from anywhere. Its texts and its
@@ -71,7 +69,6 @@ public final class OptionsScreen extends Screen {
     private String discardLabel = "Discard", stayLabel = "Stay";
     // Null: that of the engine, with the look of this one
     private Supplier<? extends Screen> confirmScreen;
-    private List<String> firstPages = List.of();
     private final Color4f textColor = ColorList.White();
     // null: the font of the interface of the engine; 0: by the virtual height
     private String fontName;
@@ -191,15 +188,6 @@ public final class OptionsScreen extends Screen {
         return this;
     }
 
-    /**
-     * The pages shown first, in this order; the others follow, in the order of their first option: those of a mod too.
-     * A page without option to show is left out.
-     */
-    public OptionsScreen setPages(String... pages) {
-        firstPages = List.of(pages);
-        return this;
-    }
-
     // ---- Look: before the opening ----
 
     /** The font of every text, loaded by a batch of the scene; that of the interface of the engine by default. */
@@ -248,6 +236,32 @@ public final class OptionsScreen extends Screen {
     public OptionsScreen setCheckBoxes(IGUIDrawable checked, IGUIDrawable unchecked) {
         this.checked = Objects.requireNonNull(checked, "checked");
         this.unchecked = Objects.requireNonNull(unchecked, "unchecked");
+        return this;
+    }
+
+    // ---- Sounds: before the opening ----
+
+    /**
+     * {@inheritDoc} Also played when an action changes the page. The questions of this screen and its default
+     * confirmation have the sounds of this one.
+     */
+    @Override
+    public OptionsScreen setMoveSound(String name) {
+        super.setMoveSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public OptionsScreen setValidateSound(String name) {
+        super.setValidateSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public OptionsScreen setBackSound(String name) {
+        super.setBackSound(name);
         return this;
     }
 
@@ -336,17 +350,7 @@ public final class OptionsScreen extends Screen {
     }
 
     private void findPages() {
-        List<String> all = options.pages();
-        Set<String> ordered = new LinkedHashSet<>();
-        for (String name : firstPages) {
-            if (all.contains(name))
-                ordered.add(name);
-            else
-                Logger.Warn(Logger.CATEGORY_CONFIG, "Screen of the options: no option in the page \"" + name
-                        + "\", one of " + all);
-        }
-        ordered.addAll(all);
-        for (String name : ordered) {
+        for (String name : options.pages()) {
             if (!optionsOf(name).isEmpty())
                 pages.add(name);
         }
@@ -632,7 +636,7 @@ public final class OptionsScreen extends Screen {
     }
 
     private Screen ownConfirmScreen() {
-        ConfirmOptionsScreen confirm = new ConfirmOptionsScreen().setTextColor(textColor);
+        ConfirmOptionsScreen confirm = giveSounds(new ConfirmOptionsScreen().setTextColor(textColor));
         if (fontName != null)
             confirm.setFont(fontName);
         if (fontSize > 0)
@@ -677,7 +681,7 @@ public final class OptionsScreen extends Screen {
     protected void onUncovered() { asked = false; }
 
     private MenuScreen question(String words) {
-        MenuScreen question = new MenuScreen().setMessage(words).setTextColor(textColor);
+        MenuScreen question = giveSounds(new MenuScreen().setMessage(words).setTextColor(textColor));
         question.setInputs(drivers());
         if (fontName != null)
             question.setFont(fontName);
@@ -726,6 +730,7 @@ public final class OptionsScreen extends Screen {
         if (way == 0)
             return;
         choosePage(Math.floorMod(page + way, pages.size()));
+        playMoveSound();
         if (!selectFirstRow())
             group().select(tabs.get(page));
     }
@@ -826,6 +831,8 @@ public final class OptionsScreen extends Screen {
                 end -= rowWidth() * TEXT_PART;
             }
             widget.place(widgetStart, top, end - widgetStart, height);
+            // From its label too, and from the text of its value
+            widget.element().setHoverArea(left, top, rowWidth(), height);
             drawnTop = top;
         }
 

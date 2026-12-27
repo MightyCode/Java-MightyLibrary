@@ -4,17 +4,20 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.options.internal.OptionsAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.registry.OptionsSection;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.IdentifierNames;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -83,6 +86,9 @@ public final class EngineOptions implements IOptionValues {
     // Fixed once built: read without lock
     private final Map<Identifier, State<?>> states = new LinkedHashMap<>();
     private final List<Option<?>> options;
+    // The same ones as their page shows them, and the pages
+    private final List<Option<?>> shown;
+    private final List<String> pages;
     private final AtomicInteger version = new AtomicInteger();
 
     // The effects had their first round: a change before it (a service, a plugin) is not one the player looks at
@@ -93,8 +99,9 @@ public final class EngineOptions implements IOptionValues {
     // The next tick lasts as long as the change itself (seconds for a video mode): not taken from the delay
     private boolean delayRestarted;
 
-    private EngineOptions(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
-                          boolean strict, List<Option<?>> forgotten) {
+    private EngineOptions(Engine engine, List<OptionDeclaration<?>> declarations, List<Identifier> order,
+                          List<String> firstPages, PlayerData playerData, boolean strict,
+                          List<Option<?>> forgotten) {
         this.engine = engine;
         this.strict = strict;
         Map<String, OptionFile> files = new HashMap<>();
@@ -110,6 +117,29 @@ public final class EngineOptions implements IOptionValues {
             list.add(option);
         }
         options = List.copyOf(list);
+        List<Option<?>> ordered = new ArrayList<>(list.size());
+        for (Identifier identifier : order)
+            ordered.add(states.get(identifier).option);
+        shown = List.copyOf(ordered);
+        pages = Pages(options, firstPages);
+    }
+
+    // The first ones, then those of the other options
+    private static List<String> Pages(List<Option<?>> options, List<String> firstPages) {
+        Set<String> all = new LinkedHashSet<>();
+        for (Option<?> option : options)
+            all.add(option.page());
+
+        Set<String> ordered = new LinkedHashSet<>();
+        for (String page : firstPages) {
+            if (all.contains(page))
+                ordered.add(page);
+            else
+                Logger.Warn(Logger.CATEGORY_CONFIG, "Pages of the options: no option in the page \"" + page
+                        + "\", one of " + all);
+        }
+        ordered.addAll(all);
+        return List.copyOf(ordered);
     }
 
     // The value of the file; one that is not allowed leaves the default, and stays in the file until the next change
@@ -237,16 +267,17 @@ public final class EngineOptions implements IOptionValues {
      */
     public void reset(Option<?> option) {
         checkMainThread();
-        resetStates(List.of(state(option)));
+        resetStates(Set.of(state(option)));
     }
 
     /**
-     * {@link #reset} on several options: all their values change before the first effect is called. Main thread.
+     * {@link #reset} on several options: all their values change before the first effect is called, in the order of the
+     * registrations. Main thread.
      * @throws IllegalArgumentException if no plugin registered one of them
      */
     public void reset(Collection<? extends Option<?>> options) {
         checkMainThread();
-        List<State<?>> toReset = new ArrayList<>(options.size());
+        Set<State<?>> toReset = new HashSet<>();
         for (Option<?> option : options)
             toReset.add(state(option));
         resetStates(toReset);
@@ -263,13 +294,14 @@ public final class EngineOptions implements IOptionValues {
     /** {@link #reset} on every option: all the values change before the first effect is called. Main thread. */
     public void resetAll() {
         checkMainThread();
-        resetStates(states.values());
+        resetStates(new HashSet<>(states.values()));
     }
 
-    private void resetStates(Collection<State<?>> toReset) {
+    // The effects in the order of the registrations, whatever the one of the page
+    private void resetStates(Set<State<?>> toReset) {
         List<State<?>> changed = new ArrayList<>();
-        for (State<?> state : toReset) {
-            if (setToDefault(state))
+        for (State<?> state : states.values()) {
+            if (toReset.contains(state) && setToDefault(state))
                 changed.add(state);
         }
         applyEffects(changed);
@@ -453,24 +485,26 @@ public final class EngineOptions implements IOptionValues {
 
     // ---- Options ----
 
-    /** Every option, in the order of the registrations. */
+    /**
+     * Every option, in the order of the registrations, which is also the one of their effects: the plugins may show them
+     * in another one ({@link #pages}, {@link #page}).
+     */
     public List<Option<?>> list() { return options; }
 
-    /** The pages, in the order of their first option. */
-    public List<String> pages() {
-        LinkedHashSet<String> pages = new LinkedHashSet<>();
-        for (Option<?> option : options)
-            pages.add(option.page());
-        return List.copyOf(pages);
-    }
+    /**
+     * The pages, in the order a screen shows them: those the plugins put first ({@link OptionsSection#pages}), then the
+     * others, in the order of their first registered option. One whose options are all hidden is among them.
+     */
+    public List<String> pages() { return pages; }
 
     /**
-     * The options of a page, in the order of the registrations.
+     * The options of a page, in the order a screen shows them: that of the registrations, unless a plugin moved some
+     * ({@link OptionsSection#moveAfter}). Those that are hidden are among them.
      * @throws IllegalArgumentException if no option is in this page
      */
     public List<Option<?>> page(String page) {
         List<Option<?>> result = new ArrayList<>();
-        for (Option<?> option : options) {
+        for (Option<?> option : shown) {
             if (option.page().equals(page))
                 result.add(option);
         }
@@ -523,9 +557,10 @@ public final class EngineOptions implements IOptionValues {
     // The engine, by OptionsAccess
     private static final class Access implements OptionsAccess.IOptionsAccess {
         @Override
-        public EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, PlayerData playerData,
-                                    boolean strict, List<Option<?>> forgotten) {
-            return new EngineOptions(engine, declarations, playerData, strict, forgotten);
+        public EngineOptions create(Engine engine, List<OptionDeclaration<?>> declarations, List<Identifier> order,
+                                    List<String> firstPages, PlayerData playerData, boolean strict,
+                                    List<Option<?>> forgotten) {
+            return new EngineOptions(engine, declarations, order, firstPages, playerData, strict, forgotten);
         }
 
         @Override

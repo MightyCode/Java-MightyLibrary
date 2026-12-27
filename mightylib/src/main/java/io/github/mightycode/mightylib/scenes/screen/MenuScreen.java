@@ -150,7 +150,33 @@ public final class MenuScreen extends Screen {
         return this;
     }
 
-    /** What else to change in the menu, once it is made with its entries: its sounds, its spacing, a disabled entry. */
+    // ---- Sounds: before the opening ----
+
+    /** {@inheritDoc} */
+    @Override
+    public MenuScreen setMoveSound(String name) {
+        super.setMoveSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public MenuScreen setValidateSound(String name) {
+        super.setValidateSound(name);
+        return this;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public MenuScreen setBackSound(String name) {
+        super.setBackSound(name);
+        return this;
+    }
+
+    /**
+     * What else to change in the menu, once it is made with its entries: its spacing, a disabled entry. A sound given to
+     * the menu there wins over the one of the screen.
+     */
     public MenuScreen setupMenu(Consumer<TextMenu> setup) {
         this.setup = Objects.requireNonNull(setup, "setup");
         return this;
@@ -179,6 +205,7 @@ public final class MenuScreen extends Screen {
                     .setTextColor(EGUIState.PRESSED, null);
         for (Entry entry : entries)
             menu.add(entry.label, () -> validated(entry));
+        menu.setMoveSound(moveSound()).setValidateSound(validateSound());
         giveInputs();
         if (setup != null)
             setup.accept(menu);

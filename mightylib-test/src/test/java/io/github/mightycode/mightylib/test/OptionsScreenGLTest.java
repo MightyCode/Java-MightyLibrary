@@ -25,6 +25,9 @@ import io.github.mightycode.mightylib.scenes.screen.IOptionWidget;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionWidgetLook;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +36,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -40,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 /** The ready-made screen of the options, with those of the engine and those of a game, by each device alone. */
-@MightySceneTest(config = OptionsScreenGLTest.Config.class)
+@MightySceneTest(config = OptionsScreenGLTest.Config.class, sources = HeardSounds.SCREEN_SOUNDS)
 class OptionsScreenGLTest {
     private enum EDifficulty { EASY, NORMAL, HARD }
 
@@ -118,6 +122,8 @@ class OptionsScreenGLTest {
             values -> values.get(SIZE).equals("large") ? List.of("none", "sharp") : List.of("none", "soft"))
             .label("Filter").page("Image");
     private static final List<String> EFFECTS = new ArrayList<>();
+    // The names of the sounds asked to the service
+    private static final List<String> HEARD = new ArrayList<>();
     private static final int LONG = 20;
     private static final List<Option<Boolean>> LINES = lines();
 
@@ -149,7 +155,9 @@ class OptionsScreenGLTest {
                                     .register(SIZE, (engine, size) -> EFFECTS.add(size + " "
                                             + engine.options().get(RATE)))
                                     .register(RATE, (engine, rate) -> EFFECTS.add("rate " + rate))
-                                    .register(FILTER, (engine, filter) -> EFFECTS.add(filter));
+                                    .register(FILTER, (engine, filter) -> EFFECTS.add(filter))
+                                    .pages("Game", "Long");
+                            HeardSounds.Wrap(registry, sound -> HEARD.add(sound.getDataName()));
                         }
                     });
         }
@@ -167,9 +175,10 @@ class OptionsScreenGLTest {
     private SceneRunner runner;
     private EngineOptions options;
     private OptionsScreen screen;
+    private int labelX;
 
     private OptionsScreen open(SceneRunner runner) {
-        return open(runner, new OptionsScreen().setPages("Game", "Long"));
+        return open(runner, new OptionsScreen());
     }
 
     private OptionsScreen open(SceneRunner runner, OptionsScreen opened) {
@@ -183,6 +192,18 @@ class OptionsScreenGLTest {
         runner.frames(2);
         assertTrue(screen.isLaunched());
         return screen;
+    }
+
+    private void openAt(SceneRunner runner, String page, OptionsScreen opened) {
+        open(runner, opened);
+        goTo(page);
+    }
+
+    // From tab to tab, and the first row is selected again
+    private void goTo(String page) {
+        for (int i = 0; i < options.pages().size() && !page.equals(screen.page()); ++i)
+            runner.press(MenuActions.NEXT_PAGE, 1).frames(2);
+        assertEquals(page, screen.page());
     }
 
     @AfterEach
@@ -234,11 +255,9 @@ class OptionsScreenGLTest {
     @Test
     void thePagesOfTheEngineFollowThoseChosenByTheGame(SceneRunner runner) {
         open(runner);
-        List<String> pages = new ArrayList<>(List.of("Game", "Long"));
-        for (String page : options.pages()) {
-            if (!pages.contains(page) && !page.equals("Buried"))
-                pages.add(page);
-        }
+        List<String> pages = new ArrayList<>(options.pages());
+        assertEquals(List.of("Game", "Long"), pages.subList(0, 2));
+        assertTrue(pages.remove("Buried"), pages.toString());
         assertTrue(pages.contains(EngineOptionKeys.MASTER_VOLUME.page()), pages.toString());
         for (String page : pages) {
             assertEquals(page, screen.page());
@@ -284,7 +303,7 @@ class OptionsScreenGLTest {
     // Nothing changed, so no version moved: the widget is told all the same. It writes its value: no text beside it
     @Test
     void aWidgetShowsTheValueKeptAndNotTheOneItTold(SceneRunner runner) {
-        open(runner, new OptionsScreen().setPages("Even"));
+        openAt(runner, "Even", new OptionsScreen());
         assertFalse(texts().contains("4"));
         press(GLFW_KEY_RIGHT);
         assertEquals(4, options.get(EVEN));
@@ -359,7 +378,7 @@ class OptionsScreenGLTest {
     // Too many pages for the width: what is chosen is seen, with what follows it
     @Test
     void theTabsSlideWhenTheyDoNotFit(SceneRunner runner) {
-        open(runner, new OptionsScreen().setPages("Game", "Long").setFontSize(80));
+        open(runner, new OptionsScreen().setFontSize(80));
         assertTrue(button("Game").isVisible());
         press(GLFW_KEY_PAGE_UP);
         assertFalse(button("Game").isVisible());
@@ -388,7 +407,7 @@ class OptionsScreenGLTest {
     // ---- Options to confirm ----
 
     private void openImage(SceneRunner runner) {
-        open(runner, new OptionsScreen().setPages("Image", "Game"));
+        openAt(runner, "Image", new OptionsScreen());
         EFFECTS.clear();
     }
 
@@ -489,8 +508,9 @@ class OptionsScreenGLTest {
     void thePauseActionAsksToo(SceneRunner runner) {
         openImage(runner);
         press(GLFW_KEY_ESCAPE);
-        screen = runner.scene().screens().openPause(new OptionsScreen().setPages("Image"));
+        screen = runner.scene().screens().openPause(new OptionsScreen());
         runner.frames(2);
+        goTo("Image");
         press(GLFW_KEY_RIGHT);
         runner.press(MenuActions.PAUSE, 1).frames(2);
         assertEquals(3, question().menu().entries().size());
@@ -529,7 +549,7 @@ class OptionsScreenGLTest {
     @Test
     void theConfirmationOfTheGame(SceneRunner runner) {
         MenuScreen own = new MenuScreen().setTitle("Mine");
-        open(runner, new OptionsScreen().setPages("Image").setConfirmScreen(() -> own));
+        openAt(runner, "Image", new OptionsScreen().setConfirmScreen(() -> own));
         press(GLFW_KEY_RIGHT);
         click(button("Apply"));
         assertSame(own, runner.scene().screens().top());
@@ -611,6 +631,170 @@ class OptionsScreenGLTest {
         assertTrue(texts().contains("Line " + (LONG - 1)));
         click(button("Back"));
         assertTrue(isClosed());
+    }
+
+    // Over the label of a row, at the left of its widget; at another place each time, for the mouse to move
+    private void pointAtLabel(GUI element) {
+        Vector4f bounds = new Vector4f();
+        element.bounds(bounds);
+        labelX = labelX == 100 ? 110 : 100;
+        assertTrue(labelX < bounds.x, "at the left of " + bounds);
+        runner.mouse(labelX, (bounds.y + bounds.w) / 2).frames(2);
+    }
+
+    private void clickLabel(GUI element) {
+        pointAtLabel(element);
+        assertSame(element, selected());
+        Vector4f bounds = new Vector4f();
+        element.bounds(bounds);
+        runner.click(GLFW_MOUSE_BUTTON_LEFT, labelX, (bounds.y + bounds.w) / 2).frames(2);
+        assertSame(element, selected());
+    }
+
+    private <T extends GUI> T widget(Class<T> type) {
+        for (GUI element : screen.group().elements()) {
+            if (type.isInstance(element))
+                return type.cast(element);
+        }
+        return fail("No " + type.getSimpleName());
+    }
+
+    // Its label shows it; a slider clicked there would go to its minimum
+    @Test
+    void theMouseChoosesARowByItsLabelWithoutChangingIt(SceneRunner runner) {
+        open(runner);
+        clickLabel(widget(Slider.class));
+        assertEquals(5, options.get(HINT_DELAY));
+        clickLabel(widget(ValueSelector.class));
+        assertEquals(EDifficulty.NORMAL, options.get(DIFFICULTY));
+        clickLabel(widget(CheckBox.class));
+        assertTrue(options.get(HINTS));
+
+        // Without effect, or read only
+        options.set(HINTS, false);
+        runner.frames(1);
+        pointAtLabel(widget(Slider.class));
+        assertSame(widget(CheckBox.class), selected());
+        pointAtLabel(button("Ada"));
+        assertSame(widget(CheckBox.class), selected());
+    }
+
+    @Test
+    void theLabelFollowsItsRowWhenThePageScrolls(SceneRunner runner) {
+        open(runner);
+        goTo("Long");
+        GUI first = selected();
+        pointAtLabel(first);
+        for (int i = 0; i < LONG; ++i)
+            runner.scroll(0, -1).frames(1);
+        runner.frames(1);
+        assertSame(first, selected(), "the mouse is at rest");
+        // Another line is where the first one was
+        runner.mouse(labelX + 5, 0).frames(1);
+        GUI last = null;
+        for (GUI element : screen.group().elements()) {
+            if (element instanceof CheckBox)
+                last = element;
+        }
+        clickLabel(last);
+        assertFalse(options.get(LINES.get(LONG - 1)));
+        press(GLFW_KEY_ENTER);
+        assertTrue(options.get(LINES.get(LONG - 1)));
+    }
+
+    // ---- Sounds ----
+
+    private void openWithSounds(SceneRunner runner) {
+        open(runner, new OptionsScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back"));
+        HEARD.clear();
+    }
+
+    private void assertHeard(String... expected) {
+        assertEquals(List.of(expected), HEARD);
+        HEARD.clear();
+    }
+
+    @Test
+    void theSoundsOfTheScreen(SceneRunner runner) {
+        openWithSounds(runner);
+        press(GLFW_KEY_DOWN);
+        assertHeard("move");
+        press(GLFW_KEY_PAGE_DOWN);
+        assertHeard("move");
+        press(GLFW_KEY_PAGE_UP, GLFW_KEY_UP, GLFW_KEY_RIGHT);
+        assertHeard("move", "move", "move");
+        assertSame(button("Long"), selected());
+        press(GLFW_KEY_ENTER);
+        assertHeard("validate");
+        assertEquals("Long", screen.page());
+
+        // From a label too, and a click there validates nothing
+        goTo("Game");
+        HEARD.clear();
+        clickLabel(widget(Slider.class));
+        assertHeard("move");
+
+        // The mouse comes over the button, then validates it
+        click(button("Back"));
+        assertHeard("move", "validate");
+        assertTrue(isClosed());
+
+        openWithSounds(runner);
+        press(GLFW_KEY_ESCAPE);
+        assertHeard("back");
+        assertTrue(isClosed());
+    }
+
+    // What the screen opens itself is heard as it is; the confirmation of the game has its own
+    @Test
+    void theQuestionsAndTheConfirmationHaveTheSoundsOfTheScreen(SceneRunner runner) {
+        openWithSounds(runner);
+        goTo("Image");
+        press(GLFW_KEY_RIGHT);
+        HEARD.clear();
+        press(GLFW_KEY_ESCAPE);
+        assertHeard("back");
+        press(GLFW_KEY_DOWN);
+        assertEquals("Discard", question().menu().selected().label());
+        assertHeard("move");
+        press(GLFW_KEY_ESCAPE);
+        assertHeard("back");
+        press(GLFW_KEY_ESCAPE, GLFW_KEY_ENTER);
+        assertHeard("back", "validate");
+
+        assertInstanceOf(ConfirmOptionsScreen.class, runner.scene().screens().top());
+        press(GLFW_KEY_UP, GLFW_KEY_ESCAPE);
+        assertHeard("move", "back");
+        assertSame(screen, runner.scene().screens().top());
+
+        MenuScreen own = new MenuScreen().setTitle("Mine").add("Keep").add("Undo");
+        openAt(runner, "Image", new OptionsScreen().setMoveSound("move").setValidateSound("validate").setBackSound("back")
+                .setConfirmScreen(() -> own));
+        press(GLFW_KEY_RIGHT);
+        click(button("Apply"));
+        assertSame(own, runner.scene().screens().top());
+        HEARD.clear();
+        press(GLFW_KEY_DOWN);
+        assertHeard();
+    }
+
+    @Test
+    void aSoundThatIsNotFoundIsReportedOnce(SceneRunner runner) {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING && entry.message().contains("nowhere"))
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            open(runner, new OptionsScreen().setMoveSound("nowhere").setValidateSound("validate"));
+            HEARD.clear();
+            press(GLFW_KEY_DOWN, GLFW_KEY_PAGE_DOWN, GLFW_KEY_PAGE_DOWN, GLFW_KEY_PAGE_UP, GLFW_KEY_ENTER);
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertHeard("validate");
+        assertEquals(1, warnings.size(), warnings.toString());
     }
 
     // ---- Look ----
