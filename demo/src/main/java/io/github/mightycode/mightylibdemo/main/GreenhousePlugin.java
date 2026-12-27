@@ -1,0 +1,40 @@
+package io.github.mightycode.mightylibdemo.main;
+
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.button;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.key;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.mouse;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
+import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+
+/**
+ * What Greenhouse2D adds, in its own namespace beside {@link DemoPlugin} as a mod or an extension would: its options and
+ * its actions.
+ */
+public final class GreenhousePlugin implements IPlugin {
+    public static final String NAMESPACE = "greenhouse";
+
+    /** The sheet of the selected bed. */
+    public static final InputAction DETAILS = InputAction.of("greenhouse:details");
+    public static final InputAction CATALOG = InputAction.of("greenhouse:catalog");
+    public static final InputAction ORDERS = InputAction.of("greenhouse:orders");
+
+    @Override
+    public String namespace() { return NAMESPACE; }
+
+    @Override
+    public void register(EngineRegistry registry) {
+        registry.inputs()
+                .action(DETAILS, any(key(GLFW_KEY_E), button(Gamepad.BUTTON_WEST), mouse(GLFW_MOUSE_BUTTON_RIGHT)))
+                .action(CATALOG, any(key(GLFW_KEY_C), button(Gamepad.BUTTON_NORTH)))
+                .action(ORDERS, any(key(GLFW_KEY_O), button(Gamepad.BUTTON_BACK)));
+        GreenhouseOptions.Register(registry);
+    }
+}

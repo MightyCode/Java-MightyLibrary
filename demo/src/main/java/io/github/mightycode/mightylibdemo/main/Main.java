@@ -66,6 +66,8 @@ public class Main {
                 // Set to true to locate an OpenGL error, it slows down rendering
                 .setOpenGLErrorCheck(false)
                 .addPlugin(new DemoPlugin())
+                // The options and the actions of a sample game, in a namespace of their own
+                .addPlugin(new GreenhousePlugin())
                 // The presence on Discord (scene Services2D, zone discord); off under the test kit and with
                 // -Dmightylib.discord=off
                 .addPlugin(new DiscordPlugin(DISCORD_APPLICATION_ID))

@@ -19,7 +19,7 @@ import java.util.function.IntConsumer;
  * bigger. In a group, Left and Right change the color (navigate) until the ends, then leave the row; a click chooses
  * the swatch under the mouse (tick), a validation the next one (validated).
  */
-final class ColorSwatches extends GUI {
+public final class ColorSwatches extends GUI {
     private static final Color4f SELECTED = new Color4f(1f, 1f, 1f, 1f);
     private static final Color4f IDLE = new Color4f(0.2f, 0.22f, 0.28f, 1f);
     private static final float FRAME = 2f, GAP = 4f;
@@ -27,7 +27,7 @@ final class ColorSwatches extends GUI {
     private final MouseManager mouse;
     private final List<Color4f> colors;
     private final IntConsumer onChange;
-    private final float x, y, width, height;
+    private float x, y, width, height;
     private final RectangleRenderer rectangle;
     private final Vector2f cursor = new Vector2f(), place = new Vector2f();
 
@@ -35,8 +35,8 @@ final class ColorSwatches extends GUI {
     // The click of this tick chose a swatch: its validation goes no further
     private boolean clicked;
 
-    // On the screen camera of the view, from this left top corner; onChange is told the index of the color
-    ColorSwatches(WindowContext context, List<Color4f> colors, float x, float y, float width, float height,
+    /** On the screen camera of the view, from this left top corner; onChange is told the index of the color chosen. */
+    public ColorSwatches(WindowContext context, List<Color4f> colors, float x, float y, float width, float height,
                   IntConsumer onChange) {
         mouse = context.getMouseManager();
         this.colors = List.copyOf(colors);
@@ -48,6 +48,16 @@ final class ColorSwatches extends GUI {
         rectangle = new RectangleRenderer("colorShape2D");
         rectangle.setReferenceCamera(referenceCamera());
     }
+
+    public void place(float x, float y, float width, float height) {
+        this.x = x;
+        this.y = y;
+        this.width = width;
+        this.height = height;
+    }
+
+    /** Chooses this color without telling it. */
+    public void show(int index) { chosen = index; }
 
     private void choose(int index) {
         if (index == chosen)

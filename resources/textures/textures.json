@@ -73,6 +73,10 @@
 				"file": "throwEarth.png",
 				"qualityType" : "pixelart"
 			},
+			"greenhouseBeds" : {
+				"file": "greenhouseBeds.png",
+				"qualityType" : "pixelart"
+			},
 			"tileset" : {
 				"file": "tileset.png",
 				"qualityType" : "pixelart"
