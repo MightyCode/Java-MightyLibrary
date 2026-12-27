@@ -154,3 +154,38 @@ Aucune. Les valeurs du jeu (tableau de l'étape 4) se règlent en jouant.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/menus-acceptance`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## 11. Bilan
+**Fait** : les neuf étapes, un commit chacune, plus un commit pour le moteur trouvé par la mesure (étape 8).
+
+**Écarts au plan**
+- Étape 1 : une pause qui laisse le jeu tourner (partie en réseau) empêche aussi d'en ouvrir une autre : sinon Start empilerait des pauses.
+- Étape 2 : le défaut d'une option est toujours permis (comme avec `set`) ; si l'effet lève, la valeur en attente est oubliée quand même ; un choix fait depuis son propre effet est refusé avant tout changement.
+- Étape 4 : pas de classe `Bed` : des tableaux dans `GreenhouseLevel` et `EBedState`. Le stock se vend par un bouton des commandes, et seul à la fin de la saison.
+- Étape 5 : 600 cases en 20 colonnes × 30 rangées (petites) ou 10 × 60 (grandes) : la largeur de la grille reste la même.
+- Étape 7 : le code hors mise en page et textes fait 55 lignes (sans compter les accolades seules), pour une cinquantaine demandée ; rien ne manque à l'API. « Apply » est au milieu des boutons : c'est là que « bas » arrive depuis la dernière ligne.
+- Étape 8 : un pas de direction allouait 40 octets (`GUINeighbors`) et la barre d'une `ScrollArea` deux vecteurs par image : corrigés dans le moteur. Les temps sont écrits par un test actif avec `-Dmightylib.bench=true` seulement, comme les autres bancs. Les textes ne sont pas dans la mesure d'allocation du dessin : le moteur les note jusqu'à l'image suivante, et la mesure n'en commence aucune.
+
+**Coût mesuré** (machine de développement, un tick dure 14 ms)
+
+| Éléments | Ajout | Tick | Pas de direction | Image |
+|---|---|---|---|---|
+| 150 | 1,0 ms | 0,006 ms | 0,012 ms | 0,033 ms (150 dessinés) |
+| 600 | 0,8 ms | 0,006 ms | 0,013 ms | 0,062 ms (280 dessinés) |
+| 2 400 | 6,2 ms | 0,024 ms | 0,055 ms | 0,106 ms (280 dessinés) |
+
+Rien d'alloué par tick, par pas ni par image ; seules les cases montrées sont dessinées. Aucun coût ne gêne.
+
+**Vérifié**
+- Sur `bef8ce08` : suite complète (`mvn -o -q test`, 783 classes de test, aucun échec), tests des outils (238), `manual.py build` (anglais et français, sans avertissement bloquant).
+- En jeu par `scenario.py` : planter, catalogue, écran d'options, `leakcheck Greenhouse2D` sans fuite, aucune erreur ni avertissement. La capture a montré la valeur de l'option choisie presque illisible : corrigée dans le commit suivant, puis seulement `GreenhouseOptionsScreenTest`, `Greenhouse2DGameTest` et une nouvelle capture (la suite complète n'a pas été relancée sur ce commit : le CI la refait).
+- Non fait : couverture (`tools/coverage.py`), plancher inchangé.
+
+**À vérifier à la main** (`Greenhouse2D`)
+- Une saison avec une vraie manette, une autre à la souris ; dire si les prix et les durées donnent envie de rejouer.
+- Alt+Tab pendant que le catalogue ou les commandes sont ouverts : la pause s'ouvre, puis le panneau revient avec sa sélection.
+- Pause, « Options » : taille « Large », « Apply », attendre 15 s sans répondre : les cases reprennent leur taille.
+- Changer la couleur du repère et le volume, relancer la démo : les valeurs sont retrouvées.
+- Écouter les sons des gestes et des commandes.
+
+**Pour la discussion B** : les notes ajoutées à `docs/notes-moteur.md` d'Historia et de Dualz ne sont pas commitées dans ces deux dépôts.
