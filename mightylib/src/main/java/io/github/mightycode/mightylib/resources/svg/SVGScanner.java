@@ -83,7 +83,6 @@ final class SVGScanner {
 
     // Number at the cursor (no whitespace skipped), NaN and cursor unchanged when there is none
     float number() {
-        int start = position;
         int i = position;
         boolean negative = false;
         if (i < end && (text.charAt(i) == '+' || text.charAt(i) == '-')) {
@@ -120,10 +119,8 @@ final class SVGScanner {
                 i++;
             }
         }
-        if (!anyDigit) {
-            position = start;
+        if (!anyDigit)
             return Float.NaN;
-        }
 
         if (i < end && (text.charAt(i) == 'e' || text.charAt(i) == 'E')) {
             int j = i + 1;

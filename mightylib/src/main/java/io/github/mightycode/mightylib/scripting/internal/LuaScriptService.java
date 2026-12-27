@@ -44,21 +44,21 @@ import java.util.Objects;
 /**
  * The script service of the engine: one Lua 5.4 state (LuaJava), created with the service and closed by terminate.
  *
- * The scripts run in the sandbox built by the prelude (PRELUDE_PATH, a Lua file of the source of the engine): the
+ * <p>The scripts run in the sandbox built by the prelude (PRELUDE_PATH, a Lua file of the source of the engine): the
  * prelude receives the functions of this class (host) and returns the ones this class calls (kernel), kept as
  * references of the Lua registry.
  *
- * Every call into Lua is a lua_pcall whose message handler is the kernel function "handler" (message and Lua stack):
+ * <p>Every call into Lua is a lua_pcall whose message handler is the kernel function "handler" (message and Lua stack):
  * no Lua error ever leaves a call, and no Java exception crosses Lua (the functions given to Lua catch theirs).
  * Outside of any call from Lua, the stack of the state holds that handler at index 1, and above it only the call
  * begun by IScriptFunction.call (its function and arguments, then its results), until the next operation.
  *
- * A level is one nesting of Lua and Java: 0 outside of any script, 1 inside a function of Java a script called, 2
+ * <p>A level is one nesting of Lua and Java: 0 outside of any script, 1 inside a function of Java a script called, 2
  * inside a function of Java called by a script that a function of Java of the level 1 called... Each level has its
  * floor on the stack (what its calls never remove), its call frames, and its serial, which tells a frame that its
  * call is over.
  *
- * A script that never ends is stopped by its budget: Lua calls the function "tick" every HOOK_INTERVAL instructions
+ * <p>A script that never ends is stopped by its budget: Lua calls the function "tick" every HOOK_INTERVAL instructions
  * (a count hook, set by the kernel function "budget"), which counts them since the last call of the level 0 and
  * raises a Lua error above the budget (the tweakable value scripting.budget). The pcall of the sandbox raises that
  * error again: a script cannot swallow it.
@@ -405,7 +405,7 @@ public final class LuaScriptService implements IScriptService {
          */
         void ran(String file, boolean ok);
 
-        /** The file is unloaded for good ({@link #unloaded(String)}). */
+        /** The file is unloaded for good ({@link LuaScriptService#unloaded(String)}). */
         void unloaded(String file);
     }
 

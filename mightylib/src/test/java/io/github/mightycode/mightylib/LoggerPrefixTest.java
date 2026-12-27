@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -58,7 +57,7 @@ class LoggerPrefixTest {
 
         List<String> found = new ArrayList<>();
         for (Path file : files) {
-            String content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+            String content = Files.readString(file);
             Matcher matcher = PREFIXED.matcher(content);
             while (matcher.find()) {
                 int line = 1;

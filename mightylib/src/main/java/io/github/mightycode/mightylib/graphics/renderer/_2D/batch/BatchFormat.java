@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderAttribute;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -94,7 +93,7 @@ public final class BatchFormat {
 
     private BatchFormat(Builder builder) {
         name = builder.name;
-        attributes = Collections.unmodifiableList(new ArrayList<>(builder.attributes));
+        attributes = List.copyOf(builder.attributes);
 
         int vertexFloats = 0;
         int vertex = 0, instance = 0;

@@ -148,7 +148,6 @@ class EntitiesLevelTest {
             level.world().find("walker").removeFromWorld();
             tick(level, 1);
             Entity gate = level.world().find("gate");
-            Entity plate = level.world().find("plate");
             Entity box = level.world().find("box");
             assertTrue(blocks(gate));
             assertEquals(1, level.world().signals().subscriberCount("gate"));

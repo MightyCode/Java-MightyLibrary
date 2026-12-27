@@ -932,7 +932,7 @@ public final class TestEngine implements AutoCloseable {
         private final List<Path> folders;
 
         SourcesPlugin(List<Path> folders) {
-            this.folders = Collections.unmodifiableList(new ArrayList<>(folders));
+            this.folders = List.copyOf(folders);
         }
 
         @Override

@@ -12,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -96,7 +95,7 @@ class ResourcesGLElementsTest extends ResourcesTestBase {
         String content = "{\"batchs\":["
                 + "{\"type\":\"Fake\",\"files\":[\"" + sent + "\"],\"regex\":[]},"
                 + "{\"type\":\"Fake\",\"files\":[\"" + notSent + "\"],\"regex\":[],\"gpu\":false}]}";
-        Files.write(folder.resolve("batchs").resolve(name + ".batch"), content.getBytes(StandardCharsets.UTF_8));
+        Files.writeString(folder.resolve("batchs").resolve(name + ".batch"), content);
     }
 
     @Test

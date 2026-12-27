@@ -18,7 +18,6 @@ import org.json.JSONObject;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -109,7 +108,7 @@ final class SmokeCases {
     // More than the countdown of Duel2D and the way of a shell
     private static final int DUEL_STEPS = 1000;
 
-    static final List<Case> ALL = Collections.unmodifiableList(List.of(
+    static final List<Case> ALL = List.of(
             scene(Resources2D.class, "L loads big textures while the scene runs, P preloads Sprites2D, then Enter "
                     + "switches to it with the textures still loaded: the change of a preloaded scene")
                     .afterSteps(runner -> {
@@ -243,7 +242,7 @@ final class SmokeCases {
                         runner.press(ActionId.ZONE_NEXT, 1).frames(2).press(ActionId.SPLIT_VIEW, 1).frames(2);
                         assertEquals("models", runner.execute("zone").getData().getString("current"));
                     })
-    ));
+    );
 
     private SmokeCases() {}
 
