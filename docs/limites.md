@@ -333,7 +333,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## Options du joueur (`architecture/options.md`)
 - **Option renommée** : une option qui change d'identifiant perd la valeur des joueurs (l'ancienne clé reste dans le fichier, ignorée) ; pas d'ancien nom à déclarer. Cible après la première version publiée d'un jeu : `Option.formerly(identifiant)`.
-- **Écran d'options tout fait** (`OptionsScreen`) : pas d'intertitre dans une page ; un composant vaut pour un type, pas pour une seule option (il faut un type à elle) ; les titres des pages sont les noms des pages, sans texte à part ; sons du groupe donnés après `launch` seulement (`group()`), donc pas depuis une fabrique ; le survol d'un libellé ne choisit pas sa ligne. Une liste de la machine (écran branché pendant que le menu est ouvert) n'est relue qu'au prochain changement de valeur ou de page.
+- **Écran d'options tout fait** (`OptionsScreen`) : pas d'intertitre dans une page ; un composant vaut pour un type, pas pour une seule option (il faut un type à elle) ; les titres des pages sont les noms des pages, sans texte à part ; sons du groupe donnés après `launch` seulement (`group()`), donc pas depuis une fabrique ; le survol d'un libellé ne choisit pas sa ligne ; si deux onglets voisins ne tiennent pas dans la largeur (police énorme), la souris seule ne change plus de page (« < » et « > » ne se cliquent pas). Une liste de la machine (écran branché pendant que le menu est ouvert) n'est relue qu'au prochain changement de valeur ou de page.
 - **Deux moteurs sur le même dossier** (deux lancements du jeu à la fois) : le dernier qui écrit gagne, pour tout le fichier.
 
 ## GUI (`architecture/gui.md`)
