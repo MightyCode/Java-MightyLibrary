@@ -217,10 +217,10 @@ public final class GreenhouseOptionsScreen extends Screen {
         return top + ROW;
     }
 
-    // Under the widgets: down from the last one
+    // Under the widgets: down from the last one goes to the middle one
     private void makeButtons() {
-        apply = button("Apply", 0);
-        defaults = button("Defaults", 1);
+        defaults = button("Defaults", 0);
+        apply = button("Apply", 1);
         back = button("Back", 2);
     }
 
