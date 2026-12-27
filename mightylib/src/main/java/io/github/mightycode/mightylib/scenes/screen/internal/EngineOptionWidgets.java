@@ -82,6 +82,9 @@ public final class EngineOptionWidgets {
 
         @Override
         public void show(T value, IOptionValues values) { button.setText(option.text(value)); }
+
+        @Override
+        public boolean isReadOnly() { return true; }
     }
 
     // On or off, with the text of the value beside the box

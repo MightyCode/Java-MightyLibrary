@@ -18,7 +18,6 @@ import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
@@ -797,8 +796,6 @@ public final class OptionsScreen extends Screen {
     private final class Row<T> {
         final Option<T> option;
         final IOptionWidget<T> widget;
-        // Nothing changes the value: no widget for its type
-        final boolean fixed;
         final Text label;
         // Null when the widget writes the value itself
         final Text text;
@@ -808,10 +805,7 @@ public final class OptionsScreen extends Screen {
 
         Row(Option<T> option) {
             this.option = option;
-            IOptionWidgetFactory<T> factory = engine().registrations().optionWidget(option.type());
-            fixed = factory == null;
-            widget = fixed ? EngineOptionWidgets.Fixed(option, look)
-                    : factory.create(option, look, value -> choose(option, value));
+            widget = look.widget(option, value -> choose(option, value));
             label = text(EDirection.Left, ETextAlignment.Left).setFontSize(size)
                     .setMaxWidth(rowWidth() * LABEL_PART).setText(option.label());
             text = widget.showsText() ? null : text(EDirection.Right, ETextAlignment.Right).setFontSize(size);
@@ -839,7 +833,7 @@ public final class OptionsScreen extends Screen {
             T value = draft.get(option);
             widget.show(value, draft);
             boolean enabled = option.isEnabled(draft);
-            widget.element().setEnabled(enabled && !fixed);
+            widget.element().setEnabled(enabled && !widget.isReadOnly());
             label.setColor(enabled ? textColor : faded(DIMMED));
             if (text != null)
                 text.setText(option.text(value)).setColor(enabled ? textColor : faded(DIMMED));
