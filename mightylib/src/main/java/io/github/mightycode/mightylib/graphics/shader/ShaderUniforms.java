@@ -18,6 +18,8 @@ public final class ShaderUniforms {
     public static final String LIGHT_IMAGE = "mlLightImage";
     public static final String LIGHT_AMBIENT = "mlLightAmbient";
     public static final String LIGHT_DITHER = "mlLightDither";
+    // How much a 2D draw glows (Material.setGlow, utils/light2D.glsl)
+    public static final String GLOW = "mlGlow";
     // How a 2D draw is cut (cutout.internal.CutoutModes), and the cutout image of its view (utils/cutout2D.glsl)
     public static final String CUTOUT_MODE = "mlCutoutMode";
     public static final String CUTOUT_IMAGE = "mlCutoutImage";
@@ -50,4 +52,5 @@ public final class ShaderUniforms {
     public static final String SCREEN_PASS = "mlPass";
     public static final String SCREEN_PASS_COUNT = "mlPassCount";
     public static final String SCREEN_ENCODED = "mlScreenEncoded";
+    public static final String SCREEN_HAS_GLOW = "mlHasGlow";
 }

@@ -68,6 +68,8 @@ public final class GLContext {
     // The framebuffers bound in this context, the last one on top (bindFramebuffer)
     private int[] boundFramebuffers = new int[8];
     private int boundCount;
+    // The framebuffers whose draws can glow (GlowImage), few
+    private final List<IGlowSurface> glowSurfaces = new ArrayList<>();
 
     // GL ids are unique: a set, removed in constant time
     private final Set<Integer> vaos = new LinkedHashSet<>();
@@ -390,6 +392,24 @@ public final class GLContext {
         state.depthMask(true);
         state.capability(GLStateCache.FRAMEBUFFER_SRGB, false);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        IGlowSurface glow = current().boundGlowSurface();
+        if (glow != null)
+            glow.cleared();
+    }
+
+    // ---- Glow ----
+
+    public void addGlowSurface(IGlowSurface surface) { glowSurfaces.add(surface); }
+
+    public void removeGlowSurface(IGlowSurface surface) { glowSurfaces.remove(surface); }
+
+    /** The one the draws go to now, null when none: read before each draw. */
+    public IGlowSurface boundGlowSurface() {
+        for (int i = 0; i < glowSurfaces.size(); ++i) {
+            if (glowSurfaces.get(i).isBound())
+                return glowSurfaces.get(i);
+        }
+        return null;
     }
 
     // ---- Viewport ----

@@ -321,14 +321,14 @@ class ScreenEffectPassesTest {
         assertEquals(0, glow.surfaceCount());
 
         // The rounding of the scale does not add a pixel
-        ScreenEffectSurface third = new ScreenEffectSurface(glow, 1 / 3f);
+        ScreenEffectSurface third = new ScreenEffectSurface(glow, 1 / 3f, null);
         third.size(270, 480);
         assertEquals(90, third.width());
         assertEquals(160, third.height());
 
-        assertThrows(IllegalArgumentException.class, () -> new ScreenEffectSurface(glow, 0f));
-        assertThrows(IllegalArgumentException.class, () -> new ScreenEffectSurface(glow, 1.5f));
-        assertThrows(IllegalArgumentException.class, () -> new ScreenEffectSurface(glow, Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> new ScreenEffectSurface(glow, 0f, null));
+        assertThrows(IllegalArgumentException.class, () -> new ScreenEffectSurface(glow, 1.5f, null));
+        assertThrows(IllegalArgumentException.class, () -> new ScreenEffectSurface(glow, Float.NaN, null));
     }
 
     private static void assertRefused(BiConsumer<Integer, ScreenEffectRoute> routing, String what) {
@@ -381,6 +381,11 @@ class ScreenEffectPassesTest {
                         route.write(free[0].work);
                     else
                         route.setBlendMode(EBlendMode.ADDITIVE);
+                },
+                // The glow of the view, that the effect does not say it reads
+                (pass, route) -> {
+                    if (pass == 0)
+                        route.addGlow("glow", 1).write(free[0].work);
                 },
                 // Units: the main one, one of the engine, none, those of the table, one for two images
                 (pass, route) -> onUnits(pass, route, free[0], 0),

@@ -27,6 +27,8 @@ public final class ScreenEffectRoute {
     private String[] uniforms = new String[2];
     private int[] units = new int[2];
     private ScreenEffectSurface[] images = new ScreenEffectSurface[2];
+    // The image is the glow of the view (its surface is then null)
+    private boolean[] glows = new boolean[2];
     private int imageCount;
 
     ScreenEffectRoute() {}
@@ -70,7 +72,7 @@ public final class ScreenEffectRoute {
      * that neither another image of the pass nor a table of the effect uses.
      */
     public ScreenEffectRoute addInput(String uniform, int unit) {
-        return add(uniform, unit, null);
+        return add(uniform, unit, null, false);
     }
 
     /**
@@ -79,19 +81,32 @@ public final class ScreenEffectRoute {
      * that neither another image of the pass nor a table of the effect uses.
      */
     public ScreenEffectRoute addImage(String uniform, int unit, ScreenEffectSurface surface) {
-        return add(uniform, unit, Objects.requireNonNull(surface, "surface"));
+        return add(uniform, unit, Objects.requireNonNull(surface, "surface"), false);
     }
 
-    private ScreenEffectRoute add(String uniform, int unit, ScreenEffectSurface surface) {
+    /**
+     * The pass reads the glow the draws of the view gave (Material.setGlow), linear, at the size of the view and above
+     * 1 where it is strong, besides the image it reads: a sampler of its shader (screenAt of utils/screenEffect.glsl
+     * reads it) on this texture unit, one a Material takes (Material.setTextureChannel) that neither another image of
+     * the pass nor a table of the effect uses. Read only where the uniform mlHasGlow is true. For an effect whose
+     * {@link ScreenEffect2D#readsGlow} is true.
+     */
+    public ScreenEffectRoute addGlow(String uniform, int unit) {
+        return add(uniform, unit, null, true);
+    }
+
+    private ScreenEffectRoute add(String uniform, int unit, ScreenEffectSurface surface, boolean glow) {
         Objects.requireNonNull(uniform, "uniform");
         if (imageCount == uniforms.length) {
             uniforms = Arrays.copyOf(uniforms, imageCount * 2);
             units = Arrays.copyOf(units, imageCount * 2);
             images = Arrays.copyOf(images, imageCount * 2);
+            glows = Arrays.copyOf(glows, imageCount * 2);
         }
         uniforms[imageCount] = uniform;
         units[imageCount] = unit;
         images[imageCount] = surface;
+        glows[imageCount] = glow;
         ++imageCount;
         routed = true;
         return this;
@@ -150,9 +165,13 @@ public final class ScreenEffectRoute {
         return units[image];
     }
 
-    // Null for the image given to the effect
+    // Null for the image given to the effect, and for the glow
     ScreenEffectSurface image(int image) {
         return images[image];
+    }
+
+    boolean isGlow(int image) {
+        return glows[image];
     }
 
     boolean usesUnit(int unit) {
@@ -180,6 +199,8 @@ public final class ScreenEffectRoute {
                 return "it uses the work surface of another effect";
             if (target != null && images[i] == target)
                 return "it reads the surface it writes";
+            if (glows[i] && !effect.readsGlow())
+                return "it reads the glow of the view, and its readsGlow() is false";
             // One texture per unit: the others would be read in its place
             String unit = TextureUnits.Refusal(units[i]);
             if (unit != null)

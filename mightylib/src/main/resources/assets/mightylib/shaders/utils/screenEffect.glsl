@@ -14,6 +14,9 @@ uniform vec2 mlTexelSize;
 uniform int mlPass;
 // Passes of the effect this frame
 uniform int mlPassCount;
+// A draw of the view glows this frame (Material.setGlow): the image of ScreenEffectRoute.addGlow holds it, else it is
+// the image of the view and is not to be read
+uniform bool mlHasGlow;
 
 #include "utils/colorSpace.glsl"
 

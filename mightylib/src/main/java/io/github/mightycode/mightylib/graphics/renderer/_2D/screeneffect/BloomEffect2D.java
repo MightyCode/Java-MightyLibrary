@@ -1,13 +1,16 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 /**
- * Makes the bright colors of the image glow: a halo of their light around them, in pixels of the view. What glows is
- * chosen on the colors drawn (0 to 1): the largest component of a color is compared with the threshold, so that a
- * pure red glows as a white does. Placed before a color grading, the halo is graded with the image. Its intensity
+ * Makes the bright colors of the image glow: a halo of their light around them, in pixels of the view, whatever their
+ * shape. What glows is what the draws give (Material.setGlow: chosen by the game, as strong as it asks, whatever the
+ * light of the scene), and the bright colors of the image: the largest component of a color drawn (0 to 1) is compared
+ * with the threshold, so that a pure red glows as a white does. At a threshold of 1, only what the draws give glows. The
+ * halo of a small source is weaker than the one of a large source of the same color: a larger glow makes up for it. Placed before a color grading, the halo is graded with the image. Its intensity
  * multiplies its strength; skipped while that product is 0.
  */
 public final class BloomEffect2D extends ScreenEffect2D {
@@ -46,12 +49,13 @@ public final class BloomEffect2D extends ScreenEffect2D {
     public BloomEffect2D(String name) {
         super(name, EngineResources.SCREEN_BLOOM);
         for (int i = 0; i < levels.length; ++i)
-            levels[i] = surface(1f / (2 << i));
+            levels[i] = surface(1f / (2 << i), EFrameBufferFormat.RGBA16F);
     }
 
     /**
      * The largest component of a color, sRGB from 0 to 1, above which it glows (0.8 by default): a color at the
-     * threshold or below adds no light. Clamped.
+     * threshold or below adds no light; at 1, only the draws that glow by themselves (Material.setGlow) have a halo.
+     * Clamped.
      */
     public BloomEffect2D setThreshold(float threshold) {
         this.threshold.setNumber(threshold);
@@ -123,7 +127,8 @@ public final class BloomEffect2D extends ScreenEffect2D {
     // Down to the last level, up to the first one, then onto the image
     @Override
     protected int passes() {
-        return strength.getNumber() * getIntensity() <= 0f ? 0 : 2 * levelCount();
+        boolean nothing = strength.getNumber() * getIntensity() <= 0f || (threshold.getNumber() >= 1f && !hasGlow());
+        return nothing ? 0 : 2 * levelCount();
     }
 
     @Override
@@ -135,6 +140,13 @@ public final class BloomEffect2D extends ScreenEffect2D {
             route.write(levels[2 * count - 2 - pass]).setBlendMode(EBlendMode.ADDITIVE);
         else
             route.addInput("mlBloomInput", 1);
+        if (pass == 0)
+            route.addGlow("mlBloomGlow", 2);
+    }
+
+    @Override
+    protected boolean readsGlow() {
+        return true;
     }
 
     // Light adds up on linear values

@@ -76,6 +76,9 @@ public final class Material implements IUniformTarget {
     private int version;
     // The side of the zones of the cutout image of the view where its draws are seen, null: never cut
     private ECutoutSide cutout;
+    private static final Float NO_GLOW = 0f;
+    // Boxed once: sent at each draw
+    private Float glow = NO_GLOW;
 
     // Names the 2D batch gives itself to the batch program (not taken from the values of the material)
     private static final UniformValues BATCH_VALUES = new UniformValues();
@@ -402,6 +405,32 @@ public final class Material implements IUniformTarget {
         return cutout;
     }
 
+    /**
+     * How much the draws of this material glow, whatever their shape: their own color, before the light of the scene,
+     * multiplied by this value, is given to the effects of the view that read it (BloomEffect2D makes a halo of it). 0
+     * (the default): they do not glow by themselves, and hide the glow of what is under them; 1 for the color as it
+     * is, above for a small or strong source. Read by the 2D shaders of the engine and those that call lit2D of
+     * utils/light2D.glsl, for the draws into the surface of a view; costs nothing in a view where nothing glows. With
+     * the blend mode MULTIPLY, never.
+     */
+    public Material setGlow(float glow) {
+        if (!(glow >= 0f) || Float.isInfinite(glow))
+            throw new IllegalArgumentException("The glow of a material is 0 or more: " + glow);
+        if (glow != this.glow) {
+            this.glow = glow;
+            changed();
+        }
+        return this;
+    }
+
+    public float getGlow() {
+        return glow;
+    }
+
+    Float glowValue() {
+        return glow;
+    }
+
     // INHERIT (the default) takes the mode of the view; LINEAR or GAMMA fixes the mode of the material
     public Material setColorSpace(ERenderColorSpace colorSpace) {
         renderState.setColorSpace(colorSpace);
@@ -541,7 +570,7 @@ public final class Material implements IUniformTarget {
                 batchInstancedShader == null ? 0f : CullMargin(batchInstancedShader)));
         MaterialBatchPart part = new MaterialBatchPart(batches, batchShader, batchFormat, batchInstancedShader,
                 batchInstancedFormat, unit0, channels, renderState, values.size() > 0 ? this : null, cullMargin,
-                CutoutModes.Of(cutout));
+                CutoutModes.Of(cutout), glow);
 
         batchPartId = table.materialPart(part);
         batchTable = table;

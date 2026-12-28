@@ -105,6 +105,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // The light mode of the draw alone being drawn (applyRenderState)
     private int drawnLightMode;
     private final ShaderValue cutoutModeValue;
+    private final ShaderValue glowValue;
     // The cutout mode of the draw alone being drawn (applyRenderState)
     private int drawnCutoutMode;
     // Size of the viewport of the draw, in pixels: sent with the other values
@@ -120,7 +121,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // The values a batched draw gives itself: a renderer with others is drawn alone
     static final Set<String> BATCH_HANDLED_VALUES = Set.of(ShaderUniforms.PROJECTION, ShaderUniforms.VIEW,
             ShaderUniforms.MODEL, ShaderUniforms.COLOR, ShaderUniforms.LINEAR_COLORS, ShaderUniforms.VIEWPORT_SIZE,
-            ShaderUniforms.TINT, ShaderUniforms.FLASH, ShaderUniforms.LIGHT_MODE, ShaderUniforms.CUTOUT_MODE);
+            ShaderUniforms.TINT, ShaderUniforms.FLASH, ShaderUniforms.LIGHT_MODE, ShaderUniforms.CUTOUT_MODE,
+            ShaderUniforms.GLOW);
 
     // Order of the draw in a sorted view (setLayer, setSortDepth)
     private int layer;
@@ -181,6 +183,9 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         // Cutout of the draw (cutout image of the view), resolved at each draw: a shader without it is never cut
         cutoutModeValue = new ShaderValue(ShaderUniforms.CUTOUT_MODE, Integer.class, CutoutModes.NONE);
         putOptionalValue(ShaderUniforms.CUTOUT_MODE, cutoutModeValue);
+        // Its glow, known before each draw (GlowDraws)
+        glowValue = new ShaderValue(ShaderUniforms.GLOW, Float.class, 0f);
+        putOptionalValue(ShaderUniforms.GLOW, glowValue);
         putOptionalValue(ShaderUniforms.VIEWPORT_SIZE,
                 new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize));
         putOptionalValue(ShaderUniforms.TINT, tintValue);
@@ -371,6 +376,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             GLContext.FlushCurrentDraws(getClass());
             applyRenderState();
             getShader().use();
+            glowValue.setObject(GlowDraws.Before(getShader(), drawn().glowValue(), drawn().getBlendMode()));
             sendLight();
             sendCutout();
             updateShader();
@@ -688,6 +694,16 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     public final ECutoutSide getCutout() {
         return material.getCutout();
+    }
+
+    /** How much the draws glow (Material.setGlow), in the material (shared): 0, the default, for none. */
+    public final Renderer setGlow(float glow) {
+        material.setGlow(glow);
+        return this;
+    }
+
+    public final float getGlow() {
+        return material.getGlow();
     }
 
     // How the draws mix with what is already drawn (ALPHA by default), in the material (shared)

@@ -45,6 +45,8 @@ final class MaterialBatchPart implements IBatchMaterial {
     private final float cullMargin;
     // CutoutModes of its draws (resolved against the cutout image of the view when a run is sent)
     private final int cutoutMode;
+    // How much its draws glow (Material.setGlow)
+    private final Float glow;
     private final int hash;
 
     private final RenderState renderState;
@@ -54,13 +56,14 @@ final class MaterialBatchPart implements IBatchMaterial {
     private final ShaderValue linearColors = new ShaderValue(ShaderUniforms.LINEAR_COLORS, Integer.class, 0);
     private final ShaderValue lightModeValue = new ShaderValue(ShaderUniforms.LIGHT_MODE, Integer.class, 0);
     private final ShaderValue cutoutModeValue = new ShaderValue(ShaderUniforms.CUTOUT_MODE, Integer.class, 0);
+    private final ShaderValue glowValue = new ShaderValue(ShaderUniforms.GLOW, Float.class, 0f);
     private final Vector2f viewportSize = new Vector2f();
     private final ShaderValue viewport = new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize);
 
     MaterialBatchPart(Batches2D batches, Shader shader, BatchFormat format, Shader instancedShader,
                       BatchFormat instancedFormat, IRenderTextureBindable mainTexture,
                       IRenderTextureBindable[] channels, RenderState state, Material values, float cullMargin,
-                      int cutoutMode) {
+                      int cutoutMode, Float glow) {
         this.batches = Objects.requireNonNull(batches, "batches");
         this.shader = Objects.requireNonNull(shader, "shader");
         this.format = Objects.requireNonNull(format, "format");
@@ -76,6 +79,7 @@ final class MaterialBatchPart implements IBatchMaterial {
         valuesVersion = values == null ? 0 : values.version();
         this.cullMargin = cullMargin;
         this.cutoutMode = cutoutMode;
+        this.glow = glow;
 
         renderState = new RenderState(depthTest, depthWrite, faceCulling);
         renderState.setBlendMode(blendMode);
@@ -90,6 +94,7 @@ final class MaterialBatchPart implements IBatchMaterial {
         h = 31 * h + System.identityHashCode(values);
         h = 31 * h + Float.floatToIntBits(cullMargin);
         h = 31 * h + cutoutMode;
+        h = 31 * h + glow.hashCode();
         hash = 31 * h + valuesVersion;
     }
 
@@ -138,6 +143,8 @@ final class MaterialBatchPart implements IBatchMaterial {
                            IViewCutout cutout, Matrix4f projectionMatrix, Matrix4f viewMatrix) {
         renderState.apply(linear);
         program.use();
+        glowValue.setObject(GlowDraws.Before(program, glow, blendMode));
+        SendIfPresent(program, glowValue);
 
         mainTexture.bindRenderTexture(0);
         if (channels != null) {
@@ -197,6 +204,7 @@ final class MaterialBatchPart implements IBatchMaterial {
                 && sameObjects(channels, part.channels) && depthTest == part.depthTest
                 && depthWrite == part.depthWrite && faceCulling == part.faceCulling && blendMode == part.blendMode
                 && values == part.values && valuesVersion == part.valuesVersion && cutoutMode == part.cutoutMode
+                && glow.equals(part.glow)
                 && Float.compare(cullMargin, part.cullMargin) == 0;
     }
 
