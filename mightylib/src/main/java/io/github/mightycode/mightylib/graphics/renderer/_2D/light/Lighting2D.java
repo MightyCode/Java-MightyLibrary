@@ -690,11 +690,11 @@ public final class Lighting2D {
     }
 
     /**
-     * The shadow of a light drawn at (x, y) world units, as the attribute aShadow of BatchFormats.LIGHT: its center
-     * in texels of the occlusion image (IOcclusion2D.toOcclusion), its depth in occluders (shadowDepthOf) in the same
+     * The shadow of a light drawn at (x, y) world units, as the attribute aShadow of BatchFormats.LIGHT: its center in
+     * texels of the occlusion image (IOcclusion2D.toOcclusion), its depth in occluders (shadowDepthOf) in the same
      * texels (0 for the look DARK; -(depth + 1) for a SMOOTH edge, shadowEdgeOf), and how many of them make a pixel of
-     * the camera at zoom 1, negative for the look LIT (a shader tests w != 0, not w > 0). Given as they are to
-     * the functions of utils/shadow2D.glsl. Zeros and false when it is not shadowed now ({@link #isShadowed}): its shader
+     * the camera at zoom 1, negative for the look LIT (a shader tests w != 0, not w > 0). Given as they are to the
+     * functions of utils/shadow2D.glsl. Zeros and false when it is not shadowed now ({@link #isShadowed}): its shader
      * does not read the occlusion image. Called in {@link Light2D#draw}. Main thread.
      */
     public boolean shadowOf(Light2D light, float x, float y, Vector4f out) {
@@ -711,8 +711,8 @@ public final class Lighting2D {
         return true;
     }
 
-    // The depth in occluders and the edge of the shadows in one number, read back by utils/shadow2D.glsl: the depth is 0
-    // or more, so a smooth edge is below 0 whatever it is
+    // The depth in occluders and the edge of the shadows in one number, read back by utils/shadow2D.glsl: the depth is
+    // 0 or more, so a smooth edge is below 0 whatever it is
     static float PackDepth(float depth, EShadowEdge2D edge) {
         return edge == EShadowEdge2D.SMOOTH ? -(depth + 1f) : depth;
     }

@@ -114,7 +114,8 @@ public final class LightGenCom extends BaseCommand {
     static String Describe(Lighting2D lighting) {
         Color4f ambient = lighting.getAmbient();
         return String.format(Locale.ROOT, "Lighting %s, image %d x %d, ambient %.2f %.2f %.2f, %d lights (%d drawn), "
-                        + "dither %s, shadows %s (%s, %s edge, %d lights, %d occluders, %d cells%s), image %.3f ms CPU, %s",
+                        + "dither %s, shadows %s (%s, %s edge, %d lights, %d occluders, %d cells%s), "
+                        + "image %.3f ms CPU, %s",
                 lighting.isEnabled() ? "on" : "off", lighting.imageWidth(), lighting.imageHeight(), ambient.x,
                 ambient.y, ambient.z, lighting.lightCount(), lighting.lastDrawnLights(),
                 lighting.isDither() ? "on" : "off", lighting.isShadowsEnabled() ? "on" : "off",
