@@ -57,6 +57,7 @@ public class Main {
                 .setMonitorSelector(MonitorSelectors.Primary())
                 .setDisplay(new DisplaySettings().setResizable(true))
                 .setProjectName("Java-MightyLibrary")
+                .setIconName("icon16", "icon24", "icon", "icon48")
                 .setFps(70)
                 .setTps(70)
                 .setGainTreePath("sounds/sounds.gaintree")

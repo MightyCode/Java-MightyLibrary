@@ -29,28 +29,46 @@ class MakeIconTest(unittest.TestCase):
 
     def test_each_pixel_is_repeated(self):
         small = self.write(32, 32)
-        make_icon.make(self.source, self.output)
+        make_icon.make([self.source], self.output)
 
         large = read_png(os.path.join(self.output, "icon.png"))
         self.assertEqual((256, 256), (large.width, large.height))
         for x, y in ((0, 0), (7, 7), (8, 0), (0, 8), (255, 255), (100, 37)):
             self.assertEqual(small.get(x // 8, y // 8), large.get(x, y))
 
-    def test_the_ico_holds_the_png(self):
-        self.write(256, 256)
-        png_path, ico_path = make_icon.make(self.source, self.output)
-        with open(png_path, "rb") as file:
-            png = file.read()
-        with open(ico_path, "rb") as file:
+    def ico_images(self):
+        """The images of icon.ico, by the side its header gives."""
+        with open(os.path.join(self.output, "icon.ico"), "rb") as file:
             ico = file.read()
+        reserved, kind, count = struct.unpack("<HHH", ico[:6])
+        self.assertEqual((0, 1), (reserved, kind))
+        images, end = {}, 6 + 16 * count
+        for i in range(count):
+            width, height, _, _, planes, bits, size, offset = struct.unpack("<BBBBHHII", ico[6 + 16 * i:22 + 16 * i])
+            self.assertEqual((width, 1, 32, end), (height, planes, bits, offset))
+            images[width or 256] = decode_png(ico[offset:offset + size])
+            end = offset + size
+        self.assertEqual(len(ico), end)
+        return images
 
-        self.assertEqual((0, 1, 1), struct.unpack("<HHH", ico[:6]))
-        width, height, _, _, planes, bits, size, offset = struct.unpack("<BBBBHHII", ico[6:22])
-        # 0: 256
-        self.assertEqual((0, 0, 1, 32), (width, height, planes, bits))
-        self.assertEqual(png, ico[offset:offset + size])
-        self.assertEqual(len(ico), offset + size)
-        self.assertEqual(256, decode_png(ico[offset:]).width)
+    def test_the_ico_holds_each_size_the_image_gives(self):
+        small = self.write(32, 32)
+        make_icon.make([self.source], self.output)
+        images = self.ico_images()
+        self.assertEqual([32, 64, 128, 256], list(images))
+        for size, image in images.items():
+            self.assertEqual((size, size), (image.width, image.height))
+            self.assertEqual(small.get(31, 5), image.get(size - 1, 5 * size // 32))
+
+    def test_each_size_comes_from_the_largest_image_that_gives_it(self):
+        self.write(32, 32)
+        second = os.path.join(self.folder, "small.png")
+        write_png(Image(16, 16, [0xFF0000FF] * 256), second)
+        make_icon.make([second, self.source], self.output)
+        images = self.ico_images()
+        self.assertEqual([16, 32, 48, 64, 128, 256], list(images))
+        red = {size for size, image in images.items() if image.get(0, 0) == 0xFF0000FF}
+        self.assertEqual({16, 48}, red)
 
     def refused(self, width, height):
         self.write(width, height)

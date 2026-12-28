@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2i;
 
@@ -14,6 +15,8 @@ final class WindowCreationInfo {
     // Null: black
     public Color4f BorderColor;
     public String WindowName;
+    // One per size, empty for the icon of the system
+    public Icon[] Icons = {};
     // Window this one belongs to (owner, centered on it), 0 for none
     public long ParentWindowId;
 }

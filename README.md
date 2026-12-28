@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/logo-name-dark.svg">
+  <img alt="MightyLibrary" src="logo/logo-name.svg" width="560">
+</picture>
+
 # Java-MightyLibrary
 A library to create a game.
 

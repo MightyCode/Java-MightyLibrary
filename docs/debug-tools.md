@@ -289,7 +289,10 @@ Pour une planche importée (pack, commande, image d'IA) dont les images ne sont 
 - Limites : `limites.md`, « Animations ». Tests : `tools/tests/test_cut_sheet.py` (`docs/tests.md`, ligne « Manuel »).
 
 ## Icône de l'exécutable (`tools/make_icon.py`)
-`python tools/make_icon.py <image.png> <dossier>` : `icon.png` et `icon.ico` de 256 × 256 à partir d'une image pixel art carrée dont le côté divise 256, agrandie sans lissage ; dossier attendu par le profil `game-folder` : `src/main/package/` du jeu. Celles de la démo : `python tools/make_icon.py resources/icon/icon.png demo/src/main/package`. Tests : `tools/tests/test_make_icon.py`.
+`python tools/make_icon.py <image.png>… <dossier>` : `icon.png` (256 × 256) et `icon.ico` (16, 24, 32, 48, 64, 128 et 256 px, celles qu'une image donne par un facteur entier, sans lissage ; chaque taille vient de la plus grande image dont le côté la divise) à partir d'images pixel art carrées ; une image de 32 donne 32 à 256, une de 16 en plus garde nettes les petites icônes de Windows. Dossier attendu par le profil `game-folder` : `src/main/package/` du jeu. Tests : `tools/tests/test_make_icon.py`.
+
+## Logo du moteur (`tools/make_logo.py`)
+`python tools/make_logo.py` : le dessin (un M de tuiles, les lettres du nom, les couleurs) est dans le script, qui écrit tout ce qui en vient : `logo/` (symbole et symbole avec le nom, pour fond clair et fond sombre, en SVG et PNG, `logo.ico`), `resources/icon/` (icône des fenêtres de la démo, une image dessinée par taille), `demo/src/main/package/` (exécutable) et `manual/overrides/assets/images/` (logo et favicon du manuel). Changer le dessin : modifier le script et le relancer, jamais un des fichiers. Tests : `tools/tests/test_make_logo.py` (fichiers du dépôt = ceux du dessin).
 
 ## Couverture de code (`tools/coverage.py`)
 `python tools/coverage.py` : lance `mvn -B -P coverage test` sur tout le réacteur, tests GL compris (ce que le CI exécute ; une fenêtre cachée s'ouvre, quelques minutes), puis affiche lignes et branches couvertes par paquet du rapport agrégé (code de `mightylib` et du kit `mightylib-test`, par les tests des trois modules ; le code de la démo n'est pas mesuré). Rapport HTML : `coverage/target/site/jacoco-aggregate/index.html` ; journal Maven : `target/coverage.log`. Fonctionnement : `architecture/kit-de-test.md`, Couverture.

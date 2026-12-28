@@ -9,6 +9,9 @@ theme:
   name: material
   # The fonts of the system: nothing loaded from Google Fonts (the address of the visitors is not sent to Google)
   font: false
+  # Made by tools/make_logo.py, in custom_dir (manual/overrides)
+  logo: assets/images/logo.svg
+  favicon: assets/images/favicon.png
   features:
     - navigation.tabs
     - content.code.copy

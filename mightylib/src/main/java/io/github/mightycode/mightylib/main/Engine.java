@@ -119,6 +119,8 @@ public final class Engine implements IView {
     // The sources of the files of the resources, built once the registry is frozen; null before
     private ResourceSources resourceSources;
     private Resources resources;
+    // The icons of the project (EngineConfig.setIconName), loaded before the main window; empty without any
+    private Icon[] projectIcons = {};
     // The folder and the files of the player, created by the setup; null before
     // Volatile: awaited by the thread that ends the JVM (awaitPlayerData)
     private volatile PlayerData playerData;
@@ -1005,7 +1007,7 @@ public final class Engine implements IView {
         return ListError.NO_ERROR;
     }
 
-    // The window, GL and what shows the game: scene manager, loading, start scene, console, debug server, icon
+    // The window, GL and what shows the game: scene manager, loading, start scene, console, debug server
     private int setupWindow() {
         Logger.Info(Logger.CATEGORY_ENGINE, "Load libraries.");
 
@@ -1033,12 +1035,14 @@ public final class Engine implements IView {
         if (virtualSize != null)
             windowConfig.setVirtualSize(virtualSize.x, virtualSize.y);
 
+        // Before the window: it is shown with its icon, the other resources are loaded behind it
+        if (!config.getIconNames().isEmpty())
+            loadProjectIcons();
+
         // Checked before any GL call: there is no GL context without a window
         Context mainContext = contexts.createMainContext(this, windowConfig);
         if (mainContext == null)
             return ListError.WINDOW_CREATION_FAIL;
-
-        WindowContext mainWindow = mainContext.getMainWindow();
 
         Logger.Info(Logger.CATEGORY_GL, "LWJGL " + Version.getVersion() + ", GLFW " + glfwGetVersionString()
                 + "\n  GL VENDOR    : " + glGetString(GL_VENDOR)
@@ -1098,16 +1102,27 @@ public final class Engine implements IView {
             }
         }
 
-        if (config.getIconName() != null) {
-            // An icon that failed to load (already reported) keeps the default one
-            Icon icon = resources.isExistingResource(Icon.class, config.getIconName())
-                    ? resources.getResource(Icon.class, config.getIconName()) : null;
-            if (icon != null && icon.isLoaded())
-                mainWindow.getWindow().setIcon(icon);
-        }
-
         return ListError.NO_ERROR;
     }
+
+    // Held for good: the windows opened later have them too. An icon that failed to load (already reported) is left out
+    private void loadProjectIcons() {
+        List<Icon> loaded = new ArrayList<>();
+        for (Icon icon : ResourcesAccess.resources().loadBeforeInit(resources, Icon.class, config.getIconNames(),
+                "engine icon")) {
+            if (icon.isLoaded())
+                loaded.add(icon);
+        }
+        for (String name : config.getIconNames()) {
+            if (!resources.isExistingResource(Icon.class, name))
+                Logger.Warn(Logger.CATEGORY_CONFIG, "No icon " + name + " in the resources (" + name
+                        + ".png in a folder icon): not on the windows");
+        }
+        projectIcons = loaded.toArray(new Icon[0]);
+    }
+
+    // The icons of the windows that have none of their own (EngineConfig.setIconName), empty without any
+    Icon[] projectIcons() { return projectIcons; }
 
     // The effects of the options (the services and the scene manager exist), the dependencies of the resources, then
     // their loading, then the plugins are told the engine is started

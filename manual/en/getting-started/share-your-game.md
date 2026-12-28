@@ -86,7 +86,8 @@ Everything has a default, and changes in your project:
   `mightylib.package.name` gives another one.
 - **The icon** is the file `src/main/package/icon.ico` on Windows, `src/main/package/icon.png` on Linux. Without it, the
   executable has the icon of Java. The repository of the engine has a tool that makes both from a square pixel art image,
-  enlarged without blur: `python tools/make_icon.py icon.png <your game>/src/main/package`.
+  enlarged without blur: `python tools/make_icon.py icon.png <your game>/src/main/package`. Give it a 16 pixels image
+  too (`icon.png icon16.png`), and the small icons of Windows are yours instead of a reduced one.
 - **Other files**, such as a readme or the licenses of your music: put them in `src/main/package/files/`, they are copied
   next to the executable.
 

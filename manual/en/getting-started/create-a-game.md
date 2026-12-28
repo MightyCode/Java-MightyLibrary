@@ -67,7 +67,9 @@ comes back on the page about the console.
 To give your window an icon, put a PNG image in a folder named `icon` of your resources
 (`src/main/resources/assets/coins/icon/icon.png`, or `resources/icon/icon.png` beside your jar), 32 x 32 pixels for
 example, and add its name without extension to the settings:
-[[api:EngineConfig#setIconName|setIconName("icon")]]. Windows icons (`.ico`) are not read: export yours as a PNG.
+[[api:EngineConfig#setIconName|setIconName("icon")]]. The window opens with it: the engine reads it first, no batch has
+to load it. The system shows an icon at several sizes: draw the small ones yourself to keep pixel art sharp, and name
+them all, `setIconName("icon16", "icon")`. Windows icons (`.ico`) are not read: export yours as a PNG.
 
 ## A scene
 

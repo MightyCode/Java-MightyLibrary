@@ -18,6 +18,10 @@ public final class ResourcesAccess {
         // Where the batches hold the GL elements of their data (GLResources); null: nothing is sent to the card
         void setGLElementSink(Resources resources, IGLElementSink sink);
 
+        // Main thread, before Resources.init: those of these data that exist, loaded at once and held by the owner
+        <T extends DataType> List<T> loadBeforeInit(Resources resources, Class<T> type, List<String> names,
+                                                    String owner);
+
         // Main thread: the owner holds the data, loaded and on the card with everything it draws (or its fallback)
         boolean isReady(Resources resources, DataType data, String owner);
 
