@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes.lighting;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EllipseRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Shape2DRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -16,7 +18,7 @@ import java.util.List;
  * The fixed rectangles and labels of the zones of Lighting2D, drawn first and released together by the scene.
  */
 public final class ZoneShapes {
-    private final List<RectangleRenderer> rectangles = new ArrayList<>();
+    private final List<Shape2DRenderer> shapes = new ArrayList<>();
     private final List<Text> texts = new ArrayList<>();
     private final TextPlate plate = new TextPlate(null);
 
@@ -24,8 +26,18 @@ public final class ZoneShapes {
     public RectangleRenderer rectangle(float x, float y, float width, float height, Color4f color) {
         RectangleRenderer rectangle = rectangleOf(width, height, color);
         rectangle.setPosition(new Vector2f(x, y));
-        rectangles.add(rectangle);
+        shapes.add(rectangle);
         return rectangle;
+    }
+
+    /** An oval of the world centered there, drawn by display() and released by unload(). */
+    public EllipseRenderer oval(float centerX, float centerY, float width, float height, Color4f color) {
+        EllipseRenderer oval = new EllipseRenderer();
+        oval.setColorMode(color);
+        oval.setSizePix(width, height);
+        oval.setPosition(new Vector2f(centerX, centerY));
+        shapes.add(oval);
+        return oval;
     }
 
     /** A label of the world on a white plate, centered on x, its top at y. */
@@ -39,19 +51,19 @@ public final class ZoneShapes {
     }
 
     public void display() {
-        for (RectangleRenderer rectangle : rectangles)
-            rectangle.display();
+        for (Shape2DRenderer shape : shapes)
+            shape.display();
         for (Text text : texts)
             plate.display(text);
     }
 
     public void unload() {
-        for (RectangleRenderer rectangle : rectangles)
-            rectangle.unload();
+        for (Shape2DRenderer shape : shapes)
+            shape.unload();
         for (Text text : texts)
             text.unload();
         plate.unload();
-        rectangles.clear();
+        shapes.clear();
         texts.clear();
     }
 

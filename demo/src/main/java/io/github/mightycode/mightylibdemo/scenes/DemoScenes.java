@@ -234,6 +234,10 @@ public final class DemoScenes {
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "the same picture in linear (left) and gamma (right), a ramp of greys, alpha "
                             + "blends, a filtered texture and a text, still."),
+            scene(ReferenceLighting2D.class, ReferenceLighting2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "the 2D light and its shadows, its light faded in the occluders, dark or lit whole, "
+                            + "still."),
             scene(ReferencePaths2D.class, ReferencePaths2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "vector paths with holes, both fill rules, edges that cross, curves, thick strokes "
@@ -269,7 +273,8 @@ public final class DemoScenes {
                             + "landscape. Two presets fade from one to the other, under an interface left untouched.")
                     .zone("landscape", "Landscape: flat colors, greys, lines of a pixel and a texture under the "
                             + "whole chain")
-                    .zone("bloom", "Bloom: signs, greys around the threshold, lone pixels and a lamp in the dark"),
+                    .zone("bloom", "Bloom: signs, greys around the threshold, lone pixels, a lamp, draws that glow by "
+                            + "themselves"),
             scene(Lighting2D.class, Lighting2D::new, EDemoGroup.LIGHTING_2D, EDemoKind.TESTBED,
                     "The 2D lighting: point lights added into a light image read by the 2D shaders, under an "
                             + "ambient light, stopped by the occluders. Each draw receives all the light, the ambient "
@@ -278,12 +283,15 @@ public final class DemoScenes {
                     .zone("receptions", "Receptions: FULL, AMBIENT and NONE under a moving light, a fixed text unlit")
                     .zone("glow", "Glow: lights drawn again in the air over black, a dark gradient for the dither")
                     .zone("map", "Map: light objects made by the factory, a lamp carried by a moving platform")
-                    .zone("shadows", "Shadows: torches stopped by the walls of a map, a door, a moving platform")
+                    .zone("shadows", "Shadows: torches stopped by walls, a door, a moving platform; an oval lamp, its "
+                            + "shadows soft")
                     .zone("cutout", "Cutout: wall and bridge cut by a circle, drawn, shadowed, solid; "
                             + "a dithered foreground; actor freed")
                     .zone("scripts", "Scripts: Lua lever lighting a lamp, opening a door, lowering a flame torch; stone of a cutout")
                     .zone("custom", "Custom: a cone and a turned occluder of the game, a window shaft, animated "
                             + "patterns, a lit shader")
+                    .zone("edges", "Edges: a shape turned by the mouse before a cone or a point, "
+                            + "faded, dark or lit whole")
                     .zone("scale", "Scale: hundreds of shadowed torches on ten screens, doors, platforms, "
                             + "an actor through hollow walls"),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,

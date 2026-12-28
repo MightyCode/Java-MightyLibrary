@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.Light2DComponent;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
@@ -14,6 +15,8 @@ import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+
+import java.util.Locale;
 
 import static io.github.mightycode.mightylib.entities.internal.ScriptChecks.Check;
 
@@ -38,11 +41,17 @@ public final class LightDeclaration {
                     + "default")
             .field("enabled", EScriptFieldType.BOOLEAN, "Lit from the start, true by default")
             .field("shadows", EScriptFieldType.BOOLEAN, "Stopped by the occluders, false by default")
-            .field("shadowDepth", EScriptFieldType.NUMBER, "How deep its light goes into an occluder, pixels of the "
-                    + "lighting (0 or more); that of the lighting by default")
+            .field("shadowDepth", EScriptFieldType.NUMBER, "How deep its light goes into an occluder, pixels at "
+                    + "zoom 1 (0 or more); that of the lighting by default")
+            .field("occluderLight", EScriptFieldType.STRING, "Its look in the occluders: \"fade\" (from the lit "
+                    + "face to the shadow depth), \"dark\" (nothing enters) or \"lit\" (the first one met is lit "
+                    + "whole); that of the lighting by default")
             .field("falloff", EScriptFieldType.NUMBER, "How it fades from its center to its edge: "
                     + "(1 - distance)^falloff (0 or more, 0: none); 2 by default, 0 with a texture or a set (the "
                     + "pattern alone, as a light of Tiled)")
+            .field("source", EScriptFieldType.NUMBERS, "{width, height}: the size of what gives the light, units (0 or "
+                    + "more), a disc or an oval with round ends, full over all of it, faded from its edge, its shadows "
+                    + "soft; a point by default")
             .field("rotation", EScriptFieldType.NUMBER, "Its turn around its center, degrees; 0 by default")
             .field("texture", EScriptFieldType.STRING, "The texture of its pattern, multiplied by its color (not "
                     + "with set)")
@@ -96,8 +105,16 @@ public final class LightDeclaration {
         light.setShadows(fields.bool("shadows", false));
         if (fields.has("shadowDepth"))
             SetShadowDepth(light, fields.number("shadowDepth", 0), "shadowDepth");
+        if (fields.has("occluderLight"))
+            light.setOccluderLight(Look(fields.string("occluderLight", null), "occluderLight"));
         boolean patterned = fields.has("texture") || fields.has("set");
         Check(() -> light.setFalloff((float) fields.number("falloff", patterned ? 0 : 2)), "falloff");
+        double[] source = fields.numbers("source");
+        if (source != null) {
+            if (source.length != 2)
+                throw new ScriptException("source: 2 numbers {width, height}, got " + source.length);
+            SetSource(light, source[0], source[1], "source");
+        }
         SetRotation(light, fields.number("rotation", 0), "rotation");
         if (fields.has("texture"))
             light.setTexture(TextureName(fields.string("texture", null), "texture"));
@@ -187,6 +204,18 @@ public final class LightDeclaration {
                 .function("falloff", ScriptSignature.of("How it fades from its center to its edge")
                                 .returns("falloff", EScriptType.NUMBER),
                         (light, call) -> call.result(Point(light, "falloff").getFalloff()))
+                .function("setSource", ScriptSignature.of("The size of what gives the light, units (0 or more; 0, 0: a "
+                                + "point): a disc or an oval with round ends")
+                                .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER),
+                        (light, call) -> SetSource(Point(light, "setSource"), call.number(0), call.number(1),
+                                "light:setSource"))
+                .function("source", ScriptSignature.of("The size of what gives the light, units (0, 0: a point)")
+                                .returns("width", EScriptType.NUMBER).returns("height", EScriptType.NUMBER),
+                        (light, call) -> {
+                            PointLight2D point = Point(light, "source");
+                            call.result(point.getSourceWidth());
+                            call.result(point.getSourceHeight());
+                        })
                 .function("setShadows", ScriptSignature.of("Whether the occluders stop its light")
                                 .argument("shadows", EScriptType.BOOLEAN),
                         (light, call) -> light.light().setShadows(call.bool(0)))
@@ -194,7 +223,7 @@ public final class LightDeclaration {
                                 .returns("shadows", EScriptType.BOOLEAN),
                         (light, call) -> call.result(light.light().castsShadows()))
                 .function("setShadowDepth", ScriptSignature.of("How deep its light goes into an occluder, pixels "
-                                + "of the lighting (0 or more); without it, that of the lighting")
+                                + "at zoom 1 (0 or more); without it, that of the lighting")
                                 .optional("depth", EScriptType.NUMBER),
                         (light, call) -> {
                             if (call.has(0))
@@ -202,7 +231,7 @@ public final class LightDeclaration {
                             else
                                 light.light().setShadowDepth(-1f);
                         })
-                .function("shadowDepth", ScriptSignature.of("Its own shadow depth, pixels of the lighting; nil "
+                .function("shadowDepth", ScriptSignature.of("Its own shadow depth, pixels at zoom 1; nil "
                                 + "when it takes that of the lighting").returnsOptional("depth", EScriptType.NUMBER),
                         (light, call) -> {
                             float depth = light.light().getShadowDepth();
@@ -210,6 +239,19 @@ public final class LightDeclaration {
                                 call.resultNone();
                             else
                                 call.result(depth);
+                        })
+                .function("setOccluderLight", ScriptSignature.of("Its look in the occluders: \"fade\", \"dark\" or "
+                                + "\"lit\"; without it, that of the lighting").optional("look", EScriptType.STRING),
+                        (light, call) -> light.light().setOccluderLight(
+                                call.has(0) ? Look(call.string(0), "light:setOccluderLight") : null))
+                .function("occluderLight", ScriptSignature.of("Its own look in the occluders; nil when it takes that "
+                                + "of the lighting").returnsOptional("look", EScriptType.STRING),
+                        (light, call) -> {
+                            EOccluderLight2D look = light.light().getOccluderLight();
+                            if (look == null)
+                                call.resultNone();
+                            else
+                                call.result(look.name().toLowerCase(Locale.ROOT));
                         })
                 .function("setTexture", ScriptSignature.of("The texture of its pattern (nil: none), for a light "
                                 + "without set").optional("texture", EScriptType.STRING),
@@ -304,6 +346,10 @@ public final class LightDeclaration {
         Check(() -> light.setSize((float) width, (float) height), where);
     }
 
+    private static void SetSource(PointLight2D light, double width, double height, String where) {
+        Check(() -> light.setSource((float) width, (float) height), where);
+    }
+
     private static void SetOffset(Light2DComponent component, double x, double y, String where) {
         if (!FiniteFloat(x) || !FiniteFloat(y))
             throw new ScriptException(where + ": finite numbers, got " + x + ", " + y);
@@ -320,6 +366,14 @@ public final class LightDeclaration {
         if (!(depth >= 0) || !FiniteFloat(depth))
             throw new ScriptException(where + ": 0 or more, got " + depth);
         light.setShadowDepth((float) depth);
+    }
+
+    private static EOccluderLight2D Look(String name, String where) {
+        for (EOccluderLight2D look : EOccluderLight2D.values()) {
+            if (look.name().toLowerCase(Locale.ROOT).equals(name))
+                return look;
+        }
+        throw new ScriptException(where + ": \"fade\", \"dark\" or \"lit\", got \"" + name + "\"");
     }
 
     private static String TextureName(String name, String where) {

@@ -2,7 +2,9 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
@@ -59,6 +61,7 @@ public abstract class ScreenEffect2D {
     private final ShaderValue passValue = new ShaderValue(ShaderUniforms.SCREEN_PASS, Integer.class, 0);
     private final ShaderValue passCountValue = new ShaderValue(ShaderUniforms.SCREEN_PASS_COUNT, Integer.class, 1);
     private final ShaderValue encodedValue = new ShaderValue(ShaderUniforms.SCREEN_ENCODED, Integer.class, 1);
+    private final ShaderValue hasGlowValue = new ShaderValue(ShaderUniforms.SCREEN_HAS_GLOW, Integer.class, 0);
 
     /**
      * name: how the effect is found in its chain ({@link ScreenEffects2D#effect}), unique in it. shader: the name of
@@ -189,7 +192,19 @@ public abstract class ScreenEffect2D {
      * Called in the constructor of the effect; {@link #route} sends the passes there.
      */
     protected final ScreenEffectSurface surface(float scale) {
-        ScreenEffectSurface surface = new ScreenEffectSurface(this, scale);
+        return declareSurface(scale, null);
+    }
+
+    /**
+     * Declares a work surface as {@link #surface(float)}, in this format instead of the one of the surface of the view:
+     * RGBA16F for values above 1.
+     */
+    protected final ScreenEffectSurface surface(float scale, EFrameBufferFormat format) {
+        return declareSurface(scale, Objects.requireNonNull(format, "format"));
+    }
+
+    private ScreenEffectSurface declareSurface(float scale, EFrameBufferFormat format) {
+        ScreenEffectSurface surface = new ScreenEffectSurface(this, scale, format);
         surfaces.add(surface);
         return surface;
     }
@@ -220,6 +235,20 @@ public abstract class ScreenEffect2D {
      */
     protected boolean linear() {
         return false;
+    }
+
+    /**
+     * Hook: true when the effect reads what the draws of the view gave as glowing (Material.setGlow), by {@link
+     * ScreenEffectRoute#addGlow}. Without such an effect in the chain, the glow of the draws is not written at all. The
+     * base returns false.
+     */
+    protected boolean readsGlow() {
+        return false;
+    }
+
+    /** True when a draw of the view glows this frame (Material.setGlow), for an effect that reads it: asked in passes(). */
+    protected final boolean hasGlow() {
+        return list != null && list.owner() != null && list.owner().hasGlow();
     }
 
     /**
@@ -338,7 +367,7 @@ public abstract class ScreenEffect2D {
             pass.setColorSpace(ERenderColorSpace.LINEAR);
             pass.setBlendMode(EBlendMode.NONE);
             pass.optional(texelSizeValue).optional(passValue).optional(passCountValue)
-                    .optional(encodedValue);
+                    .optional(encodedValue).optional(hasGlowValue);
             for (int i = 0; i < parameters.size(); ++i)
                 parameters.get(i).attach(pass);
         }
@@ -354,6 +383,7 @@ public abstract class ScreenEffect2D {
         passValue.setObject(index);
         passCountValue.setObject(frameCount);
         encodedValue.setObject(linear() ? 0 : 1);
+        hasGlowValue.setObject(hasGlow() ? 1 : 0);
         prepare(index);
         pass.setBlendMode(route.blendMode());
         pass.material().setMainTexture(source);
@@ -369,7 +399,10 @@ public abstract class ScreenEffect2D {
                 image.value.setObject(image.unit);
             }
             ScreenEffectSurface surface = route.image(i);
-            pass.material().setTextureChannel(surface == null ? input : surface.buffer(), image.unit);
+            // Without a glow this frame, its unit holds the image given: never read (mlHasGlow)
+            IRenderTextureBindable read = route.isGlow(i) && hasGlow() ? list.owner().glow()
+                    : surface == null ? input : surface.buffer();
+            pass.material().setTextureChannel(read, image.unit);
         }
         // A unit of another pass holds the image read: a texture left there could be the target of this pass, and
         // reading a target is undefined even when the shader does not use what it reads

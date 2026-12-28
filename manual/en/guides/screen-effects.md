@@ -45,8 +45,20 @@ The effects work in pixels of the view, at its virtual size: a blur of 4 pixels 
 
 ## Make the lights glow
 
-[[api:BloomEffect2D]] spreads the bright colors of the image around them: a lamp, a magic projectile, a neon sign. Add
-it before the grading, as in the chain above, so that the table also grades the glow. Its values, for the presets or for
+[[api:BloomEffect2D]] makes a halo of light around what glows: a lamp, a magic projectile, a neon sign, whatever its
+shape. Add it before the grading, as in the chain above, so that the table also grades the glow.
+
+You choose what glows, draw by draw:
+
+[[example:AmbianceRoom#glow]]
+
+[[api:Renderer#setGlow|setGlow]] multiplies the color of the draw, before the light of the scene: a gem glows in the
+dark, and a white wall beside it does not. What you draw over it hides its glow. The halo of a small shape is weaker
+than the one of a large shape of the same color, as it gives less light: raise its glow, 8 or 12 for a few pixels, 1 or
+2 for a large lamp.
+
+The bright colors of the image glow too, those above a threshold. Raise it to 1 to keep only your choice: with nothing
+that glows in the view, the effect then costs nothing. The values of the bloom, for the presets or for
 `setThreshold` and the others:
 
 - `threshold`: a color glows when the largest of its red, green and blue goes past it. A pure red glows as a white
@@ -58,9 +70,15 @@ it before the grading, as in the chain above, so that the table also grades the 
   The glow gets wider, not brighter.
 - `tint`: the color the glow is multiplied by.
 
-The bloom reads the image the screen shows, where no color goes above white: a white wall and the sun are the same for
-it. Draw what must glow brighter than the rest of the scene, or lower the light of the scene around it. The
-[2D lighting](lighting-2d.md) counts: a dull object under a strong lamp goes past the threshold.
+The threshold reads the image the screen shows, where no color goes above white: a white wall and the sun are the same
+for it, and the [2D lighting](lighting-2d.md) counts: a dull object under a strong lamp goes past it. When that is not
+what you want, use `setGlow` and a threshold of 1.
+
+A lamp lights the scene by its [light](lighting-2d.md#point-lights), and its halo comes from the bloom: give the light a
+source of the size of the lamp, and the lamp a glow.
+
+`setGlow` works with the 2D shaders of the engine; a shader of your game glows when it includes `utils/light2D.glsl` and
+passes its color through `lit2D`. A draw blended `MULTIPLY` never glows.
 
 ## Ambiances
 

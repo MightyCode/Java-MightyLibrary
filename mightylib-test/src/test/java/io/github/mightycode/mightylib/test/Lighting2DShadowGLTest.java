@@ -6,16 +6,19 @@ import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusionDrawer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONObject;
@@ -126,6 +129,12 @@ class Lighting2DShadowGLTest {
         }
     }
 
+    // What is left of the light at this distance of the lit face, 1 for the first texel under it
+    static float left(double distance, float depth) {
+        float left = (float) Math.max(0, 1 - (distance - 1) / depth);
+        return left * left;
+    }
+
     @Test
     void aWallStopsTheLight(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> {});
@@ -154,7 +163,9 @@ class Lighting2DShadowGLTest {
     void theDepthLightsTheFaceOfTheWall(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(8f));
         Light light = new Light(scene.lighting);
-        assertEquals(1f, light.at(150, 100), 1e-3f, "7 pixels into the wall");
+        assertEquals(1f, light.at(144, 100), 1e-3f, "its face");
+        for (int x = 144; x < 160; ++x)
+            assertEquals(left(x - 143, 8f), light.at(x, 100), 1e-3f, "faded, never cut, x " + x);
         assertEquals(0f, light.at(155, 100), 1e-3f, "12 pixels into it");
         assertEquals(0f, light.at(170, 100), 1e-3f, "behind it: the wall ended before the fragment");
 
@@ -163,7 +174,8 @@ class Lighting2DShadowGLTest {
         runner.frames(1);
         light = new Light(scene.lighting);
         assertEquals(16f, scene.lighting.shadowDepthOf(scene.light));
-        assertEquals(1f, light.at(159, 100), 1e-3f, "the whole cell");
+        for (int x = 144; x < 160; ++x)
+            assertEquals(left(x - 143, 16f), light.at(x, 100), 1e-3f, "the whole cell, x " + x);
         assertEquals(0f, light.at(170, 100), 1e-3f);
         runner.toEmptyScene();
     }
@@ -184,7 +196,7 @@ class Lighting2DShadowGLTest {
         ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(8f));
         Light light = new Light(scene.lighting);
         // A path at 45 degrees comes by the left face of the wall (x 144): 8 pixels deep whatever its length inside
-        assertEquals(1f, light.at(151, 49), 1e-3f, "8 pixels from the face, 11 along the path");
+        assertEquals(left(8, 8f), light.at(151, 49), 1e-3f, "8 pixels from the face, 11 along the path");
         assertEquals(0f, light.at(152, 48), 1e-3f, "9 pixels from the face");
 
         // A floor (y from 128 to 143) under a grazing light: the path enters its top face far before the fragment
@@ -192,15 +204,16 @@ class Lighting2DShadowGLTest {
         scene.light.setSize(400f, 400f).setPosition(40f, 100f);
         runner.frames(1);
         light = new Light(scene.lighting);
-        assertEquals(1f, light.at(150, 135), 1e-3f, "8 pixels under the face, 23 along the path");
+        assertEquals(left(5, 8f), light.at(150, 132), 1e-3f, "5 pixels under the face");
+        assertEquals(left(8, 8f), light.at(150, 135), 1e-3f, "8 pixels under the face, 23 along the path");
         assertEquals(0f, light.at(150, 136), 1e-3f, "9 pixels under the face");
         assertEquals(0f, light.at(150, 150), 1e-3f, "under the floor: never crossed");
 
-        // A floor thinner than the depth is lit whole
-        scene.lighting.setShadowDepth(16f);
+        // A floor thinner than the depth still has light at its other side
+        scene.lighting.setShadowDepth(32f);
         runner.frames(1);
         light = new Light(scene.lighting);
-        assertEquals(1f, light.at(150, 143), 1e-3f, "its last row");
+        assertEquals(left(16, 32f), light.at(150, 143), 1e-3f, "its last row");
         assertEquals(0f, light.at(150, 150), 1e-3f);
         runner.toEmptyScene();
     }
@@ -215,11 +228,45 @@ class Lighting2DShadowGLTest {
             s.light.setSize(400f, 400f).setPosition(40f, 100f);
         });
         Light light = new Light(scene.lighting);
-        assertEquals(1f, light.at(130, 132), 1e-3f, "the band of the floor before the pillar");
-        assertEquals(0f, light.at(150, 132), 1e-3f, "under the pillar: no face there");
+        assertEquals(left(5, 8f), light.at(130, 132), 1e-3f, "the band of the floor before the pillar");
+        // Under the pillar, the light of the floor before it goes on, by the corner: 7 along and 5 down
+        assertEquals(left(Math.hypot(7, 5), 8f), light.at(150, 132), 1e-3f, "under the pillar, near its foot");
+        assertEquals(left(Math.hypot(1, 5), 8f), light.at(144, 132), 1e-3f, "no cut at its foot");
+        assertEquals(0f, light.at(155, 132), 1e-3f, "farther under the pillar");
         assertEquals(0f, light.at(170, 132), 1e-3f, "behind the pillar: its shadow on the band");
         assertEquals(0f, light.at(170, 120), 1e-3f, "and in the air above");
-        assertEquals(1f, light.at(146, 100), 1e-3f, "the band of the pillar");
+        assertEquals(left(3, 8f), light.at(146, 100), 1e-3f, "the band of the pillar");
+        runner.toEmptyScene();
+    }
+
+    // A platform thinner than the depth, lit by its left end and from below: no rectangle, no dark column at its ends
+    @Test
+    void aThinPlatformHasNoStepInIt(SceneRunner runner) {
+        // x from 128 to 175, y from 100 to 111
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOccluder(new Occluder2D(48f, 12f).setPosition(152f, 106f));
+            s.lighting.setShadowDepth(16f);
+            s.light.setSize(600f, 600f).setPosition(98f, 121f);
+        });
+        for (float x : new float[]{98f, 124f, 152f, 210f}) {
+            scene.light.setPosition(x, 121f);
+            runner.frames(1);
+            Light light = new Light(scene.lighting);
+            for (int column = 128; column < 176; ++column) {
+                String where = "light at " + x + ", column " + column;
+                // Less at its far end, that the light grazes
+                assertTrue(light.at(column, 111) > 0.6f, "its lit face, " + where + ": " + light.at(column, 111));
+                for (int row = 100; row < 111; ++row) {
+                    float step = Math.abs(light.at(column, row) - light.at(column, row + 1));
+                    assertTrue(step <= 0.13f, "down, row " + row + ", " + where + ": " + step);
+                    if (column < 175) {
+                        step = Math.abs(light.at(column, row) - light.at(column + 1, row));
+                        assertTrue(step <= 0.13f, "along, row " + row + ", " + where + ": " + step);
+                    }
+                }
+            }
+        }
         runner.toEmptyScene();
     }
 
@@ -248,7 +295,9 @@ class Lighting2DShadowGLTest {
         for (int x = 140; x <= 270; ++x) {
             int top = 60 + (x - 120) / 2;
             assertEquals(1f, light.at(x, top - 3), 1e-3f, "above the face, x " + x);
-            assertEquals(1f, light.at(x, top + 4), 1e-3f, "4 pixels under the face, x " + x);
+            // From the middle of the pixel to the slope; the steps of the slab move it by less than a pixel
+            double distance = (top + 4.5 - (60 + (x + 0.5 - 120) / 2)) * 2 / Math.sqrt(5) + 0.5;
+            assertEquals(left(distance, 8f), light.at(x, top + 4), 0.1f, "under the face, x " + x);
             assertEquals(0f, light.at(x, top + 12), 1e-3f, "12 pixels under it, x " + x);
             assertEquals(0f, light.at(x, top + 70), 1e-3f, "behind the slab, x " + x);
         }
@@ -280,13 +329,375 @@ class Lighting2DShadowGLTest {
         for (int x = 140; x <= 270; ++x) {
             int top = 140 - (x - 120) / 2;
             assertEquals(1f, light.at(x, top - 3), 1e-3f, "above the face, x " + x);
-            assertEquals(1f, light.at(x, top + 4), 1e-3f, "4 pixels under the face, x " + x);
+            // From the middle of the pixel to the slope; the steps of the slab move it by less than a pixel
+            double distance = (top + 4.5 - (140 - (x + 0.5 - 120) / 2)) * 2 / Math.sqrt(5) + 0.5;
+            assertEquals(left(distance, 8f), light.at(x, top + 4), 0.1f, "under the face, x " + x);
             assertEquals(0f, light.at(x, top + 12), 1e-3f, "12 pixels under it, x " + x);
             // Its bottom face is turned away from the light
             assertEquals(0f, light.at(x, top + 56), 1e-3f, "4 pixels above its bottom face, x " + x);
             assertEquals(0f, light.at(x, top + 70), 1e-3f, "behind the slab, x " + x);
         }
         runner.toEmptyScene();
+    }
+
+    // The slab of the demo (90 x 14) turned in front of the light: a face in steps the light grazes has no stripe
+    @Test
+    void aTurnedSlabHasNoStripe(SceneRunner runner) {
+        float[] corners = new float[8];
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(quad(runner, corners));
+            s.lighting.setShadowDepth(16f);
+            s.light.setSize(600f, 600f).setPosition(50f, 100f);
+        });
+        for (int zoom : new int[]{1, 2, 4})
+            assertNoStripe(runner, scene, corners, zoom);
+        runner.toEmptyScene();
+    }
+
+    // An occluder drawn by its corners, read at each frame
+    private static IOcclusionDrawer quad(SceneRunner runner, float[] corners) {
+        return (lighting, batch, camera) -> {
+            ShadowScene scene = (ShadowScene) runner.scene();
+            if (scene.occluderMaterial == null) {
+                scene.occluderMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
+                scene.occluderMaterial.retain();
+            }
+            int state = batch.state(scene.occluderMaterial, camera, ELightReception2D.NONE);
+            if (state >= 0)
+                batch.quad(state, 0, 0f, corners[0], corners[1], 0f, 0f, corners[2], corners[3], 1f, 0f, corners[4],
+                        corners[5], 1f, 1f, corners[6], corners[7], 0f, 1f, 0xFFFFFFFF);
+        };
+    }
+
+    // The corners of a slab of 90 units, turned around (180, 100), between two distances of its middle line
+    private static void turn(float[] corners, double angle, double from, double to) {
+        double cos = Math.cos(angle);
+        double sin = Math.sin(angle);
+        for (int i = 0; i < 4; ++i) {
+            double x = i == 0 || i == 3 ? -45 : 45;
+            double y = i < 2 ? from : to;
+            corners[i * 2] = (float) (180 + x * cos - y * sin);
+            corners[i * 2 + 1] = (float) (100 + x * sin + y * cos);
+        }
+    }
+
+    // The slab turned by 0 to 180 degrees, seen at this zoom
+    private static void assertNoStripe(SceneRunner runner, ShadowScene scene, float[] corners, int zoom) {
+        Camera2D camera = scene.camera2D();
+        camera.setZoomLevel(zoom);
+        camera.setViewCenter(180f, 100f);
+        Vector2f pixel = new Vector2f();
+        for (int half = 0; half <= 360; half += half < 30 ? 1 : 9) {
+            double angle = Math.toRadians(half * 0.5);
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            turn(corners, angle, -7, 7);
+            runner.frames(1);
+            Light light = new Light(scene.lighting);
+            // Along the slab, on lines under its two long faces, away from its ends: as shown (sRGB), no jump
+            for (double across = -5; across <= 5; across += 2.5) {
+                double before = -1;
+                for (int i = -26 * zoom; i <= 38 * zoom; ++i) {
+                    double along = i / (double) zoom;
+                    camera.worldToScreen((float) (180 + along * cos - across * sin),
+                            (float) (100 + along * sin + across * cos), pixel);
+                    double shown = shown(light.at((int) Math.floor(pixel.x), (int) Math.floor(pixel.y)));
+                    if (before >= 0)
+                        assertTrue(Math.abs(shown - before) < 0.14, "zoom " + zoom + ", at " + half * 0.5
+                                + " degrees, " + across + " across, " + along + " along: " + before + " then "
+                                + shown);
+                    before = shown;
+                }
+            }
+        }
+    }
+
+    @Test
+    void theLooksOfTheMatter(SceneRunner runner) {
+        // Behind the wall, another one with a gap between them (x from 176 to 191)
+        ShadowScene scene = start(runner, s -> s.grid.fill(11, 0, 1, 8, EArcadeCell.SOLID));
+        assertEquals(EOccluderLight2D.FADE, scene.lighting.getOccluderLight());
+        Light dark = new Light(scene.lighting);
+
+        scene.lighting.setShadowDepth(16f);
+        runner.frames(1);
+        Light faded = new Light(scene.lighting);
+        assertEquals(left(4, 16f), faded.at(147, 100), 1e-3f);
+
+        // Nothing enters, whatever the depth
+        scene.lighting.setOccluderLight(EOccluderLight2D.DARK);
+        runner.frames(1);
+        Light still = new Light(scene.lighting);
+        for (int y = 0; y < 200; ++y) {
+            for (int x = 0; x < 200; ++x)
+                assertEquals(dark.at(x, y), still.at(x, y), "as with the depth 0, " + x + ", " + y);
+        }
+
+        // Its own look wins over the one of the lighting
+        scene.light.setOccluderLight(EOccluderLight2D.LIT);
+        assertEquals(EOccluderLight2D.LIT, scene.lighting.occluderLightOf(scene.light));
+        runner.frames(1);
+        Light lit = new Light(scene.lighting);
+        for (int y = 1; y < 128; ++y) {
+            for (int x = 144; x < 160; ++x)
+                assertEquals(1f, lit.at(x, y), "the wall, " + x + ", " + y);
+            for (int x = 176; x < 192; ++x)
+                assertEquals(0f, lit.at(x, y), "the wall behind it, " + x + ", " + y);
+        }
+        assertEquals(0f, lit.at(168, 100), "between the two");
+        assertEquals(1f, lit.at(120, 100), "before the wall");
+
+        // Walls that touch each other are one
+        scene.grid.fill(10, 0, 1, 8, EArcadeCell.SOLID);
+        runner.frames(1);
+        lit = new Light(scene.lighting);
+        for (int x = 144; x < 192; ++x)
+            assertEquals(1f, lit.at(x, 100), "x " + x);
+        assertEquals(0f, lit.at(195, 100), "behind the three");
+
+        scene.light.setOccluderLight(null);
+        assertEquals(EOccluderLight2D.DARK, scene.lighting.occluderLightOf(scene.light));
+        runner.toEmptyScene();
+    }
+
+    // Two slabs with a gap of 4 units between them, turned by 0 to 180 degrees: each pixel of the one the light meets
+    // first is full, what is behind it dark, the other slab too. Expected by the geometry: whether the way from the
+    // light crosses a slab, away from the pixels where a step of the image decides
+    @Test
+    void theFirstOccluderIsLitWholeWhateverItsTurn(SceneRunner runner) {
+        float[] first = new float[8];
+        float[] second = new float[8];
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(quad(runner, first)).addOcclusionDrawer(quad(runner, second));
+            s.lighting.setOccluderLight(EOccluderLight2D.LIT);
+            s.light.setSize(600f, 600f).setPosition(50f, 100f);
+        });
+        Camera2D camera = scene.camera2D();
+        Vector2f world = new Vector2f();
+        for (int zoom : new int[]{1, 2, 4}) {
+            camera.setZoomLevel(zoom);
+            camera.setViewCenter(180f, 100f);
+            for (int half = 0; half <= 360; half += half < 30 ? 1 : 9) {
+                double angle = Math.toRadians(half * 0.5);
+                turn(first, angle, -16, -2);
+                turn(second, angle, 2, 16);
+                runner.frames(1);
+                Light light = new Light(scene.lighting);
+                double cos = Math.cos(angle);
+                double sin = Math.sin(angle);
+                double lightAlong = -130 * cos;
+                double lightAcross = 130 * sin;
+                double unit = 1.0 / zoom;
+                int lit = 0;
+                for (int y = 0; y < light.height; ++y) {
+                    for (int x = 0; x < light.width; ++x) {
+                        camera.screenToWorld(x + 0.5f, y + 0.5f, world);
+                        double along = (world.x - 180) * cos + (world.y - 100) * sin;
+                        double across = -(world.x - 180) * sin + (world.y - 100) * cos;
+                        if (Math.abs(along) > 60 || Math.abs(across) > 60 || onEdge(along, across + 9)
+                                || onEdge(along, across - 9))
+                            continue;
+                        String where = "zoom " + zoom + ", at " + half * 0.5 + " degrees, " + along + " along, "
+                                + across + " across";
+                        // In a slab: hidden by the other one only
+                        boolean inFirst = Math.abs(along) < 45 && Math.abs(across + 9) < 7;
+                        boolean inSecond = Math.abs(along) < 45 && Math.abs(across - 9) < 7;
+                        boolean hidden = !inFirst && crosses(lightAlong, lightAcross, along, across, -9, -unit)
+                                || !inSecond && crosses(lightAlong, lightAcross, along, across, 9, -unit);
+                        boolean seen = (inFirst || !crosses(lightAlong, lightAcross, along, across, -9, unit))
+                                && (inSecond || !crosses(lightAlong, lightAcross, along, across, 9, unit));
+                        if (hidden)
+                            assertEquals(0f, light.at(x, y), where);
+                        else if (seen)
+                            assertEquals(1f, light.at(x, y), where);
+                        if (seen && (inFirst || inSecond))
+                            ++lit;
+                    }
+                }
+                assertTrue(lit > 500 * zoom * zoom, "the slab is seen: " + lit);
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    // The center of a pixel on the edge of a slab of 90 x 14: the rounding of its corners decides whether it is in it
+    private static boolean onEdge(double along, double across) {
+        return Math.abs(Math.abs(along) - 45) < 0.01 || Math.abs(Math.abs(across) - 7) < 0.01;
+    }
+
+    // Whether a segment, in the axes of the slabs, crosses the one of 90 x 14 whose middle line is there, made larger
+    // on each side
+    private static boolean crosses(double x0, double y0, double x1, double y1, double middle, double larger) {
+        double enter = 0;
+        double leave = 1;
+        double[] from = {x0, y0 - middle};
+        double[] delta = {x1 - x0, y1 - y0};
+        double[] half = {45 + larger, 7 + larger};
+        for (int i = 0; i < 2; ++i) {
+            if (Math.abs(delta[i]) < 1e-9) {
+                if (Math.abs(from[i]) >= half[i])
+                    return false;
+                continue;
+            }
+            double a = (-half[i] - from[i]) / delta[i];
+            double b = (half[i] - from[i]) / delta[i];
+            enter = Math.max(enter, Math.min(a, b));
+            leave = Math.min(leave, Math.max(a, b));
+        }
+        return enter < leave;
+    }
+
+    // A source with a size: the slab it lights is full for each of its points
+    @Test
+    void aSourceLightsTheFirstOccluderWholeToo(SceneRunner runner) {
+        float[] corners = new float[8];
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(quad(runner, corners)).setOccluderLight(EOccluderLight2D.LIT);
+            s.light.setSize(600f, 600f).setSource(16f, 16f).setPosition(50f, 100f);
+        });
+        for (int half = 0; half <= 360; half += half < 30 ? 1 : 9) {
+            double angle = Math.toRadians(half * 0.5);
+            turn(corners, angle, -7, 7);
+            runner.frames(1);
+            Light light = new Light(scene.lighting);
+            for (int y = 40; y < 160; ++y) {
+                for (int x = 120; x < 240; ++x) {
+                    double along = (x + 0.5 - 180) * Math.cos(angle) + (y + 0.5 - 100) * Math.sin(angle);
+                    double across = -(x + 0.5 - 180) * Math.sin(angle) + (y + 0.5 - 100) * Math.cos(angle);
+                    if (Math.abs(along) < 45 && Math.abs(across) < 7 && !onEdge(along, across))
+                        assertEquals(1f, light.at(x, y), 1e-6f, "at " + half * 0.5 + " degrees, " + along + " along, "
+                                + across + " across");
+                }
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    // The end of a turned slab, away from the light: its corner cut by its long face is not a step of the end, which would
+    // turn it to the light (a few bright pixels in the dark, once zoomed)
+    @Test
+    void theEndOfATurnedSlabHasNoBrightPixel(SceneRunner runner) {
+        float[] corners = new float[8];
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(quad(runner, corners)).setShadowDepth(10f);
+            s.light.setSize(600f, 600f).setSource(26f, 10f).setPosition(214f, 168f);
+        });
+        Camera2D camera = scene.camera2D();
+        Vector2f world = new Vector2f();
+        for (int zoom : new int[]{2, 4}) {
+            camera.setZoomLevel(zoom);
+            camera.setViewCenter(214f, 130f);
+            // Turned more, the end looks at the light
+            for (int half = 2; half <= 14; ++half) {
+                double angle = Math.toRadians(half * 0.5);
+                double cos = Math.cos(angle);
+                double sin = Math.sin(angle);
+                turn(corners, angle, -6, 6);
+                runner.frames(1);
+                Light light = new Light(scene.lighting);
+                int read = 0;
+                for (int y = 0; y < light.height; ++y) {
+                    for (int x = 0; x < light.width; ++x) {
+                        camera.screenToWorld(x + 0.5f, y + 0.5f, world);
+                        double along = (world.x - 180) * cos + (world.y - 100) * sin;
+                        double across = -(world.x - 180) * sin + (world.y - 100) * cos;
+                        // Past the depth under the lit face, near the end
+                        if (along < 40 || along > 44.9 || across < -5.9 || across > -4.5)
+                            continue;
+                        ++read;
+                        assertTrue(shown(light.at(x, y)) < 0.1, "zoom " + zoom + ", at " + half * 0.5 + " degrees, "
+                                + along + " along, " + across + " across: " + shown(light.at(x, y)));
+                    }
+                }
+                assertTrue(read > 10, "pixels read: " + read);
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    // A slope of pixel art (one pixel up every few pixels) shown at zoom 4: its steps of four texels are those of one
+    // face, as at zoom 1
+    @Test
+    void aStairOfPixelArtHasNoStripeOnceZoomed(SceneRunner runner) {
+        int[] run = {2};
+        IOcclusionDrawer stair = (lighting, batch, camera) -> {
+            ShadowScene scene = (ShadowScene) runner.scene();
+            if (scene.occluderMaterial == null) {
+                scene.occluderMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
+                scene.occluderMaterial.retain();
+            }
+            int state = batch.state(scene.occluderMaterial, camera, ELightReception2D.NONE);
+            for (int x = 130; state >= 0 && x < 230; ++x) {
+                int top = 100 + (x - 130) / run[0];
+                batch.quad(state, 0, 0f, x, top, 0f, 0f, x + 1, top, 1f, 0f, x + 1, top + 24, 1f, 1f, x, top + 24, 0f,
+                        1f, 0xFFFFFFFF);
+            }
+        };
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(stair);
+            s.lighting.setShadowDepth(16f);
+            s.light.setSize(600f, 600f).setPosition(170f, 20f);
+        });
+        Camera2D camera = scene.camera2D();
+        Vector2f pixel = new Vector2f();
+        for (int zoom : new int[]{1, 4}) {
+            camera.setZoomLevel(zoom);
+            camera.setViewCenter(180f, 110f);
+            for (int steps : new int[]{1, 2, 3, 5}) {
+                run[0] = steps;
+                runner.frames(1);
+                Light light = new Light(scene.lighting);
+                // The middle of the tread of each step, away from the ends, at these depths under it
+                for (int under = 1; under <= 11; under += 5) {
+                    double before = -1;
+                    for (int x = 130 + 5 * steps; x < 215; x += steps) {
+                        camera.worldToScreen(x + steps / 2 + 0.5f, 100 + (x - 130) / steps + under - 0.5f, pixel);
+                        double shown = shown(light.at((int) Math.floor(pixel.x), (int) Math.floor(pixel.y)));
+                        if (under == 1)
+                            assertTrue(shown > 0.6, "its face is lit, zoom " + zoom + ", x " + x + ": " + shown);
+                        if (before >= 0)
+                            assertTrue(Math.abs(shown - before) < 0.1, "zoom " + zoom + ", a step every " + steps
+                                    + " pixels, " + under + " under, x " + x + ": " + before + " then " + shown);
+                        before = shown;
+                    }
+                }
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    // The depth is given in pixels at zoom 1: the band grows with the world
+    @Test
+    void theBandGrowsWithTheZoom(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> {
+            s.lighting.setShadowDepth(8f);
+            s.light.setSize(600f, 600f);
+        });
+        Camera2D camera = scene.camera2D();
+        for (int zoom : new int[]{1, 2, 4}) {
+            camera.setZoomLevel(zoom);
+            camera.setViewCenter(150f, 100f);
+            runner.frames(1);
+            assertEquals(zoom, scene.lighting.occlusion().pixelsPerUnit(), 1e-6f);
+            Light light = new Light(scene.lighting);
+            Vector2f face = camera.worldToScreen(144f, 100.5f, new Vector2f());
+            int left = Math.round(face.x);
+            int row = (int) Math.floor(face.y);
+            assertEquals(1f, light.at(left - 1, row), 1e-3f, "before the wall, zoom " + zoom);
+            for (int i = 0; i < 16 * zoom; ++i)
+                assertEquals(left(i + 1, 8f * zoom), light.at(left + i, row), 1e-3f, "zoom " + zoom + ", texel " + i);
+            assertTrue(light.at(left + 8 * zoom - 1, row) > 0f, "lit to 8 pixels at zoom 1");
+        }
+        runner.toEmptyScene();
+    }
+
+    private static double shown(double linear) {
+        return linear <= 0.0031308 ? 12.92 * linear : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055;
     }
 
     @Test
@@ -337,6 +748,8 @@ class Lighting2DShadowGLTest {
         assertTrue(shown.isSuccess(), shown.getMessage());
         JSONObject data = shown.getData();
         assertTrue(data.getBoolean("shadows"));
+        assertEquals("fade", data.getString("occluderLight"));
+        assertTrue(shown.getMessage().contains("shadows on (fade, 1 lights"), shown.getMessage());
         assertEquals(1, data.getInt("shadowLights"));
         assertEquals(1, data.getInt("occluderGrids"));
         assertEquals(8, data.getInt("occlusionCells"));
@@ -510,6 +923,9 @@ class Lighting2DShadowGLTest {
                     corner.set(0f, 0f);
                 batch.put(corner.x, corner.y);
                 batch.put(shadow.x, shadow.y, shadow.z, shadow.w);
+                // Given by a point: no size
+                batch.put(0f, 0f, 0f, 0f);
+                batch.put(0f, 0f, 0f);
             }
             batch.index(0);
             batch.index(1);

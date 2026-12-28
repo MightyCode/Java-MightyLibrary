@@ -5,14 +5,15 @@ import org.joml.Vector2fc;
 
 /**
  * A rectangle that stops the light of the lights with shadows of a lighting (Lighting2D.addOccluder): a door, a crate,
- * a moving platform. Aligned on the axes of the world, centered on its position, its size in world units; another
- * shape is drawn by an IOcclusionDrawer. Its anchor, when it has one, gives its center once per drawing of the
- * occlusion image. Main thread.
+ * a moving platform. Centered on its position, its size in world units, along the axes of the world unless turned
+ * (setRotation); another shape is drawn by an IOcclusionDrawer. Its anchor, when it has one, gives its center once per
+ * drawing of the occlusion image. Main thread.
  */
 public final class Occluder2D {
     private final Vector2f position = new Vector2f();
     private float width;
     private float height;
+    private float rotation;
     private boolean enabled = true;
     private IOccluderAnchor2D anchor;
     // The occluders of the lighting it is in, null when none
@@ -49,6 +50,18 @@ public final class Occluder2D {
 
     public float getHeight() {
         return height;
+    }
+
+    /** Its turn around its center, in radians, the way of PointLight2D.setRotation; 0 by default. */
+    public Occluder2D setRotation(float radians) {
+        if (Float.isNaN(radians) || Float.isInfinite(radians))
+            throw new IllegalArgumentException("The rotation of an occluder is a finite number: " + radians);
+        rotation = radians;
+        return this;
+    }
+
+    public float getRotation() {
+        return rotation;
     }
 
     /** An occluder turned off stops nothing, and stays in its lighting (an open door). */
@@ -98,5 +111,20 @@ public final class Occluder2D {
         else
             drawnPosition.set(position);
         return drawnPosition;
+    }
+
+    // Its four corners where it is drawn, x then y, from its top left one and clockwise when it is not turned; without
+    // a turn, the sides of its box exactly
+    void drawnCorners(float[] out) {
+        float halfWidth = width * 0.5f;
+        float halfHeight = height * 0.5f;
+        float cos = rotation == 0f ? 1f : (float) Math.cos(rotation);
+        float sin = rotation == 0f ? 0f : (float) Math.sin(rotation);
+        for (int i = 0; i < 4; ++i) {
+            float x = i == 0 || i == 3 ? -halfWidth : halfWidth;
+            float y = i < 2 ? -halfHeight : halfHeight;
+            out[i * 2] = drawnPosition.x + (x * cos - y * sin);
+            out[i * 2 + 1] = drawnPosition.y + (x * sin + y * cos);
+        }
     }
 }

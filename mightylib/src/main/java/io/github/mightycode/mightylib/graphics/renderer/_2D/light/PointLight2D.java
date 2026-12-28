@@ -10,13 +10,16 @@ import org.joml.Vector4fc;
 /**
  * A light that brightens a rectangle centered on its position: faded from its center to its edge (radial falloff,
  * an ellipse when its width and height differ), or the pattern of a texture (a halo, a stained glass), turned by its
- * rotation. Drawn by the batch: many point lights cost few draw calls. Main thread.
+ * rotation. What gives the light is a point, or a disc or an oval of a size (setSource): full over all of it, faded
+ * from its edge, its shadows soft. Drawn by the batch: many point lights cost few draw calls. Main thread.
  */
 public final class PointLight2D extends Light2D {
     private static final float[] CORNERS = {-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f};
 
     private float width;
     private float height;
+    private float sourceWidth;
+    private float sourceHeight;
     private float falloff = 2f;
     private float rotation;
     // Name of the texture of its pattern, null for none (the white texture)
@@ -26,6 +29,8 @@ public final class PointLight2D extends Light2D {
     private final Vector3f light = new Vector3f();
     private final Vector4f shadow = new Vector4f();
     private final Vector2f corner = new Vector2f();
+    // Its source in texels of the occlusion image: its segment from its center to an end, then its radius
+    private final Vector3f source = new Vector3f();
 
     /** A light of 4 x 4 world units. */
     public PointLight2D() {
@@ -55,8 +60,8 @@ public final class PointLight2D extends Light2D {
     }
 
     /**
-     * How it fades from its center (full) to its edge (none): (1 - distance)^exponent, 2 by default; 0 for no falloff
-     * (the whole rectangle, or the texture alone).
+     * How it fades from its center, or from the edge of its source (setSource), where it is full, to its edge (none):
+     * (1 - distance)^exponent, 2 by default; 0 for no falloff (the whole rectangle, or the texture alone).
      */
     public PointLight2D setFalloff(float exponent) {
         if (!(exponent >= 0f) || Float.isInfinite(exponent))
@@ -67,6 +72,32 @@ public final class PointLight2D extends Light2D {
 
     public float getFalloff() {
         return falloff;
+    }
+
+    /**
+     * The size of what gives the light (a globe, a lamp, a neon tube), in world units, centered on its position and
+     * turned with it: a disc when both are equal, else an oval with round ends; 0 and 0 (the default) for a point. The
+     * light is full over the whole source and fades from its edge, evenly around it, and its glow in the air with it;
+     * with shadows, their edge is soft, wider far from the occluder and for a larger source. At most the size of the
+     * light (the rest is not drawn). With shadows, a source costs several times the shadow of a point.
+     */
+    public PointLight2D setSource(float width, float height) {
+        if (!(width >= 0f) || !(height >= 0f) || Float.isInfinite(width) || Float.isInfinite(height))
+            throw new IllegalArgumentException("The size of the source of a light is 0 or more: " + width + " x "
+                    + height);
+        sourceWidth = width;
+        sourceHeight = height;
+        return this;
+    }
+
+    /** The width of its source as given, in world units; 0 for a point. */
+    public float getSourceWidth() {
+        return sourceWidth;
+    }
+
+    /** The height of its source as given, in world units; 0 for a point. */
+    public float getSourceHeight() {
+        return sourceHeight;
     }
 
     /** Its turn around its position, in radians. */
@@ -141,6 +172,12 @@ public final class PointLight2D extends Light2D {
         float left = region.x, right = region.y, top = region.z, bottom = region.w;
         boolean shadowed = lighting.shadowOf(this, x, y, shadow);
         IOcclusion2D occlusion = lighting.occlusion();
+        float halfSourceWidth = Math.min(sourceWidth * 0.5f, halfWidth);
+        float halfSourceHeight = Math.min(sourceHeight * 0.5f, halfHeight);
+        if (shadowed)
+            sourceInOcclusion(occlusion, x, y, halfSourceWidth, halfSourceHeight, cos, sin);
+        else
+            source.set(0f, 0f, 0f);
 
         batch.beginDraw(state);
         for (int i = 0; i < 4; ++i) {
@@ -161,6 +198,8 @@ public final class PointLight2D extends Light2D {
                 corner.set(0f, 0f);
             batch.put(corner.x, corner.y);
             batch.put(shadow.x, shadow.y, shadow.z, shadow.w);
+            batch.put(halfWidth, halfHeight, halfSourceWidth, halfSourceHeight);
+            batch.put(source.x, source.y, source.z);
         }
         batch.index(0);
         batch.index(1);
@@ -169,5 +208,15 @@ public final class PointLight2D extends Light2D {
         batch.index(2);
         batch.index(3);
         batch.endDraw();
+    }
+
+    // The segment of the source is along its longer side, its radius half of the shorter one
+    private void sourceInOcclusion(IOcclusion2D occlusion, float x, float y, float halfSourceWidth,
+                                   float halfSourceHeight, float cos, float sin) {
+        float radius = Math.min(halfSourceWidth, halfSourceHeight);
+        float alongX = halfSourceWidth - radius;
+        float alongY = halfSourceHeight - radius;
+        occlusion.toOcclusion(x + alongX * cos - alongY * sin, y + alongX * sin + alongY * cos, corner);
+        source.set(corner.x - shadow.x, corner.y - shadow.y, radius * occlusion.pixelsPerUnit());
     }
 }

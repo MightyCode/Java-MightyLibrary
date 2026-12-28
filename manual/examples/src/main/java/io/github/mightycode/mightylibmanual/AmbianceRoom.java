@@ -137,6 +137,10 @@ public class AmbianceRoom extends Scene {
         addDisplayable(wall);
         RectangleRenderer lamp = rectangle(new Color4f(1f, 1f, 0.8f, 1f), 10, 10);
         lamp.setPosition(new Vector2f(180, 60));
+        // @start region=glow
+        // A small lamp, its halo as strong as the one of a large one
+        lamp.setGlow(3f);
+        // @end
         addDisplayable(lamp);
         lifeBar = rectangle(new Color4f(0.2f, 0.9f, 0.3f, 1f), 80, 8);
         lifeBar.setReferenceCamera(screenCamera2D());

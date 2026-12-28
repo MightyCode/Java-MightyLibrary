@@ -70,6 +70,8 @@ public final class ShadowsZone {
             }
         }
         torch(40, 4);
+        // A lamp with a size over the moving platform, whose shadow has a soft edge
+        torches.addLamp(x + 60 * TILE, y + 33 * TILE, 48, 20);
 
         // The door in the wall between the first two rooms (rows 21 to 23), closed at first
         door = new Occluder2D(TILE, 3 * TILE).setPosition(x + 40 * TILE + TILE * 0.5f, y + 21 * TILE + 1.5f * TILE);

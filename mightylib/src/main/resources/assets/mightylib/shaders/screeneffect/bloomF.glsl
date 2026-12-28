@@ -10,6 +10,8 @@ out vec4 FragColor;
 // to 2 to the one above, the last pass writes the image.
 // The image given to the effect, read by the last pass
 uniform sampler2D mlBloomInput;
+// What the draws gave as glowing (Material.setGlow), read by the first pass
+uniform sampler2D mlBloomGlow;
 // The largest component of a color, sRGB encoded, from which it glows
 uniform float mlBloomThreshold;
 // Part of the way from the threshold to white over which the glow rises to its full
@@ -31,6 +33,12 @@ vec3 glowing(vec3 color) {
     return color * part;
 }
 
+// What glows at these coordinates: what its draw gave, or its bright color when that is more
+vec3 glowAt(vec2 coords) {
+    vec3 bright = glowing(screenIn(coords).rgb);
+    return mlHasGlow ? max(bright, screenAt(mlBloomGlow, coords).rgb) : bright;
+}
+
 // The 16 pixels around the corner nearest to these coordinates, cut one by one before their mean: a lone bright
 // pixel glows whatever is around it, and a filter never mixes a color before its cut
 vec3 firstLevel() {
@@ -40,7 +48,7 @@ vec3 firstLevel() {
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
             vec2 pixel = corner + vec2(x, y) - 1.5;
-            sum += WEIGHTS[x] * WEIGHTS[y] * glowing(screenIn(pixel * mlTexelSize).rgb);
+            sum += WEIGHTS[x] * WEIGHTS[y] * glowAt(pixel * mlTexelSize);
         }
     }
     return sum;
@@ -75,7 +83,7 @@ void main() {
         vec3 glow = spread() * toLinear(mlBloomTint.rgb) * mlBloomTint.a * mlBloomStrength * mlIntensity;
         FragColor = screenOut(vec4(color.rgb + glow, color.a));
     } else if (mlPass == 0) {
-        // Its share of the sum of the levels, which then never goes past 1 in a surface of 8 bits
+        // Its share of the sum of the levels: a wider halo is not a brighter one
         FragColor = vec4(firstLevel() / reached, 1.0);
     } else if (mlPass < levels) {
         FragColor = vec4(halved(), 1.0);

@@ -756,6 +756,7 @@ class ScreenEffects2DGLTest {
     static void frames(ScreenEffects2D effects, int count) {
         for (int i = 0; i < count; ++i) {
             ScreenEffectAccess.effects().update(effects);
+            ScreenEffectAccess.effects().surfaceStarting(effects);
             ScreenEffectAccess.effects().surfaceEnding(effects);
         }
     }
@@ -860,6 +861,7 @@ class ScreenEffects2DGLTest {
         glClearColor(0.8f, 0.8f, 0.8f, 1f);
         glClear(GL_COLOR_BUFFER_BIT);
         int before = redRead();
+        ScreenEffectAccess.effects().surfaceStarting(chain);
         ScreenEffectAccess.effects().surfaceEnding(chain);
         return before - redRead();
     }
@@ -888,6 +890,7 @@ class ScreenEffects2DGLTest {
             assertEquals(GL_LINEAR, effect.filter, "read as the other surfaces");
             assertEquals(GL_NEAREST, view.getFilter(), "given back");
             effect.fails = true;
+            ScreenEffectAccess.effects().surfaceStarting(chain);
             assertThrows(IllegalStateException.class,
                     () -> ScreenEffectAccess.effects().surfaceEnding(chain));
             assertEquals(GL_LINEAR, effect.filter);

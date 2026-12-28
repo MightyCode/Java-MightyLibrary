@@ -21,6 +21,26 @@ class Occluder2DTest {
     }
 
     @Test
+    void turnedAroundItsCenter() {
+        Occluder2D occluder = new Occluder2D(0.7f, 0.3f).setPosition(4.1f, 5.3f);
+        assertEquals(0f, occluder.getRotation());
+        float[] corners = new float[8];
+        occluder.placeForDrawing();
+        occluder.drawnCorners(corners);
+        assertArrayEquals(new float[]{4.1f - 0.35f, 5.3f - 0.15f, 4.1f + 0.35f, 5.3f - 0.15f, 4.1f + 0.35f,
+                5.3f + 0.15f, 4.1f - 0.35f, 5.3f + 0.15f}, corners, "not turned: the sides of its box, exactly");
+
+        // A quarter turn: x goes to y (the way of a PointLight2D)
+        assertEquals((float) Math.PI / 2, occluder.setRotation((float) Math.PI / 2).getRotation());
+        occluder.drawnCorners(corners);
+        assertArrayEquals(new float[]{4.25f, 4.95f, 4.25f, 5.65f, 3.95f, 5.65f, 3.95f, 4.95f}, corners, 1e-5f);
+
+        assertThrows(IllegalArgumentException.class, () -> occluder.setRotation(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> occluder.setRotation(Float.NEGATIVE_INFINITY));
+        assertEquals((float) Math.PI / 2, occluder.getRotation(), "kept");
+    }
+
+    @Test
     void anchorReadOncePerDrawing() {
         int[] reads = {0};
         Occluder2D occluder = new Occluder2D(1f, 1f).setPosition(9f, 9f)

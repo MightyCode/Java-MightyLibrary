@@ -15,6 +15,8 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
 - **Fichier de réglages d'effets plein écran** : les ambiances d'une scène dans une ressource rechargée à chaud, lue par la même API publique (`ScreenEffectPreset`, `architecture/effets-ecran-2d.md`) ; modèle : `ParticleEffectData`.
+- **Vitesse maximale de chute d'un corps arcade** : `ArcadeBody.setMaxFallSpeed` (unités/s) et un champ du déclarable `body` en Lua, appliqués à chaque pas (exact quand un tick fait plusieurs pas). Le jeu la borne lui-même en attendant (`PlayerState.boundFall`, `Stone.fall`). Urgence faible.
+- **Icône de fenêtre en plusieurs tailles** : `EngineConfig.setIconName` et `Window.setIcon` acceptent plusieurs images (16, 32, 48, 64 px…), GLFW prend la plus proche : une icône en pixel art reste nette dans la barre de titre et la barre des tâches. Le jeu donne une seule grande image en attendant. Urgence faible.
 
 ## Entrées : remappage et manettes
 - Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; page de changement des touches de l'écran d'options.

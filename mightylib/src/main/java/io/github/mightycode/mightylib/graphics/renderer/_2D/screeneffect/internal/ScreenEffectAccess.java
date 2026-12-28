@@ -16,6 +16,9 @@ public final class ScreenEffectAccess {
         // A tick of the view: the effects and the fade between two presets move by the delta of the clock
         void update(ScreenEffects2D effects);
 
+        // The view starts drawing its surface (Scene.setVirtualScene): the chain can be applied to it
+        void surfaceStarting(ScreenEffects2D effects);
+
         // The view ends drawing its surface, still bound (before its final pass): applied unless apply() was called
         void surfaceEnding(ScreenEffects2D effects);
 

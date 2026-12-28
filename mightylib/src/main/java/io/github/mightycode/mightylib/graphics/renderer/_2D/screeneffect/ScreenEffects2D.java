@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.GlowImage;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.ScreenEffectAccess;
 import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
@@ -58,8 +59,11 @@ public final class ScreenEffects2D {
     private FrameBuffer second;
     // Copies the result of a single pass back into the surface of the view
     private FullScreenPass copy;
+    // What the draws of the view give as glowing, made when one does and an effect reads it
+    private final GlowImage glow;
+    private boolean lastGlow;
 
-    // apply() was called since the view started this surface
+    // Since the view started this surface: what is drawn then, waiting in a batch or not, is out of the effects
     private boolean applied;
     private boolean applying;
     private boolean misuseReported;
@@ -71,6 +75,7 @@ public final class ScreenEffects2D {
     private ScreenEffects2D(IView view, FrameBuffer surface) {
         this.view = view;
         this.surface = surface;
+        glow = new GlowImage(surface, this::readsGlow);
     }
 
     // ---- Effects ----
@@ -205,14 +210,18 @@ public final class ScreenEffects2D {
             if (!misuseReported) {
                 misuseReported = true;
                 Logger.Error(Logger.CATEGORY_GL, "ScreenEffects2D.apply() of " + view.getClass().getSimpleName()
-                        + (applied ? " called twice in a frame" : " called while the surface of the view is not bound")
+                        + (surface.isBound() ? " called twice in a frame"
+                        : " called while the surface of the view is not bound")
                         + ": nothing is applied (reported once)");
             }
             return;
         }
 
-        applied = true;
-        run();
+        try {
+            run(readsGlow());
+        } finally {
+            applied = true;
+        }
     }
 
     /** Passes drawn the last time the chain was applied, the copy of a single pass included: 0 when it cost nothing. */
@@ -233,7 +242,45 @@ public final class ScreenEffects2D {
         return gpuTimer.lastMillis();
     }
 
-    private void run() {
+    /** Whether a draw of the view glowed (Material.setGlow) for an effect that reads it, at the last application. */
+    public boolean lastGlow() {
+        return lastGlow;
+    }
+
+    // A draw that glows now will be read by an effect of the frame
+    private boolean readsGlow() {
+        if (!enabled || released || applied || applying)
+            return false;
+        for (int i = 0; i < effects.size(); ++i) {
+            if (effects.get(i).readsGlow() && effects.get(i).wanted())
+                return true;
+        }
+        return false;
+    }
+
+    // Written this frame, until the effects are applied
+    boolean hasGlow() {
+        return glow.isOpen();
+    }
+
+    GlowImage glow() {
+        return glow;
+    }
+
+    private void run(boolean reads) {
+        // The effects ask whether something glows before their passes: the draws waiting may be the ones that do
+        if (reads)
+            GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+        glow.close();
+        lastGlow = glow.isOpen();
+        try {
+            applyEffects();
+        } finally {
+            glow.forget();
+        }
+    }
+
+    private void applyEffects() {
         lastPasses = 0;
         lastNanos = 0;
         if (!enabled)
@@ -375,11 +422,11 @@ public final class ScreenEffects2D {
     }
 
     /**
-     * Surfaces the chain holds now: its own (0 to 2) and the work surfaces of its effects ({@link
-     * ScreenEffect2D#surfaces}). None before the first frame with an effect to draw.
+     * Surfaces the chain holds now: its own (0 to 2), the image of what glows and the work surfaces of its effects
+     * ({@link ScreenEffect2D#surfaces}). None before the first frame with an effect to draw.
      */
     public int surfaceCount() {
-        int count = (first != null ? 1 : 0) + (second != null ? 1 : 0);
+        int count = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (glow.isCreated() ? 1 : 0);
         for (int i = 0; i < effects.size(); ++i)
             count += effects.get(i).surfaceCount();
         return count;
@@ -411,13 +458,18 @@ public final class ScreenEffects2D {
             effects.get(i).tick(seconds);
     }
 
+    private void surfaceStarting() {
+        applied = false;
+    }
+
+    // The screens and the draws waiting come after it, on the same surface: applied until the next one starts
     private void surfaceEnding() {
         if (released)
             return;
 
         if (!applied && surface.isBound())
-            run();
-        applied = false;
+            run(readsGlow());
+        applied = true;
     }
 
     private void release() {
@@ -431,6 +483,7 @@ public final class ScreenEffects2D {
             effects.get(i).releasePass();
         }
         effects.clear();
+        glow.release();
         gpuTimer.release();
         if (copy != null) {
             copy.unload();
@@ -448,6 +501,11 @@ public final class ScreenEffects2D {
         @Override
         public void update(ScreenEffects2D effects) {
             effects.update();
+        }
+
+        @Override
+        public void surfaceStarting(ScreenEffects2D effects) {
+            effects.surfaceStarting();
         }
 
         @Override

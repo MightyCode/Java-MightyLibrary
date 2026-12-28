@@ -1,0 +1,12 @@
+{
+	"shaders": {
+		"kitLinearLight2D": {
+			"files": [
+				"2D/light/light2DV.glsl",
+				"test/linearLight2DF.glsl"
+			],
+			"tags" : ["2D", "batch2D"],
+			"batch": "kitLinearLight2D"
+		}
+	}
+}

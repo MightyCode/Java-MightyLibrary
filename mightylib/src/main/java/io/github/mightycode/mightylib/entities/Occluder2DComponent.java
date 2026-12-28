@@ -11,8 +11,8 @@ import java.util.Objects;
  * ({@link EntityWorld#setLighting2D}) while the entity is in it, removed with it; placed at each drawing of the
  * occlusion image where the entity is drawn ({@link Entity#drawPosition}: between two updates, its carrier included):
  * its top left corner at the top left corner of the entity plus an offset, rounded to the pixel of the camera of the
- * lighting when it rounds its view. Its size is the one of the entity, read at each drawing, unless set. Without a
- * lighting, the occluder waits and stops nothing.
+ * lighting when it rounds its view, then turned around its center (setRotation). Its size is the one of the entity,
+ * read at each drawing, unless set. Without a lighting, the occluder waits and stops nothing.
  */
 public final class Occluder2DComponent extends EntityComponent {
     private final Occluder2D occluder;
@@ -77,6 +77,16 @@ public final class Occluder2DComponent extends EntityComponent {
     /** Whether it has its own size (setSize) instead of the one of the entity. */
     public boolean hasOwnSize() {
         return sized;
+    }
+
+    /** Its turn around the center of its box, in radians (Occluder2D.setRotation); 0 by default. */
+    public Occluder2DComponent setRotation(float radians) {
+        occluder.setRotation(radians);
+        return this;
+    }
+
+    public float rotation() {
+        return occluder.getRotation();
     }
 
     /** Turns the occluder on or off (an open door): it stays in its lighting. */

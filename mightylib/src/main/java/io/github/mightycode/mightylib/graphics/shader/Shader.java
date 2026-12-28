@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.lwjgl.opengl.GL20.*;
+import static org.lwjgl.opengl.GL30.glBindFragDataLocation;
+import static org.lwjgl.opengl.GL30.glGetFragDataLocation;
 import static org.lwjgl.opengl.GL32C.GL_GEOMETRY_SHADER;
 
 /**
@@ -46,9 +48,14 @@ public class Shader extends GLElement {
 
     // Changes with each new program (never reused, unlike the GL ids): a location found for a stamp stays valid
     private static long NextProgramStamp;
+    // The outputs of the fragment shaders: the color, and how much it glows (utils/light2D.glsl)
+    private static final String COLOR_OUTPUT = "FragColor";
+    private static final String GLOW_OUTPUT = "mlGlowColor";
+    private static final int GLOW_LOCATION = 1;
     private long programStamp;
     // The current program has an active sampler uniform
     private boolean samplesTextures;
+    private boolean writesGlow;
     // The active vertex attributes of the current program (empty before the first one)
     private List<ShaderAttribute> attributes = Collections.emptyList();
 
@@ -176,6 +183,9 @@ public class Shader extends GLElement {
         if (build.geometryId != -1)
             glAttachShader(id, build.geometryId);
         glAttachShader(id, build.fragmentId);
+        // The color, then its glow (utils/light2D.glsl), for the shaders that give no location themselves
+        glBindFragDataLocation(id, 0, COLOR_OUTPUT);
+        glBindFragDataLocation(id, GLOW_LOCATION, GLOW_OUTPUT);
         glLinkProgram(id);
         Logger.CheckOpenGLError("Link program of " + getName() + " (id : " + id + ")");
 
@@ -198,6 +208,7 @@ public class Shader extends GLElement {
         programVersion = version;
         programStamp = ++NextProgramStamp;
         samplesTextures = ReadsTextures(newProgram);
+        writesGlow = glGetFragDataLocation(newProgram, GLOW_OUTPUT) == GLOW_LOCATION;
         attributes = ReadAttributes(newProgram);
         SetSamplerUnits(newProgram, data.getSamplers());
         build = null;
@@ -273,6 +284,14 @@ public class Shader extends GLElement {
      */
     public boolean samplesTextures() {
         return samplesTextures;
+    }
+
+    /**
+     * The current program writes how much its draw glows besides its color (utils/light2D.glsl): known once linked,
+     * false before.
+     */
+    public boolean writesGlow() {
+        return writesGlow;
     }
 
     private void deleteProgram() {

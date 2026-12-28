@@ -7,7 +7,16 @@
 // picture in GAMMA and LINEAR. mlLightDither: a 4 x 4 ordered dither of one step of 8 bits added to the lit color
 // (in sRGB), against the bands of dark gradients. Replaceable by a higher source (game, mod): keep the name of the
 // function.
+// lit2D writes also how much the fragment glows (Material.setGlow), read by the full screen effects that make a halo of
+// it: a second output, dropped where the target has no glow image. The color of the shader is then its output 0: named
+// FragColor, or given by layout(location = 0).
 #include "utils/colorSpace.glsl"
+
+// The color of the fragment before the light x mlGlow, linear; the alpha of the fragment, mixed as its color
+out vec4 mlGlowColor;
+uniform float mlGlow;
+// The largest half float: above, an infinite value, which a filtered read turns into NaN
+const float GLOW_MOST = 65504.0;
 
 uniform int mlLightMode;
 // The light image, linear (RGBA16F), on the unit LightModes.IMAGE_UNIT
@@ -28,6 +37,8 @@ float lightDither() {
 
 // The color of the fragment (in the color mode of the draw), lit
 vec4 lit2D(vec4 color) {
+    vec3 glow = mlGlow > 0.0 ? (mlLinearColors ? color.rgb : toLinear(color.rgb)) * mlGlow : vec3(0.0);
+    mlGlowColor = vec4(min(glow, vec3(GLOW_MOST)), color.a);
     if (mlLightMode == 0)
         return color;
 
