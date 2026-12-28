@@ -74,6 +74,8 @@ class Inputs2DTest {
             Inputs2D.swapSides(players);
             assertEquals("Player 0: keyboard_mouse, duel_left_side", Inputs2D.devices(players, 0));
             assertEquals("Player 1: no device", Inputs2D.devices(players, 1));
+            assertEquals("last used: keyboard_mouse", Inputs2D.lastDevice(engine.inputs().player(0)));
+            assertEquals("last used: none", Inputs2D.lastDevice(engine.inputs().player(1)));
         }
     }
 

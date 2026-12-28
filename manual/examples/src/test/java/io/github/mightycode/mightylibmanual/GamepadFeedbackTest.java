@@ -3,6 +3,9 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.inputs.EGamepadType;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.InputPlayers;
+import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
@@ -42,11 +45,23 @@ class GamepadFeedbackTest {
         return gamepad;
     }
 
+    // The prompt once the player pressed a button of a gamepad of this model
+    private String promptOn(InputManager inputs, EGamepadType type) {
+        connect(type).simulateButton(Gamepad.BUTTON_WEST, 1);
+        gamepads.updateInputs();
+        inputs.updateInputs();
+        return GamepadFeedback.jumpPrompt(inputs);
+    }
+
     @Test
-    void thePromptNamesTheButtonOfTheModel() {
-        assertEquals("Press A to jump", GamepadFeedback.jumpPrompt(connect(EGamepadType.XBOX_ONE)));
-        assertEquals("Press B to jump", GamepadFeedback.jumpPrompt(connect(EGamepadType.SWITCH_PRO)));
-        assertEquals("Press Cross to jump", GamepadFeedback.jumpPrompt(connect(EGamepadType.PS5)));
+    void thePromptNamesTheInputOfTheLastDevice() {
+        InputRegistry registry = engine.engine().inputRegistry();
+        InputManager inputs = new InputManager(null, null, new InputPlayers(registry, gamepads), registry);
+        inputs.bindDefaults(true);
+        assertEquals("Press Space to jump", GamepadFeedback.jumpPrompt(inputs));
+        assertEquals("Press A to jump", promptOn(inputs, EGamepadType.XBOX_ONE));
+        assertEquals("Press B to jump", promptOn(inputs, EGamepadType.SWITCH_PRO));
+        assertEquals("Press Cross to jump", promptOn(inputs, EGamepadType.PS5));
     }
 
     @Test

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -16,14 +17,6 @@ import org.joml.Vector2i;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * The help panel of a scene of the demo: its keys and its commands (the description of a scene only says what it
@@ -170,17 +163,27 @@ public final class DemoHelp implements IUpdatable {
     }
 
     /**
+     * The first key of an action, named the same way: these lines tell the keyboard and the mouse, whatever the device
+     * used last.
+     */
+    public String key(InputAction action) {
+        return scene.context().getInputManager().text(action, InputScheme.KEYBOARD_MOUSE);
+    }
+
+    /**
      * The line of the keys of the free 3D camera (AxisId.freeCamera3DInputs), named by their labels, for keys(...):
      * moving, up and down, faster.
      */
     public String camera3DKeys() {
-        return DemoHelpText.Camera3DLine(key(GLFW_KEY_W), key(GLFW_KEY_A), key(GLFW_KEY_S), key(GLFW_KEY_D),
-                key(GLFW_KEY_SPACE), key(GLFW_KEY_LEFT_CONTROL), key(GLFW_KEY_LEFT_SHIFT));
+        return DemoHelpText.Camera3DLine(key(ActionId.MOVE_FORWARD), key(ActionId.MOVE_LEFT),
+                key(ActionId.MOVE_BACKWARD), key(ActionId.MOVE_RIGHT), key(ActionId.MOVE_UP), key(ActionId.MOVE_DOWN),
+                key(ActionId.SHIFT));
     }
 
     // The keys of the free camera named by their labels in the layout of the keyboard of the scene
     private String cameraLine(InputAction drag) {
-        return DemoHelpText.CameraLine(key(GLFW_KEY_W), key(GLFW_KEY_A), key(GLFW_KEY_S), key(GLFW_KEY_D),
+        return DemoHelpText.CameraLine(key(ActionId.MOVE_UP_2D), key(ActionId.MOVE_LEFT_2D),
+                key(ActionId.MOVE_DOWN_2D), key(ActionId.MOVE_RIGHT_2D),
                 drag.equals(ActionId.MIDDLE_CLICK) ? "middle" : "right");
     }
 

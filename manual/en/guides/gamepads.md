@@ -47,11 +47,20 @@ Two players on one screen, a "press a button to join" screen, a pad unplugged du
 
 ## The label of a button
 
-[[api:Gamepad#buttonText(int)]] names a button as the player knows it on their pad, in English: "A" or "Cross", but also
-"Menu", "Options" or "+" for `BUTTON_START`. [[api:Gamepad#axisText(int)]] does it for the triggers and the sticks: "RT",
-"R2", "ZR". Neither is ever empty: a pad that is not known gives the usual name.
+Name the action, not the button: [[api:IInputs#text(InputAction)]] gives the input that starts it on the device the player
+used last, as they know it, in English. The prompt says "Space" as long as they use the keyboard, "Cross" as soon as they
+take a PlayStation pad, and it stays right when the binding changes.
 
 [[example:GamepadFeedback#prompt]]
+
+Read from the inputs of a player (`inputs.player(1)`), it follows the devices of that player. Make the text again when
+[[api:IInputs#textsVersion]] changes, not at each tick. [[api:IInputs#texts]] gives every input of the action on that
+device, and [[api:IInputs#text(InputAction,IInputDevice)]] the one of a device you choose, for a screen that shows the
+keyboard and the pad side by side.
+
+Without an action, [[api:Gamepad#buttonText(int)]] names a button of a pad: "A" or "Cross", but also "Menu", "Options" or
+"+" for `BUTTON_START`. [[api:Gamepad#axisText(int)]] does it for the triggers and the sticks: "RT", "R2", "ZR". Neither
+is ever empty: a pad that is not known gives the usual name.
 
 To show an image, or to translate the names, choose by [[api:Gamepad#buttonLabel(int)]], what is printed on a face
 button, and [[api:Gamepad#getType]], the model.

@@ -197,6 +197,14 @@ public final class EngineScriptModules {
                 .function("heldTime", Described(action, "Real seconds since the action began to be held, 0 when it is "
                         + "not (runs in a pause), for a player or for any device").returns("seconds",
                         EScriptType.NUMBER), call -> call.result(readings(call).heldTime(action(call))))
+                .function("text", Described(action, "What to show the player for the action (\"Z\", \"Cross\", \"Left "
+                        + "Shift + Tab\"), on the device they used last; \"\" if it has no name. A new string each time: "
+                        + "keep it until textsVersion changes").returns("text", EScriptType.STRING),
+                        call -> call.result(readings(call).text(action(call))))
+                .function("textsVersion", ScriptSignature.of("A number that changes when the texts of the actions may "
+                        + "have changed (another device, another gamepad), for a player or for any device")
+                        .optional("player", EScriptType.INTEGER).returns("version", EScriptType.INTEGER),
+                        call -> call.result(readings(call, 0).textsVersion()))
                 .function("idleTime", ScriptSignature.of("Real seconds since the last input of any device in the "
                         + "window (key, button, stick, mouse), whoever plays").returns("seconds", EScriptType.NUMBER),
                         call -> call.result(inputs().idleTime()))
@@ -717,11 +725,14 @@ public final class EngineScriptModules {
     }
 
     // Those of the player given as second argument, those without player else
-    private IInputs readings(IHostCall call) {
+    private IInputs readings(IHostCall call) { return readings(call, 1); }
+
+    // The player is the argument of this index
+    private IInputs readings(IHostCall call, int argument) {
         IInputManager manager = inputs();
-        if (!call.has(1))
+        if (!call.has(argument))
             return manager;
-        int player = call.intValue(1);
+        int player = call.intValue(argument);
         if (player < 0)
             throw new ScriptException("input: a player is numbered from 0, not " + player);
         return manager.player(player);
