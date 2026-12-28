@@ -14,6 +14,9 @@ public final class InputOr implements IAction {
         this.input2 = input2;
     }
 
+    public IAction first() { return input1; }
+    public IAction second() { return input2; }
+
     @Override
     public boolean getState(IInputSource inputs) {
         return input1.getState(inputs) || input2.getState(inputs);

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.main.utils.IClock;
@@ -136,6 +137,13 @@ public interface IInputManager extends IInputs {
     ActionInput findAction(String name);
 
     Collection<ActionInput> getActions();
+
+    /**
+     * The inputs that start an action in this window, by device ({@link ActionBindings#NONE} if it is not bound).
+     * Changed by {@link #bindDefaults} and {@link #init}.
+     * @throws IllegalStateException if the action is not declared
+     */
+    ActionBindings bindings(InputAction action);
 
     /** Presses the action for player 0 during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick. */
     void simulatePress(InputAction action, int ticks);

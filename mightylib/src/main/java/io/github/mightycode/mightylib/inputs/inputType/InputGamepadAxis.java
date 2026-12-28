@@ -24,7 +24,8 @@ public final class InputGamepadAxis implements IAction {
     public InputGamepadAxis(int axis, int direction, float threshold) {
         if (direction != POSITIVE && direction != NEGATIVE)
             throw new IllegalArgumentException("Direction must be POSITIVE or NEGATIVE : " + direction);
-        if (threshold <= 0 || threshold > 1)
+        // Not a number is refused too
+        if (!(threshold > 0 && threshold <= 1))
             throw new IllegalArgumentException("Threshold must be in ]0, 1] : " + threshold);
 
         this.axis = axis;

@@ -1,8 +1,5 @@
 package io.github.mightycode.mightylib.inputs;
 
-import org.lwjgl.glfw.GLFW;
-
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -16,8 +13,8 @@ import static org.lwjgl.glfw.GLFW.*;
 final class KeyNames {
     private static final String[] NAMES = new String[KeyboardManager.KEYS];
 
-    private static final String CONSTANT_PREFIX = "GLFW_KEY_";
-    // The end of the GLFW_KEY_ constant of each key (LEFT_SHIFT): its name in a text, never shown to the player
+    // The end of the GLFW_KEY_ constant of each key (LEFT_SHIFT): its name in a text, never shown to the player. Written
+    // here rather than read from the class GLFW, which would load its native library without any window
     private static final String[] IDS = new String[KeyboardManager.KEYS];
     private static final Map<String, Integer> KEYS_BY_ID = new HashMap<>();
     // In the order of the codes
@@ -25,21 +22,21 @@ final class KeyNames {
 
     static {
         put(GLFW_KEY_SPACE, "Space");
-        put(GLFW_KEY_APOSTROPHE, "'");
-        put(GLFW_KEY_COMMA, ",");
-        put(GLFW_KEY_MINUS, "-");
-        put(GLFW_KEY_PERIOD, ".");
-        put(GLFW_KEY_SLASH, "/");
+        put(GLFW_KEY_APOSTROPHE, "APOSTROPHE", "'");
+        put(GLFW_KEY_COMMA, "COMMA", ",");
+        put(GLFW_KEY_MINUS, "MINUS", "-");
+        put(GLFW_KEY_PERIOD, "PERIOD", ".");
+        put(GLFW_KEY_SLASH, "SLASH", "/");
         for (int digit = 0; digit <= 9; ++digit)
             put(GLFW_KEY_0 + digit, String.valueOf(digit));
-        put(GLFW_KEY_SEMICOLON, ";");
-        put(GLFW_KEY_EQUAL, "=");
+        put(GLFW_KEY_SEMICOLON, "SEMICOLON", ";");
+        put(GLFW_KEY_EQUAL, "EQUAL", "=");
         for (char letter = 'A'; letter <= 'Z'; ++letter)
             put(GLFW_KEY_A + (letter - 'A'), String.valueOf(letter));
-        put(GLFW_KEY_LEFT_BRACKET, "[");
-        put(GLFW_KEY_BACKSLASH, "\\");
-        put(GLFW_KEY_RIGHT_BRACKET, "]");
-        put(GLFW_KEY_GRAVE_ACCENT, "`");
+        put(GLFW_KEY_LEFT_BRACKET, "LEFT_BRACKET", "[");
+        put(GLFW_KEY_BACKSLASH, "BACKSLASH", "\\");
+        put(GLFW_KEY_RIGHT_BRACKET, "RIGHT_BRACKET", "]");
+        put(GLFW_KEY_GRAVE_ACCENT, "GRAVE_ACCENT", "`");
         put(GLFW_KEY_WORLD_1, "World 1");
         put(GLFW_KEY_WORLD_2, "World 2");
 
@@ -66,14 +63,14 @@ final class KeyNames {
             put(GLFW_KEY_F1 + f - 1, "F" + f);
 
         for (int digit = 0; digit <= 9; ++digit)
-            put(GLFW_KEY_KP_0 + digit, "Keypad " + digit);
-        put(GLFW_KEY_KP_DECIMAL, "Keypad .");
-        put(GLFW_KEY_KP_DIVIDE, "Keypad /");
-        put(GLFW_KEY_KP_MULTIPLY, "Keypad *");
-        put(GLFW_KEY_KP_SUBTRACT, "Keypad -");
-        put(GLFW_KEY_KP_ADD, "Keypad +");
-        put(GLFW_KEY_KP_ENTER, "Keypad Enter");
-        put(GLFW_KEY_KP_EQUAL, "Keypad =");
+            put(GLFW_KEY_KP_0 + digit, "KP_" + digit, "Keypad " + digit);
+        put(GLFW_KEY_KP_DECIMAL, "KP_DECIMAL", "Keypad .");
+        put(GLFW_KEY_KP_DIVIDE, "KP_DIVIDE", "Keypad /");
+        put(GLFW_KEY_KP_MULTIPLY, "KP_MULTIPLY", "Keypad *");
+        put(GLFW_KEY_KP_SUBTRACT, "KP_SUBTRACT", "Keypad -");
+        put(GLFW_KEY_KP_ADD, "KP_ADD", "Keypad +");
+        put(GLFW_KEY_KP_ENTER, "KP_ENTER", "Keypad Enter");
+        put(GLFW_KEY_KP_EQUAL, "KP_EQUAL", "Keypad =");
 
         put(GLFW_KEY_LEFT_SHIFT, "Left Shift");
         put(GLFW_KEY_LEFT_CONTROL, "Left Control");
@@ -85,7 +82,6 @@ final class KeyNames {
         put(GLFW_KEY_RIGHT_SUPER, "Right Super");
         put(GLFW_KEY_MENU, "Menu");
 
-        readIds();
         List<String> ids = new ArrayList<>();
         for (String id : IDS) {
             if (id != null)
@@ -96,25 +92,15 @@ final class KeyNames {
 
     private KeyNames() {}
 
+    // Its constant is named like it: "Left Shift", GLFW_KEY_LEFT_SHIFT
     private static void put(int key, String name) {
-        NAMES[key] = name;
+        put(key, name.toUpperCase(Locale.ROOT).replace(' ', '_'), name);
     }
 
-    // From the constants themselves: LAST is a bound and UNKNOWN is no key
-    private static void readIds() {
-        for (Field field : GLFW.class.getFields()) {
-            String id = field.getName().startsWith(CONSTANT_PREFIX) && field.getType() == int.class
-                    ? field.getName().substring(CONSTANT_PREFIX.length()) : "";
-            if (id.isEmpty() || "LAST".equals(id) || "UNKNOWN".equals(id))
-                continue;
-            try {
-                int key = field.getInt(null);
-                IDS[key] = id;
-                KEYS_BY_ID.put(id, key);
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException("The constant " + field.getName() + " of GLFW cannot be read", e);
-            }
-        }
+    private static void put(int key, String id, String name) {
+        NAMES[key] = name;
+        IDS[key] = id;
+        KEYS_BY_ID.put(id, key);
     }
 
     // The fixed name of a key between BEGIN_KEYS and KEYS - 1; "Key <code>" for a code no GLFW key has

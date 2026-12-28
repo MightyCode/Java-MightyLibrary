@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 
@@ -84,6 +85,8 @@ public final class InputManager implements IInputManager {
     public InputRegistry registry() { return registry; }
 
     private final Map<InputAction, ActionInput> actionConfigurations;
+    // The entries of each of them, made with the binding
+    private final Map<InputAction, ActionBindings> actionBindings;
     // Signed values, not bounded, their meaning is given by their bindings (AxisBinding)
     private final Map<InputAxis, AxisInput> axisConfigurations;
 
@@ -122,6 +125,7 @@ public final class InputManager implements IInputManager {
             throw new IllegalArgumentException("The players are those of another registry of inputs");
 
         actionConfigurations = new HashMap<>();
+        actionBindings = new HashMap<>();
         axisConfigurations = new HashMap<>();
         playerInputs = new ArrayList<>();
         playerViews = Collections.unmodifiableList(playerInputs);
@@ -137,15 +141,21 @@ public final class InputManager implements IInputManager {
     @Override
     public void bindDefaults(boolean pluginInputs) {
         actionConfigurations.clear();
+        actionBindings.clear();
         axisConfigurations.clear();
         // The time of an action held by its former binding is not that of the new one
         everyone.forgetHolds();
         for (PlayerInputs player : playerInputs)
             player.forgetHolds();
         for (ActionInput actionInput : registry.defaultActions(pluginInputs))
-            actionConfigurations.put(actionInput.action(), actionInput);
+            bind(actionInput);
         for (AxisInput axisInput : registry.defaultAxes(pluginInputs))
             axisConfigurations.put(axisInput.axis(), axisInput);
+    }
+
+    private void bind(ActionInput actionInput) {
+        actionConfigurations.put(actionInput.action(), actionInput);
+        actionBindings.put(actionInput.action(), ActionBindings.Of(actionInput));
     }
 
     @Override
@@ -163,7 +173,7 @@ public final class InputManager implements IInputManager {
 
         for (ActionInput actionInput : actionInputs) {
             registry.index(actionInput.action());
-            this.actionConfigurations.put(actionInput.action(), actionInput);
+            bind(actionInput);
         }
 
         for (AxisInput axisInput : axisInputs) {
@@ -521,6 +531,12 @@ public final class InputManager implements IInputManager {
     @Override
     public Collection<ActionInput> getActions() {
         return actionConfigurations.values();
+    }
+
+    @Override
+    public ActionBindings bindings(InputAction action) {
+        registry.index(action);
+        return actionBindings.getOrDefault(action, ActionBindings.NONE);
     }
 
     // ---- Memory of the presses ----
