@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
@@ -16,14 +17,16 @@ import java.util.Set;
  * a {@link PointLight2D} ({@link Light2DComponent}, centered). Properties: {@code Color} (white), {@code Intensity}
  * (1), {@code Texture} (a texture name; none: a radial falloff), {@code Air} (intensity in the air, 0),
  * {@code Enabled} (true), {@code Shadows} (stopped by the occluders of the lighting, false), {@code ShadowDepth}
- * (its depth in the occluders in occlusion pixels; absent: the one of the lighting), {@code SourceWidth} and
- * {@code SourceHeight} (the size of what gives the light in units, a disc or an oval, {@link PointLight2D#setSource};
- * only one given: a disc; 0, a point). Its size: the box of a rectangle or an ellipse; for a point, {@code Width} and
- * {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its default kept.
+ * (its depth in the occluders in pixels at zoom 1; absent: the one of the lighting), {@code OccluderLight} (its look in
+ * the occluders, the name of an {@link EOccluderLight2D} in small or capital letters; absent: the one of the lighting),
+ * {@code SourceWidth} and {@code SourceHeight} (the size of what gives the light in units, a disc or an oval,
+ * {@link PointLight2D#setSource}; only one given: a disc; 0, a point). Its size: the box of a rectangle or an ellipse;
+ * for a point, {@code Width} and {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its
+ * default kept.
  */
 public final class MapLightFactory implements IEntityFactory {
     private static final Set<String> KNOWN = Set.of("Color", "Intensity", "Texture", "Air", "Enabled", "Shadows",
-            "ShadowDepth", "Width", "Height", "SourceWidth", "SourceHeight");
+            "ShadowDepth", "OccluderLight", "Width", "Height", "SourceWidth", "SourceHeight");
     private static final float POINT_SIZE = 2f;
 
     @Override
@@ -82,6 +85,13 @@ public final class MapLightFactory implements IEntityFactory {
             else
                 warn(object, "ShadowDepth is not a number of 0 or more, the depth of the lighting kept");
         }
+        if (properties.has("OccluderLight")) {
+            EOccluderLight2D look = OccluderLight(properties.getString("OccluderLight", ""));
+            if (look != null)
+                light.setOccluderLight(look);
+            else
+                warn(object, "OccluderLight is not fade, dark or lit, the look of the lighting kept");
+        }
 
         Entity entity = context.place(new Entity(object.name()));
         entity.add(new Light2DComponent(light));
@@ -104,6 +114,15 @@ public final class MapLightFactory implements IEntityFactory {
             return defaultValue;
         }
         return value;
+    }
+
+    // Null for an unknown name
+    private static EOccluderLight2D OccluderLight(String name) {
+        for (EOccluderLight2D look : EOccluderLight2D.values()) {
+            if (look.name().equalsIgnoreCase(name))
+                return look;
+        }
+        return null;
     }
 
     private static void warn(MapObject object, String message) {

@@ -40,12 +40,14 @@ class OccluderDeclarationTest {
         assertTrue(occluder.hasOwnSize());
         assertEquals(1f, occluder.occluder().getWidth());
         assertEquals(3f, occluder.occluder().getHeight());
+        assertEquals((float) Math.PI / 2, occluder.rotation(), 1e-6f, "degrees in the script");
         assertFalse(occluder.isEnabled());
 
         Occluder2DComponent plain = scripted("plain").component(Occluder2DComponent.class);
         assertNotNull(plain, fixture.messages(ELogLevel.ERROR).toString());
         assertFalse(plain.hasOwnSize(), "the size of the entity");
         assertEquals(0f, plain.offsetX());
+        assertEquals(0f, plain.rotation());
         assertTrue(plain.isEnabled());
     }
 
@@ -65,12 +67,29 @@ class OccluderDeclarationTest {
     }
 
     @Test
+    void aScriptTurnsItsOccluder() {
+        Entity door = scripted("door");
+        ScriptComponent script = door.component(ScriptComponent.class);
+        IScriptCall turn = EntityScriptsTest.CallOf(script, "turn").arg(-45.0);
+        assertTrue(turn.invoke(1), fixture.messages(ELogLevel.ERROR).toString());
+        assertEquals(-45.0, turn.number(0), 1e-4);
+        assertEquals((float) -Math.PI / 4, door.component(Occluder2DComponent.class).rotation(), 1e-6f);
+
+        assertFalse(EntityScriptsTest.CallOf(script, "turn").arg(1e41).invoke(1));
+        assertTrue(fixture.messages(ELogLevel.ERROR).toString().contains("occluder:setRotation: a finite number of "
+                + "degrees, got 1.0E41"), fixture.messages(ELogLevel.ERROR).toString());
+        assertEquals((float) -Math.PI / 4, door.component(Occluder2DComponent.class).rotation(), 1e-6f, "kept");
+    }
+
+    @Test
     void refusedAtTheLineOfComponents() {
         fixture.assertDisabled(scripted("badsize"), "scripts/occluder/badsize.lua:2: components.occluder: size: "
                 + "The size of an occluder is 0 or more: 1.0 x -2.0");
         fixture.assertDisabled(scripted("badoffset"), "scripts/occluder/badoffset.lua:2: components.occluder: "
                 + "offset: 2 numbers {x, y}, got 1");
+        fixture.assertDisabled(scripted("badrotation"), "scripts/occluder/badrotation.lua:2: components.occluder: "
+                + "rotation: a finite number of degrees, got Infinity");
         fixture.assertDisabled(scripted("unknown"), "scripts/occluder/unknown.lua:2: components.occluder.opaque: "
-                + "unknown field (fields: offset, size, enabled)");
+                + "unknown field (fields: offset, size, rotation, enabled)");
     }
 }

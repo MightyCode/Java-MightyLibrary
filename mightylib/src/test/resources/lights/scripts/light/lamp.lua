@@ -3,8 +3,8 @@ local Lamp = {}
 Lamp.components = {
     light = {
         size = { 3, 2 }, offset = { 1, 0.5 }, color = "#ffcc88", intensity = 1.5, air = 0.25, enabled = false,
-        shadows = true, shadowDepth = 4, falloff = 1, rotation = 90, texture = "halo",
-        source = { 1, 0.5 },
+        shadows = true, shadowDepth = 4, occluderLight = "lit", falloff = 1, rotation = 90,
+        texture = "halo", source = { 1, 0.5 },
     },
 }
 
@@ -55,6 +55,14 @@ end
 
 function Lamp:deepen(depth)
     self.light:setShadowDepth(depth)
+end
+
+function Lamp:look()
+    return self.light:occluderLight()
+end
+
+function Lamp:relook(look)
+    self.light:setOccluderLight(look)
 end
 
 function Lamp:play()

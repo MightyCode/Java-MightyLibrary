@@ -124,6 +124,13 @@ class ReferenceImagesGLTest {
         assertViews(runner, "ReferencePaths2D", DEFAULT, ZOOM, ROTATION);
     }
 
+    // The turned bars and the lamp of the first room at zoom 4: the edges of the light are pixels of the view
+    @Test
+    void lighting(SceneRunner runner) {
+        assertViews(runner, "ReferenceLighting2D", DEFAULT,
+                new View("zoom", "camera main2D zoom 4", "camera main2D move 60 45"), ROTATION);
+    }
+
     @Test
     void svgFiles(SceneRunner runner) {
         assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL, SMIL_GEOMETRY, GUI, EXPORTS);
@@ -149,7 +156,7 @@ class ReferenceImagesGLTest {
     @Test
     void aReferenceSceneGivesTheSameImageEachTime(SceneRunner runner) {
         for (String scene : List.of("ReferenceSprites2D", "ReferenceShapesText2D", "ReferencePaths2D",
-                "ReferenceSVG2D", "ReferenceColorSpace2D", "Reference3D")) {
+                "ReferenceLighting2D", "ReferenceSVG2D", "ReferenceColorSpace2D", "Reference3D")) {
             CapturedImage first = runner.start(scene).untilLoaded().capture();
             runner.frames(3);
             CapturedImage later = runner.capture();

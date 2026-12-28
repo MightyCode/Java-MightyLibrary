@@ -20,6 +20,7 @@ import io.github.mightycode.mightylibdemo.main.WorldView;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CustomLightsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutZone;
+import io.github.mightycode.mightylibdemo.scenes.lighting.EdgesZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.GlowZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.MapLightsZone;
 import io.github.mightycode.mightylibdemo.scenes.lighting.PointsZone;
@@ -33,8 +34,13 @@ import org.joml.Vector2f;
 
 import java.util.Locale;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_1;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_2;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_3;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_B;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_H;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_I;
@@ -45,11 +51,14 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_Q;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_U;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_X;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_Z;
 
 /**
  * The 2D lighting, zones of one world (DemoZones), each made by its class of the package lighting: an ambient and
@@ -61,7 +70,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
  * foreground erased around the circle with a dithered edge, an actor caught by the stone moved away or shrunk moved out to the nearest free place (or the change refused), and a
  * room whose entities are all in Lua, and what a game writes on the hooks of the lighting (a cone of light, a turned
  * occluder, a free drawing into the light image, an animated pattern, a lit shader of the demo), and hundreds of
- * torches with shadows over ten screens made by code (the cost at the scale of a game). The scene keeps the camera, the help, the keys and the text of the measures.
+ * torches with shadows over ten screens made by code (the cost at the scale of a game), and one shape turned by the
+ * mouse in front of one light, to look at the pixels where the light stops (EdgesZone). The scene keeps the camera, the
+ * help, the keys and the text of the measures.
  * ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
  */
@@ -83,6 +94,15 @@ public class Lighting2D extends Scene {
     public static final int LEVER = GLFW_KEY_K;
     public static final int ROOM_AGAIN = GLFW_KEY_I;
     public static final int CONE = GLFW_KEY_V;
+    // The zone edges, without effect out of it
+    public static final int EDGES_SHAPE = GLFW_KEY_F;
+    public static final int EDGES_LOOK = GLFW_KEY_X;
+    public static final int EDGES_LIGHT = GLFW_KEY_E;
+    public static final int EDGES_SOURCE = GLFW_KEY_Z;
+    public static final int EDGES_DEPTH = GLFW_KEY_Q;
+    public static final int EDGES_BACK = GLFW_KEY_1;
+    public static final int EDGES_FORTH = GLFW_KEY_2;
+    public static final int EDGES_CAMERA = GLFW_KEY_3;
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] POINTS = {40, 90, PointsZone.WIDTH, PointsZone.HEIGHT};
@@ -93,13 +113,15 @@ public class Lighting2D extends Scene {
     private static final float[] CUTOUT = {40, 1790, CutoutZone.WIDTH, CutoutZone.HEIGHT};
     private static final float[] SCRIPTS = {740, 1790, ScriptsZone.WIDTH, ScriptsZone.HEIGHT};
     private static final float[] CUSTOM = {1360, 90, CustomLightsZone.WIDTH, CustomLightsZone.HEIGHT};
+    private static final float[] EDGES = {1360, 550, EdgesZone.WIDTH, EdgesZone.HEIGHT};
     // Ten screens made by code, under the other zones; framed on its first four screens (framed whole, the lights
     // with shadows of the view would reach farther than the occlusion image allows)
     private static final float[] SCALE = {40, 2170, ScaleZone.WIDTH, ScaleZone.HEIGHT};
     private static final float[] SCALE_FRAME = {SCALE[0], SCALE[1], 2560, 1440};
 
     private static final Color4f AMBIENT = new Color4f(0.32f, 0.32f, 0.4f, 1f);
-    // In the zones of the shadows, the cutout, the scripts and the custom lights: a dark room lit by its lights
+    // In the zones of the shadows, the cutout, the scripts, the custom lights and the edges: a dark room lit by its
+    // lights
     private static final Color4f DARK = new Color4f(0.04f, 0.04f, 0.07f, 1f);
 
     private io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D lighting;
@@ -111,6 +133,7 @@ public class Lighting2D extends Scene {
     private CutoutZone cutout;
     private ScriptsZone scripts;
     private CustomLightsZone custom;
+    private EdgesZone edges;
     private ScaleZone scale;
     private boolean airDrawn = true;
     private boolean dark;
@@ -120,6 +143,8 @@ public class Lighting2D extends Scene {
     private Text status;
     // The reaction of the zone cutout to an actor caught in the grid, and the actors caught
     private Text cutoutStatus;
+    // What the zone edges shows
+    private Text edgesStatus;
     // Under the texts of the screen, black: the zones behind them are dark
     private TextPlate screenPlate;
     private float statusTimer;
@@ -152,7 +177,13 @@ public class Lighting2D extends Scene {
                                 + "stone (cutout)",
                         demoHelp.key(LEVER) + " pulls the lever: the lamp, the door and the torch (scripts)",
                         demoHelp.key(ROOM_AGAIN) + " leaves the room and enters it again, its state kept (scripts)",
-                        demoHelp.key(CONE) + " held turns the cone of light (custom)")
+                        demoHelp.key(CONE) + " held turns the cone of light (custom)",
+                        "the left button turns the shape, " + demoHelp.key(EDGES_BACK) + " " + demoHelp.key(EDGES_FORTH)
+                                + " by half a degree, " + demoHelp.key(EDGES_SHAPE) + " next shape (edges)",
+                        demoHelp.key(EDGES_LOOK) + " shape faded, dark or lit, " + demoHelp.key(EDGES_DEPTH)
+                                + " depth, " + demoHelp.key(EDGES_LIGHT) + " cone or point, "
+                                + demoHelp.key(EDGES_SOURCE) + " source of the point (edges)",
+                        demoHelp.key(EDGES_CAMERA) + " turns and zooms the camera around the shape, or stops (edges)")
                 .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
                         "light show occlusion", "cutout", "cutout show", "physics", "stats",
                         "tweak set demo:lighting.scale_torches 1000", "tweak set demo:lighting.scale_view_only true");
@@ -178,6 +209,7 @@ public class Lighting2D extends Scene {
         scripts = new ScriptsZone(world, shapes, resources().getResource(TileMap.class, ScriptsZone.MAP),
                 SCRIPTS[0], SCRIPTS[1]);
         custom = new CustomLightsZone(lighting, world, shapes, resources(), CUSTOM[0], CUSTOM[1]);
+        edges = new EdgesZone(lighting, shapes, EDGES[0], EDGES[1]);
         scale = new ScaleZone(lighting, world, shapes, cutout.room().set(), (int) SCALE[0], (int) SCALE[1]);
         place("points", POINTS);
         place("receptions", RECEPTIONS);
@@ -187,6 +219,7 @@ public class Lighting2D extends Scene {
         place("cutout", CUTOUT);
         place("scripts", SCRIPTS);
         place("custom", CUSTOM);
+        place("edges", EDGES);
         place("scale", SCALE_FRAME);
 
         screenPlate = new TextPlate(screenCamera2D());
@@ -196,31 +229,61 @@ public class Lighting2D extends Scene {
                 .setReference(EDirection.Up)
                 .setAlignment(ETextAlignment.Center)
                 .setPosition(new Vector2f(640, 680));
-        cutoutStatus = new Text();
-        cutoutStatus.setReferenceCamera(screenCamera2D());
-        cutoutStatus.setFontSize(16)
+        cutoutStatus = zoneStatus();
+        edgesStatus = zoneStatus();
+    }
+
+    // The text of one zone, at the top of the screen
+    private Text zoneStatus() {
+        Text text = new Text();
+        text.setReferenceCamera(screenCamera2D());
+        text.setFontSize(16)
                 .setReference(EDirection.Up)
                 .setAlignment(ETextAlignment.Center)
                 .setPosition(new Vector2f(640, 20));
+        return text;
     }
 
     private void place(String name, float[] rect) {
         zones.place(name, rect[0], rect[1], rect[2], rect[3]);
     }
 
-    // The keys of the zone cutout: the actor (the step of the physics), the stone, the shape of the zone, its edge
-    private void cutoutKeys(KeyboardManager keyboard) {
+    // The keys of the zone cutout: the actor (the step of the physics), the stone, the shape of the zone, its edge.
+    // The mouse carries the stone while the view is on the zone: the zone edges uses the same click
+    private void cutoutKeys(KeyboardManager keyboard, boolean inCutout) {
         cutout.step(keyboard.getKeyState(ACTOR_LEFT), keyboard.getKeyState(ACTOR_RIGHT),
                 keyboard.getKeyState(ACTOR_JUMP));
         if (keyboard.keyPressed(STONE))
             cutout.switchStone();
         if (keyboard.keyPressed(REACTION))
             cutout.switchReaction();
-        if (context().getInputManager().getState(ActionId.LEFT_CLICK))
+        if (inCutout && context().getInputManager().getState(ActionId.LEFT_CLICK))
             cutout.moveStone(camera2D().transformPosition(context().getMouseManager().pos()));
         cutout.changeShape(keyboard.keyPressed(RADIUS), keyboard.keyPressed(SHAPE));
         if (keyboard.keyPressed(EDGE))
             cutout.nextEdge();
+    }
+
+    // The keys and the mouse of the zone edges, while the view is on it
+    private void edgesKeys(KeyboardManager keyboard) {
+        if (context().getInputManager().getState(ActionId.LEFT_CLICK))
+            edges.turnTo(camera2D().transformPosition(context().getMouseManager().pos()));
+        if (keyboard.keyPressed(EDGES_BACK))
+            edges.turnBy(-0.5f);
+        if (keyboard.keyPressed(EDGES_FORTH))
+            edges.turnBy(0.5f);
+        if (keyboard.keyPressed(EDGES_SHAPE))
+            edges.nextShape();
+        if (keyboard.keyPressed(EDGES_LOOK))
+            edges.nextLook();
+        if (keyboard.keyPressed(EDGES_DEPTH))
+            edges.nextDepth();
+        if (keyboard.keyPressed(EDGES_LIGHT))
+            edges.switchLight();
+        if (keyboard.keyPressed(EDGES_SOURCE))
+            edges.nextSource();
+        if (keyboard.keyPressed(EDGES_CAMERA))
+            edges.switchCamera(camera2D());
     }
 
     @Override
@@ -249,21 +312,29 @@ public class Lighting2D extends Scene {
             scripts.pullLever();
         if (keyboard.keyPressed(ROOM_AGAIN))
             scripts.enterAgain();
-        // The step of the physics before the update of the entities: the zone carried is the one of the step
-        cutoutKeys(keyboard);
-        scale.step();
-
-        // A dark ambient in the rooms of the shadows, the cutout, the scripts, the custom lights and the scale
         worldView.read(camera2D());
         Vector2f viewCenter = worldView.center();
-        boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter) || inside(SCRIPTS, viewCenter)
-                || inside(CUSTOM, viewCenter) || inside(SCALE, viewCenter);
+        boolean inCutout = inside(CUTOUT, viewCenter);
+        // The step of the physics before the update of the entities: the zone carried is the one of the step
+        cutoutKeys(keyboard, inCutout);
+        scale.step();
+
+        // A dark ambient in the rooms of the shadows, the cutout, the scripts, the custom lights, the edges and the
+        // scale
+        boolean inEdges = inside(EDGES, viewCenter);
+        boolean inShadows = inEdges || inside(SHADOWS, viewCenter) || inCutout
+                || inside(SCRIPTS, viewCenter) || inside(CUSTOM, viewCenter) || inside(SCALE, viewCenter);
         if (inShadows != dark) {
             dark = inShadows;
             lighting.setAmbient(dark ? DARK : AMBIENT);
         }
 
         time += GameTime.DeltaTime();
+        if (inEdges) {
+            edgesKeys(keyboard);
+            edgesStatus.setText(edges.describe());
+        }
+        edges.update(GameTime.DeltaTime(), camera2D(), inEdges);
         cutout.update();
         receptions.update(time);
         custom.update(GameTime.DeltaTime(), keyboard.getKeyState(CONE));
@@ -300,6 +371,7 @@ public class Lighting2D extends Scene {
         shadows.display();
         cutout.display();
         custom.display(batch2D(), camera2D());
+        edges.display(batch2D(), camera2D());
         scale.display(batch2D(), camera2D());
         world.draw();
         // In front of the entities
@@ -313,6 +385,8 @@ public class Lighting2D extends Scene {
         screenPlate.display(status);
         if (inside(CUTOUT, worldView.center()))
             screenPlate.display(cutoutStatus);
+        if (inside(EDGES, worldView.center()))
+            screenPlate.display(edgesStatus);
         super.display();
         demoHelp.display();
         setAndDisplayRealScene();
@@ -332,12 +406,16 @@ public class Lighting2D extends Scene {
             status.unload();
         if (cutoutStatus != null)
             cutoutStatus.unload();
+        if (edgesStatus != null)
+            edgesStatus.unload();
         if (shadows != null)
             shadows.unload();
         if (cutout != null)
             cutout.unload();
         if (custom != null)
             custom.unload();
+        if (edges != null)
+            edges.unload();
         if (scale != null)
             scale.unload();
     }

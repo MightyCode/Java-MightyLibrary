@@ -50,6 +50,8 @@ public final class EngineResources {
     public static final String SVG_2D_BATCH = "svg2DBatch";
     // The lights of a 2D lighting added into its light image (tag batch2D, BatchFormats.LIGHT)
     public static final String LIGHT_2D = "light2D";
+    // The reduced levels of the occlusion image of a 2D lighting
+    public static final String OCCLUSION_REDUCE = "occlusionReduce";
     /** The program of the 2D particles, drawn by the batch alone. */
     public static final String PARTICLE_2D = "particle2D";
     public static final String MULTI_COLORED_SHAPE_2D = "multiColoredShape2D";
@@ -74,8 +76,8 @@ public final class EngineResources {
             COLOR_SHAPE_2D, TEXTURE_2D,
             ROUNDED_RECTANGLE_2D, CIRCLE_2D, ELLIPSE_2D, TRIANGLE_2D, ARC_2D, REGULAR_POLYGON_2D,
             POINTS_2D, GRID_2D, STROKE_2D, SPRITE_2D, SPRITE_2D_INSTANCED,
-            SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH, SVG_2D, SVG_2D_BATCH, LIGHT_2D, PARTICLE_2D,
-            MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING, SCREEN_COPY, SCREEN_INVERT,
+            SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH, SVG_2D, SVG_2D_BATCH, LIGHT_2D,
+            OCCLUSION_REDUCE, PARTICLE_2D, MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING, SCREEN_COPY, SCREEN_INVERT,
             SCREEN_VIGNETTE, SCREEN_VEIL, SCREEN_GRADING, SCREEN_BLUR, SCREEN_SHAKE, SCREEN_BLOOM,
             COLOR_SHAPE_3D, TEXTURE_3D, SKYBOX, MULTI_COLORED_LIGHTING_3D, TEXTURE_MULTIPLE_LIGHTS_3D);
 

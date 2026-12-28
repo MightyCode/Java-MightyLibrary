@@ -18,8 +18,8 @@ void main()
     float angle = distance > 1e-4 ? abs(atan(lightLocal.y, lightLocal.x)) : 0.0;
     float light = (1.0 - smoothstep(coneHalfAngle * 0.85, coneHalfAngle, angle))
             * pow(clamp(1.0 - distance, 0.0, 1.0), 1.5);
-    if (shadowValue.w > 0.5 && light > 0.0)
-        light *= shadow2D(occlusionCoords, shadowValue.xy, shadowValue.z);
+    if (light > 0.0)
+        light *= shadow2D(occlusionCoords, shadowValue);
 
     FragColor = vec4(lightValue.rgb * light, 1.0);
 }

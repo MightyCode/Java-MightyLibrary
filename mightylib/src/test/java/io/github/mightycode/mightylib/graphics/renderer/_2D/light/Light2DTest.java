@@ -69,6 +69,9 @@ class Light2DTest {
         assertEquals(-1f, light.setShadowDepth(-1f).getShadowDepth(), "back to the depth of the lighting");
         assertThrows(IllegalArgumentException.class, () -> light.setShadowDepth(Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> light.setShadowDepth(Float.POSITIVE_INFINITY));
+        assertNull(light.getOccluderLight(), "the look of its lighting by default");
+        assertEquals(EOccluderLight2D.LIT, light.setOccluderLight(EOccluderLight2D.LIT).getOccluderLight());
+        assertNull(light.setOccluderLight(null).getOccluderLight(), "back to the look of the lighting");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -84,6 +86,7 @@ class LightDeclarationTest {
         assertFalse(light.isEnabled());
         assertTrue(light.castsShadows());
         assertEquals(4f, light.getShadowDepth());
+        assertEquals(EOccluderLight2D.LIT, light.getOccluderLight());
         assertEquals(1f, light.getFalloff());
         assertEquals((float) Math.PI / 2, light.getRotation(), 1e-6f, "degrees in the script");
         assertEquals("halo", light.getTexture());
@@ -102,6 +105,7 @@ class LightDeclarationTest {
         assertTrue(defaults.isEnabled());
         assertFalse(defaults.castsShadows());
         assertTrue(defaults.getShadowDepth() < 0f, "that of the lighting");
+        assertNull(defaults.getOccluderLight(), "that of the lighting");
         assertEquals(2f, defaults.getFalloff());
         assertEquals(0f, defaults.getRotation());
         assertNull(defaults.getTexture());
@@ -148,6 +152,27 @@ class LightDeclarationTest {
         IScriptCall source = invoke(lamp, "source", 2);
         assertEquals(2.0, source.number(0));
         assertEquals(3.0, source.number(1));
+    }
+
+    @Test
+    void theScriptChoosesTheLookInTheOccluders() {
+        Entity lamp = scripted("lamp");
+        assertEquals("lit", invoke(lamp, "look", 1).string(0));
+        for (EOccluderLight2D look : EOccluderLight2D.values()) {
+            String name = look.name().toLowerCase(Locale.ROOT);
+            assertTrue(fixture.call(lamp, "relook").arg(name).invoke(), fixture.errors());
+            assertEquals(look, lightOf(lamp).light().getOccluderLight());
+            assertEquals(name, invoke(lamp, "look", 1).string(0));
+        }
+        assertFalse(fixture.call(lamp, "relook").arg("bright").invoke());
+        assertTrue(fixture.errors().contains("light:setOccluderLight: \"fade\", \"dark\" or \"lit\", got "
+                + "\"bright\""), fixture.errors());
+        assertTrue(fixture.call(lamp, "relook").invoke(), fixture.errors());
+        assertNull(lightOf(lamp).light().getOccluderLight());
+        assertTrue(invoke(lamp, "look", 1).isNone(0), "that of the lighting again");
+
+        fixture.assertDisabled(scripted("unknownlook"), "scripts/light/unknownlook.lua:2: components.light: "
+                + "occluderLight: \"fade\", \"dark\" or \"lit\", got \"LIT\"");
     }
 
     @Test

@@ -234,6 +234,10 @@ public final class DemoScenes {
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "the same picture in linear (left) and gamma (right), a ramp of greys, alpha "
                             + "blends, a filtered texture and a text, still."),
+            scene(ReferenceLighting2D.class, ReferenceLighting2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "the 2D light and its shadows, its light faded in the occluders, dark or lit whole, "
+                            + "still."),
             scene(ReferencePaths2D.class, ReferencePaths2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "vector paths with holes, both fill rules, edges that cross, curves, thick strokes "
@@ -286,6 +290,8 @@ public final class DemoScenes {
                     .zone("scripts", "Scripts: Lua lever lighting a lamp, opening a door, lowering a flame torch; stone of a cutout")
                     .zone("custom", "Custom: a cone and a turned occluder of the game, a window shaft, animated "
                             + "patterns, a lit shader")
+                    .zone("edges", "Edges: a shape turned by the mouse before a cone or a point, "
+                            + "faded, dark or lit whole")
                     .zone("scale", "Scale: hundreds of shadowed torches on ten screens, doors, platforms, "
                             + "an actor through hollow walls"),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,

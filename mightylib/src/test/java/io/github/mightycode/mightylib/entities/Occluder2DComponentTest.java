@@ -84,6 +84,15 @@ class Occluder2DComponentTest {
         assertEquals(drawn.x + 0.5f + 2f, placed.x, 1e-4f, "its top left corner at the offset");
         assertEquals(drawn.y - 1f + 0.5f, placed.y, 1e-4f);
 
+        // Turned around the center of its box, which stays in place
+        assertEquals(0f, component.rotation());
+        assertEquals(0.5f, component.setRotation(0.5f).rotation());
+        assertEquals(0.5f, component.occluder().getRotation());
+        anchorOf(component, placed);
+        assertEquals(drawn.x + 0.5f + 2f, placed.x, 1e-4f);
+        assertEquals(drawn.y - 1f + 0.5f, placed.y, 1e-4f);
+        assertThrows(IllegalArgumentException.class, () -> component.setRotation(Float.NaN));
+
         component.sizeOfEntity();
         anchorOf(component, placed);
         assertEquals(2f, component.occluder().getWidth());

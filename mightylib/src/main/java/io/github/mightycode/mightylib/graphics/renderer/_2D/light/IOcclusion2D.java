@@ -5,11 +5,12 @@ import org.joml.Vector2f;
 
 /**
  * The occlusion image of a lighting (Lighting2D.occlusion), read only: one channel, a red above one half where the
- * light of the lights with shadows stops, aligned on the axes of the world, one pixel per pixel of the camera of the
- * lighting (occlusion pixels: world units x its pixels per unit, y down). It covers the rectangle x, y, width, height
- * of occlusion pixels, drawn at the bottom left of its texture (which can be larger), its top row at the top of the
- * rectangle; outside it nothing occludes. Drawn once per frame before the lights while a light with shadows is in the
- * view. Main thread.
+ * light of the lights with shadows stops, drawn by the camera of the lighting: each of its pixels is a pixel of the
+ * view, whatever the zoom, the rotation and the place of the camera, with a margin of whole pixels around the view for
+ * the lights that reach out of it. It covers the rectangle x, y, width, height of pixels of the view (0, 0: its top
+ * left corner, y down, negative in the margin), drawn at the bottom left of its texture (which can be larger), its top
+ * row at the top of the rectangle; outside it nothing occludes. Drawn once per frame before the lights while a light
+ * with shadows is in the view. Main thread.
  */
 public interface IOcclusion2D {
     /** Whether the image was drawn for the last drawing of the light image (false: nothing occludes). */
@@ -18,10 +19,16 @@ public interface IOcclusion2D {
     /** Its texture (R8), null before its first drawing. */
     IRenderTextureBindable texture();
 
-    /** Occlusion pixel of the left side of the rectangle. */
+    /**
+     * Left side of the rectangle, in pixels of the view: 0, less with a margin, more when the view itself is larger
+     * than the limit (Lighting2D.setOcclusionLimit).
+     */
     int x();
 
-    /** Occlusion pixel of the top side of the rectangle. */
+    /**
+     * Top side of the rectangle, in pixels of the view: 0, less with a margin, more when the view itself is larger
+     * than the limit (Lighting2D.setOcclusionLimit).
+     */
     int y();
 
     /** Width of the rectangle, in pixels. */
@@ -30,7 +37,10 @@ public interface IOcclusion2D {
     /** Height of the rectangle, in pixels. */
     int height();
 
-    /** Occlusion pixels in one world unit: those of the camera of the lighting at the last drawing. */
+    /**
+     * Its pixels in one world unit at the last drawing: the pixels per unit of the camera of the lighting x its zoom
+     * (with another zoom along x than along y, the square root of their product).
+     */
     float pixelsPerUnit();
 
     /**
