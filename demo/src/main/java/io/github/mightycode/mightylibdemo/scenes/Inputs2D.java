@@ -49,8 +49,8 @@ public class Inputs2D extends Scene {
     private static final float[] ACTIONS = {20, 60, 880, 440};
     private static final float[] PLAYERS = {20, 560, 880, 140};
     private static final float[] AXES = {940, 60, 320, 200};
-    private static final float[] KEYBOARD = {940, 320, 320, 180};
-    private static final float[] CONTROLS = {940, 560, 320, 140};
+    private static final float[] KEYBOARD = {940, 300, 320, 150};
+    private static final float[] CONTROLS = {940, 490, 320, 210};
 
     private static final float TEXT_SIZE = 14f;
     // The gap between the two columns of the actions, and of the players
