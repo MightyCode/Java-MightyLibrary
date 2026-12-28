@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -144,6 +145,18 @@ public final class Gamepad implements IInputDevice {
      */
     public static String axisText(EGamepadType type, int axis) {
         return GamepadTexts.OfAxis(type, checkAxis(axis));
+    }
+
+    /**
+     * The English name of an axis pushed in a direction on a model: "Left stick up", "Right stick left"; a trigger keeps
+     * its name ("RT").
+     * @param direction {@link InputGamepadAxis#POSITIVE} (right, down) or {@link InputGamepadAxis#NEGATIVE} (left, up)
+     * @throws IllegalArgumentException for another direction
+     */
+    public static String axisText(EGamepadType type, int axis, int direction) {
+        if (direction != InputGamepadAxis.POSITIVE && direction != InputGamepadAxis.NEGATIVE)
+            throw new IllegalArgumentException("Direction must be POSITIVE or NEGATIVE : " + direction);
+        return GamepadTexts.OfAxis(type, checkAxis(axis), direction);
     }
 
     // Labels of SOUTH, EAST, WEST, NORTH
@@ -297,6 +310,12 @@ public final class Gamepad implements IInputDevice {
 
     /** The English name of the trigger or of the stick on this gamepad ({@link #axisText(EGamepadType, int)}). */
     public String axisText(int axis) { return axisText(type, axis); }
+
+    /**
+     * The English name of the axis pushed in a direction on this gamepad
+     * ({@link #axisText(EGamepadType, int, int)}).
+     */
+    public String axisText(int axis, int direction) { return axisText(type, axis, direction); }
 
     // Player of the gamepad, NO_PLAYER if none
     public int getPlayer() { return player; }

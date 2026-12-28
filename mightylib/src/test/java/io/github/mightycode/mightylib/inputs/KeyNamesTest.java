@@ -8,6 +8,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,6 +81,44 @@ class KeyNamesTest {
     @Test
     void aCodeNoKeyHasIsNamedByItsCode() {
         assertEquals("Key 33", KeyNames.Of(33));
+        assertEquals("33", KeyboardManager.keyName(33));
+        assertEquals(33, KeyboardManager.parseKey("33"));
+    }
+
+    @Test
+    void theNameOfEachKeyInATextIsReadBack() throws IllegalAccessException {
+        Map<String, Integer> keys = glfwKeys();
+        keys.remove("GLFW_KEY_LAST");
+        for (Map.Entry<String, Integer> key : keys.entrySet()) {
+            String name = key.getKey().substring("GLFW_KEY_".length());
+            assertEquals(name, KeyboardManager.keyName(key.getValue()));
+            assertEquals(key.getValue(), KeyboardManager.parseKey(name));
+            assertEquals(key.getValue(), KeyboardManager.parseKey(name.toLowerCase(Locale.ROOT)));
+        }
+        assertEquals(keys.size(), KeyboardManager.keyNames().size());
+        assertEquals("SPACE", KeyboardManager.keyNames().get(0));
+        assertThrows(UnsupportedOperationException.class, () -> KeyboardManager.keyNames().add("OTHER"));
+    }
+
+    @Test
+    void aKeyIsReadByItsCodeTooButADigitIsTheKeyOfTheDigit() {
+        assertEquals(GLFW.GLFW_KEY_ENTER, KeyboardManager.parseKey("257"));
+        assertEquals(GLFW.GLFW_KEY_1, KeyboardManager.parseKey("1"));
+    }
+
+    @Test
+    void aTextThatIsNoKeyIsRefused() {
+        for (String text : List.of("LAST", "UNKNOWN", "SHIFT", "", "-1", "31", String.valueOf(KeyboardManager.KEYS)))
+            assertThrows(IllegalArgumentException.class, () -> KeyboardManager.parseKey(text), text);
+    }
+
+    // Whatever the layout of the computer that runs the test: an AZERTY one types "&" on the first
+    @Test
+    void theRowOfTheDigitsIsLabelledByItsDigits() {
+        KeyboardManager keyboard = new KeyboardManager();
+        for (int digit = 0; digit <= 9; ++digit)
+            assertEquals(String.valueOf(digit), keyboard.keyLabel(GLFW.GLFW_KEY_0 + digit));
+        assertEquals("Keypad 1", keyboard.keyLabel(GLFW.GLFW_KEY_KP_1));
     }
 
     @Test

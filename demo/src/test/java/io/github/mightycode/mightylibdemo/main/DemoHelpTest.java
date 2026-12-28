@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylibdemo.main;
 
 import org.junit.jupiter.api.Test;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -48,15 +47,6 @@ class DemoHelpTest {
     void theCamera3DLineNamesItsKeysByTheirLabelsInTheLayout() {
         assertEquals("Z Q S D and the mouse move the camera, Space and Left Control up and down, Left Shift faster",
                 DemoHelpText.Camera3DLine("Z", "Q", "S", "D", "Space", "Left Control", "Left Shift"));
-    }
-
-    @Test
-    void aKeyOfTheRowOfTheDigitsIsNamedByItsDigitAnyOtherByItsLabel() {
-        assertEquals("1", DemoHelpText.KeyName(GLFW.GLFW_KEY_1, "&"));
-        assertEquals("0", DemoHelpText.KeyName(GLFW.GLFW_KEY_0, "à"));
-        assertEquals("9", DemoHelpText.KeyName(GLFW.GLFW_KEY_9, "9"));
-        assertEquals("Z", DemoHelpText.KeyName(GLFW.GLFW_KEY_W, "Z"));
-        assertEquals(")", DemoHelpText.KeyName(GLFW.GLFW_KEY_MINUS, ")"));
     }
 
     @Test

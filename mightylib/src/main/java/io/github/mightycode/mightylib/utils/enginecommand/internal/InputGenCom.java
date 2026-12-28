@@ -30,8 +30,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.lwjgl.glfw.GLFW;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -52,7 +50,6 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 public final class InputGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "input";
 
-    private static final String KEY_PREFIX = "GLFW_KEY_";
     private static final List<String> MOUSE_BUTTONS = Arrays.asList("left", "right", "middle");
 
     public InputGenCom() {
@@ -100,7 +97,7 @@ public final class InputGenCom extends BaseCommand {
             @Override
             public Integer parse(String word, CommandContext context) {
                 try {
-                    return parseKey(word);
+                    return KeyboardManager.parseKey(word);
                 } catch (IllegalArgumentException e) {
                     throw CommandSyntaxException.expected("a key (the end of a GLFW_KEY_ name like ENTER, A, LEFT_SHIFT, or a number)", word);
                 }
@@ -108,7 +105,7 @@ public final class InputGenCom extends BaseCommand {
 
             @Override
             public Collection<String> complete(String start, CommandContext context) {
-                return keyNames();
+                return KeyboardManager.keyNames();
             }
 
             @Override
@@ -222,13 +219,13 @@ public final class InputGenCom extends BaseCommand {
                                 .then(argument("key", key, "The key").executes(guarded(context -> {
                                     int code = context.get("key");
                                     inputManager().getKeyboardManager().simulateKey(code, Simulation.UNTIL_RELEASE);
-                                    return CommandResult.ok("Key " + keyName(code) + " held from the next tick");
+                                    return CommandResult.ok("Key " + KeyboardManager.keyName(code) + " held from the next tick");
                                 }))))
                         .then(literal("release", "Release a held key")
                                 .then(argument("key", key, "The key").executes(guarded(context -> {
                                     int code = context.get("key");
                                     inputManager().getKeyboardManager().simulateKeyRelease(code);
-                                    return CommandResult.ok("Key " + keyName(code) + " released from the next tick");
+                                    return CommandResult.ok("Key " + KeyboardManager.keyName(code) + " released from the next tick");
                                 }))))
                         .then(argument("key", key, "The end of a GLFW_KEY_ name (ENTER, BACKSPACE, A, LEFT_SHIFT...) or a number")
                                 .executes(guarded(context -> pressKey(context.get("key"), 1)))
@@ -316,7 +313,7 @@ public final class InputGenCom extends BaseCommand {
     private static CommandResult pressKey(int key, int ticks) {
         inputManager().getKeyboardManager().simulateKey(key, ticks);
 
-        return CommandResult.ok("Key " + keyName(key) + " pressed from the next tick during " + ticks + " tick(s)");
+        return CommandResult.ok("Key " + KeyboardManager.keyName(key) + " pressed from the next tick during " + ticks + " tick(s)");
     }
 
     private static InputAxis findAxis(IInputManager inputManager, String name) {
@@ -464,7 +461,7 @@ public final class InputGenCom extends BaseCommand {
             JSONArray keys = new JSONArray();
             for (int key = 0; key <= GLFW.GLFW_KEY_LAST; ++key) {
                 if (keyboard.getKeyState(key))
-                    keys.put(keyName(key));
+                    keys.put(KeyboardManager.keyName(key));
             }
             data.put("keys", keys);
             data.put("text", keyboard.getTypedText());
@@ -535,23 +532,6 @@ public final class InputGenCom extends BaseCommand {
         }
     }
 
-    // Name of a GLFW_KEY_ constant without its prefix (ENTER, A, LEFT_SHIFT...) or the GLFW number of the key
-    static int parseKey(String text) {
-        try {
-            Field field = GLFW.class.getField(KEY_PREFIX + text.toUpperCase(Locale.ROOT));
-            if (Modifier.isStatic(field.getModifiers()) && field.getType() == int.class)
-                return field.getInt(null);
-        } catch (NoSuchFieldException | IllegalAccessException ignored) {
-            // Maybe a number
-        }
-
-        try {
-            return Integer.parseInt(text);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Unknown key ->" + text + "<-, use the end of a GLFW_KEY_ name (ENTER, A, LEFT_SHIFT...) or a number");
-        }
-    }
-
     // Full identifiers and their paths alone (accepted when unique)
     private static List<String> actionNames(IInputManager inputManager) {
         List<String> names = new ArrayList<>();
@@ -580,31 +560,5 @@ public final class InputGenCom extends BaseCommand {
             names.add(scheme.identifier().path());
         }
         return names;
-    }
-
-    // Names accepted by parseKey
-    static List<String> keyNames() {
-        List<String> names = new ArrayList<>();
-        for (Field field : GLFW.class.getFields()) {
-            if (field.getName().startsWith(KEY_PREFIX) && !field.getName().equals("GLFW_KEY_LAST") && field.getType() == int.class)
-                names.add(field.getName().substring(KEY_PREFIX.length()));
-        }
-        return names;
-    }
-
-    static String keyName(int key) {
-        for (Field field : GLFW.class.getFields()) {
-            if (!field.getName().startsWith(KEY_PREFIX) || field.getName().equals("GLFW_KEY_LAST") || field.getType() != int.class)
-                continue;
-
-            try {
-                if (field.getInt(null) == key)
-                    return field.getName().substring(KEY_PREFIX.length());
-            } catch (IllegalAccessException ignored) {
-                // Public constants
-            }
-        }
-
-        return String.valueOf(key);
     }
 }

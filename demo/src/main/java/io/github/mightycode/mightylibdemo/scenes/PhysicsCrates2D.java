@@ -33,7 +33,6 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
-import io.github.mightycode.mightylibdemo.main.DemoHelpText;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesCamera;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesInput;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesLevel;
@@ -254,8 +253,7 @@ public class PhysicsCrates2D extends Scene {
                 text = "Replay " + (phase + 1) + "/" + script.phaseCount() + ": " + script.phaseName(phase)
                         + "   (arrows: take the hand)";
             } else {
-                text = "Sandbox   " + DemoHelpText.KeyName(GLFW_KEY_R,
-                        window().getKeyboardManager().keyLabel(GLFW_KEY_R)) + ": replay";
+                text = "Sandbox   " + window().getKeyboardManager().keyLabel(GLFW_KEY_R) + ": replay";
             }
             text += "\nTarget: " + crateCamera.targetName() + " (Tab)\n" + displayLine();
             // Written again only when it changes

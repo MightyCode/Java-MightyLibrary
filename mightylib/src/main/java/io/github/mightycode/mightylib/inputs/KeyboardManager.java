@@ -186,13 +186,32 @@ public final class KeyboardManager {
     }
 
     /**
+     * The name of a key in a text (a command, a file): the end of its GLFW_KEY_ constant ("LEFT_SHIFT", "W"), a
+     * position whatever the layout. The code itself for a code no constant names. {@link #keyLabel} is for the player.
+     * @throws IllegalArgumentException for a code that is not one of a key
+     */
+    public static String keyName(int key) { return KeyNames.IdOf(key); }
+
+    /**
+     * The key of a name of {@link #keyName}, in any case, or of a code written as a number ("1" is the key of the
+     * digit).
+     * @throws IllegalArgumentException for an unknown name, or a number that is not the code of a key
+     */
+    public static int parseKey(String text) { return KeyNames.Parse(text); }
+
+    /** Every name {@link #parseKey} accepts, in the order of the codes; unmodifiable. */
+    public static List<String> keyNames() { return KeyNames.Ids(); }
+
+    /**
      * The label of a key (GLFW_KEY_..., a physical position) in the layout of the system, in upper case: "Z" for
-     * GLFW_KEY_W on an AZERTY keyboard. A key the layout does not name, and the keypad, have a fixed English name
-     * ("Escape", "Left Shift", "Keypad 1"). For help texts and the binding screens; the actions read positions.
+     * GLFW_KEY_W on an AZERTY keyboard. A key of the row of the digits is named by its digit, printed on it in every
+     * layout ("1", not the "&amp;" an AZERTY one types without Shift). A key the layout does not name, and the keypad,
+     * have a fixed English name ("Escape", "Left Shift", "Keypad 1"). For help texts and the binding screens; the
+     * actions read positions. Main thread.
      */
     public String keyLabel(int key) {
         CheckKey(key);
-        if (!KeyNames.IsKeypad(key)) {
+        if (!KeyNames.IsKeypad(key) && !KeyNames.IsDigit(key)) {
             String name = glfwGetKeyName(key, 0);
             if (name != null && !name.isEmpty())
                 return name.toUpperCase(Locale.ROOT);

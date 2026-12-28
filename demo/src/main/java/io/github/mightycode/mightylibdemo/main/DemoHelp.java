@@ -163,12 +163,10 @@ public final class DemoHelp implements IUpdatable {
 
     /**
      * The label of a key (GLFW_KEY_..., a position) in the layout of the keyboard of the scene, the name the lines of
-     * the keys give it: "Z" for GLFW_KEY_W on an AZERTY keyboard; a key of the row of the digits by its digit
-     * (DemoHelpText.KeyName).
+     * the keys give it: "Z" for GLFW_KEY_W on an AZERTY keyboard.
      */
     public String key(int glfwKey) {
-        return DemoHelpText.KeyName(glfwKey,
-                scene.context().getInputManager().getKeyboardManager().keyLabel(glfwKey));
+        return scene.context().getInputManager().getKeyboardManager().keyLabel(glfwKey);
     }
 
     /**
