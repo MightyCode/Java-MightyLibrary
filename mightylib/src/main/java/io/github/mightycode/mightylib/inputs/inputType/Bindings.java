@@ -74,14 +74,15 @@ public final class Bindings {
      * inputs held together {@code key:LEFT_CONTROL+key:S}, with a choice in them
      * {@code (key:LEFT_SHIFT|key:RIGHT_SHIFT)+key:TAB}. It names positions, whatever the layout and the gamepad:
      * {@link #parse} reads it back.
-     * @throws IllegalArgumentException for an input of the game, an input with its scheme, or a choice alone, which is
-     *                                  several entries
+     * @throws IllegalArgumentException for an input of the game, an input with its scheme, a key or a click held with a
+     *                                  gamepad, or a choice alone, which is several entries
      */
     public static String format(IAction entry) { return BindingText.Format(entry); }
 
     /**
      * The entry written by {@link #format}, in upper or lower case.
-     * @throws IllegalArgumentException for a text that is not one; the message names the wrong part
+     * @throws IllegalArgumentException for a text that is not one, the message names the wrong part; or that has more
+     *                                  than 1000 characters
      */
     public static IAction parse(String text) { return BindingText.Parse(text); }
 }

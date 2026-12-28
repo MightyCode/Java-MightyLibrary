@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.inputs.MouseManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /*
  * The text of one entry of a binding, written in the file of the player (Bindings.format and parse):
@@ -28,11 +29,17 @@ final class BindingText {
 
     private static final String MIXED = "the keyboard or the mouse held with a gamepad has no text";
 
+    // The inputs are read inside each other: a damaged file is refused before it fills the stack
+    static final int MAX_LENGTH = 1000;
+
     private BindingText() {}
 
     // ---- Writing ----
 
     static String Format(IAction entry) {
+        if (entry instanceof ActionInput)
+            throw new IllegalArgumentException("The binding of an action is several entries: write each of them"
+                    + " (ActionBindings)");
         if (entry instanceof InputOr)
             throw new IllegalArgumentException("A choice between inputs is several entries: write each of them"
                     + " (ActionBindings)");
@@ -111,6 +118,11 @@ final class BindingText {
     // ---- Reading ----
 
     static IAction Parse(String text) {
+        Objects.requireNonNull(text, "text");
+        if (text.length() > MAX_LENGTH)
+            throw new IllegalArgumentException("Cannot read an input of " + text.length() + " characters, "
+                    + MAX_LENGTH + " at most: ->" + text.substring(0, 40) + "...<-");
+
         Reader reader = new Reader(text);
         IAction entry = reader.entry();
         String rest = text.substring(reader.at).trim();

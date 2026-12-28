@@ -93,7 +93,7 @@ public final class ActionBindings {
             switch (((InputSimple) input).type()) {
                 case Keyboard:
                 case Mouse:
-                    return new Group(scheme);
+                    return ((InputSimple) input).hasCode() ? new Group(scheme) : Group.OTHER;
                 case Controller:
                     return Group.GAMEPADS;
                 default:
@@ -163,9 +163,9 @@ public final class ActionBindings {
     public List<IAction> gamepads() { return gamepads; }
 
     /**
-     * The entries the engine cannot describe: an {@link IAction} of the game, and inputs of several groups held together
-     * (a key with a gamepad button). They start the action like the others, but have no text of
-     * {@link Bindings#format}. Unmodifiable.
+     * The entries the engine cannot describe: an {@link IAction} of the game, inputs of several groups held together
+     * (a key with a gamepad button), and a code that no keyboard or mouse has. They start the
+     * action like the others, but have no text of {@link Bindings#format}. Unmodifiable.
      */
     public List<IAction> others() { return others; }
 }

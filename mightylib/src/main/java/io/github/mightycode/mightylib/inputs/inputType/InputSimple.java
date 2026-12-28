@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * One key, mouse button or gamepad button, by its code and its device. An absent device (no window) is never pressed.
@@ -19,6 +20,19 @@ public final class InputSimple implements IAction {
 
     public int id() { return inputId; }
     public EInputType type() { return inputType; }
+
+    // Whether a keyboard or a mouse has the code: another one is never pressed and has no name
+    boolean hasCode() {
+        switch (inputType) {
+            case Keyboard:
+                return inputId >= GLFW.GLFW_KEY_SPACE && inputId <= GLFW.GLFW_KEY_LAST;
+            case Mouse:
+                return inputId >= 0 && inputId < MouseManager.MOUSE_BUTTONS;
+            default:
+                // Those of the gamepads refuse a wrong code
+                return true;
+        }
+    }
 
     @Override
     public boolean getState(IInputSource inputs) {
@@ -73,6 +87,9 @@ public final class InputSimple implements IAction {
 
     @Override
     public String text(IInputNames names) {
+        if (!hasCode())
+            return "";
+
         switch (inputType) {
             case Keyboard:
                 return names.key(inputId);

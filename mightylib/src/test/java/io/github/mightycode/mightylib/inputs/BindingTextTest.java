@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.InputAnd;
@@ -107,6 +108,7 @@ class BindingTextTest {
         assertNotWritten(on(InputScheme.of("test_text:left"), key), "test_text:left");
         assertNotWritten(all(key, on(InputScheme.of("test_text:left"), key)), "test_text:left");
         assertNotWritten(all(key, button(Gamepad.BUTTON_SOUTH)), "->key:A+button:SOUTH<-");
+        assertNotWritten(new ActionInput(InputAction.of("test_text:save"), key), "The binding of an action");
         assertNotWritten(null, "input of the game");
         assertNotWritten(new InputSimple(GLFW_KEY_A, EInputType.None), "no device");
         assertNotWritten(key(GLFW_KEY_UNKNOWN), "Key must be");
@@ -147,5 +149,13 @@ class BindingTextTest {
         assertRefused("key:A|key:B", "nothing is expected from ->|key:B<-");
         assertRefused("key:A)", "nothing is expected from ->)<-");
         assertRefused("key:A(key:B|key:C)", "nothing is expected from ->(key:B|key:C)<-");
+    }
+
+    // A damaged file: an error to report, not a full stack
+    @Test
+    void aTextTooLongIsRefused() {
+        for (String text : List.of("(".repeat(200_000), "key:A" + "+key:A".repeat(50_000)))
+            assertTrue(assertThrows(IllegalArgumentException.class, () -> parse(text)).getMessage().contains("1000"));
+        assertThrows(NullPointerException.class, () -> parse(null));
     }
 }
