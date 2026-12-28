@@ -569,6 +569,20 @@ class ControlsTest {
     }
 
     // The key imposed to a player is not one for the other
+    // Enter only goes back from a half to the other: the turbo gets K, that the action really leaves
+    @Test
+    void aResetOfBothHalvesGivesWhatTheyLeave() {
+        start(DUEL);
+        assertDone(choose(FIRE, LEFT_GROUP, 0, "key:ENTER"), FIRE);
+        assertDone(choose(FIRE, RIGHT_GROUP, 0, "key:K"));
+        assertDone(choose(TURBO, LEFT_GROUP, 0, "key:SPACE"));
+        assertHalves(FIRE, "key:ENTER", "key:K");
+        assertDone(controls.reset(FIRE), TURBO);
+        assertTrue(controls.isDefault(FIRE));
+        assertHalves(TURBO, "key:K", "key:M");
+        assertTrue(controls.conflicts().isEmpty());
+    }
+
     @Test
     void anInputImposedToTheOtherHalfIsFixed() {
         start(DUEL, plugin("mod", inputs -> inputs.impose(FIRE, on(RIGHT, key(GLFW_KEY_ENTER)))));

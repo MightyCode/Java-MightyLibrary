@@ -2,9 +2,11 @@ package io.github.mightycode.mightylib.inputs;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /*
  * Which action has which input at a moment, and the rules of a choice. A choice is worked out on a copy: it changes
@@ -165,7 +167,8 @@ final class ControlBoard {
 
     /*
      * These inputs for groups of an action: a choice, a removal or the defaults given back. Each input it gets is asked
-     * to those who have it; the inputs it leaves are offered in exchange, the one of the same place first.
+     * to those who have it; the inputs it leaves are offered in exchange, the one of the same place first. An input that
+     * goes from one of these groups to another is neither gained nor left.
      */
     Outcome move(ControlMember member, Map<InputGroup, List<String>> targets) {
         ControlBoard next = copy();
@@ -175,10 +178,9 @@ final class ControlBoard {
         List<Exchange> refusing = new ArrayList<>();
         EControlStatus refusal = null;
 
-        for (Map.Entry<InputGroup, List<String>> target : targets.entrySet()) {
-            InputGroup group = target.getKey();
-            Map<String, String> offers = offers(keys(member, group), target.getValue());
-            for (Map.Entry<String, String> offer : offers.entrySet()) {
+        for (Map.Entry<InputGroup, Map<String, String>> ofGroup : offers(member, targets).entrySet()) {
+            InputGroup group = ofGroup.getKey();
+            for (Map.Entry<String, String> offer : ofGroup.getValue().entrySet()) {
                 String key = offer.getKey();
                 if (member.isForbidden(key))
                     return new Outcome(EControlStatus.FORBIDDEN, this, List.of());
@@ -247,22 +249,45 @@ final class ControlBoard {
         return holder.member != member && holder.member.rule() == EConflictRule.REFUSE ? EControlStatus.REFUSED : null;
     }
 
-    // Each key gained, and the one left in exchange: that of the same place, else the first of the others (null: none)
-    private static Map<String, String> offers(List<String> current, List<String> target) {
-        List<String> left = new ArrayList<>(current);
-        left.removeAll(target);
-        Map<String, String> offers = new LinkedHashMap<>();
-        for (int place = 0; place < target.size(); ++place) {
-            if (!current.contains(target.get(place))) {
-                String before = place < current.size() ? current.get(place) : null;
-                offers.put(target.get(place), left.remove(before) ? before : null);
+    // By group, each key gained and the one left in exchange (null: none): that of the same place, else the first one left
+    // in the group, else in another of these groups on the same devices
+    private Map<InputGroup, Map<String, String>> offers(ControlMember member, Map<InputGroup, List<String>> targets) {
+        Set<String> before = new HashSet<>();
+        Set<String> after = new HashSet<>();
+        targets.forEach((group, target) -> {
+            before.addAll(keys(member, group));
+            after.addAll(target);
+        });
+
+        Map<InputGroup, Map<String, String>> offers = new LinkedHashMap<>();
+        Map<InputGroup, List<String>> leftByGroup = new LinkedHashMap<>();
+        targets.forEach((group, target) -> {
+            List<String> current = keys(member, group);
+            List<String> left = new ArrayList<>(current);
+            left.removeAll(after);
+            Map<String, String> gained = new LinkedHashMap<>();
+            for (int place = 0; place < target.size(); ++place) {
+                if (!before.contains(target.get(place))) {
+                    String samePlace = place < current.size() ? current.get(place) : null;
+                    gained.put(target.get(place), left.remove(samePlace) ? samePlace : null);
+                }
             }
-        }
-        for (Map.Entry<String, String> offer : offers.entrySet()) {
+            OfferFirst(gained, left);
+            offers.put(group, gained);
+            leftByGroup.put(group, left);
+        });
+        offers.forEach((group, gained) -> leftByGroup.forEach((other, left) -> {
+            if ((group.scheme() == null) == (other.scheme() == null))
+                OfferFirst(gained, left);
+        }));
+        return offers;
+    }
+
+    private static void OfferFirst(Map<String, String> gained, List<String> left) {
+        for (Map.Entry<String, String> offer : gained.entrySet()) {
             if (offer.getValue() == null && !left.isEmpty())
                 offer.setValue(left.remove(0));
         }
-        return offers;
     }
 
     // The holder has the offered key in place of its own, or one less; false when it must keep one
