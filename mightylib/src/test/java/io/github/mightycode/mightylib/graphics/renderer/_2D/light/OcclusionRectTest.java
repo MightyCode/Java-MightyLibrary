@@ -14,11 +14,11 @@ import static org.junit.jupiter.api.Assertions.*;
 // The rectangle of the occlusion image: the view and the lights with shadows, in whole pixels of the view, cut at the
 // limit, and the box of the world it shows
 class OcclusionRectTest {
-    private static final int WIDTH = 480;
-    private static final int HEIGHT = 272;
+    static final int WIDTH = 480;
+    static final int HEIGHT = 272;
 
     // A camera at 16 pixels per unit of a window never created: 30 x 17 units at zoom 1, centered on (15, 8.5)
-    private static Camera2D camera(float zoom, float rotation) {
+    static Camera2D camera(float zoom, float rotation) {
         try {
             Constructor<WindowInfo> constructor = WindowInfo.class.getDeclaredConstructor();
             constructor.setAccessible(true);

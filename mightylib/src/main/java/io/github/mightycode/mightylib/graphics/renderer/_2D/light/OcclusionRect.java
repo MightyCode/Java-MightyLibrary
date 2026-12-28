@@ -22,6 +22,7 @@ final class OcclusionRect {
     private final Matrix4f viewMatrix = new Matrix4f();
     private final Matrix4f projection = new Matrix4f();
     private final Vector2d point = new Vector2d();
+    private final double[] linear = new double[4];
     private int viewWidth = 1;
     private int viewHeight = 1;
     private float pixelsPerUnit = 1f;
@@ -128,6 +129,32 @@ final class OcclusionRect {
                 Math.rint((1.0 - clipY) * 0.5 * height * STEPS) / STEPS);
     }
 
+    // The inverse of ToPixel for a flat view, not rounded: NaN when the view is a line or a point. linear: 4 values
+    // written over
+    static void FromPixel(Matrix4fc view, Matrix4fc projection, double pixelX, double pixelY, int width, int height,
+                          double[] linear, Vector2d out) {
+        Linear(view, projection, width, height, linear);
+        double determinant = linear[0] * linear[3] - linear[1] * linear[2];
+        if (determinant == 0) {
+            out.set(Double.NaN, Double.NaN);
+            return;
+        }
+        ToPixel(view, projection, 0, 0, width, height, out);
+        double x = pixelX - out.x;
+        double y = pixelY - out.y;
+        out.set((linear[3] * x - linear[2] * y) / determinant, (linear[0] * y - linear[1] * x) / determinant);
+    }
+
+    // What one unit of the world along x (a, b) then along y (c, d) makes in pixels, for a flat view
+    private static void Linear(Matrix4fc view, Matrix4fc projection, int width, int height, double[] out) {
+        double halfWidth = width * 0.5;
+        double halfHeight = height * 0.5;
+        out[0] = (projection.m00() * view.m00() + projection.m10() * view.m01()) * halfWidth;
+        out[1] = -(projection.m01() * view.m00() + projection.m11() * view.m01()) * halfHeight;
+        out[2] = (projection.m00() * view.m10() + projection.m10() * view.m11()) * halfWidth;
+        out[3] = -(projection.m01() * view.m10() + projection.m11() * view.m11()) * halfHeight;
+    }
+
     // Rounds the rectangle to whole pixels, each side cut to limit pixels at most: true when it was cut
     boolean finish(int limit) {
         if (limit <= 0)
@@ -172,31 +199,20 @@ final class OcclusionRect {
 
     // The box of the world under the rectangle: its four corners turned back
     private void findWorldBox() {
-        // screen = A * world + t
-        ToPixel(viewMatrix, projection, 0, 0, viewWidth, viewHeight, point);
-        double halfWidth = viewWidth * 0.5;
-        double halfHeight = viewHeight * 0.5;
-        double a = (projection.m00() * viewMatrix.m00() + projection.m10() * viewMatrix.m01()) * halfWidth;
-        double c = (projection.m00() * viewMatrix.m10() + projection.m10() * viewMatrix.m11()) * halfWidth;
-        double b = -(projection.m01() * viewMatrix.m00() + projection.m11() * viewMatrix.m01()) * halfHeight;
-        double d = -(projection.m01() * viewMatrix.m10() + projection.m11() * viewMatrix.m11()) * halfHeight;
-        double determinant = a * d - b * c;
+        FromPixel(viewMatrix, projection, x + width * 0.5, y + height * 0.5, viewWidth, viewHeight, linear, point);
+        double determinant = linear[0] * linear[3] - linear[1] * linear[2];
         boolean flat = projection.m03() == 0f && projection.m13() == 0f && projection.m23() == 0f;
         double left = worldLeft;
         double top = worldTop;
         double right = worldRight;
         double bottom = worldBottom;
         if (flat && determinant != 0 && Double.isFinite(determinant)) {
-            double centerX = x + width * 0.5 - point.x;
-            double centerY = y + height * 0.5 - point.y;
-            double worldX = (d * centerX - c * centerY) / determinant;
-            double worldY = (a * centerY - b * centerX) / determinant;
-            double halfX = (Math.abs(d) * width + Math.abs(c) * height) * 0.5 / Math.abs(determinant);
-            double halfY = (Math.abs(b) * width + Math.abs(a) * height) * 0.5 / Math.abs(determinant);
-            left = worldX - halfX;
-            top = worldY - halfY;
-            right = worldX + halfX;
-            bottom = worldY + halfY;
+            double halfX = (Math.abs(linear[3]) * width + Math.abs(linear[2]) * height) * 0.5 / Math.abs(determinant);
+            double halfY = (Math.abs(linear[1]) * width + Math.abs(linear[0]) * height) * 0.5 / Math.abs(determinant);
+            left = point.x - halfX;
+            top = point.y - halfY;
+            right = point.x + halfX;
+            bottom = point.y + halfY;
         }
         gridX = Whole(Math.floor(left * pixelsPerUnit));
         gridY = Whole(Math.floor(top * pixelsPerUnit));

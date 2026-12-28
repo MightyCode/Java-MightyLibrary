@@ -10,7 +10,7 @@ import org.joml.Vector2f;
 /*
  * The camera of the occlusion image: the camera of the lighting (its place, its rounding, its zoom and its rotation,
  * by its own matrices), its view made larger by the margins of the image. A shape drawn by both covers the same pixels
- * of the view, whatever the zoom. It has no window.
+ * of the view, whatever the zoom. It has no window: its screen is the rectangle of the image.
  */
 final class OcclusionCamera extends Camera2D {
     // The camera of the lighting; null before the first drawing (the constructor of Camera2D writes the matrices)
@@ -19,6 +19,7 @@ final class OcclusionCamera extends Camera2D {
     private Matrix4f sourceView;
     private Matrix4f sourceProjection;
     private Vector2d point;
+    private double[] linear;
     private int viewWidth;
     private int viewHeight;
     private int x;
@@ -31,6 +32,7 @@ final class OcclusionCamera extends Camera2D {
         sourceView = new Matrix4f();
         sourceProjection = new Matrix4f();
         point = new Vector2d();
+        linear = new double[4];
         setPixelSnap(EPixelSnap.OFF);
         setName("occlusion");
     }
@@ -49,9 +51,10 @@ final class OcclusionCamera extends Camera2D {
         // Both write the matrices again
         setPixelsPerUnit(camera.getPixelsPerUnit());
         setRotation(camera.getRotation());
-        // The corner of the image, turned as the world is
+        // The corner of the image, turned as the world is; with y up (invertView) it is the bottom one
+        int cornerY = sourceProjection.m11() > 0f ? viewHeight - y - height : y;
         setPos((x / getPixelsPerUnit() - sourceView.m30()) / getZoomLevelX(),
-                (y / getPixelsPerUnit() - sourceView.m31()) / getZoomLevelY());
+                (cornerY / getPixelsPerUnit() - sourceView.m31()) / getZoomLevelY());
     }
 
     @Override
@@ -80,6 +83,20 @@ final class OcclusionCamera extends Camera2D {
     Vector2f toTexel(float worldX, float worldY, Vector2f out) {
         OcclusionRect.ToPixel(sourceView, sourceProjection, worldX, worldY, viewWidth, viewHeight, point);
         return out.set((float) (point.x - x), (float) (height - (point.y - y)));
+    }
+
+    // The screen of a drawer that chooses what it draws: the image, its margins included
+    @Override
+    public Vector2f worldToScreen(float worldX, float worldY, Vector2f out) {
+        OcclusionRect.ToPixel(sourceView, sourceProjection, worldX, worldY, viewWidth, viewHeight, point);
+        return out.set((float) (point.x - x), (float) (point.y - y));
+    }
+
+    @Override
+    public Vector2f screenToWorld(float screenX, float screenY, Vector2f out) {
+        OcclusionRect.FromPixel(sourceView, sourceProjection, (double) screenX + x, (double) screenY + y, viewWidth,
+                viewHeight, linear, point);
+        return out.set((float) point.x, (float) point.y);
     }
 
     @Override
