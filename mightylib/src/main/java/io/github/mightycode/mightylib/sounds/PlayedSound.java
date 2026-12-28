@@ -202,12 +202,15 @@ final class PlayedSound implements ISound {
         drawnPitch = 1;
     }
 
+    // Never held back by the time between two starts of its description: played again by the game, or a loop
+    boolean alwaysStarts() { return relaunched || loop; }
+
     // The variant of its description, drawn if it is not yet
     SoundData variant(SoundDraw draw) {
         if (variant == null) {
             int index = draw.variant(description.variants(), history.lastVariant);
             // A launch that may be held back is not heard yet: it counts once it is accepted
-            if (relaunched || started || description.minInterval() == 0)
+            if (alwaysStarts() || started || description.minInterval() == 0)
                 history.lastVariant = description.variants().get(index).name();
             volumePart = draw.part();
             pitchPart = draw.part();

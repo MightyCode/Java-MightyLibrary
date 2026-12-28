@@ -25,7 +25,7 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      * Launches a sound, to follow, change or play again: nothing to release. It starts at the end of the tick, once its
      * delay is over and its file loaded (it waits in silence meanwhile); an unknown name or a file that failed plays a
      * beep. It stops with the current scene, unless its settings say {@link SoundSettings#acrossScenes()}. It ends when
-     * it should start if its description finds it too soon after another
+     * it should start if its description finds it too soon after another, unless it loops
      * ({@link io.github.mightycode.mightylib.resources.sound.SoundDescription#minInterval}).
      *
      * @param settings copied: a later change of them does not touch this sound

@@ -885,18 +885,18 @@ public final class SoundService implements ISoundService {
 
     // The described sounds that start with this tick: a new launch that comes too soon after the last start of its name
     // ends at once, and only the loudest of those of this tick goes on. One that is not heard is neither held back nor
-    // counted
+    // counted. A loop is never held back: ended at its start, it would be missing for good
     private void spaceStarts() {
         if (starts.isEmpty())
             return;
-        // What the game plays again always starts, and counts for the others
+        // What always starts first: it counts for the others
         for (int i = 0; i < starts.size(); ++i) {
-            if (starts.get(i).relaunched && IsHeard(starts.get(i)))
+            if (starts.get(i).alwaysStarts() && IsHeard(starts.get(i)))
                 starts.get(i).history.lastStart = clock;
         }
         for (int i = 0; i < starts.size(); ++i) {
             PlayedSound sound = starts.get(i);
-            if (!sound.relaunched && IsHeard(sound))
+            if (!sound.alwaysStarts() && IsHeard(sound))
                 space(sound, sound.history);
         }
         for (int i = 0; i < starts.size(); ++i) {
