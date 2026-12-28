@@ -30,6 +30,12 @@ public interface IOptionBlock {
     /** Gives their defaults to its options: the player asked for those of the page. */
     void setDefaults();
 
+    /**
+     * What the player reads while no row is selected, such as what {@link #setDefaults} could not do, asked at each
+     * tick; empty by default.
+     */
+    default String description() { return ""; }
+
     /** Its page is no longer shown, its rows are already unloaded: releases the rest; nothing by default. */
     default void unload() {
         // Nothing but its rows

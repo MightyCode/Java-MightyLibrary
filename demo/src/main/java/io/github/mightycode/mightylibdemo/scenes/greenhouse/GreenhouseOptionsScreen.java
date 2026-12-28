@@ -41,7 +41,8 @@ import java.util.Set;
 /**
  * A screen of options written by a game over the public classes of the engine alone, for another layout than the one of
  * OptionsScreen: every option in a single list, a heading by page, the description beside it. It shows those of the
- * engine and of any plugin too, and the inputs of the actions by the block of their type. For a virtual screen of 1280 x 720.
+ * engine and of any plugin too, and the inputs of the actions by the block of their type. For a virtual screen of
+ * 1280 x 720.
  */
 public final class GreenhouseOptionsScreen extends Screen {
     public static final Identifier IDENTIFIER = Identifier.of("greenhouse", "options");
@@ -111,6 +112,9 @@ public final class GreenhouseOptionsScreen extends Screen {
                     if (made.add(block)) {
                         for (IOptionRow row : block.createRows())
                             top = line(row, top);
+                        // The next row may be under another heading of the block: its own is written again
+                        if (!option.heading().isEmpty())
+                            heading = null;
                     }
                     continue;
                 }
@@ -142,6 +146,14 @@ public final class GreenhouseOptionsScreen extends Screen {
     }
 
     private Collection<IOptionBlock> blocks() { return new LinkedHashSet<>(blockOf.values()); }
+
+    private String wordsOfBlocks() {
+        for (IOptionBlock block : blocks()) {
+            if (!block.description().isEmpty())
+                return block.description();
+        }
+        return "";
+    }
 
     private void show() {
         shownOptions = options.version();
@@ -388,7 +400,7 @@ public final class GreenhouseOptionsScreen extends Screen {
                 highlight(line, selected);
             line.row.display();
         }
-        description.setText(selectedLine == null ? "" : selectedLine.row.description(selected));
+        description.setText(selectedLine == null ? wordsOfBlocks() : selectedLine.row.description(selected));
         texts.forEach(Text::display);
     }
 

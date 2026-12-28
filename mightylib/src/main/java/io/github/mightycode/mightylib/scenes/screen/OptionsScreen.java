@@ -576,13 +576,16 @@ public final class OptionsScreen extends Screen {
             group().select(selected);
     }
 
-    // As high as the longest one, for the rows not to move with the selection. A block says what it wants
+    // As high as the longest one, for the rows not to move with the selection. A block says what it wants: a line more
+    // than the description of its options, for what the player can do
     private void placeDescription() {
         float height = blocks.isEmpty() ? 0 : line * BLOCK_LINES;
         descriptionText.setMaxWidth(width);
         for (Option<?> option : shown) {
-            if (!option.description().isEmpty())
-                height = Math.max(height, descriptionText.setText(option.description()).size().y);
+            if (option.description().isEmpty())
+                continue;
+            float own = descriptionText.setText(option.description()).size().y;
+            height = Math.max(height, blockOf.containsKey(option) ? own + line : own);
         }
         describe(null);
         descriptionText.setText(NOTHING);
@@ -611,6 +614,9 @@ public final class OptionsScreen extends Screen {
                 widgetRows.add(row);
                 lines.add(new Line(row));
             } else if (made.add(block)) {
+                // The next row may be under another heading of the block: its own is written again
+                if (headed)
+                    heading = null;
                 if (headed || !hasHeading(block))
                     addRows(block);
                 else
@@ -619,7 +625,6 @@ public final class OptionsScreen extends Screen {
         }
         waiting.forEach(this::addRows);
 
-        // Once they are all known: the screen unloads those it was given, whatever happens
         float top = 0;
         for (Line each : lines) {
             each.height = each.row.height(rowWidth());
@@ -628,6 +633,7 @@ public final class OptionsScreen extends Screen {
                 area.add(element, top, each.height, placed ? moved -> { } : each::placeAt);
                 placed = true;
             }
+            each.inArea = true;
             top += each.height;
         }
     }
@@ -655,8 +661,12 @@ public final class OptionsScreen extends Screen {
     }
 
     private void unloadRows() {
-        for (Line each : lines)
+        for (Line each : lines) {
             each.row.unload();
+            // The group unloads those it was given: not the ones of a page that failed on the way
+            if (!each.inArea)
+                each.row.elements().forEach(GUI::unload);
+        }
         lines.clear();
         widgetRows.clear();
     }
@@ -935,7 +945,7 @@ public final class OptionsScreen extends Screen {
         boolean moved = selected != described;
         if (moved)
             describe(selected);
-        String words = describedRow == null ? NOTHING : describedRow.description(selected);
+        String words = describedRow == null ? wordsOfBlocks() : describedRow.description(selected);
         if (!words.equals(description)) {
             description = words;
             descriptionText.setText(words);
@@ -945,6 +955,14 @@ public final class OptionsScreen extends Screen {
         MouseManager mouse = context().getMouseManager();
         if (moved && !tabs.isEmpty() && mouse.posX() == mouse.oldPosX() && mouse.posY() == mouse.oldPosY())
             showTab(selected instanceof Button && tabs.contains(selected) ? tabs.indexOf(selected) : page);
+    }
+
+    private String wordsOfBlocks() {
+        for (IOptionBlock block : blocks) {
+            if (!block.description().isEmpty())
+                return block.description();
+        }
+        return NOTHING;
     }
 
     private void describe(GUI element) {
@@ -1021,6 +1039,7 @@ public final class OptionsScreen extends Screen {
         float height;
         // Where the area is scrolled now
         float top;
+        boolean inArea;
 
         Line(IOptionRow row) { this.row = row; }
 

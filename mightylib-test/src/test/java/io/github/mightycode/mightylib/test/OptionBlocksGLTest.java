@@ -77,6 +77,13 @@ class OptionBlocksGLTest {
             .heading("Views");
     private static final Option<Boolean> DOWN = Option.toggle("blocks:down", false).label("Down").page("Headings")
             .heading("Moves");
+    // A block between two rows of the same heading, that ends under another one
+    private static final Option<Boolean> FIRST = Option.toggle("blocks:first", false).label("First").page("Between")
+            .heading("Fight");
+    private static final Option<Integer> BETWEEN = points("Between", new PointsType(), "Between").heading("Fight");
+    private static final Option<Boolean> LAST = Option.toggle("blocks:last", false).label("Last").page("Between")
+            .heading("Fight");
+    private static final Option<Integer> END = points("End", new PointsType(), "Between").heading("Walk");
     private static final int LONG = 20;
     private static final List<Option<Integer>> LINES = lines();
 
@@ -87,13 +94,19 @@ class OptionBlocksGLTest {
         return lines;
     }
 
+    // Its block fails after a row of the screen and one of its own
+    private static final class FailingType extends PointsType {}
+
+    private static final Option<Boolean> FINE = Option.toggle("blocks:fine", false).label("Fine").page("Failing");
+    private static final Option<Integer> FAILING = points("Failing", new FailingType(), "Failing");
+
     // Every block made and not unloaded, and the rows of all of them
     private static final List<Points> OPEN = new ArrayList<>();
     private static int openRows, madeRows;
     private static float seconds;
 
     /** A line by option: its label, one point less, one point more; "Reset" on request, in a third column. */
-    private static final class Points implements IOptionBlock {
+    private static class Points implements IOptionBlock {
         final List<Option<Integer>> options;
         private final OptionWidgetLook look;
         private final OptionDraft draft;
@@ -222,8 +235,16 @@ class OptionBlocksGLTest {
                         registry.options().register(BEFORE).register(SPEED).register(AFTER).register(FORCE)
                                 .register(OTHER).register(BARE_POINTS).register(BARE).register(UP).register(LOOK)
                                 .register(DOWN).register(HEADED_POINTS)
+                                .register(FIRST).register(BETWEEN).register(LAST).register(END)
+                                .register(FINE).register(FAILING)
                                 .pages("Team", "Long", "Replaced", "Headings")
                                 .block(PointsType.class, Points::new)
+                                .block(FailingType.class, (options, look, draft) -> new Points(options, look, draft) {
+                                    @Override
+                                    public List<? extends IOptionRow> createRows() {
+                                        throw new IllegalStateException("No row for " + options);
+                                    }
+                                })
                                 .block(OtherType.class, (options, look, draft) -> fail("replaced"));
                         LINES.forEach(line -> registry.options().register(line));
                     }))
@@ -343,6 +364,15 @@ class OptionBlocksGLTest {
         assertTrue(options.get(LOOK));
         press(GLFW_KEY_DOWN);
         assertEquals("Defaults", selectedLabel());
+    }
+
+    // The rows of the block are together: what follows it is not read under its last heading
+    @Test
+    void aHeadingIsWrittenAgainAfterABlock() {
+        open("Between", new OptionsScreen().setFontSize(20));
+        List<String> texts = texts();
+        texts.retainAll(List.of("Fight", "First", "Between=5", "End=5", "Last"));
+        assertEquals(List.of("Fight", "First", "Between=5", "End=5", "Fight", "Last"), texts);
     }
 
     // A few lines at a time: the heading comes back with the first row under it
@@ -476,6 +506,22 @@ class OptionBlocksGLTest {
         OPEN.get(0).changed = true;
         runner.frames(2);
         assertEquals("Line" + (LONG - 5) + "+", selectedLabel());
+    }
+
+    // The rows made before the failure are in no group yet
+    @Test
+    void aPageThatFailsLeavesNothing() {
+        open("Team");
+        press(GLFW_KEY_ESCAPE);
+        runner.frames(2);
+        Map<String, Integer> before = runner.leakSnapshot();
+        open("Between");
+        screen.group().select(button("Failing"));
+        runner.frames(1);
+        assertThrows(IllegalStateException.class, () -> press(GLFW_KEY_ENTER));
+        runner.scene().screens().closeAll();
+        runner.frames(2);
+        runner.assertNoLeak(before);
     }
 
     @Test
