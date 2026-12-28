@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
+import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2i;
 
@@ -16,6 +17,9 @@ public final class WindowConfig {
     // Null: the default of the project (EngineConfig.setScaleMode)
     private EScaleMode scaleMode;
     private Color4f borderColor = new Color4f(0, 0, 0, 1);
+
+    // Empty: those of the project (EngineConfig.setIconName)
+    private Icon[] icons = {};
 
     // In WINDOWED mode; null: centered (PlayerDisplay)
     private Vector2i position;
@@ -87,6 +91,15 @@ public final class WindowConfig {
         return this;
     }
 
+    /**
+     * The icon of the window, already loaded, in one image or in several sizes ({@link Window#setIcon}); none (by
+     * default) for the icon of the project ({@link EngineConfig#setIconName}).
+     */
+    public WindowConfig setIcon(Icon... icons) {
+        this.icons = icons.clone();
+        return this;
+    }
+
     /** The window this one belongs to: it stays above it, is centered on it and closes with it. */
     public WindowConfig setParent(WindowContext parent) {
         this.parent = parent;
@@ -131,6 +144,9 @@ public final class WindowConfig {
     // A copy
     public Color4f getBorderColor() { return borderColor.copy(); }
 
+    /** A copy of the icons given to {@link #setIcon}, empty for the icon of the project. */
+    public Icon[] getIcon() { return icons.clone(); }
+
     public WindowContext getParent() { return parent; }
 
     public boolean isModal() { return modal; }
@@ -147,7 +163,8 @@ public final class WindowConfig {
     }
 
     // The display may differ from the asked one (ContextManager.allowedDisplay)
-    WindowCreationInfo toCreationInfo(long parentWindowId, DisplaySettings display, EScaleMode defaultScaleMode) {
+    WindowCreationInfo toCreationInfo(long parentWindowId, DisplaySettings display, EScaleMode defaultScaleMode,
+                                      Icon[] projectIcons) {
         WindowCreationInfo info = new WindowCreationInfo();
         info.Display = display.copy();
         info.Position = position;
@@ -155,6 +172,7 @@ public final class WindowConfig {
         info.ScaleMode = scaleMode != null ? scaleMode : defaultScaleMode;
         info.BorderColor = getBorderColor();
         info.WindowName = title;
+        info.Icons = icons.length > 0 ? icons.clone() : projectIcons;
         info.ParentWindowId = parentWindowId;
         return info;
     }

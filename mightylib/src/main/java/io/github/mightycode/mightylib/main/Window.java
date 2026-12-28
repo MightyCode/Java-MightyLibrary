@@ -16,8 +16,9 @@ import org.lwjgl.glfw.Callbacks;
 import org.lwjgl.glfw.GLFWImage;
 import org.lwjgl.system.MemoryStack;
 
-import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 import static org.lwjgl.glfw.GLFW.*;
@@ -48,6 +49,8 @@ public final class Window {
     private long screen;
     // Last position in WINDOWED mode, to come back there from another mode; null: centered
     private Vector2i windowedPosition;
+    // One per size, empty for the icon of the system
+    private Icon[] icons;
     // The display was changed while the window was minimized: placed when it is restored
     private boolean displayWaitsRestore;
     // Draws the window again from its refresh callback (Context.redrawWindow), null before it joins a context
@@ -62,6 +65,7 @@ public final class Window {
 
         info.windowName = wci.WindowName;
         parentWindowId = wci.ParentWindowId;
+        icons = wci.Icons;
         display = wci.Display.copy();
         windowedPosition = wci.Position == null ? null : new Vector2i(wci.Position);
         info.mode = display.getMode();
@@ -201,6 +205,10 @@ public final class Window {
         // Make the OpenGL context current, with the default state of the engine's contexts
         glContext = GLContext.ofWindow(info.windowName, info.windowId, shareWith);
         glContext.setVsync(display.isVsync());
+
+        // Before it is shown: never seen with the icon of the system
+        if (icons.length > 0)
+            applyIcons();
 
         // Make the window visible (never under the test kit)
         if (!engine.isHiddenWindows())
@@ -453,18 +461,41 @@ public final class Window {
         }
     }
 
-    public void setIcon(Icon icon){
-        // Wayland takes the icon from the .desktop file of the application
+    /**
+     * The icon of the window, in one image or in several sizes (16, 32, 48 pixels...): the system takes the closest one
+     * to the size it shows. None: the icon of the system. An icon not loaded is reported and left out. Does nothing on
+     * Wayland, where the icon comes from the {@code .desktop} file of the application.
+     */
+    public void setIcon(Icon... icons){
+        this.icons = icons.clone();
+        if (info.isWindowCreated())
+            applyIcons();
+    }
+
+    private void applyIcons() {
         if (!WindowPlatform.CanSetWindowIcon())
             return;
-        ByteBuffer pixels = icon.getPixels();
-        if (pixels == null) {
-            Logger.Warn(Logger.CATEGORY_RESOURCES, "The icon " + icon.getDataName() + " is not loaded: not set");
+
+        List<Icon> loaded = new ArrayList<>();
+        for (Icon icon : icons) {
+            if (icon.getPixels() != null)
+                loaded.add(icon);
+            else
+                Logger.Warn(Logger.CATEGORY_RESOURCES, "The icon " + icon.getDataName() + " is not loaded: not set");
+        }
+        if (loaded.isEmpty()) {
+            // The icon already there stays when none of those given can be set
+            if (icons.length == 0)
+                glfwSetWindowIcon(info.windowId, null);
             return;
         }
+
         // GLFW copies the pixels during the call
-        try (GLFWImage.Buffer images = GLFWImage.malloc(1)) {
-            images.get(0).set(icon.getWidth(), icon.getHeight(), pixels);
+        try (GLFWImage.Buffer images = GLFWImage.malloc(loaded.size())) {
+            for (int i = 0; i < loaded.size(); ++i) {
+                Icon icon = loaded.get(i);
+                images.get(i).set(icon.getWidth(), icon.getHeight(), icon.getPixels());
+            }
             glfwSetWindowIcon(info.windowId, images);
         }
     }

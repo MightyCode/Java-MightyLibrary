@@ -13,6 +13,7 @@ import org.json.JSONObject;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 
 /**
@@ -190,6 +191,12 @@ public final class Resources {
         public void setGLElementSink(Resources resources, IGLElementSink sink) { resources.setGLElementSink(sink); }
 
         @Override
+        public <T extends DataType> List<T> loadBeforeInit(Resources resources, Class<T> type, List<String> names,
+                                                           String owner) {
+            return resources.loadBeforeInit(type, names, owner);
+        }
+
+        @Override
         public boolean isReady(Resources resources, DataType data, String owner) {
             return resources.owners.isReady(owner, data);
         }
@@ -272,17 +279,50 @@ public final class Resources {
             return;
 
         // Init all loaders
-        for (ResourceLoader loader : loaders){
-            loader.attachTo(this);
-            Map<String, DataType> map = new ConcurrentHashMap<>();
-            loader.create(map);
-            for (DataType data : map.values())
-                data.attachTo(this);
-            resources.put(loader.getType(), map);
-            fallbacks.register(loader, map);
-        }
+        for (ResourceLoader loader : loaders)
+            register(loader);
 
         initialized = true;
+    }
+
+    // The data of this loader enter the registry, once (loadBeforeInit can do it before init)
+    private void register(ResourceLoader loader) {
+        if (resources.containsKey(loader.getType()))
+            return;
+
+        loader.attachTo(this);
+        Map<String, DataType> map = new ConcurrentHashMap<>();
+        loader.create(map);
+        for (DataType data : map.values())
+            data.attachTo(this);
+        resources.put(loader.getType(), map);
+        fallbacks.register(loader, map);
+    }
+
+    /**
+     * Main thread, before init: registers this type alone, then loads those of these data that exist, held by the
+     * owner, and waits for them. What the engine shows before its first load (the icon of its window): the type must
+     * depend on no other one. An unknown name is left out, the caller reports it; a data that failed is reported and
+     * returned not loaded.
+     */
+    <T extends DataType> List<T> loadBeforeInit(Class<T> type, List<String> names, String owner) {
+        if (initialized)
+            throw new IllegalStateException("The resources are already initialized");
+
+        ResourceLoader loader = getLoader(type);
+        if (loader == null)
+            throw new IllegalStateException(NoLoaderMessage(type));
+        register(loader);
+
+        List<T> found = new ArrayList<>();
+        for (String name : names) {
+            if (!isExistingResource(type, name))
+                continue;
+            reference(type, name, owner);
+            found.add(getResource(type, name));
+        }
+        notCancellable(this::finishSteps);
+        return found;
     }
 
     // ---- Fallbacks (see FallbackRegistry) ----
@@ -326,11 +366,16 @@ public final class Resources {
         if (firstLoadDone)
             return;
 
-        // Not cancellable (an incomplete first load leaves the game without its resources): the interruption is noted
-        // and cleared, else each sleep of the wait would throw at once, then set again at the end
+        // Not cancellable: an incomplete first load leaves the game without its resources
+        notCancellable(this::loadFirst);
+    }
+
+    // Runs a loading that returns whether the thread was interrupted during it. The interruption is noted and cleared,
+    // else each sleep of the wait would throw at once, then set again at the end
+    private static void notCancellable(BooleanSupplier loading) {
         boolean interrupted = Thread.interrupted();
         try {
-            interrupted |= loadFirst();
+            interrupted |= loading.getAsBoolean();
         } finally {
             if (interrupted)
                 Thread.currentThread().interrupt();
@@ -339,7 +384,6 @@ public final class Resources {
 
     // The first load to its end; returns whether the thread was interrupted during it
     private boolean loadFirst() {
-        boolean interrupted = false;
         // Fallbacks first: they replace the data still loading
         loadFallbacks();
 
@@ -357,9 +401,17 @@ public final class Resources {
             loadEngineBatch();
         }
 
-        // Main context steps may depend on worker results, so keep processing until everything is done
+        boolean interrupted = finishSteps();
+        finishLoading();
+        return interrupted;
+    }
+
+    // Main context steps may depend on worker results, so keep processing until everything is done. Returns whether the
+    // thread was interrupted meanwhile
+    private boolean finishSteps() {
+        boolean interrupted = false;
         while (true) {
-            process(-1);
+            scheduler.process(-1);
             if (finishedCurrentLoading())
                 break;
 
@@ -372,8 +424,6 @@ public final class Resources {
                 interrupted = true;
             }
         }
-
-        finishLoading();
         return interrupted;
     }
 

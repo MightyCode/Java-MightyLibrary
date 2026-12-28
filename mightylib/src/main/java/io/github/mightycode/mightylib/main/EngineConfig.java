@@ -74,7 +74,8 @@ public final class EngineConfig {
     // Longest delta of the game for one tick, in seconds; 0 = 4 ticks
     private float maxGameDelta;
     private boolean interpolation = true;
-    private String iconName;
+    // One per size, empty for the icon of the system
+    private List<String> iconNames = List.of();
     private IMonitorSelector monitorSelector = MonitorSelectors.Primary();
 
     // Null: no gain tree, every sound keeps a gain of 1
@@ -304,11 +305,13 @@ public final class EngineConfig {
     }
 
     /**
-     * The icon of the main window, by its name in the resources: {@code "icon"} for {@code icon/icon.png}; null (by
-     * default) for the one of the system. It must be loaded when the engine starts.
+     * The icon of the windows, by its name in the resources: {@code "icon"} for {@code icon/icon.png}; none (by
+     * default) for the one of the system. Several names give the same icon in several sizes ({@code "icon16", "icon"}):
+     * the system takes the closest one to the size it shows. The engine loads them before its window opens: no batch
+     * has to hold them. A window can have its own ({@link WindowConfig#setIcon}).
      */
-    public EngineConfig setIconName(String iconName) {
-        this.iconName = iconName;
+    public EngineConfig setIconName(String... iconNames) {
+        this.iconNames = List.of(iconNames);
         return this;
     }
 
@@ -890,7 +893,8 @@ public final class EngineConfig {
     public boolean isInterpolation() { return interpolation; }
     /** Longest time the game moves in one tick, in seconds: the one given, else 4 / TPS. */
     public float getMaxGameDelta() { return maxGameDelta > 0 ? maxGameDelta : 4f / tps; }
-    public String getIconName() { return iconName; }
+    /** The names given to {@link #setIconName}, empty for the icon of the system. */
+    public List<String> getIconNames() { return iconNames; }
     public IMonitorSelector getMonitorSelector() { return monitorSelector; }
     public String getGainTreePath() { return gainTreePath; }
 
