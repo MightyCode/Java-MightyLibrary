@@ -95,7 +95,8 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `assets/mightylib/gamecontrollerdb.txt` (+ `gamecontrollerdb.LICENSE.txt`) | SDL_GameControllerDB (mdqinc), commit `22de0d7ef9fe1e6f852a50a9403a7a48f9be30ad` (2026-11-16), licence zlib | libre : garder la licence à côté du fichier |
 | `models/stand/stall.obj`, `textures/world/stallTexture.png` | probablement un tutoriel OpenGL | **inconnu** |
 | `textures/world/container*.png/jpg` | probablement LearnOpenGL | **inconnu**, à vérifier |
-| `textures/world/*.png`, `gui/*`, `shaderEffects/*`, `icon/icon.png` (et `demo/src/main/package/icon.*`, faites à partir d'elle) | inconnu (peut-être créés par l'auteur) | **à confirmer** |
+| `textures/world/*.png`, `gui/*`, `shaderEffects/*` | inconnu (peut-être créés par l'auteur) | **à confirmer** |
+| Logo du moteur : `logo/*`, `icon/icon*.png`, `demo/src/main/package/icon.*`, `manual/overrides/assets/images/*` | dessiné par programme pour le projet (`tools/make_logo.py`, lettres comprises : aucune police) | aucune |
 | `sounds/select*` (ogg, wav, mp3, flac) | inconnu (probablement créés par l'auteur) | **à confirmer** |
 | `sounds/chime.wav` | généré par programme pour le projet (arpège de cloches, mono) | aucune |
 | `sounds/throwwind.wav`, `sounds/throwimpact*.wav` (vent et impacts de `Throw2D`) | généré par programme pour le projet (`tools/make_throw_sounds.py`) | aucune |
