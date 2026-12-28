@@ -115,3 +115,26 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/controls-page`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A)
+Branche `feature/controls-page`, poussée, sans PR. Étapes 1 à 8 faites, un commit par étape, plus un pour un défaut du bloc trouvé à l'étape 7 et un pour un défaut de `Button` trouvé par la suite complète.
+
+**Écarts avec le plan**
+- Étape 1 : la remise de plusieurs actions ne compare pas les actions demandées entre elles ; une remise refusée est retentée groupe par groupe.
+- Étape 2 : `InputPicker` n'a pas d'enum d'état (`isWaiting()` et `entry()` suffisent) ; `cancelAction()` se lit. La fenêtre n'annule que si elle *perd* le focus. Une `IAction` écrite par un jeu pour `PAUSE` n'annule pas (`limites.md`).
+- Étape 4 : la ligne d'un intertitre a un élément jamais activé (le plan disait « aucun ») : une `ScrollArea` travaille par éléments. Les lignes sont neuves à chaque `createRows()` et déchargées par l'écran ; `key()` garde la sélection ; un bloc reçoit le brouillon. Ajouts : `ScrollArea.setFirst`, `OptionWidgetLook.inputs()`.
+- Étape 5 : un bloc aux options avec et sans intertitre passe entier après les autres options sans intertitre (`limites.md`).
+- Étape 6 : les entrées imposées comptent dans les cases ; seule la première case vide se choisit. `Button` crée son texte à la première lecture ou au premier dessin (changement de la bibliothèque, pour le coût ci-dessous).
+- Étape 7 : `GreenhouseOptionsScreen` a trouvé un défaut du bloc : le premier bouton d'un autre périphérique changeait de groupe et faisait lire aux anciennes lignes un groupe que leur action n'a pas (exception). Corrigé, avec un test qui le reproduit.
+
+**Coût** (page de 500 actions, `ControlsPageCostBenchTest`) : première ouverture 161 à 185 ms au départ, au-dessus du seuil de 100 ms ; 69 ms une fois les textes créés à la première vue ; 19 ms ensuite ; un choix 7 ms ; un tick au repos 0,6 ms.
+
+**Vérifié**
+- Suite complète avec la couverture (`python tools/coverage.py --check`) sur `da68e776a` : 6793 tests, aucun échec, 27 ignorés ; lignes 92,92 %, plancher 92 % inchangé. Un premier passage avait trouvé que `Button.text()` échouait hors de la vue de la scène (suite du texte créé à la demande) : corrigé, couvert par `TextMenuGLTest`.
+- `python tools/manual.py build` (sur `a86ca5d34`) et `python -m unittest discover -s tools/tests` (252 tests, sur `ea5f3b9cd`) : passent. Pages françaises en retard : `player-options`, `gui-navigation`, `gamepads`, `index` ; `player-controls` manque (en lot, avant une version).
+- En jeu (`scenario.py`, sur `ea5f3b9cd`, avant la correction de `Button`) : page ouverte par le bouton d'`Inputs2D`, touche choisie, échangée, ajoutée, vidée, remise des défauts par `input reset` (le bouton « Defaults » est couvert par les tests), `leakcheck Inputs2D` sans fuite, aucune erreur ni avertissement.
+
+**À vérifier à la main** (page « Controls » ouverte par le bouton de la zone `controls` d'`Inputs2D`)
+- Une vraie manette seule, du début à la fin ; la débrancher pendant l'attente.
+- Un vrai clavier AZERTY : Maj, Suppr, une touche accentuée.
+- La page à la taille virtuelle d'un petit jeu (480 × 270), et la lisibilité des intertitres.
