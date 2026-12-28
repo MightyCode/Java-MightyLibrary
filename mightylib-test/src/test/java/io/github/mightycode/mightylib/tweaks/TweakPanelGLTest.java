@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import org.joml.Vector4i;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -29,7 +30,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
  * checkbox clicked, a slider pressed and dragged along its bar, the reset of a value changed, the fields of a vector
  * submitted by Enter, a refused value named in the status line, a button pressed, a monitor read again, the search
  * typed, the scroll bar of each zone dragged, the state found again by a new panel. The panel in the window of the
- * scene of the kit, updated in the tick of the inputs; the entries of a group of the test.
+ * scene of the kit, updated in the tick of the inputs; the entries of a group of the test. Then its own window, filled
+ * at any size.
  */
 @MightySceneTest(config = TweakPanelGLTest.Config.class)
 class TweakPanelGLTest {
@@ -353,6 +355,43 @@ class TweakPanelGLTest {
             assertEquals(fixture.model.nodeRows().size() - fixture.panel.visibleNodes(), fixture.model.firstNode());
             assertEquals("panel", fixture.model.shown().path(), "the bar does not choose a node");
         });
+    }
+
+    @Test
+    void thePanelFillsItsWindowAtAnySize(SceneRunner runner) {
+        runner.frames(1);
+        assertTrue(runner.execute("tweak window").isSuccess());
+        TweakWindowView view = EngineTweaks.of(runner.engine().engine()).window();
+        try {
+            runner.frames(2);
+            assertPanelFills(view, TweakWindowView.WIDTH, TweakWindowView.HEIGHT);
+            int rows = view.panel().visibleNodes();
+            view.panel().model().setSplit(0.5f);
+
+            view.window().getWindow().setSize(1000, 500);
+            runner.frames(2);
+            assertPanelFills(view, 1000, 500);
+            assertTrue(view.panel().visibleNodes() < rows, "fewer rows in a lower window");
+            assertEquals(500f, view.panel().splitX(), "the state of the panel is kept");
+            assertEquals(1000f, view.panel().entriesBarX() + TweakPanel.SCROLL_BAR_WIDTH, "bar at the right edge");
+
+            // Too small: the panel keeps its smallest size, reduced
+            view.window().getWindow().setSize(400, 250);
+            runner.frames(2);
+            assertEquals(TweakWindowView.MIN_WIDTH, view.panel().width());
+            assertEquals(TweakWindowView.MIN_HEIGHT, view.panel().height());
+        } finally {
+            view.close();
+            runner.frames(2);
+        }
+    }
+
+    // One pixel of the panel by pixel of the window, without borders around it
+    private static void assertPanelFills(TweakWindowView view, int width, int height) {
+        assertEquals(width, view.panel().width());
+        assertEquals(height, view.panel().height());
+        assertEquals(new Vector4i(0, 0, width, height),
+                view.window().getWindow().getInfo().getImageRect(new Vector4i()));
     }
 
     @Test
