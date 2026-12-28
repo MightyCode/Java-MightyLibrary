@@ -345,6 +345,10 @@ abstract class InputReader implements IInputs {
         holds.update(inputs.registry().index(action), getState(action), realSeconds);
     }
 
+    void forgetHold(InputAction action) {
+        holds.forget(inputs.registry().index(action));
+    }
+
     void forgetHolds() {
         holds.forgetAll();
     }

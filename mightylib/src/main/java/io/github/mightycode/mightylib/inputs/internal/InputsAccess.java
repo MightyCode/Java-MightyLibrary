@@ -1,11 +1,16 @@
 package io.github.mightycode.mightylib.inputs.internal;
 
+import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+
+import java.util.Collection;
+import java.util.function.Consumer;
 
 /** The access of the engine to the package-private members of the inputs (AccessSlot). */
 public final class InputsAccess {
@@ -56,6 +61,24 @@ public final class InputsAccess {
     public static INames names() { return NAMES.get(); }
 
     public static void setNames(INames access) { NAMES.set(access); }
+
+    /** The inputs the player chooses, for the engine that has them. */
+    public interface IControlsAccess {
+        // Those of the last run, settled at once against the actions of now. Before the windows
+        Controls create(InputRegistry registry, EngineOptions options);
+
+        // Who binds the actions again when their inputs change: every window
+        void setWindows(Controls controls, Consumer<Collection<InputAction>> windows);
+
+        // An option of an action changed (its effect): the windows follow, once for a change of several
+        void apply(Controls controls);
+    }
+
+    private static final AccessSlot<IControlsAccess> CONTROLS = new AccessSlot<>(Controls.class);
+
+    public static IControlsAccess controls() { return CONTROLS.get(); }
+
+    public static void setControls(IControlsAccess access) { CONTROLS.set(access); }
 
     /** What the registration of the plugins gives the registry beside the actions, the axes and the schemes. */
     public interface IRegistryAccess {

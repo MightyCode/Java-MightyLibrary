@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
-import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.IAxis;
@@ -287,16 +286,6 @@ public final class InputRegistry {
     }
 
     // The default bindings of a window, in declaration order
-    List<ActionInput> defaultActions(boolean pluginInputs) {
-        List<ActionInput> bindings = new ArrayList<>();
-        for (Element<InputAction, IAction> element : actions.values()) {
-            if (element.defaultBinding != null && IsBoundIn(element.key.identifier(), pluginInputs))
-                bindings.add(new ActionInput(element.key, element.defaultBinding));
-        }
-
-        return bindings;
-    }
-
     List<AxisInput> defaultAxes(boolean pluginInputs) {
         List<AxisInput> bindings = new ArrayList<>();
         for (Element<InputAxis, IAxis> element : axes.values()) {

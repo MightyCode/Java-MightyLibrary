@@ -12,9 +12,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Inputs of a window : the bindings of the actions and axes declared in the InputRegistry of the engine, read by key.
@@ -90,6 +92,13 @@ public final class InputManager implements IInputManager {
     @Override
     public InputRegistry registry() { return registry; }
 
+    // The inputs the player chose; null: the defaults of the registry
+    private final Controls controls;
+    // Bound by the code (init), whatever the player chooses
+    private final Set<InputAction> boundByCode = new HashSet<>();
+    // The window has the inputs of the game
+    private boolean pluginInputs;
+
     private final Map<InputAction, ActionInput> actionConfigurations;
     // The entries of each of them, made with the binding
     private final Map<InputAction, ActionBindings> actionBindings;
@@ -126,12 +135,23 @@ public final class InputManager implements IInputManager {
      */
     public InputManager(KeyboardManager keyManager, MouseManager mouseManager, InputPlayers players,
                         InputRegistry registry){
+        this(keyManager, mouseManager, players, registry, null);
+    }
+
+    /**
+     * {@link #InputManager(KeyboardManager, MouseManager, InputPlayers, InputRegistry)} with the inputs the player chose
+     * for the actions (Engine.controls) in place of their defaults; null for the defaults alone.
+     * @throws IllegalArgumentException if the players are not those of the schemes of the registry
+     */
+    public InputManager(KeyboardManager keyManager, MouseManager mouseManager, InputPlayers players,
+                        InputRegistry registry, Controls controls){
         this.keyManager = keyManager;
         this.mouseManager = mouseManager;
         this.players = Objects.requireNonNull(players, "players");
         this.registry = Objects.requireNonNull(registry, "registry");
         if (players.registry() != registry)
             throw new IllegalArgumentException("The players are those of another registry of inputs");
+        this.controls = controls;
 
         actionConfigurations = new HashMap<>();
         actionBindings = new HashMap<>();
@@ -144,12 +164,10 @@ public final class InputManager implements IInputManager {
     }
 
 
-    /**
-     * The default bindings of the registry: those of the engine (console...), and those of the plugins when the window
-     * has the inputs of the game (WindowConfig.hasProjectInputs; not the detached console).
-     */
     @Override
     public void bindDefaults(boolean pluginInputs) {
+        this.pluginInputs = pluginInputs;
+        boundByCode.clear();
         actionConfigurations.clear();
         actionBindings.clear();
         axisConfigurations.clear();
@@ -157,8 +175,10 @@ public final class InputManager implements IInputManager {
         everyone.forgetHolds();
         for (PlayerInputs player : playerInputs)
             player.forgetHolds();
-        for (ActionInput actionInput : registry.defaultActions(pluginInputs))
-            bind(actionInput);
+        for (InputAction action : registry.declaredActions()) {
+            if (InputRegistry.IsBoundIn(action.identifier(), pluginInputs))
+                bind(action, registered(action));
+        }
         for (AxisInput axisInput : registry.defaultAxes(pluginInputs))
             axisConfigurations.put(axisInput.axis(), axisInput);
         bindingsChanged();
@@ -169,9 +189,49 @@ public final class InputManager implements IInputManager {
         ++bindingsVersion;
     }
 
-    private void bind(ActionInput actionInput) {
-        actionConfigurations.put(actionInput.action(), actionInput);
-        actionBindings.put(actionInput.action(), ActionBindings.Of(actionInput));
+    // What the registry binds the action to: the choice of the player, else its default
+    private ActionBindings registered(InputAction action) {
+        return controls == null ? registry.defaults(action) : controls.bindings(action);
+    }
+
+    // Not bound without any entry
+    private void bind(InputAction action, ActionBindings bindings) {
+        if (bindings.binding() == null) {
+            actionConfigurations.remove(action);
+            actionBindings.remove(action);
+        } else {
+            actionConfigurations.put(action, new ActionInput(action, bindings.binding()));
+            actionBindings.put(action, bindings);
+        }
+    }
+
+    // A key that starts an action it did not start before is still held from the choice: it is not a press, nor a hold
+    @Override
+    public void rebind(Collection<InputAction> actions) {
+        List<InputAction> changed = new ArrayList<>();
+        for (InputAction action : actions) {
+            registry.index(action);
+            if (boundByCode.contains(action) || !InputRegistry.IsBoundIn(action.identifier(), pluginInputs))
+                continue;
+            ActionBindings bindings = registered(action);
+            if (bindings.binding() != bindings(action).binding()) {
+                bind(action, bindings);
+                changed.add(action);
+            }
+        }
+        if (changed.isEmpty())
+            return;
+
+        bindingsChanged();
+        for (InputAction action : changed) {
+            hideHolders(action);
+            everyone.forgetHold(action);
+            for (PlayerInputs player : playerInputs)
+                player.forgetHold(action);
+        }
+        if (keyManager != null)
+            keyManager.dropHeldBackEvents();
+        forgetPresses();
     }
 
     @Override
@@ -189,7 +249,8 @@ public final class InputManager implements IInputManager {
 
         for (ActionInput actionInput : actionInputs) {
             registry.index(actionInput.action());
-            bind(actionInput);
+            boundByCode.add(actionInput.action());
+            bind(actionInput.action(), ActionBindings.Of(actionInput.actionInput()));
         }
 
         for (AxisInput axisInput : axisInputs) {

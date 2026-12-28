@@ -98,10 +98,6 @@ class InputRegistryTest {
                 .declareAxis(LOOK, manager -> 0)
                 .freeze();
 
-        assertEquals(List.of(console, JUMP),
-                registry.defaultActions(true).stream().map(ActionInput::action).collect(Collectors.toList()));
-        assertEquals(List.of(console),
-                registry.defaultActions(false).stream().map(ActionInput::action).collect(Collectors.toList()));
         assertEquals(List.of(LOOK),
                 registry.defaultAxes(true).stream().map(AxisInput::axis).collect(Collectors.toList()));
         assertTrue(registry.defaultAxes(false).isEmpty());
@@ -109,6 +105,8 @@ class InputRegistryTest {
         InputManager gameWindow = TestInputs.Manager(registry);
         gameWindow.bindDefaults(true);
         assertNotNull(gameWindow.findAction("jump"));
+        // Declared without a default
+        assertNull(gameWindow.findAction("crouch"));
         InputManager consoleWindow = TestInputs.Manager(registry);
         consoleWindow.bindDefaults(false);
         assertNull(consoleWindow.findAction("jump"));

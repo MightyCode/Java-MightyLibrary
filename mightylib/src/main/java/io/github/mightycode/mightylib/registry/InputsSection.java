@@ -243,13 +243,13 @@ public final class InputsSection {
                     + "for the player to change");
 
         Option<ActionInputs> option = ControlType.option(action).label(label).page(page);
+        OptionDeclaration<ActionInputs> declaration = new OptionDeclaration<>(option,
+                (engine, value) -> InputsAccess.controls().apply(engine.controls()), registry.namespace());
         if (registrations.controlRules.open(action)) {
-            registrations.options.register(registry.namespace(), option.identifier(),
-                    new OptionDeclaration<>(option, null, registry.namespace()));
+            registrations.options.register(registry.namespace(), option.identifier(), declaration);
             registrations.optionOrder.add(option.identifier());
         } else {
-            registrations.options.replace(registry.namespace(), option.identifier(),
-                    new OptionDeclaration<>(option, null, registry.namespace()));
+            registrations.options.replace(registry.namespace(), option.identifier(), declaration);
         }
         return this;
     }

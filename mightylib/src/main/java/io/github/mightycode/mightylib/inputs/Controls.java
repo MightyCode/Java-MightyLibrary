@@ -3,12 +3,14 @@ package io.github.mightycode.mightylib.inputs;
 import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The inputs the player chooses for the actions the plugins open to them (Engine.controls, {@code
@@ -30,6 +33,25 @@ import java.util.Set;
  * }</pre>
  */
 public final class Controls {
+    static {
+        InputsAccess.setControls(new InputsAccess.IControlsAccess() {
+            @Override
+            public Controls create(InputRegistry registry, EngineOptions options) {
+                Controls controls = new Controls(registry, options);
+                controls.settle();
+                return controls;
+            }
+
+            @Override
+            public void setWindows(Controls controls, Consumer<Collection<InputAction>> windows) {
+                controls.windows = windows;
+            }
+
+            @Override
+            public void apply(Controls controls) { controls.apply(); }
+        });
+    }
+
     // The inputs of an action for a value of its option
     private static final class Current {
         private final ActionInputs value;
@@ -81,6 +103,10 @@ public final class Controls {
     // Those of the version of the options
     private List<ControlConflict> conflicts;
     private int conflictsVersion;
+    // Each window binds these actions again
+    private Consumer<Collection<InputAction>> windows = actions -> {};
+    // The version of the options the windows have
+    private int appliedVersion = -1;
 
     Controls(InputRegistry registry, EngineOptions options) {
         this.registry = registry;
@@ -390,6 +416,15 @@ public final class Controls {
         conflictsVersion = options.version();
         conflicts = List.copyOf(found);
         return conflicts;
+    }
+
+    // By the effect of each option that changes: the first one tells the windows all of them. A window only changes the
+    // actions whose inputs did
+    private void apply() {
+        if (appliedVersion == options.version())
+            return;
+        appliedVersion = options.version();
+        windows.accept(actions);
     }
 
     // Before the windows: what the last run kept, against the game of now

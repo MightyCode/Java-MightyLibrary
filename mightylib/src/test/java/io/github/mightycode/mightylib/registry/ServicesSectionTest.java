@@ -191,7 +191,7 @@ class ServicesSectionTest {
     @Test
     void theLastPluginGivesTheInputManagerFactory() {
         IInputManagerFactory engineFactory = InputManager::new;
-        IInputManagerFactory modFactory = (keyboard, mouse, players, registry) -> null;
+        IInputManagerFactory modFactory = (keyboard, mouse, players, registry, controls) -> null;
 
         Registrations registrations = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE,
                         registry -> registry.services().inputManager(engineFactory)),
@@ -202,7 +202,7 @@ class ServicesSectionTest {
 
         // The engine's creates the managers the input tests use
         assertNotNull(engineFactory.create(null, null, new InputPlayers(registrations.inputs(), null),
-                registrations.inputs()));
+                registrations.inputs(), null));
     }
 
     @Test

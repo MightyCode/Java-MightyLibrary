@@ -27,8 +27,10 @@ import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
+import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
@@ -448,6 +450,22 @@ public final class Engine implements IView {
         EngineOptions current = options;
         if (current == null)
             throw new IllegalStateException("No options: the engine is not started");
+
+        return current;
+    }
+
+    // The inputs the player chose for the actions (null before the start)
+    private volatile Controls controls;
+
+    /**
+     * The inputs the player chooses for the actions the plugins open to them, with those kept from the last run: they
+     * exist before the window. Main thread.
+     * @throws IllegalStateException before the start
+     */
+    public Controls controls() {
+        Controls current = controls;
+        if (current == null)
+            throw new IllegalStateException("No controls: the engine is not started");
 
         return current;
     }
@@ -936,7 +954,10 @@ public final class Engine implements IView {
         contexts.setResourceSources(resourceSources);
         Logger.Info(Logger.CATEGORY_RESOURCES, "Resource sources : " + resourceSources.sources().stream()
                 .map(IResourceSource::name).collect(Collectors.joining(" < ")));
+        // Before the windows, which bind them: an update of the game may have taken an input the player chose
+        controls = InputsAccess.controls().create(registrations.inputs(), options);
         contexts.setInputRegistry(registrations.inputs());
+        contexts.setControls(controls);
         contexts.setInputManagerFactory(registrations.inputManagerFactory());
         registrations.lifecycle().setStrict(isStrictResources());
 

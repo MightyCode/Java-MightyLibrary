@@ -1,19 +1,24 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.inputs.ControlChange;
+import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.EGyroAxis;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IPlayerInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputAxis;
+import io.github.mightycode.mightylib.inputs.InputGroup;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.inputs.InputScheme;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepad;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepadGyro;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisMouse;
+import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.IAxis;
@@ -27,8 +32,10 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandCondition;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.lwjgl.glfw.GLFW;
 
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -316,6 +323,44 @@ class HeadlessInputsTest {
         }
     }
 
+    // ---- The inputs the player chooses ----
+
+    private static final InputGroup KEYBOARD = InputGroup.of(InputScheme.KEYBOARD_MOUSE);
+
+    // A game whose player can change the key of the jump
+    private static EngineConfig remappable(Path player) {
+        return config().setPlayerDataFolder(player.toString()).addPlugin(new IPlugin() {
+            @Override
+            public String namespace() {
+                return "kitcontrols";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.inputs().remappable(JUMP, "Jump");
+            }
+        });
+    }
+
+    @Test
+    void aChoiceReachesTheInputsAndTheNextEngine(@TempDir Path player) {
+        try (TestEngine engine = MightyTest.headless(remappable(player)).start()) {
+            Controls controls = engine.engine().controls();
+            assertEquals("Space", engine.inputs().text(JUMP));
+            ControlChange change = controls.choose(JUMP, KEYBOARD, 0, Bindings.key(GLFW.GLFW_KEY_F5));
+            assertTrue(change.isDone(), change.toString());
+            assertEquals("F5", engine.inputs().text(JUMP));
+            assertThrows(IllegalArgumentException.class,
+                    () -> controls.choose(MenuActions.VALIDATE, KEYBOARD, 0, Bindings.key(GLFW.GLFW_KEY_F5)));
+        }
+        try (TestEngine engine = MightyTest.headless(remappable(player)).start()) {
+            assertFalse(engine.engine().controls().isDefault(JUMP));
+            assertEquals("F5", engine.inputs().text(JUMP));
+            engine.engine().controls().resetAll();
+            assertEquals("Space", engine.inputs().text(JUMP));
+        }
+    }
+
     // The factory of a plugin makes the manager without window too, with no device
     @Test
     void anInjectedFactoryReceivesNoDevice() {
@@ -328,11 +373,11 @@ class HeadlessInputsTest {
 
             @Override
             public void register(EngineRegistry registry) {
-                registry.services().inputManager((keyboard, mouse, players, inputs) -> {
+                registry.services().inputManager((keyboard, mouse, players, inputs, controls) -> {
                     received.add(keyboard);
                     received.add(mouse);
                     received.add(players.gamepads());
-                    return new InputManager(keyboard, mouse, players, inputs);
+                    return new InputManager(keyboard, mouse, players, inputs, controls);
                 });
             }
         };
