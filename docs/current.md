@@ -12,5 +12,6 @@ Ce point ferme les options d'Historia (page des touches) et la ligne « Remappag
   - Les manettes ont un seul groupe pour tous les joueurs ; les liaisons ne sont jamais enregistrées par joueur.
 - **Page « Controls » de l'écran d'options** : deux cases par groupe, conduites au clavier, à la manette et à la souris ; choisir une case attend une entrée du bon périphérique.
   - Constat : une ligne d'`OptionsScreen` n'a qu'un élément (`IOptionWidget.element`) ; le composant tient ses deux cases lui-même (`GUI.navigate`).
+  - Constat : un jeu ne peut pas nommer toutes les entrées d'un périphérique donné (`texts(action)` : le dernier utilisé ; `text(action, périphérique)` : la première seulement) ; les deux cases demandent un `texts(action, périphérique)`.
   - À décider : annuler l'attente (Échap au clavier ; à la manette, tout bouton est une réponse possible : délai), vider la seconde case, combinaisons montrées mais remplacées par une seule entrée, une page par groupe (clavier, moitiés d'un clavier partagé, manette).
 - **Test d'acceptation** : un jeu de la démo, ni plateformer ni duel, qui exerce chaque accroche publique (type, composant, page écrite par le jeu, action d'un second plugin, action de menu ouverte), avec des centaines d'actions déclarées pour le coût. Genre à décider à sa planification.
