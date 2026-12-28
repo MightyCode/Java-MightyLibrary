@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.resources.svg.ESVGRestart;
 import io.github.mightycode.mightylib.resources.svg.ESVGTransformType;
 import io.github.mightycode.mightylib.resources.svg.ESVGValueMode;
 import io.github.mightycode.mightylib.resources.svg.SVGAnimation;
+import io.github.mightycode.mightylib.utils.internal.Durations;
 import org.joml.Vector2f;
 
 import java.util.Arrays;
@@ -68,6 +69,8 @@ public final class SVGTimelineState {
     private final float[] plannedBegins;
     private boolean resolved;
     private float now = Float.NEGATIVE_INFINITY;
+    // The time of the last event: later than now by the rounding of the ticks at most (Durations)
+    private float lastEvent = Float.NEGATIVE_INFINITY;
     private boolean stalled;
     private IEvents events;
 
@@ -180,6 +183,7 @@ public final class SVGTimelineState {
             plannedBegins[a] = Float.NaN;
         }
         now = Float.NEGATIVE_INFINITY;
+        lastEvent = Float.NEGATIVE_INFINITY;
         stalled = false;
         resolved = true;
     }
@@ -214,17 +218,24 @@ public final class SVGTimelineState {
             return;
         if (restart == ESVGRestart.WHEN_NOT_ACTIVE && states[animation] == ACTIVE)
             return;
-        if (begins[animation].contains(time))
+        float begin = resolved(time);
+        if (begins[animation].contains(begin))
             return;
-        begins[animation].add(time, -1, 0);
+        begins[animation].add(begin, -1, 0);
+    }
+
+    // A time of the game at an event told in advance is the one of this event: before it, it would come too late
+    private float resolved(float time) {
+        return lastEvent > time && Durations.IsOver((double) lastEvent - time) ? lastEvent : time;
     }
 
     /** {@code endElement}: the animation ends now when it is active. */
     public void end(int animation, float time) {
         if (!resolved)
             reset();
-        if (states[animation] == ACTIVE && time >= intervalBegins[animation] && time < intervalEnds[animation])
-            setEnd(animation, time);
+        float end = resolved(time);
+        if (states[animation] == ACTIVE && end >= intervalBegins[animation] && end < intervalEnds[animation])
+            setEnd(animation, end);
     }
 
     /** True when the animation is in an interval at the last advance. */
@@ -294,8 +305,10 @@ public final class SVGTimelineState {
                     }
                 }
             }
-            if (best < 0 || bestTime > time)
+            // At the tick that reaches it, whose time may fall short of it
+            if (best < 0 || !Durations.IsOver((double) bestTime - time))
                 break;
+            lastEvent = bestTime;
             if (bestTime == lastTime) {
                 if (++sameTime > MAX_EVENTS_AT_ONE_TIME) {
                     stalled = true;
@@ -492,7 +505,13 @@ public final class SVGTimelineState {
         float duration = timeline.animations[a].timing().duration();
         if (!Float.isFinite(duration) || !(time > intervalBegins[a]))
             return 0;
-        return (int) Math.floor((time - intervalBegins[a]) / duration);
+        return iterationAt((double) time - intervalBegins[a], duration);
+    }
+
+    // The repetitions passed, the one that the tick reaches included
+    private static int iterationAt(double elapsed, float duration) {
+        double iteration = Math.floor(elapsed / duration);
+        return (int) (Durations.IsOver((iteration + 1) * duration - elapsed) ? iteration + 1 : iteration);
     }
 
     // ---- Pose ----
@@ -623,15 +642,16 @@ public final class SVGTimelineState {
     // The fraction of the simple duration and the repetition of an animation at a time, frozen at its active end
     private void simpleTime(int a, SVGAnimation animation, float time) {
         float duration = animation.timing().duration();
-        float elapsed = Math.min(time, intervalEnds[a]) - intervalBegins[a];
         boolean frozen = states[a] != ACTIVE;
+        // Its begin and its end may be told just before their time
+        float elapsed = Math.max(0, (frozen ? intervalEnds[a] : Math.min(time, intervalEnds[a])) - intervalBegins[a]);
         if (!Float.isFinite(duration)) {
             fraction = 0;
             iteration = 0;
         } else {
             double ratio = elapsed / (double) duration;
-            iteration = (int) Math.floor(ratio);
-            fraction = (float) (ratio - iteration);
+            iteration = frozen ? (int) Math.floor(ratio) : iterationAt(elapsed, duration);
+            fraction = (float) Math.max(0, ratio - iteration);
             // Frozen at the end of a repetition: its last value
             if (frozen && iteration > 0 && fraction < 1e-6) {
                 iteration--;
@@ -652,7 +672,7 @@ public final class SVGTimelineState {
     private int contributions(int[] list, float time) {
         int n = 0;
         for (int a : list) {
-            boolean active = states[a] == ACTIVE && intervalBegins[a] <= time;
+            boolean active = states[a] == ACTIVE && Durations.IsOver((double) intervalBegins[a] - time);
             boolean frozen = states[a] != ACTIVE && intervals[a] > 0 && timeline.animations[a].timing().freeze();
             if (!active && !frozen)
                 continue;
