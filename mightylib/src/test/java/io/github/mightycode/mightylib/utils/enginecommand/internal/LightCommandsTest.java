@@ -31,8 +31,8 @@ class LightCommandsTest {
     @Test
     void withoutLightingEveryBranchIsRefused() {
         for (String line : List.of("light", "light ambient 0.2 0.2 0.2", "light dither on", "light off", "light on",
-                "light shadows off", "light shadows on", "light show occlusion", "light show occlusion on",
-                "light show occlusion off")) {
+                "light shadows off", "light shadows on", "light edge hard", "light edge smooth", "light show occlusion",
+                "light show occlusion on", "light show occlusion off")) {
             CommandResult result = commands.execute(line);
             assertFalse(result.isSuccess(), line);
             assertEquals(LightGenCom.NO_LIGHTING, result.getMessage(), line);
@@ -53,6 +53,8 @@ class LightCommandsTest {
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light dither maybe").getMessage());
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light ambient 0.5").getMessage(), "three values");
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light shadows").getMessage(), "on or off");
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light edge").getMessage(), "hard or smooth");
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light edge soft").getMessage());
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light show lights").getMessage());
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light show occlusion maybe").getMessage());
     }
@@ -61,7 +63,8 @@ class LightCommandsTest {
     void completion() {
         assertTrue(commands.complete("light ").getCandidates().containsAll(List.of("ambient", "dither", "on", "off")));
         assertTrue(commands.complete("light dither ").getCandidates().containsAll(List.of("on", "off")));
-        assertTrue(commands.complete("light ").getCandidates().containsAll(List.of("shadows", "show")));
+        assertTrue(commands.complete("light ").getCandidates().containsAll(List.of("shadows", "show", "edge")));
+        assertTrue(commands.complete("light edge ").getCandidates().containsAll(List.of("hard", "smooth")));
         assertTrue(commands.complete("light show ").getCandidates().contains("occlusion"));
         assertTrue(commands.complete("light show occlusion ").getCandidates().containsAll(List.of("on", "off")));
     }

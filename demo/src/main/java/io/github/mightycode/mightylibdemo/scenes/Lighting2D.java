@@ -37,6 +37,7 @@ import java.util.Locale;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_1;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_2;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_3;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_4;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_B;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
@@ -103,6 +104,7 @@ public class Lighting2D extends Scene {
     public static final int EDGES_BACK = GLFW_KEY_1;
     public static final int EDGES_FORTH = GLFW_KEY_2;
     public static final int EDGES_CAMERA = GLFW_KEY_3;
+    public static final int EDGES_EDGE = GLFW_KEY_4;
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] POINTS = {40, 90, PointsZone.WIDTH, PointsZone.HEIGHT};
@@ -183,9 +185,10 @@ public class Lighting2D extends Scene {
                         demoHelp.key(EDGES_LOOK) + " shape faded, dark or lit, " + demoHelp.key(EDGES_DEPTH)
                                 + " depth, " + demoHelp.key(EDGES_LIGHT) + " cone or point, "
                                 + demoHelp.key(EDGES_SOURCE) + " source of the point (edges)",
+                        demoHelp.key(EDGES_EDGE) + " edge of the shadow hard or smooth (edges)",
                         demoHelp.key(EDGES_CAMERA) + " turns and zooms the camera around the shape, or stops (edges)")
                 .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
-                        "light show occlusion", "cutout", "cutout show", "physics", "stats",
+                        "light edge smooth", "light show occlusion", "cutout", "cutout show", "physics", "stats",
                         "tweak set demo:lighting.scale_torches 1000", "tweak set demo:lighting.scale_view_only true");
         setClearColor(0.55f, 0.55f, 0.6f, 1f);
 
@@ -284,6 +287,8 @@ public class Lighting2D extends Scene {
             edges.nextSource();
         if (keyboard.keyPressed(EDGES_CAMERA))
             edges.switchCamera(camera2D());
+        if (keyboard.keyPressed(EDGES_EDGE))
+            edges.nextEdge();
     }
 
     @Override
