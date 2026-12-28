@@ -40,7 +40,10 @@ public final class WindowConfig {
         return this;
     }
 
-    /** Mode and fine settings of the display (a copy is kept). */
+    /**
+     * Mode and fine settings of the display (a copy is kept): replaces all of them, also those given before by the
+     * shortcuts (setSize, setWindowMode, setMonitor).
+     */
     public WindowConfig setDisplay(DisplaySettings display) {
         this.display = display.copy();
         return this;

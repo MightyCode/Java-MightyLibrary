@@ -9,7 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The controls of the debug window of the tweaks without GL: control by type, values of the controls
+// The controls of the debug window of the tweaks without GL: control by type, values of the controls, scroll bar
 @ExtendWith(BareEngineExtension.class)
 class TweakPanelModelTest {
     private enum EMode { WALK, RUN, FLY }
@@ -108,5 +108,34 @@ class TweakPanelModelTest {
         mode.setText(TweakPanelModel.NextChoice(mode, -1));
         assertEquals(EMode.FLY, mode.get());
         assertEquals("WALK", TweakPanelModel.NextChoice(mode, 1));
+    }
+
+    @Test
+    void theThumbOfAScrollBarShowsThePartAndThePlaceOfTheRows() {
+        // 40 rows, 10 shown: a quarter of the track, at its bottom with the last rows
+        assertEquals(100f, TweakPanelModel.ThumbHeight(400f, 40, 10));
+        assertEquals(0f, TweakPanelModel.ThumbTop(400f, 0, 40, 10));
+        assertEquals(150f, TweakPanelModel.ThumbTop(400f, 15, 40, 10));
+        assertEquals(300f, TweakPanelModel.ThumbTop(400f, 30, 40, 10));
+
+        // Still easy to grab with a very long list, and still at the bottom with the last rows
+        assertEquals(TweakPanelModel.MIN_THUMB_HEIGHT, TweakPanelModel.ThumbHeight(400f, 10_000, 10));
+        assertEquals(400f - TweakPanelModel.MIN_THUMB_HEIGHT, TweakPanelModel.ThumbTop(400f, 9_990, 10_000, 10));
+
+        // Every row shown: the whole track
+        assertEquals(400f, TweakPanelModel.ThumbHeight(400f, 10, 10));
+        assertEquals(0f, TweakPanelModel.ThumbTop(400f, 0, 10, 10));
+    }
+
+    @Test
+    void theThumbDraggedGivesTheFirstRow() {
+        for (int first = 0; first <= 30; ++first) {
+            float top = TweakPanelModel.ThumbTop(400f, first, 40, 10);
+            assertEquals(first, TweakPanelModel.FirstRowAt(400f, top, 40, 10), "there and back");
+        }
+        assertEquals(0, TweakPanelModel.FirstRowAt(400f, -50f, 40, 10), "above the track");
+        assertEquals(30, TweakPanelModel.FirstRowAt(400f, 900f, 40, 10), "under it");
+        assertEquals(0, TweakPanelModel.FirstRowAt(400f, 100f, 10, 10), "nothing to scroll");
+        assertEquals(0, TweakPanelModel.FirstRowAt(10f, 5f, 40, 10), "a track smaller than the thumb");
     }
 }
