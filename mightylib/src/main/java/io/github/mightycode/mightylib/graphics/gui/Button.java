@@ -21,7 +21,8 @@ import java.util.Objects;
 public final class Button extends GUI {
     private final WindowContext context;
     private ButtonStyle style;
-    private final Text text;
+    // Made when it is first drawn or asked for: a long list has many buttons out of view
+    private Text text;
     private final Color4f textColor = new Color4f(0f, 0f, 0f, 1f);
 
     // Drawn instead of the icon of the style, at its place and its size (the box of a CheckBox); null for none
@@ -41,23 +42,14 @@ public final class Button extends GUI {
     public Button(WindowContext context, ButtonStyle style) {
         super();
         this.context = Objects.requireNonNull(context, "context");
-        this.text = new Text();
-        init(style);
+        this.style = Objects.requireNonNull(style, "style");
     }
 
     /** A button drawn with this camera: its rectangle in its units. */
     public Button(WindowContext context, ButtonStyle style, Camera2D camera) {
         super(camera);
         this.context = Objects.requireNonNull(context, "context");
-        this.text = new Text();
-        init(style);
-    }
-
-    private void init(ButtonStyle style) {
         this.style = Objects.requireNonNull(style, "style");
-        text.setReferenceCamera(referenceCamera());
-        alignText();
-        text.setColor(textColor);
     }
 
     /**
@@ -65,6 +57,13 @@ public final class Button extends GUI {
      * button. Its content is the label with the decoration of the state displayed last (ButtonStyle.setTextDecoration).
      */
     public Text text() {
+        if (text == null) {
+            text = new Text();
+            text.setReferenceCamera(referenceCamera());
+            alignText();
+            text.setColor(textColor);
+            decorateText();
+        }
         return text;
     }
 
@@ -72,7 +71,8 @@ public final class Button extends GUI {
     public Button setText(String label) {
         if (label != null) {
             this.label = label;
-            decorateText();
+            if (text != null)
+                decorateText();
         }
         return this;
     }
@@ -201,6 +201,7 @@ public final class Button extends GUI {
             float iconX = alone ? left + (contentWidth - iconWidth) * 0.5f : left;
             icon.draw(camera, iconX, top + (contentHeight - iconHeight) * 0.5f, iconWidth, iconHeight, state);
         }
+        text();
         decorateText();
         if (alone || text.text().isEmpty())
             return;
@@ -245,6 +246,7 @@ public final class Button extends GUI {
     /** Unloads the text; the style stays (its owner unloads it). */
     @Override
     public void unload() {
-        text.unload();
+        if (text != null)
+            text.unload();
     }
 }

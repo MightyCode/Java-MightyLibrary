@@ -61,7 +61,7 @@ class RemappableActionsTest {
         assertEquals("game:controls/jump", jump.option().toString());
         assertEquals("Jump", jump.option().label());
         assertEquals("Controls", jump.option().page());
-        assertTrue(jump.option().isHidden());
+        assertFalse(jump.option().isHidden());
         assertEquals("mod", jump.plugin());
         assertEquals("Weapons", option(registrations, FIRE).option().page());
         assertEquals("mightylib:controls/menu/pause", option(registrations, MenuActions.PAUSE).option().toString());

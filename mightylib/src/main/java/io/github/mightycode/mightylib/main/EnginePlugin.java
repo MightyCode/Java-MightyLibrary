@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.shader.ShaderService;
 import io.github.mightycode.mightylib.inputs.ActionSet;
+import io.github.mightycode.mightylib.inputs.ControlType;
 import io.github.mightycode.mightylib.inputs.EConflictRule;
 import io.github.mightycode.mightylib.inputs.EngineActions;
 import io.github.mightycode.mightylib.inputs.Gamepad;
@@ -32,6 +33,7 @@ import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scenes.screen.ControlsBlock;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
 import io.github.mightycode.mightylib.scripting.IScriptService;
@@ -141,6 +143,7 @@ final class EnginePlugin implements IPlugin {
             RegisterDisplayOptions(registry.options(), config.getDisplay());
         RegisterOptions(registry.options());
         EngineOptionWidgets.Register(registry.options());
+        registry.options().block(ControlType.class, (options, look, draft) -> new ControlsBlock(options, look));
         registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
                 "The options of the player, by page");
 

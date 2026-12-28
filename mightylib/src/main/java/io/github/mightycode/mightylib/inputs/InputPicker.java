@@ -106,6 +106,9 @@ public final class InputPicker {
         return this;
     }
 
+    /** Null for none. */
+    public InputAction cancelAction() { return cancelAction; }
+
     /** How long it waits, in real seconds; read by {@link #start}. */
     public InputPicker setSeconds(float seconds) {
         if (!(seconds > 0))
