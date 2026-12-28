@@ -107,7 +107,7 @@ the slices of the map, as in [Tiled maps](tiled-maps.md): `draw(slices)`.
 other entity (a saw, a decor) moves in its update. The entity is put on the route when it enters its world, and starts
 unless [[api:RouteComponent#setAutoStart|setAutoStart(false)]]. Its anchor is the point of the entity put on the route,
 a fraction of its box ([[api:RouteComponent#setAnchor|setAnchor]], the center by default, `(0.5, 0)` for the top of a
-platform). A carried entity follows its carrier: its own route waits.
+platform), also when its body is a smaller box. A carried entity follows its carrier: its own route waits.
 
 Tiled draws the route; [[api:MapRoutes]] reads it from a property of the object, in one of two ways: a list of objects
 (points in practice: the order of the list is the route, each point may carry `Wait` and `Speed`), or an object that is

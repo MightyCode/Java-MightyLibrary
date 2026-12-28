@@ -62,7 +62,8 @@ light: a flame that flickers.
 The light objects of a Tiled map become such entities when the game registers [[api:MapLightFactory]] for their class
 (`Light`, for example): their color, intensity, texture, glow in the air, shadows, look of the walls (`OccluderLight`)
 and edge of the shadows (`ShadowEdge`) are properties of the object, their size the box of the object, or the properties
-`Width` and `Height` of a point object (see [Entities](entities.md)).
+`Width` and `Height` of a point object (see [Entities](entities.md)). [[api:MapOccluderFactory]] does the same for what
+stops the light ([Shadows](#shadows)).
 
 ## Shadows
 
@@ -79,7 +80,10 @@ everything.
   (`Opaque`, for example). A tile changed is seen at the next frame.
 - **Occluders**: an [[api:Occluder2D]] is a rectangle, turned around its center with
   [[api:Occluder2D#setRotation|setRotation]], turned off to let the light through (a door).
-  An [[api:Occluder2DComponent]] carries one with its entity (a moving platform casts its shadow).
+  An [[api:Occluder2DComponent]] carries one with its entity (a moving platform casts its shadow), or several
+  ([[api:Occluder2DComponent#addBox|addBox]]). In a Tiled map, register [[api:MapOccluderFactory]] for a class
+  (`Occluder`, for example): a rectangle, turned or not, becomes such an entity; a tile object stops the light where the
+  collision boxes of its tile are drawn.
 - **Depth**: [[api:Lighting2D#setShadowDepth|setShadowDepth]] lets the light go a few pixels into a wall, under the
   faces it reaches: full on the face, it fades to nothing at that depth; 0 keeps the walls dark.
   Counted in pixels of the camera at zoom 1: zoomed, the band grows with the world.
@@ -111,7 +115,8 @@ game).
 
 An entity written in Lua declares its light like its body: a `light` component with its size, color, intensity, glow,
 shadows, their edge (`shadowEdge`), the look of the walls it meets (`occluderLight`), the size of its source, and the
-set and clip of its pattern; an `occluder` component stops the light, turned by its `rotation` in degrees. The torch of
+set and clip of its pattern; an `occluder` component stops the light, turned by its `rotation` in degrees; with `tile`, where the collision boxes of
+a tile are drawn ([A body drawn on a tile](entity-scripts.md#a-body-drawn-on-a-tile)). The torch of
 the page [Entity scripts](entity-scripts.md#animate-create-and-wait) is such an entity; the page [Lua
 API](../reference/lua-api.md) lists their fields and functions.
 

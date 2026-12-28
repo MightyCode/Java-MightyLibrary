@@ -113,7 +113,8 @@ polygon, polyline, tile), a position in pixels and its properties. Find them by 
 
 A tile object (a crate placed as a tile) has its top-left corner as position, like the other shapes, whatever the
 *Object Alignment* of its tile set, and keeps its tile
-([[api:MapObject#tileSet()|tileSet()]], [[api:MapObject#tileId()|tileId()]]) to draw it.
+([[api:MapObject#tileSet()|tileSet()]], [[api:MapObject#tileId()|tileId()]]) to draw it. [[api:MapObject#tileShapes|tileShapes(tile)]] gives the collision
+boxes drawn on a tile of that set, at the size and with the flips of the object.
 
 [[api:MapProperties]] holds the properties of the map, of a layer, of an object or of a tile, read by
 [[api:MapProperties#getBool|getBool]], [[api:MapProperties#getInt|getInt]],

@@ -91,6 +91,9 @@ Other settings of a body:
 - [[api:ArcadeBody#setCategories|setCategories(0)]]: a solid that blocks nothing, a grating or a ladder;
   [[api:ArcadeBody#attachTo|attachTo(solid)]] makes an actor follow it exactly (the player holding the grating), until
   [[api:ArcadeBody#detach|detach()]].
+- A door or a platform made of several boxes: attach the other kinematic solids to one of them with the same
+  [[api:ArcadeBody#attachTo|attachTo(solid)]]. They move with it as one, pushing and carrying the actors together. For
+  an entity, [[api:ArcadeBodyComponent#addPart|addPart]] does it.
 - [[api:ArcadeBody#setRestitution|setRestitution]]: a body that bounces above a speed.
 - [[api:ArcadeBody#setStepHeight|setStepHeight]]: an actor walks up and down steps of this height without leaving
   the ground.
