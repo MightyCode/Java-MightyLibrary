@@ -127,17 +127,18 @@ angles would rather carry it in their vertices, with a format and a vertex shade
 
 ## Write your own occluder
 
-A turned wall, a polygon, the mask of a sprite: an [[api:IOcclusionDrawer]] draws what you want into the occlusion
+A triangle, a polygon, the mask of a sprite: an [[api:IOcclusionDrawer]] draws what you want into the occlusion
 image, after the grids and the occluders ([[api:Lighting2D#addOcclusionDrawer|addOcclusionDrawer]]). A pixel whose red
-is above one half stops the light. Here a bar that turns, drawn white by the batch, and drawn again in the world with
-its color:
+is above one half stops the light. Here a triangle that turns, drawn white by the batch, and drawn again in the world
+with its color:
 
-[[example:RotatedOccluderRoom#drawer]]
+[[example:TriangleOccluderRoom#drawer]]
 
-[[example:RotatedOccluderRoom#scene]]
+[[example:TriangleOccluderRoom#scene]]
 
-The camera given shows the world units of the occlusion image, without zoom nor rotation: draw your shape in world
-units through it.
+The camera given shows the world as the camera of the lighting does, its zoom and its rotation included, a little
+farther on each side when a light out of the view needs it: draw your shape in world units through it, by the same
+vertices as in the world, and its shadow starts at its last pixel.
 
 ## Draw freely into the light image
 
