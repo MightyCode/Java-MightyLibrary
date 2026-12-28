@@ -83,8 +83,8 @@ everything.
   [[api:Light2D#setShadowDepth|Light2D.setShadowDepth]] gives one light its own.
 
 A light that comes from one point has hard shadows. With a size ([[api:PointLight2D#setSource|setSource]]), their edge
-is soft, wider as the shadow goes away from what casts it, and each pixel in that edge costs several times more. The
-cost grows with the size of the lights with shadows on the screen: a small torch is
+is soft, wider as the shadow goes away from what casts it, and such a light costs several times one of a point: keep it
+for the lamps the player looks at. The cost grows with the size of the lights with shadows on the screen: a small torch is
 cheap, a light that covers the screen is not. [[api:Lighting2D#setShadowsEnabled|setShadowsEnabled(false)]] turns them
 all off (an option of the settings of your game).
 

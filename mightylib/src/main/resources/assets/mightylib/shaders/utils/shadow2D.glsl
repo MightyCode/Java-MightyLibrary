@@ -114,16 +114,17 @@ float mlClearPart(vec2 light, vec2 reach, ivec2 size) {
     return 1.0;
 }
 
-// The most points of a source tried for a fragment, and the ones tried first
-const int ML_SOURCE_POINTS = 17;
-const int ML_FIRST_POINTS = 5;
+// The points of a source tried for a fragment, then the steps that find where the shadow begins between two of them
+const int ML_SOURCE_POINTS = 5;
+const int ML_EDGE_STEPS = 3;
 
 // The part of a source with a size that reaches the fragment, from 0 (in the shadow) to 1: a soft edge between the
 // two, as wide as the source seen from the occluder. The source: its center, the segment from it to one of its ends
 // and its radius (0, 0 and 0: a point, shadow2D), in texels. Points are taken across the source as the fragment sees
-// it, those behind an occluder left out: a source that touches a wall never lights the other side. Five points first,
-// all alike for most fragments; the others, one per texel of the source, in the soft edge only. The occluder that
-// holds the center is lit as by a point.
+// it, those behind an occluder left out: a source that touches a wall never lights the other side. They are all alike
+// for most fragments; in the soft edge only, the place where the shadow begins is searched between two points that
+// differ (halved at each step), so that the edge is smooth for a few paths more. The occluder that holds the center is
+// lit as by a point.
 float softShadow2D(vec2 fragment, vec2 light, float depth, vec2 segment, float radius) {
     vec2 toward = fragment - light;
     float far = length(toward);
@@ -139,19 +140,28 @@ float softShadow2D(vec2 fragment, vec2 light, float depth, vec2 segment, float r
     ivec2 texel = ivec2(floor(fragment));
     bool opaque = mlOccluded(texel, size);
     ivec4 faces = opaque ? mlFaces(texel, depth, size) : ivec4(0);
-    int lit = 0;
-    for (int i = 0; i < ML_FIRST_POINTS; ++i) {
-        if (mlReached(fragment, mix(from, to, float(i) / float(ML_FIRST_POINTS - 1)), opaque, faces, size))
-            ++lit;
-    }
-    if (lit == 0 || lit == ML_FIRST_POINTS)
-        return lit == 0 ? 0.0 : 1.0;
+    bool reached[ML_SOURCE_POINTS];
+    for (int i = 0; i < ML_SOURCE_POINTS; ++i)
+        reached[i] = mlReached(fragment, mix(from, to, float(i) / float(ML_SOURCE_POINTS - 1)), opaque, faces, size);
 
-    int points = clamp(int(ceil(length(to - from))) + 1, ML_FIRST_POINTS, ML_SOURCE_POINTS);
-    lit = 0;
-    for (int i = 0; i < points; ++i) {
-        if (mlReached(fragment, mix(from, to, (float(i) + 0.5) / float(points)), opaque, faces, size))
-            ++lit;
+    float lit = 0.0;
+    for (int i = 1; i < ML_SOURCE_POINTS; ++i) {
+        if (reached[i] == reached[i - 1]) {
+            lit += reached[i] ? 1.0 : 0.0;
+            continue;
+        }
+        float before = 0.0;
+        float after = 1.0;
+        for (int j = 0; j < ML_EDGE_STEPS; ++j) {
+            float middle = (before + after) * 0.5;
+            vec2 point = mix(from, to, (float(i - 1) + middle) / float(ML_SOURCE_POINTS - 1));
+            if (mlReached(fragment, point, opaque, faces, size) == reached[i - 1])
+                before = middle;
+            else
+                after = middle;
+        }
+        float edge = (before + after) * 0.5;
+        lit += reached[i - 1] ? edge : 1.0 - edge;
     }
-    return float(lit) / float(points);
+    return lit / float(ML_SOURCE_POINTS - 1);
 }
