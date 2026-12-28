@@ -42,13 +42,8 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP;
 import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT;
 
 /**
@@ -82,12 +77,10 @@ public class Greenhouse2D extends Scene {
     public void launch(String[] args) {
         setClearColor(0.16f, 0.24f, 0.2f);
         demoHelp = DemoHelp.of(this);
-        demoHelp.keys("Arrows, left stick, DPAD or mouse: the bed; " + demoHelp.key(GLFW_KEY_PAGE_UP) + " "
-                                + demoHelp.key(GLFW_KEY_PAGE_DOWN) + " or shoulders: a view at once",
+        demoHelp.keys("Arrows, left stick, DPAD or mouse: the bed",
                         demoHelp.key(GLFW_KEY_ENTER) + ", SOUTH or click: plants, harvests or clears",
-                        demoHelp.key(GLFW_KEY_E) + ", WEST or right click: the sheet of the bed",
-                        demoHelp.key(GLFW_KEY_C) + " or NORTH: the catalog; " + demoHelp.key(GLFW_KEY_O)
-                                + " or BACK: the orders",
+                        "The sheet of the bed, the catalog, the orders and the views: written at the right,",
+                        "changed in the pause, Options, \"" + GreenhousePlugin.KEYS_PAGE + "\"",
                         demoHelp.key(GLFW_KEY_ESCAPE) + " or EAST closes a panel, " + demoHelp.key(GLFW_KEY_ESCAPE)
                                 + " or START pauses")
                 .commands("greenhouse (the state of the game)", "option greenhouse:bed_size large",
@@ -96,7 +89,7 @@ public class Greenhouse2D extends Scene {
         options = engine().options();
         level = new GreenhouseLevel(engine().random().game());
         look = new GreenhouseLook();
-        hud = new GreenhouseHud(level, screenCamera2D(), SIDE);
+        hud = new GreenhouseHud(level, context().getInputManager(), screenCamera2D(), SIDE);
         group = new GUIGroup(context()).setMoveSound(resources().getResource(SoundData.class, "menumove"));
         grid = new BedGrid(group, level, screenCamera2D(), context().getMouseManager(), this::act);
         catalog = button("Catalog");

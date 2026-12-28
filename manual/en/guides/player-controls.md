@@ -113,4 +113,5 @@ Two engines on the same folder are two runs of the game:
 - [Options of the player](player-options.md): the screen that holds the page, and where the choices are kept.
 - [Gamepads](gamepads.md): the names of the buttons by model of gamepad.
 - [Several players on one screen](local-multiplayer.md): each half of the keyboard has its own inputs in the page.
-- [Demo scenes](../reference/demo-scenes.md): `Inputs2D` opens the page, `Greenhouse2D` shows it in a screen of its own.
+- [Demo scenes](../reference/demo-scenes.md): `Inputs2D` opens the page, `Greenhouse2D` has a page for its own actions, in a
+  screen of its own, and writes the inputs of the moment beside its grid.
