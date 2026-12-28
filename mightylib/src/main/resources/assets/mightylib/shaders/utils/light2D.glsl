@@ -15,6 +15,8 @@
 // The color of the fragment before the light x mlGlow, linear; the alpha of the fragment, mixed as its color
 out vec4 mlGlowColor;
 uniform float mlGlow;
+// The largest half float: above, an infinite value, which a filtered read turns into NaN
+const float GLOW_MOST = 65504.0;
 
 uniform int mlLightMode;
 // The light image, linear (RGBA16F), on the unit LightModes.IMAGE_UNIT
@@ -35,7 +37,8 @@ float lightDither() {
 
 // The color of the fragment (in the color mode of the draw), lit
 vec4 lit2D(vec4 color) {
-    mlGlowColor = vec4(mlGlow > 0.0 ? (mlLinearColors ? color.rgb : toLinear(color.rgb)) * mlGlow : vec3(0.0), color.a);
+    vec3 glow = mlGlow > 0.0 ? (mlLinearColors ? color.rgb : toLinear(color.rgb)) * mlGlow : vec3(0.0);
+    mlGlowColor = vec4(min(glow, vec3(GLOW_MOST)), color.a);
     if (mlLightMode == 0)
         return color;
 

@@ -10,8 +10,9 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
  * shape. What glows is what the draws give (Material.setGlow: chosen by the game, as strong as it asks, whatever the
  * light of the scene), and the bright colors of the image: the largest component of a color drawn (0 to 1) is compared
  * with the threshold, so that a pure red glows as a white does. At a threshold of 1, only what the draws give glows. The
- * halo of a small source is weaker than the one of a large source of the same color: a larger glow makes up for it. Placed before a color grading, the halo is graded with the image. Its intensity
- * multiplies its strength; skipped while that product is 0.
+ * halo of a small source is weaker than the one of a large source of the same color: a larger glow makes up for it.
+ * Placed before a color grading, the halo is graded with the image. Its intensity multiplies its strength; skipped
+ * while that product is 0.
  */
 public final class BloomEffect2D extends ScreenEffect2D {
     /** The name of the effect in a chain, unless another one is given. */
@@ -146,7 +147,7 @@ public final class BloomEffect2D extends ScreenEffect2D {
 
     @Override
     protected boolean readsGlow() {
-        return true;
+        return strength.getNumber() > 0f;
     }
 
     // Light adds up on linear values

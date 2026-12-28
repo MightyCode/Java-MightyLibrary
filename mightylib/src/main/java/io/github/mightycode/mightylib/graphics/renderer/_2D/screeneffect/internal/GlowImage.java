@@ -81,10 +81,16 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
         glClearBufferfv(GL_COLOR, 1, BLACK);
     }
 
-    /** No draw writes it anymore, its surface bound: read by the effects until forget. */
+    /**
+     * No draw writes it anymore, its surface bound: read by the effects until forget. Taken off the surface: the last
+     * pass of an effect may write there while it reads this image.
+     */
     public void close() {
+        if (!open)
+            return;
         if (written)
             write(false);
+        attach(0);
     }
 
     /** The effects are applied: nothing glows until the next draw that does. */
@@ -94,8 +100,12 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
 
     // Its surface bound, called between the draws of a batch being sent: no other framebuffer is bound here
     private boolean open() {
-        if (texture == 0 && !create())
-            return false;
+        if (texture == 0) {
+            if (!create())
+                return false;
+        } else {
+            attach(texture);
+        }
 
         open = true;
         write(true);
@@ -119,6 +129,10 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
             glDrawBuffer(GL_COLOR_ATTACHMENT0);
     }
 
+    private static void attach(int texture) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, texture, 0);
+    }
+
     private boolean create() {
         texture = GenDeleteResources.GenTexture();
         GLStateCache state = owner.state();
@@ -130,13 +144,13 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         state.bindTexture(GL_TEXTURE_2D, 0);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, texture, 0);
+        attach(texture);
         Logger.CheckOpenGLError("Create the glow image");
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
             return true;
 
         failed = true;
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+        attach(0);
         deleteTexture();
         Logger.Error(Logger.CATEGORY_GL, "The surface of a view takes no glow image on this card: nothing glows by "
                 + "Material.setGlow");
@@ -151,8 +165,8 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
 
     /** Its view is left. */
     public void release() {
-        if (written && surface.isBound())
-            write(false);
+        if (surface.isBound())
+            close();
         written = false;
         open = false;
         owner.removeGlowSurface(this);
