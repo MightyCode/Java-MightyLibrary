@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.sounds.internal;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.sounds.IMusicService;
 import io.github.mightycode.mightylib.sounds.ISound;
+import io.github.mightycode.mightylib.sounds.ISoundDevice;
 import io.github.mightycode.mightylib.sounds.MusicService;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.SoundService;
@@ -21,6 +22,9 @@ public final class SoundAccess {
 
         // Back to the device returned by enter (null: no context on the thread; a terminated one counts as null)
         void restore(OpenALSoundDevice previous);
+
+        // The default output, as OpenALSoundDevice.Open; without any, a device that opens it once there is one
+        ISoundDevice openOrWait();
     }
 
     public interface IPlayedAccess {

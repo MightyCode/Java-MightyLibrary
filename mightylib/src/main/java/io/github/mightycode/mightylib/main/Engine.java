@@ -139,6 +139,7 @@ public final class Engine implements IView {
     // The first of them (null for none), the one of the sound service: its context is current on the thread while the
     // engine is activated
     private OpenALSoundDevice openAL;
+    private static final String SILENT_OUTPUT = "silent";
     // Where the sounds go (openal, silent, other), null without sound service; read from any thread (describe)
     private volatile String soundOutput;
     private DebugServer debugServer;
@@ -1021,11 +1022,16 @@ public final class Engine implements IView {
         // Before the resources are loaded: the sounds keep their samples in the sound service
         resources.setSoundBuffers(sound());
         resources.setSoundStreamSeconds(config.getSoundStreamSeconds());
-        // Neither: the output of a sound service of the game
-        String output = openAL != null ? "openal" : "other";
-        soundOutput = sound().isSilent() ? "silent" : output;
+        soundOutput = readSoundOutput();
 
         return ListError.NO_ERROR;
+    }
+
+    // Neither of the two: the output of a sound service of the game
+    private String readSoundOutput() {
+        if (sound().isSilent())
+            return SILENT_OUTPUT;
+        return openAL != null ? "openal" : "other";
     }
 
     // The window, GL and what shows the game: scene manager, loading, start scene, console, debug server
@@ -1325,6 +1331,9 @@ public final class Engine implements IView {
             context.update();
 
         services.lateUpdate();
+        // Started without any output, one came
+        if (openAL != null && SILENT_OUTPUT.equals(soundOutput))
+            soundOutput = readSoundOutput();
 
         for (Context context : contexts.getContexts())
             context.postUpdate();

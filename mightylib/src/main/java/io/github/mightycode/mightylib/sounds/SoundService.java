@@ -108,7 +108,7 @@ public final class SoundService implements ISoundService {
     private final DoubleSupplier defaultViewWidth;
 
     // The sound of each voice, null for a free one
-    private final PlayedSound[] holders;
+    private PlayedSound[] holders;
 
     // The sounds given to the game, those played once and forgotten, and the ended ones of these, to use again
     private final List<PlayedSound> sounds = new ArrayList<>();
@@ -120,7 +120,7 @@ public final class SoundService implements ISoundService {
     // The sounds that play as one, and the voices they have: those are not in the holders
     private final List<PlayedGroup> groups = new ArrayList<>();
     private final List<ISoundGroup> groupsView = Collections.unmodifiableList(groups);
-    private final boolean[] reserved;
+    private boolean[] reserved;
 
     // One per owner of placed sounds, or asked for by the game; forgotten with its owner
     private final List<SoundListener> listeners = new ArrayList<>();
@@ -201,7 +201,20 @@ public final class SoundService implements ISoundService {
             throw e;
         }
         if (made < voices)
-            Logger.Warn(Logger.CATEGORY_SOUND, "The sound device gives " + made + " voices instead of " + voices);
+            WarnFewerVoices(made, voices);
+        holders = new PlayedSound[made];
+        reserved = new boolean[made];
+    }
+
+    private static void WarnFewerVoices(int made, int wanted) {
+        Logger.Warn(Logger.CATEGORY_SOUND, "The sound device gives " + made + " voices instead of " + wanted);
+    }
+
+    // The output came after the start with fewer voices than wanted: none was given yet
+    private void keepVoices(int made) {
+        if (made >= holders.length)
+            return;
+        WarnFewerVoices(made, holders.length);
         holders = new PlayedSound[made];
         reserved = new boolean[made];
     }
@@ -677,6 +690,8 @@ public final class SoundService implements ISoundService {
 
         gainTree.advance(seconds, gamePaused ? followsGame : NO_NODE);
         device.update(seconds);
+        if (device instanceof LateSoundDevice)
+            keepVoices(((LateSoundDevice) device).voices());
         // Without output, every sound goes on in silence
         if (!device.isConnected())
             takeVoices();

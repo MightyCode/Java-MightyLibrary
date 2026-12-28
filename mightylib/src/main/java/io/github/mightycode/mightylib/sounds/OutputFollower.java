@@ -35,6 +35,14 @@ final class OutputFollower {
         this.events = events;
     }
 
+    // Started without any output: already reported, the first one that comes is opened
+    static OutputFollower WithoutOutput(IOutput output, OutputEvents.Flags events) {
+        OutputFollower follower = new OutputFollower(output, events);
+        follower.connected = false;
+        follower.refused = true;
+        return follower;
+    }
+
     boolean isConnected() {
         return connected;
     }
