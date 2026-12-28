@@ -174,7 +174,10 @@ public final class EngineConfig {
         return this;
     }
 
-    /** Mode and fine settings of the display of the main window (a copy is kept). */
+    /**
+     * Mode and fine settings of the display of the main window (a copy is kept): replaces all of them, also those given
+     * before by the shortcuts (setWindowSize, setWindowMode).
+     */
     public EngineConfig setDisplay(DisplaySettings display) {
         this.display = display.copy();
         return this;
