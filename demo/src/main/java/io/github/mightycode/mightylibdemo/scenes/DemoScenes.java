@@ -234,6 +234,10 @@ public final class DemoScenes {
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "the same picture in linear (left) and gamma (right), a ramp of greys, alpha "
                             + "blends, a filtered texture and a text, still."),
+            scene(ReferenceLighting2D.class, ReferenceLighting2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "the 2D light and its shadows, its light faded in the occluders, dark or lit whole, "
+                            + "still."),
             scene(ReferencePaths2D.class, ReferencePaths2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "vector paths with holes, both fill rules, edges that cross, curves, thick strokes "
