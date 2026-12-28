@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusion2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -165,6 +166,16 @@ class Lighting2DSkipGLTest {
         return red;
     }
 
+    // One level of the occlusion image, whole
+    private static float[] occlusionLevel(IRenderTextureBindable image, int level) {
+        FloatBuffer texels = BufferUtils.createFloatBuffer((image.getWidth() >> level) * (image.getHeight() >> level));
+        image.bindRenderTexture(0);
+        glGetTexImage(GL_TEXTURE_2D, level, GL_RED, GL_FLOAT, texels);
+        float[] red = new float[texels.capacity()];
+        texels.get(red);
+        return red;
+    }
+
     // Quads of every size and turn: thin ones, crossed ones, some around the light
     private static float[] quads(Random random, int count, float width, float height) {
         float[] quads = new float[count * 8];
@@ -182,6 +193,42 @@ class Lighting2DSkipGLTest {
             }
         }
         return quads;
+    }
+
+    // Levels left full would give the same light image, and nothing jumped over
+    @Test
+    void theReducedLevelsSayWhereTheOcclusionImageIsEmpty(SceneRunner runner) {
+        runner.start(RandomScene::new).untilLoaded().frames(2);
+        RandomScene scene = (RandomScene) runner.scene();
+        scene.quads = quads(new Random(20261228), 6, scene.camera2D().getViewWidth(), scene.camera2D().getViewHeight());
+        runner.frames(1);
+        IOcclusion2D occlusion = scene.lighting.occlusion();
+        assertTrue(occlusion.isDrawn());
+        IRenderTextureBindable image = occlusion.texture();
+        float[] before = occlusionLevel(image, 0);
+        for (int level = 1; level <= 4; ++level) {
+            float[] cells = occlusionLevel(image, level);
+            int stride = image.getWidth() >> level;
+            int strideBefore = image.getWidth() >> (level - 1);
+            int cell = 1 << level;
+            int empty = 0;
+            int held = 0;
+            for (int y = 0; y < (occlusion.height() + cell - 1) / cell; ++y) {
+                for (int x = 0; x < (occlusion.width() + cell - 1) / cell; ++x) {
+                    int under = y * 2 * strideBefore + x * 2;
+                    float most = Math.max(Math.max(before[under], before[under + 1]),
+                            Math.max(before[under + strideBefore], before[under + strideBefore + 1]));
+                    assertEquals(most, cells[y * stride + x], "level " + level + ", cell " + x + ", " + y);
+                    if (most > 0.5f)
+                        ++held;
+                    else
+                        ++empty;
+                }
+            }
+            assertTrue(empty > 0 && held > 0, "level " + level + ": " + empty + " empty, " + held + " held");
+            before = cells;
+        }
+        runner.toEmptyScene();
     }
 
     @Test
