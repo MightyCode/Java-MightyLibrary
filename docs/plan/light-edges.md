@@ -144,3 +144,27 @@ Aucune.
 Deux PR, dans l'ordre :
 1. `feature/light-edges` → **`feature/shaped-glow`** : le skill `/pr-ml` s'applique avec `feature/shaped-glow` partout où il dit `dev` (`git diff feature/shaped-glow...feature/light-edges`, `gh pr create --base feature/shaped-glow`, `affected --base feature/shaped-glow`). Relecture au regard de ce plan et de son « Bilan », docs, dont la suppression de ce plan. Le CI tourne à chaque push, quelle que soit la base.
 2. Une fois la première fusionnée : `/pr-ml feature/shaped-glow` → `dev`, sans changement du skill. Cette branche porte aussi `PointLight2D.setSource`, `Material.setGlow` et le bloom en flottants, jamais relus : la relecture porte sur eux, pas une seconde fois sur la première PR. `dev` a avancé (dossier de jeu, MightyCode/Java-MightyLibrary#271) : fusionner `dev` dans la branche avant, puis relancer la suite complète une fois sur ce commit.
+
+## Bilan
+**Étapes 0 à 4 faites** (un commit chacune) ; 5 à 8 restent.
+
+Écarts au plan :
+- `theOcclusionHasThePixelsOfTheShape` exige 0 écart pour les tuiles (caméra droite), et au plus 1 pixel de contour sur 1 000 pour les formes tournées, au lieu de 0 : la carte arrondit un sommet à 1/256 de pixel, pas toujours du même côté une fois décalé des marges (mesuré : environ 0,0005 par pixel de contour, contre 0,3 à 1 avant).
+- Le parcours de `shadow2D.glsl` est restructuré (peu de points d'appel, boucles de longueur inconnue du pilote) : avec les sauts, la première liaison du shader prenait 30 s (6,4 s avant le plan) ; elle prend 0,6 s.
+- `ConeLightRoom` et `coneLight2DF.glsl` (démo, manuel) ont déjà la nouvelle signature (étape 1) : il ne reste à l'étape 5 que `RotatedOccluderRoom`.
+- Méthodes Lua de lecture ajoutées à côté des réglages : `light:occluderLight()`, `occluder:rotation()`. Tiled accepte `OccluderLight` en minuscules ou en majuscules.
+
+Temps GPU de l'image (RTX 4080, médiane de 25 relevés, deux tours, sans synchronisation verticale) :
+
+| Vue | Départ | Étape 1 | Étape 2 | Étape 3, `FADE` | Étape 3, `LIT` |
+|---|---|---|---|---|---|
+| `shadows`, zoom 1 | 2,31 / 2,48 ms | 3,04 / 2,19 | 2,12 / 1,88 | 1,82 / 1,97 | 0,80 / 1,60 |
+| `shadows`, zoom 2 | 2,65 / 2,82 | 3,74 / 3,72 | 2,52 / 2,30 | 2,32 / 2,38 | 1,70 / 1,95 |
+| `shadows`, zoom 4 | 2,65 / 2,72 | 4,17 / 4,15 | 2,82 / 2,73 | 2,73 / 2,74 | 2,95 / 2,84 |
+| `scale`, zoom 1 | 3,75 / 3,69 | 3,40 / 3,42 | 3,80 / 3,80 | 3,82 / 3,89 | 1,87 / 1,80 |
+
+Critère de l'étape 2 tenu : zoom 1 pas plus cher, zoom 4 à moins de 1,5 fois le zoom 1.
+
+Vérifié : tests du système touché à chaque étape ; en jeu après l'étape 2, `LightTurn2D` et `Lighting2D` chargées sans erreur, `leakcheck Lighting2D` sans fuite. Pas encore relancés depuis l'étape 2 : tests de la démo et du manuel ; jamais lancés : suite complète, `manual.py build`, couverture, références (étape 8).
+
+Limite à noter à l'étape 8 : un pixel art proche de 45° à un zoom non entier (1,5) peut couper une face (marches plus hautes que le pas).
