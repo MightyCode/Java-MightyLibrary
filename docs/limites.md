@@ -359,6 +359,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Ensembles d'actions activables** (« jeu », « menu » : un même stick déplace et navigue, `MOVE_*_2D` et `SELECT_UP/DOWN`) au lieu de verrous par composant (`FreeCamera3DComponent.setLookLocked`).
 - **Gestionnaire d'entrées écrit par un jeu** (`IInputManager` qui n'étend pas `InputManager`) : il n'a pas de lecteurs, donc un écran ouvert ne cache pas les entrées à la scène ; la pause et le dessin marchent.
 - Sensibilité du regard réglable (aujourd'hui `LOOK_SENSITIVITY` de `DemoPlugin`), séparable souris/manette, avec inversion verticale (`scale` négatif).
+- **Liaison par lettre de la disposition** : une liaison garde la position d'une touche, montrée par sa lettre ; une action par défaut sur « la touche I » où qu'elle soit (inventaire) n'existe pas. Cible si un jeu le demande : `Bindings.letter('I')`, à côté de `key`.
 - Images des boutons selon le modèle (le type `getType()`, l'étiquette `buttonLabel` et le texte anglais `buttonText` existent ; restent un jeu d'images et leur choix).
 - **Mappings par moteur** : les mappings (`addMappings`, `gamecontrollerdb.txt`) sont ceux de SDL (ou de GLFW en repli), donc du processus ; deux moteurs qui écrivent une même GUID, le dernier gagne. Par moteur, il faudrait appliquer nous-mêmes les mappings aux états bruts des joysticks.
 - Courbes de vibration décrites en ressource (intensité au fil du temps, à la Unreal), jouées par une poignée.
