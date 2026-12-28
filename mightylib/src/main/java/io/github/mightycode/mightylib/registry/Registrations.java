@@ -25,6 +25,7 @@ import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scenes.screen.IOptionBlockFactory;
 import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.scenes.screen.ScreenRegistry;
 import io.github.mightycode.mightylib.scripting.HostModule;
@@ -65,6 +66,8 @@ public final class Registrations {
     final List<String> optionPages = new ArrayList<>();
     final Entries<Class<?>, IOptionWidgetFactory<?>> optionWidgets =
             new Entries<>("Widget of the options of the type", Class::getSimpleName);
+    final Entries<Class<?>, IOptionBlockFactory<?>> optionBlocks =
+            new Entries<>("Block of the options of the type", Class::getSimpleName);
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
     // Around the service of their key, in the order of the calls (the plugins one after the other)
     final List<ServiceWrapping<?>> serviceWrappings = new ArrayList<>();
@@ -345,6 +348,21 @@ public final class Registrations {
             IOptionWidgetFactory<T> factory = (IOptionWidgetFactory<T>) optionWidgets.get(each);
             if (factory != null)
                 return factory;
+        }
+        return null;
+    }
+
+    /**
+     * What makes the block of the options of a type in a screen of options, by the class it was registered with: the
+     * one of the type, else the nearest class it extends that has one ({@link #optionBlockClass}); null for none.
+     */
+    public IOptionBlockFactory<?> optionBlock(Class<?> type) { return optionBlocks.get(type); }
+
+    /** The class whose block shows the options of this type, null for none: they are shown one by one. */
+    public Class<?> optionBlockClass(OptionType<?> type) {
+        for (Class<?> each = type.getClass(); each != null; each = each.getSuperclass()) {
+            if (optionBlocks.get(each) != null)
+                return each;
         }
         return null;
     }

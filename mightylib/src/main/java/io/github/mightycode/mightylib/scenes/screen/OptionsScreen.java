@@ -13,24 +13,32 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * The options of the player ({@link EngineOptions}), those of the engine, of the game and of its mods: a tab by page,
- * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}), in the order the plugins gave them
+ * then a line by option, with the widget of its type ({@link IOptionWidgetFactory}), or the lines of the block of a type
+ * ({@link IOptionBlockFactory}), in the order the plugins gave them
  * ({@code registry.options().pages}, {@code moveAfter}). A value changes at once, but the
  * one of an option to confirm ({@link Option#needsConfirmation}): it waits for a button that applies them together, then
  * opens the screen that confirms them. Used by the keyboard, the mouse or a gamepad alone;
@@ -60,6 +68,8 @@ public final class OptionsScreen extends Screen {
     private static final float ROW = 1.4f, GAP = 0.4f;
     // Of the opacity of the texts
     private static final float DIMMED = 0.4f, FAINT = 0.15f, SOFT = 0.3f;
+    // Of text kept for the description of a page with a block, which writes more than the ones of its options
+    private static final float BLOCK_LINES = 2;
     private static final String NOTHING = "";
 
     private String title = "Options";
@@ -69,6 +79,8 @@ public final class OptionsScreen extends Screen {
     private String discardLabel = "Discard", stayLabel = "Stay";
     // Null: that of the engine, with the look of this one
     private Supplier<? extends Screen> confirmScreen;
+    // Null: the first one
+    private String firstPage;
     private final Color4f textColor = ColorList.White();
     // null: the font of the interface of the engine; 0: by the virtual height
     private String fontName;
@@ -96,14 +108,22 @@ public final class OptionsScreen extends Screen {
 
     private final List<String> pages = new ArrayList<>();
     private final List<Button> tabs = new ArrayList<>();
-    private final List<Row<?>> rows = new ArrayList<>();
     // -1: no option at all
     private int page = -1;
+    // Those of the page, and the blocks of those that have one
+    private List<Option<?>> shown = List.of();
+    private Map<Option<?>, IOptionBlock> blockOf = Map.of();
+    private final Set<IOptionBlock> blocks = new LinkedHashSet<>();
+    private final List<Row<?>> widgetRows = new ArrayList<>();
+    // Those of the options and of the blocks, from top to bottom
+    private final List<Line> lines = new ArrayList<>();
 
     // The size everything was laid out for, and the version of the values shown
     private float laidWidth, laidHeight, laidLine;
     private int shownOptions, shownDraft;
     private GUI described;
+    private IOptionRow describedRow;
+    private String description = NOTHING;
     // A question is about to cover the screen, or does, or the screen is about to close
     private boolean asked;
 
@@ -113,6 +133,7 @@ public final class OptionsScreen extends Screen {
     private int firstTab, slidTo;
     private boolean slidBack;
     private final Vector2f place = new Vector2f();
+    private final Vector4f bounds = new Vector4f();
 
     /** The screen with its English texts. */
     public OptionsScreen() {
@@ -185,6 +206,15 @@ public final class OptionsScreen extends Screen {
     /** The button that closes the screen. */
     public OptionsScreen setBackLabel(String label) {
         backLabel = Objects.requireNonNull(label, "label");
+        return this;
+    }
+
+    /**
+     * The page shown at the opening, by its title ({@link Option#page}), instead of the first one: the inputs of the
+     * player from the pause of a game. A page that is not shown leaves the first one, with a warning.
+     */
+    public OptionsScreen setFirstPage(String page) {
+        firstPage = Objects.requireNonNull(page, "page");
         return this;
     }
 
@@ -297,7 +327,8 @@ public final class OptionsScreen extends Screen {
         apply = group().add(button(applyLabel));
         apply.setVisible(asksToConfirm());
         back = group().add(button(backLabel));
-        page = pages.isEmpty() ? -1 : 0;
+        page = firstPage();
+        openPage();
         layout();
         if (!selectFirstRow())
             group().select(back);
@@ -320,7 +351,8 @@ public final class OptionsScreen extends Screen {
         }
         look = new OptionWidgetLook(context(), style != null ? style : ownWidgetStyle,
                 sliderStyle != null ? sliderStyle : ownSliderStyle, checked != null ? checked : ownChecked,
-                unchecked != null ? unchecked : ownUnchecked).setFont(fontName).setTextColor(textColor);
+                unchecked != null ? unchecked : ownUnchecked).setFont(fontName).setTextColor(textColor)
+                .setFontSize(fontSizeNow()).setInputs(drivers());
     }
 
     private ButtonStyle plainStyle() {
@@ -356,6 +388,15 @@ public final class OptionsScreen extends Screen {
         }
     }
 
+    private int firstPage() {
+        if (pages.isEmpty())
+            return -1;
+        int index = firstPage == null ? 0 : pages.indexOf(firstPage);
+        if (index < 0)
+            Logger.Warn(Logger.CATEGORY_CONFIG, "No page \"" + firstPage + "\" to open the options on, one of " + pages);
+        return Math.max(0, index);
+    }
+
     private boolean asksToConfirm() {
         for (Option<?> option : options.list()) {
             if (option.needsConfirmation() && !option.isHidden())
@@ -365,9 +406,9 @@ public final class OptionsScreen extends Screen {
     }
 
     private List<Option<?>> optionsOf(String name) {
-        List<Option<?>> shown = new ArrayList<>(options.page(name));
-        shown.removeIf(Option::isHidden);
-        return shown;
+        List<Option<?>> visible = new ArrayList<>(options.page(name));
+        visible.removeIf(Option::isHidden);
+        return visible;
     }
 
     // ---- Layout ----
@@ -498,36 +539,28 @@ public final class OptionsScreen extends Screen {
 
     // ---- Page ----
 
-    // The rows again: another page, or another size. What was selected still is, if it is still there
+    // Its options and their blocks: the rows of the previous page, and its blocks, are gone
+    private void openPage() {
+        clearRows();
+        unloadBlocks();
+        shown = page < 0 ? List.of() : optionsOf(pages.get(page));
+        blockOf = look.blocks(shown, draft);
+        blocks.addAll(blockOf.values());
+    }
+
+    // The rows again: another page, another size, or a block with other rows. What was selected still is, if it is
+    // still there
     private void showPage() {
         GUI selected = group().selected();
-        Row<?> before = rowOf(selected);
+        IOptionRow before = rowOf(selected);
+        Object key = before == null ? null : before.key();
+        int column = before == null ? 0 : before.elements().indexOf(selected);
         clearRows();
-        List<Option<?>> shown = page < 0 ? List.of() : optionsOf(pages.get(page));
 
-        float descriptionHeight = 0;
-        descriptionText.setMaxWidth(width);
-        for (Option<?> option : shown) {
-            if (!option.description().isEmpty())
-                descriptionHeight = Math.max(descriptionHeight, descriptionText.setText(option.description()).size().y);
-        }
-        descriptionText.setText(NOTHING);
-        described = null;
-        descriptionTop = buttonsTop - line * GAP - descriptionHeight;
-        areaHeight = Math.max(line * ROW, descriptionTop - line * GAP - areaTop);
+        placeDescription();
         area.setBounds(left, areaTop, width, areaHeight)
                 .setBar(size * SOFT, faded(FAINT), faded(DIMMED));
-
-        float top = 0;
-        for (Option<?> option : shown) {
-            Row<?> row = new Row<>(option);
-            rows.add(row);
-            row.add(top);
-            top += row.height;
-            // Beside a widget that does not take them, a tab or a button would be the nearest
-            group().setNeighbor(row.widget.element(), EDirection.Left, null);
-            group().setNeighbor(row.widget.element(), EDirection.Right, null);
-        }
+        makeRows();
         // Tab goes to them after the rows
         for (Button button : new Button[]{ defaults, apply, back }) {
             group().remove(button);
@@ -537,15 +570,56 @@ public final class OptionsScreen extends Screen {
         group().setNeighbor(back, EDirection.Right, null);
         showValues();
 
-        if (before != null) {
-            for (Row<?> row : rows) {
-                if (row.option.equals(before.option))
-                    group().select(row.widget.element());
-            }
-        } else if (group().elements().contains(selected)) {
+        if (before != null)
+            selectAgain(key, column);
+        else if (group().elements().contains(selected))
             group().select(selected);
+    }
+
+    // As high as the longest one, for the rows not to move with the selection. A block says what it wants
+    private void placeDescription() {
+        float height = blocks.isEmpty() ? 0 : line * BLOCK_LINES;
+        descriptionText.setMaxWidth(width);
+        for (Option<?> option : shown) {
+            if (!option.description().isEmpty())
+                height = Math.max(height, descriptionText.setText(option.description()).size().y);
+        }
+        describe(null);
+        descriptionText.setText(NOTHING);
+        description = NOTHING;
+        descriptionTop = buttonsTop - line * GAP - height;
+        areaHeight = Math.max(line * ROW, descriptionTop - line * GAP - areaTop);
+    }
+
+    private void makeRows() {
+        Set<IOptionBlock> made = new HashSet<>();
+        for (Option<?> option : shown) {
+            IOptionBlock block = blockOf.get(option);
+            if (block == null) {
+                Row<?> row = new Row<>(option);
+                widgetRows.add(row);
+                lines.add(new Line(row));
+            } else if (made.add(block)) {
+                for (IOptionRow row : block.createRows())
+                    lines.add(new Line(row));
+            }
+        }
+
+        // Once they are all known: the screen unloads those it was given, whatever happens
+        float top = 0;
+        for (Line each : lines) {
+            each.height = each.row.height(rowWidth());
+            boolean placed = false;
+            for (GUI element : each.row.elements()) {
+                area.add(element, top, each.height, placed ? moved -> { } : each::placeAt);
+                placed = true;
+            }
+            top += each.height;
         }
     }
+
+    // The bar of the area at its right
+    private float rowWidth() { return width - size; }
 
     private void clearRows() {
         // Their elements with it
@@ -554,15 +628,30 @@ public final class OptionsScreen extends Screen {
     }
 
     private void unloadRows() {
-        for (Row<?> row : rows)
-            row.unload();
-        rows.clear();
+        for (Line each : lines)
+            each.row.unload();
+        lines.clear();
+        widgetRows.clear();
     }
 
-    private Row<?> rowOf(GUI element) {
-        for (Row<?> row : rows) {
-            if (row.widget.element() == element)
-                return row;
+    private void unloadBlocks() {
+        for (IOptionBlock block : blocks)
+            block.unload();
+        blocks.clear();
+        blockOf = Map.of();
+    }
+
+    private IOptionRow rowOf(GUI element) {
+        Line found = lineOf(element);
+        return found == null ? null : found.row;
+    }
+
+    private Line lineOf(GUI element) {
+        for (Line each : lines) {
+            for (GUI own : each.row.elements()) {
+                if (own == element)
+                    return each;
+            }
         }
         return null;
     }
@@ -571,16 +660,35 @@ public final class OptionsScreen extends Screen {
         if (chosen == page)
             return;
         page = chosen;
+        openPage();
         showTab(page);
         showPage();
     }
 
     private boolean selectFirstRow() {
-        for (Row<?> row : rows) {
-            if (group().select(row.widget.element()))
-                return true;
+        for (Line each : lines) {
+            for (GUI element : each.row.elements()) {
+                if (group().select(element))
+                    return true;
+            }
         }
         return false;
+    }
+
+    // The row made again for the same thing, in the nearest column that can be selected
+    private void selectAgain(Object key, int column) {
+        for (Line each : lines) {
+            if (key == null || !key.equals(each.row.key()))
+                continue;
+            List<? extends GUI> elements = each.row.elements();
+            for (int away = 0; away < Math.max(column + 1, elements.size()); ++away) {
+                for (int index : new int[]{ column - away, column + away }) {
+                    if (index >= 0 && index < elements.size() && group().select(elements.get(index)))
+                        return;
+                }
+            }
+            return;
+        }
     }
 
     // ---- Values ----
@@ -590,35 +698,71 @@ public final class OptionsScreen extends Screen {
         shownOptions = options.version();
         shownDraft = draft.version();
         apply.setEnabled(!draft.isEmpty());
-        for (Row<?> row : rows)
+        for (Row<?> row : widgetRows)
             row.show();
+        for (IOptionBlock block : blocks)
+            block.show();
         linkRows();
     }
 
-    // By the places, the tabs and the buttons above or below the label of a row would be nearer than the next row
+    // By the places, the tabs and the buttons above or below the label of a row would be nearer than the next row, and
+    // beside an element that does not take the sides too
     private void linkRows() {
         GUIGroup group = group();
-        GUI above = tabs.isEmpty() ? null : tabs.get(page), first = null, last = null;
-        for (Row<?> row : rows) {
-            GUI element = row.widget.element();
-            if (!element.isEnabled())
+        List<GUI> first = null, last = null;
+        for (Line each : lines) {
+            List<GUI> usable = usableOf(each.row);
+            if (usable.isEmpty())
                 continue;
-            group.setNeighbor(element, EDirection.Up, above);
+
+            for (int i = 0; i < usable.size(); ++i) {
+                GUI element = usable.get(i);
+                group.setNeighbor(element, EDirection.Left, i == 0 ? null : usable.get(i - 1));
+                group.setNeighbor(element, EDirection.Right, i == usable.size() - 1 ? null : usable.get(i + 1));
+                if (last != null)
+                    group.setNeighbor(element, EDirection.Up, nearest(last, element));
+                else
+                    group.setNeighbor(element, EDirection.Up, tabs.isEmpty() ? null : tabs.get(page));
+            }
             if (last == null)
-                first = element;
+                first = usable;
             else
-                group.setNeighbor(last, EDirection.Down, element);
-            above = element;
-            last = element;
+                linkDown(last, usable);
+            last = usable;
         }
         if (last == null)
             return;
-        group.setNeighbor(last, EDirection.Down, defaults);
-        for (Button tab : tabs)
-            group.setNeighbor(tab, EDirection.Down, first);
-        group.setNeighbor(defaults, EDirection.Up, last);
-        group.setNeighbor(apply, EDirection.Up, last);
-        group.setNeighbor(back, EDirection.Up, last);
+        linkDown(last, List.of(defaults));
+        linkDown(tabs, first);
+        for (Button button : new Button[]{ defaults, apply, back })
+            group.setNeighbor(button, EDirection.Up, nearest(last, button));
+    }
+
+    private static List<GUI> usableOf(IOptionRow row) {
+        List<GUI> usable = new ArrayList<>(row.elements());
+        usable.removeIf(element -> !element.isEnabled() || !element.isVisible());
+        return usable;
+    }
+
+    private void linkDown(List<? extends GUI> from, List<? extends GUI> to) {
+        for (GUI element : from)
+            group().setNeighbor(element, EDirection.Down, nearest(to, element));
+    }
+
+    // In the nearest column
+    private GUI nearest(List<? extends GUI> elements, GUI from) {
+        GUI nearest = elements.get(0);
+        float middle = middleOf(from);
+        for (GUI element : elements) {
+            if (Math.abs(middleOf(element) - middle) < Math.abs(middleOf(nearest) - middle))
+                nearest = element;
+        }
+        return nearest;
+    }
+
+    private float middleOf(GUI element) {
+        element.bounds(bounds);
+        return (bounds.x + bounds.z) * 0.5f;
     }
 
     private <T> void choose(Option<T> option, T value) {
@@ -627,7 +771,13 @@ public final class OptionsScreen extends Screen {
             showValues();
     }
 
-    private void setDefaults() { draft.chooseDefaults(optionsOf(pages.get(page))); }
+    private void setDefaults() {
+        List<Option<?>> ofWidgets = new ArrayList<>(shown);
+        ofWidgets.removeAll(blockOf.keySet());
+        draft.chooseDefaults(ofWidgets);
+        for (IOptionBlock block : blocks)
+            block.setDefaults();
+    }
 
     private void applyDraft() {
         draft.apply();
@@ -714,6 +864,7 @@ public final class OptionsScreen extends Screen {
             choosePage(tabs.indexOf(validated));
         else
             turnPages();
+        updateBlocks();
         follow();
         followSelection();
     }
@@ -735,18 +886,43 @@ public final class OptionsScreen extends Screen {
             group().select(tabs.get(page));
     }
 
-    private void followSelection() {
-        GUI selected = group().selected();
-        if (selected == described)
+    private void updateBlocks() {
+        boolean changed = false;
+        float seconds = GameTime.RealDeltaTime();
+        for (IOptionBlock block : blocks)
+            changed |= block.update(seconds);
+        if (!changed)
             return;
 
-        described = selected;
-        Row<?> row = rowOf(selected);
-        descriptionText.setText(row == null ? NOTHING : row.option.description());
+        // The page stays where the player left it, as long as the selection is in it
+        int first = area.first();
+        showPage();
+        area.setFirst(first);
+        GUI selected = group().selected();
+        if (selected != null)
+            group().select(selected);
+    }
+
+    private void followSelection() {
+        GUI selected = group().selected();
+        boolean moved = selected != described;
+        if (moved)
+            describe(selected);
+        String words = describedRow == null ? NOTHING : describedRow.description(selected);
+        if (!words.equals(description)) {
+            description = words;
+            descriptionText.setText(words);
+        }
+
         // A tab that slides from under the mouse would not be the one clicked
         MouseManager mouse = context().getMouseManager();
-        if (!tabs.isEmpty() && mouse.posX() == mouse.oldPosX() && mouse.posY() == mouse.oldPosY())
+        if (moved && !tabs.isEmpty() && mouse.posX() == mouse.oldPosX() && mouse.posY() == mouse.oldPosY())
             showTab(selected instanceof Button && tabs.contains(selected) ? tabs.indexOf(selected) : page);
+    }
+
+    private void describe(GUI element) {
+        described = element;
+        describedRow = element == null ? null : rowOf(element);
     }
 
     @Override
@@ -757,13 +933,27 @@ public final class OptionsScreen extends Screen {
         if (!tabs.isEmpty())
             displayTabs();
 
-        Row<?> selected = group().isActive() ? rowOf(group().selected()) : null;
-        for (Row<?> row : rows) {
-            if (area.isShown(row.widget.element()))
-                row.display(row == selected);
+        GUI selected = group().isActive() ? group().selected() : null;
+        Line selectedLine = selected == null ? null : lineOf(selected);
+        for (Line each : lines) {
+            if (!area.isShown(each.row.elements().get(0)))
+                continue;
+            if (each == selectedLine)
+                displaySelection(each, selected);
+            each.row.display();
         }
         descriptionText.setPosition(place.set(laidWidth * 0.5f, descriptionTop));
         descriptionText.display();
+    }
+
+    // The whole row, and which one of its elements when there are several
+    private void displaySelection(Line selectedLine, GUI element) {
+        highlight.draw(screenCamera2D(), left, selectedLine.top, rowWidth(), selectedLine.height, EGUIState.NORMAL);
+        if (selectedLine.row.elements().size() == 1)
+            return;
+        element.bounds(bounds);
+        highlight.draw(screenCamera2D(), bounds.x, bounds.y, bounds.z - bounds.x, bounds.w - bounds.y,
+                EGUIState.NORMAL);
     }
 
     private void displayTabs() {
@@ -781,6 +971,7 @@ public final class OptionsScreen extends Screen {
     protected void unload() {
         // Its launch may have failed on the way. The group unloaded the elements
         unloadRows();
+        unloadBlocks();
         for (Text text : new Text[]{ titleText, descriptionText, moreBefore, moreAfter }) {
             if (text != null)
                 text.unload();
@@ -797,43 +988,57 @@ public final class OptionsScreen extends Screen {
         }
     }
 
+    // A row in the area
+    private final class Line {
+        final IOptionRow row;
+        float height;
+        // Where the area is scrolled now
+        float top;
+
+        Line(IOptionRow row) { this.row = row; }
+
+        // Once for all its elements: they are at the same height
+        void placeAt(float top) {
+            this.top = top;
+            row.place(left, top, rowWidth(), height);
+        }
+    }
+
     // An option: its label, its widget, and the text of its value beside a slider
-    private final class Row<T> {
+    private final class Row<T> implements IOptionRow {
         final Option<T> option;
         final IOptionWidget<T> widget;
         final Text label;
         // Null when the widget writes the value itself
         final Text text;
-        final float height;
-        // Where the area is scrolled now
-        private float drawnTop;
 
         Row(Option<T> option) {
             this.option = option;
             widget = look.widget(option, value -> choose(option, value));
-            label = text(EDirection.Left, ETextAlignment.Left).setFontSize(size)
-                    .setMaxWidth(rowWidth() * LABEL_PART).setText(option.label());
+            label = text(EDirection.Left, ETextAlignment.Left).setFontSize(size).setText(option.label());
             text = widget.showsText() ? null : text(EDirection.Right, ETextAlignment.Right).setFontSize(size);
-            height = Math.max(line, label.size().y) + line * (ROW - 1);
         }
 
-        // The bar of the area at its right
-        private float rowWidth() { return width - size; }
+        @Override
+        public List<GUI> elements() { return List.of(widget.element()); }
 
-        void add(float top) { area.add(widget.element(), top, height, this::placeAt); }
+        @Override
+        public float height(float width) {
+            return Math.max(line, label.setMaxWidth(width * LABEL_PART).size().y) + line * (ROW - 1);
+        }
 
-        private void placeAt(float top) {
-            float middle = top + height * 0.5f, start = left + size * GAP, end = left + rowWidth();
-            float widgetStart = start + rowWidth() * LABEL_PART + size;
+        @Override
+        public void place(float x, float y, float width, float height) {
+            float middle = y + height * 0.5f, start = x + size * GAP, end = x + width;
+            float widgetStart = start + width * LABEL_PART + size;
             label.setPosition(place.set(start, middle));
             if (text != null) {
                 text.setPosition(place.set(end - size * GAP, middle));
-                end -= rowWidth() * TEXT_PART;
+                end -= width * TEXT_PART;
             }
-            widget.place(widgetStart, top, end - widgetStart, height);
+            widget.place(widgetStart, y, end - widgetStart, height);
             // From its label too, and from the text of its value
-            widget.element().setHoverArea(left, top, rowWidth(), height);
-            drawnTop = top;
+            widget.element().setHoverArea(x, y, width, height);
         }
 
         void show() {
@@ -846,15 +1051,21 @@ public final class OptionsScreen extends Screen {
                 text.setText(option.text(value)).setColor(enabled ? textColor : faded(DIMMED));
         }
 
-        void display(boolean selected) {
-            if (selected)
-                highlight.draw(screenCamera2D(), left, drawnTop, rowWidth(), height, EGUIState.NORMAL);
+        @Override
+        public void display() {
             label.display();
             if (text != null)
                 text.display();
         }
 
-        void unload() {
+        @Override
+        public String description(GUI element) { return option.description(); }
+
+        @Override
+        public Object key() { return option; }
+
+        @Override
+        public void unload() {
             widget.unload();
             label.unload();
             if (text != null)

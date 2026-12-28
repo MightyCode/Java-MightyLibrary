@@ -341,6 +341,18 @@ class ScrollAreaTest {
         assertThrows(IllegalArgumentException.class, () -> area.scrollTo(outside("other", 0)));
     }
 
+    @Test
+    void theCodeScrollsToALine() {
+        List<Element> rows = rows(10);
+        area.setFirst(3);
+        assertSame(rows.get(0), group.selected());
+        assertShown(rows, 3, 7);
+        area.setFirst(50);
+        assertShown(rows, 5, 9);
+        area.setFirst(-1);
+        assertShown(rows, 0, 4);
+    }
+
     // ---- The mouse ----
 
     @Test
