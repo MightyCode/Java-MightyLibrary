@@ -360,6 +360,39 @@ class SoundLimitsTest {
         assertEquals(ESoundState.PLAYING, refused.state());
     }
 
+    // Regression: of the torches of a room, launched in one tick, the loudest one only went on
+    @Test
+    void theLoopsLaunchedTogetherAllGoOn() throws IOException {
+        open("\"minInterval\": 0.5, \"range\": 50", 8);
+        List<ISound> torches = new ArrayList<>();
+        for (int i = 0; i < 3; ++i)
+            torches.add(service.play(step(1).loop().position(10 * i, 0)));
+        ISound shortOne = service.play(step(1));
+        // Made a loop once launched
+        ISound changed = service.play(step(1));
+        changed.setLoop(true);
+        bench.tick(TICK);
+        assertEquals(3, Heard(torches));
+        assertEquals(ESoundState.PLAYING, changed.state());
+        assertEquals(ESoundState.ENDED, shortOne.state(), "the loops count for the short sounds");
+        assertEquals(1, service.getLimitedSounds());
+
+        assertEquals(ESoundState.PLAYING, launched(step(1).loop(), TICK).state(), "too soon for a short sound");
+        assertEquals(5, service.getUsedVoices());
+    }
+
+    // The variants of loops are drawn as those of the other sounds
+    @Test
+    void theVariantsOfLoopsNeverFollowThemselves() throws IOException {
+        describe(folder, STEP, "{\"variants\": [\"short\", \"second\"], \"minInterval\": 0.1}");
+        bench = new SoundBench(folder, 32);
+        service = bench.service;
+        List<ISound> loops = bench.play(10, step(1).loop());
+        bench.tick(TICK);
+        for (int i = 1; i < loops.size(); ++i)
+            assertNotEquals(loops.get(i - 1).variant(), loops.get(i).variant());
+    }
+
     @Test
     void thePauseOfTheGameDoesNotStopTheInterval() throws IOException {
         open("\"minInterval\": 0.5, \"node\": \"noise\"", 8);

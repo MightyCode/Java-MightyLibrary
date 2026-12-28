@@ -96,8 +96,6 @@ public final class WindowsZone {
             Logger.Info(DemoPlugin.CATEGORY, "Windows2D: tool window opened");
         }
 
-        // Stress2D, a scene without zones: two scenes with zones in the contexts of one engine would both register the
-        // command zone, which the registry of the engine refuses
         if (keyboard.keyPressed(CONTEXT)) {
             contexts.add(scene.engine().openContext(freeContextName(), new WindowConfig("Second context")
                     .setSize(640, 360).setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT), Stress2D::new));

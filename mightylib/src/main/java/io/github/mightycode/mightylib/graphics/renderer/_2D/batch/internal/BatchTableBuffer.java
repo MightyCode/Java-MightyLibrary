@@ -31,12 +31,12 @@ final class BatchTableBuffer {
     private final int buffer;
     private final int texture;
     private final int maxTexels;
-    private long capacity = INITIAL_BYTES;
+    private final OrphanCapacity capacity = new OrphanCapacity(INITIAL_BYTES);
 
     BatchTableBuffer() {
         buffer = GenDeleteResources.GenBuffers();
         glBindBuffer(GL_TEXTURE_BUFFER, buffer);
-        glBufferData(GL_TEXTURE_BUFFER, capacity, GL_STREAM_DRAW);
+        glBufferData(GL_TEXTURE_BUFFER, capacity.bytes(), GL_STREAM_DRAW);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
         texture = GenDeleteResources.GenTexture();
         GLContext.currentState().bindTexture(GL_TEXTURE_BUFFER, texture);
@@ -54,9 +54,7 @@ final class BatchTableBuffer {
     void upload(IntBuffer values) {
         long bytes = (long) values.remaining() * Integer.BYTES;
         glBindBuffer(GL_TEXTURE_BUFFER, buffer);
-        if (bytes > capacity)
-            capacity = Math.max(bytes, capacity * 2);
-        glBufferData(GL_TEXTURE_BUFFER, capacity, GL_STREAM_DRAW);
+        glBufferData(GL_TEXTURE_BUFFER, capacity.next(bytes), GL_STREAM_DRAW);
         glBufferSubData(GL_TEXTURE_BUFFER, 0, values);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
         bind();
@@ -71,7 +69,7 @@ final class BatchTableBuffer {
     }
 
     long capacity() {
-        return capacity;
+        return capacity.bytes();
     }
 
     // The texture and the buffer (shared objects), a context of the share group current
