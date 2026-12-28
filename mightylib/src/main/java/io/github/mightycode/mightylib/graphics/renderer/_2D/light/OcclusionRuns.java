@@ -2,9 +2,9 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 /*
  * The opaque parts of an occluder grid inside a box of the world, without GL, as rectangles in pixels of the camera of
- * the lighting at zoom 1 (world units x its pixels per unit, called occlusion pixels here): the opaque cells that follow each other in a row merged into one rectangle, each box of a BOXES cell apart. A grid at
- * other pixels per unit than the image is scaled to it, each side rounded to the nearest pixel (a side of 0 pixels
- * once rounded is left out).
+ * the lighting at zoom 1 (world units x its pixels per unit, called occlusion pixels here): the opaque cells that
+ * follow each other in a row merged into one rectangle, each box of a BOXES cell apart. A grid at other pixels per unit
+ * than the image is scaled to it, each side rounded to the nearest pixel (a side of 0 pixels once rounded is left out).
  */
 final class OcclusionRuns {
     @FunctionalInterface

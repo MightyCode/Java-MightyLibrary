@@ -40,8 +40,9 @@ import java.util.Random;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * The full screen effects over a small landscape, and the bloom in the dark (zone bloom): two presets (day and danger) faded from one to the other, each
- * effect turned on or off by its digit, a flash, a shake of the image, and an interface drawn over the result.
+ * The full screen effects over a small landscape, and the bloom in the dark (zone bloom): two presets (day and danger)
+ * faded from one to the other, each effect turned on or off by its digit, a flash, a shake of the image, and an
+ * interface drawn over the result.
  * Check: python tools/scenario.py "scene ScreenEffects2D" wait-loaded "?effects" "input key E" sleep:2 "?effects"
  */
 public class ScreenEffects2D extends Scene {

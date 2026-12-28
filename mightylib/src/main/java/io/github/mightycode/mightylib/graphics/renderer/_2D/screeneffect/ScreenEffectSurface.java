@@ -9,10 +9,10 @@ import org.lwjgl.opengl.GL30;
 
 /**
  * A work surface of a full screen effect, declared in its constructor ({@link ScreenEffect2D#surface}): a part of
- * the size of the view, in the format of its surface unless another is given, read with a linear filter. The passes of the effect write into
- * it and read it ({@link ScreenEffectRoute}). It is made at the first frame a pass uses it, transparent black, and
- * keeps its content from a frame to the next; made again when the view changes size, deleted when the effect leaves
- * its chain. Main thread.
+ * the size of the view, in the format of its surface unless another is given, read with a linear filter. The passes of
+ * the effect write into it and read it ({@link ScreenEffectRoute}). It is made at the first frame a pass uses it,
+ * transparent black, and keeps its content from a frame to the next; made again when the view changes size, deleted
+ * when the effect leaves its chain. Main thread.
  */
 public final class ScreenEffectSurface {
     // The multiple of a rounded scale (270 * (1 / 3f)) is not pushed to the next pixel
