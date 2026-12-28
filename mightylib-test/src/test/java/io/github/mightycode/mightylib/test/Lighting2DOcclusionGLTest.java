@@ -329,6 +329,40 @@ class Lighting2DOcclusionGLTest {
         runner.toEmptyScene();
     }
 
+    // A turned occluder of the engine: the pixels of the same quad drawn by a drawer of the game
+    @Test
+    void aTurnedOccluderHasThePixelsOfItsQuad(SceneRunner runner) {
+        Occluder2D bar = new Occluder2D(90 / PIXELS_PER_UNIT, 14 / PIXELS_PER_UNIT).setPosition(12f, 8f);
+        float[][] corners = new float[1][];
+        OccludedScene scene = start(runner, s -> {
+            s.lighting.addOccluder(bar);
+            s.lighting.addOcclusionDrawer((lighting, batch, camera) -> {
+                if (corners[0] != null)
+                    s.quad(batch, camera, corners[0]);
+            });
+        });
+        for (int degrees : new int[]{0, 5, 20, 45, 90, 137, -30}) {
+            bar.setRotation((float) Math.toRadians(degrees)).setEnabled(true);
+            corners[0] = null;
+            runner.frames(1);
+            Pixels occluder = new Pixels(scene.lighting);
+            bar.setEnabled(false);
+            corners[0] = turned(12f, 8f, bar.getWidth(), bar.getHeight(), degrees);
+            runner.frames(1);
+            Pixels quad = new Pixels(scene.lighting);
+            int opaque = 0;
+            for (int y = 0; y < 256; ++y) {
+                for (int x = 100; x < 284; ++x) {
+                    assertEquals(quad.at(x, y), occluder.at(x, y), degrees + " degrees, " + x + ", " + y);
+                    opaque += occluder.at(x, y) > 127 ? 1 : 0;
+                }
+            }
+            // Its area, to half a pixel along its contour (at 45 degrees it holds 19 diagonals of pixels, not 19.8)
+            assertEquals(90 * 14, opaque, 104, degrees + " degrees");
+        }
+        runner.toEmptyScene();
+    }
+
     @Test
     void aLightWithShadowsOutOfTheViewGrowsTheImage(SceneRunner runner) {
         OccludedScene scene = start(runner, s -> s.light.setPosition(-1f, 5f));

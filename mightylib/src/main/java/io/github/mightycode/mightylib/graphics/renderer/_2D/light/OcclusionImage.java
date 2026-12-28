@@ -15,7 +15,6 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2f;
-import org.joml.Vector2fc;
 
 import java.util.List;
 
@@ -82,6 +81,8 @@ final class OcclusionImage implements IOcclusion2D {
     private boolean drawn;
 
     private int lastOccluders;
+    // Of the occluder being drawn
+    private final float[] corners = new float[8];
     private int lastCells;
     private int lastRects;
 
@@ -234,12 +235,17 @@ final class OcclusionImage implements IOcclusion2D {
             if (occluder == null || !occluder.isEnabled())
                 continue;
 
-            Vector2fc at = occluder.placeForDrawing();
-            float halfWidth = occluder.getWidth() * 0.5f;
-            float halfHeight = occluder.getHeight() * 0.5f;
-            if (halfWidth <= 0f || halfHeight <= 0f)
+            // Its size may come from its anchor
+            occluder.placeForDrawing();
+            if (occluder.getWidth() <= 0f || occluder.getHeight() <= 0f)
                 continue;
-            unitRect(at.x() - halfWidth, at.y() - halfHeight, at.x() + halfWidth, at.y() + halfHeight);
+            occluder.drawnCorners(corners);
+            batch.quad(state, 0, 0f,
+                    corners[0], corners[1], 0f, 0f,
+                    corners[2], corners[3], 1f, 0f,
+                    corners[4], corners[5], 1f, 1f,
+                    corners[6], corners[7], 0f, 1f,
+                    WHITE);
             ++lastOccluders;
         }
     }
