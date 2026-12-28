@@ -217,7 +217,6 @@ final class EnginePlugin implements IPlugin {
                 });
     }
 
-    // Previous is Shift and Tab, which presses Next too: a menu reads it first
     // What the player may choose for the actions of a game: the tools of the engine give way when nobody has them
     private void registerControlRules(InputsSection inputs) {
         inputs.set(ActionSet.MENUS, MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT, MenuActions.RIGHT,
@@ -232,6 +231,7 @@ final class EnginePlugin implements IPlugin {
             inputs.onConflict(EConflictRule.SHARE, EngineActions.TOGGLE_CONSOLE, EngineActions.DETACH_CONSOLE);
     }
 
+    // Previous is Shift and Tab, which presses Next too: a menu reads it first
     private static void RegisterMenuActions(InputsSection inputs) {
         inputs.action(MenuActions.UP, any(key(GLFW_KEY_UP), button(Gamepad.BUTTON_DPAD_UP),
                         stick(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
