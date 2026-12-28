@@ -1,0 +1,11 @@
+{
+	"shaders": {
+		"kitShowGlow": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"test/showGlowF.glsl"
+			],
+			"tags" : ["2D"]
+		}
+	}
+}

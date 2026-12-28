@@ -6,6 +6,9 @@ import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BloomEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.InvertEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectRoute;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.Views;
@@ -14,6 +17,8 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,11 +31,42 @@ import static org.junit.jupiter.api.Assertions.*;
  * threshold is 1 (the bright colors of the image give nothing): rectangles drawn in the order they were added, on
  * black, a pixel of the capture a virtual pixel.
  */
-@MightySceneTest(config = SceneRunnerTest.Config.class)
+@MightySceneTest(config = SceneRunnerTest.Config.class, sources = "src/test/sources/glow")
 class GlowGLTest {
     private static final Color4f WHITE = new Color4f(1f, 1f, 1f, 1f);
     private static final Color4f BLACK = new Color4f(0f, 0f, 0f, 1f);
     private static final Color4f DARK = new Color4f(0.3f, 0.3f, 0.3f, 1f);
+
+    // Shows the glow in place of the image, in one pass (sources/glow)
+    static final class ShowGlowEffect extends ScreenEffect2D {
+        // What the surface written holds as its second image during the pass
+        int second = -1;
+
+        ShowGlowEffect() {
+            super("showGlow", "kitShowGlow");
+        }
+
+        @Override
+        protected boolean readsGlow() {
+            return true;
+        }
+
+        @Override
+        protected boolean linear() {
+            return true;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            route.addGlow("kitGlow", 2);
+        }
+
+        @Override
+        protected void prepare(int pass) {
+            second = GL30.glGetFramebufferAttachmentParameteri(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT1,
+                    GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+        }
+    }
 
     public static final class GlowScene extends Scene {
         ScreenEffects2D effects;
@@ -38,6 +74,8 @@ class GlowGLTest {
         final List<RectangleRenderer> draws = new ArrayList<>();
         // Cleared again before this draw
         int clearedBefore = -1;
+        // The effects are applied before this draw and the next ones, an interface
+        int appliedBefore = -1;
 
         @Override
         public void launch(String[] args) {
@@ -75,6 +113,8 @@ class GlowGLTest {
             for (int i = 0; i < draws.size(); ++i) {
                 if (i == clearedBefore)
                     clear();
+                if (i == appliedBefore)
+                    effects.apply();
                 draws.get(i).display();
             }
             setAndDisplayRealScene();
@@ -231,6 +271,63 @@ class GlowGLTest {
         runner.toEmptyScene();
     }
 
+    // Sent with the batch when the surface ends, after the effects: it must not glow in the next frame either
+    @Test
+    void anInterfaceDrawnAfterTheEffectsDoesNotGlow(SceneRunner runner) {
+        GlowScene scene = start(runner);
+        scene.add(WHITE, 60, 60, 16, 16);
+        scene.add(WHITE, 160, 60, 16, 16).setGlow(1f);
+        scene.appliedBefore = 1;
+        EBatch2DMode mode = runner.engine().engine().batch2DMode();
+        try {
+            for (EBatch2DMode drawn : new EBatch2DMode[]{mode, EBatch2DMode.OFF}) {
+                runner.engine().engine().setBatch2DMode(drawn);
+                assertEquals(0, red(drawn(runner), 179, 68), "no halo, " + drawn);
+                assertFalse(scene.effects.lastGlow(), "nothing glowed, " + drawn);
+                assertEquals(0, scene.effects.lastPasses(), "skipped, " + drawn);
+                assertEquals(0, scene.effects.surfaceCount(), "nothing made, " + drawn);
+            }
+        } finally {
+            runner.engine().engine().setBatch2DMode(mode);
+        }
+        runner.toEmptyScene();
+    }
+
+    // The last of the chain writes into the surface of the view, whose second image is the glow it reads
+    @Test
+    void anEffectOfTheGameReadsTheGlowWhereverItIsInTheChain(SceneRunner runner) {
+        GlowScene scene = start(runner);
+        scene.add(WHITE, 60, 60, 16, 16).setGlow(1f);
+        scene.add(WHITE, 160, 60, 16, 16);
+        scene.effects.remove(scene.bloom);
+        ShowGlowEffect show = new ShowGlowEffect();
+        scene.effects.add(show);
+        assertShown(drawn(runner), "alone");
+        assertEquals(2, scene.effects.lastPasses(), "its pass and the copy");
+
+        scene.effects.add(0, new InvertEffect2D());
+        assertShown(drawn(runner), "last");
+        assertEquals(2, scene.effects.lastPasses(), "written into the view");
+        assertEquals(GL11.GL_NONE, show.second, "the image read is not on the surface written");
+        runner.toEmptyScene();
+    }
+
+    private static void assertShown(CapturedImage image, String place) {
+        assertEquals(255, red(image, 68, 68), "the draw that glows, " + place);
+        assertEquals(0, red(image, 168, 68), "the other, " + place);
+        assertEquals(0, red(image, 120, 68), "between them, " + place);
+    }
+
+    @Test
+    void aGlowAboveWhatItsImageHoldsIsTheStrongest(SceneRunner runner) {
+        GlowScene scene = start(runner);
+        scene.add(WHITE, 60, 60, 16, 16).setGlow(1e30f);
+        CapturedImage image = drawn(runner);
+        for (int away = 0; away < 8; ++away)
+            assertEquals(255, red(image, 76 + away, 68), "no hole in its halo, at " + away);
+        runner.toEmptyScene();
+    }
+
     private static int difference(CapturedImage a, CapturedImage b) {
         int most = 0;
         for (int y = 0; y < a.height(); ++y) {
@@ -251,6 +348,10 @@ class GlowGLTest {
         drawn(runner);
         assertEquals(0, scene.effects.surfaceCount(), "no effect reads it");
         scene.bloom.setEnabled(true);
+        scene.bloom.setStrength(0f);
+        drawn(runner);
+        assertEquals(0, scene.effects.surfaceCount(), "a bloom that adds nothing does not read it");
+        scene.bloom.setStrength(1f);
         drawn(runner);
         assertEquals(5, scene.effects.surfaceCount(), "three levels, the surface of the chain and the glow");
         runner.toEmptyScene();
