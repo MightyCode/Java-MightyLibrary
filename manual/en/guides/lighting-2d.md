@@ -28,6 +28,10 @@ never lit: the lighting belongs to the camera of the world.
   light brighter than its color.
 - [[api:PointLight2D#setFalloff|setFalloff]] shapes how it fades: `(1 - distance)^exponent`, 2 by default, 0 for a
   flat rectangle. Different widths and heights make an ellipse; [[api:PointLight2D#setRotation|setRotation]] turns it.
+- [[api:PointLight2D#setSource|setSource]] gives a size to what makes the light, in world units: a sphere, an oval, a
+  neon tube. The light is full over it and fades from its edge to the edge of the light, as far on every side. Without
+  it, the light comes from one point, and is brightest there only. Give it the size of the lamp you draw, and a light
+  larger than it by the same distance on both sides: `new PointLight2D(40 + 200, 16 + 200).setSource(40, 16)`.
 - [[api:PointLight2D#setTexture|setTexture]] gives it a pattern (a halo, a stained glass), multiplied by its color;
   [[api:PointLight2D#setTextureRegion|setTextureRegion]] reads a part of the texture, a frame of a sheet you change by
   hand to animate it.
@@ -78,14 +82,16 @@ everything.
   faces it reaches, so the face of a wall is lit on a band; 0 keeps the walls dark.
   [[api:Light2D#setShadowDepth|Light2D.setShadowDepth]] gives one light its own.
 
-The shadows are hard, and the cost grows with the size of the lights with shadows on the screen: a small torch is
+A light that comes from one point has hard shadows. With a size ([[api:PointLight2D#setSource|setSource]]), their edge
+is soft, wider as the shadow goes away from what casts it, and each pixel in that edge costs several times more. The
+cost grows with the size of the lights with shadows on the screen: a small torch is
 cheap, a light that covers the screen is not. [[api:Lighting2D#setShadowsEnabled|setShadowsEnabled(false)]] turns them
 all off (an option of the settings of your game).
 
 ## Lights from Lua scripts
 
 An entity written in Lua declares its light like its body: a `light` component with its size, color, intensity, glow,
-shadows, and the set and clip of its pattern; an `occluder` component stops the light. The torch of the page
+shadows, the size of its source, and the set and clip of its pattern; an `occluder` component stops the light. The torch of the page
 [Entity scripts](entity-scripts.md#animate-create-and-wait) is such an entity; the page [Lua API](../reference/lua-api.md)
 lists their fields and functions.
 
@@ -104,7 +110,7 @@ its own fragment shader:
 - For its shadows, [[api:Lighting2D#bindOcclusion|bindOcclusion]] gives its material the occlusion image at each
   drawing (the image grows when the lights reach farther), [[api:Lighting2D#shadowOf|shadowOf]] gives the values its
   vertices carry and [[api:IOcclusion2D#toOcclusion|toOcclusion]] their place in the image; its shader stops the light
-  with `shadow2D` of `utils/shadow2D.glsl`.
+  with `shadow2D` of `utils/shadow2D.glsl`, or `softShadow2D` for a source with a size.
 - The material is yours: free it when the light leaves (here when the scene unloads).
 
 Its shader reads the vertices of [[api:BatchFormats#LIGHT|BatchFormats.LIGHT]] with the vertex shader of the engine.
