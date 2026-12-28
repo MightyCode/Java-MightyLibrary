@@ -112,7 +112,8 @@ public final class OptionsSection {
     /**
      * Shows options just after another one of their page, in this order: those of this plugin or of a previous one (the
      * engine included). An option of another page than this one stays where it is, with a warning. Without any move, a
-     * page follows the order of the registrations.
+     * page follows the order of the registrations. The options of a heading stay together ({@link Option#heading}): one
+     * moved next to an option of another heading only moves among those of its own.
      * @throws IllegalStateException    if one of these options, or the anchor, is not registered
      * @throws IllegalArgumentException without any option, or if one is given twice or is the anchor
      */

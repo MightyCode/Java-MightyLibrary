@@ -104,6 +104,14 @@ public final class OptionWidgetLook {
         return factory.create(ofType, this, draft);
     }
 
+    /**
+     * A new row with the text of a heading ({@link Option#heading()}), that the player can't select, of the font and the
+     * color of the texts. Called as {@link #widget}, by a screen or by a block.
+     */
+    public IOptionRow heading(String text) {
+        return new HeadingRow(Objects.requireNonNull(text, "text"), this);
+    }
+
     /** The window of the widgets: its mouse. */
     public WindowContext context() { return context; }
 

@@ -78,6 +78,20 @@ class RemappableActionsTest {
                 .filter(ControlType.option(JUMP).identifier()::equals).count());
     }
 
+    // Given by any plugin, kept by one that only changes the label
+    @Test
+    void theActionsHaveAHeading() {
+        Registrations registrations = collect(GAME, mod(inputs -> inputs.remappable(JUMP, "Jump")
+                .remappable(FIRE, "Fire").remappable(MenuActions.PAUSE, "Pause").heading("On foot", JUMP, FIRE)),
+                plugin("other", inputs -> inputs.remappable(JUMP, "Leap").heading("Weapons", FIRE)));
+        assertEquals("On foot", option(registrations, JUMP).option().heading());
+        assertEquals("Leap", option(registrations, JUMP).option().label());
+        assertEquals("other", option(registrations, JUMP).plugin());
+        assertEquals("Weapons", option(registrations, FIRE).option().heading());
+        assertEquals("mod", option(registrations, FIRE).plugin());
+        assertEquals("", option(registrations, MenuActions.PAUSE).option().heading());
+    }
+
     @Test
     void whatCannotBeChangedIsRefused() {
         assertThrows(IllegalArgumentException.class,
@@ -93,6 +107,7 @@ class RemappableActionsTest {
                 inputs -> inputs.onConflict(EConflictRule.SHARE, unknown),
                 inputs -> inputs.forbid(unknown, key(GLFW_KEY_A)),
                 // Not open to the player yet
+                inputs -> inputs.heading("On foot", JUMP),
                 inputs -> inputs.impose(JUMP, key(GLFW_KEY_SPACE))))
             assertThrows(IllegalStateException.class, () -> collect(GAME, mod(mistake)));
         for (Consumer<InputsSection> mistake : List.<Consumer<InputsSection>>of(

@@ -67,6 +67,16 @@ class OptionBlocksGLTest {
     private static final Option<Boolean> AFTER = Option.toggle("blocks:after", false).label("After").page("Team");
     private static final Option<Integer> FORCE = points("Force", new MorePointsType(), "Team");
     private static final Option<Integer> OTHER = points("Other", new OtherType(), "Replaced");
+    // In the page: a line of the block without heading, one with; a check box without, one of each heading
+    private static final Option<Integer> BARE_POINTS = points("Bare", new PointsType(), "Headings");
+    private static final Option<Integer> HEADED_POINTS = points("Headed", new PointsType(), "Headings").heading("Points");
+    private static final Option<Boolean> BARE = Option.toggle("blocks:bare_box", false).label("Plain").page("Headings");
+    private static final Option<Boolean> UP = Option.toggle("blocks:up", false).label("Up").page("Headings")
+            .heading("Moves");
+    private static final Option<Boolean> LOOK = Option.toggle("blocks:look", false).label("Look").page("Headings")
+            .heading("Views");
+    private static final Option<Boolean> DOWN = Option.toggle("blocks:down", false).label("Down").page("Headings")
+            .heading("Moves");
     private static final int LONG = 20;
     private static final List<Option<Integer>> LINES = lines();
 
@@ -210,7 +220,9 @@ class OptionBlocksGLTest {
             return new EngineConfig().setResourcesFolder(Paths.get("target", "no-game-folder").toString())
                     .addPlugin(plugin("blocks", registry -> {
                         registry.options().register(BEFORE).register(SPEED).register(AFTER).register(FORCE)
-                                .register(OTHER).pages("Team", "Long", "Replaced")
+                                .register(OTHER).register(BARE_POINTS).register(BARE).register(UP).register(LOOK)
+                                .register(DOWN).register(HEADED_POINTS)
+                                .pages("Team", "Long", "Replaced", "Headings")
                                 .block(PointsType.class, Points::new)
                                 .block(OtherType.class, (options, look, draft) -> fail("replaced"));
                         LINES.forEach(line -> registry.options().register(line));
@@ -245,8 +257,10 @@ class OptionBlocksGLTest {
     @AfterEach
     void tearDown() { options.resetAll(); }
 
-    private void open(String page) {
-        screen = runner.scene().screens().open(new OptionsScreen().setFirstPage(page));
+    private void open(String page) { open(page, new OptionsScreen()); }
+
+    private void open(String page, OptionsScreen opened) {
+        screen = runner.scene().screens().open(opened.setFirstPage(page));
         runner.frames(2);
         assertTrue(screen.isLaunched());
     }
@@ -308,6 +322,37 @@ class OptionBlocksGLTest {
         press(GLFW_KEY_ESCAPE);
         open("Nowhere");
         assertEquals("Team", screen.page());
+    }
+
+    // Drawn once each, skipped by the directions; the block, that ends under one, after what has none
+    @Test
+    void theHeadingsAreReadBetweenTheRows() {
+        open("Headings", new OptionsScreen().setFontSize(20));
+        List<String> texts = texts();
+        texts.retainAll(List.of("Plain", "Bare=5", "Headed=5", "Moves", "Up", "Down", "Views", "Look"));
+        assertEquals(List.of("Plain", "Bare=5", "Headed=5", "Moves", "Up", "Down", "Views", "Look"), texts);
+        assertTrue(button("Bare-").getY() < button("Headed-").getY());
+
+        press(GLFW_KEY_DOWN);
+        assertTrue(selectedLabel().startsWith("Bare"));
+        press(GLFW_KEY_DOWN, GLFW_KEY_DOWN);
+        press(GLFW_KEY_ENTER);
+        assertTrue(options.get(UP));
+        press(GLFW_KEY_DOWN, GLFW_KEY_ENTER, GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+        assertTrue(options.get(DOWN));
+        assertTrue(options.get(LOOK));
+        press(GLFW_KEY_DOWN);
+        assertEquals("Defaults", selectedLabel());
+    }
+
+    // A few lines at a time: the heading comes back with the first row under it
+    @Test
+    void aHeadingIsSeenAgainWithTheRowBelowIt() {
+        open("Headings", new OptionsScreen().setFontSize(45));
+        press(GLFW_KEY_DOWN, GLFW_KEY_DOWN, GLFW_KEY_DOWN, GLFW_KEY_DOWN, GLFW_KEY_DOWN);
+        assertFalse(texts().contains("Moves"), texts().toString());
+        press(GLFW_KEY_UP, GLFW_KEY_UP);
+        assertTrue(texts().containsAll(List.of("Moves", "Up")), texts().toString());
     }
 
     // ---- Navigation ----

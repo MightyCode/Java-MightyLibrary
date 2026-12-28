@@ -482,6 +482,32 @@ class EngineOptionsTest {
         assertEquals(List.of("muted", "sounds", "voices"), effects, "not in the order of the page");
     }
 
+    // Those of a heading together where the first of them is, whatever the plugin; those without any before
+    @Test
+    void theOptionsOfAHeadingAreTogether() {
+        Option<Boolean> music = Option.toggle("game:music", true).page("Sound").heading("Volumes");
+        Option<Boolean> voices = Option.toggle("game:voices", true).page("Sound").heading("Speech");
+        Option<Boolean> plain = Option.toggle("game:plain", true).page("Sound");
+        Option<Boolean> steps = Option.toggle("game:steps", true).page("Sound").heading("Volumes");
+        Option<Boolean> other = Option.toggle("game:other", true).page("Other").heading("Volumes");
+        Option<Boolean> wind = Option.toggle("mod:wind", true).page("Sound").heading("Volumes");
+        Option<Boolean> bare = Option.toggle("mod:bare", true).page("Sound");
+        IPlugin engine = plugin("mightylib", section -> {});
+        IPlugin game = plugin("game", section -> section.register(music).register(voices).register(plain)
+                .register(steps).register(other));
+        IPlugin mod = plugin("mod", section -> section.register(wind).register(bare).moveAfter(music, wind));
+
+        EngineOptions options = start(EngineRegistry.Collect(engine, List.of(game, mod)));
+        assertEquals(List.of(plain, bare, music, wind, steps, voices), options.page("Sound"));
+        assertEquals(List.of(other), options.page("Other"));
+        assertEquals(List.of(music, voices, plain, steps, other, wind, bare), options.list());
+
+        // Moved before the first one of all, a heading comes first
+        options = start(EngineRegistry.Collect(engine, List.of(game,
+                plugin("mod", section -> section.moveBefore(music, voices)))));
+        assertEquals(List.of(plain, voices, music, steps), options.page("Sound"));
+    }
+
     @Test
     void aFirstPageWithoutAnyOptionIsReported() {
         List<LogEntry> logs = new CopyOnWriteArrayList<>();

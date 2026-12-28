@@ -593,17 +593,31 @@ public final class OptionsScreen extends Screen {
 
     private void makeRows() {
         Set<IOptionBlock> made = new HashSet<>();
+        // The blocks that end under a heading: after all that has none, which would be read under it
+        List<IOptionBlock> waiting = new ArrayList<>();
+        String heading = NOTHING;
         for (Option<?> option : shown) {
+            boolean headed = !option.heading().isEmpty();
+            if (headed) {
+                waiting.forEach(this::addRows);
+                waiting.clear();
+            }
             IOptionBlock block = blockOf.get(option);
             if (block == null) {
+                if (!option.heading().equals(heading))
+                    lines.add(new Line(look.heading(option.heading())));
+                heading = option.heading();
                 Row<?> row = new Row<>(option);
                 widgetRows.add(row);
                 lines.add(new Line(row));
             } else if (made.add(block)) {
-                for (IOptionRow row : block.createRows())
-                    lines.add(new Line(row));
+                if (headed || !hasHeading(block))
+                    addRows(block);
+                else
+                    waiting.add(block);
             }
         }
+        waiting.forEach(this::addRows);
 
         // Once they are all known: the screen unloads those it was given, whatever happens
         float top = 0;
@@ -616,6 +630,19 @@ public final class OptionsScreen extends Screen {
             }
             top += each.height;
         }
+    }
+
+    private boolean hasHeading(IOptionBlock block) {
+        for (Option<?> option : shown) {
+            if (blockOf.get(option) == block && !option.heading().isEmpty())
+                return true;
+        }
+        return false;
+    }
+
+    private void addRows(IOptionBlock block) {
+        for (IOptionRow row : block.createRows())
+            lines.add(new Line(row));
     }
 
     // The bar of the area at its right
