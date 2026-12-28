@@ -179,7 +179,7 @@ public final class InputGenCom extends BaseCommand {
                         .executes(guarded(context -> bindings(inputManager(), null)))
                         .then(argument("action", actions, "Name or id of an action")
                                 .executes("List the inputs of an action", guarded(context ->
-                                        bindings(inputManager(), findAction(context.get("action")))))))
+                                        bindings(inputManager(), findDeclared(context.get("action")))))))
                 // The inputs the player chooses, with the rules of a choice (engine.controls)
                 .then(literal("bind", "Give an input to an action the player can change, as they do")
                         .then(argument("action", remappable, "Name or id of an action the player can change")
@@ -629,6 +629,8 @@ public final class InputGenCom extends BaseCommand {
                     .put("gamepads", entriesData(bindings.gamepads(), names, "gamepads",
                             imposed(controls, one, InputGroup.GAMEPADS), lines))
                     .put("others", othersData(bindings.others(), names, lines)));
+            if (bindings.binding() == null)
+                lines.append(" no input");
         }
         return CommandResult.ok(lines.length() == 0 ? "No action is bound" : lines.toString(),
                 new JSONObject().put("actions", actions));

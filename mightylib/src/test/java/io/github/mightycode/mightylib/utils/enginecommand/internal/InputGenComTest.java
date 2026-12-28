@@ -207,7 +207,7 @@ class InputGenComTest {
         run("input bind map keyboard_mouse 1 key:M");
         assertEquals("M", engine.inputs().text(InputAction.of("game:map")));
         run("input unbind map keyboard_mouse 1");
-        fails("input bindings map", "Unknown action ->map<-");
+        assertEquals("game:map (remappable): no input", run("input bindings map").getMessage());
     }
 
     @Test
