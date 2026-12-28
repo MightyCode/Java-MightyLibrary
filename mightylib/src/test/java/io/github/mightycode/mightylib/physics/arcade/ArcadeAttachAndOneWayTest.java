@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.physics.arcade;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.steps;
 import static org.junit.jupiter.api.Assertions.*;
@@ -109,6 +112,112 @@ class ArcadeAttachAndOneWayTest {
         assertEquals(70, climber.pixelX(), "carried again");
     }
 
+    // ---- Solids of several boxes ----
+
+    @Test
+    void aSolidMovesWithTheSolidItIsAttachedTo() {
+        ArcadeWorld2D world = world();
+        ArcadeBody door = world.createKinematic(40, 40, 8, 8);
+        // Before the door in no order: a part made first moves with it in the same step
+        ArcadeBody low = world.createKinematic(40, 60, 8, 20).setVelocity(500, 500);
+        low.moveBy(100, 0);
+        low.attachTo(door);
+        assertSame(door, low.attachedTo());
+        low.moveBy(100, 0).moveTo(0, 0);
+        door.setVelocity(90, -30);
+        for (int i = 0; i < 20; ++i) {
+            world.step(TICK);
+            assertEquals(0, low.pixelX() - door.pixelX(), "tick " + i);
+            assertEquals(20, low.pixelY() - door.pixelY(), "tick " + i);
+        }
+        assertEquals(70, door.pixelX());
+        assertEquals(30, door.pixelY());
+
+        door.setVelocity(0, 0).moveTo(100, 40);
+        world.step(TICK);
+        assertEquals(100, low.pixelX());
+        door.setPosition(20, 20);
+        assertEquals(20, low.pixelX(), "placed with it");
+        assertEquals(40, low.pixelY());
+
+        world.remove(door);
+        door.setPosition(60, 20);
+        steps(world, 5, TICK);
+        assertEquals(60, low.pixelX(), "kept in place around it, its own velocity unused");
+        world.add(door);
+        low.detach().setVelocity(0, 0);
+        door.moveBy(10, 0);
+        world.step(TICK);
+        assertEquals(60, low.pixelX(), "alone again");
+    }
+
+    @Test
+    void theBoxesOfASolidPushAndCarryAsOne() {
+        ArcadeWorld2D world = world().setGravity(0, 0);
+        // Two pillars 12 pixels apart, an actor of 12 between them, another on the left one, against the higher right one
+        ArcadeBody left = world.createKinematic(40, 100, 8, 20);
+        ArcadeBody right = world.createKinematic(60, 80, 8, 40).attachTo(left);
+        ArcadeBody between = world.createActor(48, 104, 12, 12).setIncompressible(true);
+        ArcadeBody rider = world.createActor(44, 88, 16, 12);
+        assertTrue(world.fits(between));
+        left.setVelocity(60, 0);
+        steps(world, 30, TICK);
+        assertEquals(70, left.pixelX(), "the actor between them stops nothing: the front pillar leaves");
+        assertEquals(90, right.pixelX());
+        assertEquals(78, between.pixelX(), "pushed by the rear pillar");
+        assertEquals(74, rider.pixelX(), "carried against the front pillar, not a pixel behind");
+
+        left.setVelocity(-60, 0);
+        steps(world, 30, TICK);
+        assertEquals(40, left.pixelX());
+        assertEquals(48, between.pixelX(), "pushed back by the right pillar");
+        assertEquals(44, rider.pixelX());
+    }
+
+    @Test
+    void anIncompressibleActorStopsEveryBoxAndACrushIsToldOnce() {
+        ArcadeWorld2D world = world().setGravity(0, 0);
+        ArcadeBody top = world.createKinematic(200, 40, 8, 8);
+        ArcadeBody low = world.createKinematic(200, 48, 8, 8).attachTo(top);
+        // Against the wall (x 240), in front of the low box only, then of both
+        ArcadeBody small = world.createActor(228, 48, 12, 8).setIncompressible(true);
+        top.setVelocity(60, 0);
+        steps(world, 60, TICK);
+        assertEquals(220, low.pixelX(), "stopped by the actor");
+        assertEquals(220, top.pixelX(), "with it");
+
+        world.remove(small);
+        ArcadeBody tall = world.createActor(228, 40, 12, 16);
+        List<ArcadeBody> crushers = new ArrayList<>();
+        world.setListener(new IArcadeListener() {
+            @Override
+            public void onCrush(ArcadeBody actor, ArcadeBody solid) {
+                assertSame(tall, actor);
+                crushers.add(solid);
+            }
+        });
+        world.step(TICK);
+        assertEquals(List.of(top), crushers, "once, by the first box");
+        assertEquals(221, low.pixelX());
+    }
+
+    @Test
+    void aSetHasOneLevel() {
+        ArcadeWorld2D world = world();
+        ArcadeBody door = world.createKinematic(0, 0, 8, 8);
+        ArcadeBody part = world.createKinematic(8, 0, 8, 8).attachTo(door);
+        ArcadeBody other = world.createKinematic(16, 0, 8, 8);
+        assertThrows(IllegalArgumentException.class, () -> other.attachTo(part), "a part has no part");
+        assertThrows(IllegalStateException.class, () -> door.attachTo(other), "it has parts");
+        assertThrows(IllegalArgumentException.class, () -> door.attachTo(door));
+        ArcadeBody rider = world.createActor(8, 20, 4, 4).setGravityScale(0).attachTo(part);
+        door.moveBy(6, 0);
+        world.step(TICK);
+        assertEquals(14, rider.pixelX(), "an actor attached to a part is carried");
+        other.attachTo(door);
+        assertSame(door, other.attachedTo());
+    }
+
     @Test
     void attachmentReplacedAndChecked() {
         ArcadeWorld2D world = world();
@@ -123,7 +232,6 @@ class ArcadeAttachAndOneWayTest {
         assertThrows(IllegalArgumentException.class, () -> climber.attachTo(actor));
         assertThrows(IllegalArgumentException.class, () -> climber.attachTo(new ArcadeWorld2D()
                 .createKinematic(0, 0, 1, 1)));
-        assertThrows(IllegalStateException.class, () -> first.attachTo(second));
         assertThrows(NullPointerException.class, () -> climber.attachTo(null));
         assertSame(second, climber.attachedTo(), "unchanged by the refused ones");
     }
