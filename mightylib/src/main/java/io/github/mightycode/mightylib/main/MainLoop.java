@@ -13,6 +13,8 @@ import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -53,6 +55,8 @@ public final class MainLoop {
      * the last engine of the loop stopped. An engine with windows runs on the GLFW thread of the process: the thread of
      * the first one.
      * The JVM is not stopped: the application decides what to do with the returned status.
+     * When this engine failed, a packaged game tells it to its player before run returns
+     * ({@link EngineConfig#setFailureHandler}).
      * An interruption of the thread stops every engine of the loop, as a closing does ({@link ListError#INTERRUPTED});
      * the interrupted status is set again when run returns.
      * The end of the JVM (Ctrl+C, SIGTERM, System.exit called by another thread) stops them too, and waits for the
@@ -73,7 +77,24 @@ public final class MainLoop {
             throw new IllegalStateException("A loop already runs on this thread (" + Thread.currentThread().getName()
                     + "): add the engine to it by MainLoop.launch");
 
-        return run(new EngineEntry(engine));
+        EngineEntry entry = new EngineEntry(engine);
+        int status = run(entry);
+        // After the loop: no window hides the message, the log file is complete
+        if (entry.failure != null)
+            Report(engine.config(), entry.failure);
+        return status;
+    }
+
+    // The failure told to the player, when the configuration asks for it; a handler that fails changes nothing
+    private static void Report(EngineConfig config, EngineFailure failure) {
+        if (!config.isErrorDialog())
+            return;
+
+        try {
+            config.getFailureHandler().failed(failure);
+        } catch (RuntimeException | Error e) {
+            Logger.LogException("The failure handler of " + failure.projectName() + " failed", e);
+        }
     }
 
     // The loop of an entry, stopped by the end of the JVM (tests: an engine without window)
@@ -221,6 +242,8 @@ public final class MainLoop {
     private static final class EngineEntry implements EngineLoop.ILoopEntry {
         private final Engine engine;
         private final double tickTime;
+        // Null while it did not fail
+        private EngineFailure failure;
 
         EngineEntry(Engine engine) {
             this.engine = engine;
@@ -272,6 +295,13 @@ public final class MainLoop {
                         "%s | FPS:%d; TPS:%d | Frame: %.2f ms; Tick: %.2f ms", config.getProjectName(),
                         stats.getFps(), stats.getTps(), stats.getFrameMs(), stats.getTickMs()));
             }
+        }
+
+        // Before the shutdown, which closes the log file
+        @Override
+        public void failed(int status, Throwable error) {
+            LogFile logFile = engine.logFile();
+            failure = new EngineFailure(name(), status, error, logFile == null ? null : logFile.path());
         }
 
         @Override

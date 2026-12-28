@@ -130,6 +130,7 @@ public final class EngineConfig {
     private String playerDataFolder;
     // Null: made from the name of the project
     private String playerFolderName;
+    private IFailureHandler failureHandler = new FailureDialog();
     // Null: the classpath source of the engine
     private String engineResourcesFolder;
     private int maxThreads = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
@@ -433,6 +434,42 @@ public final class EngineConfig {
     /** The name given, else the one made from the name of the project (see setPlayerFolderName). */
     public String getPlayerFolderName() {
         return playerFolderName != null ? playerFolderName : PlayerFolders.from(projectName, DEFAULT_PROJECT_NAME);
+    }
+
+    // true or false: the failure of the game told to the player (see setFailureHandler)
+    public static final String ERROR_DIALOG_PROPERTY = "mightylib.errorDialog";
+
+    /**
+     * What tells the player that the game failed (its start, or an exception that stops it), in place of the message
+     * box of the engine, in English: a translated one, a report... Called for the engine of MainLoop.run only, and only
+     * in a packaged game: nothing waits for an answer during the development and the tests. The system property
+     * ERROR_DIALOG_PROPERTY (-Dmightylib.errorDialog=true or false) overrides this choice, to try the handler.
+     */
+    public EngineConfig setFailureHandler(IFailureHandler handler) {
+        failureHandler = Objects.requireNonNull(handler, "handler");
+        return this;
+    }
+
+    public IFailureHandler getFailureHandler() {
+        return failureHandler;
+    }
+
+    // The launch option, else whether the game is packaged; an unknown value is ignored, with a line in the log
+    public boolean isErrorDialog() {
+        String property = System.getProperty(ERROR_DIALOG_PROPERTY);
+        if (property == null)
+            return isPackaged();
+
+        switch (property.trim().toLowerCase(Locale.ROOT)) {
+            case "true":
+                return true;
+            case "false":
+                return false;
+            default:
+                Logger.Warn(Logger.CATEGORY_CONFIG, ERROR_DIALOG_PROPERTY + " : unknown value ->" + property
+                        + "<-, expected true or false");
+                return isPackaged();
+        }
     }
 
     /**
