@@ -73,6 +73,16 @@ public final class OpenALSoundDevice implements ISoundDevice {
             else
                 clearThreadContext();
         }
+
+        @Override
+        public ISoundDevice openOrWait() {
+            OpenALSoundDevice opened = OpenIfAny();
+            if (opened != null)
+                return opened;
+            Logger.Warn(Logger.CATEGORY_SOUND, "No sound output: the sounds are heard once there is one");
+            return new LateSoundDevice(OpenALSoundDevice::OpenIfAny,
+                    alcIsExtensionPresent(NULL, "ALC_SOFT_system_events") ? OutputEvents.PROCESS : null);
+        }
     }
 
     private final long device;
@@ -161,6 +171,12 @@ public final class OpenALSoundDevice implements ISoundDevice {
      */
     public static OpenALSoundDevice Open() {
         return Open(true);
+    }
+
+    // Null without any output
+    private static OpenALSoundDevice OpenIfAny() {
+        long device = alcOpenDevice((ByteBuffer) null);
+        return device == NULL ? null : Open(device, null, true);
     }
 
     // Tests: without the thread contexts, as on a device without ALC_EXT_thread_local_context

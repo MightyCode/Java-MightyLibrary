@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -419,6 +421,112 @@ class SVGTimelineTest {
         play.state.seek(100.5f);
         play.state.advance(101.2f);
         assertEquals(List.of("repeat 101"), events);
+    }
+
+    // ---- Ticks: a float each, whose sum falls short of the time of the file ----
+
+    // Each event with the tick that tells it
+    private static List<String> eventsByTick(Play play, int tps, int ticks) {
+        List<String> events = new ArrayList<>();
+        int[] tick = new int[1];
+        play.state.setEvents(new SVGTimelineState.IEvents() {
+            @Override
+            public void begin(int animation, float time) {
+                events.add("begin " + animation + " at " + tick[0]);
+            }
+
+            @Override
+            public void repeat(int animation, int iteration, float time) {
+                events.add("repeat " + animation + " " + iteration + " at " + tick[0]);
+            }
+
+            @Override
+            public void end(int animation, float time) {
+                events.add("end " + animation + " at " + tick[0]);
+            }
+        });
+        double time = 0;
+        for (tick[0] = 0; tick[0] <= ticks; ++tick[0]) {
+            play.state.advance((float) time);
+            play.state.evaluate((float) time);
+            time += 1f / tps;
+        }
+        return events;
+    }
+
+    // A number of ticks, in seconds as a file writes it
+    private static String seconds(int ticks, int tps) {
+        return BigDecimal.valueOf(ticks).divide(BigDecimal.valueOf(tps), 6, RoundingMode.HALF_UP).toPlainString() + "s";
+    }
+
+    @Test
+    void aTimeOfWholeTicksIsReachedAtItsTick() {
+        for (int tps : new int[]{50, 60, 64, 100, 120, 144}) {
+            for (int ticks = 1; ticks <= 150; ++ticks) {
+                Play play = new Play(RECT + "><animate attributeName='opacity' from='0' to='1' begin='"
+                        + seconds(ticks, tps) + "' dur='" + seconds(ticks, tps) + "' repeatCount='2'/></rect>");
+                assertEquals(List.of("begin 0 at " + ticks, "repeat 0 1 at " + 2 * ticks, "end 0 at " + 3 * ticks),
+                        eventsByTick(play, tps, 4 * ticks), ticks + " ticks at " + tps);
+            }
+        }
+    }
+
+    // Two animations that follow each other in a loop: each event once, at its tick
+    @Test
+    void aLoopOfAnimationsKeepsItsTicks() {
+        for (int tps : new int[]{50, 100}) {
+            Play play = new Play(RECT + "><animate id='a' attributeName='opacity' from='0' to='1' begin='0s;b.end'"
+                    + " dur='0.14s'/><animate id='b' attributeName='opacity' from='1' to='0' begin='a.end'"
+                    + " dur='0.28s'/></rect>");
+            int first = 14 * tps / 100;
+            List<String> expected = new ArrayList<>(List.of("begin 0 at 0"));
+            for (int loop = 0; loop < 100; ++loop) {
+                int start = loop * 3 * first;
+                expected.addAll(List.of("end 0 at " + (start + first), "begin 1 at " + (start + first),
+                        "end 1 at " + (start + 3 * first), "begin 0 at " + (start + 3 * first)));
+            }
+            assertEquals(expected, eventsByTick(play, tps, 300 * first), "at " + tps);
+        }
+    }
+
+    // Just before the time, by the rounding of the ticks: what is shown is what the events told
+    @Test
+    void theValuesFollowTheEventsToldInAdvance() {
+        float short1 = 0.99999f;
+        Play later = new Play(RECT + "opacity='0.8'><animate attributeName='opacity' from='0.2' to='0.6' begin='1s'"
+                + " dur='1s' repeatCount='2' fill='freeze'/></rect>");
+        assertEquals(0.2f, opacity(later, short1), EPSILON, "begun");
+        assertEquals(0.2f, opacity(later, 1 + short1), EPSILON, "its second time");
+        assertEquals(0.6f, opacity(later, 2 + short1), EPSILON, "frozen");
+        assertFalse(later.state.isRunning());
+        Play removed = new Play(RECT + "opacity='0.8'><animate attributeName='opacity' from='0' to='1' dur='1s'/>"
+                + "</rect>");
+        assertEquals(0.8f, opacity(removed, short1), EPSILON, "ended");
+    }
+
+    // The game answers an event told in advance at the time of its tick, before the one of the event
+    @Test
+    void aBeginAndAnEndOfTheGameAtAnEventToldInAdvanceAreKept() {
+        float short1 = 0.99999f;
+        Play again = new Play(RECT + "><animate attributeName='opacity' from='0' to='1' dur='1s'/></rect>");
+        again.state.advance(short1);
+        assertFalse(again.state.isActive(0));
+        again.state.begin(0, short1);
+        again.state.begin(0, short1);
+        again.state.advance(short1);
+        assertTrue(again.state.isActive(0), "begun again");
+        again.state.advance(1.5f);
+        assertTrue(again.state.isActive(0));
+        again.state.advance(2.1f);
+        assertFalse(again.state.isActive(0), "once");
+        assertFalse(again.state.isRunning());
+
+        Play cut = new Play(RECT + "><animate attributeName='opacity' from='0' to='1' begin='1s' dur='1s'/></rect>");
+        cut.state.advance(short1);
+        assertTrue(cut.state.isActive(0));
+        cut.state.end(0, short1);
+        cut.state.advance(1.1f);
+        assertFalse(cut.state.isActive(0), "ended at its begin");
     }
 
     // A first interval that ends at 0 is not made (it would freeze before the start)

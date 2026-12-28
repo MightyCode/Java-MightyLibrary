@@ -23,7 +23,7 @@ public final class EngineServices {
     public static final ServiceKey<IColorService> COLORS =
             ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "colors"), IColorService.class);
 
-    // Always registered: OpenAL, silent as fallback
+    // Always registered: OpenAL, heard from the first output that comes; silent as fallback
     public static final ServiceKey<ISoundService> SOUND =
             ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "sound"), ISoundService.class);
 

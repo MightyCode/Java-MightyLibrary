@@ -244,6 +244,26 @@ class CommandParserTest {
         assertEquals("print(a  b)", Values(root, "eval print(\"a  b\")").get("code"));
     }
 
+    // The value of the argument "line" of a line typed after the name of the command
+    private static String Line(CommandNode root, String typed) {
+        CommandContext context = Context().typedAs("cmd " + typed);
+        return new CommandParser(root).parse(CommandLine.SplitPartial(typed).getWords(), context).getContext()
+                .get("line");
+    }
+
+    @Test
+    void commandLineIsTheRestOfTheLineAsTyped() {
+        CommandNode root = Root().option(Option.of("as", "Level").value("level", enumOf(ECommandLevel.class)))
+                .then(argument("line", commandLine()).executes(Branch("line")));
+
+        assertEquals("eval \"ab\"  ..  'c  d'", Line(root, "eval \"ab\"  ..  'c  d'"));
+        assertEquals("eval '\"'", Line(root, "--as user   eval '\"'"));
+        assertEquals("screenshot \"a b.png\" -- x", Line(root, "screenshot \"a b.png\" -- x"));
+        // One word: the line between its quotes, its spaces kept
+        assertEquals("spawn ", Line(root, "\"spawn \""));
+        assertEquals("spawn", Line(root, "spawn"));
+    }
+
     @Test
     void optionsWithValues() {
         CommandNode root = Root()

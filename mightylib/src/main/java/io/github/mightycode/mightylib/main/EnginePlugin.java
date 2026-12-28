@@ -41,10 +41,10 @@ import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.services.IServiceFactory;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.MusicService;
-import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.sounds.SilentSoundDevice;
 import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.sounds.SoundService;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ListGeneralCommand;
 import org.joml.Vector2i;
@@ -145,8 +145,8 @@ final class EnginePlugin implements IPlugin {
                 "The options of the player, by page");
 
         registry.services().register(EngineServices.SOUND,
-                        engine -> new SoundService(engine.resources(), GainTree(engine), OpenALSoundDevice.Open(),
-                                engine.config().getSoundVoices()))
+                        engine -> new SoundService(engine.resources(), GainTree(engine),
+                                SoundAccess.openAL().openOrWait(), engine.config().getSoundVoices()))
                 .fallback(SilentSound());
 
         // No fallback: it only plays the groups of the sound service
@@ -169,7 +169,8 @@ final class EnginePlugin implements IPlugin {
         }
     }
 
-    // The silent sound: fallback of the OpenAL one, forced by -Dmightylib.sound=silent
+    // The silent sound: fallback of the OpenAL one (without its library or its context: the want of an output is only
+    // waited for), forced by -Dmightylib.sound=silent
     static IServiceFactory<ISoundService> SilentSound() {
         return engine -> new SoundService(engine.resources(), GainTree(engine), new SilentSoundDevice(),
                 engine.config().getSoundVoices());

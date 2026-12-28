@@ -316,6 +316,25 @@ class ScriptBodyTest {
         assertNull(alone.component(ArcadeBodyComponent.class));
     }
 
+    // Bug: the body read before the refusal counted as one of the physics world, whose settings could change no more
+    @Test
+    void aBodyCountsInThePhysicsOnceItsEntityIsThere() {
+        fixture.assertDisabled(declared("unknowncategory", 0, 0, 8, 8), "scripts/body/unknowncategory.lua:2: "
+                + "components.body: categories: unknown collision category 'enmy' (categories: solid, actor, enemy)");
+        physics.setPixelsPerUnit(16);
+        assertEquals(16, physics.pixelsPerUnit());
+
+        Entity entity = declared("enemy", 10, 20, 8, 12);
+        ArcadeBody body = bodyOf(entity);
+        assertEquals(10, body.x(), errors());
+        assertThrows(IllegalStateException.class, () -> physics.setPixelsPerUnit(8));
+        // Taken out, it may come back: still counted
+        world.remove(entity);
+        world.update(TICK);
+        assertFalse(body.isInWorld());
+        assertThrows(IllegalStateException.class, () -> physics.setPixelsPerUnit(8));
+    }
+
     @Test
     void noAllocationPerMoveNorCollidesWith() {
         physics.createKinematic(40, 0, 16, 40);

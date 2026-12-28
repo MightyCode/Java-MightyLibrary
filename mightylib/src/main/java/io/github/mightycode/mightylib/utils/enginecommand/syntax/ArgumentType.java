@@ -42,8 +42,8 @@ public interface ArgumentType<T> {
     }
 
     /**
-     * Greedy only: the value is the rest of the line exactly as typed, quotes and spaces included (Arguments.code),
-     * when the line is known (CommandContext.line); the words joined by joinRest otherwise.
+     * Greedy only: the value is the rest of the line exactly as typed, quotes and spaces included (Arguments.code,
+     * Arguments.commandLine), when the line is known (CommandContext.line); the words joined by joinRest otherwise.
      */
     default boolean isRaw() {
         return false;

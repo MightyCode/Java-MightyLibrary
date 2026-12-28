@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.code;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.word;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
@@ -464,6 +466,35 @@ class CommandLevelsTest {
         assertEquals("later", run(commands, "as user later", DEVELOPER).getMessage());
         // One word between quotes: the whole line
         assertEquals("zzuser at USER", run(commands, "as user \"zzuser public\"", DEVELOPER).getMessage());
+    }
+
+    // Bug: the line was made again from its words, its quotes and spaces lost
+    @Test
+    void asAndCompleteReadTheLineAsTyped() throws Exception {
+        Commands commands = withLevels();
+        TestCommands.add(commands, TestCommands.Syntax("zzcode", ECommandLevel.USER, "Its code",
+                root -> root.then(argument("code", code())
+                        .executes(context -> CommandResult.ok(context.get("code"))))));
+        TestCommands.add(commands, TestCommands.Syntax("zzwords", ECommandLevel.USER, "Its words",
+                root -> root.then(argument("first", choice("one", "two three")).then(argument("second", word())
+                        .executes(context -> CommandResult.ok(context.get("first") + "|" + context.get("second")))))));
+
+        for (String code : List.of("return '\"'", "return \"ab\"", "f(\"a  b\",   'c')")) {
+            assertEquals(code, run(commands, "zzcode " + code, DEVELOPER).getMessage());
+            assertEquals(code, run(commands, "as user zzcode " + code, DEVELOPER).getMessage());
+            assertEquals(code, run(commands, "as cheat zzcode   " + code, DEVELOPER).getMessage());
+        }
+        assertEquals("two three|x", run(commands, "as user zzwords \"two three\" x", DEVELOPER).getMessage());
+        // Refused by the line it runs, as alone
+        assertEquals(run(commands, "zzwords one \"x", DEVELOPER).getMessage(),
+                run(commands, "as user zzwords one \"x", DEVELOPER).getMessage());
+        assertTrue(run(commands, "as user zzwords one \"x", DEVELOPER).getMessage().startsWith("Quote not closed"));
+
+        // The word being typed is where it is in the line, its quote not closed yet
+        CommandResult typed = run(commands, "complete zzwords  \"two t", DEVELOPER);
+        assertEquals(List.of("two three"), typed.getData().getJSONArray("candidates").toList(), typed.getMessage());
+        assertEquals(9, typed.getData().getInt("start"));
+        assertEquals("two t", typed.getData().getString("typed"));
     }
 
     @Test

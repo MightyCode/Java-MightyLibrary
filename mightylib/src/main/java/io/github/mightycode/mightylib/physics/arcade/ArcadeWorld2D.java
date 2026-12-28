@@ -98,6 +98,7 @@ public final class ArcadeWorld2D {
     private final TweakGroup tweaks;
     private final Vector2Tweak gravity;
     private IArcadeGrid grid;
+    // Those that were in the world, there or not: their pixels and their categories no longer change their meaning
     private int createdBodies;
     private IArcadeListener listener;
     // Replaced, never changed in place: one added or removed while they are called is taken at the next step
@@ -675,7 +676,6 @@ public final class ArcadeWorld2D {
      */
     public ArcadeBody createActor(float x, float y, float width, float height) {
         ArcadeBody body = new ArcadeBody(this, EArcadeRole.ACTOR, x, y, width, height);
-        ++createdBodies;
         add(body);
         return body;
     }
@@ -690,7 +690,6 @@ public final class ArcadeWorld2D {
      */
     public ArcadeBody createKinematic(float x, float y, float width, float height) {
         ArcadeBody body = new ArcadeBody(this, EArcadeRole.KINEMATIC, x, y, width, height);
-        ++createdBodies;
         add(body);
         return body;
     }
@@ -708,6 +707,10 @@ public final class ArcadeWorld2D {
         if (body.inWorld)
             throw new IllegalStateException("Body already in the world: " + body);
 
+        if (!body.counted) {
+            body.counted = true;
+            ++createdBodies;
+        }
         body.inWorld = true;
         body.index = bodies.size();
         bodies.add(body);
@@ -1156,5 +1159,10 @@ public final class ArcadeWorld2D {
         @Override
         public JSONArray describeBodies(ArcadeWorld2D world) { return world.describeBodies(); }
 
+        @Override
+        public ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width,
+                                   float height) {
+            return new ArcadeBody(world, role, x, y, width, height);
+        }
     }
 }

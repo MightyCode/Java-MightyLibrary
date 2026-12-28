@@ -18,6 +18,7 @@ import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeSide;
 import io.github.mightycode.mightylib.physics.route.ERouteMode;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
@@ -635,8 +636,8 @@ public final class EngineEntityScripting {
         return box;
     }
 
-    // The body a script declares (components.body): created at once, kept out of the physics world until the
-    // component enters the entity (a declaration refused later leaves nothing in the physics)
+    // The body a script declares (components.body): made at once, out of the physics world until the component enters
+    // the entity (a declaration refused later leaves nothing in the physics)
     private static EntityComponent ReadBody(Entity entity, DeclaredFields fields) {
         EntityWorld world = entity.world();
         ArcadeWorld2D physics = world == null ? null : world.physics();
@@ -662,13 +663,10 @@ public final class EngineEntityScripting {
 
         ArcadeBody body;
         try {
-            body = role == EArcadeRole.ACTOR
-                    ? physics.createActor(entity.x() + x, entity.y() + y, width, height)
-                    : physics.createKinematic(entity.x() + x, entity.y() + y, width, height);
+            body = PhysicsAccess.arcadeWorld().makeBody(physics, role, entity.x() + x, entity.y() + y, width, height);
         } catch (IllegalArgumentException e) {
             throw new ScriptException("box: " + e.getMessage());
         }
-        physics.remove(body);
 
         if (fields.has("gravity"))
             body.setGravityScale((float) fields.number("gravity", 1));
