@@ -443,7 +443,8 @@
         <!-- The game with its own Java, for a player who has none: mvn -P game-folder package. The folder of an
              executable in target/game-folder/out, and its archive in target/, for the system that runs the build
              (Windows, Linux). Optional files of the game, in src/main/package/: icon.ico (Windows), icon.png (Linux),
-             files/ (copied beside the executable: licences, read me).
+             files/ (copied beside the executable: licences, read me). A jar the game writes in target/game-folder/lib
+             in the phase prepare-package goes with the others.
              The jars stay separate, on the class path: each keeps its manifest, one can be replaced (LGPL), and jlink
              only gets modules of the JDK. A project without sources (this pom itself) makes no folder. -->
         <profile>
@@ -475,7 +476,7 @@
                             <!-- A jar of a previous build never stays, and jpackage refuses to overwrite a folder -->
                             <execution>
                                 <id>game-folder-clean</id>
-                                <phase>prepare-package</phase>
+                                <phase>process-classes</phase>
                                 <goals>
                                     <goal>run</goal>
                                 </goals>
