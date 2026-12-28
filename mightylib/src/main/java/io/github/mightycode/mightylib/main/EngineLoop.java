@@ -50,6 +50,11 @@ final class EngineLoop {
         // The counters of the second that ended
         void secondEnded(int frames, int ticks, long frameNanos, long tickNanos);
 
+        // The engine stops by itself: its setup returned this error, or threw, as a step can (UNCAUGHT_EXCEPTION and
+        // the exception, else null). Once at most, just before the shutdown; not for a stop that was asked, whose exit
+        // status may be any number
+        default void failed(int status, Throwable error) {}
+
         // Frees everything, returns the status
         int shutdown(int status);
 
@@ -266,6 +271,7 @@ final class EngineLoop {
                 continue;
             }
             if (status != ListError.NO_ERROR) {
+                engine.entry.failed(status, null);
                 finish(engine, status);
                 continue;
             }
@@ -331,6 +337,7 @@ final class EngineLoop {
     private void uncaught(Running engine, Throwable e) {
         Logger.Error(Logger.CATEGORY_ENGINE, "Uncaught exception on the main thread of " + engine.entry.name()
                 + ", the engine stops", e);
+        engine.entry.failed(ListError.UNCAUGHT_EXCEPTION, e);
         finish(engine, ListError.UNCAUGHT_EXCEPTION);
     }
 

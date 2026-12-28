@@ -893,6 +893,10 @@ public final class Engine implements IView {
         String engineVersionProblem = BuildVersions.Engine().problem();
         if (engineVersionProblem != null)
             Logger.Warn(Logger.CATEGORY_CONFIG, engineVersionProblem);
+        Logger.Info(Logger.CATEGORY_PLAYER_DATA, "The folder of the player is " + playerData.folder());
+        if (config.isPackaged() && config.getMode() == EEngineMode.DEBUG)
+            Logger.Warn(Logger.CATEGORY_CONFIG, "This packaged game runs in debug mode: its player has the console and "
+                    + "the debug server (EngineConfig.setMode(EEngineMode.RELEASE) before a release)");
         random = createRandom();
         // Debug mode: the values tweaked by a previous run are back before any scene reads them
         if (config.getMode() == EEngineMode.DEBUG)
@@ -1073,8 +1077,11 @@ public final class Engine implements IView {
 
         // The standard input and the debug server only exist in debug mode, never in a test
         if (config.getMode() == EEngineMode.DEBUG && !underTest) {
-            // One engine of the process reads the standard input: the first one that asks
-            if (EngineProcess.claimStandardInput(this))
+            // One engine of the process reads the standard input: the first one that asks. None in a packaged game: its
+            // executable has no console, reading it fails
+            if (config.isPackaged())
+                Logger.Debug(Logger.CATEGORY_ENGINE, "Packaged game: the standard input is not read");
+            else if (EngineProcess.claimStandardInput(this))
                 commands.startConsole();
             else
                 Logger.Info(Logger.CATEGORY_ENGINE, "The standard input is read by another engine: no command from it "

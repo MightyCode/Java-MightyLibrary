@@ -19,8 +19,18 @@
     <packaging>pom</packaging>
 
     <properties>
-        <!-- The main class of the game (exec:java, Main-Class of the complete jar): set by the game -->
+        <!-- The main class of the game (exec:java, Main-Class of the complete jar, executable of the game folder): set
+             by the game -->
         <mightylib.mainClass/>
+
+        <!-- Profile game-folder. The name of the folder and of its executable -->
+        <mightylib.package.name>${project.name}</mightylib.package.name>
+        <!-- The modules of the JDK the engine needs, the only ones in the Java of the folder... -->
+        <mightylib.package.modules>java.desktop,java.logging,java.xml,jdk.jfr,jdk.zipfs,jdk.httpserver,jdk.unsupported</mightylib.package.modules>
+        <!-- ...and those the game adds, separated by commas: jdk.crypto.ec (HTTPS), jdk.localedata (languages)... -->
+        <mightylib.package.extraModules/>
+        <!-- More options for the JVM of the game, separated by spaces: -Xmx2g... -->
+        <mightylib.package.jvmOptions/>
     </properties>
 
     <!-- The natives of this machine only (lwjgl.natives, set by the profiles of mightylib-base-parent). Their version is
@@ -424,6 +434,186 @@
                                 <goals>
                                     <goal>single</goal>
                                 </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- The game with its own Java, for a player who has none: mvn -P game-folder package. The folder of an
+             executable in target/game-folder/out, and its archive in target/, for the system that runs the build
+             (Windows, Linux). Optional files of the game, in src/main/package/: icon.ico (Windows), icon.png (Linux),
+             files/ (copied beside the executable: licences, read me). A jar the game writes in target/game-folder/lib
+             in the phase prepare-package goes with the others.
+             The jars stay separate, on the class path: each keeps its manifest, one can be replaced (LGPL), and jlink
+             only gets modules of the JDK. A project without sources (this pom itself) makes no folder. -->
+        <profile>
+            <id>game-folder</id>
+            <build>
+                <plugins>
+                    <!-- Before the plugin antrun, which runs after it in the phase package -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>game-folder-jars</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>copy-dependencies</goal>
+                                </goals>
+                                <configuration>
+                                    <includeScope>runtime</includeScope>
+                                    <outputDirectory>${project.build.directory}/game-folder/lib</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <executions>
+                            <!-- A jar of a previous build never stays, and jpackage refuses to overwrite a folder -->
+                            <execution>
+                                <id>game-folder-clean</id>
+                                <phase>process-classes</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <delete dir="${project.build.directory}/game-folder"/>
+                                    </target>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>game-folder</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target xmlns:if="ant:if" xmlns:unless="ant:unless">
+                                        <available property="package.sources" file="${basedir}/src/main" type="dir"/>
+                                        <sequential if:set="package.sources">
+                                            <condition property="package.system" value="windows">
+                                                <os family="windows"/>
+                                            </condition>
+                                            <condition property="package.system" value="linux">
+                                                <os name="linux"/>
+                                            </condition>
+                                            <fail unless="package.system"
+                                                  message="Game folder: made on Windows and on Linux only, for the system of the build."/>
+                                            <fail message="Game folder: no main class. Set the property mightylib.mainClass in the pom of the game.">
+                                                <condition>
+                                                    <equals arg1="${mightylib.mainClass}" arg2="" trim="true"/>
+                                                </condition>
+                                            </fail>
+                                            <condition property="package.jpackage" value="${java.home}/bin/jpackage.exe">
+                                                <available file="${java.home}/bin/jpackage.exe"/>
+                                            </condition>
+                                            <condition property="package.jpackage" value="${java.home}/bin/jpackage">
+                                                <available file="${java.home}/bin/jpackage"/>
+                                            </condition>
+                                            <condition property="package.jdk">
+                                                <and>
+                                                    <isset property="package.jpackage"/>
+                                                    <javaversion atleast="16"/>
+                                                </and>
+                                            </condition>
+                                            <fail unless="package.jdk"
+                                                  message="Game folder: no jpackage in ${java.home}. Run Maven on a complete JDK 16 or more (JAVA_HOME)."/>
+
+                                            <!-- Numbers only, for jpackage: 1.2-SNAPSHOT is 1.2 -->
+                                            <loadresource property="package.version">
+                                                <string value="${project.version}"/>
+                                                <filterchain>
+                                                    <tokenfilter>
+                                                        <replaceregex pattern="-.*" replace=""/>
+                                                    </tokenfilter>
+                                                </filterchain>
+                                            </loadresource>
+                                            <condition property="package.addModules"
+                                                       value="${mightylib.package.modules}"
+                                                       else="${mightylib.package.modules},${mightylib.package.extraModules}">
+                                                <equals arg1="${mightylib.package.extraModules}" arg2="" trim="true"/>
+                                            </condition>
+                                            <condition property="package.jvmOptions" value="${mightylib.package.jvmOptions}">
+                                                <not>
+                                                    <equals arg1="${mightylib.package.jvmOptions}" arg2="" trim="true"/>
+                                                </not>
+                                            </condition>
+                                            <!-- The levels of jlink have names since Java 21 -->
+                                            <condition property="package.compress" value="zip-6" else="2">
+                                                <javaversion atleast="21"/>
+                                            </condition>
+                                            <condition property="package.iconFile" value="icon.ico" else="icon.png">
+                                                <os family="windows"/>
+                                            </condition>
+                                            <available property="package.icon" value="${basedir}/src/main/package/${package.iconFile}"
+                                                       file="${basedir}/src/main/package/${package.iconFile}"/>
+                                            <condition property="package.arch" value="x64">
+                                                <or>
+                                                    <equals arg1="${os.arch}" arg2="amd64"/>
+                                                    <equals arg1="${os.arch}" arg2="x86_64"/>
+                                                </or>
+                                            </condition>
+                                            <condition property="package.arch" value="arm64" else="${os.arch}">
+                                                <equals arg1="${os.arch}" arg2="aarch64"/>
+                                            </condition>
+
+                                            <property name="package.out" value="${project.build.directory}/game-folder/out"/>
+                                            <property name="package.archive"
+                                                      value="${project.build.directory}/${project.artifactId}-${project.version}-${package.system}-${package.arch}"/>
+                                            <copy file="${project.build.directory}/${project.build.finalName}.jar"
+                                                  todir="${project.build.directory}/game-folder/lib"/>
+                                            <exec executable="${package.jpackage}" failonerror="true">
+                                                <arg value="--type"/>
+                                                <arg value="app-image"/>
+                                                <arg value="--name"/>
+                                                <arg value="${mightylib.package.name}"/>
+                                                <arg value="--app-version"/>
+                                                <arg value="${package.version}"/>
+                                                <arg value="--input"/>
+                                                <arg value="${project.build.directory}/game-folder/lib"/>
+                                                <arg value="--dest"/>
+                                                <arg value="${package.out}"/>
+                                                <arg value="--main-jar"/>
+                                                <arg value="${project.build.finalName}.jar"/>
+                                                <arg value="--main-class"/>
+                                                <arg value="${mightylib.mainClass}"/>
+                                                <arg value="--add-modules"/>
+                                                <arg value="${package.addModules}"/>
+                                                <arg value="--jlink-options"/>
+                                                <arg value="--strip-debug --strip-native-commands --no-header-files --no-man-pages --compress ${package.compress}"/>
+                                                <arg value="--java-options"/>
+                                                <arg value="-Dmightylib.packaged=true"/>
+                                                <arg if:set="package.jvmOptions" value="--java-options"/>
+                                                <arg if:set="package.jvmOptions" value="${package.jvmOptions}"/>
+                                                <arg if:set="package.icon" value="--icon"/>
+                                                <arg if:set="package.icon" value="${package.icon}"/>
+                                            </exec>
+                                            <copy todir="${package.out}/${mightylib.package.name}">
+                                                <fileset dir="${basedir}/src/main/package/files" erroronmissingdir="false"/>
+                                            </copy>
+
+                                            <condition property="package.zip">
+                                                <os family="windows"/>
+                                            </condition>
+                                            <zip if:set="package.zip" destfile="${package.archive}.zip"
+                                                 basedir="${package.out}" encoding="UTF-8"/>
+                                            <!-- The tar of the system keeps the right to execute -->
+                                            <exec unless:set="package.zip" executable="tar" failonerror="true">
+                                                <arg value="-czf"/>
+                                                <arg value="${package.archive}.tar.gz"/>
+                                                <arg value="-C"/>
+                                                <arg value="${package.out}"/>
+                                                <arg value="${mightylib.package.name}"/>
+                                            </exec>
+                                            <echo level="info" message="Game folder: ${package.out}/${mightylib.package.name}"/>
+                                        </sequential>
+                                    </target>
+                                </configuration>
                             </execution>
                         </executions>
                     </plugin>

@@ -4,7 +4,8 @@
 
 - `structure.md` (poms, modules) : poms, modules Maven et Java, arbre des packages.
 - `demarrage.md` (`main`) : `EngineConfig`, setup du cœur puis de la fenêtre, version du jeu.
-- `boucle.md` (`main`) : `MainLoop`, boucle d'un thread, ticks, arrêt.
+- `dossier-de-jeu.md` (`game-parent`) : profil `game-folder`, dossier livré avec son Java, propriétés, jeu livré.
+- `boucle.md` (`main`) : `MainLoop`, boucle d'un thread, ticks, arrêt, échec signalé au joueur.
 - `temps.md` (`main/utils`) : `GameTime`, horloges, échelle, pas fixe.
 - `actions-differees.md` (`scheduling`) : planificateur, séquences, phases, recharge, par scène et par entité.
 - `hasard.md` (`random`) : `SeededRandom`, flux nommés du moteur, graine, qui tire où, Lua.

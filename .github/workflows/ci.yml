@@ -90,7 +90,36 @@ jobs:
       # installed in the local Maven repository, then the game verified against it (its test with the kit, GL required)
       - name: Game of the getting started lesson
         if: matrix.part == 'examples'
-        run: xvfb-run -a python3 tools/manual.py getting-started --require-gl
+        run: xvfb-run -a python3 tools/manual.py getting-started --require-gl --game-folder
+      # The folders of a game with its own Java (profile game-folder of mightylib-game-parent), launched as a player does,
+      # without the Java of the runner: the lesson, a game without any resource, and the demo (scripts, maps, SVG,
+      # sounds decoded). Silent: the runner has no sound output
+      - name: Game folder of the lesson
+        if: matrix.part == 'examples'
+        run: >-
+          xvfb-run -a python3 tools/scenario.py --packaged manual/getting-started/target/game-folder/out/coin-collector
+          --strict --timeout 60 -D mightylib.sound=silent wait-loaded "input key RIGHT" sleep:0.5 screenshot
+      - name: Game folder of the demo
+        if: matrix.part == 'demo'
+        run: |
+          mvn -B -P game-folder package -DskipTests -pl demo
+          xvfb-run -a python3 tools/scenario.py --packaged demo/target/game-folder/out/mightylib-demo \
+            --strict --timeout 60 -D mightylib.sound=silent wait-loaded "scene Sprites2D" wait-loaded \
+            "scene ReferenceShapesText2D" wait-loaded "scene Sound2D" wait-loaded "scene LuaScripts2D" wait-loaded sleep:1 \
+            "scene ReferenceSVG2D" wait-loaded screenshot
+      - name: Archives of the game folders
+        if: matrix.part != 'engine'
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-folder-${{ matrix.part }}
+          path: |
+            demo/target/*-linux-*.tar.gz
+            manual/getting-started/target/*-linux-*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+      - name: Log of a game folder that failed
+        if: failure()
+        run: cat target/scenario.log || true
 
       # The images of the failed comparisons (actual, expected, diff) of the demo and of the kit, per module and key
       # (<module>/target/references/<key>/): read them, or take the actual ones as the new series with

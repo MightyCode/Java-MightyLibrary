@@ -17,6 +17,11 @@ public final class KitEngineAccess {
         return engine;
     }
 
+    // Whether the game chose the folder of the player, instead of the default one
+    public static boolean isPlayerDataFolderGiven(EngineConfig config) {
+        return config.isPlayerDataFolderGiven();
+    }
+
     public static boolean isStrictResources(Engine engine) {
         return engine.isStrictResources();
     }

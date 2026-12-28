@@ -6,8 +6,8 @@
   python tools/manual.py translations           pages of each translation: missing, out of date, up to date
   python tools/manual.py stamp <page>...         write the fingerprint of the English page into translated pages
   python tools/manual.py affected [--base dev] [--json]   pages to read again after the changes since the base
-  python tools/manual.py getting-started [--require-gl]   install the engine (tools/install.py), build and test
-                                                         the lesson's game
+  python tools/manual.py getting-started [--require-gl] [--game-folder]   install the engine (tools/install.py), build
+                                                and test the lesson's game (and make its folder, with its own Java)
   python tools/manual.py lock                   regenerate tools/manual-requirements.txt (uv, universal, sha256)
   python tools/manual.py clean                  delete target/manual/
 
@@ -1332,15 +1332,16 @@ def check_lesson_version():
     return lesson_version_problems(lesson, engine)
 
 
-def lesson_maven_command(mvn, environ, require_gl):
+def lesson_maven_command(mvn, environ, require_gl, game_folder=False):
     """The command that builds the game of the lesson as its reader does, once the engine is installed
-    (tools/install.py): the game verified (its tests, its complete jar). Offline unless in the CI."""
+    (tools/install.py): the game verified (its tests, its complete jar, its folder when asked). Offline unless in the
+    CI."""
     offline = [] if environ.get("CI") else ["-o"]
     return [mvn, "-B"] + offline + ["-f", _relative(LESSON_POM, ROOT), "verify"] \
-        + (["-Dmightylib.test.requireGL=true"] if require_gl else [])
+        + (["-Dmightylib.test.requireGL=true"] if require_gl else []) + (["-P", "game-folder"] if game_folder else [])
 
 
-def getting_started(require_gl):
+def getting_started(require_gl, game_folder=False):
     """Installs the engine (tools/install.py), then builds the game of the lesson (lesson_maven_command); False when
     Maven fails, after its output."""
     problems = check_lesson_version()
@@ -1348,7 +1349,7 @@ def getting_started(require_gl):
         for message in problems:
             print("manual: %s" % message, file=sys.stderr)
         return False
-    command = lesson_maven_command(scenario.MVN, os.environ, require_gl)
+    command = lesson_maven_command(scenario.MVN, os.environ, require_gl, game_folder)
     try:
         if not install.install():
             return False
@@ -1615,6 +1616,8 @@ def main():
                                         help="install the engine, then build and test the game of the lesson")
     lesson_parser.add_argument("--require-gl", action="store_true",
                                help="its tests fail without OpenGL instead of being skipped (the CI)")
+    lesson_parser.add_argument("--game-folder", action="store_true",
+                               help="make also the folder of the game (manual/getting-started/target/game-folder/out)")
     commands.add_parser("lock", help="regenerate " + REQUIREMENTS_TXT)
     commands.add_parser("clean", help="delete target/manual/")
     args = parser.parse_args()
@@ -1628,7 +1631,7 @@ def main():
                 return 0
             return 0 if build([args.lang] if args.lang else list(LANGUAGES), python, api) else 1
         if args.command == "getting-started":
-            return 0 if getting_started(args.require_gl) else 1
+            return 0 if getting_started(args.require_gl, args.game_folder) else 1
         if args.command == "translations":
             print_translations(translations_report())
         elif args.command == "stamp":

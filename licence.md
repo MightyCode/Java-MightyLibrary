@@ -35,7 +35,8 @@ Code écrit pour le moteur, sans dépendance : décodeur FLAC (`FlacStream`, con
 JavaMP3 (MIT) avait été essayé à sa place : il plante sur un mp3 dont la dernière trame est coupée (le fichier de démo `selectmp3.mp3`), JLayer non. JLayer est donc gardé. Pour un projet payant, deux façons de respecter la LGPL :
 - livrer le jeu avec le jar de JLayer à côté (dossier `lib/`, classpath), pas fusionné dans un jar unique : l'utilisateur le remplace par son propre jar ;
 - ou, si le jeu est livré en un seul jar, fournir de quoi le refaire (jar du jeu non fusionné ou fichiers objets) avec une version modifiée de JLayer.
-Le plus simple : ne pas utiliser `jar-with-dependencies` pour un jeu payant, ou remplacer le décodeur mp3 (il suffit d'écrire un autre `SoundDecoder`).
+La première est celle du dossier de jeu (`mvn package -P game-folder`, `docs/architecture/dossier-de-jeu.md`) : jars séparés dans `app/` (`lib/app/` sous Linux), que le joueur peut remplacer. Ce dossier contient aussi un Java réduit : ses licences sont dans `runtime/legal`, livré avec lui.
+Le plus simple : livrer ce dossier et non `jar-with-dependencies` pour un jeu payant, ou remplacer le décodeur mp3 (il suffit d'écrire un autre `SoundDecoder`).
 
 ### Remarque sur les versions
 La licence de LWJGL (BSD-3-Clause) est la même d'une version à l'autre (le dépôt Maven local garde aussi des `pom.xml` de la 3.3.2 et de la 3.3.6).
@@ -94,7 +95,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `assets/mightylib/gamecontrollerdb.txt` (+ `gamecontrollerdb.LICENSE.txt`) | SDL_GameControllerDB (mdqinc), commit `22de0d7ef9fe1e6f852a50a9403a7a48f9be30ad` (2026-11-16), licence zlib | libre : garder la licence à côté du fichier |
 | `models/stand/stall.obj`, `textures/world/stallTexture.png` | probablement un tutoriel OpenGL | **inconnu** |
 | `textures/world/container*.png/jpg` | probablement LearnOpenGL | **inconnu**, à vérifier |
-| `textures/world/*.png`, `gui/*`, `shaderEffects/*`, `icon/icon.png` | inconnu (peut-être créés par l'auteur) | **à confirmer** |
+| `textures/world/*.png`, `gui/*`, `shaderEffects/*`, `icon/icon.png` (et `demo/src/main/package/icon.*`, faites à partir d'elle) | inconnu (peut-être créés par l'auteur) | **à confirmer** |
 | `sounds/select*` (ogg, wav, mp3, flac) | inconnu (probablement créés par l'auteur) | **à confirmer** |
 | `sounds/chime.wav` | généré par programme pour le projet (arpège de cloches, mono) | aucune |
 | `sounds/throwwind.wav`, `sounds/throwimpact*.wav` (vent et impacts de `Throw2D`) | généré par programme pour le projet (`tools/make_throw_sounds.py`) | aucune |

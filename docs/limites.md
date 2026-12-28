@@ -404,5 +404,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## Poms et build (`architecture/structure.md`)
 - **Générateur de projet** (archetype Maven) : à partir du jeu de la leçon (`manual/getting-started/` : pom avec `mightylib-game-parent`, `mightylib` et `mightylib.mainClass`, `module-info`, `Main`, une scène 2D, un test avec le kit), et la page Getting started qui l'utilise.
-- **macOS** : le lancement exige `-XstartOnFirstThread`, que `exec:java` (même JVM) ne permet pas : prévoir `exec:exec` ou un lanceur (`later.md`, « Distribution et versions ») ; les natives macOS ne sont pas testées.
+- **macOS** : le lancement exige `-XstartOnFirstThread`, que `exec:java` (même JVM) ne permet pas : prévoir `exec:exec` ou un lanceur ; les natives macOS ne sont pas testées. Pas de dossier de jeu non plus (le profil `game-folder` s'arrête) : cette même option dans l'exécutable, signature et notarisation d'Apple.
+- **Dossier de jeu** (`architecture/dossier-de-jeu.md`) : fait sur chaque système pour lui-même (`jpackage` ne croise pas) ; exécutable non signé, Windows peut avertir au premier lancement (SmartScreen) ; pas éprouvé avec un JDK 16 à 20.
+- **Boîte de message d'un échec** : textes en anglais ; un jeu la traduit en la remplaçant (`EngineConfig.setFailureHandler`).
 - **Maven 4** : ses mixins pourraient simplifier la chaîne de parents.

@@ -50,6 +50,8 @@ class EngineLoopTest {
         boolean shutDown;
         // The flag of the thread during the shutdown
         boolean interruptedInShutdown;
+        // "status exception" of each failure received
+        final List<String> failures = new ArrayList<>();
 
         FakeEntry(String name, int tps, int fps) {
             this.name = name;
@@ -99,6 +101,12 @@ class EngineLoopTest {
 
         @Override
         public void secondEnded(int frames, int ticks, long frameNanos, long tickNanos) {}
+
+        @Override
+        public void failed(int status, Throwable error) {
+            assertFalse(shutDown);
+            failures.add(status + " " + (error == null ? "" : error.getMessage()));
+        }
 
         @Override
         public int shutdown(int status) {
@@ -270,6 +278,47 @@ class EngineLoopTest {
 
         assertEquals(ListError.WINDOW_CREATION_FAIL, (int) exit.getNow(-1));
         assertEquals(List.of("failing setup", "failing shutdown " + ListError.WINDOW_CREATION_FAIL), events);
+    }
+
+    @Test
+    void aFailureOfTheSetupOrOfAStepIsToldOnce() {
+        FakeEntry refused = new FakeEntry("refused", 60, 60);
+        refused.setupStatus = ListError.WINDOW_CREATION_FAIL;
+        FakeEntry brokenSetup = new FakeEntry("setup", 60, 60);
+        brokenSetup.onSetup = () -> {
+            throw new IllegalStateException("broken setup");
+        };
+        FakeEntry brokenTick = new FakeEntry("tick", 60, 60);
+        brokenTick.tickFailure = new IllegalStateException("broken tick");
+        loop.launch(refused);
+        loop.launch(brokenSetup);
+        loop.launch(brokenTick);
+
+        loop.run();
+
+        assertEquals(List.of(ListError.WINDOW_CREATION_FAIL + " "), refused.failures);
+        assertEquals(List.of(ListError.UNCAUGHT_EXCEPTION + " broken setup"), brokenSetup.failures);
+        assertEquals(List.of(ListError.UNCAUGHT_EXCEPTION + " broken tick"), brokenTick.failures);
+    }
+
+    // A scene gives any number, also the one of an error
+    @Test
+    void aStopThatWasAskedIsNotAFailure() {
+        FakeEntry exited = new FakeEntry("exited", 60, 60);
+        exited.stopAfterTicks = 1;
+        exited.exitStatus = ListError.WINDOW_CREATION_FAIL;
+        FakeEntry interrupted = new FakeEntry("interrupted", 60, 60);
+        // The last one running: the interruption finds it alone
+        interrupted.onTick = () -> exited.onShutdown = () -> Thread.currentThread().interrupt();
+        loop.launch(interrupted);
+        loop.launch(exited);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertTrue(events.contains("exited shutdown " + ListError.WINDOW_CREATION_FAIL), events.toString());
+        assertTrue(events.contains("interrupted shutdown " + ListError.INTERRUPTED), events.toString());
+        assertEquals(List.of(), exited.failures);
+        assertEquals(List.of(), interrupted.failures);
     }
 
     @Test
