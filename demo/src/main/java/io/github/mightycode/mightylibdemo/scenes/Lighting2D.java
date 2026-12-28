@@ -248,15 +248,16 @@ public class Lighting2D extends Scene {
         zones.place(name, rect[0], rect[1], rect[2], rect[3]);
     }
 
-    // The keys of the zone cutout: the actor (the step of the physics), the stone, the shape of the zone, its edge
-    private void cutoutKeys(KeyboardManager keyboard) {
+    // The keys of the zone cutout: the actor (the step of the physics), the stone, the shape of the zone, its edge.
+    // The mouse carries the stone while the view is on the zone: the zone edges uses the same click
+    private void cutoutKeys(KeyboardManager keyboard, boolean inCutout) {
         cutout.step(keyboard.getKeyState(ACTOR_LEFT), keyboard.getKeyState(ACTOR_RIGHT),
                 keyboard.getKeyState(ACTOR_JUMP));
         if (keyboard.keyPressed(STONE))
             cutout.switchStone();
         if (keyboard.keyPressed(REACTION))
             cutout.switchReaction();
-        if (context().getInputManager().getState(ActionId.LEFT_CLICK))
+        if (inCutout && context().getInputManager().getState(ActionId.LEFT_CLICK))
             cutout.moveStone(camera2D().transformPosition(context().getMouseManager().pos()));
         cutout.changeShape(keyboard.keyPressed(RADIUS), keyboard.keyPressed(SHAPE));
         if (keyboard.keyPressed(EDGE))
@@ -311,16 +312,17 @@ public class Lighting2D extends Scene {
             scripts.pullLever();
         if (keyboard.keyPressed(ROOM_AGAIN))
             scripts.enterAgain();
+        worldView.read(camera2D());
+        Vector2f viewCenter = worldView.center();
+        boolean inCutout = inside(CUTOUT, viewCenter);
         // The step of the physics before the update of the entities: the zone carried is the one of the step
-        cutoutKeys(keyboard);
+        cutoutKeys(keyboard, inCutout);
         scale.step();
 
         // A dark ambient in the rooms of the shadows, the cutout, the scripts, the custom lights, the edges and the
         // scale
-        worldView.read(camera2D());
-        Vector2f viewCenter = worldView.center();
         boolean inEdges = inside(EDGES, viewCenter);
-        boolean inShadows = inEdges || inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter)
+        boolean inShadows = inEdges || inside(SHADOWS, viewCenter) || inCutout
                 || inside(SCRIPTS, viewCenter) || inside(CUSTOM, viewCenter) || inside(SCALE, viewCenter);
         if (inShadows != dark) {
             dark = inShadows;
