@@ -186,13 +186,16 @@ const int ML_FACE_LEAST = 4;
 // face is a stair of texels, and is taken for the line that goes through its steps, not for each of them (stripes on a
 // face the light grazes). Its height is followed column by column (one every stride texels) on both sides, up or down by
 // stride texels at most and always the same way (its corner is past the others), and the line fitted, the middle columns
-// first.
+// first. A step counts once the next column goes on: the last one before the end of the face is its corner cut.
 // normal: out of the occluder; height: of the line over the texel; returns the columns followed.
 int mlFace(ivec2 texel, ivec2 away, int stride, ivec2 size, out vec2 normal, out float height) {
     ivec2 along = ivec2(-away.y, away.x);
-    // What is known on each side: the last column followed, its height
+    // What is known on each side: the last column followed, its height, and the step of the column read after it, that
+    // waits for the next one
     ivec2 last = ivec2(0);
     ivec2 heights = ivec2(0);
+    ivec2 waiting = ivec2(0);
+    bvec2 read = bvec2(false);
     bvec2 open = bvec2(true);
     int way = 0;
     int side = 0;
@@ -210,8 +213,8 @@ int mlFace(ivec2 texel, ivec2 away, int stride, ivec2 size, out vec2 normal, out
     while (count <= ML_FACE_COLUMNS && (open.x || open.y)) {
         side = open[1 - side] ? 1 - side : side;
         int direction = 1 - 2 * side;
-        int column = (last[side] + 1) * direction;
-        int level = heights[side];
+        int column = (last[side] + (read[side] ? 2 : 1)) * direction;
+        int level = heights[side] + waiting[side];
         ivec2 base = texel + along * column * stride;
         // Where the face is in this column: the first clear texel above it, stride texels away at most
         int rise = 0;
@@ -225,16 +228,25 @@ int mlFace(ivec2 texel, ivec2 away, int stride, ivec2 size, out vec2 normal, out
             if (!broken)
                 rise = -1 - mlRun(base + away * (level - 1), -away, stride - 1, false, stride, size);
         }
-        if (broken || (rise != 0 && way != 0 && sign(rise) * direction != way)) {
+        int step = waiting[side];
+        int turn = sign(rise) * direction;
+        int stepTurn = sign(step) * direction;
+        broken = broken || turn * way < 0 || turn * stepTurn < 0;
+        open[side] = !broken;
+        bool counted = read[side] && stepTurn * way >= 0 && (!broken || step == 0);
+        if (read[side] && !counted)
             open[side] = false;
+        read[side] = true;
+        waiting[side] = rise;
+        if (!counted)
             continue;
-        }
-        if (rise != 0)
-            way = sign(rise) * direction;
-        level += rise;
-        heights[side] = level;
+        if (step != 0)
+            way = stepTurn;
+        heights[side] += step;
         ++last[side];
         ++count;
+        column = last[side] * direction;
+        level = heights[side];
         float power = 1.0;
         for (int i = 0; i < 7; ++i) {
             powers[i] += power;

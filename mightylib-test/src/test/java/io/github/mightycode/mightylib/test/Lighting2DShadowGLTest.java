@@ -576,6 +576,49 @@ class Lighting2DShadowGLTest {
         runner.toEmptyScene();
     }
 
+    // The end of a turned slab, away from the light: its corner cut by its long face is not a step of the end, which would
+    // turn it to the light (a few bright pixels in the dark, once zoomed)
+    @Test
+    void theEndOfATurnedSlabHasNoBrightPixel(SceneRunner runner) {
+        float[] corners = new float[8];
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(quad(runner, corners)).setShadowDepth(10f);
+            s.light.setSize(600f, 600f).setSource(26f, 10f).setPosition(214f, 168f);
+        });
+        Camera2D camera = scene.camera2D();
+        Vector2f world = new Vector2f();
+        for (int zoom : new int[]{2, 4}) {
+            camera.setZoomLevel(zoom);
+            camera.setViewCenter(214f, 130f);
+            // Turned more, the end looks at the light
+            for (int half = 2; half <= 14; ++half) {
+                double angle = Math.toRadians(half * 0.5);
+                double cos = Math.cos(angle);
+                double sin = Math.sin(angle);
+                turn(corners, angle, -6, 6);
+                runner.frames(1);
+                Light light = new Light(scene.lighting);
+                int read = 0;
+                for (int y = 0; y < light.height; ++y) {
+                    for (int x = 0; x < light.width; ++x) {
+                        camera.screenToWorld(x + 0.5f, y + 0.5f, world);
+                        double along = (world.x - 180) * cos + (world.y - 100) * sin;
+                        double across = -(world.x - 180) * sin + (world.y - 100) * cos;
+                        // Past the depth under the lit face, near the end
+                        if (along < 40 || along > 44.9 || across < -5.9 || across > -4.5)
+                            continue;
+                        ++read;
+                        assertTrue(shown(light.at(x, y)) < 0.1, "zoom " + zoom + ", at " + half * 0.5 + " degrees, "
+                                + along + " along, " + across + " across: " + shown(light.at(x, y)));
+                    }
+                }
+                assertTrue(read > 10, "pixels read: " + read);
+            }
+        }
+        runner.toEmptyScene();
+    }
+
     // A slope of pixel art (one pixel up every few pixels) shown at zoom 4: its steps of four texels are those of one
     // face, as at zoom 1
     @Test
