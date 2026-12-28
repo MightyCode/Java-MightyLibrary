@@ -1,11 +1,9 @@
 package io.github.mightycode.mightylib.inputs.internal;
 
-import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
-import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 /** The access of the engine to the package-private members of the inputs (AccessSlot). */
@@ -47,10 +45,9 @@ public final class InputsAccess {
 
     public static void setLayers(ILayers access) { LAYERS.set(access); }
 
-    /** The names the texts of the actions give the inputs, for a tool that shows every entry of a binding. */
+    /** The names IInputManager.text gives the inputs, for a tool that shows every entry of a binding. */
     public interface INames {
-        // Both can be null: without window, the names of no model
-        IInputNames of(KeyboardManager keyboard, Gamepad gamepad);
+        IInputNames of(IInputManager inputs);
     }
 
     private static final AccessSlot<INames> NAMES = new AccessSlot<>(InputManager.class);

@@ -26,7 +26,12 @@ import java.util.Objects;
  */
 public final class InputManager implements IInputManager {
     static {
-        InputsAccess.setNames(DeviceNames::new);
+        InputsAccess.setNames(inputs -> {
+            if (inputs instanceof InputManager)
+                return ((InputManager) inputs).everyone.names();
+            IInputDevice last = inputs.lastDevice();
+            return new DeviceNames(inputs.getKeyboardManager(), last instanceof Gamepad ? (Gamepad) last : null);
+        });
         InputsAccess.setLayers(new InputsAccess.ILayers() {
             @Override
             public void setTop(IInputManager inputs, Object layer) {
@@ -160,7 +165,7 @@ public final class InputManager implements IInputManager {
     }
 
     private void bindingsChanged() {
-        uses.setBindings(actionBindings.values());
+        uses.setBindings(actionBindings.values(), axisConfigurations.values());
         ++bindingsVersion;
     }
 
@@ -730,7 +735,7 @@ public final class InputManager implements IInputManager {
             uses.forgetLeft(players.gamepads());
         // The player is in the modal window that blocks this one
         if (!blocked)
-            uses.update(tick, keyManager, mouseManager, players.gamepads());
+            uses.update(tick, keyManager, mouseManager, players);
     }
 
     // Package-private for the tests (no keyboard nor mouse there)

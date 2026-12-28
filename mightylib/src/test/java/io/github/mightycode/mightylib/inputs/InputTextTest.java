@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -129,6 +130,19 @@ class InputTextTest {
         assertEquals("W", inputs.text(JUMP, LEFT));
     }
 
+    // The command that lists the bindings names the buttons as the texts do, after a key too
+    @Test
+    void theNamesOfTheToolsAreThoseOfTheTexts() {
+        Gamepad ps5 = gamepad(EGamepadType.PS5);
+        Gamepad xbox = gamepad(EGamepadType.XBOX_ONE);
+        use(ps5);
+        use(xbox);
+        inputs.getKeyboardManager().simulateKey(GLFW_KEY_SPACE, 1);
+        tick();
+        assertEquals("Menu", inputs.text(PAD_ONLY));
+        assertEquals("Menu", InputsAccess.names().of(inputs).button(Gamepad.BUTTON_START));
+    }
+
     // Better the key than nothing: a menu with no button on the gamepad
     @Test
     void withoutInputOnTheLastDeviceThatOfAnotherOne() {
@@ -169,6 +183,35 @@ class InputTextTest {
         IPlayerInputs nobody = inputs.player(5);
         assertEquals(List.of(), nobody.texts(JUMP));
         assertEquals("", nobody.text(MENU));
+    }
+
+    // A key held with a gamepad button is of no group, but its key still belongs to a scheme
+    @Test
+    void aPlayerDoesNotReadTheMixedInputOfSomeoneElse() {
+        inputs.players().assign(LEFT, 1);
+        inputs.init(new ActionInput[]{
+                new ActionInput(FREE, any(all(key(GLFW_KEY_ENTER), button(Gamepad.BUTTON_SOUTH)),
+                        on(LEFT, all(key(GLFW_KEY_Q), button(Gamepad.BUTTON_SOUTH))))),
+                new ActionInput(LEFT_ONLY, on(LEFT, new Custom("Shake"))),
+                new ActionInput(MENU, new Custom("Shake"))});
+        assertEquals("Enter + A", inputs.player(0).text(FREE));
+        assertEquals("Q + A", inputs.player(1).text(FREE));
+        assertEquals("", inputs.player(5).text(FREE));
+        assertEquals("Enter + A", inputs.text(FREE));
+
+        assertEquals("", inputs.player(0).text(LEFT_ONLY));
+        assertEquals("Shake", inputs.player(1).text(LEFT_ONLY));
+        assertEquals("Shake", inputs.player(1).text(MENU), "what it reads is not known");
+    }
+
+    // "No key" for some games: never pressed, so without name rather than an error
+    @Test
+    void aCodeNoDeviceHasHasNoName() {
+        assertEquals("", textOf(key(0)));
+        assertEquals(1, inputs.bindings(FREE).others().size(), "it has no text of Bindings.format either");
+        assertEquals("", textOf(mouse(MouseManager.MOUSE_BUTTONS)));
+        assertEquals("E", textOf(any(key(GLFW_KEY_UNKNOWN), key(GLFW_KEY_E))));
+        assertEquals("", textOf(all(key(GLFW_KEY_E), key(0))));
     }
 
     @Test

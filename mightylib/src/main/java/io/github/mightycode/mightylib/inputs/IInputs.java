@@ -64,8 +64,9 @@ public interface IInputs {
      * The device used last among those read here now, whose names {@link #text} gives: a scheme of the keyboard and the
      * mouse, or a gamepad. A key, a click or a gamepad button pressed, a stick or a trigger pushed beyond the half are
      * uses, seen under the focus and the screens too; the movement of the mouse, its wheel, the sensors, the touchpads
-     * and the simulated actions are not. A key counts for the schemes whose actions use it, and for
-     * {@link InputScheme#KEYBOARD_MOUSE} only when no other does; a player does not see a key no action uses.
+     * and the simulated actions are not. A key counts for the schemes whose actions or axes use it, and for
+     * {@link InputScheme#KEYBOARD_MOUSE} only when no other scheme that a player has does; a player does not see a key
+     * nothing uses.
      * Without any use yet the first scheme, else the gamepad; null for a player without device.
      */
     IInputDevice lastDevice();
@@ -74,8 +75,8 @@ public interface IInputs {
      * What to show the player for the action ("Press " + text): its first input on {@link #lastDevice}, named for the
      * layout of the keyboard and the model of the gamepad ("Z", "Cross", "Left Shift + Tab"). An action without input
      * there gives its first one on another device read here, a gamepad button even without gamepad; "" for an action not
-     * bound, or that has no name. In English, the same under the focus. Main thread of the engine: keep it until
-     * {@link #textsVersion} changes.
+     * bound, that has no name, or that has only keys of schemes this player does not have. In English, the same under
+     * the focus. Main thread of the engine: keep it until {@link #textsVersion} changes.
      * @throws IllegalStateException if the action is not declared
      */
     String text(InputAction action);

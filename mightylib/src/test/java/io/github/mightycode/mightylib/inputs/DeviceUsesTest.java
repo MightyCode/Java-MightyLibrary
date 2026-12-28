@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
+import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
+import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.inputs.inputType.AxisSum;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +26,8 @@ class DeviceUsesTest {
     private static final InputScheme RIGHT = InputScheme.of("test_uses:right");
     private static final InputAction FIRE = InputAction.of("test_uses:fire");
     private static final InputAction VALIDATE = InputAction.of("test_uses:validate");
-    private static final InputRegistry REGISTRY = TestInputs.Registry(LEFT, RIGHT, FIRE, VALIDATE);
+    private static final InputAxis MOVE = InputAxis.of("test_uses:move");
+    private static final InputRegistry REGISTRY = TestInputs.Registry(LEFT, RIGHT, FIRE, VALIDATE, MOVE);
 
     private GamepadManager gamepads;
     private KeyboardManager keyboard;
@@ -109,6 +113,36 @@ class DeviceUsesTest {
         assertEquals(RIGHT, second.lastDevice());
         assertEquals(RIGHT, inputs.lastDevice());
         assertSame(gamepad, first.lastDevice());
+    }
+
+    // One player alone: the second half of the keyboard has nobody, its Enter is the one of the menus
+    @Test
+    void aSchemeWithoutPlayerTakesNoKeyFromTheKeyboard() {
+        inputs.players().unassign(RIGHT);
+        Gamepad gamepad = gamepad(0);
+        press(gamepad);
+        press(GLFW_KEY_ENTER);
+        assertEquals(InputScheme.KEYBOARD_MOUSE, first.lastDevice());
+        assertEquals(InputScheme.KEYBOARD_MOUSE, inputs.lastDevice());
+        assertEquals("Enter", first.text(VALIDATE));
+    }
+
+    // Walking with the keys of an axis is using the keyboard
+    @Test
+    void theKeysOfTheAxesCount() {
+        Gamepad gamepad = gamepad(0);
+        inputs.init(new ActionInput[]{new ActionInput(FIRE, key(GLFW_KEY_P))}, new AxisInput[]{new AxisInput(MOVE,
+                new AxisSum(new AxisButtons(key(GLFW_KEY_A), key(GLFW_KEY_D)),
+                        on(LEFT, new AxisButtons(key(GLFW_KEY_J), key(GLFW_KEY_L))),
+                        new AxisButtons(FIRE, FIRE)))});
+        press(gamepad);
+        press(GLFW_KEY_D);
+        assertEquals(InputScheme.KEYBOARD_MOUSE, first.lastDevice());
+        press(gamepad);
+        press(GLFW_KEY_J);
+        assertEquals(LEFT, first.lastDevice());
+        press(GLFW_KEY_P);
+        assertEquals(InputScheme.KEYBOARD_MOUSE, first.lastDevice());
     }
 
     @Test
@@ -203,6 +237,32 @@ class DeviceUsesTest {
         assertEquals(LEFT, first.lastDevice());
     }
 
+    // Unplugged and plugged again between two updates of the window, maybe another pad
+    @Test
+    void aGamepadBackBeforeTheWindowSawItLeaveWasNotUsed() {
+        Gamepad gamepad = gamepad(0);
+        press(GLFW_KEY_SPACE);
+        press(gamepad);
+        gamepads.disconnectVirtual(gamepad);
+        gamepads.updateInputs();
+        assertSame(gamepad, gamepads.connectVirtual());
+        tick();
+        gamepads.assignPlayer(gamepad, 0);
+        assertEquals(LEFT, first.lastDevice());
+        assertEquals(LEFT, inputs.lastDevice());
+    }
+
+    @Test
+    void aStickAlreadyPushedWhenTheGamepadComesDoesNotCount() {
+        press(GLFW_KEY_SPACE);
+        Gamepad gamepad = gamepads.connectVirtual();
+        gamepad.simulateAxis(Gamepad.AXIS_LEFT_X, 1, Simulation.UNTIL_RELEASE);
+        tick();
+        assertEquals(1, gamepad.getAxis(Gamepad.AXIS_LEFT_X), "pushed at its first tick");
+        tick();
+        assertEquals(LEFT, inputs.lastDevice());
+    }
+
     // At once, without waiting for a tick
     @Test
     void theDevicesAreTheOnesThePlayerHasNow() {
@@ -267,7 +327,7 @@ class DeviceUsesTest {
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int i = 0; i < count; ++i) {
                 uses.forgetLeft(gamepads);
-                uses.update(i, keyboard, mouse, gamepads);
+                uses.update(i, keyboard, mouse, inputs.players());
                 if (first.lastDevice() == LEFT && inputs.lastDevice() == LEFT)
                     seen[0] += first.textsVersion() + inputs.textsVersion();
             }

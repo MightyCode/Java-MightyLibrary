@@ -472,13 +472,7 @@ public final class InputGenCom extends BaseCommand {
             shown.sort(Comparator.comparing(InputAction::identifier));
         }
 
-        // Those of the gamepad used last, else of the first one
-        Gamepad gamepad = null;
-        if (inputManager.lastDevice() instanceof Gamepad)
-            gamepad = (Gamepad) inputManager.lastDevice();
-        else if (inputManager.getGamepadManager() != null && !inputManager.getGamepadManager().getConnectedGamepads().isEmpty())
-            gamepad = inputManager.getGamepadManager().getConnectedGamepads().get(0);
-        IInputNames names = InputsAccess.names().of(inputManager.getKeyboardManager(), gamepad);
+        IInputNames names = InputsAccess.names().of(inputManager);
 
         StringBuilder lines = new StringBuilder();
         JSONArray actions = new JSONArray();
