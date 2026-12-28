@@ -115,9 +115,10 @@ the nodes, folded or unfolded, with the number of values changed. On the right, 
 entries, then a section by child node that you can fold, each with a `reset`. A value shows its control under its name
 (a checkbox, a slider that stops on its step, arrows for an enum, fields for the others: Enter applies them), its
 description and the line of its declaration; a value changed is shown in orange with a `reset` button. Monitors are
-read a few times per second, buttons are pressed with the mouse. The search field at the top keeps the entries whose
-identifier or description holds the text. The node chosen, the folds, the search and the width of the two zones are
-found again at the next start (debug mode).
+read a few times per second, buttons are pressed with the mouse. A zone with more lines than it can show has a scroll
+bar: turn the wheel or drag the bar. The search field at the top keeps the entries whose identifier or description
+holds the text. The node chosen, the folds, the search and the width of the two zones are found again at the next
+start (debug mode).
 
 The same view exists in a browser of your computer, handy on a second screen or to keep the game window free. Type
 `web` in the console: it starts the HTTP debug server of the engine and gives its address with a secret token.
