@@ -90,7 +90,7 @@ class ActionBindingsTest {
         ActionBindings bindings = ActionBindings.Of(any(key(GLFW_KEY_A), button(Gamepad.BUTTON_WEST)));
         assertEquals(bindings.gamepads(), bindings.entries(gamepad));
         assertThrows(IllegalArgumentException.class, () -> bindings.entries(new IInputDevice() {}));
-        assertThrows(NullPointerException.class, () -> bindings.entries(null));
+        assertThrows(NullPointerException.class, () -> bindings.entries((IInputDevice) null));
     }
 
     @Test
@@ -130,6 +130,62 @@ class ActionBindingsTest {
                 ActionBindings.Of(on(LEFT, any(custom, key(GLFW_KEY_A)))).others().get(0));
         assertSame(LEFT, other.scheme());
         assertSame(custom, other.input());
+    }
+
+    private static void assertGroups(ActionBindings bindings, InputGroup... groups) {
+        assertEquals(List.of(groups), bindings.groups());
+    }
+
+    // What the entries give back, read again, is the same: the halves, the combinations and the inputs of a game too
+    @Test
+    void theEntriesOfAGroupChangeAlone() {
+        IAction custom = new Custom();
+        IAction binding = any(on(LEFT, any(custom, key(GLFW_KEY_SPACE))), on(RIGHT, key(GLFW_KEY_ENTER)),
+                button(Gamepad.BUTTON_SOUTH), custom, key(GLFW_KEY_E));
+        ActionBindings fire = ActionBindings.Of(binding);
+        assertSame(binding, fire.binding());
+        assertGroups(fire, InputGroup.of(LEFT), InputGroup.of(RIGHT), InputGroup.of(InputScheme.KEYBOARD_MOUSE),
+                InputGroup.GAMEPADS);
+
+        ActionBindings changed = fire.with(InputGroup.of(LEFT),
+                List.of(key(GLFW_KEY_F), all(on(LEFT, key(GLFW_KEY_LEFT_CONTROL)), key(GLFW_KEY_S))));
+        for (ActionBindings read : List.of(changed, ActionBindings.Of(changed.binding()))) {
+            assertGroups(read, InputGroup.of(LEFT), InputGroup.of(RIGHT), InputGroup.of(InputScheme.KEYBOARD_MOUSE),
+                    InputGroup.GAMEPADS);
+            assertEntries(read, LEFT, "key:F", "key:LEFT_CONTROL+key:S");
+            assertEntries(read, RIGHT, "key:ENTER");
+            assertEntries(read, InputScheme.KEYBOARD_MOUSE, "key:E");
+            assertEquals(List.of("button:SOUTH"), texts(read.entries(InputGroup.GAMEPADS)));
+            assertEquals(2, read.others().size());
+            assertSame(LEFT, assertInstanceOf(InputOnScheme.class, read.others().get(0)).scheme());
+            assertSame(custom, read.others().get(1));
+        }
+        assertEntries(fire, LEFT, "key:SPACE");
+    }
+
+    @Test
+    void aBindingThatDoesNotChangeIsTheSame() {
+        IAction binding = any(key(GLFW_KEY_A), stick(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE));
+        ActionBindings bindings = ActionBindings.Of(binding);
+        assertSame(bindings, bindings.with(InputGroup.of(InputScheme.KEYBOARD_MOUSE), List.of(key(GLFW_KEY_A))));
+        assertSame(bindings, bindings.with(InputGroup.of(RIGHT), List.of()));
+        // Another threshold is another binding
+        assertNotSame(bindings, bindings.with(InputGroup.GAMEPADS,
+                List.of(new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE, 0.35f))));
+    }
+
+    @Test
+    void aGroupIsAddedAndEmptied() {
+        ActionBindings bindings = ActionBindings.Of(key(GLFW_KEY_A));
+        ActionBindings both = bindings.with(InputGroup.GAMEPADS, List.of(button(Gamepad.BUTTON_WEST)));
+        assertGroups(both, InputGroup.of(InputScheme.KEYBOARD_MOUSE), InputGroup.GAMEPADS);
+        ActionBindings gamepads = both.with(InputGroup.of(InputScheme.KEYBOARD_MOUSE), List.of());
+        assertGroups(gamepads, InputGroup.GAMEPADS);
+        assertSame(ActionBindings.NONE, gamepads.with(InputGroup.GAMEPADS, List.of()));
+        assertNull(ActionBindings.NONE.binding());
+        assertEntries(ActionBindings.NONE.with(InputGroup.of(LEFT), List.of(key(GLFW_KEY_B))), LEFT, "key:B");
+        assertThrows(IllegalArgumentException.class,
+                () -> bindings.with(InputGroup.GAMEPADS, List.of(key(GLFW_KEY_B))));
     }
 
     @Test
