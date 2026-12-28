@@ -120,3 +120,22 @@ Aucune avant l'étape 1. L'accord de l'utilisateur est demandé à la fin de l'�
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/smooth-shadow-edge`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan de l'essai (étapes 1 à 3, 2026-12-28)
+Étapes 4 et 5 pas commencées : elles attendent l'accord de l'utilisateur.
+
+- **Écart à la couverture exacte** (rms sur les pixels du bord, vrai shader, `Lighting2DShadowEdgeGLTest`) : lissé 0,04 (mur et barre à 20°, zooms 1 et 4 ; pire pixel 0,12), net 0,57 à 0,68. Source de rayon 5 près du coin de l'occultant : 0,08 au lieu de 0,15.
+- **Temps GPU de l'image** (RTX 4080, 1280 × 720, médianes de 25 relevés, deux tours) :
+
+| Zone | Net (ms) | Lissé (ms) | Rapport |
+|---|---|---|---|
+| `shadows`, zoom 1 | 1,9 / 1,5 | 2,7 / 2,6 | 1,4 à 1,7 |
+| `shadows`, zoom 2 | 2,2 / 2,4 | 3,0 / 3,4 | 1,3 à 1,4 |
+| `shadows`, zoom 4 | 2,2 / 2,6 | 3,0 / 3,5 | 1,3 à 1,4 |
+| `scale`, zoom 1 | 3,4 / 1,8 | 3,7 / 3,5 | 1,1 à 1,9 |
+
+  Repère tenu (2,5 au plus). Le net reste au niveau des chiffres de `eclairage-2d.md`.
+- **Liaison à froid : repère dépassé**, 1,3 s au lieu de 0,7 (repère : 1 s). Le pilote recopie le trajet exact à chacun des deux appels de `mlSeen` (dans la matière, dans le clair) : environ 0,4 s sur les 0,6. Piste : un seul point d'appel, environ 0,96 s (mesuré en retirant l'autre) ; elle touche aussi le chemin du bord net, dont le coût serait à remesurer.
+- **Écarts au plan** : la vérification des faces en `FADE` et de `LIT` en lissé passe par les tests existants de `Lighting2DShadowGLTest`, rejoués pour les deux bords ; en `LIT`, la marge est d'un pixel de plus en lissé.
+- **Vérifié** : tests de l'éclairage 2D et de la commande, images de référence du bord net inchangées (`ReferenceImagesGLTest`), zone `edges` en jeu (point, touche 4, aucune fuite). Pas encore lancés : suite complète, `manual.py build` (étape 5).
+- **À vérifier à la main** : scène `Lighting2D`, zone `edges`, bord net puis lissé (4), point et cône (E), source 0 et 10 (Z), caméra qui tourne et zoome (3) : aucune ligne sombre le long des murs, aucun scintillement du bord.
