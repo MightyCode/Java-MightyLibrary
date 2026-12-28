@@ -149,7 +149,7 @@ game.
 | `volume`, `pitch` | a number, or `[min, max]` drawn at each launch; they multiply the ones of the launch |
 | `node`, `priority`, `range`, `fullVolumeRadius` | what a launch that does not give them takes |
 | `maxVoices` | how many of this sound are heard at once: twenty coins picked up together are not twenty times louder |
-| `minInterval` | the seconds between two launches: a sound launched sooner is not played |
+| `minInterval` | the seconds between two launches: a sound launched sooner is not played, unless it loops |
 
 A file only fills an object that your code can build:
 
