@@ -79,7 +79,7 @@ everything.
 - **Occluders**: an [[api:Occluder2D]] is a rectangle aligned on the axes, turned off to let the light through (a door).
   An [[api:Occluder2DComponent]] carries one with its entity (a moving platform casts its shadow).
 - **Depth**: [[api:Lighting2D#setShadowDepth|setShadowDepth]] lets the light go a few pixels into a wall, under the
-  faces it reaches, so the face of a wall is lit on a band; 0 keeps the walls dark.
+  faces it reaches: full on the face, it fades to nothing at that depth; 0 keeps the walls dark.
   [[api:Light2D#setShadowDepth|Light2D.setShadowDepth]] gives one light its own.
 
 A light that comes from one point has hard shadows. With a size ([[api:PointLight2D#setSource|setSource]]), their edge

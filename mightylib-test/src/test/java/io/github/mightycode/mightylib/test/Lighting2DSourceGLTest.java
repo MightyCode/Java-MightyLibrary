@@ -147,7 +147,8 @@ class Lighting2DSourceGLTest {
         scene.lighting.setShadowDepth(8f);
         scene.light.setSource(20f, 20f);
         Image image = new Image(runner, scene);
-        assertEquals(1f, image.at(150, 100), STEP, "7 pixels into the wall");
+        for (int x = 144; x < 160; ++x)
+            assertEquals(Lighting2DShadowGLTest.left(x - 143, 8f), image.at(x, 100), STEP, "faded, x " + x);
         assertEquals(0f, image.at(155, 100), STEP, "12 pixels into it");
         assertEquals(0f, image.at(170, 60), STEP, "behind it");
 

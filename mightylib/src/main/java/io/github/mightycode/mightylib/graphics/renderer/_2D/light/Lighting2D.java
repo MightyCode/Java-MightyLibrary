@@ -295,8 +295,8 @@ public final class Lighting2D {
 
     /**
      * How deep the light of its lights with shadows goes into an occluder, in occlusion pixels, measured from the
-     * face the light enters it by, for the lights without their own (Light2D.setShadowDepth): 0 (the default) keeps
-     * the walls dark, 16 lights their face on a band of 16 pixels.
+     * nearest face it lights, for the lights without their own (Light2D.setShadowDepth): 0 (the default) keeps the
+     * walls dark, 16 lights their face and fades to nothing over 16 pixels.
      */
     public Lighting2D setShadowDepth(float depth) {
         if (!(depth >= 0f) || Float.isInfinite(depth))

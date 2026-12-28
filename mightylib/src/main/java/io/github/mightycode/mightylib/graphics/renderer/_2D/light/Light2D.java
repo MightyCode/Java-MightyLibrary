@@ -107,9 +107,9 @@ public abstract class Light2D {
 
     /**
      * How deep its light goes into an occluder, in occlusion pixels (pixels of the camera of the lighting), measured
-     * from the face the light enters it by, whatever its angle: 0 for walls whose face stays dark, 16 for the face lit
-     * on a band of 16 pixels (an occluder thinner than the depth is lit whole); negative (the default) for the depth
-     * of its lighting (Lighting2D.setShadowDepth).
+     * from the nearest face it lights, whatever its angle: full on that face, it fades evenly to nothing at that depth
+     * (16: over 16 pixels; the other side of a thinner occluder still has some light). 0 for walls whose face stays
+     * dark; negative (the default) for the depth of its lighting (Lighting2D.setShadowDepth).
      */
     public final Light2D setShadowDepth(float depth) {
         if (Float.isNaN(depth) || Float.isInfinite(depth))

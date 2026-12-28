@@ -28,7 +28,7 @@ public class ShadowedRoom extends Scene {
 
         Lighting2D lighting = enableLighting2D();
         lighting.setAmbient(new Color4f(0.05f, 0.05f, 0.1f, 1f));
-        // The face of the walls lit on one cell
+        // The face of the walls lit, faded over one cell
         lighting.setShadowDepth(CELL);
 
         // A wall in the column 12, rows 0 to 14, with a doorway in the rows 6 to 8

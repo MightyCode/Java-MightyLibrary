@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusionDraw
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
@@ -126,6 +127,12 @@ class Lighting2DShadowGLTest {
         }
     }
 
+    // What is left of the light at this distance of the lit face, 1 for the first texel under it
+    static float left(double distance, float depth) {
+        float left = (float) Math.max(0, 1 - (distance - 1) / depth);
+        return left * left;
+    }
+
     @Test
     void aWallStopsTheLight(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> {});
@@ -154,7 +161,9 @@ class Lighting2DShadowGLTest {
     void theDepthLightsTheFaceOfTheWall(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(8f));
         Light light = new Light(scene.lighting);
-        assertEquals(1f, light.at(150, 100), 1e-3f, "7 pixels into the wall");
+        assertEquals(1f, light.at(144, 100), 1e-3f, "its face");
+        for (int x = 144; x < 160; ++x)
+            assertEquals(left(x - 143, 8f), light.at(x, 100), 1e-3f, "faded, never cut, x " + x);
         assertEquals(0f, light.at(155, 100), 1e-3f, "12 pixels into it");
         assertEquals(0f, light.at(170, 100), 1e-3f, "behind it: the wall ended before the fragment");
 
@@ -163,7 +172,8 @@ class Lighting2DShadowGLTest {
         runner.frames(1);
         light = new Light(scene.lighting);
         assertEquals(16f, scene.lighting.shadowDepthOf(scene.light));
-        assertEquals(1f, light.at(159, 100), 1e-3f, "the whole cell");
+        for (int x = 144; x < 160; ++x)
+            assertEquals(left(x - 143, 16f), light.at(x, 100), 1e-3f, "the whole cell, x " + x);
         assertEquals(0f, light.at(170, 100), 1e-3f);
         runner.toEmptyScene();
     }
@@ -184,7 +194,7 @@ class Lighting2DShadowGLTest {
         ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(8f));
         Light light = new Light(scene.lighting);
         // A path at 45 degrees comes by the left face of the wall (x 144): 8 pixels deep whatever its length inside
-        assertEquals(1f, light.at(151, 49), 1e-3f, "8 pixels from the face, 11 along the path");
+        assertEquals(left(8, 8f), light.at(151, 49), 1e-3f, "8 pixels from the face, 11 along the path");
         assertEquals(0f, light.at(152, 48), 1e-3f, "9 pixels from the face");
 
         // A floor (y from 128 to 143) under a grazing light: the path enters its top face far before the fragment
@@ -192,15 +202,16 @@ class Lighting2DShadowGLTest {
         scene.light.setSize(400f, 400f).setPosition(40f, 100f);
         runner.frames(1);
         light = new Light(scene.lighting);
-        assertEquals(1f, light.at(150, 135), 1e-3f, "8 pixels under the face, 23 along the path");
+        assertEquals(left(5, 8f), light.at(150, 132), 1e-3f, "5 pixels under the face");
+        assertEquals(left(8, 8f), light.at(150, 135), 1e-3f, "8 pixels under the face, 23 along the path");
         assertEquals(0f, light.at(150, 136), 1e-3f, "9 pixels under the face");
         assertEquals(0f, light.at(150, 150), 1e-3f, "under the floor: never crossed");
 
-        // A floor thinner than the depth is lit whole
-        scene.lighting.setShadowDepth(16f);
+        // A floor thinner than the depth still has light at its other side
+        scene.lighting.setShadowDepth(32f);
         runner.frames(1);
         light = new Light(scene.lighting);
-        assertEquals(1f, light.at(150, 143), 1e-3f, "its last row");
+        assertEquals(left(16, 32f), light.at(150, 143), 1e-3f, "its last row");
         assertEquals(0f, light.at(150, 150), 1e-3f);
         runner.toEmptyScene();
     }
@@ -215,11 +226,44 @@ class Lighting2DShadowGLTest {
             s.light.setSize(400f, 400f).setPosition(40f, 100f);
         });
         Light light = new Light(scene.lighting);
-        assertEquals(1f, light.at(130, 132), 1e-3f, "the band of the floor before the pillar");
-        assertEquals(0f, light.at(150, 132), 1e-3f, "under the pillar: no face there");
+        assertEquals(left(5, 8f), light.at(130, 132), 1e-3f, "the band of the floor before the pillar");
+        // Under the pillar, the light of the floor before it goes on, by the corner: 7 along and 5 down
+        assertEquals(left(Math.hypot(7, 5), 8f), light.at(150, 132), 1e-3f, "under the pillar, near its foot");
+        assertEquals(left(Math.hypot(1, 5), 8f), light.at(144, 132), 1e-3f, "no cut at its foot");
+        assertEquals(0f, light.at(155, 132), 1e-3f, "farther under the pillar");
         assertEquals(0f, light.at(170, 132), 1e-3f, "behind the pillar: its shadow on the band");
         assertEquals(0f, light.at(170, 120), 1e-3f, "and in the air above");
-        assertEquals(1f, light.at(146, 100), 1e-3f, "the band of the pillar");
+        assertEquals(left(3, 8f), light.at(146, 100), 1e-3f, "the band of the pillar");
+        runner.toEmptyScene();
+    }
+
+    // A platform thinner than the depth, lit by its left end and from below: no rectangle, no dark column at its ends
+    @Test
+    void aThinPlatformHasNoStepInIt(SceneRunner runner) {
+        // x from 128 to 175, y from 100 to 111
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOccluder(new Occluder2D(48f, 12f).setPosition(152f, 106f));
+            s.lighting.setShadowDepth(16f);
+            s.light.setSize(600f, 600f).setPosition(98f, 121f);
+        });
+        for (float x : new float[]{98f, 124f, 152f, 210f}) {
+            scene.light.setPosition(x, 121f);
+            runner.frames(1);
+            Light light = new Light(scene.lighting);
+            for (int column = 128; column < 176; ++column) {
+                String where = "light at " + x + ", column " + column;
+                assertEquals(1f, light.at(column, 111), 1e-3f, "its lit face, " + where);
+                for (int row = 100; row < 111; ++row) {
+                    float step = Math.abs(light.at(column, row) - light.at(column, row + 1));
+                    assertTrue(step <= 0.13f, "down, row " + row + ", " + where + ": " + step);
+                    if (column < 175) {
+                        step = Math.abs(light.at(column, row) - light.at(column + 1, row));
+                        assertTrue(step <= 0.13f, "along, row " + row + ", " + where + ": " + step);
+                    }
+                }
+            }
+        }
         runner.toEmptyScene();
     }
 
@@ -248,7 +292,9 @@ class Lighting2DShadowGLTest {
         for (int x = 140; x <= 270; ++x) {
             int top = 60 + (x - 120) / 2;
             assertEquals(1f, light.at(x, top - 3), 1e-3f, "above the face, x " + x);
-            assertEquals(1f, light.at(x, top + 4), 1e-3f, "4 pixels under the face, x " + x);
+            // From the middle of the pixel to the slope; the steps of the slab move it by less than a pixel
+            double distance = (top + 4.5 - (60 + (x + 0.5 - 120) / 2)) * 2 / Math.sqrt(5) + 0.5;
+            assertEquals(left(distance, 8f), light.at(x, top + 4), 0.1f, "under the face, x " + x);
             assertEquals(0f, light.at(x, top + 12), 1e-3f, "12 pixels under it, x " + x);
             assertEquals(0f, light.at(x, top + 70), 1e-3f, "behind the slab, x " + x);
         }
@@ -280,7 +326,9 @@ class Lighting2DShadowGLTest {
         for (int x = 140; x <= 270; ++x) {
             int top = 140 - (x - 120) / 2;
             assertEquals(1f, light.at(x, top - 3), 1e-3f, "above the face, x " + x);
-            assertEquals(1f, light.at(x, top + 4), 1e-3f, "4 pixels under the face, x " + x);
+            // From the middle of the pixel to the slope; the steps of the slab move it by less than a pixel
+            double distance = (top + 4.5 - (140 - (x + 0.5 - 120) / 2)) * 2 / Math.sqrt(5) + 0.5;
+            assertEquals(left(distance, 8f), light.at(x, top + 4), 0.1f, "under the face, x " + x);
             assertEquals(0f, light.at(x, top + 12), 1e-3f, "12 pixels under it, x " + x);
             // Its bottom face is turned away from the light
             assertEquals(0f, light.at(x, top + 56), 1e-3f, "4 pixels above its bottom face, x " + x);
