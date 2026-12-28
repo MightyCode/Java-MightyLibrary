@@ -795,9 +795,9 @@ public final class EntityWorld {
         }
         for (Occluder2DComponent component : occluderComponents) {
             if (lighting2D != null)
-                lighting2D.removeOccluder(component.occluder());
+                component.leave(lighting2D);
             if (lighting != null)
-                lighting.addOccluder(component.occluder());
+                component.join(lighting);
         }
         lighting2D = lighting;
         return this;
@@ -854,13 +854,13 @@ public final class EntityWorld {
     void addOccluder(Occluder2DComponent component) {
         occluderComponents.add(component);
         if (lighting2D != null)
-            lighting2D.addOccluder(component.occluder());
+            component.join(lighting2D);
     }
 
     void removeOccluder(Occluder2DComponent component) {
         occluderComponents.remove(component);
         if (lighting2D != null)
-            lighting2D.removeOccluder(component.occluder());
+            component.leave(lighting2D);
     }
 
     // Maps

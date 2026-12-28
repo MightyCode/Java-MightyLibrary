@@ -1157,6 +1157,8 @@ final class EntityScripts {
             prop(values, "name", TEXT, 0, 0, object.name());
             prop(values, "class", TEXT, 0, 0, object.className());
             prop(values, "shape", TEXT, 0, 0, object.shape().name().toLowerCase(Locale.ROOT));
+            if (object.tileSet() != null)
+                prop(values, "tile", INTEGER, object.tileId(), 0, null);
             prop(values, "x", FLOAT, 0, object.x() / ppu + offsetX, null);
             prop(values, "y", FLOAT, 0, object.y() / ppu + offsetY, null);
             prop(values, "width", FLOAT, 0, object.width() / ppu, null);

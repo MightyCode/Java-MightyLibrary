@@ -5,6 +5,9 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import org.joml.Vector2f;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -20,6 +23,9 @@ import java.util.Objects;
  * By default the body is the box of the entity: its position and its size are copied. With an offset
  * ({@link #setOffset}), the body is a box of its own at that offset from the top left corner of the entity, which keeps
  * its size and follows the body minus the offset.
+ * <p>
+ * A kinematic body may have more boxes ({@link #addPart}: a door open in its middle, an arch): they move with it, and
+ * enter and leave the physics world with it.
  */
 public final class ArcadeBodyComponent extends EntityComponent {
     private final ArcadeWorld2D physics;
@@ -31,6 +37,9 @@ public final class ArcadeBodyComponent extends EntityComponent {
     private boolean offset;
     private float offsetX;
     private float offsetY;
+    // The more boxes of a kinematic body, attached to it
+    private final List<ArcadeBody> parts = new ArrayList<>(0);
+    private final List<ArcadeBody> partsView = Collections.unmodifiableList(parts);
 
     /**
      * A body of this role, created at the box of the entity when it enters its world (each side at least one pixel of
@@ -64,6 +73,42 @@ public final class ArcadeBodyComponent extends EntityComponent {
         return this;
     }
 
+    /**
+     * Adds a box to a kinematic body: a kinematic body of the same physics world, at its place around the body, which
+     * becomes a part of it ({@link ArcadeBody#attachTo}) and is in the physics world when the body is. Its settings
+     * (categories, one way) are its own; its user data is the entity.
+     * @throws IllegalStateException when the body is not made yet (created by the component when the entity enters
+     *                               its world): give the component its body
+     * @throws IllegalArgumentException when one of the two bodies is an actor, or they are of two physics worlds
+     */
+    public ArcadeBodyComponent addPart(ArcadeBody part) {
+        Objects.requireNonNull(part, "part");
+        if (body == null)
+            throw new IllegalStateException("A part is added to a body: give it to the ArcadeBodyComponent");
+        if (part.role() != EArcadeRole.KINEMATIC || role != EArcadeRole.KINEMATIC)
+            throw new IllegalArgumentException("Only a kinematic body has parts, kinematic too: " + part + " to "
+                    + body);
+        part.attachTo(body);
+        parts.add(part);
+        if (entity() != null && entity().world() != null)
+            joinPart(part, entity());
+        return this;
+    }
+
+    /** The boxes added to the body ({@link #addPart}), without the body; a view, not modifiable. */
+    public List<ArcadeBody> parts() {
+        return partsView;
+    }
+
+    // In the physics world when the body is, for its entity
+    private void joinPart(ArcadeBody part, Entity entity) {
+        part.setUserData(entity);
+        if (solid && !part.isInWorld())
+            physics.add(part);
+        else if (!solid)
+            physics.remove(part);
+    }
+
     /** The offset of the body from the entity, units; 0 for a body that is the box of the entity. */
     public float offsetX() {
         return offsetX;
@@ -93,6 +138,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
         if (!solid && body.isInWorld())
             physics.remove(body);
         body.setUserData(entity);
+        for (ArcadeBody part : parts)
+            joinPart(part, entity);
         copyBox();
     }
 
@@ -117,6 +164,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
         } else if (!solid && body.isInWorld()) {
             physics.remove(body);
         }
+        for (ArcadeBody part : parts)
+            joinPart(part, entity());
         return this;
     }
 
@@ -156,5 +205,7 @@ public final class ArcadeBodyComponent extends EntityComponent {
     @Override
     protected void onRemoved() {
         physics.remove(body);
+        for (ArcadeBody part : parts)
+            physics.remove(part);
     }
 }

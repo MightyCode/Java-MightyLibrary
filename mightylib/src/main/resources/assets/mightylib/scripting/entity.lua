@@ -749,9 +749,14 @@ function glue.declare(script_type, self, file, line)
     local components = rawget(script_type.script, "components")
     local where = line > 0 and format("%s:%d: ", file, line) or format("%s: ", file)
     if type(components) == "function" then
-        local info = getinfo(components, "S")
+        local info = getinfo(components, "Su")
         where = format("%s:%d: ", info.short_src, info.linedefined)
-        components = components(props_by[self])
+        -- components(props, object): the object made only for a function that takes it
+        if info.nparams > 1 or info.isvararg then
+            components = components(props_by[self], object_of(self))
+        else
+            components = components(props_by[self])
+        end
         if type(components) ~= "table" then
             error(format("%scomponents returns a table of components, not a %s", where, type(components)), 0)
         end

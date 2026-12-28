@@ -1,8 +1,12 @@
 package io.github.mightycode.mightylib.resources.map;
 
 import org.apiguardian.api.API;
+import org.joml.Vector2i;
 import org.joml.Vector4f;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
@@ -265,6 +269,33 @@ public final class MapObject {
     // The tile of a tile object in its tile set (without orientation), -1 otherwise
     public int tileId() {
         return tileId;
+    }
+
+    /**
+     * The zones drawn on a tile of the tile set of a tile object (its collision boxes), as the object shows them: in
+     * pixels of the map from the top left corner of its box, at its size, with its orientation. For the tile of the
+     * object ({@link #tileId()}) or another one of its tile set (the closed tile of a door placed open).
+     * @return an empty list for a tile without zone
+     * @throws IllegalStateException for an object that is not a tile object
+     * @throws IllegalArgumentException for a tile that is not in the tile set
+     */
+    public List<TileShape> tileShapes(int tile) {
+        if (tileSet == null)
+            throw new IllegalStateException(this + " is not a tile object: no tile set to read the zones of a tile in");
+        Vector2i tiles = tileSet.tilesNumberAxis();
+        int count = tiles.x * tiles.y;
+        if (tile < 0 || tile >= count)
+            throw new IllegalArgumentException("0 to " + (count - 1) + " in the tile set " + tileSet.getDataName()
+                    + ", got " + tile);
+
+        List<TileShape> drawn = tileSet.tileShapes(tile);
+        Vector2i size = tileSet.tileSize();
+        if (drawn.isEmpty() || size.x <= 0 || size.y <= 0)
+            return List.of();
+        List<TileShape> shapes = new ArrayList<>(drawn.size());
+        for (TileShape shape : drawn)
+            shapes.add(shape.oriented(tileOrientation, size.x, size.y).scaled(width / size.x, height / size.y));
+        return Collections.unmodifiableList(shapes);
     }
 
     // flip * 4 + rotation of a tile object (TileSet), 0 otherwise

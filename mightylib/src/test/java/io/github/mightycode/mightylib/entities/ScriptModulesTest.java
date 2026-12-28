@@ -254,6 +254,19 @@ class ScriptModulesTest {
     }
 
     @Test
+    void anEntityOfSeveralBoxesIsFoundOnce() {
+        ArcadeWorld2D physics = physics();
+        Entity a = scripted("a", 0, 0);
+        Entity door = new Entity("door").setBox(8, 0, 4, 12);
+        ArcadeBodyComponent body = door.add(new ArcadeBodyComponent(physics.createKinematic(8, 0, 4, 4)));
+        body.addPart(physics.createKinematic(8, 8, 4, 4));
+        world.add(door);
+        IScriptCall call = call(a, "bodies").arg(0.0).arg(0.0).arg(20.0).arg(20.0);
+        assertTrue(call.invoke(1), messages(ELogLevel.ERROR).toString());
+        assertEquals("door", call.string(0));
+    }
+
+    @Test
     void physicsFitsInTheGrid() {
         physics();
         Entity a = scripted("a", 0, 0);
