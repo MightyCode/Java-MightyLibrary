@@ -136,3 +136,30 @@ Aucune. Seul accord à demander au début : le téléchargement d'Ant par Maven 
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/game-folder`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-28)
+**Fait** : les six étapes, un commit chacune, sur `feature/game-folder`. Notes laissées, non commitées, dans `docs/notes-moteur.md` de Dualz et d'Historia.
+
+### Écarts au plan
+- **Ressources de la démo dans un jar à part** (`mightylib-demo-resources.jar`, préfixe `assets/demo-resources/`, ajouté par `DemoPlugin` s'il est là), pas en `<resource>` : `textures/textures.json` et `textures/sources/replaced.png` existent dans les deux dossiers, et une copie dans `target/classes` cacherait `resources/` aux lancements suivants (plus de rechargement à chaud). Modèles hors de git exclus aussi (`basicShape`, `weapon`, `world`), pas seulement `backpack`.
+- **`target/game-folder` supprimé en `process-classes`**, pas en `package` : un jeu peut ainsi y mettre ses propres jars en `prepare-package`.
+- **`jlink`** : `--strip-native-commands` en plus ; compression `2` avant le JDK 21, qui n'a pas `zip-6`.
+- **`mightylib.errorDialog` vaut aussi pour le gestionnaire du jeu**, pas seulement pour la boîte du moteur : une boîte traduite bloquerait sinon le développement et la CI.
+- **`tools/manual.py getting-started --game-folder`** : option ajoutée, pour la CI et la vérification de la leçon.
+- Artefacts de la CI : seulement les archives Linux, gardées 7 jours.
+
+### Vérifié (Windows 11, JDK 21.0.9)
+- Sur `771b7820` (dernier commit hors ce bilan) : suite complète, `mvn -o -T 2 test`, 6 508 tests, 0 échec, 26 ignorés ; `tools/tests`, 249 tests ; démo en développement par `scenario.py --strict` (`Sprites2D`, second moteur de `Windows2D`, `Resources2D`) : 0 erreur, 0 avertissement, `data/` et `data/second-engine` inchangés. `manual.py build` : fait sur le même contenu, juste avant ce commit.
+- Dossier de la démo (zip de 55 Mo) et de la leçon (50 Mo) fabriqués puis lancés par `scenario.py --packaged` : 0 erreur, journal dans le dossier du joueur, rien dans le dossier de travail (étape 5). Reconstruction par-dessus un ancien dossier, nom avec une espace, options de JVM, module en plus, `files/`, classe principale vide (étape 3).
+- Boîte de message : une seule, après la fermeture de la fenêtre, code de sortie 7 ; son texte n'est vérifié que par les tests.
+- `ci.yml` lu par un analyseur YAML ; ses nouvelles étapes n'ont jamais tourné.
+
+### Non vérifié
+- **Linux** : aucun essai local ; la CI de la branche est la première preuve (`tar.gz`, `bin/`, `xvfb-run`).
+- JDK 16 à 20, macOS (hors périmètre), couverture (plancher de 92 % ni mesuré ni relevé ici ; le job `coverage` de la CI le contrôle).
+
+### À vérifier à la main
+1. **Sans Java** : `mvn -P game-folder package -DskipTests -pl demo -am`, puis `demo/target/mightylib-demo-1.1-SNAPSHOT-windows-x64.zip` décompressé et lancé sur un PC Windows sans Java.
+2. **Boîte de message** : l'exécutable de la démo lancé avec `JAVA_TOOL_OPTIONS=-Dmightylib.resources.strict=true`, scène `Resources2D`, touche B : la fenêtre se ferme, puis la boîte dit que la démo s'est arrêtée, avec le chemin du journal.
+3. **Icône** de `mightylib-demo.exe` dans l'explorateur, nette en petit et en grand.
+4. **Overlay de Steam** : « Ajouter un jeu non Steam » sur l'exécutable, puis Maj+Tab en jeu. En cas d'échec : ligne dans `limites.md`, autre lanceur (packr) à étudier.
