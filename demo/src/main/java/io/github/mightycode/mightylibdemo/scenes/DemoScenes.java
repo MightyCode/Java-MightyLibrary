@@ -286,6 +286,8 @@ public final class DemoScenes {
                     .zone("scripts", "Scripts: Lua lever lighting a lamp, opening a door, lowering a flame torch; stone of a cutout")
                     .zone("custom", "Custom: a cone and a turned occluder of the game, a window shaft, animated "
                             + "patterns, a lit shader")
+                    .zone("edges", "Edges: a shape turned by the mouse before a cone or a point, "
+                            + "faded, dark or lit whole")
                     .zone("scale", "Scale: hundreds of shadowed torches on ten screens, doors, platforms, "
                             + "an actor through hollow walls"),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,

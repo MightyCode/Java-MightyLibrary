@@ -20,10 +20,10 @@ import org.joml.Vector4f;
 
 /**
  * The zone custom of Lighting2D: what a game writes on the hooks of the lighting. A cone of light of the game
- * (ConeLight, its own shader) that turns, with its shadows; an occluder turned by the game (RotatedOccluder, an
- * IOcclusionDrawer) that turns, and two occluders of the engine; the shaft of light of a window drawn freely into the
- * light image (WindowShaft, an ILightImageDrawer); a light of an entity made in Java whose pattern is a clip of a set
- * of animations (Light2DComponent.setPattern), a light whose region of texture is changed by hand
+ * (ConeLight, its own shader) that turns, with its shadows; an occluder of the game (PolygonOccluder, an
+ * IOcclusionDrawer) and one of the engine that turn, and two that don't; the shaft of light of a window drawn freely
+ * into the light image (WindowShaft, an ILightImageDrawer); a light of an entity made in Java whose pattern is a clip
+ * of a set of animations (Light2DComponent.setPattern), a light whose region of texture is changed by hand
  * (PointLight2D.setTextureRegion); a draw of the demo with its own shader, lit and cut as the draws of the engine
  * (shaders/2D/lighting/litWaves2DF.glsl).
  */
@@ -41,7 +41,8 @@ public final class CustomLightsZone {
     private static final float OCCLUDER_SPEED = 0.6f;
 
     private final ConeLight cone;
-    private final RotatedOccluder turning;
+    private final TurnedBar turning;
+    private final PolygonOccluder triangle;
     private final WindowShaft shaft;
     private final PointLight2D sheet;
     private final RectangleRenderer waves;
@@ -72,14 +73,15 @@ public final class CustomLightsZone {
         shapes.rectangle(x + 54, y + 194, 12, 12, new Color4f(1f, 0.95f, 0.75f, 1f))
                 .setLightReception(ELightReception2D.NONE);
 
-        // Two pillars of the engine, and the bar turned by the game between them and the cone
+        // Two pillars, a bar that turns between them and the cone, and a triangle of the game that turns under it
         for (float[] pillar : new float[][]{{x + 300, y + 130, 24, 80}, {x + 300, y + 300, 24, 60}}) {
             lighting.addOccluder(new Occluder2D(pillar[2], pillar[3]).setPosition(pillar[0], pillar[1]));
             shapes.rectangle(pillar[0] - pillar[2] * 0.5f, pillar[1] - pillar[3] * 0.5f, pillar[2], pillar[3],
                     new Color4f(0.4f, 0.38f, 0.36f, 1f));
         }
-        turning = new RotatedOccluder(x + 190, y + 200, 90, 14, new Color4f(0.45f, 0.3f, 0.2f, 1f));
-        lighting.addOcclusionDrawer(turning);
+        turning = new TurnedBar(lighting, x + 190, y + 200, 90, 14, new Color4f(0.45f, 0.3f, 0.2f, 1f));
+        triangle = new PolygonOccluder(x + 245, y + 268, 18, 3, new Color4f(0.3f, 0.4f, 0.25f, 1f));
+        lighting.addOcclusionDrawer(triangle);
 
         // A brazier in Java whose light plays the clip flicker of the set of the flames
         Animator flicker = new Animator(resources, resources.getResource(AnimationSetData.class, FLAME_SET));
@@ -118,6 +120,7 @@ public final class CustomLightsZone {
         if (turnCone)
             cone.setDirection(cone.getDirection() + CONE_SPEED * seconds);
         turning.setAngle(turning.getAngle() + OCCLUDER_SPEED * seconds);
+        triangle.setAngle(triangle.getAngle() - OCCLUDER_SPEED * seconds);
         frameTime += seconds;
         if (frameTime >= FRAME_SECONDS) {
             frameTime -= FRAME_SECONDS;
@@ -126,15 +129,17 @@ public final class CustomLightsZone {
         }
     }
 
-    /** The turned occluder and the draw of the demo, after the shapes of the zones. */
+    /** The turned occluders and the draw of the demo, after the shapes of the zones. */
     public void display(DrawBatch2D batch, Camera2D camera) {
-        turning.display(batch, camera);
+        turning.display();
+        triangle.display(batch, camera);
         waves.display();
     }
 
     public void unload() {
         cone.release();
-        turning.release();
+        turning.unload();
+        triangle.release();
         shaft.release();
         waves.unload();
     }
