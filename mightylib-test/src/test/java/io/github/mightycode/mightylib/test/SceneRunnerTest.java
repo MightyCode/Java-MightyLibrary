@@ -11,13 +11,19 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,6 +66,22 @@ class SceneRunnerTest {
         public void launch(String[] args) {
             super.launch(args);
             opened = engine().openContext("kit-leaked", new WindowConfig("Leaked").setSize(64, 64), EmptyTestScene::new);
+        }
+    }
+
+    // A command that every scene of its class has, answered by the name of its context
+    private static final class CommandScene extends Scene {
+        CommandScene() {}
+
+        @Override
+        public void init(String[] args) {
+            super.init(args);
+            addCommand(new BaseCommand(Identifier.of("kitscenes", "where"), ECommandLevel.DEV, "The context") {
+                @Override
+                protected void syntax(CommandNode root) {
+                    root.executes(context -> CommandResult.ok(context().getContext().getName()));
+                }
+            });
         }
     }
 
@@ -272,6 +294,31 @@ class SceneRunnerTest {
         scene.opened.requestClose();
         runner.frames(2);
         runner.assertNoLeak(before);
+    }
+
+    // The one of the window the commands target runs
+    @Test
+    void theScenesOfTwoContextsHaveTheSameCommand(TestEngine engine, SceneRunner runner) {
+        List<Context> opened = new ArrayList<>();
+        try {
+            for (String name : List.of("kit-first", "kit-second"))
+                opened.add(engine.engine().openContext(name, new WindowConfig(name).setSize(64, 64),
+                        CommandScene::new));
+            runner.frames(2);
+            for (Context context : opened) {
+                engine.engine().setCommandWindow(context.getMainWindow());
+                // As from the console: run by the test, it would target the main window
+                CompletableFuture<CommandResult> answer = engine.engine().commands().submit("where");
+                runner.frames(1);
+                CommandResult result = answer.join();
+                assertTrue(result.isSuccess(), result.getMessage());
+                assertEquals(context.getName(), result.getMessage());
+            }
+        } finally {
+            engine.engine().setCommandWindow(null);
+            opened.forEach(Context::requestClose);
+            runner.frames(2);
+        }
     }
 
     @Test
