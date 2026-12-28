@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * Waits for the next input of the player in a group, for a screen where they choose the ones of the actions: a key or a
@@ -26,15 +27,17 @@ import java.util.Objects;
  * <pre>{@code
  * InputPicker picker = new InputPicker(inputs, group).start();
  * // At each tick
- * picker.update(engine().time().realDeltaTime());
- * if (picker.entry() != null)
- *     controls.choose(JUMP, group, 0, picker.entry());
+ * if (picker.isWaiting()) {
+ *     picker.update(engine().time().realDeltaTime());
+ *     if (picker.entry() != null)
+ *         controls.choose(JUMP, group, 0, picker.entry());
+ * }
  * }</pre>
  *
  * <p>Meanwhile it holds the focus of the inputs ({@link IInputManager#focus}): the scene, the menus and the game read
  * nothing. The input taken, or the one that cancelled, reads released for everyone until it is. It ends without input
  * when the player cancels ({@link #setCancelAction}), once the delay is over, when the last gamepad it waits for leaves,
- * when the window loses the focus of the system, and when a screen opens or closes.</p>
+ * when the window loses the focus of the system, when a screen opens or closes, and when the scene changes.</p>
  */
 public final class InputPicker {
     public static final float DEFAULT_SECONDS = 5;
@@ -61,8 +64,9 @@ public final class InputPicker {
     private boolean simulationIgnored;
     // By slot, the connection the ignored ones are of
     private final int[] connections = new int[GamepadManager.SLOTS];
-    // Null without window. Only the loss of the focus counts: a window driven by a tool may never have had it
-    private WindowContext window;
+    // Whether the window has the focus of the system, null without window. Only its loss counts: a window driven by a
+    // tool may never have had it
+    private BooleanSupplier windowFocus;
     private boolean wasFocused;
 
     /**
@@ -119,6 +123,12 @@ public final class InputPicker {
 
     /** Waits from now on, again if it did already. Nothing for a screen that is not on top, or without device. */
     public InputPicker start() {
+        WindowContext window = window();
+        return start(window == null ? null : window::isFocused);
+    }
+
+    // The focus of the window: null for none
+    InputPicker start(BooleanSupplier windowFocus) {
         cancel();
         entry = null;
         if (!isAvailable(inputs, group) || !InputsAccess.layers().isReaderOnTop(inputs))
@@ -126,8 +136,8 @@ public final class InputPicker {
 
         waiting = true;
         left = seconds;
-        window = window();
-        wasFocused = window != null && window.isFocused();
+        this.windowFocus = windowFocus;
+        wasFocused = windowFocus != null && windowFocus.getAsBoolean();
         inputs.focus().request(this);
         InputsAccess.layers().endFocusWithLayer(inputs, this);
         for (int id = 0; id < GAMEPADS; ++id)
@@ -156,7 +166,10 @@ public final class InputPicker {
 
     public boolean isWaiting() { return waiting; }
 
-    /** The input taken, for {@link Controls#choose}; null while it waits, and when it ended without any. */
+    /**
+     * The input taken, for {@link Controls#choose}, kept until the next {@link #start}; null while it waits, and when it
+     * ended without any.
+     */
     public IAction entry() { return entry; }
 
     /** The real seconds before it ends without input, 0 when it does not wait. */
@@ -200,9 +213,9 @@ public final class InputPicker {
     }
 
     private boolean hasLostWindow() {
-        if (window == null)
+        if (windowFocus == null)
             return false;
-        boolean focused = window.isFocused();
+        boolean focused = windowFocus.getAsBoolean();
         boolean lost = wasFocused && !focused;
         wasFocused = focused;
         return lost;
@@ -292,7 +305,17 @@ public final class InputPicker {
         return (binding != null && isHeld(binding)) || (isCancelSimulated() && !simulationIgnored);
     }
 
-    private boolean isCancelSimulated() { return cancelAction != null && inputs.isSimulated(cancelAction); }
+    // For any player, as its real inputs
+    private boolean isCancelSimulated() {
+        if (cancelAction == null)
+            return false;
+        List<IPlayerInputs> players = inputs.playerViews();
+        for (int i = 0; i < players.size(); ++i) {
+            if (players.get(i).isSimulated(cancelAction))
+                return true;
+        }
+        return false;
+    }
 
     // An input held since before the start does not count here either: a stuck key hides no other way to cancel
     private boolean isHeld(IAction input) {

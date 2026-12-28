@@ -598,15 +598,14 @@ class ControlsTest {
     }
 
     @Test
-    void theDefaultsOfSeveralActionsAreWrittenOnce() {
+    void theDefaultsOfSeveralActionsChangeEachOptionOnce() {
         assertDone(choose(STRIKE, KEYBOARD, 0, "key:SPACE"), JUMP);
         int version = options.version();
-        int[] versions = new int[1];
         options.set(controls.option(HORN), ActionInputs.NONE.with(KEYBOARD, keys(GLFW_KEY_Z)));
-        versions[0] = options.version() - version;
+        assertEquals(version + 1, options.version());
         controls.reset(controls.actions());
-        // As for three values set together
-        assertEquals(version + versions[0] + 3 * versions[0], options.version());
+        // The three that differ, the others untouched
+        assertEquals(version + 1 + 3, options.version());
         assertMessage("Every action already has its default inputs", controls.reset(controls.actions()));
     }
 

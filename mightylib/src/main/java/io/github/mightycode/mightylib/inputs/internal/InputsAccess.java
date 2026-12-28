@@ -37,6 +37,9 @@ public final class InputsAccess {
         // owners (the console) keep it
         void endFocusWithLayer(IInputManager inputs, Object owner);
 
+        // These owners give it up now: the scene changes, which is no change of layer (null for every scene)
+        void endLayerFocuses(IInputManager inputs);
+
         // A layer closed, or the scene changes: what validates, goes back, pauses or clicks (MenuActions) and is still
         // held reads released until it is, and the presses remembered are forgotten
         void hideHeld(IInputManager inputs);

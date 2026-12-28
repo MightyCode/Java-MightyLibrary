@@ -53,6 +53,12 @@ public final class InputManager implements IInputManager {
             }
 
             @Override
+            public void endLayerFocuses(IInputManager inputs) {
+                if (inputs instanceof InputManager)
+                    ((InputManager) inputs).endLayerFocuses();
+            }
+
+            @Override
             public void hideHeld(IInputManager inputs) {
                 if (inputs instanceof InputManager)
                     ((InputManager) inputs).hideHeld();
@@ -338,6 +344,12 @@ public final class InputManager implements IInputManager {
             layerOwners.add(owner);
     }
 
+    void endLayerFocuses() {
+        for (int i = 0; i < layerOwners.size(); ++i)
+            focus.release(layerOwners.get(i));
+        layerOwners.clear();
+    }
+
     // Unlike a change of the focus, nothing of before is kept: the press that closes a menu is not a jump remembered
     // for the scene. A key still held is read held, except the ones that closed it (hideHeld).
     void setTopLayer(Object layer) {
@@ -345,9 +357,7 @@ public final class InputManager implements IInputManager {
             return;
 
         topLayer = layer;
-        for (int i = 0; i < layerOwners.size(); ++i)
-            focus.release(layerOwners.get(i));
-        layerOwners.clear();
+        endLayerFocuses();
         refreshCapture();
         edgesDropped = true;
         if (keyManager != null)

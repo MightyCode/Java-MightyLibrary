@@ -295,6 +295,14 @@ class InputPickerTest {
         tick(picker);
         assertCancelled(picker);
         assertUnseen(MenuActions.PAUSE);
+        inputs.simulateRelease(MenuActions.PAUSE);
+        tick();
+
+        // By the simulation of another player too
+        picker = picker(KEYBOARD);
+        inputs.player(1).simulatePress(MenuActions.PAUSE, 2);
+        tick(picker);
+        assertCancelled(picker);
     }
 
     @Test
@@ -379,6 +387,34 @@ class InputPickerTest {
         picker.update(TICK);
         assertCancelled(picker);
         picker.start();
+        assertCancelled(picker);
+    }
+
+    // The next scene is the same layer (none): it must read its inputs, though nobody ended the wait
+    @Test
+    void aChangeOfSceneCancels() {
+        InputPicker picker = picker(KEYBOARD);
+        inputs.focus().request("console");
+        InputsAccess.layers().endLayerFocuses(inputs);
+        assertEquals("console", inputs.focus().current());
+        inputs.focus().release("console");
+        assertFalse(inputs.focus().isHeld());
+        picker.update(TICK);
+        assertCancelled(picker);
+    }
+
+    @Test
+    void theLossOfTheWindowCancels() {
+        boolean[] focused = {false};
+        InputPicker picker = new InputPicker(inputs, KEYBOARD).start(() -> focused[0]);
+        // A window driven by a tool never had it
+        tick(picker);
+        assertWaiting(picker);
+        focused[0] = true;
+        tick(picker);
+        assertWaiting(picker);
+        focused[0] = false;
+        tick(picker);
         assertCancelled(picker);
     }
 
