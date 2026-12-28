@@ -134,7 +134,7 @@ class LaunchFoldersTest(unittest.TestCase):
         port_file = os.path.join(self.root, "target", "scenario.port")
         with mock.patch.object(scenario, "PORT_FILE", port_file), \
                 mock.patch.object(scenario.subprocess, "Popen") as popen:
-            scenario.launch(self.game, log_path, None)
+            scenario.launch(self.game, log_path, scenario.java_options(log_path, None))
         popen.call_args.kwargs["stdout"].close()
         self.assertTrue(os.path.isdir(os.path.dirname(port_file)))
 
@@ -151,6 +151,57 @@ class LaunchFoldersTest(unittest.TestCase):
             self.assertTrue(os.path.isfile("scenario.log"))
         finally:
             os.chdir(previous)
+
+
+class PackagedTest(unittest.TestCase):
+    """The folder of a game launched as its player does (--packaged)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="scenario-test-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def test_executable(self):
+        write(os.path.join(self.tmp, "Tanks.exe"), "")
+        write(os.path.join(self.tmp, "README.txt"), "")
+        write(os.path.join(self.tmp, "app", "tool.exe"), "")
+        write(os.path.join(self.tmp, "bin", "Tanks"), "")
+        self.assertEqual(os.path.join(self.tmp, "Tanks.exe"), scenario.packaged_executable(self.tmp, windows=True))
+        self.assertEqual(os.path.join(self.tmp, "bin", "Tanks"), scenario.packaged_executable(self.tmp, windows=False))
+
+    def test_not_a_game_folder(self):
+        with self.assertRaisesRegex(ValueError, "0 executables"):
+            scenario.packaged_executable(self.tmp, windows=True)
+        with self.assertRaisesRegex(ValueError, "0 executables"):
+            scenario.packaged_executable(self.tmp, windows=False)
+
+    def test_options_with_spaces_are_quoted(self):
+        self.assertEqual('-Da=1 "-Db=C:\\my games\\port"', scenario.tool_options(["-Da=1", "-Db=C:\\my games\\port"]))
+        with self.assertRaises(ValueError):
+            scenario.tool_options(['-Da="1"'])
+
+    def test_folder_of_the_player_of_each_system(self):
+        run = scenario.PackagedRun(os.path.join(self.tmp, "run"))
+        environ = {"PATH": "p", "APPDATA": "mine"}
+        self.assertEqual({"PATH": "p", "APPDATA": run.data, "JAVA_TOOL_OPTIONS": "-Da=1"},
+                         run.environment(["-Da=1"], environ, windows=True))
+        self.assertEqual({"PATH": "p", "APPDATA": "mine", "XDG_DATA_HOME": run.data, "JAVA_TOOL_OPTIONS": "-Da=1"},
+                         run.environment(["-Da=1"], environ, windows=False))
+
+    def test_problem_file_of_a_relative_log_is_absolute(self):
+        port_file = os.path.join(self.tmp, "scenario.port")
+        with mock.patch.object(scenario, "PORT_FILE", port_file):
+            options = scenario.java_options(os.path.relpath(os.path.join(self.tmp, "game.log"), self.tmp), None)
+        prefix = f"-D{scenario.PROBLEMS_FILE_PROPERTY}="
+        path = next(option for option in options if option.startswith(prefix))[len(prefix):]
+        self.assertTrue(os.path.isabs(path), path)
+
+    def test_what_the_run_wrote(self):
+        run = scenario.PackagedRun(os.path.join(self.tmp, "run"))
+        self.assertEqual(["no log in the folder of the player"], run.problems())
+        write(os.path.join(run.data, "Tanks", "logs", "latest.log"), "line")
+        self.assertEqual([], run.problems())
+        write(os.path.join(run.work, "data", "save.json"), "{}")
+        self.assertEqual(["written in the working directory: data"], run.problems())
 
 
 class ProjectGameTest(unittest.TestCase):
