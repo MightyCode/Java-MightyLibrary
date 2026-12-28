@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylibdemo.main;
 
+import io.github.mightycode.mightylib.inputs.ActionSet;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
@@ -18,10 +20,12 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT;
 
 /**
  * What Greenhouse2D adds, in its own namespace beside {@link DemoPlugin} as a mod or an extension would: its options,
- * its actions and its screen of options.
+ * its actions, that the player changes with two of the menus in a page of their own, and its screen of options.
  */
 public final class GreenhousePlugin implements IPlugin {
     public static final String NAMESPACE = "greenhouse";
+    /** The page of the options where the player changes the inputs of the game. */
+    public static final String KEYS_PAGE = "Greenhouse keys";
 
     /** The sheet of the selected bed. */
     public static final InputAction DETAILS = InputAction.of("greenhouse:details");
@@ -37,7 +41,15 @@ public final class GreenhousePlugin implements IPlugin {
                 .action(DETAILS, any(key(GLFW_KEY_E), button(Gamepad.BUTTON_WEST), mouse(GLFW_MOUSE_BUTTON_RIGHT)))
                 .action(CATALOG, any(key(GLFW_KEY_C), button(Gamepad.BUTTON_NORTH)))
                 .action(ORDERS, any(key(GLFW_KEY_O), button(Gamepad.BUTTON_BACK)))
-                .set(SetId.SCENES, DETAILS, CATALOG, ORDERS);
+                // Used at the same time as the menus: the game is played in them
+                .set(ActionSet.MENUS, DETAILS, CATALOG, ORDERS)
+                .remappable(DETAILS, "Sheet of the bed", KEYS_PAGE)
+                // Greenhouse2D has a rule of its own for it: the bed under the mouse
+                .impose(DETAILS, mouse(GLFW_MOUSE_BUTTON_RIGHT))
+                .remappable(CATALOG, "Catalog", KEYS_PAGE)
+                .remappable(ORDERS, "Orders", KEYS_PAGE)
+                .remappable(MenuActions.PREVIOUS_PAGE, "Previous view", KEYS_PAGE)
+                .remappable(MenuActions.NEXT_PAGE, "Next view", KEYS_PAGE);
         GreenhouseOptions.Register(registry);
         registry.screens().register(GreenhouseOptionsScreen.IDENTIFIER, GreenhouseOptionsScreen.class,
                 () -> MenuSounds.On(new GreenhouseOptionsScreen()),
