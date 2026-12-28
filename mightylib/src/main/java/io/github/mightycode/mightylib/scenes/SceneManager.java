@@ -111,6 +111,8 @@ public final class SceneManager implements ISceneManager {
             previousScene.unloadByManager(lastImage);
             // Before its batches go; those its unload launched too
             sound.stopSoundsOf(previousScene);
+            // A wait for an input the scene left without an end reads nothing for the next one
+            InputsAccess.layers().endLayerFocuses(context.getMainWindow().getInputManager());
             // The button that validates "Play" does not act in the game
             InputsAccess.layers().hideHeld(context.getMainWindow().getInputManager());
         }

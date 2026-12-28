@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
-import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,14 +15,18 @@ public final class ControlChange {
 
     private final Kind kind;
     private final EControlStatus status;
-    // Null for every action
+    // Null for several actions
     private final ControlMember member;
+    // Several: all of them, or some
+    private final boolean ofEvery;
     // The input chosen or removed, null for a reset
     private final IAction entry;
     private final List<ControlUse> others;
     // By other: the input it had, and the one it was offered (null: none)
     private final List<IAction> former;
     private final List<IAction> offered;
+    // By other: done, or why not. The status, but for several actions given back where some are not
+    private final List<EControlStatus> answers;
 
     ControlChange(Kind kind, ControlMember member, IAction entry, EControlStatus status) {
         this(kind, member, entry, status, List.of());
@@ -31,13 +34,25 @@ public final class ControlChange {
 
     ControlChange(Kind kind, ControlMember member, IAction entry, EControlStatus status,
                   List<ControlBoard.Exchange> exchanges) {
+        this(kind, member, false, entry, status, exchanges);
+    }
+
+    // The defaults of several actions
+    ControlChange(boolean ofEvery, EControlStatus status, List<ControlBoard.Exchange> exchanges) {
+        this(Kind.RESET, null, ofEvery, null, status, exchanges);
+    }
+
+    private ControlChange(Kind kind, ControlMember member, boolean ofEvery, IAction entry, EControlStatus status,
+                          List<ControlBoard.Exchange> exchanges) {
         this.kind = kind;
         this.member = member;
+        this.ofEvery = ofEvery;
         this.entry = entry;
         this.status = status;
         List<ControlUse> uses = new ArrayList<>();
         List<IAction> had = new ArrayList<>();
         List<IAction> could = new ArrayList<>();
+        List<EControlStatus> said = new ArrayList<>();
         for (ControlBoard.Exchange exchange : exchanges) {
             ControlMember other = exchange.holder.member;
             InputGroup group = exchange.holder.group;
@@ -45,10 +60,12 @@ public final class ControlChange {
                     exchange.received == null ? null : other.entry(group, exchange.received)));
             had.add(other.entry(group, exchange.key));
             could.add(exchange.offered == null ? null : other.entry(group, exchange.offered));
+            said.add(exchange.refusal == null ? status : exchange.refusal);
         }
         others = List.copyOf(uses);
         former = had;
         offered = could;
+        answers = said;
     }
 
     /** The choice is applied, or can be; false when nothing changes. */
@@ -58,7 +75,8 @@ public final class ControlChange {
 
     /**
      * The other actions: those that had the input and gave it or share it when it is done, those that prevent it
-     * otherwise. The action itself is there when two of its schemes exchange their inputs. Unmodifiable.
+     * otherwise. The action itself is there when two of its schemes exchange their inputs. When several actions got their
+     * defaults back ({@link Controls#reset(java.util.Collection)}), also those that kept one of them. Unmodifiable.
      */
     public List<ControlUse> others() { return others; }
 
@@ -67,7 +85,7 @@ public final class ControlChange {
      * @param inputs those of the window they read it in, for the labels of its keyboard and of its last gamepad
      */
     public String message(IInputManager inputs) {
-        return message(InputsAccess.names().of(inputs));
+        return message(inputs.names());
     }
 
     String message(IInputNames names) {
@@ -81,6 +99,8 @@ public final class ControlChange {
     }
 
     private String own(IInputNames names) {
+        if (member == null && !ofEvery)
+            return "These actions " + (isDone() ? "have their default inputs again" : "already have their default inputs");
         String name = member == null ? "Every action" : member.name;
         String input = entry == null ? "" : text(entry, names);
         switch (status) {
@@ -105,7 +125,7 @@ public final class ControlChange {
         String input = text(former.get(index), names);
         // Two schemes of one action have the same name
         String name = other.member() == member ? other.name() + " (" + other.group().label() + ")" : other.name();
-        switch (status) {
+        switch (answers.get(index)) {
             case DONE:
                 if (other.entry() == null)
                     return input + " was " + name + ", which no longer has it";

@@ -32,7 +32,7 @@ import static org.lwjgl.glfw.GLFW.*;
 class MenuActionsTest {
     private static final List<InputAction> ACTIONS = List.of(MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT,
             MenuActions.RIGHT, MenuActions.VALIDATE, MenuActions.BACK, MenuActions.NEXT, MenuActions.PREVIOUS,
-            MenuActions.CLICK, MenuActions.PAUSE, MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE);
+            MenuActions.CLICK, MenuActions.PAUSE, MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE, MenuActions.CLEAR);
 
     private static InputRegistry registry(List<IPlugin> plugins) {
         EngineConfig config = new EngineConfig();
@@ -70,6 +70,19 @@ class MenuActionsTest {
         assertPressed(inputs, List.of(MenuActions.BACK, MenuActions.PAUSE), GLFW_KEY_ESCAPE);
         assertPressed(inputs, List.of(MenuActions.PREVIOUS_PAGE), GLFW_KEY_PAGE_UP);
         assertPressed(inputs, List.of(MenuActions.NEXT_PAGE), GLFW_KEY_PAGE_DOWN);
+        assertPressed(inputs, List.of(MenuActions.CLEAR), GLFW_KEY_DELETE);
+        assertPressed(inputs, List.of(MenuActions.CLEAR), GLFW_KEY_BACKSPACE);
+    }
+
+    // A text field or the console that is typed in keeps Backspace and Delete
+    @Test
+    void aTextBeingTypedKeepsTheKeysThatClear() {
+        InputManager inputs = inputs(List.of());
+        inputs.focus().request("field");
+        for (int key : new int[]{GLFW_KEY_DELETE, GLFW_KEY_BACKSPACE}) {
+            assertPressed(inputs, List.of(), key);
+            assertEquals(key, inputs.getKeyboardManager().getRawKeyEvents().get(0).key());
+        }
     }
 
     // The cross, the left stick and the buttons of a gamepad (GLFW: y of a stick downwards)
@@ -91,6 +104,7 @@ class MenuActionsTest {
         presses.put(MenuActions.PAUSE, () -> gamepad.simulateButton(Gamepad.BUTTON_START, 1));
         presses.put(MenuActions.PREVIOUS_PAGE, () -> gamepad.simulateButton(Gamepad.BUTTON_LEFT_SHOULDER, 1));
         presses.put(MenuActions.NEXT_PAGE, () -> gamepad.simulateButton(Gamepad.BUTTON_RIGHT_SHOULDER, 1));
+        presses.put(MenuActions.CLEAR, () -> gamepad.simulateButton(Gamepad.BUTTON_WEST, 1));
         presses.forEach((action, press) -> assertPressedByGamepad(inputs, gamepads, action, press));
 
         Map<InputAction, Runnable> pushes = Map.of(

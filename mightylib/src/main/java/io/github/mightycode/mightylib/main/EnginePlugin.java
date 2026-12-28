@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.shader.ShaderService;
 import io.github.mightycode.mightylib.inputs.ActionSet;
+import io.github.mightycode.mightylib.inputs.ControlType;
 import io.github.mightycode.mightylib.inputs.EConflictRule;
 import io.github.mightycode.mightylib.inputs.EngineActions;
 import io.github.mightycode.mightylib.inputs.Gamepad;
@@ -32,6 +33,7 @@ import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scenes.screen.ControlsBlock;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
 import io.github.mightycode.mightylib.scripting.IScriptService;
@@ -141,6 +143,7 @@ final class EnginePlugin implements IPlugin {
             RegisterDisplayOptions(registry.options(), config.getDisplay());
         RegisterOptions(registry.options());
         EngineOptionWidgets.Register(registry.options());
+        registry.options().block(ControlType.class, ControlsBlock::new);
         registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
                 "The options of the player, by page");
 
@@ -222,7 +225,7 @@ final class EnginePlugin implements IPlugin {
     private void registerControlRules(InputsSection inputs) {
         inputs.set(ActionSet.MENUS, MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT, MenuActions.RIGHT,
                         MenuActions.VALIDATE, MenuActions.BACK, MenuActions.NEXT, MenuActions.PREVIOUS,
-                        MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE, MenuActions.CLICK)
+                        MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE, MenuActions.CLEAR, MenuActions.CLICK)
                 .set(ActionSet.EVERYWHERE, MenuActions.PAUSE, EngineActions.TOGGLE_CONSOLE,
                         EngineActions.DETACH_CONSOLE, EngineActions.RELOAD_TEXTURE, EngineActions.TOGGLE_FULLSCREEN)
                 .onConflict(EConflictRule.SHARE, EngineActions.RELOAD_TEXTURE)
@@ -251,6 +254,8 @@ final class EnginePlugin implements IPlugin {
                         key(GLFW_KEY_TAB)))
                 .action(MenuActions.PREVIOUS_PAGE, any(key(GLFW_KEY_PAGE_UP), button(Gamepad.BUTTON_LEFT_SHOULDER)))
                 .action(MenuActions.NEXT_PAGE, any(key(GLFW_KEY_PAGE_DOWN), button(Gamepad.BUTTON_RIGHT_SHOULDER)))
+                // The keyboards of a Mac laptop have no Delete
+                .action(MenuActions.CLEAR, any(key(GLFW_KEY_DELETE), key(GLFW_KEY_BACKSPACE), button(Gamepad.BUTTON_WEST)))
                 .action(MenuActions.CLICK, mouse(GLFW_MOUSE_BUTTON_LEFT));
     }
 

@@ -31,6 +31,8 @@ public final class MenuActions {
     public static final InputAction PREVIOUS_PAGE = Of("previous_page");
     /** Page Down, or the right shoulder button: the page after, the tab at the right. */
     public static final InputAction NEXT_PAGE = Of("next_page");
+    /** Delete, Backspace, or the west button of a gamepad: empties what is selected, an input of the player. */
+    public static final InputAction CLEAR = Of("clear");
     /** Left click. */
     public static final InputAction CLICK = Of("click");
 

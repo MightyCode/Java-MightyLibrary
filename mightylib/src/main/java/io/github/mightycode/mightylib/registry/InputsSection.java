@@ -242,14 +242,41 @@ public final class InputsSection {
             throw new IllegalArgumentException("The action " + action + " is a tool of the engine: its inputs are not "
                     + "for the player to change");
 
-        Option<ActionInputs> option = ControlType.option(action).label(label).page(page);
+        boolean opened = registrations.controlRules.open(action);
+        // What the previous plugins said of it stays: its heading
+        Option<ActionInputs> option = (opened ? ControlType.option(action) : optionOf(action)).label(label).page(page);
         OptionDeclaration<ActionInputs> declaration = new OptionDeclaration<>(option,
                 (engine, value) -> InputsAccess.controls().apply(engine.controls()), registry.namespace());
-        if (registrations.controlRules.open(action)) {
+        if (opened) {
             registrations.options.register(registry.namespace(), option.identifier(), declaration);
             registrations.optionOrder.add(option.identifier());
         } else {
             registrations.options.replace(registry.namespace(), option.identifier(), declaration);
+        }
+        return this;
+    }
+
+    private Option<ActionInputs> optionOf(InputAction action) { return declarationOf(action).option(); }
+
+    private OptionDeclaration<ActionInputs> declarationOf(InputAction action) {
+        @SuppressWarnings("unchecked") // Only remappable registers it, and a plugin replaces it by the same values
+        OptionDeclaration<ActionInputs> declaration = (OptionDeclaration<ActionInputs>)
+                registrations.options.get(ControlType.option(action).identifier());
+        return declaration;
+    }
+
+    /**
+     * Shows actions the player may change ({@link #remappable}) under a heading of their page ("On foot"), empty for
+     * none: the actions of a heading are together, in the order of the page ({@link Option#heading(String)}). The last
+     * plugin wins.
+     * @throws IllegalStateException if one of them is not registered, or not open to the player yet
+     */
+    public InputsSection heading(String heading, InputAction action, InputAction... others) {
+        for (InputAction each : list(action, others)) {
+            checkRemappable(each);
+            OptionDeclaration<ActionInputs> declaration = declarationOf(each);
+            registrations.options.update(declaration.option().identifier(), new OptionDeclaration<>(
+                    declaration.option().heading(heading), declaration.effect(), declaration.plugin()));
         }
         return this;
     }
@@ -341,6 +368,19 @@ public final class InputsSection {
         registrations.checkOpen();
         for (IAction each : list(entry, others))
             registrations.controlRules.allow(keyOf(each));
+        return this;
+    }
+
+    /**
+     * How many inputs of an action a screen that lets the player choose them shows for each group, two without this
+     * call: more when an action has more, as {@code Controls.choose} is not bounded by it. The last plugin wins.
+     * @throws IllegalArgumentException for a number under 1
+     */
+    public InputsSection slots(int count) {
+        registrations.checkOpen();
+        if (count < 1)
+            throw new IllegalArgumentException("A screen shows one input of an action at least, not " + count);
+        registrations.controlRules.setSlots(count);
         return this;
     }
 

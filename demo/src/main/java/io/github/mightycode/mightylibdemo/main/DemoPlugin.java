@@ -285,7 +285,10 @@ public class DemoPlugin implements IPlugin {
                 .remappable(ActionId.DUEL_RIGHT, "Move right")
                 .remappable(ActionId.DUEL_UP, "Move up")
                 .remappable(ActionId.DUEL_DOWN, "Move down")
-                .remappable(ActionId.DUEL_FIRE, "Fire");
+                .remappable(ActionId.DUEL_FIRE, "Fire")
+                .heading("Platformer", ActionId.JUMP, ActionId.STRIKE, ActionId.INTERACT)
+                .heading("Duel", ActionId.DUEL_LEFT, ActionId.DUEL_RIGHT, ActionId.DUEL_UP, ActionId.DUEL_DOWN,
+                        ActionId.DUEL_FIRE);
     }
 
     // Degrees per mouse pixel, not adjustable yet

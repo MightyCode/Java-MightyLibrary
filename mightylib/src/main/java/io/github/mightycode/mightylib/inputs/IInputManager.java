@@ -154,6 +154,12 @@ public interface IInputManager extends IInputs {
      */
     ActionBindings bindings(InputAction action);
 
+    /**
+     * How this window names the inputs now, with its keyboard and the gamepad used last: for an entry alone, which
+     * {@link #text} does not give ({@code entry.text(inputs.names())}). To ask again when {@link #textsVersion} changes.
+     */
+    IInputNames names();
+
     /** Presses the action for player 0 during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick. */
     void simulatePress(InputAction action, int ticks);
 

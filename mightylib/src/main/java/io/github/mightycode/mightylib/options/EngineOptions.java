@@ -120,8 +120,24 @@ public final class EngineOptions implements IOptionValues {
         List<Option<?>> ordered = new ArrayList<>(list.size());
         for (Identifier identifier : order)
             ordered.add(states.get(identifier).option);
-        shown = List.copyOf(ordered);
+        shown = ByHeading(ordered);
         pages = Pages(options, firstPages);
+    }
+
+    // In each page, those without heading then the ones of each heading, where the first of them was
+    private static List<Option<?>> ByHeading(List<Option<?>> ordered) {
+        Map<String, Map<String, List<Option<?>>>> byPage = new LinkedHashMap<>();
+        for (Option<?> option : ordered)
+            byPage.computeIfAbsent(option.page(), page -> {
+                Map<String, List<Option<?>>> headings = new LinkedHashMap<>();
+                headings.put("", new ArrayList<>());
+                return headings;
+            }).computeIfAbsent(option.heading(), heading -> new ArrayList<>()).add(option);
+
+        List<Option<?>> result = new ArrayList<>(ordered.size());
+        for (Map<String, List<Option<?>>> headings : byPage.values())
+            headings.values().forEach(result::addAll);
+        return List.copyOf(result);
     }
 
     // The first ones, then those of the other options
@@ -499,7 +515,8 @@ public final class EngineOptions implements IOptionValues {
 
     /**
      * The options of a page, in the order a screen shows them: that of the registrations, unless a plugin moved some
-     * ({@link OptionsSection#moveAfter}). Those that are hidden are among them.
+     * ({@link OptionsSection#moveAfter}), those of a heading together ({@link Option#heading(String)}). Those that are
+     * hidden are among them.
      * @throws IllegalArgumentException if no option is in this page
      */
     public List<Option<?>> page(String page) {

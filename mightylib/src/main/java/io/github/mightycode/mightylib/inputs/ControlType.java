@@ -26,12 +26,13 @@ public final class ControlType implements OptionType<ActionInputs> {
 
     /**
      * The option of an action, to place it among the others ({@code registry.options().moveAfter}) or to read its value.
-     * It exists once a plugin opened the action to the player.
+     * It exists once a plugin opened the action to the player, who sees it unless one hides it ({@code
+     * registry.options().hide}).
      */
     public static Option<ActionInputs> option(InputAction action) {
         Identifier identifier = action.identifier();
         return Option.of(Identifier.of(identifier.namespace(), "controls/" + identifier.path()), INSTANCE,
-                ActionInputs.NONE).hidden();
+                ActionInputs.NONE);
     }
 
     @Override

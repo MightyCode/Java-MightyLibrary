@@ -165,8 +165,9 @@ class OptionTest {
         assertEquals("subtitles", plain.label());
         assertEquals(Option.DEFAULT_PAGE, plain.page());
         assertEquals(EOptionScope.PLAYER, plain.scope());
+        assertEquals("", plain.heading());
 
-        Option<Boolean> described = plain.label("Subtitles").description("The text of the voices").page("Sound")
+        Option<Boolean> described = plain.label("Subtitles").description("The text of the voices").page("Sound").heading("Voices")
                 .scope(EOptionScope.MACHINE).toConfirm().hidden().valueText(on -> on ? "Shown" : "Hidden")
                 .enabledWhen(values -> false).defaultValue(false);
         assertTrue(described.needsConfirmation());
@@ -177,6 +178,8 @@ class OptionTest {
         assertEquals("Subtitles", described.label());
         assertEquals("The text of the voices", described.description());
         assertEquals("Sound", described.page());
+        assertEquals("Voices", described.heading());
+        assertEquals("", described.heading("").heading());
         assertEquals(EOptionScope.MACHINE, described.scope());
         assertEquals(false, described.defaultValue());
         assertEquals(true, plain.defaultValue());

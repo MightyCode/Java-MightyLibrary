@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.options.IOptionEffect;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDeclaration;
 import io.github.mightycode.mightylib.options.OptionType;
+import io.github.mightycode.mightylib.scenes.screen.IOptionBlock;
+import io.github.mightycode.mightylib.scenes.screen.IOptionBlockFactory;
 import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -17,7 +19,7 @@ import java.util.Set;
 
 /**
  * The options of the player a plugin declares (EngineRegistry.options), and the defaults it changes in those of the
- * previous plugins; the widgets of its types of options. Their values are read and changed in Engine.options.
+ * previous plugins; the widgets and the blocks of its types of options. Their values are read and changed in Engine.options.
  */
 public final class OptionsSection {
     private final Registrations registrations;
@@ -110,7 +112,8 @@ public final class OptionsSection {
     /**
      * Shows options just after another one of their page, in this order: those of this plugin or of a previous one (the
      * engine included). An option of another page than this one stays where it is, with a warning. Without any move, a
-     * page follows the order of the registrations.
+     * page follows the order of the registrations. The options of a heading stay together ({@link Option#heading}): one
+     * moved next to an option of another heading only moves among those of its own.
      * @throws IllegalStateException    if one of these options, or the anchor, is not registered
      * @throws IllegalArgumentException without any option, or if one is given twice or is the anchor
      */
@@ -184,6 +187,30 @@ public final class OptionsSection {
         registrations.checkOpen();
         registrations.optionWidgets.replace(registry.namespace(), Objects.requireNonNull(type, "type"),
                 Objects.requireNonNull(widget, "widget"));
+        return this;
+    }
+
+    /**
+     * Shows the options of this type together in their page, as lines of a block ({@link IOptionBlock}) at the place of
+     * the first one, instead of a widget by option. A type extending another one takes its block unless it has its own.
+     * @param type the class of {@link Option#type}
+     * @throws IllegalStateException if this type has a block
+     */
+    public <T> OptionsSection block(Class<? extends OptionType<T>> type, IOptionBlockFactory<T> block) {
+        registrations.checkOpen();
+        registrations.optionBlocks.register(registry.namespace(), Objects.requireNonNull(type, "type"),
+                Objects.requireNonNull(block, "block"));
+        return this;
+    }
+
+    /**
+     * Replaces the block a previous plugin (the engine included) gave to the options of this type.
+     * @throws IllegalStateException if this type has no block
+     */
+    public <T> OptionsSection replaceBlock(Class<? extends OptionType<T>> type, IOptionBlockFactory<T> block) {
+        registrations.checkOpen();
+        registrations.optionBlocks.replace(registry.namespace(), Objects.requireNonNull(type, "type"),
+                Objects.requireNonNull(block, "block"));
         return this;
     }
 

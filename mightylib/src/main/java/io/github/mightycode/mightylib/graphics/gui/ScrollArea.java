@@ -184,6 +184,13 @@ public final class ScrollArea {
         return first;
     }
 
+    /** Scrolls for this line, from 0, to be the first one shown, or as near as the content allows. The selection stays. */
+    public ScrollArea setFirst(int line) {
+        layout();
+        scroll(line);
+        return this;
+    }
+
     /** The content does not fit in the area: the bar is shown. */
     public boolean isScrollable() {
         layout();

@@ -146,5 +146,6 @@ strongly it rumbles. See the [commands](../reference/commands.md).
 
 - [Several players on one screen](local-multiplayer.md): join, play with a pad each or on a shared keyboard.
 - [Options of the player](player-options.md): the slider of the rumble, kept for the next runs.
+- [Keys and buttons of the player](player-controls.md): let the player change the buttons.
 - [Tweak values in game](tweak-values.md): try aiming speeds while the game runs.
 - [Demo scenes](../reference/demo-scenes.md): `Gamepads2D` shows all of this with your own pads.

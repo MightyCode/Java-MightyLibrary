@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.inputs;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,8 @@ final class ControlBoard {
         final String offered;
         // What the holder has now in place of its key: the key itself when it keeps it
         String received;
+        // Why it keeps its key while others gave theirs (reset), null otherwise
+        EControlStatus refusal;
 
         private Exchange(Holder holder, String key, String offered) {
             this.holder = holder;
@@ -171,6 +174,13 @@ final class ControlBoard {
      * goes from one of these groups to another is neither gained nor left.
      */
     Outcome move(ControlMember member, Map<InputGroup, List<String>> targets) {
+        return move(member, targets, Set.of(), Set.of());
+    }
+
+    // giving: those that let their inputs go whatever their rule. unsettled: those that may have, meanwhile, no input or
+    // the one of another
+    private Outcome move(ControlMember member, Map<InputGroup, List<String>> targets, Set<ControlMember> giving,
+                         Set<ControlMember> unsettled) {
         ControlBoard next = copy();
         targets.forEach((group, keys) -> next.set(member, group, keys));
         List<Exchange> swaps = new ArrayList<>();
@@ -193,7 +203,7 @@ final class ControlBoard {
                         continue;
 
                     Exchange exchange = new Exchange(holder, key, offer.getValue());
-                    EControlStatus answer = answer(member, holder);
+                    EControlStatus answer = answer(member, holder, giving);
                     if (answer != null) {
                         AddOnce(refusing, exchange);
                         refusal = refusal == null ? answer : refusal;
@@ -213,12 +223,13 @@ final class ControlBoard {
                 return new Outcome(EControlStatus.ONLY_INPUT, this, List.of());
         }
         for (Exchange swap : swaps) {
-            if (!next.give(swap))
+            if (!next.give(swap) && !unsettled.contains(swap.holder.member))
                 return new Outcome(EControlStatus.ONLY_INPUT, this, List.of(new Exchange(swap.holder, swap.key, null)));
         }
         // Once every exchange is done: the one that receives may meet another one that does
         for (Exchange swap : swaps) {
-            if (swap.received != null && !next.isFree(swap.received, swap.holder.member, swap.holder.group))
+            if (swap.received != null && !unsettled.contains(swap.holder.member)
+                    && !next.isFree(swap.received, swap.holder.member, swap.holder.group))
                 return new Outcome(EControlStatus.NO_SWAP, this,
                         List.of(new Exchange(swap.holder, swap.key, swap.offered)));
         }
@@ -243,10 +254,11 @@ final class ControlBoard {
     }
 
     // Null when the holder lets the key go, or shares it. Between two groups of one action, the two places are exchanged
-    private static EControlStatus answer(ControlMember member, Holder holder) {
+    private static EControlStatus answer(ControlMember member, Holder holder, Set<ControlMember> giving) {
         if (holder.isFixed)
             return holder.member != member && holder.member.shares(true) ? null : EControlStatus.FIXED;
-        return holder.member != member && holder.member.rule() == EConflictRule.REFUSE ? EControlStatus.REFUSED : null;
+        return holder.member != member && holder.member.rule() == EConflictRule.REFUSE && !giving.contains(holder.member)
+                ? EControlStatus.REFUSED : null;
     }
 
     // By group, each key gained and the one left in exchange (null: none): that of the same place, else the first one left
@@ -303,6 +315,127 @@ final class ControlBoard {
         set(member, group, keys);
         swap.received = swap.offered;
         return hasEnough(member, group);
+    }
+
+    // ---- The defaults of several actions ----
+
+    // Groups of a member to give back to their defaults together
+    private static final class Asking {
+        final ControlMember member;
+        final List<InputGroup> groups;
+
+        private Asking(ControlMember member, List<InputGroup> groups) {
+            this.member = member;
+            this.groups = groups;
+        }
+    }
+
+    /*
+     * One member after the other, on the same board. Those asked for may be without input or in conflict until their own
+     * turn: they never block each other, so that all of them together end as if no rule applied. As this only holds if
+     * each of them has its turn, those someone else prevents are taken out and everything starts again without them; they
+     * are asked for last, each as a choice of the player.
+     */
+    Outcome reset(Set<ControlMember> members) {
+        List<Asking> asked = new ArrayList<>();
+        for (ControlMember member : members) {
+            if (!defaultsToGive(member, member.groups).isEmpty())
+                asked.add(new Asking(member, member.groups));
+        }
+        if (asked.isEmpty())
+            return new Outcome(EControlStatus.UNCHANGED, this, List.of());
+
+        List<Asking> together = new ArrayList<>(asked);
+        List<Asking> apart = new ArrayList<>();
+        List<Exchange> exchanges;
+        ControlBoard board;
+        List<Asking> prevented;
+        do {
+            Set<ControlMember> unsettled = new HashSet<>();
+            for (Asking asking : together)
+                unsettled.add(asking.member);
+            exchanges = new ArrayList<>();
+            prevented = new ArrayList<>(together);
+            board = giveBack(prevented, members, unsettled, exchanges);
+            together.removeAll(prevented);
+            apart.addAll(prevented);
+        } while (!prevented.isEmpty());
+
+        board = board.giveBack(apart, members, Set.of(), exchanges);
+        List<Asking> byGroup = new ArrayList<>();
+        for (Asking asking : apart) {
+            for (InputGroup group : asking.groups)
+                byGroup.add(new Asking(asking.member, List.of(group)));
+        }
+        board = board.giveBack(byGroup, members, Set.of(), exchanges);
+
+        ControlBoard result = board;
+        exchanges.removeIf(exchange -> members.contains(exchange.holder.member)
+                && !result.isChanged(exchange.holder.member, exchange.holder.group));
+        List<Exchange> refusing = new ArrayList<>();
+        EControlStatus refusal = null;
+        for (Asking asking : byGroup) {
+            Outcome refused = board.move(asking.member, board.defaultsToGive(asking.member, asking.groups), members,
+                    Set.of());
+            refusal = refusal == null ? refused.status : refusal;
+            for (Exchange exchange : refused.others) {
+                exchange.refusal = refused.status;
+                AddOnce(refusing, exchange);
+            }
+        }
+        exchanges.addAll(refusing);
+        for (Asking asking : asked) {
+            if (result.defaultsToGive(asking.member, asking.groups).size() < defaultsToGive(asking.member,
+                    asking.groups).size())
+                return new Outcome(EControlStatus.DONE, result, exchanges);
+        }
+        return new Outcome(refusal, this, exchanges);
+    }
+
+    // Those of the groups that do not have them
+    private Map<InputGroup, List<String>> defaultsToGive(ControlMember member, List<InputGroup> groups) {
+        Map<InputGroup, List<String>> targets = new LinkedHashMap<>();
+        for (InputGroup group : groups) {
+            if (isChanged(member, group))
+                targets.put(group, member.changeable(group));
+        }
+        return targets;
+    }
+
+    // One refused may be possible after another one: until nothing moves. Leaves in the list those still refused
+    private ControlBoard giveBack(List<Asking> asked, Set<ControlMember> giving, Set<ControlMember> unsettled,
+                                  List<Exchange> exchanges) {
+        ControlBoard board = this;
+        int before;
+        do {
+            before = asked.size();
+            for (Iterator<Asking> each = asked.iterator(); each.hasNext(); ) {
+                Asking asking = each.next();
+                Outcome outcome = board.move(asking.member, board.defaultsToGive(asking.member, asking.groups), giving,
+                        unsettled);
+                if (outcome.status == EControlStatus.DONE) {
+                    board = outcome.board;
+                    for (Exchange exchange : outcome.others)
+                        Follow(exchanges, exchange);
+                    each.remove();
+                }
+            }
+        } while (asked.size() < before);
+        return board;
+    }
+
+    // What a holder received may be asked too: it had the first key and has the last one
+    private static void Follow(List<Exchange> exchanges, Exchange added) {
+        for (Exchange exchange : exchanges) {
+            if (!added.key.equals(exchange.received)
+                    || !exchange.holder.isSlot(added.holder.member, added.holder.group))
+                continue;
+            exchange.received = added.received;
+            if (exchange.key.equals(exchange.received) && !added.key.equals(added.received))
+                exchanges.remove(exchange);
+            return;
+        }
+        exchanges.add(added);
     }
 
     // The player's: every key someone changed has

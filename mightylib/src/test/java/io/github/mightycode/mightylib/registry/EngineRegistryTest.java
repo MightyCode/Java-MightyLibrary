@@ -27,6 +27,7 @@ import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.scenes.screen.IOptionBlockFactory;
 import io.github.mightycode.mightylib.scenes.screen.IOptionWidgetFactory;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -468,6 +469,26 @@ class EngineRegistryTest {
                 List.of(plugin("mod", registry -> registry.options().widget(ToggleType.class, second)))));
         assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine,
                 List.of(plugin("mod", registry -> registry.options().replaceWidget(InitialsType.class, mine)))));
+    }
+
+    // The options of a type and of those that extend it have one block; the class it was registered with tells which
+    @Test
+    void blocksByTypeOfOptions() {
+        IOptionBlockFactory<String> first = (options, look, draft) -> null, second = (options, look, draft) -> null;
+        IPlugin engine = engine(registry -> registry.options().block(InitialsType.class, first));
+        Registrations registrations = EngineRegistry.Collect(engine, List.of());
+        assertSame(InitialsType.class, registrations.optionBlockClass(new InitialsType()));
+        assertSame(InitialsType.class, registrations.optionBlockClass(new LongInitialsType()));
+        assertNull(registrations.optionBlockClass(Option.toggle("game:hints", true).type()));
+        assertSame(first, registrations.optionBlock(InitialsType.class));
+        assertNull(registrations.optionBlock(LongInitialsType.class));
+
+        assertSame(second, EngineRegistry.Collect(engine, List.of(plugin("mod",
+                registry -> registry.options().replaceBlock(InitialsType.class, second)))).optionBlock(InitialsType.class));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine,
+                List.of(plugin("mod", registry -> registry.options().block(InitialsType.class, second)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine,
+                List.of(plugin("mod", registry -> registry.options().replaceBlock(LongInitialsType.class, second)))));
     }
 
     // The formats of the batch programs: by shader name, a collision names both plugins, a later plugin replaces

@@ -61,7 +61,7 @@ class RemappableActionsTest {
         assertEquals("game:controls/jump", jump.option().toString());
         assertEquals("Jump", jump.option().label());
         assertEquals("Controls", jump.option().page());
-        assertTrue(jump.option().isHidden());
+        assertFalse(jump.option().isHidden());
         assertEquals("mod", jump.plugin());
         assertEquals("Weapons", option(registrations, FIRE).option().page());
         assertEquals("mightylib:controls/menu/pause", option(registrations, MenuActions.PAUSE).option().toString());
@@ -76,6 +76,20 @@ class RemappableActionsTest {
         assertEquals(List.of(JUMP, FIRE), List.copyOf(registrations.inputs().rules().remappable()));
         assertEquals(1, registrations.optionOrder().stream()
                 .filter(ControlType.option(JUMP).identifier()::equals).count());
+    }
+
+    // Given by any plugin, kept by one that only changes the label
+    @Test
+    void theActionsHaveAHeading() {
+        Registrations registrations = collect(GAME, mod(inputs -> inputs.remappable(JUMP, "Jump")
+                .remappable(FIRE, "Fire").remappable(MenuActions.PAUSE, "Pause").heading("On foot", JUMP, FIRE)),
+                plugin("other", inputs -> inputs.remappable(JUMP, "Leap").heading("Weapons", FIRE)));
+        assertEquals("On foot", option(registrations, JUMP).option().heading());
+        assertEquals("Leap", option(registrations, JUMP).option().label());
+        assertEquals("other", option(registrations, JUMP).plugin());
+        assertEquals("Weapons", option(registrations, FIRE).option().heading());
+        assertEquals("mod", option(registrations, FIRE).plugin());
+        assertEquals("", option(registrations, MenuActions.PAUSE).option().heading());
     }
 
     @Test
@@ -93,6 +107,7 @@ class RemappableActionsTest {
                 inputs -> inputs.onConflict(EConflictRule.SHARE, unknown),
                 inputs -> inputs.forbid(unknown, key(GLFW_KEY_A)),
                 // Not open to the player yet
+                inputs -> inputs.heading("On foot", JUMP),
                 inputs -> inputs.impose(JUMP, key(GLFW_KEY_SPACE))))
             assertThrows(IllegalStateException.class, () -> collect(GAME, mod(mistake)));
         for (Consumer<InputsSection> mistake : List.<Consumer<InputsSection>>of(

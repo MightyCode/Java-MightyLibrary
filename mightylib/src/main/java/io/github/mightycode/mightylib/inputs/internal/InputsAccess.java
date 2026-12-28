@@ -2,10 +2,10 @@ package io.github.mightycode.mightylib.inputs.internal;
 
 import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
@@ -37,12 +37,18 @@ public final class InputsAccess {
         // owners (the console) keep it
         void endFocusWithLayer(IInputManager inputs, Object owner);
 
+        // These owners give it up now: the scene changes, which is no change of layer (null for every scene)
+        void endLayerFocuses(IInputManager inputs);
+
         // A layer closed, or the scene changes: what validates, goes back, pauses or clicks (MenuActions) and is still
         // held reads released until it is, and the presses remembered are forgotten
         void hideHeld(IInputManager inputs);
 
         // What holds this action reads released until it is, for every other reader, the keys typed included
         void hideHeld(IInputManager inputs, InputAction action);
+
+        // The same for one input, that no action may have
+        void hideHeld(IInputManager inputs, IAction entry);
     }
 
     private static final AccessSlot<ILayers> LAYERS = new AccessSlot<>(InputManager.class);
@@ -50,17 +56,6 @@ public final class InputsAccess {
     public static ILayers layers() { return LAYERS.get(); }
 
     public static void setLayers(ILayers access) { LAYERS.set(access); }
-
-    /** The names IInputManager.text gives the inputs, for a tool that shows every entry of a binding. */
-    public interface INames {
-        IInputNames of(IInputManager inputs);
-    }
-
-    private static final AccessSlot<INames> NAMES = new AccessSlot<>(InputManager.class);
-
-    public static INames names() { return NAMES.get(); }
-
-    public static void setNames(INames access) { NAMES.set(access); }
 
     /** The inputs the player chooses, for the engine that has them. */
     public interface IControlsAccess {

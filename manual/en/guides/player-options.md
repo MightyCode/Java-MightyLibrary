@@ -115,6 +115,22 @@ one of the same page, and [[api:OptionsSection#pages|pages]] gives the first pag
 go, and the rest keeps its order: a mod places its page after your first one with `pages("Game", "Mod")`, without
 repeating your list. The order is in the registry, not in the screen, so a page written by hand has it too.
 
+### Under headings
+
+[[api:io.github.mightycode.mightylib.options.Option#heading(String)|heading]] puts an option under a title of its page
+(`.page("Game").heading("Help")`). The options of a heading come together, in the place of the first one, after those that
+have none.
+
+### The first page
+
+[[api:OptionsScreen#setFirstPage|setFirstPage]] opens the screen on a page: the keys from the pause, the sound from the
+title.
+
+### The keys and the buttons
+
+The actions you open to the player are options too, in their own page: see
+[Keys and buttons of the player](player-controls.md).
+
 ### Its texts, its sounds and its look
 
 Replace the screen by one you set up:
@@ -149,6 +165,18 @@ Register both in your plugin. Every option of this type then has the widget, tho
 [[api:OptionsSection#replaceWidget|replaceWidget]] changes the one of an existing type, such as [[api:ToggleType]], in
 the whole screen.
 
+### Several options shown together
+
+A widget shows one option. When all those of a type make a single thing (a list to sort, the inputs of the actions), an
+[[api:IOptionBlock]] shows them together, as rows of its own. Register it with the class of the type:
+[[api:OptionsSection#block|registry.options().block(...)]], or
+[[api:OptionsSection#replaceBlock|replaceBlock]] for the one of another plugin.
+
+Each [[api:IOptionRow]] has one element or more, side by side, its height, and what the player reads under the list. The
+screen scrolls the rows, moves the selection between their elements, and unloads them. When there are more or fewer rows,
+[[api:IOptionBlock#update|update]] answers `true`: the screen asks for new ones and keeps what was selected, from its
+[[api:IOptionRow#key|key]].
+
 ### A page written by hand
 
 For another layout, write the screen on the same options. The engine has the widgets and the rules of a choice, your
@@ -159,6 +187,11 @@ game has the look:
 [[api:OptionWidgetLook#widget|widget]] makes the widget of an option from its type, those of the mods too. One whose type
 has none shows its value and cannot be changed: [[api:IOptionWidget#isReadOnly|isReadOnly]] says so, and the page keeps
 it disabled.
+
+[[api:OptionWidgetLook#blocks|blocks]] gives the [blocks](#several-options-shown-together) of a list of options: add the
+elements of their rows to your group, and call their `update` at each tick. An option that is not in the result has a
+widget. Without blocks, the page would show the inputs of the actions as texts. While no row is selected, show the
+[[api:IOptionBlock#description|description]] of the blocks: a default they could not give back is said there.
 
 [[api:OptionDraft#choose|choose]] does what the player expects of a choice: the value changes at once, or waits in the
 draft when the option is to confirm. It answers `false` when the option does not have this very value, because it was

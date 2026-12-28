@@ -25,6 +25,7 @@ public final class Option<T> {
         String label;
         String description = "";
         String page = DEFAULT_PAGE;
+        String heading = "";
         EOptionScope scope = EOptionScope.PLAYER;
         boolean toConfirm;
         boolean hidden;
@@ -42,6 +43,7 @@ public final class Option<T> {
             label = other.label;
             description = other.description;
             page = other.page;
+            heading = other.heading;
             scope = other.scope;
             toConfirm = other.toConfirm;
             hidden = other.hidden;
@@ -151,6 +153,14 @@ public final class Option<T> {
         return with(copy -> copy.page = NotEmpty(page, "page"));
     }
 
+    /**
+     * This option under a heading of its page, by its text; empty for none, the default. Those of the same heading are
+     * shown together, where the first of them is; those without any come first in the page.
+     */
+    public Option<T> heading(String heading) {
+        return with(copy -> copy.heading = Objects.requireNonNull(heading, "heading"));
+    }
+
     /** This option with its value kept for the player or for the machine ({@link EOptionScope#PLAYER} otherwise). */
     public Option<T> scope(EOptionScope scope) {
         return with(copy -> copy.scope = Objects.requireNonNull(scope, "scope"));
@@ -213,6 +223,9 @@ public final class Option<T> {
     public String description() { return details.description; }
 
     public String page() { return details.page; }
+
+    /** Empty for none ({@link #heading(String)}). */
+    public String heading() { return details.heading; }
 
     public EOptionScope scope() { return details.scope; }
 

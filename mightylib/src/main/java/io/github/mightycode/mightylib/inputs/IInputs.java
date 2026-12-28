@@ -97,6 +97,14 @@ public interface IInputs {
     List<String> texts(InputAction action);
 
     /**
+     * Same as {@link #texts(InputAction)} for the inputs of a device, as {@link #text(InputAction, IInputDevice)}: whoever
+     * has it and whatever was used last.
+     * @throws IllegalArgumentException for a device that is neither a scheme nor a gamepad
+     * @throws IllegalStateException    if the action or the scheme is not declared
+     */
+    List<String> texts(InputAction action, IInputDevice device);
+
+    /**
      * A number that changes when the texts may have changed: another last device, other devices for the player, another
      * gamepad, other bindings. The layout of the keyboard changed by the player meanwhile is not seen. Allocates nothing:
      * asked at each tick, to make the texts again only then.

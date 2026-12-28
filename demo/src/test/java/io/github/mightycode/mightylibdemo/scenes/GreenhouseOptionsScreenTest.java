@@ -2,8 +2,14 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
+import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.inputs.MenuActions;
+import io.github.mightycode.mightylib.inputs.ControlType;
+import io.github.mightycode.mightylib.inputs.Controls;
+import io.github.mightycode.mightylib.inputs.InputGroup;
+import io.github.mightycode.mightylib.inputs.InputScheme;
+import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.Option;
@@ -15,6 +21,7 @@ import io.github.mightycode.mightylib.scenes.screen.ScreenStack;
 import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoOptions;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.main.GreenhouseOptions;
@@ -29,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,21 +100,32 @@ class GreenhouseOptionsScreenTest {
         return shown;
     }
 
+    // Those that have one each: the inputs of the actions are shown together
+    private List<Option<?>> withWidget(String page) {
+        List<Option<?>> withWidget = shown(page);
+        withWidget.removeIf(option -> option.type() instanceof ControlType);
+        return withWidget;
+    }
+
+    // The widgets of the options, without the choice of a device of the inputs
+    private List<GUI> widgets() {
+        List<GUI> widgets = new ArrayList<>(screen.group().elements());
+        widgets.removeIf(element -> element instanceof Button || element == devices());
+        return widgets;
+    }
+
     // Both add their widgets in the order of the options, before three buttons
     private GUI widget(Option<?> option) {
         String page = options.registered(option).page();
-        List<GUI> widgets = new ArrayList<>(screen.group().elements());
-        widgets.removeIf(element -> element instanceof Button);
-        int index = shown(page).indexOf(options.registered(option));
+        List<GUI> widgets = widgets();
+        int index = withWidget(page).indexOf(options.registered(option));
         if (screen instanceof OptionsScreen) {
             while (!((OptionsScreen) screen).page().equals(page))
                 press(GLFW_KEY_PAGE_DOWN);
-            widgets = new ArrayList<>(screen.group().elements());
-            widgets.removeIf(element -> element instanceof Button);
-            return widgets.get(index);
+            return widgets().get(index);
         }
         for (String before : options.pages().subList(0, options.pages().indexOf(page)))
-            index += shown(before).size();
+            index += withWidget(before).size();
         return widgets.get(index);
     }
 
@@ -121,24 +140,42 @@ class GreenhouseOptionsScreenTest {
             texts.add(entry.text());
     }
 
+    private ValueSelector<?> devices() {
+        for (GUI element : screen.group().elements()) {
+            if (element instanceof ValueSelector
+                    && ((ValueSelector<?>) element).getValues().get(0) instanceof InputGroup)
+                return (ValueSelector<?>) element;
+        }
+        return null;
+    }
+
+    // With every element selected in turn, for each device of the inputs
+    private void readAll(Set<String> texts) {
+        int groups = devices() == null ? 1 : devices().getValues().size();
+        for (int i = 0; i < groups; ++i) {
+            for (GUI element : List.copyOf(screen.group().elements())) {
+                screen.group().select(element);
+                readTexts(texts);
+            }
+            if (devices() != null) {
+                screen.group().select(devices());
+                press(GLFW_KEY_RIGHT);
+            }
+        }
+    }
+
     // ---- Content ----
 
     @Test
     void bothScreensShowEveryOption(SceneRunner runner) {
         open(runner, false);
         Set<String> ours = new TreeSet<>();
-        for (GUI element : List.copyOf(screen.group().elements())) {
-            screen.group().select(element);
-            readTexts(ours);
-        }
+        readAll(ours);
         press(GLFW_KEY_ESCAPE);
         open(runner, true);
         Set<String> theirs = new TreeSet<>();
         for (int i = 0; i < options.pages().size(); ++i) {
-            for (GUI element : List.copyOf(screen.group().elements())) {
-                screen.group().select(element);
-                readTexts(theirs);
-            }
+            readAll(theirs);
             press(GLFW_KEY_PAGE_DOWN);
         }
 
@@ -225,17 +262,61 @@ class GreenhouseOptionsScreenTest {
     void theKeysGoFromTheFirstOptionToTheButtons(SceneRunner runner) {
         open(runner, false);
         GUI first = screen.group().selected();
-        List<Option<?>> all = new ArrayList<>();
-        options.pages().forEach(page -> all.addAll(shown(page)));
-        long usable = all.stream().filter(option -> option.isEnabled(options)).count();
-        for (int i = 0; i < usable - 1; ++i)
+        List<GUI> last = List.of(button("Defaults"), button("Back"));
+        Set<GUI> seen = new HashSet<>();
+        for (int i = 0; i < 100 && !last.contains(screen.group().selected()); ++i) {
+            seen.add(screen.group().selected());
             press(GLFW_KEY_DOWN);
-        assertFalse(screen.group().selected() instanceof Button, "the last option");
-        press(GLFW_KEY_DOWN);
-        assertInstanceOf(Button.class, screen.group().selected());
-        for (int i = 0; i < usable; ++i)
+        }
+        assertTrue(last.contains(screen.group().selected()));
+        List<GUI> usable = widgets();
+        usable.removeIf(element -> !element.isEnabled());
+        assertTrue(seen.containsAll(usable), "every option on the way");
+        for (int i = 0; i < 100 && first != screen.group().selected(); ++i)
             press(GLFW_KEY_UP);
         assertSame(first, screen.group().selected());
+    }
+
+    // The block of the engine in the screen of a game: a key alone takes it to the cell, and its rows change
+    @Test
+    void theInputsOfTheActionsAreChangedInBoth(SceneRunner runner) {
+        InputGroup keyboard = InputGroup.of(InputScheme.KEYBOARD_MOUSE);
+        for (boolean ofTheEngine : new boolean[]{false, true}) {
+            open(runner, ofTheEngine);
+            Controls controls = runner.engine().engine().controls();
+            if (ofTheEngine) {
+                while (!((OptionsScreen) screen).page().equals("Controls"))
+                    press(GLFW_KEY_PAGE_DOWN);
+            }
+            Set<String> texts = new TreeSet<>();
+            screen.group().select(widget(EngineOptionKeys.RUMBLE));
+            press(GLFW_KEY_DOWN, GLFW_KEY_DOWN);
+            readTexts(texts);
+            assertTrue(texts.containsAll(List.of("Platformer", "Jump", "Strike")), texts.toString());
+
+            for (int i = 0; i < 5; ++i)
+                press(GLFW_KEY_LEFT);
+            press(GLFW_KEY_ENTER, GLFW_KEY_F8);
+            assertEquals("key:F8", Bindings.format(controls.entries(ActionId.JUMP, keyboard).get(0)));
+            assertEquals("F8", ((Button) screen.group().selected()).label());
+
+            // Another device: other rows, the selection stays on it
+            for (int i = 0; i < 5 && !(screen.group().selected() instanceof ValueSelector); ++i)
+                press(GLFW_KEY_UP);
+            GUI device = screen.group().selected();
+            assertInstanceOf(ValueSelector.class, device);
+            press(GLFW_KEY_RIGHT);
+            assertInstanceOf(ValueSelector.class, screen.group().selected());
+            texts.clear();
+            readTexts(texts);
+            assertFalse(texts.contains("F8"));
+
+            validate("Defaults");
+            press(GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+            assertNotEquals("key:F8", Bindings.format(controls.entries(ActionId.JUMP, keyboard).get(0)));
+            press(GLFW_KEY_ESCAPE);
+            assertTrue(screens.isEmpty());
+        }
     }
 
     // ---- Choices ----

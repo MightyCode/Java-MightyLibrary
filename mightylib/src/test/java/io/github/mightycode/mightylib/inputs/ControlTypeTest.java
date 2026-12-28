@@ -40,7 +40,7 @@ class ControlTypeTest {
     void theOptionIsInTheNamespaceOfItsAction() {
         assertEquals("test_control:controls/menu/open_map", OPTION.identifier().toString());
         assertSame(ActionInputs.NONE, OPTION.defaultValue());
-        assertTrue(OPTION.isHidden());
+        assertFalse(OPTION.isHidden());
     }
 
     @Test

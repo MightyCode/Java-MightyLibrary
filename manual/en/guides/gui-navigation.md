@@ -86,10 +86,12 @@ The group reads the [[api:MenuActions]] of the engine, ready without any declara
 | Back | Escape | east button |
 | Next, previous | Tab, Shift+Tab | |
 | Next page, previous page | Page Down, Page Up | shoulder buttons |
+| Clear | Delete, Backspace | west button |
 | Click | left button | |
 
 [[api:GUIGroup#onBack|onBack]] says what Back does, nothing by default. The two pages are read by a
-screen with tabs, not by the group. A click validates only the element under the
+screen with tabs, not by the group, and [[api:MenuActions#CLEAR|Clear]] by a screen whose elements can be emptied, such as
+[the inputs of the player](player-controls.md#the-page). A click validates only the element under the
 mouse, so a click beside the elements does nothing.
 
 [[api:GUIGroup#setupActions|setupActions]] replaces them by those of your game, `null` for one you do not want. A group
