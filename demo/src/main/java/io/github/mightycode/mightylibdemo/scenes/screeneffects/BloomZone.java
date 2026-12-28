@@ -3,7 +3,9 @@ package io.github.mightycode.mightylibdemo.scenes.screeneffects;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BloomEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EllipseRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Shape2DRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
@@ -20,7 +22,8 @@ import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * The bloom in the dark: signs of pure colors, a ramp of greys that glows from the threshold on, lone bright pixels,
- * and a lamp that moves over dull blocks, bright enough to glow under it. Its keys change the parameters.
+ * a lamp that moves over dull blocks, bright enough to glow under it, and shapes that glow by themselves whatever the
+ * threshold (Material.setGlow), a stronger glow for the small ones. Its keys change the parameters.
  */
 public final class BloomZone {
     public static final int THRESHOLD_UP = GLFW_KEY_T;
@@ -34,6 +37,7 @@ public final class BloomZone {
     // Below the threshold at any usual setting: the texts do not glow
     private static final Color4f INK = new Color4f(0.55f, 0.55f, 0.6f, 1f);
     private static final Color4f DULL = new Color4f(0.5f, 0.45f, 0.4f, 1f);
+    private static final Color4f GEM = new Color4f(0.2f, 0.55f, 0.7f, 1f);
     private static final Color4f[] SIGNS = {new Color4f(1f, 0f, 0f, 1f), new Color4f(0f, 1f, 0f, 1f),
             new Color4f(0.1f, 0.3f, 1f, 1f), new Color4f(1f, 0.8f, 0.1f, 1f), new Color4f(1f, 1f, 1f, 1f)};
     private static final int GREYS = 11;
@@ -44,7 +48,7 @@ public final class BloomZone {
     private final float y;
     private final float width;
     private final float height;
-    private final List<RectangleRenderer> shapes = new ArrayList<>();
+    private final List<Shape2DRenderer> shapes = new ArrayList<>();
     private final List<Text> texts = new ArrayList<>();
     private BloomEffect2D bloom;
     private Text values;
@@ -86,6 +90,23 @@ public final class BloomZone {
         lamp.setColor(new Color4f(1f, 0.85f, 0.6f, 1f)).setIntensity(3f);
         lighting.add(lamp);
         moveLamp();
+
+        text(20, 512).setText("Shapes that glow by themselves, the last one without: only them at a threshold of 1");
+        oval(70, 570, 8, 8, 12f);
+        oval(200, 570, 24, 24, 4f);
+        oval(370, 570, 120, 24, 3f);
+        oval(560, 570, 40, 64, 1.5f);
+        oval(740, 570, 40, 64, 0f);
+    }
+
+    // Centered there in the zone, in a color below any threshold
+    private void oval(float dx, float dy, float sizeX, float sizeY, float glow) {
+        EllipseRenderer oval = new EllipseRenderer();
+        oval.setColorMode(GEM);
+        oval.setSizePix(sizeX, sizeY);
+        oval.setPosition(new Vector2f(x + dx, y + dy));
+        oval.setGlow(glow);
+        shapes.add(oval);
     }
 
     // The outline of a rectangle
@@ -144,7 +165,7 @@ public final class BloomZone {
     }
 
     public void display() {
-        for (RectangleRenderer shape : shapes)
+        for (Shape2DRenderer shape : shapes)
             shape.display();
         for (Text text : texts)
             text.display();
@@ -152,7 +173,7 @@ public final class BloomZone {
 
     // Also for a zone not launched yet: the launch of the scene failed
     public void unload() {
-        for (RectangleRenderer shape : shapes)
+        for (Shape2DRenderer shape : shapes)
             shape.unload();
         shapes.clear();
         for (Text text : texts)

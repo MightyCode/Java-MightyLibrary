@@ -32,6 +32,14 @@ public final class Torches {
         ++count;
     }
 
+    /** An oval lamp with shadows, as large as it is drawn: its light fades from its edge, its shadows are soft. */
+    public void addLamp(float centerX, float centerY, float width, float height) {
+        PointLight2D light = new PointLight2D(width + 240, height + 240).setSource(width, height);
+        lighting.add(light.setColor(TORCH).setIntensity(1.3f).setShadows(true).setPosition(centerX, centerY));
+        shapes.oval(centerX, centerY, width, height, FLAME).setLightReception(ELightReception2D.NONE);
+        ++count;
+    }
+
     /** The torches added since the launch of the scene. */
     public int count() {
         return count;

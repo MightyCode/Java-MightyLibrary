@@ -53,7 +53,7 @@ public class ScreenEffects2D extends Scene {
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] LANDSCAPE = {0, 60, 1280, 660};
-    private static final float[] BLOOM = {1760, 90, 900, 500};
+    private static final float[] BLOOM = {1760, 90, 900, 620};
 
     private static final ScreenEffectPreset DAY = new ScreenEffectPreset("day")
             .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 0.6f)
