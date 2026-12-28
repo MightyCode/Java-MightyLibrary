@@ -85,7 +85,7 @@ public final class PlayerControls {
             // @start region=look
             registry.inputs().slots(3);
             registry.options().replaceBlock(ControlType.class, (options, look, draft) ->
-                    new ControlsBlock(options, look)
+                    new ControlsBlock(options, look, draft)
                             .setDeviceText("Played with")
                             .setPrompts("Press the key", "Press the button")
                             .setupPicker(picker -> picker.setSeconds(10)));

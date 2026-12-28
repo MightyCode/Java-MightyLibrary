@@ -143,7 +143,7 @@ final class EnginePlugin implements IPlugin {
             RegisterDisplayOptions(registry.options(), config.getDisplay());
         RegisterOptions(registry.options());
         EngineOptionWidgets.Register(registry.options());
-        registry.options().block(ControlType.class, (options, look, draft) -> new ControlsBlock(options, look));
+        registry.options().block(ControlType.class, ControlsBlock::new);
         registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
                 "The options of the player, by page");
 

@@ -1,10 +1,12 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.CheckBox;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.inputs.ActionInputs;
+import io.github.mightycode.mightylib.inputs.ControlType;
 import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.EConflictRule;
 import io.github.mightycode.mightylib.inputs.Gamepad;
@@ -48,6 +50,9 @@ class ControlsBlockGLTest {
     private static final InputGroup KEYBOARD = InputGroup.of(InputScheme.KEYBOARD_MOUSE);
     private static final InputGroup GAMEPADS = InputGroup.GAMEPADS;
     private static final Option<Boolean> RUMBLE = Option.toggle("keys:rumble", true).label("Rumble").page("Controls");
+    private static final InputAction GLIDE = InputAction.of("keys:glide");
+    private static final Option<Boolean> GLIDER = Option.toggle("keys:glider", true).label("Glider").page("Gliding")
+            .toConfirm();
 
     static final class Config implements Supplier<EngineConfig> {
         @Override
@@ -77,7 +82,11 @@ class ControlsBlockGLTest {
                                     .impose(WALK, key(GLFW_KEY_F1))
                                     .onConflict(EConflictRule.REFUSE, ZOOM)
                                     .forbid(key(GLFW_KEY_F12));
-                            registry.options().register(RUMBLE);
+                            registry.inputs().action(GLIDE, key(GLFW_KEY_F11)).remappable(GLIDE, "Glide", "Gliding");
+                            registry.options().register(RUMBLE).register(GLIDER)
+                                    .replace(ControlType.option(GLIDE).label("Glide").page("Gliding")
+                                            .description("Slower than a fall")
+                                            .enabledWhen(values -> values.get(GLIDER)));
                         }
                     });
         }
@@ -288,6 +297,36 @@ class ControlsBlockGLTest {
         runner.frames(2);
         assertInputs(JUMP, KEYBOARD, "key:SPACE", "key:F5");
         assertSame(cell("F5"), selected(), "the nearest column");
+        assertRead("Jump no longer has F6");
+    }
+
+    // A column more, by a command, while a cell waits: the wait goes on in the new rows
+    @Test
+    void otherRowsDoNotEndTheWait() {
+        open("Controls");
+        select(name(GLFW_KEY_SPACE));
+        press(GLFW_KEY_ENTER);
+        controls.choose(RUN, KEYBOARD, 1, Bindings.key(GLFW_KEY_F5));
+        controls.choose(RUN, KEYBOARD, 2, Bindings.key(GLFW_KEY_F6));
+        runner.frames(3);
+        assertTrue(isWaiting());
+        assertSame(cell("..."), selected());
+        press(GLFW_KEY_K);
+        assertInputs(JUMP, KEYBOARD, "key:K");
+        assertSame(cell(name(GLFW_KEY_K)), selected());
+    }
+
+    // As the other options of the screen: by the values being chosen, before they are applied
+    @Test
+    void anActionFollowsTheOptionThatEnablesIt() {
+        open("Gliding");
+        assertTrue(cell("F11").isEnabled());
+        assertRead("Slower than a fall");
+        screen.group().select(screen.group().elements().stream().filter(CheckBox.class::isInstance).findFirst()
+                .orElseThrow());
+        press(GLFW_KEY_ENTER);
+        assertTrue(options.get(GLIDER), "not applied yet");
+        assertFalse(cell("F11").isEnabled());
     }
 
     @Test
@@ -470,6 +509,21 @@ class ControlsBlockGLTest {
         assertTrue(options.get(RUMBLE));
         assertInputs(MAP, KEYBOARD, "key:F6");
         assertTrue(texts().contains(name(GLFW_KEY_SPACE)));
+    }
+
+    // An action of another page keeps the default of one of this page: said on the button, until a cell is selected
+    @Test
+    void aDefaultThatIsRefusedIsSaid() {
+        controls.choose(JUMP, KEYBOARD, 0, Bindings.key(GLFW_KEY_F5));
+        controls.choose(ZOOM, KEYBOARD, 0, Bindings.key(GLFW_KEY_SPACE));
+        open("Controls");
+        select("Defaults");
+        assertNotRead("Zoom");
+        press(GLFW_KEY_ENTER, GLFW_KEY_UP, GLFW_KEY_ENTER);
+        assertInputs(JUMP, KEYBOARD, "key:F5");
+        assertRead(name(GLFW_KEY_SPACE) + " is already Zoom");
+        select("F5");
+        assertNotRead("Zoom");
     }
 
     // By a file changed by hand: no rule was followed

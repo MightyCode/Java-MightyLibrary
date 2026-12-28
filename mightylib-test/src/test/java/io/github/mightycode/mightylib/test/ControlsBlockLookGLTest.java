@@ -52,7 +52,7 @@ class ControlsBlockLookGLTest {
                                     .remappable(JUMP, "Sauter", "Touches").remappable(DUCK, "Se baisser", "Touches")
                                     .slots(3);
                             registry.options().replaceBlock(ControlType.class, (options, look, draft) ->
-                                    new ControlsBlock(options, look).setDeviceText("Appareil").setEmptyText("vide")
+                                    new ControlsBlock(options, look, draft).setDeviceText("Appareil").setEmptyText("vide")
                                             .setWaitingText("?").setPrompts("Touche", "Bouton").setHelp("changer", "", "")
                                             .setNoGamepadText("Pas de manette").setSharedText("aussi")
                                             .setGroupNames(group -> group.scheme() == null ? "Manettes" : "Clavier")

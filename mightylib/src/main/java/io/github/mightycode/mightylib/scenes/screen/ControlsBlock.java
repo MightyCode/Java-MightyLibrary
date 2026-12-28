@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.scenes.screen;
 
 import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.ValueSelector;
@@ -23,6 +24,7 @@ import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -47,7 +49,7 @@ import java.util.function.Function;
  *
  * <p>A game changes its texts by its own block:
  * <pre>{@code
- * registry.options().replaceBlock(ControlType.class, (options, look, draft) -> new ControlsBlock(options, look)
+ * registry.options().replaceBlock(ControlType.class, (options, look, draft) -> new ControlsBlock(options, look, draft)
  *         .setEmptyText("(none)").setNoGamepadText("Plug a gamepad in"));
  * }</pre>
  * The setters are called before the first rows, and return this block. Main thread.
@@ -64,6 +66,8 @@ public final class ControlsBlock implements IOptionBlock {
     private final IInputManager inputs;
     private final Controls controls;
     private final EngineOptions values;
+    // Those being chosen, for the options enabled by another one
+    private final IOptionValues chosen;
     private final List<InputAction> actions = new ArrayList<>();
 
     private String deviceText = "Device", emptyText = "-", waitingText = "...";
@@ -92,7 +96,7 @@ public final class ControlsBlock implements IOptionBlock {
 
     // What the last choice did, read in its cell until another one is selected; null for none
     private String message;
-    // Null: of no cell, read in the first one selected
+    // Null: of no cell, read until one is selected
     private InputAction messageAction;
     private int messageColumn;
 
@@ -104,10 +108,13 @@ public final class ControlsBlock implements IOptionBlock {
     /**
      * @param options those of the actions, all of the type ControlType
      * @param look    the look and the inputs of the screen
+     * @param chosen  the values the player is choosing in the screen, its draft: they say which actions are enabled. The
+     *                inputs are changed at once, never there
      */
-    public ControlsBlock(List<Option<ActionInputs>> options, OptionWidgetLook look) {
+    public ControlsBlock(List<Option<ActionInputs>> options, OptionWidgetLook look, IOptionValues chosen) {
         this.options = List.copyOf(options);
         this.look = Objects.requireNonNull(look, "look");
+        this.chosen = Objects.requireNonNull(chosen, "chosen");
         inputs = look.context().getInputManager();
         controls = Views.engine().controls();
         values = Views.engine().options();
@@ -198,6 +205,8 @@ public final class ControlsBlock implements IOptionBlock {
         if (group == null)
             group = groupOfLastDevice(groups);
         columns = columns();
+        // The cell just emptied may be the only one of its column: the selection goes to the one before
+        messageColumn = Math.min(messageColumn, columns - 1);
         if (ruler == null)
             ruler = label("");
         if (look.fontSize() > 0)
@@ -287,6 +296,9 @@ public final class ControlsBlock implements IOptionBlock {
         messageAction = null;
         described = null;
     }
+
+    @Override
+    public String description() { return message != null && messageAction == null ? message : ""; }
 
     // ---- Tick ----
 
@@ -408,11 +420,7 @@ public final class ControlsBlock implements IOptionBlock {
 
     private String ofCell(ActionRow row, int column) {
         if (message != null) {
-            if (messageAction == null) {
-                messageAction = row.action;
-                messageColumn = column;
-            }
-            if (messageAction.equals(row.action) && messageColumn == column)
+            if (row.action.equals(messageAction) && messageColumn == column)
                 return message;
             // The player went elsewhere
             message = null;
@@ -521,7 +529,7 @@ public final class ControlsBlock implements IOptionBlock {
         public void display() { label.display(); }
 
         @Override
-        public Object key() { return ControlsBlock.class; }
+        public Object key() { return ControlsBlock.this; }
 
         @Override
         public void unload() { label.unload(); }
@@ -558,7 +566,7 @@ public final class ControlsBlock implements IOptionBlock {
 
         void show(IInputNames names) {
             List<IAction> imposed = controls.imposed(action, own), entries = controls.entries(action, own);
-            enabled = option.isEnabled(values);
+            enabled = option.isEnabled(chosen);
             for (int column = 0; column < cells.size(); ++column) {
                 int index = column - imposed.size();
                 Button cell = cells.get(column);
@@ -590,8 +598,19 @@ public final class ControlsBlock implements IOptionBlock {
         private float textHeight() {
             float highest = 0;
             for (Button cell : cells)
-                highest = Math.max(highest, heightOf(cell.label(), cellWidth));
+                highest = Math.max(highest, heightOf(decorated(cell.label()), textWidth()));
             return highest;
+        }
+
+        // As it is once selected, for the row to keep its height
+        private String decorated(String words) {
+            ButtonStyle style = look.style();
+            return words.isEmpty() ? words
+                    : style.textPrefix(EGUIState.HOVERED) + words + style.textSuffix(EGUIState.HOVERED);
+        }
+
+        private float textWidth() {
+            return Math.max(1, cellWidth - look.style().paddingLeft() - look.style().paddingRight());
         }
 
         @Override
@@ -638,7 +657,7 @@ public final class ControlsBlock implements IOptionBlock {
                     cell.text().setFont(look.fontName());
                 if (look.fontSize() > 0)
                     cell.text().setFontSize(look.fontSize());
-                cell.text().setMaxWidth(cellWidth);
+                cell.text().setMaxWidth(textWidth());
             }
         }
 
