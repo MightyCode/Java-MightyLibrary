@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 /** The access of the engine to the package-private members of the inputs (AccessSlot). */
@@ -55,4 +56,19 @@ public final class InputsAccess {
     public static INames names() { return NAMES.get(); }
 
     public static void setNames(INames access) { NAMES.set(access); }
+
+    /** What the registration of the plugins gives the registry beside the actions, the axes and the schemes. */
+    public interface IRegistryAccess {
+        // Before the freeze, which checks them
+        void setRules(InputRegistry registry, ControlRules rules);
+
+        // One of EngineActions: the player never changes it
+        boolean isOfEngine(InputAction action);
+    }
+
+    private static final AccessSlot<IRegistryAccess> REGISTRY = new AccessSlot<>(InputRegistry.class);
+
+    public static IRegistryAccess registry() { return REGISTRY.get(); }
+
+    public static void setRegistry(IRegistryAccess access) { REGISTRY.set(access); }
 }

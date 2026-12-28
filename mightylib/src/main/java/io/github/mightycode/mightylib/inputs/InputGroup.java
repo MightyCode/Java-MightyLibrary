@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.inputs;
 import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.inputs.internal.ControlInputs;
 import io.github.mightycode.mightylib.registry.Identifier;
 
 import java.util.Locale;

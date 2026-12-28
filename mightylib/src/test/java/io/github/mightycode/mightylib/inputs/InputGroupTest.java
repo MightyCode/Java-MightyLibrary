@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
+import io.github.mightycode.mightylib.inputs.internal.ControlInputs;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

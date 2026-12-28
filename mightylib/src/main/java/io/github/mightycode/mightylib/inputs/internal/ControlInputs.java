@@ -1,4 +1,4 @@
-package io.github.mightycode.mightylib.inputs;
+package io.github.mightycode.mightylib.inputs.internal;
 
 import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
@@ -9,15 +9,15 @@ import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import java.util.ArrayList;
 import java.util.List;
 
-/*
+/**
  * When two entries are the same input: the same text (Bindings.format) without the threshold of an axis, which belongs
  * to the action. Its scheme is not in it: the schemes share one keyboard. A combination is compared as a whole.
  */
-final class ControlInputs {
+public final class ControlInputs {
     private ControlInputs() {}
 
     // Null for an input that has no text: one of the game, a code no device has
-    static String Key(IAction entry) {
+    public static String Key(IAction entry) {
         try {
             return Bindings.format(WithThreshold(entry, InputGamepadAxis.DEFAULT_THRESHOLD));
         } catch (IllegalArgumentException e) {
@@ -25,7 +25,7 @@ final class ControlInputs {
         }
     }
 
-    static List<String> Keys(List<IAction> entries) {
+    public static List<String> Keys(List<IAction> entries) {
         List<String> keys = new ArrayList<>(entries.size());
         for (IAction entry : entries)
             keys.add(Key(entry));
@@ -33,7 +33,7 @@ final class ControlInputs {
     }
 
     // Each key, button and axis of a combination, the entry itself when it is alone
-    static List<String> Parts(IAction entry) {
+    public static List<String> Parts(IAction entry) {
         List<String> parts = new ArrayList<>();
         addParts(entry, parts);
         return parts;
@@ -52,7 +52,7 @@ final class ControlInputs {
     }
 
     // The same entry with this threshold on its axes, itself when nothing changes
-    static IAction WithThreshold(IAction input, float threshold) {
+    public static IAction WithThreshold(IAction input, float threshold) {
         if (input instanceof InputGamepadAxis) {
             InputGamepadAxis axis = (InputGamepadAxis) input;
             return axis.threshold() == threshold ? axis
@@ -74,7 +74,7 @@ final class ControlInputs {
     }
 
     // The threshold of the first axis of these entries, the usual one without any
-    static float ThresholdOf(List<IAction> entries) {
+    public static float ThresholdOf(List<IAction> entries) {
         for (IAction entry : entries) {
             InputGamepadAxis axis = firstAxis(entry);
             if (axis != null)
