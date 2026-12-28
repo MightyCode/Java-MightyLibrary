@@ -124,3 +124,27 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/readable-bindings`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les six étapes, un commit chacune (branche `feature/readable-bindings`). Notes écrites dans `docs/notes-moteur.md` de Dualz et d'Historia, non commitées dans leurs dépôts.
+
+**Écarts au plan et raisons**
+- Noms des touches écrits à la main dans `KeyNames`, pas lus par réflexion : lire les constantes de la classe `GLFW` chargerait sa bibliothèque native sans fenêtre. `KeyNamesTest` compare la table à toutes les constantes.
+- `format` et `parse` refusent aussi une combinaison de deux groupes (touche + bouton de manette) : `ActionBindings` la range dans les autres, un fichier ne saurait pas à quel groupe la rendre.
+- Une entrée d'un groupe ne répète pas le schéma posé à l'intérieur de sa combinaison ; une entrée « autre » garde le sien, sans lequel elle ne se lirait plus pareil.
+- `DeviceUses` garde le tick du dernier usage, pas un compteur ; au même tick, le clavier l'emporte sur la manette.
+- `textsVersion` change aussi quand les autres schémas du lecteur, sa manette ou son modèle changent : le texte de repli en dépend.
+- Un bouton de manette a un nom même sans manette (modèle inconnu), en repli ; `keyLabel` sans fenêtre rend le nom fixe.
+- `input state` : `players` donne par joueur un objet `{actions, lastDevice}` au lieu d'un tableau.
+- La page française `entity-scripts.md` du manuel n'est pas touchée : elle est déjà en retard sur l'anglaise.
+- Étapes 5 et 6 faites sur Opus 5.6, dans la même discussion que les premières.
+
+**Vérifié** (dernier état du code : `4da76fd2`, les commits suivants ne changent que des documents)
+- Suite complète : 6 600 tests, 0 échec, 26 ignorés (cas déjà écartés). `python tools/manual.py build` et les 249 tests de `tools/tests` passent.
+- En jeu (`scenario.py`, manette virtuelle PS5), 0 erreur, 0 avertissement : `Duel2D` et `Inputs2D` ; `input bindings` rend « Space », « Enter », « Cross », « Left Shift + Tab » ; un bouton de la manette puis Espace donnent chacun leur dernier périphérique à leur joueur, sans changer l'autre. Captures regardées : noms de `Duel2D` affichés (« Z Q S D, Space » en AZERTY), zone `players` d'`Inputs2D` sans débordement.
+- Couverture non mesurée : plancher laissé à 92 (92,36 au dernier relevé), le CI le vérifie.
+
+**À vérifier à la main**
+- `Duel2D`, avec une vraie manette et le clavier : chaque joueur voit ses touches, et elles changent quand il change de périphérique.
+- `Inputs2D`, zone `players` : manette posée, sticks au repos, « last used » ne bascule pas ; souris déplacée sans clic : non plus.
+- Aide F1 d'une scène 2D et d'une scène 3D, en AZERTY : les touches de la caméra sont « Z Q S D ».
