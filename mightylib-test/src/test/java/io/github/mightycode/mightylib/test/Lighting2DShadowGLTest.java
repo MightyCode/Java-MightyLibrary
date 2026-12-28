@@ -253,7 +253,8 @@ class Lighting2DShadowGLTest {
             Light light = new Light(scene.lighting);
             for (int column = 128; column < 176; ++column) {
                 String where = "light at " + x + ", column " + column;
-                assertEquals(1f, light.at(column, 111), 1e-3f, "its lit face, " + where);
+                // Less at its far end, that the light grazes
+                assertTrue(light.at(column, 111) > 0.6f, "its lit face, " + where + ": " + light.at(column, 111));
                 for (int row = 100; row < 111; ++row) {
                     float step = Math.abs(light.at(column, row) - light.at(column, row + 1));
                     assertTrue(step <= 0.13f, "down, row " + row + ", " + where + ": " + step);
@@ -335,6 +336,59 @@ class Lighting2DShadowGLTest {
             assertEquals(0f, light.at(x, top + 70), 1e-3f, "behind the slab, x " + x);
         }
         runner.toEmptyScene();
+    }
+
+    // The slab of the demo (90 x 14) turned in front of the light: a face in steps the light grazes has no stripe
+    @Test
+    void aTurnedSlabHasNoStripe(SceneRunner runner) {
+        float[] corners = new float[8];
+        IOcclusionDrawer slab = (lighting, batch, camera) -> {
+            ShadowScene scene = (ShadowScene) runner.scene();
+            if (scene.occluderMaterial == null) {
+                scene.occluderMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
+                scene.occluderMaterial.retain();
+            }
+            int state = batch.state(scene.occluderMaterial, camera, ELightReception2D.NONE);
+            if (state >= 0)
+                batch.quad(state, 0, 0f, corners[0], corners[1], 0f, 0f, corners[2], corners[3], 1f, 0f, corners[4],
+                        corners[5], 1f, 1f, corners[6], corners[7], 0f, 1f, 0xFFFFFFFF);
+        };
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(slab);
+            s.lighting.setShadowDepth(16f);
+            s.light.setSize(600f, 600f).setPosition(50f, 100f);
+        });
+        for (int half = 0; half <= 360; half += half < 30 ? 1 : 9) {
+            double angle = Math.toRadians(half * 0.5);
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            for (int i = 0; i < 4; ++i) {
+                double x = i == 0 || i == 3 ? -45 : 45;
+                double y = i < 2 ? -7 : 7;
+                corners[i * 2] = (float) (180 + x * cos - y * sin);
+                corners[i * 2 + 1] = (float) (100 + x * sin + y * cos);
+            }
+            runner.frames(1);
+            Light light = new Light(scene.lighting);
+            // Along the slab, on lines under its two long faces, away from its ends: as shown (sRGB), no jump
+            for (double across = -5; across <= 5; across += 2.5) {
+                double before = -1;
+                for (int along = -26; along <= 38; ++along) {
+                    double shown = shown(light.at((int) Math.floor(180 + along * cos - across * sin),
+                            (int) Math.floor(100 + along * sin + across * cos)));
+                    if (before >= 0)
+                        assertTrue(Math.abs(shown - before) < 0.14, "at " + half * 0.5 + " degrees, " + across
+                                + " across, " + along + " along: " + before + " then " + shown);
+                    before = shown;
+                }
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    private static double shown(double linear) {
+        return linear <= 0.0031308 ? 12.92 * linear : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055;
     }
 
     @Test
