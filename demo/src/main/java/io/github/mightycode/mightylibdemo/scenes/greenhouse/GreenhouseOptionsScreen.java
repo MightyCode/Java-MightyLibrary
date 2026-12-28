@@ -9,12 +9,15 @@ import io.github.mightycode.mightylib.graphics.gui.ScrollArea;
 import io.github.mightycode.mightylib.graphics.gui.SliderStyle;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.screen.ConfirmOptionsScreen;
+import io.github.mightycode.mightylib.scenes.screen.IOptionBlock;
+import io.github.mightycode.mightylib.scenes.screen.IOptionRow;
 import io.github.mightycode.mightylib.scenes.screen.IOptionWidget;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionWidgetLook;
@@ -23,23 +26,38 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * A screen of options written by a game over the public classes of the engine alone, for another layout than the one of
  * OptionsScreen: every option in a single list, a heading by page, the description beside it. It shows those of the
- * engine and of any plugin too. For a virtual screen of 1280 x 720.
+ * engine and of any plugin too, and the inputs of the actions by the block of their type. For a virtual screen of 1280 x 720.
  */
 public final class GreenhouseOptionsScreen extends Screen {
     public static final Identifier IDENTIFIER = Identifier.of("greenhouse", "options");
 
-    private static final float LEFT = 40, TOP = 80, WIDTH = 760, HEIGHT = 528, ROW = 44, WIDGET_HEIGHT = 36;
+    private static final float LEFT = 40, TOP = 80, WIDTH = 760, HEIGHT = 528, ROW = 44, WIDGET_HEIGHT = 36,
+            ROW_WIDTH = WIDTH - 12;
     private static final float WIDGET = LEFT + 340, WIDGET_WIDTH = 392, SLIDER_WIDTH = 280, SIDE = 840, SIDE_WIDTH = 400;
     private static final Color4f FAINT = new Color4f(0.25f, 0.33f, 0.28f, 1f);
 
+    // From top to bottom, the headings of the pages apart; among them, those of the options that have a widget
+    private final List<Line> lines = new ArrayList<>();
     private final List<Row<?>> rows = new ArrayList<>();
+    // The options shown, by page, and the block of those that have one
+    private final Map<String, List<Option<?>>> pages = new LinkedHashMap<>();
+    private final Map<Option<?>, IOptionBlock> blockOf = new HashMap<>();
+    private final Vector4f bounds = new Vector4f();
     private final List<Text> texts = new ArrayList<>();
     private EngineOptions options;
     private OptionDraft draft;
@@ -54,7 +72,7 @@ public final class GreenhouseOptionsScreen extends Screen {
     private GreenhouseLook look;
     private ButtonStyle widgetStyle, headingStyle;
     private SliderStyle sliderStyle;
-    private ColorDrawable ground, highlight, checked, unchecked;
+    private ColorDrawable ground, highlight, cell, checked, unchecked;
 
     public GreenhouseOptionsScreen() { setHidesBelow(true); }
 
@@ -66,27 +84,70 @@ public final class GreenhouseOptionsScreen extends Screen {
         draft = options.draft();
         makeLook();
         area = group().scrollArea().setBounds(LEFT, TOP, WIDTH, HEIGHT).setBar(8, FAINT, GreenhouseLook.DIMMED);
-        float top = 0;
         for (String page : options.pages()) {
-            boolean headed = false;
-            for (Option<?> option : options.page(page)) {
-                if (option.isHidden())
-                    continue;
-                if (!headed)
-                    top = heading(page, top);
-                headed = true;
-                rows.add(new Row<>(option, top));
-                top += ROW;
-            }
+            List<Option<?>> shown = new ArrayList<>(options.page(page));
+            shown.removeIf(Option::isHidden);
+            pages.put(page, shown);
+            blockOf.putAll(widgets.blocks(shown, draft));
         }
+        makeRows();
         makeButtons();
         show();
     }
+
+    private void makeRows() {
+        float top = 0;
+        Set<IOptionBlock> made = new HashSet<>();
+        for (Map.Entry<String, List<Option<?>>> page : pages.entrySet()) {
+            if (page.getValue().isEmpty())
+                continue;
+
+            top = heading(page.getKey(), top);
+            String heading = "";
+            for (Option<?> option : page.getValue()) {
+                IOptionBlock block = blockOf.get(option);
+                // Its rows, with their own headings, where the first of its options is
+                if (block != null) {
+                    if (made.add(block)) {
+                        for (IOptionRow row : block.createRows())
+                            top = line(row, top);
+                    }
+                    continue;
+                }
+                if (!option.heading().equals(heading))
+                    top = line(widgets.heading(option.heading()), top);
+                heading = option.heading();
+                Row<?> row = new Row<>(option);
+                rows.add(row);
+                top = line(row, top);
+            }
+        }
+    }
+
+    private float line(IOptionRow row, float top) {
+        Line line = new Line(row);
+        lines.add(line);
+        line.height = row.height(ROW_WIDTH);
+        // The first element places the whole row
+        for (GUI element : row.elements())
+            area.add(element, top, line.height, element == row.elements().get(0) ? line::placeAt : moved -> { });
+        return top + line.height;
+    }
+
+    private void clearRows() {
+        area.clear();
+        lines.forEach(line -> line.row.unload());
+        lines.clear();
+        rows.clear();
+    }
+
+    private Collection<IOptionBlock> blocks() { return new LinkedHashSet<>(blockOf.values()); }
 
     private void show() {
         shownOptions = options.version();
         shownDraft = draft.version();
         rows.forEach(Row::show);
+        blocks().forEach(IOptionBlock::show);
         apply.setEnabled(!draft.isEmpty());
         waiting.setText(draft.isEmpty() ? "" : "Waiting for Apply: " + labels(draft.options()));
     }
@@ -100,8 +161,13 @@ public final class GreenhouseOptionsScreen extends Screen {
             apply();
         else if (activated == defaults)
             stack().open(MenuSounds.On(new MenuScreen().setMessage("Set every option to its default?").add("Cancel")
-                    .add("Defaults", () -> draft.chooseDefaults(shown()))));
+                    .add("Defaults", this::chooseDefaults)));
         leaving = false;
+        boolean others = false;
+        for (IOptionBlock block : blocks())
+            others |= block.update(GameTime.RealDeltaTime());
+        if (others)
+            showOtherRows();
         // By a widget, a question, a command or the end of a confirmation
         if (shownOptions != options.version() || shownDraft != draft.version())
             show();
@@ -125,19 +191,73 @@ public final class GreenhouseOptionsScreen extends Screen {
                     .add("Discard", this::close).add("Stay")));
     }
 
-    private List<Option<?>> shown() {
-        List<Option<?>> shown = new ArrayList<>();
-        rows.forEach(row -> shown.add(row.option));
-        return shown;
+    private void chooseDefaults() {
+        List<Option<?>> withWidget = new ArrayList<>();
+        rows.forEach(row -> withWidget.add(row.option));
+        draft.chooseDefaults(withWidget);
+        blocks().forEach(IOptionBlock::setDefaults);
     }
 
-    private final class Row<T> {
+    private Line lineOf(GUI element) {
+        for (Line line : lines) {
+            if (line.row.elements().contains(element))
+                return line;
+        }
+        return null;
+    }
+
+    // A block has other rows: all of them again, at the same place, what was selected still is
+    private void showOtherRows() {
+        GUI selected = group().selected();
+        Line before = lineOf(selected);
+        Object key = before == null ? null : before.row.key();
+        int column = before == null ? 0 : before.row.elements().indexOf(selected);
+        int first = area.first();
+        clearRows();
+        makeRows();
+        // Tab goes to them after the rows
+        for (Button button : new Button[]{defaults, apply, back}) {
+            group().remove(button);
+            group().add(button);
+        }
+        show();
+        area.setFirst(first);
+        if (before == null)
+            group().select(selected);
+        else if (key != null)
+            selectAgain(key, column);
+    }
+
+    private void selectAgain(Object key, int column) {
+        for (Line line : lines) {
+            if (!key.equals(line.row.key()))
+                continue;
+            for (int i = Math.min(column, line.row.elements().size() - 1); i >= 0; --i) {
+                if (group().select(line.row.elements().get(i)))
+                    return;
+            }
+        }
+    }
+
+    /** A row at its place of the area: that of an option, or one of a block. */
+    private static final class Line {
+        final IOptionRow row;
+        float top, height;
+
+        Line(IOptionRow row) { this.row = row; }
+
+        void placeAt(float screenTop) {
+            top = screenTop;
+            row.place(LEFT, top, ROW_WIDTH, height);
+        }
+    }
+
+    private final class Row<T> implements IOptionRow {
         final Option<T> option;
         final IOptionWidget<T> widget;
         final Text label, value;
-        float top;
 
-        Row(Option<T> option, float topInArea) {
+        Row(Option<T> option) {
             this.option = option;
             widget = widgets.widget(option, chosen -> {
                 // Refused, or brought back to the value it had: the widget still shows the other one
@@ -146,7 +266,6 @@ public final class GreenhouseOptionsScreen extends Screen {
             });
             label = text(0, 0, GreenhouseLook.SMALL).setText(option.label());
             value = widget.showsText() ? null : text(0, 0, GreenhouseLook.SMALL);
-            area.add(widget.element(), topInArea, ROW, this::placeAt);
         }
 
         void show() {
@@ -159,26 +278,42 @@ public final class GreenhouseOptionsScreen extends Screen {
                 value.setText(option.text(chosen));
         }
 
-        void placeAt(float screenTop) {
-            top = screenTop;
-            widget.place(WIDGET, top + (ROW - WIDGET_HEIGHT) / 2, value == null ? WIDGET_WIDTH : SLIDER_WIDTH,
+        @Override
+        public List<GUI> elements() { return List.of(widget.element()); }
+
+        @Override
+        public float height(float width) { return ROW; }
+
+        @Override
+        public void place(float x, float y, float width, float height) {
+            widget.place(WIDGET, y + (ROW - WIDGET_HEIGHT) / 2, value == null ? WIDGET_WIDTH : SLIDER_WIDTH,
                     WIDGET_HEIGHT);
             // What display highlights: the mouse selects the row from its label
-            widget.element().setHoverArea(LEFT, top, WIDTH - 12, ROW);
-            label.setPosition(new Vector2f(LEFT + 12, top + 14));
+            widget.element().setHoverArea(x, y, width, height);
+            label.setPosition(new Vector2f(x + 12, y + 14));
             if (value != null)
-                value.setPosition(new Vector2f(WIDGET + SLIDER_WIDTH + 16, top + 14));
+                value.setPosition(new Vector2f(WIDGET + SLIDER_WIDTH + 16, y + 14));
         }
 
-        void display() {
-            boolean selected = group().selected() == widget.element();
-            if (!area.isShown(widget.element()))
-                return;
-            if (selected)
-                highlight.draw(screenCamera2D(), LEFT, top, WIDTH - 12, ROW, EGUIState.NORMAL);
+        @Override
+        public void display() {
             label.display();
             if (value != null)
                 value.display();
+        }
+
+        @Override
+        public String description(GUI element) { return option.description(); }
+
+        @Override
+        public Object key() { return option; }
+
+        @Override
+        public void unload() {
+            widget.unload();
+            label.unload();
+            if (value != null)
+                value.unload();
         }
     }
 
@@ -188,6 +323,7 @@ public final class GreenhouseOptionsScreen extends Screen {
         look = new GreenhouseLook();
         ground = new ColorDrawable(new Color4f(0.11f, 0.16f, 0.13f, 1f));
         highlight = new ColorDrawable(new Color4f(0.2f, 0.32f, 0.25f, 1f));
+        cell = new ColorDrawable(new Color4f(0.3f, 0.48f, 0.37f, 1f));
         checked = new ColorDrawable(new Color4f(0.45f, 0.85f, 0.5f, 1f));
         unchecked = new ColorDrawable(FAINT);
         // The row shows which one is selected
@@ -215,7 +351,7 @@ public final class GreenhouseOptionsScreen extends Screen {
 
     // A line of the area that can't be selected
     private float heading(String page, float top) {
-        Button heading = new Button(context(), headingStyle).setText(page).setSize(WIDTH - 12, ROW);
+        Button heading = new Button(context(), headingStyle).setText(page).setSize(ROW_WIDTH, ROW);
         heading.text().setFont(EngineResources.PIXEL_FONT).setFontSize(GreenhouseLook.SMALL);
         heading.setEnabled(false);
         area.add(heading, top, ROW, screenTop -> heading.setPosition(LEFT, screenTop));
@@ -243,24 +379,33 @@ public final class GreenhouseOptionsScreen extends Screen {
     protected void display() {
         ground.draw(screenCamera2D(), 0, 0, screenCamera2D().getViewWidth(), screenCamera2D().getViewHeight(),
                 EGUIState.NORMAL);
-        String words = "";
-        for (Row<?> row : rows) {
-            row.display();
-            if (group().selected() == row.widget.element())
-                words = row.option.description();
+        GUI selected = group().selected();
+        Line selectedLine = lineOf(selected);
+        for (Line line : lines) {
+            if (!area.isShown(line.row.elements().get(0)))
+                continue;
+            if (line == selectedLine)
+                highlight(line, selected);
+            line.row.display();
         }
-        description.setText(words);
+        description.setText(selectedLine == null ? "" : selectedLine.row.description(selected));
         texts.forEach(Text::display);
+    }
+
+    // The row, and which one of its elements when there are several
+    private void highlight(Line line, GUI element) {
+        highlight.draw(screenCamera2D(), LEFT, line.top, ROW_WIDTH, line.height, EGUIState.NORMAL);
+        if (line.row.elements().size() == 1)
+            return;
+        element.bounds(bounds);
+        cell.draw(screenCamera2D(), bounds.x, bounds.y, bounds.z - bounds.x, bounds.w - bounds.y, EGUIState.NORMAL);
     }
 
     @Override
     protected void unload() {
-        for (Row<?> row : rows) {
-            row.widget.unload();
-            row.label.unload();
-            if (row.value != null)
-                row.value.unload();
-        }
+        // The group unloaded the elements
+        lines.forEach(line -> line.row.unload());
+        blocks().forEach(IOptionBlock::unload);
         texts.forEach(Text::unload);
         // Its launch may have failed on the way
         if (look != null)
@@ -271,7 +416,7 @@ public final class GreenhouseOptionsScreen extends Screen {
         }
         if (sliderStyle != null)
             sliderStyle.unload();
-        for (ColorDrawable drawable : new ColorDrawable[]{ground, highlight, checked, unchecked}) {
+        for (ColorDrawable drawable : new ColorDrawable[]{ground, highlight, cell, checked, unchecked}) {
             if (drawable != null)
                 drawable.unload();
         }

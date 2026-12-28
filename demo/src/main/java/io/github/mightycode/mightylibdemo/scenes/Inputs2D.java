@@ -1,5 +1,10 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.Gamepad;
@@ -14,7 +19,9 @@ import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.registry.InputsSection;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -39,7 +46,7 @@ import java.util.TreeMap;
  * simulated or not) with the real time of the longest one held and the time without input, the value of each axis, the
  * keys held with their label in the layout of the system and the text typed, two players who read the same actions
  * (demo:duel_...), each with a half of the keyboard and a gamepad, and the inputs the player chose for three actions
- * (input bind). What a real key, a gamepad or the commands input of the console do to them. No free camera: ZQSD, the
+ * (input bind, or the button, that opens the page of the options where they are changed). What a real key, a gamepad or the commands input of the console do to them. No free camera: ZQSD, the
  * arrows, the wheel and the clicks are inputs shown here.
  * R swaps the halves of the keyboard, ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Inputs2D" wait-loaded "input key hold D" "zone keyboard" "?zone"
@@ -53,6 +60,7 @@ public class Inputs2D extends Scene {
     private static final float[] CONTROLS = {940, 490, 320, 210};
 
     private static final float TEXT_SIZE = 14f;
+    private static final float BUTTON_HEIGHT = 28f;
     // The gap between the two columns of the actions, and of the players
     private static final float COLUMN_GAP = 20f;
     private static final Color4f TEXT_COLOR = new Color4f(0.92f, 0.92f, 0.92f, 1f);
@@ -136,6 +144,10 @@ public class Inputs2D extends Scene {
     private ControlsText controls;
     // The options the zone controls was made with: none of its lines moves without them
     private int controlsVersion;
+    // The mouse only: the keys are what the scene shows
+    private GUIGroup buttons;
+    private ButtonStyle buttonStyle;
+    private Button change;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -245,7 +257,20 @@ public class Inputs2D extends Scene {
         text(CONTROLS[0], CONTROLS[1]).setMaxWidth(CONTROLS[2]);
         controls = new ControlsText(engine().controls());
         showControls();
+        makeButton();
         show();
+    }
+
+    private void makeButton() {
+        buttons = new GUIGroup(context());
+        buttons.setupActions(null, null, null, null, null, null, null, null);
+        buttonStyle = new ButtonStyle().setBackground(new ColorDrawable(new Color4f(0.25f, 0.28f, 0.36f, 1f))
+                .setColor(EGUIState.HOVERED, new Color4f(0.3f, 0.45f, 0.75f, 1f)))
+                .setTextColor(EGUIState.NORMAL, TEXT_COLOR);
+        change = buttons.add(new Button(context(), buttonStyle)).setText("Change them")
+                .setPosition(CONTROLS[0], CONTROLS[1] + CONTROLS[3] - BUTTON_HEIGHT)
+                .setSize(CONTROLS[2], BUTTON_HEIGHT);
+        change.text().setFontSize(TEXT_SIZE);
     }
 
     // A text of the scene at this left top corner, in virtual pixels
@@ -287,6 +312,10 @@ public class Inputs2D extends Scene {
         if (controlsVersion != engine().options().version())
             showControls();
         show();
+
+        buttons.update();
+        if (buttons.activated() == change)
+            screens().open(MenuSounds.On(new OptionsScreen().setFirstPage(InputsSection.CONTROLS_PAGE)));
 
         if (input.inputPressed(ActionId.ESCAPE))
             DemoScenes.OpenMenu(sceneManager());
@@ -397,6 +426,7 @@ public class Inputs2D extends Scene {
 
         for (Text text : texts)
             text.display();
+        buttons.display();
         zones.display();
 
         demoHelp.display();
@@ -410,6 +440,8 @@ public class Inputs2D extends Scene {
         // The next scene finds the players as they were declared, whatever was swapped here
         context().getInputManager().players().reset();
 
+        buttons.unload();
+        buttonStyle.unload();
         for (Text text : texts)
             text.unload();
         texts.clear();
