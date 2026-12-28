@@ -112,13 +112,19 @@ class KeyNamesTest {
             assertThrows(IllegalArgumentException.class, () -> KeyboardManager.parseKey(text), text);
     }
 
-    // Whatever the layout of the computer that runs the test: an AZERTY one types "&" on the first
+    // The names an AZERTY layout gives: "&" on the first digit
     @Test
-    void theRowOfTheDigitsIsLabelledByItsDigits() {
-        KeyboardManager keyboard = new KeyboardManager();
-        for (int digit = 0; digit <= 9; ++digit)
-            assertEquals(String.valueOf(digit), keyboard.keyLabel(GLFW.GLFW_KEY_0 + digit));
-        assertEquals("Keypad 1", keyboard.keyLabel(GLFW.GLFW_KEY_KP_1));
+    void theLayoutNamesTheKeysButTheDigitsAndTheKeypad() {
+        assertEquals("Z", KeyNames.Label(GLFW.GLFW_KEY_W, "z"));
+        assertEquals("1", KeyNames.Label(GLFW.GLFW_KEY_1, "&"));
+        assertEquals("0", KeyNames.Label(GLFW.GLFW_KEY_0, "à"));
+        assertEquals("Keypad 1", KeyNames.Label(GLFW.GLFW_KEY_KP_1, "1"));
+        assertEquals("Escape", KeyNames.Label(GLFW.GLFW_KEY_ESCAPE, null));
+        assertEquals("W", KeyNames.Label(GLFW.GLFW_KEY_W, ""));
+
+        KeyboardManager withoutWindow = new KeyboardManager();
+        assertEquals("1", withoutWindow.keyLabel(GLFW.GLFW_KEY_1));
+        assertEquals("W", withoutWindow.keyLabel(GLFW.GLFW_KEY_W));
     }
 
     @Test

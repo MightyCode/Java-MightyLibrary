@@ -11,7 +11,6 @@ import org.lwjgl.glfw.GLFWKeyCallback;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -215,12 +214,7 @@ public final class KeyboardManager {
     public String keyLabel(int key) {
         CheckKey(key);
         // Without window GLFW may not be started: no layout to ask
-        if (windowInfo != null && !KeyNames.IsKeypad(key) && !KeyNames.IsDigit(key)) {
-            String name = glfwGetKeyName(key, 0);
-            if (name != null && !name.isEmpty())
-                return name.toUpperCase(Locale.ROOT);
-        }
-        return KeyNames.Of(key);
+        return KeyNames.Label(key, windowInfo == null ? null : glfwGetKeyName(key, 0));
     }
 
     // The real key now (GLFW); never pressed when the real devices are ignored

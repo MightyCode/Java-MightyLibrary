@@ -110,6 +110,13 @@ final class KeyNames {
         return name != null ? name : "Key " + key;
     }
 
+    // The name the layout gives the key (null or empty: none), but for the digits and the keypad, and the fixed ones
+    static String Label(int key, String layoutName) {
+        if (layoutName == null || layoutName.isEmpty() || IsKeypad(key) || IsDigit(key))
+            return Of(key);
+        return layoutName.toUpperCase(Locale.ROOT);
+    }
+
     // The end of its GLFW_KEY_ constant, or its code when it has none
     static String IdOf(int key) {
         KeyboardManager.CheckKey(key);
@@ -134,7 +141,8 @@ final class KeyNames {
 
     static List<String> Ids() { return ID_LIST; }
 
-    static boolean IsDigit(int key) {
+    // An AZERTY layout names them "&", "É"...: what they type without Shift
+    private static boolean IsDigit(int key) {
         return key >= GLFW_KEY_0 && key <= GLFW_KEY_9;
     }
 
