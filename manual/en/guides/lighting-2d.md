@@ -60,7 +60,8 @@ entity ([[api:EntityWorld#setLighting2D|setLighting2D]]) and moves it with the e
 light: a flame that flickers.
 
 The light objects of a Tiled map become such entities when the game registers [[api:MapLightFactory]] for their class
-(`Light`, for example): their color, intensity, texture, glow in the air and shadows are properties of the object, their
+(`Light`, for example): their color, intensity, texture, glow in the air, shadows and look of the walls (`OccluderLight`)
+are properties of the object, their
 size the box of the object, or the properties `Width` and `Height` of a point object (see [Entities](entities.md)).
 
 ## Shadows
@@ -76,11 +77,21 @@ everything.
   reads an arcade grid (the walls your bodies collide with stop the light by the same pixels);
   [[api:TileMapOccluderGrid#ofProperty|TileMapOccluderGrid.ofProperty]] reads the tiles of a map that have a property
   (`Opaque`, for example). A tile changed is seen at the next frame.
-- **Occluders**: an [[api:Occluder2D]] is a rectangle aligned on the axes, turned off to let the light through (a door).
+- **Occluders**: an [[api:Occluder2D]] is a rectangle, turned around its center with
+  [[api:Occluder2D#setRotation|setRotation]], turned off to let the light through (a door).
   An [[api:Occluder2DComponent]] carries one with its entity (a moving platform casts its shadow).
 - **Depth**: [[api:Lighting2D#setShadowDepth|setShadowDepth]] lets the light go a few pixels into a wall, under the
   faces it reaches: full on the face, it fades to nothing at that depth; 0 keeps the walls dark.
+  Counted in pixels of the camera at zoom 1: zoomed, the band grows with the world.
   [[api:Light2D#setShadowDepth|Light2D.setShadowDepth]] gives one light its own.
+- **Look of the walls**: [[api:Lighting2D#setOccluderLight|setOccluderLight]] chooses how the light looks inside what
+  stops it, for the lighting or for [[api:Light2D#setOccluderLight|one light]]. What is behind stays in the shadow.
+
+| [[api:EOccluderLight2D]] | Inside the first wall the light meets |
+|---|---|
+| `FADE` (default) | full on the lit faces, fading to nothing at the shadow depth |
+| `DARK` | nothing: a sharp limit at the outline, whatever the depth |
+| `LIT` | lit whole, whatever its thickness; tiles that touch each other are one wall |
 
 A light that comes from one point has hard shadows. With a size ([[api:PointLight2D#setSource|setSource]]), their edge
 is soft, wider as the shadow goes away from what casts it, and such a light costs several times one of a point: keep it
@@ -91,7 +102,8 @@ all off (an option of the settings of your game).
 ## Lights from Lua scripts
 
 An entity written in Lua declares its light like its body: a `light` component with its size, color, intensity, glow,
-shadows, the size of its source, and the set and clip of its pattern; an `occluder` component stops the light. The torch of the page
+shadows, the look of the walls it meets (`occluderLight`), the size of its source, and the set and clip of its pattern;
+an `occluder` component stops the light, turned by its `rotation` in degrees. The torch of the page
 [Entity scripts](entity-scripts.md#animate-create-and-wait) is such an entity; the page [Lua API](../reference/lua-api.md)
 lists their fields and functions.
 
@@ -110,7 +122,8 @@ its own fragment shader:
 - For its shadows, [[api:Lighting2D#bindOcclusion|bindOcclusion]] gives its material the occlusion image at each
   drawing (the image grows when the lights reach farther), [[api:Lighting2D#shadowOf|shadowOf]] gives the values its
   vertices carry and [[api:IOcclusion2D#toOcclusion|toOcclusion]] their place in the image; its shader stops the light
-  with `shadow2D` of `utils/shadow2D.glsl`, or `softShadow2D` for a source with a size.
+  with `shadow2D(fragment, shadow)` of `utils/shadow2D.glsl`, or `softShadow2D` for a source with a size: `shadow` is
+  the attribute `aShadow`, passed as it is.
 - The material is yours: free it when the light leaves (here when the scene unloads).
 
 Its shader reads the vertices of [[api:BatchFormats#LIGHT|BatchFormats.LIGHT]] with the vertex shader of the engine.
