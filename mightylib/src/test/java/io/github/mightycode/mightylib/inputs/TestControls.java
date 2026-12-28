@@ -2,7 +2,12 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EnginePluginTestAccess;
+import io.github.mightycode.mightylib.main.ManualExecutor;
+import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
+import io.github.mightycode.mightylib.options.EngineOptions;
+import io.github.mightycode.mightylib.options.internal.OptionsAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.InputsSection;
@@ -12,6 +17,7 @@ import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -37,6 +43,13 @@ final class TestControls {
     // With the actions of the engine, for a player without console
     static Registrations collect(IPlugin... plugins) {
         return EngineRegistry.Collect(EnginePluginTestAccess.plugin(false), List.of(plugins));
+    }
+
+    // As a new run of the engine of the thread: only the files of the folder remain from the previous one
+    static EngineOptions options(Registrations registrations, Path folder, ManualExecutor workers) {
+        workers.runAll();
+        return OptionsAccess.options().create(Engine.current(), registrations.options(), registrations.optionOrder(),
+                registrations.optionPages(), PlayerDataTestAccess.withExecutor(folder, workers), true, List.of());
     }
 
     static List<String> texts(List<IAction> entries) {
