@@ -90,6 +90,6 @@ class OccluderDeclarationTest {
         fixture.assertDisabled(scripted("badrotation"), "scripts/occluder/badrotation.lua:2: components.occluder: "
                 + "rotation: a finite number of degrees, got Infinity");
         fixture.assertDisabled(scripted("unknown"), "scripts/occluder/unknown.lua:2: components.occluder.opaque: "
-                + "unknown field (fields: offset, size, rotation, enabled)");
+                + "unknown field (fields: offset, size, tile, rotation, enabled)");
     }
 }

@@ -76,6 +76,28 @@ class RouteComponentTest {
     }
 
     @Test
+    void theAnchorIsAPointOfTheEntityWhateverTheBoxOfItsBody() {
+        ArcadeWorld2D physics = new ArcadeWorld2D().setPixelsPerUnit(16);
+        EntityWorld world = new EntityWorld();
+        Entity gate = new Entity("gate").setBox(0, 0, 4, 2);
+        ArcadeBodyComponent body = gate.add(new ArcadeBodyComponent(physics.createKinematic(3, 0.5f, 1, 1))
+                .setOffset(3, 0.5f));
+        RouteComponent route = gate.add(new RouteComponent(Route.of(10, 10, 20, 10)).setSpeed(1 / TICK));
+        world.add(gate);
+        assertEquals(8, gate.x(), EPSILON, "the center of the entity on the route, not of its body");
+        assertEquals(9, gate.y(), EPSILON);
+        assertEquals(11, body.body().x(), EPSILON);
+        physics.step(TICK);
+        world.update(TICK);
+        assertEquals(9, gate.x(), EPSILON);
+
+        route.setAnchor(0, 1).stop();
+        route.restore(false, 1, 0);
+        assertEquals(10, gate.x(), EPSILON, "changed in its world");
+        assertEquals(8, gate.y(), EPSILON);
+    }
+
+    @Test
     void pointsToldInTheUpdateOfTheEntity() {
         ArcadeWorld2D physics = new ArcadeWorld2D();
         EntityWorld world = new EntityWorld();

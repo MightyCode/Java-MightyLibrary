@@ -74,7 +74,7 @@ On `self`:
   (at its line for a function), and an entity cannot set them either, `rawset` included;
 - **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
   `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isOnWall`, `isOnCeiling`,
-  `hasGroundAhead`, `isEmbedded`, `isInWorld`, `fits`, `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
+  `hasGroundAhead`, `isEmbedded`, `isInWorld`, `fits`, `box`, `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
   [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
@@ -192,6 +192,7 @@ Its fields, all optional:
 |---|---|
 | `role` | `"actor"` (moved by the physics, the default) or `"kinematic"` (moved by the code, blocks the actors) |
 | `box` | `{x, y, width, height}`: the offset from the top left corner of the entity and the size; the entity keeps its own size |
+| `tile` | the collision boxes drawn on this tile of its tile set instead of `box`, for a tile object ([below](#a-body-drawn-on-a-tile)) |
 | `gravity` | the scale of the gravity of an actor, 1 by default |
 | `categories` | the categories of collision of the body, by name |
 | `collidesWith` | the categories that block, carry and push it, by name: `{"solid"}` by default |
@@ -203,7 +204,8 @@ Its fields, all optional:
 
 The names of the categories are those of your game ([Categories of collision](arcade-physics.md#categories-of-collision)).
 `components` can also be a function of `self.props` that returns the table, to read the properties of the map
-object: `Thief.components = function(props) return { body = { gravity = props.Gravity } } end`.
+object: `Thief.components = function(props) return { body = { gravity = props.Gravity } } end`. Its second argument is
+the object of the map itself, the `self.object` of the entity ([The objects of the map](#the-objects-of-the-map)).
 
 `self.body:move(dx, dy)` moves an actor at once, stopped by what it collides with, and returns where the entity is
 and whether something stopped it: the thief turns back at a wall. A kinematic body moves at the next step instead.
@@ -216,6 +218,30 @@ Without a side, `isOnWall()` answers for both. A step within its `stepHeight` do
 A mistake in `components` (a field or a category unknown, a value of the wrong type, no physics world, a body that
 your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can
 declare components of its own the same way, with `registry.scripting().declarable(...)`.
+
+### A body drawn on a tile
+
+A door placed in Tiled as a tile object may be solid in some places only. Draw its collision boxes on its tile, in the
+collision editor of the tile set, and name the tile: `body` and `occluder` ([2D lighting](lighting-2d.md)) take them.
+
+```lua
+function Door.components(props, object)
+    return {
+        animation = {},
+        body = { role = "kinematic", tile = object.tile },
+        occluder = { tile = object.tile },
+    }
+end
+```
+
+- `tile` is a number in the tile set of the object: `object.tile` is the tile placed, another one may be the closed
+  tile of a door placed open.
+- The boxes are flipped and scaled with the object. A tile without box gives the whole entity; a shape that is not a
+  rectangle gives its box (a warning).
+- A kinematic body takes any number of boxes: `setSolid`, `setVelocity`, `move`, `fits`, `setCategory`, `setMask` and a
+  route act on all of them as one body. An actor takes one.
+- `self.body:box()` gives `x, y, width, height` of the box around them all, even while the door is open: it closes when
+  `#physics.bodiesIn(self.body:box())` is 0.
 
 ## Declaring a hitbox and a hurtbox
 
@@ -281,7 +307,7 @@ Java only places it, with what it must know as properties:
 | `set` | the name of the set; without it, an entity of a tile object is drawn by its tile ([below](#an-entity-drawn-by-its-tile)) |
 | `clip` | the clip played at first: the first of the set by default, the clip of its tile without `set` |
 | `offset` | `{x, y}`: drawn at the top left corner of the entity plus this offset, in units |
-| `flipX` | mirrored left to right; without `set`, as its tile object is |
+| `flipX`, `flipY` | mirrored left to right, top to bottom; without `set`, as its tile object is |
 | `speed` | multiplies the time of every clip, 1 by default |
 | `signalEvents` | each event of a frame is also a signal to the entity itself |
 
@@ -291,7 +317,7 @@ Java only places it, with what it must know as properties:
 | `self.animation:show(clip[, frame])` | poses a clip at a frame (from 0, the last one by default) without its events nor its end: a state as it was left |
 | `self.animation:clip()`, `isFinished()` | the clip played, and whether a clip that does not loop is over |
 | `self.animation:has(clip)`, `frames(clip)` | whether it has that clip, and its number of frames: `false` and 0 while the set of animations loads |
-| `self.animation:setSpeed(s)`, `setFlipX(b)` | the speed of the clip played, the mirror |
+| `self.animation:setSpeed(s)`, `setFlipX(b)`, `setFlipY(b)` | the speed of the clip played, the mirrors |
 | `self.animation:setVisible(b)`, `isVisible()` | draws the animation or not, the clip still played: a blink while invincible |
 | `self.animation:point(name)` | `x, y` of a point of the current frame, in units of the world; `nil` when the frame has not that point |
 | `self.animation:box(name)` | `x, y, width, height` of a box of the current frame |
@@ -421,11 +447,11 @@ tile. The properties `clip`, `repeat` and `direction` of a tile, set in Tiled, n
 [[example:leverTiles.tsj]]
 
 - The clip of the tile of the object plays at first, as in Tiled; `show(clip, -1)` poses the end of a clip that does
-  not loop, still (the panel off, at the end of `switchOff`). The object flipped horizontally in Tiled is drawn
-  mirrored (`flipX`).
+  not loop, still (the panel off, at the end of `switchOff`). The object flipped in Tiled is drawn mirrored (`flipX`,
+  `flipY`).
 - The set is loaded with the map: no batch names it, no script writes its name.
 - A tile set written in the map (not exported as `.tsj`) has no set of animations: the script fails and says so. A
-  rotated object, or one flipped vertically, is drawn without it (a warning).
+  rotated object is drawn without its rotation (a warning).
 
 The list `Doors` is a property of type list whose elements are objects (Tiled 1.12). Each of its objects that made an
 entity is a link of the same name: `self:send("Doors", signal, value)` reaches all of them, in the order of the list,

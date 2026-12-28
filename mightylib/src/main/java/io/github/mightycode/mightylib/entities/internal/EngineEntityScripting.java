@@ -166,8 +166,10 @@ public final class EngineEntityScripting {
                 .docOnlyField(Entity.class, "saved", "The state of the entity kept with its map id, written at once "
                         + "(nil removes a value)")
                 .docOnlyField(Entity.class, "object", "The object of the map of the entity, read-only, nil for an "
-                        + "entity made by the code: id, name, class, shape (rectangle, ellipse, point, polygon, "
-                        + "polyline, tile), x, y, width, height (units of the world, the box before its rotation), "
+                        + "entity made by the code (also the second argument of the function components): id, name, "
+                        + "class, shape (rectangle, ellipse, point, polygon, polyline, tile), tile (the tile of a "
+                        + "tile object in its tile set, nil for another), x, y, width, height (units of the "
+                        + "world, the box before its rotation), "
                         + "rotation (degrees), points (in the world) and localPoints (from its corner), lists of "
                         + "{x, y} from 1")
                 .docOnlyMethod(Entity.class, "objectOf", ScriptSignature.of("The object a property of the object of "
@@ -249,6 +251,9 @@ public final class EngineEntityScripting {
                 .function("setFlipX", ScriptSignature.of("Mirrors the frames left to right, or back")
                                 .argument("flipped", EScriptType.BOOLEAN),
                         (animation, call) -> animation.setFlipX(call.bool(0)))
+                .function("setFlipY", ScriptSignature.of("Mirrors the frames top to bottom, or back")
+                                .argument("flipped", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.setFlipY(call.bool(0)))
                 .function("isVisible", ScriptSignature.of("Drawn or not").returns("visible", EScriptType.BOOLEAN),
                         (animation, call) -> call.result(animation.isVisible()))
                 .function("setVisible", ScriptSignature.of("Draws the animation or not: the clip keeps playing")
@@ -327,19 +332,21 @@ public final class EngineEntityScripting {
                 .function("fits", ScriptSignature.of("Whether the body overlaps no solid cell of the grid nor a solid "
                                 + "box of a cell (one-way cells and the bodies ignored): where it is, or out of the "
                                 + "physics world where setSolid(true) would put it, at the entity (an object carried "
-                                + "about to be put down)")
+                                + "about to be put down); every box of the body")
                                 .returns("fits", EScriptType.BOOLEAN),
                         (body, call) -> {
-                            ArcadeBody arcade = Body(body);
-                            try {
-                                Entity entity = body.entity();
-                                call.result(arcade.isInWorld() || entity == null ? arcade.world().fits(arcade)
-                                        : arcade.world().fits(entity.x() + body.offsetX(),
-                                        entity.y() + body.offsetY(), arcade.width(), arcade.height()));
-                            } catch (IllegalArgumentException e) {
-                                throw new ScriptException("body:fits: " + e.getMessage());
-                            }
+                            boolean fits = Fits(body, Body(body));
+                            for (int i = 0; fits && i < body.parts().size(); ++i)
+                                fits = Fits(body, body.parts().get(i));
+                            call.result(fits);
                         })
+                .function("box", ScriptSignature.of("The box around the body (around all its boxes with tile), units "
+                                + "of the world: its top left corner and its size; out of the physics world, where "
+                                + "setSolid(true) would put it (what stands in the way of a door that closes: "
+                                + "physics.bodiesIn(self.body:box()))")
+                                .returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER)
+                                .returns("width", EScriptType.NUMBER).returns("height", EScriptType.NUMBER),
+                        EngineEntityScripting::BodyBox)
                 .function("setSolid", ScriptSignature.of("Out of the physics world (nothing hits it, the entity no "
                                 + "longer follows it) or back at the place of the entity")
                                 .argument("solid", EScriptType.BOOLEAN),
@@ -356,7 +363,9 @@ public final class EngineEntityScripting {
                         (body, call) -> {
                             ArcadeBody arcade = Body(body);
                             int bit = Bit(arcade, call, "setCategory");
-                            arcade.setCategories(call.bool(1) ? arcade.categories() | bit : arcade.categories() & ~bit);
+                            SetCategory(arcade, bit, call.bool(1));
+                            for (ArcadeBody part : body.parts())
+                                SetCategory(part, bit, call.bool(1));
                         })
                 .function("setMask", ScriptSignature.of("Whether the body collides with a category (blocked, carried "
                                 + "and pushed by it)").argument("name", EScriptType.SYMBOL)
@@ -364,7 +373,9 @@ public final class EngineEntityScripting {
                         (body, call) -> {
                             ArcadeBody arcade = Body(body);
                             int bit = Bit(arcade, call, "setMask");
-                            arcade.setMask(call.bool(1) ? arcade.mask() | bit : arcade.mask() & ~bit);
+                            SetMask(arcade, bit, call.bool(1));
+                            for (ArcadeBody part : body.parts())
+                                SetMask(part, bit, call.bool(1));
                         })
                 .function("inCategory", ScriptSignature.of("Whether the body is in a category of collision")
                                 .argument("name", EScriptType.SYMBOL).returns("in", EScriptType.BOOLEAN),
@@ -385,6 +396,10 @@ public final class EngineEntityScripting {
                                 + "kinematic (moved by the code, blocks the actors)")
                         .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
                                 + "corner of the entity and the size, units; the box of the entity by default")
+                        .field("tile", EScriptFieldType.INTEGER, "The collision boxes drawn in the editor on this "
+                                + "tile of the tile set of the object (a tile object), instead of box: one box for "
+                                + "an actor, any number for a kinematic body, which moves them together; the whole "
+                                + "entity for a tile without box")
                         .field("gravity", EScriptFieldType.NUMBER, "The scale of the gravity of an actor, 1 by default")
                         .field("categories", EScriptFieldType.STRINGS, "The categories of collision of the body: "
                                 + "{\"actor\"} for an actor, {\"solid\"} for a kinematic solid by default")
@@ -653,19 +668,46 @@ public final class EngineEntityScripting {
         else
             throw new ScriptException("role: actor or kinematic, not '" + roleName + "'");
 
+        List<Vector4f> boxes = BodyBoxes(entity, fields, role);
+        ArcadeBodyComponent component = null;
+        for (Vector4f box : boxes) {
+            ArcadeBody body = ReadBodyBox(entity, fields, physics, role, box);
+            if (component == null)
+                component = new ArcadeBodyComponent(body);
+            else
+                component.addPart(body);
+        }
+        if (fields.has("box") || fields.has("tile"))
+            component.setOffset(boxes.get(0).x, boxes.get(0).y);
+        return component;
+    }
+
+    // The boxes declared, from the top left corner of the entity, units: one, or those of a tile
+    private static List<Vector4f> BodyBoxes(Entity entity, DeclaredFields fields, EArcadeRole role) {
         double[] box = fields.numbers("box");
         if (box != null && box.length != 4)
             throw new ScriptException("box: 4 numbers {x, y, width, height}, got " + box.length);
-        float x = box == null ? 0 : (float) box[0];
-        float y = box == null ? 0 : (float) box[1];
-        float width = box == null ? entity.width() : (float) box[2];
-        float height = box == null ? entity.height() : (float) box[3];
+        if (!fields.has("tile"))
+            return List.of(box == null ? new Vector4f(0, 0, entity.width(), entity.height())
+                    : new Vector4f((float) box[0], (float) box[1], (float) box[2], (float) box[3]));
+        if (box != null)
+            throw new ScriptException("tile: the boxes of a tile or box, not both");
+        List<Vector4f> boxes = TileBoxes.Declared(entity, fields.integer("tile", 0));
+        if (boxes.size() > 1 && role == EArcadeRole.ACTOR)
+            throw new ScriptException("tile: " + boxes.size() + " boxes on the tile " + fields.integer("tile", 0)
+                    + ", an actor has one: role = \"kinematic\" for several");
+        return boxes;
+    }
 
+    // A box of the body with the settings of the declaration, out of the physics world
+    private static ArcadeBody ReadBodyBox(Entity entity, DeclaredFields fields, ArcadeWorld2D physics,
+                                          EArcadeRole role, Vector4f box) {
         ArcadeBody body;
         try {
-            body = PhysicsAccess.arcadeWorld().makeBody(physics, role, entity.x() + x, entity.y() + y, width, height);
+            body = PhysicsAccess.arcadeWorld().makeBody(physics, role, entity.x() + box.x, entity.y() + box.y, box.z,
+                    box.w);
         } catch (IllegalArgumentException e) {
-            throw new ScriptException("box: " + e.getMessage());
+            throw new ScriptException((fields.has("tile") ? "tile: " : "box: ") + e.getMessage());
         }
 
         if (fields.has("gravity"))
@@ -692,11 +734,64 @@ public final class EngineEntityScripting {
             body.setCategories(Mask(categories, fields.strings("categories"), "categories"));
         if (fields.has("collidesWith"))
             body.setMask(Mask(categories, fields.strings("collidesWith"), "collidesWith"));
+        return body;
+    }
 
-        ArcadeBodyComponent component = new ArcadeBodyComponent(body);
-        if (box != null)
-            component.setOffset(x, y);
-        return component;
+    private static void SetCategory(ArcadeBody body, int bit, boolean active) {
+        body.setCategories(active ? body.categories() | bit : body.categories() & ~bit);
+    }
+
+    private static void SetMask(ArcadeBody body, int bit, boolean active) {
+        body.setMask(active ? body.mask() | bit : body.mask() & ~bit);
+    }
+
+    // The left side of a box of the body in the world, units: out of the physics world, where setSolid(true) puts it
+    private static float BoxX(ArcadeBodyComponent component, ArcadeBody box) {
+        ArcadeBody body = component.body();
+        Entity entity = component.entity();
+        if (body.isInWorld() || entity == null)
+            return box.x();
+        return entity.x() + component.offsetX() + (box.pixelX() - body.pixelX()) / body.world().pixelsPerUnit();
+    }
+
+    // Its top side
+    private static float BoxY(ArcadeBodyComponent component, ArcadeBody box) {
+        ArcadeBody body = component.body();
+        Entity entity = component.entity();
+        if (body.isInWorld() || entity == null)
+            return box.y();
+        return entity.y() + component.offsetY() + (box.pixelY() - body.pixelY()) / body.world().pixelsPerUnit();
+    }
+
+    // Whether a box of the body overlaps nothing solid of the grid, where it is or would be put back
+    private static boolean Fits(ArcadeBodyComponent component, ArcadeBody box) {
+        try {
+            return box.isInWorld() || component.entity() == null ? box.world().fits(box)
+                    : box.world().fits(BoxX(component, box), BoxY(component, box), box.width(), box.height());
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("body:fits: " + e.getMessage());
+        }
+    }
+
+    // body:box
+    private static void BodyBox(ArcadeBodyComponent component, IHostCall call) {
+        ArcadeBody body = Body(component);
+        float left = BoxX(component, body);
+        float top = BoxY(component, body);
+        float right = left + body.width();
+        float bottom = top + body.height();
+        for (ArcadeBody part : component.parts()) {
+            float x = BoxX(component, part);
+            float y = BoxY(component, part);
+            left = Math.min(left, x);
+            top = Math.min(top, y);
+            right = Math.max(right, x + part.width());
+            bottom = Math.max(bottom, y + part.height());
+        }
+        call.result(left);
+        call.result(top);
+        call.result(right - left);
+        call.result(bottom - top);
     }
 
     private static int Mask(CollisionCategories categories, List<String> names, String field) {

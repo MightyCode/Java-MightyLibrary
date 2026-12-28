@@ -29,7 +29,12 @@ final class ArcadeSolver {
     private int groupCount;
     // Actors a kinematic solid could not push in its current pixel: crushed if it goes on
     private ArcadeBody[] crushed = new ArcadeBody[8];
+    // The solid that crushes each of them (a part of the set that moves)
+    private ArcadeBody[] crushers = new ArcadeBody[8];
     private int crushedCount;
+    // The kinematic solids of the current one-pixel move: a solid, then the solids attached to it
+    private ArcadeBody[] movers = new ArcadeBody[4];
+    private int moverCount;
 
     private int moveMark;
     private int checkMark;
@@ -88,7 +93,7 @@ final class ArcadeSolver {
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
-            if (body.role() == EArcadeRole.KINEMATIC)
+            if (body.role() == EArcadeRole.KINEMATIC && body.attachedTo == null)
                 stepKinematic(body, seconds);
         }
 
@@ -143,17 +148,19 @@ final class ArcadeSolver {
 
     // ---- Kinematic solids ----
 
+    // With the solids attached to it: one rigid set, moved pixel by pixel together
     private void stepKinematic(ArcadeBody body, float seconds) {
         body.remainderX += body.velocityX * pixelsPerUnit * seconds + body.pendingX;
         body.remainderY += body.velocityY * pixelsPerUnit * seconds + body.pendingY;
         body.pendingX = 0;
         body.pendingY = 0;
+        findMovers(body);
 
         int moveX = Math.round(body.remainderX);
         body.remainderX -= moveX;
         int signX = Integer.signum(moveX);
         for (int left = moveX; left != 0; left -= signX) {
-            if (!moveKinematic(body, X, signX)) {
+            if (!moveKinematic(X, signX)) {
                 body.remainderX = 0;
                 break;
             }
@@ -163,35 +170,40 @@ final class ArcadeSolver {
         body.remainderY -= moveY;
         int signY = Integer.signum(moveY);
         for (int left = moveY; left != 0; left -= signY) {
-            if (!moveKinematic(body, Y, signY)) {
+            if (!moveKinematic(Y, signY)) {
                 body.remainderY = 0;
                 break;
             }
         }
+        for (int i = 0; i < moverCount; ++i)
+            movers[i] = null;
+        moverCount = 0;
     }
 
-    // One pixel of a kinematic solid, pushing the actors it enters; false when an incompressible actor stops it.
-    // An actor it cannot push is crushed: the solid goes on through it.
-    private boolean moveKinematic(ArcadeBody solid, int axis, int sign) {
+    // The solid and the solids attached to it that are in the world
+    private void findMovers(ArcadeBody solid) {
+        moverCount = 0;
+        movers = append(movers, moverCount++, solid);
+        for (int i = 0; i < solid.attachedCount; ++i) {
+            ArcadeBody part = solid.attached[i];
+            if (part.role() == EArcadeRole.KINEMATIC && part.inWorld)
+                movers = append(movers, moverCount++, part);
+        }
+    }
+
+    // One pixel of the movers, pushing the actors they enter; false when an incompressible actor stops them.
+    // An actor they cannot push is crushed: the solids go on through it.
+    private boolean moveKinematic(int axis, int sign) {
         ++moveMark;
         ++checkMark;
         groupCount = 0;
         crushedCount = 0;
         stuckIncompressible = false;
 
-        int start = searchEntering(solid, axis, sign);
-        for (int i = start; i < foundCount; ++i) {
-            ArcadeBody actor = found[i];
-            if (actor.role() != EArcadeRole.ACTOR || !pushes(solid, actor, axis, sign))
-                continue;
-
-            int groupStart = groupCount;
-            if (!canMove(actor, axis, sign, true, 1)) {
-                dropGroupAfter(groupStart);
-                crushed = append(crushed, crushedCount++, actor);
-            }
-        }
-        truncate(start);
+        for (int i = 0; i < moverCount; ++i)
+            movers[i].leavingMark = moveMark;
+        for (int i = 0; i < moverCount; ++i)
+            pushEntered(movers[i], axis, sign);
 
         if (stuckIncompressible) {
             groupCount = 0;
@@ -199,13 +211,45 @@ final class ArcadeSolver {
             return false;
         }
 
-        moveGroup(solid, axis, sign);
+        moveGroup(true, axis, sign);
         for (int i = 0; i < crushedCount; ++i) {
-            events.crush(crushed[i], solid);
+            events.crush(crushed[i], crushers[i]);
             crushed[i] = null;
+            crushers[i] = null;
         }
         crushedCount = 0;
         return true;
+    }
+
+    // The actors a solid enters: in the group when they can move, else crushed (once, by the first part of a set)
+    private void pushEntered(ArcadeBody solid, int axis, int sign) {
+        int start = searchEntering(solid, axis, sign);
+        for (int i = start; i < foundCount; ++i) {
+            ArcadeBody actor = found[i];
+            if (actor.role() != EArcadeRole.ACTOR || !pushes(solid, actor, axis, sign) || isCrushed(actor))
+                continue;
+
+            int groupStart = groupCount;
+            if (!canMove(actor, axis, sign, true, 1)) {
+                dropGroupAfter(groupStart);
+                crushed = append(crushed, crushedCount, actor);
+                crushers = append(crushers, crushedCount++, solid);
+            }
+        }
+        truncate(start);
+    }
+
+    private boolean isCrushed(ArcadeBody actor) {
+        for (int i = 0; i < crushedCount; ++i) {
+            if (crushed[i] == actor)
+                return true;
+        }
+        return false;
+    }
+
+    // Whether this solid is about to move with the current one-pixel move: it leaves the way of what it pushes
+    private boolean leaves(ArcadeBody solid) {
+        return solid.leavingMark == moveMark && solid.moveMark != moveMark;
     }
 
     // Whether a kinematic solid pushes this actor it enters
@@ -485,7 +529,7 @@ final class ArcadeSolver {
             return false;
         }
 
-        moveGroup(null, axis, sign);
+        moveGroup(false, axis, sign);
         return true;
     }
 
@@ -553,7 +597,7 @@ final class ArcadeSolver {
         for (int i = start; i < foundCount && movable; ++i) {
             ArcadeBody other = found[i];
             if (other.role() == EArcadeRole.KINEMATIC) {
-                movable = !blocksActor(other, body, axis, sign);
+                movable = leaves(other) || !blocksActor(other, body, axis, sign);
             } else {
                 boolean rider = up && other.carrier == body;
                 if (!rider && !blocksActor(other, body, axis, sign))
@@ -579,19 +623,20 @@ final class ArcadeSolver {
         return actor.sees(other);
     }
 
-    // The group checked can move: the mover (a kinematic solid, or null) and the group move by one pixel, then the
-    // riders of all of them are carried, the front ones first
-    private void moveGroup(ArcadeBody mover, int axis, int sign) {
+    // The group checked can move: the movers (withMovers: the kinematic solids) and the group move by one pixel, then
+    // the riders of all of them are carried, the front ones first
+    private void moveGroup(boolean withMovers, int axis, int sign) {
         int riders = foundCount;
+        int solids = withMovers ? moverCount : 0;
         ++searchMark;
-        if (mover != null)
-            findRiders(mover);
+        for (int i = 0; i < solids; ++i)
+            findRiders(movers[i]);
         for (int i = 0; i < groupCount; ++i)
             findRiders(group[i]);
         sortFrontFirst(riders, axis, sign);
 
-        if (mover != null)
-            shift(mover, axis, sign);
+        for (int i = 0; i < solids; ++i)
+            shift(movers[i], axis, sign);
         for (int i = 0; i < groupCount; ++i) {
             shift(group[i], axis, sign);
             group[i] = null;
@@ -606,7 +651,7 @@ final class ArcadeSolver {
             ++checkMark;
             groupCount = 0;
             if (canMove(rider, axis, sign, false, 1))
-                moveGroup(null, axis, sign);
+                moveGroup(false, axis, sign);
             else
                 groupCount = 0;
         }

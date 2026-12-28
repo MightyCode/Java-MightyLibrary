@@ -194,12 +194,15 @@ class Lighting2DOcclusionGLTest {
         EntityWorld world = new EntityWorld();
         try (Views.Scope ignored = Views.enter(scene)) {
             Entity early = new Entity("early").setPosition(2f, 2f).setSize(1f, 1f);
-            Occluder2DComponent waiting = early.add(new Occluder2DComponent());
+            Occluder2DComponent waiting = early.add(new Occluder2DComponent().addBox(0f, 2f, 1f, 1f));
             world.add(early);
             assertNull(waiting.occluder().getLighting(), "no lighting yet: it waits");
 
             world.setLighting2D(scene.lighting);
             assertSame(scene.lighting, waiting.occluder().getLighting(), "moved to the lighting given");
+            assertSame(scene.lighting, waiting.occluder(1).getLighting(), "with its other rectangle");
+            waiting.addBox(0f, 4f, 1f, 1f);
+            assertSame(scene.lighting, waiting.occluder(2).getLighting(), "added while in it");
             Entity late = new Entity("late").setPosition(10f, 6f).setSize(2f, 1f);
             Occluder2DComponent carried = late.add(new Occluder2DComponent());
             world.add(late);
@@ -207,8 +210,11 @@ class Lighting2DOcclusionGLTest {
         }
         runner.frames(1);
         Pixels pixels = new Pixels(scene.lighting);
-        assertEquals(2, scene.lighting.lastOccluders());
+        assertEquals(4, scene.lighting.lastOccluders());
         assertEquals(255, pixels.at(40, 40), "the box of the early entity");
+        assertEquals(0, pixels.at(40, 56), "between its rectangles");
+        assertEquals(255, pixels.at(40, 72));
+        assertEquals(255, pixels.at(40, 104));
         assertEquals(255, pixels.at(191, 104), "the box of the late entity");
         assertEquals(0, pixels.at(192, 104));
 

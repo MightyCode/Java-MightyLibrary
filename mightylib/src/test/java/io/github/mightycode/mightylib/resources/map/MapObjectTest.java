@@ -1,7 +1,11 @@
 package io.github.mightycode.mightylib.resources.map;
 
+import io.github.mightycode.mightylib.resources.texture.TextureData;
+import org.joml.Vector2i;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,6 +27,36 @@ class MapObjectTest {
         assertEquals(0f, polygon.pointY(1));
         assertEquals(0f, polygon.pointX(2));
         assertEquals(18f, polygon.pointY(2));
+    }
+
+    @Test
+    void theZonesOfATileAsTheObjectShowsThem() {
+        TileSet tileSet = new TileSet("door", "door.tsj");
+        tileSet.setTileSize(new TextureData("door", "door.png"), new Vector2i(16, 32));
+        tileSet.setTilesNumberAxis(4, 1);
+        tileSet.setTile(1, MapProperties.EMPTY, List.of(
+                TileShape.box(EMapObjectShape.RECTANGLE, 0, 0, 7, 8, "high", MapProperties.EMPTY),
+                TileShape.path(EMapObjectShape.POLYGON, 0, 16, new float[]{0, 0, 4, 0, 4, 16}, "low",
+                        MapProperties.EMPTY)));
+
+        // Placed open (tile 0), twice as wide, flipped left to right: the zones of its closed tile
+        MapObject door = MapObject.builder(1).tile(100, 100, 32, 32, tileSet, 0, 4).build();
+        assertEquals(List.of(), door.tileShapes(0));
+        List<TileShape> zones = door.tileShapes(1);
+        assertEquals(2, zones.size());
+        assertEquals(18f, zones.get(0).x(), "from the corner of the object, at its size");
+        assertEquals(0f, zones.get(0).y());
+        assertEquals(14f, zones.get(0).width());
+        assertEquals(8f, zones.get(0).height());
+        assertEquals("high", zones.get(0).name());
+        assertEquals(24f, zones.get(1).x());
+        assertEquals(8f, zones.get(1).pointX(0));
+        assertEquals(0f, zones.get(1).pointX(1));
+
+        assertThrows(IllegalArgumentException.class, () -> door.tileShapes(4));
+        assertThrows(IllegalArgumentException.class, () -> door.tileShapes(-1));
+        assertThrows(IllegalStateException.class,
+                () -> MapObject.builder(2).rectangle(0, 0, 1, 1).build().tileShapes(0));
     }
 
     @Test

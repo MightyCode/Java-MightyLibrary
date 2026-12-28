@@ -76,8 +76,8 @@ public final class ArcadeBody {
 
     // Place in the list of the bodies of the world (order of the steps and of the searches)
     int index;
-    // Kinematic solid this actor is attached to (carried whatever its place), null for none, and the actors attached
-    // to this kinematic solid
+    // Kinematic solid this body is attached to (an actor carried whatever its place, a solid moved with it), null for
+    // none, and the bodies attached to this kinematic solid
     ArcadeBody attachedTo;
     ArcadeBody[] attached = NO_BODIES;
     int attachedCount;
@@ -109,6 +109,8 @@ public final class ArcadeBody {
     boolean checkResult;
     // Mark of the current search, to list a body once
     int searchMark;
+    // Mark of the one-pixel move this kinematic solid makes, from its checks
+    int leavingMark;
 
     // Cells of the spatial hash of the solver listing this body (columns and rows included), mark of its queries
     boolean inHash;
@@ -228,7 +230,7 @@ public final class ArcadeBody {
     /**
      * Places the top left corner, in units, without any collision (a teleport: the game places the body where it
      * fits, drawn there at once: {@link #resetInterpolation()}). The nearest pixel becomes the position, the rest the
-     * remainder.
+     * remainder. The kinematic solids attached to this one ({@link #attachTo}) are placed with it.
      */
     public ArcadeBody setPosition(float x, float y) {
         float ppu = world.pixelsPerUnit();
@@ -237,13 +239,28 @@ public final class ArcadeBody {
         if (!Float.isFinite(pixelX) || !Float.isFinite(pixelY))
             throw new IllegalArgumentException("Position not finite: " + x + ", " + y);
 
+        int fromX = this.x;
+        int fromY = this.y;
         this.x = Math.round(pixelX);
         this.y = Math.round(pixelY);
         this.remainderX = pixelX - this.x;
         this.remainderY = pixelY - this.y;
         if (inWorld)
             world.solver().moved(this);
+        for (int i = 0; i < attachedCount; ++i) {
+            if (attached[i].role == EArcadeRole.KINEMATIC)
+                attached[i].shiftBy(this.x - fromX, this.y - fromY);
+        }
         return resetInterpolation();
+    }
+
+    // A solid placed with the one it is attached to, in physics pixels
+    private void shiftBy(int dx, int dy) {
+        x += dx;
+        y += dy;
+        if (inWorld)
+            world.solver().moved(this);
+        resetInterpolation();
     }
 
     /**
@@ -273,6 +290,8 @@ public final class ArcadeBody {
      */
     public ArcadeBody moveBy(float dx, float dy) {
         requireKinematic("moveBy");
+        if (attachedTo != null)
+            return this;
         float ppu = world.pixelsPerUnit();
         pendingX += dx * ppu;
         pendingY += dy * ppu;
@@ -286,6 +305,8 @@ public final class ArcadeBody {
      */
     public ArcadeBody moveTo(float x, float y) {
         requireKinematic("moveTo");
+        if (attachedTo != null)
+            return this;
         float ppu = world.pixelsPerUnit();
         pendingX = x * ppu - (this.x + remainderX);
         pendingY = y * ppu - (this.y + remainderY);
@@ -548,30 +569,50 @@ public final class ArcadeBody {
     // ---- Attachment ----
 
     /**
-     * Attaches this actor to a kinematic solid: carried by each of its moves wherever the actor is (a climber on a
-     * moving grating, a rider held), instead of the body it stands on. Carried only where it fits: a wall stops it,
-     * the solid goes on. The actor still moves by its own velocity (a climber sets its gravity scale to 0). Kept while
-     * one of them is removed from the world (carried again once both are back).
+     * Attaches this body to a kinematic solid.
+     * <p>
+     * An actor is carried by each move of the solid wherever the actor is (a climber on a moving grating, a rider
+     * held), instead of the body it stands on. Carried only where it fits: a wall stops it, the solid goes on. The
+     * actor still moves by its own velocity (a climber sets its gravity scale to 0).
+     * <p>
+     * A kinematic solid becomes a part of that solid, at its place now (a door or a platform made of several boxes):
+     * both move together, pixel by pixel, pushing and carrying the actors as one; an incompressible actor stops both.
+     * The part has no move of its own: its velocity, {@link #moveBy} and {@link #moveTo} do nothing while it is
+     * attached. {@link #setPosition} still changes its place from the solid.
+     * <p>
+     * Kept while one of them is removed from the world (moved again once both are back): a part stays there, still and
+     * solid, when its solid alone is removed.
      * @param solid a kinematic solid of the same world, replaces the previous attachment
-     * @throws IllegalArgumentException for a body of another world, an actor, or itself
-     * @throws IllegalStateException if this body is a kinematic solid
+     * @throws IllegalArgumentException for a body of another world, an actor, or itself; for a kinematic solid, a
+     *                                  solid that is a part itself
+     * @throws IllegalStateException if this body is a kinematic solid that has parts
      */
     public ArcadeBody attachTo(ArcadeBody solid) {
         Objects.requireNonNull(solid, "solid");
-        if (role != EArcadeRole.ACTOR)
-            throw new IllegalStateException("Only an actor is attached, not " + this);
         if (solid.world != world || solid == this || solid.role != EArcadeRole.KINEMATIC)
-            throw new IllegalArgumentException("An actor is attached to a kinematic solid of its world, not " + solid);
+            throw new IllegalArgumentException("A body is attached to a kinematic solid of its world, not " + solid);
+        if (role == EArcadeRole.KINEMATIC) {
+            // One level: a set is a solid and its parts
+            if (solid.attachedTo != null)
+                throw new IllegalArgumentException("Attached to " + solid + ", itself a part of " + solid.attachedTo);
+            for (int i = 0; i < attachedCount; ++i) {
+                if (attached[i].role == EArcadeRole.KINEMATIC)
+                    throw new IllegalStateException("A solid with parts is not attached: " + this);
+            }
+        }
 
         detach();
         if (solid.attachedCount == solid.attached.length)
             solid.attached = Arrays.copyOf(solid.attached, Math.max(2, solid.attachedCount * 2));
         solid.attached[solid.attachedCount++] = this;
         attachedTo = solid;
+        // A part asks for no move: nothing left to add once detached
+        pendingX = 0;
+        pendingY = 0;
         return this;
     }
 
-    /** Ends the attachment of {@link #attachTo}; does nothing if the actor is not attached. */
+    /** Ends the attachment of {@link #attachTo}; does nothing if the body is not attached. */
     public ArcadeBody detach() {
         ArcadeBody solid = attachedTo;
         if (solid == null)
@@ -588,7 +629,7 @@ public final class ArcadeBody {
         return this;
     }
 
-    /** The kinematic solid this actor is attached to, {@code null} for none. */
+    /** The kinematic solid this body is attached to, {@code null} for none. */
     public ArcadeBody attachedTo() {
         return attachedTo;
     }

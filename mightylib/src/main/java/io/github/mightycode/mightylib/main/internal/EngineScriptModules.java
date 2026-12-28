@@ -335,6 +335,14 @@ public final class EngineScriptModules {
         return physics;
     }
 
+    // Whether other bodies may be of the same entity: a part, or a body with parts
+    private static boolean isInSet(ArcadeBody body) {
+        if (body.attachedTo() != null)
+            return true;
+        ArcadeBodyComponent component = ((Entity) body.userData()).component(ArcadeBodyComponent.class);
+        return component != null && !component.parts().isEmpty();
+    }
+
     private void bodiesIn(IHostCall call) {
         ArcadeWorld2D physics = physics(call);
         Entity caller = ScriptComponent.callingEntity(call);
@@ -365,7 +373,8 @@ public final class EngineScriptModules {
             }
             for (int index = 0; index < bodies.size(); ++index) {
                 Object data = bodies.get(index).userData();
-                if (data instanceof Entity && data != caller)
+                // Once for a body of several boxes, whose parts are bodies of the same entity
+                if (data instanceof Entity && data != caller && !(isInSet(bodies.get(index)) && found.contains(data)))
                     found.add((Entity) data);
             }
             ScriptComponent.results(call, found);

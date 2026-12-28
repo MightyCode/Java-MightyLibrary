@@ -98,6 +98,38 @@ class Occluder2DComponentTest {
         assertEquals(2f, component.occluder().getWidth());
     }
 
+    // Two rectangles, a gap between them: placed each at its offset, turned as one, on and off together
+    @Test
+    void severalRectangles() {
+        Entity door = new Entity("door").setBox(10, 20, 1, 4);
+        Occluder2DComponent component = door.add(new Occluder2DComponent().setSize(1, 1).addBox(0, 2, 1, 2));
+        world.add(door);
+        assertEquals(2, component.boxCount());
+        assertSame(component.occluder(), component.occluder(0));
+        Occluder2D low = component.occluder(1);
+        assertEquals(2f, low.getHeight());
+        anchorOf(component, placed);
+        assertEquals(new Vector2f(10.5f, 20.5f), placed);
+        low.getAnchor().position(low, placed);
+        assertEquals(new Vector2f(10.5f, 23f), placed);
+
+        // Around (10.5, 22), the center of both; a quarter turn puts the top one on the right
+        component.setRotation((float) Math.PI / 2);
+        assertEquals(component.rotation(), low.getRotation());
+        anchorOf(component, placed);
+        assertEquals(12f, placed.x, 1e-4f);
+        assertEquals(22f, placed.y, 1e-4f);
+        low.getAnchor().position(low, placed);
+        assertEquals(9.5f, placed.x, 1e-4f);
+        assertEquals(22f, placed.y, 1e-4f);
+
+        component.setEnabled(false);
+        assertFalse(low.isEnabled());
+        component.addBox(0, 0, 1, 1);
+        assertFalse(component.occluder(2).isEnabled(), "off like the others");
+        assertThrows(IllegalArgumentException.class, () -> component.addBox(0, 0, -1, 1));
+    }
+
     @Test
     void anOccluderOnACarriedEntityFollowsItsCarrier() {
         Walker platform = new Walker("platform", 3, 0);

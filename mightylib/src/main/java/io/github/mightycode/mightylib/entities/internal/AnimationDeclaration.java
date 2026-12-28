@@ -31,6 +31,7 @@ public final class AnimationDeclaration {
             .field("offset", EScriptFieldType.NUMBERS, "{x, y}: drawn at the top left corner of the entity plus "
                     + "this offset, units; {0, 0} by default")
             .field("flipX", EScriptFieldType.BOOLEAN, "Mirrored left to right; without set, as its tile object is")
+            .field("flipY", EScriptFieldType.BOOLEAN, "Mirrored top to bottom; without set, as its tile object is")
             .field("speed", EScriptFieldType.NUMBER, "Multiplies the time of every clip, negative: backwards; 1 by default")
             .field("signalEvents", EScriptFieldType.BOOLEAN, "Each event is also a signal to the entity itself");
 
@@ -40,16 +41,18 @@ public final class AnimationDeclaration {
     public final float offsetX;
     public final float offsetY;
     public final boolean flipX;
+    public final boolean flipY;
     public final float speed;
     public final boolean signalEvents;
 
-    private AnimationDeclaration(String set, String clip, float offsetX, float offsetY, boolean flipX, float speed,
-                                 boolean signalEvents) {
+    private AnimationDeclaration(String set, String clip, float offsetX, float offsetY, boolean flipX, boolean flipY,
+                                 float speed, boolean signalEvents) {
         this.set = set;
         this.clip = clip;
         this.offsetX = offsetX;
         this.offsetY = offsetY;
         this.flipX = flipX;
+        this.flipY = flipY;
         this.speed = speed;
         this.signalEvents = signalEvents;
     }
@@ -74,6 +77,7 @@ public final class AnimationDeclaration {
         if (clip != null && clip.isEmpty())
             throw new ScriptException("clip: an empty name");
         boolean flipX = fields.bool("flipX", false);
+        boolean flipY = fields.bool("flipY", false);
         if (set == null) {
             MapObject object = entity == null ? null : entity.mapObject();
             if (object == null || object.tileSet() == null)
@@ -90,9 +94,10 @@ public final class AnimationDeclaration {
             int flip = (orientation / 4) % 4;
             if (!fields.has("flipX"))
                 flipX = (flip & 1) != 0;
-            if ((flip & 2) != 0 || orientation % 4 != 0)
-                Logger.Warn(Logger.CATEGORY_ENTITIES, entity + ": its tile object is rotated or flipped vertically, "
-                        + "drawn without");
+            if (!fields.has("flipY"))
+                flipY = (flip & 2) != 0;
+            if (object.rotation() != 0 || orientation % 4 != 0)
+                Logger.Warn(Logger.CATEGORY_ENTITIES, entity + ": its tile object is rotated, drawn without");
         } else if (set.isEmpty()) {
             throw new ScriptException("set: the name of a set of animations is required");
         }
@@ -103,7 +108,7 @@ public final class AnimationDeclaration {
         if (Double.isNaN(speed) || Double.isInfinite(speed))
             throw new ScriptException("speed: a finite number, got " + speed);
         return new AnimationDeclaration(set, clip, offset == null ? 0 : (float) offset[0],
-                offset == null ? 0 : (float) offset[1], flipX, (float) speed, fields.bool("signalEvents", false));
+                offset == null ? 0 : (float) offset[1], flipX, flipY, (float) speed, fields.bool("signalEvents", false));
     }
 
     /**
@@ -121,7 +126,7 @@ public final class AnimationDeclaration {
             // No view to draw it through: a mistake of the script or of its caller, said as such
             throw new ScriptException(e.getMessage());
         }
-        return component.setFlipX(declaration.flipX)
+        return component.setFlipX(declaration.flipX).setFlipY(declaration.flipY)
                 .setOffset(declaration.offsetX, declaration.offsetY).setSignalEvents(declaration.signalEvents);
     }
 

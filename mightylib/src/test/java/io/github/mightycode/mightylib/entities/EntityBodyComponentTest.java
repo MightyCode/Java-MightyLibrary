@@ -68,6 +68,37 @@ class EntityBodyComponentTest {
     }
 
     @Test
+    void thePartsOfABodyAreInThePhysicsWithIt() {
+        ArcadeWorld2D physics = new ArcadeWorld2D();
+        EntityWorld world = new EntityWorld();
+        ArcadeBody top = physics.createKinematic(0, 0, 8, 8);
+        ArcadeBody low = physics.createKinematic(0, 16, 8, 8);
+        ArcadeBodyComponent component = new ArcadeBodyComponent(top).addPart(low).addPart(low);
+        assertEquals(1, component.parts().size(), "added once");
+        assertSame(top, low.attachedTo());
+
+        Entity door = new Entity("door").setBox(0, 0, 8, 24);
+        door.add(component);
+        world.add(door);
+        assertSame(door, low.userData());
+        component.setSolid(false);
+        assertTrue(physics.bodies().isEmpty());
+        component.setSolid(true);
+        assertEquals(2, physics.bodies().size());
+
+        ArcadeBody other = physics.createKinematic(50, 0, 8, 8);
+        ArcadeBody taken = physics.createKinematic(50, 8, 8, 8).attachTo(other);
+        assertThrows(IllegalArgumentException.class, () -> component.addPart(taken));
+        assertThrows(IllegalArgumentException.class, () -> component.addPart(physics.createActor(80, 0, 8, 8)));
+        assertThrows(IllegalStateException.class,
+                () -> new ArcadeBodyComponent(physics, EArcadeRole.KINEMATIC).addPart(other));
+
+        assertTrue(world.remove(door));
+        assertFalse(low.isInWorld());
+        assertFalse(top.isInWorld());
+    }
+
+    @Test
     void aBodyOutOfThePhysicsLetsTheEntityBeCarried() {
         ArcadeWorld2D physics = new ArcadeWorld2D();
         EntityWorld world = new EntityWorld();

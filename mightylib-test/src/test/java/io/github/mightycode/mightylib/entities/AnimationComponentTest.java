@@ -193,6 +193,18 @@ class AnimationComponentTest {
                 assertTrue(animation.box("body", box));
                 assertEquals(new Vector4f(8f, 21f, 4f, 5f), box);
 
+                // Both mirrors, then none: back to the first place
+                float height = 2 * 21f + 5f;
+                animation.setFlipY(true);
+                assertTrue(animation.isFlipY());
+                assertTrue(animation.box("body", box));
+                float flippedTop = box.y;
+                assertTrue(animation.point("corner", point));
+                assertEquals(height - 26f, point.y + (21f - flippedTop), EPSILON, "mirrored like its box");
+                animation.setFlipY(false);
+                assertTrue(animation.point("corner", point));
+                assertEquals(26f, point.y, EPSILON);
+
                 // Moved with its entity; absent from the next frame
                 entity.setPosition(0, 0);
                 assertTrue(animation.point("corner", point));
@@ -352,9 +364,11 @@ class AnimationComponentTest {
                             written.failure());
 
                     Entity upsideDown = world.find(new EntityId("room", 5));
-                    assertNotNull(upsideDown.component(AnimationComponent.class), "drawn without its vertical flip");
-                    assertTrue(engine.problems().stream().anyMatch(entry -> entry.level() == ELogLevel.WARNING
-                            && entry.message().contains("rotated or flipped vertically")), engine.problems().toString());
+                    assertTrue(upsideDown.component(AnimationComponent.class).isFlipY(), "as its object");
+                    assertFalse(upsideDown.component(AnimationComponent.class).isFlipX());
+                    assertFalse(still.component(AnimationComponent.class).isFlipY());
+                    assertTrue(engine.problems().stream().noneMatch(entry -> entry.level() == ELogLevel.WARNING
+                            && entry.message().contains("rotated")), engine.problems().toString());
                 } finally {
                     world.clear();
                 }

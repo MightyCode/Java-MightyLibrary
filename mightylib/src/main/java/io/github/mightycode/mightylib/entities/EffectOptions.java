@@ -50,8 +50,7 @@ public final class EffectOptions {
     }
 
     /**
-     * Mirrors the frames left to right (x) and top to bottom (y), their points and boxes with them; an engine without
-     * window ignores the vertical mirror.
+     * Mirrors the frames left to right (x) and top to bottom (y), their points and boxes with them.
      */
     public EffectOptions flip(boolean x, boolean y) {
         flipX = x;

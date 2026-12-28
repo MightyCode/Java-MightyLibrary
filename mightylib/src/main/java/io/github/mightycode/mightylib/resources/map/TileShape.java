@@ -125,6 +125,19 @@ public final class TileShape {
         return new TileShape(shape, left, top, boxWidth, boxHeight, moved, name, properties);
     }
 
+    // This zone of a tile drawn larger or smaller, from its top left corner
+    TileShape scaled(float scaleX, float scaleY) {
+        if (scaleX == 1 && scaleY == 1)
+            return this;
+
+        float[] moved = points.clone();
+        for (int i = 0; i < moved.length; i += 2) {
+            moved[i] *= scaleX;
+            moved[i + 1] *= scaleY;
+        }
+        return new TileShape(shape, x * scaleX, y * scaleY, width * scaleX, height * scaleY, moved, name, properties);
+    }
+
     @Override
     public String toString() {
         return "TileShape " + shape + " " + x + ", " + y + " " + width + " x " + height;

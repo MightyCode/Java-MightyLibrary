@@ -138,6 +138,7 @@ class EntityWorldEffectTest {
                 assertEquals(5, effect.layer());
                 assertEquals(0.5f, effect.depth());
                 assertTrue(effect.component(AnimationComponent.class).isFlipX());
+                assertTrue(effect.component(AnimationComponent.class).isFlipY(), "without window too");
 
                 // Twice as fast: its half second lasts a quarter
                 world.update(0.2f);

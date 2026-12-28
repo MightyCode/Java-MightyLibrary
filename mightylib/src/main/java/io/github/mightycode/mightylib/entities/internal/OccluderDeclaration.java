@@ -10,6 +10,9 @@ import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import org.joml.Vector4f;
+
+import java.util.List;
 
 /**
  * The occluder a script declares for its entities ({@code components = { occluder = { size = {1, 3} } }}): an
@@ -23,7 +26,11 @@ public final class OccluderDeclaration {
                     + "entity plus this offset, units; {0, 0} by default")
             .field("size", EScriptFieldType.NUMBERS, "{width, height}: its size in units (0 or more); the size of "
                     + "the entity by default")
-            .field("rotation", EScriptFieldType.NUMBER, "Its turn around its center, degrees; 0 by default")
+            .field("tile", EScriptFieldType.INTEGER, "The collision boxes drawn in the editor on this tile of the "
+                    + "tile set of the object (a tile object), instead of offset and size: one rectangle for each; "
+                    + "the whole entity for a tile without box")
+            .field("rotation", EScriptFieldType.NUMBER, "Its turn around its center (the one of all its "
+                    + "rectangles with tile), degrees; 0 by default")
             .field("enabled", EScriptFieldType.BOOLEAN, "Stops the light from the start, true by default");
 
     private OccluderDeclaration() {}
@@ -52,8 +59,23 @@ public final class OccluderDeclaration {
                 throw new ScriptException("size: " + e.getMessage());
             }
         }
+        if (fields.has("tile")) {
+            if (offset != null || size != null)
+                throw new ScriptException("tile: the boxes of a tile, or offset and size, not both");
+            Fill(component, TileBoxes.Declared(entity, fields.integer("tile", 0)));
+        }
         SetRotation(component, fields.number("rotation", 0), "rotation");
         return component.setEnabled(fields.bool("enabled", true));
+    }
+
+    /** Gives an occluder without rectangle added the boxes of a tile (TileBoxes): the first is its own. */
+    public static void Fill(Occluder2DComponent component, List<Vector4f> boxes) {
+        Vector4f first = boxes.get(0);
+        component.setOffset(first.x, first.y).setSize(first.z, first.w);
+        for (int i = 1; i < boxes.size(); ++i) {
+            Vector4f box = boxes.get(i);
+            component.addBox(box.x, box.y, box.z, box.w);
+        }
     }
 
     // In degrees
