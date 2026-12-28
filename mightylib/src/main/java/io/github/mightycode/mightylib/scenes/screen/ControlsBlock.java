@@ -50,7 +50,7 @@ import java.util.function.Function;
  * registry.options().replaceBlock(ControlType.class, (options, look, draft) -> new ControlsBlock(options, look)
  *         .setEmptyText("(none)").setNoGamepadText("Plug a gamepad in"));
  * }</pre>
- * The setters are called before the first rows, and return this block. Main thread.</p>
+ * The setters are called before the first rows, and return this block. Main thread.
  */
 public final class ControlsBlock implements IOptionBlock {
     // As the rows of the other options: of the width of a row, and of the height of a line of text
