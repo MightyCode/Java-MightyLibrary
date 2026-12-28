@@ -190,7 +190,8 @@ it disabled.
 
 [[api:OptionWidgetLook#blocks|blocks]] gives the [blocks](#several-options-shown-together) of a list of options: add the
 elements of their rows to your group, and call their `update` at each tick. An option that is not in the result has a
-widget. Without blocks, the page would show the inputs of the actions as texts.
+widget. Without blocks, the page would show the inputs of the actions as texts. While no row is selected, show the
+[[api:IOptionBlock#description|description]] of the blocks: a default they could not give back is said there.
 
 [[api:OptionDraft#choose|choose]] does what the player expects of a choice: the value changes at once, or waits in the
 draft when the option is to confirm. It answers `false` when the option does not have this very value, because it was
