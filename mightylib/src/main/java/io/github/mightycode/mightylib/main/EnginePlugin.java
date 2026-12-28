@@ -221,7 +221,7 @@ final class EnginePlugin implements IPlugin {
     private void registerControlRules(InputsSection inputs) {
         inputs.set(ActionSet.MENUS, MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT, MenuActions.RIGHT,
                         MenuActions.VALIDATE, MenuActions.BACK, MenuActions.NEXT, MenuActions.PREVIOUS,
-                        MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE, MenuActions.CLICK)
+                        MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE, MenuActions.CLEAR, MenuActions.CLICK)
                 .set(ActionSet.EVERYWHERE, MenuActions.PAUSE, EngineActions.TOGGLE_CONSOLE,
                         EngineActions.DETACH_CONSOLE, EngineActions.RELOAD_TEXTURE, EngineActions.TOGGLE_FULLSCREEN)
                 .onConflict(EConflictRule.SHARE, EngineActions.RELOAD_TEXTURE)
@@ -250,6 +250,8 @@ final class EnginePlugin implements IPlugin {
                         key(GLFW_KEY_TAB)))
                 .action(MenuActions.PREVIOUS_PAGE, any(key(GLFW_KEY_PAGE_UP), button(Gamepad.BUTTON_LEFT_SHOULDER)))
                 .action(MenuActions.NEXT_PAGE, any(key(GLFW_KEY_PAGE_DOWN), button(Gamepad.BUTTON_RIGHT_SHOULDER)))
+                // The keyboards of a Mac laptop have no Delete
+                .action(MenuActions.CLEAR, any(key(GLFW_KEY_DELETE), key(GLFW_KEY_BACKSPACE), button(Gamepad.BUTTON_WEST)))
                 .action(MenuActions.CLICK, mouse(GLFW_MOUSE_BUTTON_LEFT));
     }
 
