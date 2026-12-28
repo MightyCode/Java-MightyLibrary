@@ -249,6 +249,9 @@ public final class EngineEntityScripting {
                 .function("setFlipX", ScriptSignature.of("Mirrors the frames left to right, or back")
                                 .argument("flipped", EScriptType.BOOLEAN),
                         (animation, call) -> animation.setFlipX(call.bool(0)))
+                .function("setFlipY", ScriptSignature.of("Mirrors the frames top to bottom, or back")
+                                .argument("flipped", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.setFlipY(call.bool(0)))
                 .function("isVisible", ScriptSignature.of("Drawn or not").returns("visible", EScriptType.BOOLEAN),
                         (animation, call) -> call.result(animation.isVisible()))
                 .function("setVisible", ScriptSignature.of("Draws the animation or not: the clip keeps playing")

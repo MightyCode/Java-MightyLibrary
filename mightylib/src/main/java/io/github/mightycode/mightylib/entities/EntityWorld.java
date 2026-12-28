@@ -449,13 +449,10 @@ public final class EntityWorld {
         AnimationComponent component = AnimationComponent.of(animator);
         animator.play(clip);
         animator.setCurrentAnimationSpeed(options.speed());
-        component.setRemoveEntityWhenFinished(true).setFlipX(options.flipX());
+        component.setRemoveEntityWhenFinished(true).setFlipX(options.flipX()).setFlipY(options.flipY());
         Animation2DRenderer renderer = component.renderer();
-        if (renderer != null) {
-            renderer.setVerticalFlip(options.flipY());
-            if (options.scaleX() != 1f || options.scaleY() != 1f)
-                renderer.setScale(new Vector2f(options.scaleX(), options.scaleY()));
-        }
+        if (renderer != null && (options.scaleX() != 1f || options.scaleY() != 1f))
+            renderer.setScale(new Vector2f(options.scaleX(), options.scaleY()));
 
         Entity entity = new Entity();
         // A point out of the active area would never reach the end of its clip, its renderer kept

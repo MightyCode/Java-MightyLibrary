@@ -37,6 +37,8 @@ public final class AnimationComponent extends EntityComponent {
     private final Animator ownAnimator;
     // Without renderer: the frames mirrored left to right (with one: its horizontal flip)
     private boolean flipX;
+    // The same top to bottom
+    private boolean flipY;
     // Without renderer: drawn or not (with one: its visibility)
     private boolean visible = true;
     private final Vector4i frameBox = new Vector4i();
@@ -116,6 +118,19 @@ public final class AnimationComponent extends EntityComponent {
     /** The frames are mirrored left to right (with a renderer: its horizontal flip). */
     public boolean isFlipX() {
         return renderer != null ? renderer.isHorizontalFlip() : flipX;
+    }
+
+    /** Mirrors the frames top to bottom, or back, as {@link #setFlipX} does left to right. */
+    public AnimationComponent setFlipY(boolean flipY) {
+        this.flipY = flipY;
+        if (renderer != null)
+            renderer.setVerticalFlip(flipY);
+        return this;
+    }
+
+    /** The frames are mirrored top to bottom (with a renderer: its vertical flip). */
+    public boolean isFlipY() {
+        return renderer != null ? renderer.isVerticalFlip() : flipY;
     }
 
     /**
@@ -218,7 +233,7 @@ public final class AnimationComponent extends EntityComponent {
         Entity entity = entity();
         Animation animation = animator().getCurrentAnimation();
         return FramePlacement.PointOf(animation.currentFrameData(), index, entity.x() + offsetX, entity.y() + offsetY,
-                1f, 1f, unit(animation), flipX, false, out);
+                1f, 1f, unit(animation), flipX, flipY, out);
     }
 
     /**
@@ -243,7 +258,7 @@ public final class AnimationComponent extends EntityComponent {
         Entity entity = entity();
         Animation animation = animator().getCurrentAnimation();
         return FramePlacement.BoxOf(animation.currentFrameData(), index, entity.x() + offsetX, entity.y() + offsetY,
-                1f, 1f, unit(animation), flipX, false, frameBox, out);
+                1f, 1f, unit(animation), flipX, flipY, frameBox, out);
     }
 
     // Units of the world per pixel of the frames without renderer: by the pixels per unit of the texture of the set,
