@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.graphics.gui;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -23,6 +25,8 @@ public final class Button extends GUI {
     private ButtonStyle style;
     // Made when it is first drawn or asked for: a long list has many buttons out of view
     private Text text;
+    // Its text is made in it, whoever asks for it
+    private final IView view = Views.current();
     private final Color4f textColor = new Color4f(0f, 0f, 0f, 1f);
 
     // Drawn instead of the icon of the style, at its place and its size (the box of a CheckBox); null for none
@@ -58,7 +62,9 @@ public final class Button extends GUI {
      */
     public Text text() {
         if (text == null) {
-            text = new Text();
+            try (Views.Scope ignored = Views.enter(view)) {
+                text = new Text();
+            }
             text.setReferenceCamera(referenceCamera());
             alignText();
             text.setColor(textColor);
