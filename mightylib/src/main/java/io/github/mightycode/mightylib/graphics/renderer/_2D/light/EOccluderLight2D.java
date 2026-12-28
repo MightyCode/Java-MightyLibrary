@@ -2,7 +2,8 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 /**
  * How the light looks inside the occluders that stop it (Lighting2D.setOccluderLight, Light2D.setOccluderLight). What
- * is behind an occluder is in the shadow, whatever the look.
+ * is behind an occluder is in the shadow, whatever the look. The occluder that holds the center of the light is lit
+ * whole, whatever the look.
  */
 public enum EOccluderLight2D {
     /**

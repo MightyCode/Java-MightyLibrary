@@ -19,10 +19,16 @@ public interface IOcclusion2D {
     /** Its texture (R8), null before its first drawing. */
     IRenderTextureBindable texture();
 
-    /** Left side of the rectangle, in pixels of the view: 0, or less with a margin. */
+    /**
+     * Left side of the rectangle, in pixels of the view: 0, less with a margin, more when the view itself is larger
+     * than the limit (Lighting2D.setOcclusionLimit).
+     */
     int x();
 
-    /** Top side of the rectangle, in pixels of the view: 0, or less with a margin. */
+    /**
+     * Top side of the rectangle, in pixels of the view: 0, less with a margin, more when the view itself is larger
+     * than the limit (Lighting2D.setOcclusionLimit).
+     */
     int y();
 
     /** Width of the rectangle, in pixels. */

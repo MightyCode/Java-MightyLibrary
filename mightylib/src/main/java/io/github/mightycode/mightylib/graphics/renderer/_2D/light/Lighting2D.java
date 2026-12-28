@@ -672,9 +672,10 @@ public final class Lighting2D {
     /**
      * The shadow of a light drawn at (x, y) world units, as the attribute aShadow of BatchFormats.LIGHT: its center
      * in texels of the occlusion image (IOcclusion2D.toOcclusion), its depth in occluders (shadowDepthOf) in the same
-     * texels, and how many of them make a pixel of the camera at zoom 1. Given as they are to the functions of
-     * utils/shadow2D.glsl. Zeros and false when it is not shadowed now ({@link #isShadowed}): its shader does not read
-     * the occlusion image. Called in {@link Light2D#draw}. Main thread.
+     * texels (0 for the look DARK), and how many of them make a pixel of the camera at zoom 1, negative for the look
+     * LIT (a shader tests w != 0, not w > 0). Given as they are to the functions of utils/shadow2D.glsl. Zeros and
+     * false when it is not shadowed now ({@link #isShadowed}): its shader does not read the occlusion image. Called in
+     * {@link Light2D#draw}. Main thread.
      */
     public boolean shadowOf(Light2D light, float x, float y, Vector4f out) {
         if (!isShadowed(light)) {
