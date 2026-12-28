@@ -398,6 +398,9 @@ class LessonVersionTest(unittest.TestCase):
         game = manual.lesson_maven_command("mvn", {"CI": "true"}, True)
         self.assertNotIn("-o", game)
         self.assertEqual("-Dmightylib.test.requireGL=true", game[-1])
+        # Its folder, with its own Java, on top of the rest
+        self.assertEqual(["mvn", "-B", "-o", "-f", "manual/getting-started/pom.xml", "verify", "-P", "game-folder"],
+                         manual.lesson_maven_command("mvn", {}, False, True))
 
 
 class TransformsTest(unittest.TestCase):
