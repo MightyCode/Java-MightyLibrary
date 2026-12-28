@@ -117,6 +117,7 @@ public final class Lighting2D {
     private final Vector4f lightBox = new Vector4f();
     private boolean shadowsEnabled = true;
     private float shadowDepth;
+    private EOccluderLight2D occluderLight = EOccluderLight2D.FADE;
     private final ShaderValue occlusionUnitValue = new ShaderValue(ShaderUniforms.OCCLUSION, Integer.class,
             OCCLUSION_UNIT);
     private final Vector2f occlusionPoint = new Vector2f();
@@ -314,6 +315,25 @@ public final class Lighting2D {
     public float shadowDepthOf(Light2D light) {
         float own = light.getShadowDepth();
         return own >= 0f ? own : shadowDepth;
+    }
+
+    /**
+     * How the light of its lights with shadows looks in the occluders, for the lights without their own
+     * (Light2D.setOccluderLight): FADE by default, dark walls as long as the shadow depth is 0.
+     */
+    public Lighting2D setOccluderLight(EOccluderLight2D occluderLight) {
+        this.occluderLight = Objects.requireNonNull(occluderLight, "occluderLight");
+        return this;
+    }
+
+    public EOccluderLight2D getOccluderLight() {
+        return occluderLight;
+    }
+
+    /** The look a light has in the occluders: its own, or the one of this lighting. */
+    public EOccluderLight2D occluderLightOf(Light2D light) {
+        EOccluderLight2D own = light.getOccluderLight();
+        return own != null ? own : occluderLight;
     }
 
     /**
@@ -662,7 +682,10 @@ public final class Lighting2D {
             return false;
         }
         occlusion.toOcclusion(x, y, occlusionPoint);
-        out.set(occlusionPoint.x, occlusionPoint.y, shadowDepthOf(light) * occlusion.zoom(), occlusion.zoom());
+        EOccluderLight2D look = occluderLightOf(light);
+        out.set(occlusionPoint.x, occlusionPoint.y,
+                look == EOccluderLight2D.DARK ? 0f : shadowDepthOf(light) * occlusion.zoom(),
+                look == EOccluderLight2D.LIT ? -occlusion.zoom() : occlusion.zoom());
         return true;
     }
 

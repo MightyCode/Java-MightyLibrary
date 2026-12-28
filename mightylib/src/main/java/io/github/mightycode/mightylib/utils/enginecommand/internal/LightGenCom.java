@@ -108,13 +108,18 @@ public final class LightGenCom extends BaseCommand {
     static String Describe(Lighting2D lighting) {
         Color4f ambient = lighting.getAmbient();
         return String.format(Locale.ROOT, "Lighting %s, image %d x %d, ambient %.2f %.2f %.2f, %d lights (%d drawn), "
-                        + "dither %s, shadows %s (%d lights, %d occluders, %d cells%s), image %.3f ms CPU, %s",
+                        + "dither %s, shadows %s (%s, %d lights, %d occluders, %d cells%s), image %.3f ms CPU, %s",
                 lighting.isEnabled() ? "on" : "off", lighting.imageWidth(), lighting.imageHeight(), ambient.x,
                 ambient.y, ambient.z, lighting.lightCount(), lighting.lastDrawnLights(),
                 lighting.isDither() ? "on" : "off", lighting.isShadowsEnabled() ? "on" : "off",
-                lighting.lastShadowLights(), lighting.lastOccluders(), lighting.lastOcclusionCells(),
+                LookName(lighting), lighting.lastShadowLights(), lighting.lastOccluders(), lighting.lastOcclusionCells(),
                 lighting.isShowOcclusion() ? ", shown" : "", lighting.lastImageMillis(),
                 GpuTime(lighting.lastImageGpuMillis()));
+    }
+
+    // The look of the light in the occluders, as the scripts name it
+    private static String LookName(Lighting2D lighting) {
+        return lighting.getOccluderLight().name().toLowerCase(Locale.ROOT);
     }
 
     // The GPU time of the image for the console: known a few frames after the first image (negative before)
@@ -136,6 +141,8 @@ public final class LightGenCom extends BaseCommand {
                 .put("dither", lighting.isDither())
                 .put("clearLit", lighting.isClearLit())
                 .put("shadows", lighting.isShadowsEnabled())
+                .put("shadowDepth", lighting.getShadowDepth())
+                .put("occluderLight", LookName(lighting))
                 .put("shadowLights", lighting.lastShadowLights())
                 .put("occluders", lighting.occluders().size())
                 .put("drawnOccluders", lighting.lastOccluders())
