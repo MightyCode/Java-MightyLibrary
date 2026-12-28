@@ -170,3 +170,27 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/remap-actions`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A)
+Fait : les sept étapes, un commit chacune, sur `feature/remap-actions`.
+
+**Écarts au plan, et raison**
+- `ControlType.option(action)` (statique) en plus de `Controls.option(action)` : pendant l'enregistrement des plugins, `Controls` n'existe pas encore et `moveAfter` demande l'option.
+- `scheme(clé, libellé)` sans premier joueur, `InputRegistry.sets(…)` et `InputRegistry.group(schéma)` publics : le libellé d'un schéma sans joueur, et la page à venir.
+- `ControlUse` et `ControlConflict` : types de `others()` et de `conflicts()`, que le plan décrivait sans les nommer.
+- Choisir pour une action une entrée qui lui est imposée dans un **autre** schéma : `FIXED`, pas `UNCHANGED` (elle n'est pas dans le groupe demandé).
+- Un défaut choisi de nouveau garde son propre seuil ; les imposées ne passent après les autres que dans un groupe changé (sinon l'ordre du jeu reste).
+- `Inputs2D`, zone `controls` : le dernier changement est composé par la scène (les nouvelles listes), pas par `ControlChange.message` : un choix fait par la commande ne rend son `ControlChange` qu'à elle (noté dans `current.md`, « Page Controls »).
+- Démo : trois ensembles (`PLATFORMER`, `DUEL`, `SCENES`) au lieu de deux. Dans un ensemble commun avec la caméra 3D et le lancer, tous deux fixes sur Espace, l'échange `JUMP` ↔ `STRIKE` de l'exemple serait refusé. F7 n'a pas d'ensemble non plus : elle agit dans toutes les scènes.
+- `InputRegistry.defaultActions` retiré (interne) : `bindDefaults` lit les actions déclarées et leur liaison du moment.
+
+**Vérifié**
+- Suite complète sur `24f26d3e4` : les 807 classes, 6 719 tests, aucun échec (26 sautés, prévus). Lancée en quatre parties en même temps, présence de chaque classe contrôlée dans les rapports. Ensuite, seules la place des zones `keyboard` et `controls` d'`Inputs2D` (`Inputs2DTest`, `DemoScenesTest`, `DemoZonesTest` relancés) et les docs ont changé.
+- `scenario.py` de l'étape 7, plus `input conflicts` et le refus de F1 (« F1 is always Help ») : aucun problème au journal ni à l'arrêt. Zone `controls` vue sur une capture.
+- `manual.py build` non lancé : ni manuel ni exemple changé. Couverture non mesurée : le plancher (92 %) se relève d'après le CI.
+
+**À vérifier à la main**
+- `Duel2D` à deux au clavier, après `input bind duel_fire duel_left_side 1 key:ENTER` dans la console : le joueur de gauche rejoint et tire avec Entrée, celui de droite avec Espace, l'aide (F1) nomme les nouvelles touches après un nouveau lancement de la scène. Puis `input reset`.
+- `Inputs2D` avec une vraie manette : `input bind jump gamepads 1 button:EAST`, le bouton de droite saute (zone `actions`), `input bindings jump` le nomme comme il est imprimé.
+- Fermer et relancer la démo après un choix : `input bindings jump` le montre encore (`changed`) ; finir par `input reset`.
+- Clavier AZERTY : `input bind strike keyboard_mouse 1 key:Q` répond avec la lettre « A ».

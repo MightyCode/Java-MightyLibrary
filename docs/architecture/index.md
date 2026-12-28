@@ -54,7 +54,7 @@
 - `scripts.md` (`scripting`, `resources/script`) : service Lua, bac à sable, budget, modules, scripts comme ressources.
 - `scripts-entites.md` (`scripting`, `entities`) : tables d'entité, création, attentes, rechargement.
 - `serveur-http-debug.md` (`utils/enginecommand/internal`) : pages de debug HTTP.
-- `entrees.md` (`inputs`) : actions, axes, manettes, caméra 2D pilotée.
+- `entrees.md` (`inputs`) : actions, axes, touches choisies par le joueur, manettes, caméra 2D pilotée.
 - `journal.md` (`utils`) : `Logger`, niveaux, problèmes, fichier.
 - `commandes.md` (`utils/enginecommand`) : registre, syntaxe, niveaux.
 - `console.md` (`console`) : console en jeu, saisie, historique.
