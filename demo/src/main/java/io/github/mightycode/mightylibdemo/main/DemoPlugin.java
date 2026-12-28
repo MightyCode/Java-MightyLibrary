@@ -190,8 +190,8 @@ public class DemoPlugin implements IPlugin {
     private static void registerInputs(EngineRegistry registry) {
         registry.inputs()
                 // Those of the duel, in every window as the actions
-                .scheme(SchemeId.DUEL_LEFT, 0)
-                .scheme(SchemeId.DUEL_RIGHT, 1)
+                .scheme(SchemeId.DUEL_LEFT, 0, "Left side")
+                .scheme(SchemeId.DUEL_RIGHT, 1, "Right side")
 
                 .action(ActionId.ESCAPE, any(key(GLFW_KEY_ESCAPE), button(Gamepad.BUTTON_BACK)))
 
@@ -261,7 +261,31 @@ public class DemoPlugin implements IPlugin {
                         lookStick(Gamepad.AXIS_RIGHT_X)).scale(LOOK_SENSITIVITY))
                 .axis(AxisId.LOOK_UP, new AxisSum(
                         new AxisMouse(AxisMouse.Y),
-                        lookStick(Gamepad.AXIS_RIGHT_Y)).scale(-LOOK_SENSITIVITY));
+                        lookStick(Gamepad.AXIS_RIGHT_Y)).scale(-LOOK_SENSITIVITY))
+
+                // What is used at the same time, for the inputs the player chooses
+                .set(SetId.PLATFORMER, ActionId.JUMP, ActionId.INTERACT, ActionId.STRIKE, ActionId.MOVE_LEFT_2D,
+                        ActionId.MOVE_RIGHT_2D, ActionId.MOVE_UP_2D, ActionId.MOVE_DOWN_2D)
+                .set(SetId.DUEL, ActionId.DUEL_LEFT, ActionId.DUEL_RIGHT, ActionId.DUEL_UP, ActionId.DUEL_DOWN,
+                        ActionId.DUEL_FIRE, ActionId.DUEL_SWAP)
+                .set(SetId.SCENES, ActionId.MOVE_LEFT, ActionId.MOVE_RIGHT, ActionId.MOVE_FORWARD,
+                        ActionId.MOVE_BACKWARD, ActionId.MOVE_UP, ActionId.MOVE_DOWN, ActionId.SHIFT,
+                        ActionId.MOVE_LEFT_2D, ActionId.MOVE_RIGHT_2D, ActionId.MOVE_UP_2D, ActionId.MOVE_DOWN_2D,
+                        ActionId.THROW, ActionId.TAB, ActionId.SPLIT_VIEW, ActionId.ENTER, ActionId.SELECT_UP,
+                        ActionId.SELECT_DOWN, ActionId.LEFT_CLICK, ActionId.RIGHT_CLICK, ActionId.MIDDLE_CLICK)
+                .set(SetId.SCENES, AxisId.MOVE_RIGHT_3D, AxisId.MOVE_FORWARD_3D, AxisId.MOVE_UP_3D, AxisId.LOOK_RIGHT,
+                        AxisId.LOOK_UP)
+
+                // Those the player can change (input bind), shown by Inputs2D and Duel2D
+                .remappable(ActionId.JUMP, "Jump")
+                .remappable(ActionId.STRIKE, "Strike")
+                .remappable(ActionId.INTERACT, "Interact")
+                .impose(ActionId.INTERACT, key(GLFW_KEY_K))
+                .remappable(ActionId.DUEL_LEFT, "Move left")
+                .remappable(ActionId.DUEL_RIGHT, "Move right")
+                .remappable(ActionId.DUEL_UP, "Move up")
+                .remappable(ActionId.DUEL_DOWN, "Move down")
+                .remappable(ActionId.DUEL_FIRE, "Fire");
     }
 
     // Degrees per mouse pixel, not adjustable yet

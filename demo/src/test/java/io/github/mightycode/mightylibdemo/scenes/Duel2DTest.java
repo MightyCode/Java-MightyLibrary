@@ -1,13 +1,18 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.inputs.ControlChange;
+import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.inputs.InputGroup;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.scheduling.Phases;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.main.SchemeId;
 import io.github.mightycode.mightylibdemo.scenes.duel.EDuelPhase;
@@ -115,6 +120,31 @@ class Duel2DTest {
         runner.key(GLFW_KEY_S, 10).frames(10);
         assertEquals(left, scene.level().tank(0).y());
         assertTrue(scene.level().tank(1).y() > right);
+    }
+
+    // The key of the right half chosen for the left one: the halves exchange, each player still fires for themself alone
+    @Test
+    void theLeftPlayerTakesTheKeyOfTheRightOne(SceneRunner runner) {
+        Controls controls = runner.engine().engine().controls();
+        ControlChange change = controls.choose(ActionId.DUEL_FIRE, InputGroup.of(SchemeId.DUEL_LEFT), 0,
+                Bindings.key(GLFW_KEY_ENTER));
+        try {
+            assertTrue(change.isDone(), change.toString());
+            open(runner);
+            fire(runner, GLFW_KEY_ENTER);
+            assertEquals(SchemeId.DUEL_LEFT, scene.seats().device(0));
+            assertEquals(1, scene.seats().missing());
+            fire(runner, GLFW_KEY_SPACE);
+            assertEquals(SchemeId.DUEL_RIGHT, scene.seats().device(1));
+
+            until(runner, EDuelPhase.FIGHT);
+            runner.key(GLFW_KEY_ENTER, 1).frames(1);
+            assertTrue(runner.inputs().player(0).pressedWithin(ActionId.DUEL_FIRE, 2));
+            assertFalse(runner.inputs().player(1).pressedWithin(ActionId.DUEL_FIRE, 2));
+        } finally {
+            // The engine is that of every test of the class
+            controls.resetAll();
+        }
     }
 
     @Test

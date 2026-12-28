@@ -34,12 +34,13 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * The inputs of the game as a scene sees them, four zones of a fixed interface (DemoZones.screen): each action
+ * The inputs of the game as a scene sees them, five zones of a fixed interface (DemoZones.screen): each action
  * followed tick by tick (held and for how many ticks, presses and releases with the tick of the last one, value,
  * simulated or not) with the real time of the longest one held and the time without input, the value of each axis, the
- * keys held with their label in the layout of the system and the text typed, and two players who read the same
- * actions (demo:duel_...), each with a half of the keyboard and a gamepad. What a real key, a gamepad or the commands
- * input of the console do to them. No free camera: ZQSD, the arrows, the wheel and the clicks are inputs shown here.
+ * keys held with their label in the layout of the system and the text typed, two players who read the same actions
+ * (demo:duel_...), each with a half of the keyboard and a gamepad, and the inputs the player chose for three actions
+ * (input bind). What a real key, a gamepad or the commands input of the console do to them. No free camera: ZQSD, the
+ * arrows, the wheel and the clicks are inputs shown here.
  * R swaps the halves of the keyboard, ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Inputs2D" wait-loaded "input key hold D" "zone keyboard" "?zone"
  */
@@ -48,7 +49,8 @@ public class Inputs2D extends Scene {
     private static final float[] ACTIONS = {20, 60, 880, 440};
     private static final float[] PLAYERS = {20, 560, 880, 140};
     private static final float[] AXES = {940, 60, 320, 200};
-    private static final float[] KEYBOARD = {940, 320, 320, 380};
+    private static final float[] KEYBOARD = {940, 320, 320, 180};
+    private static final float[] CONTROLS = {940, 560, 320, 140};
 
     private static final float TEXT_SIZE = 14f;
     // The gap between the two columns of the actions, and of the players
@@ -126,11 +128,14 @@ public class Inputs2D extends Scene {
     private final StringBuilder typed = new StringBuilder();
     private long tick;
 
-    // The tick and the meaning of a line, then the actions in two columns, the axes, the keyboard, the two players; a
-    // text is set again only when its lines change
+    // The tick and the meaning of a line, then the actions in two columns, the axes, the keyboard, the two players, the
+    // inputs chosen; a text is set again only when its lines change
     private final List<Text> texts = new ArrayList<>();
     private final List<String> shown = new ArrayList<>();
     private int linesPerColumn;
+    private ControlsText controls;
+    // The options the zone controls was made with: none of its lines moves without them
+    private int controlsVersion;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -193,6 +198,8 @@ public class Inputs2D extends Scene {
                         "input move_right_2d 30",
                         "input axis look_right 0.5 60",
                         "input hold duel_fire 1",
+                        "input bind jump keyboard_mouse 1 key:X",
+                        "input reset",
                         "input players",
                         "input assign duel_left_side none");
 
@@ -202,7 +209,8 @@ public class Inputs2D extends Scene {
                 .place("actions", ACTIONS[0], ACTIONS[1], ACTIONS[2], ACTIONS[3])
                 .place("axes", AXES[0], AXES[1], AXES[2], AXES[3])
                 .place("keyboard", KEYBOARD[0], KEYBOARD[1], KEYBOARD[2], KEYBOARD[3])
-                .place("players", PLAYERS[0], PLAYERS[1], PLAYERS[2], PLAYERS[3]);
+                .place("players", PLAYERS[0], PLAYERS[1], PLAYERS[2], PLAYERS[3])
+                .place("controls", CONTROLS[0], CONTROLS[1], CONTROLS[2], CONTROLS[3]);
 
         actions.clear();
         duel.clear();
@@ -234,6 +242,9 @@ public class Inputs2D extends Scene {
         text(KEYBOARD[0], KEYBOARD[1]).setMaxWidth(KEYBOARD[2]);
         for (int player = 0; player < DUEL_PLAYERS; ++player)
             text(PLAYERS[0] + player * (columnWidth + COLUMN_GAP), PLAYERS[1]).setMaxWidth(columnWidth);
+        text(CONTROLS[0], CONTROLS[1]).setMaxWidth(CONTROLS[2]);
+        controls = new ControlsText(engine().controls());
+        showControls();
         show();
     }
 
@@ -273,6 +284,8 @@ public class Inputs2D extends Scene {
         if (typed.length() > TYPED_LENGTH)
             typed.delete(0, typed.length() - TYPED_LENGTH);
 
+        if (controlsVersion != engine().options().version())
+            showControls();
         show();
 
         if (input.inputPressed(ActionId.ESCAPE))
@@ -303,6 +316,11 @@ public class Inputs2D extends Scene {
         set(4, describeKeyboard(input.getKeyboardManager()));
         for (int player = 0; player < DUEL_PLAYERS; ++player)
             set(5 + player, describePlayer(input, player));
+    }
+
+    private void showControls() {
+        controlsVersion = engine().options().version();
+        set(5 + DUEL_PLAYERS, controls.text());
     }
 
     // Since when nobody plays, and the action held for the longest, in real seconds
