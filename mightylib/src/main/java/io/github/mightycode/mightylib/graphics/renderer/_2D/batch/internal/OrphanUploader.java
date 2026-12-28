@@ -23,9 +23,9 @@ final class OrphanUploader implements IBatchUploader {
     private final int ebo;
     private final int instanceBuffer;
     private final FormatArrays arrays;
-    private long vertexCapacity = INITIAL_BYTES;
-    private long indexCapacity = INITIAL_BYTES;
-    private long instanceCapacity = INITIAL_BYTES;
+    private final OrphanCapacity vertexCapacity = new OrphanCapacity(INITIAL_BYTES);
+    private final OrphanCapacity indexCapacity = new OrphanCapacity(INITIAL_BYTES);
+    private final OrphanCapacity instanceCapacity = new OrphanCapacity(INITIAL_BYTES);
 
     // Created in the current context, which owns the vertex arrays
     OrphanUploader() {
@@ -34,12 +34,12 @@ final class OrphanUploader implements IBatchUploader {
         instanceBuffer = GenDeleteResources.GenBuffers();
 
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        glBufferData(GL_ARRAY_BUFFER, vertexCapacity, GL_STREAM_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, vertexCapacity.bytes(), GL_STREAM_DRAW);
         glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
-        glBufferData(GL_ARRAY_BUFFER, instanceCapacity, GL_STREAM_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, instanceCapacity.bytes(), GL_STREAM_DRAW);
         // The element buffer is a state of the bound vertex array: filled through GL_ARRAY_BUFFER
         glBindBuffer(GL_ARRAY_BUFFER, ebo);
-        glBufferData(GL_ARRAY_BUFFER, indexCapacity, GL_STREAM_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, indexCapacity.bytes(), GL_STREAM_DRAW);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         arrays = new FormatArrays(vbo, ebo, instanceBuffer);
         Logger.CheckOpenGLError("Create the buffers of the 2D batch");
@@ -52,15 +52,15 @@ final class OrphanUploader implements IBatchUploader {
         long instanceBytes = instances.remaining();
 
         if (vertexBytes > 0) {
-            vertexCapacity = fill(vbo, vertexBytes, vertexCapacity);
+            orphan(vbo, vertexBytes, vertexCapacity);
             glBufferSubData(GL_ARRAY_BUFFER, 0, vertices);
         }
         if (indexBytes > 0) {
-            indexCapacity = fill(ebo, indexBytes, indexCapacity);
+            orphan(ebo, indexBytes, indexCapacity);
             glBufferSubData(GL_ARRAY_BUFFER, 0, indices);
         }
         if (instanceBytes > 0) {
-            instanceCapacity = fill(instanceBuffer, instanceBytes, instanceCapacity);
+            orphan(instanceBuffer, instanceBytes, instanceCapacity);
             glBufferSubData(GL_ARRAY_BUFFER, 0, instances);
         }
         glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -70,12 +70,10 @@ final class OrphanUploader implements IBatchUploader {
             Logger.CheckOpenGLError("Upload of a 2D batch");
     }
 
-    // Bound to GL_ARRAY_BUFFER (the binding of the elements belongs to the vertex arrays) and orphaned: its capacity
-    private static long fill(int buffer, long bytes, long capacity) {
+    // Bound to GL_ARRAY_BUFFER (the binding of the elements belongs to the vertex arrays) and orphaned
+    private static void orphan(int buffer, long bytes, OrphanCapacity capacity) {
         glBindBuffer(GL_ARRAY_BUFFER, buffer);
-        long size = bytes > capacity ? Math.max(bytes, capacity * 2) : capacity;
-        glBufferData(GL_ARRAY_BUFFER, size, GL_STREAM_DRAW);
-        return size;
+        glBufferData(GL_ARRAY_BUFFER, capacity.next(bytes), GL_STREAM_DRAW);
     }
 
     @Override

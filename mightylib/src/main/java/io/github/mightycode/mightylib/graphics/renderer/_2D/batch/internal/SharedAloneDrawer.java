@@ -25,12 +25,12 @@ final class SharedAloneDrawer {
 
     private final int instanceBuffer;
     private final FormatArrays arrays;
-    private long capacity = INITIAL_BYTES;
+    private final OrphanCapacity capacity = new OrphanCapacity(INITIAL_BYTES);
 
     SharedAloneDrawer() {
         instanceBuffer = GenDeleteResources.GenBuffers();
         glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
-        glBufferData(GL_ARRAY_BUFFER, capacity, GL_STREAM_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, capacity.bytes(), GL_STREAM_DRAW);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         arrays = new FormatArrays(-1, -1, instanceBuffer);
         Logger.CheckOpenGLError("Create the buffer of the shared geometry drawn alone");
@@ -41,9 +41,7 @@ final class SharedAloneDrawer {
               ByteBuffer instances, int count) {
         long bytes = instances.remaining();
         glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
-        if (bytes > capacity)
-            capacity = Math.max(bytes, capacity * 2);
-        glBufferData(GL_ARRAY_BUFFER, capacity, GL_STREAM_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, capacity.next(bytes), GL_STREAM_DRAW);
         glBufferSubData(GL_ARRAY_BUFFER, 0, instances);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         Engine.current().stats().countBufferUpload(bytes);
