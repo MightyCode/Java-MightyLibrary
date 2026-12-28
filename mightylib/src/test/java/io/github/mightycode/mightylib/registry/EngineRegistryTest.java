@@ -3,6 +3,13 @@ package io.github.mightycode.mightylib.registry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatchAttributeType;
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.InputAxis;
+import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.InputScheme;
+import io.github.mightycode.mightylib.inputs.TestInputs;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.options.ChoiceType;
 import io.github.mightycode.mightylib.options.IOptionValues;
 import io.github.mightycode.mightylib.options.Option;
@@ -32,6 +39,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import org.junit.jupiter.api.Test;
+import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,7 +50,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.button;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.format;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.key;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The registration phase: order, collisions, replace, namespaces, freeze
@@ -146,6 +159,56 @@ class EngineRegistryTest {
         assertEquals(List.of(gameHelp), registrations.commands("game"));
         assertSame(gameLoader, registrations.loaders().get(0));
         assertEquals(2, registrations.loaders().size());
+    }
+
+    private static final InputAction JUMP = InputAction.of("game:jump");
+    private static final InputAction FREE = InputAction.of("game:free");
+    private static final InputAxis LOOK = InputAxis.of("game:look");
+
+    private static final IPlugin INPUTS_OF_A_GAME = plugin("game", registry -> registry.inputs()
+            .action(JUMP, any(key(GLFW.GLFW_KEY_SPACE), button(Gamepad.BUTTON_SOUTH))).action(FREE).axis(LOOK));
+
+    // The entries of an action on the keyboard, then on the gamepads
+    private static List<String> entries(InputAction action, IPlugin... plugins) {
+        InputManager inputs = TestInputs.Manager(EngineRegistry.Collect(EMPTY_ENGINE, List.of(plugins)).inputs());
+        inputs.bindDefaults(true);
+        List<IAction> entries = new ArrayList<>(inputs.bindings(action).entries(InputScheme.KEYBOARD_MOUSE));
+        entries.addAll(inputs.bindings(action).gamepads());
+        return entries.stream().map(entry -> format(entry)).collect(Collectors.toList());
+    }
+
+    private static IPlugin extension(String namespace, InputAction action, int key) {
+        return plugin(namespace, registry -> registry.inputs().extend(action, key(key)));
+    }
+
+    // The defaults of the previous plugin are kept, in their order, and so is its hold on the action
+    @Test
+    void extendAddsAnInputAfterTheDefaults() {
+        IPlugin mod = extension("mod", JUMP, GLFW.GLFW_KEY_W);
+        assertEquals(List.of("key:SPACE", "key:W", "button:SOUTH"), entries(JUMP, INPUTS_OF_A_GAME, mod));
+        assertEquals(List.of("key:SPACE", "key:W", "key:UP", "button:SOUTH"),
+                entries(JUMP, INPUTS_OF_A_GAME, mod, extension("other", JUMP, GLFW.GLFW_KEY_UP)));
+        assertEquals(List.of("key:F"), entries(FREE, INPUTS_OF_A_GAME, extension("mod", FREE, GLFW.GLFW_KEY_F)));
+    }
+
+    @Test
+    void aLaterReplaceDropsWhatWasAdded() {
+        IPlugin replacement = plugin("other", registry -> registry.inputs().replace(JUMP, key(GLFW.GLFW_KEY_J)));
+        assertEquals(List.of("key:J"),
+                entries(JUMP, INPUTS_OF_A_GAME, extension("mod", JUMP, GLFW.GLFW_KEY_W), replacement));
+        assertEquals(List.of("key:J", "key:W"),
+                entries(JUMP, INPUTS_OF_A_GAME, replacement, extension("mod", JUMP, GLFW.GLFW_KEY_W)));
+    }
+
+    @Test
+    void onlyAKnownActionIsExtended() {
+        String unknown = assertThrows(IllegalStateException.class, () -> entries(JUMP,
+                extension("mod", JUMP, GLFW.GLFW_KEY_W), INPUTS_OF_A_GAME)).getMessage();
+        assertTrue(unknown.contains("game:jump") && unknown.contains("mod"), unknown);
+
+        String axis = assertThrows(IllegalStateException.class, () -> entries(JUMP, INPUTS_OF_A_GAME,
+                extension("mod", InputAction.of("game:look"), GLFW.GLFW_KEY_W))).getMessage();
+        assertTrue(axis.contains("is an axis"), axis);
     }
 
     private abstract static class Room extends Scene {}

@@ -15,8 +15,11 @@ import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.inputs.inputType.Bindings;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -33,6 +36,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.SortedSet;
@@ -154,6 +158,11 @@ public final class InputGenCom extends BaseCommand {
                         .executes(context -> list(inputManager())))
                 .then(literal("state", "Inputs seen by the current tick (mouse, keys, text, actions, those of each player)")
                         .executes(context -> state(inputManager())))
+                .then(literal("bindings", "List the inputs of the actions, by scheme and for the gamepads")
+                        .executes(guarded(context -> bindings(inputManager(), null)))
+                        .then(argument("action", actions, "Name or id of an action")
+                                .executes("List the inputs of an action", guarded(context ->
+                                        bindings(inputManager(), findAction(context.get("action")))))))
                 .then(literal("press", "Press an action during ticks (1 by default)")
                         .then(pressAction(actions)))
                 .then(literal("hold", "Press an action until it is released")
@@ -447,6 +456,57 @@ public final class InputGenCom extends BaseCommand {
         data.put("axes", axes);
 
         return CommandResult.ok("Bound actions and axes (full identifier, or path alone when unique)", data);
+    }
+
+    // action: null for every bound one
+    private static CommandResult bindings(IInputManager inputManager, InputAction action) {
+        List<InputAction> shown = new ArrayList<>();
+        if (action != null) {
+            shown.add(action);
+        } else {
+            for (ActionInput bound : inputManager.getActions())
+                shown.add(bound.action());
+            shown.sort(Comparator.comparing(InputAction::identifier));
+        }
+
+        StringBuilder lines = new StringBuilder();
+        JSONArray actions = new JSONArray();
+        for (InputAction one : shown) {
+            ActionBindings bindings = inputManager.bindings(one);
+            if (lines.length() > 0)
+                lines.append('\n');
+            lines.append(one).append(':');
+
+            JSONObject schemes = new JSONObject();
+            for (InputScheme scheme : bindings.schemes())
+                schemes.put(scheme.toString(), entriesData(bindings.entries(scheme), scheme.toString(), lines));
+            actions.put(new JSONObject().put("id", one.toString()).put("schemes", schemes)
+                    .put("gamepads", entriesData(bindings.gamepads(), "gamepads", lines))
+                    .put("others", othersData(bindings.others(), lines)));
+        }
+        return CommandResult.ok(lines.length() == 0 ? "No action is bound" : lines.toString(),
+                new JSONObject().put("actions", actions));
+    }
+
+    // The entries of a group, added to the line of their action
+    private static JSONArray entriesData(List<IAction> entries, String group, StringBuilder line) {
+        JSONArray data = new JSONArray();
+        for (IAction entry : entries) {
+            String input = Bindings.format(entry);
+            line.append(data.isEmpty() ? " [" + group + "] " : ", ").append(input);
+            data.put(new JSONObject().put("input", input));
+        }
+        return data;
+    }
+
+    // The entries without text
+    private static JSONArray othersData(List<IAction> others, StringBuilder line) {
+        JSONArray data = new JSONArray();
+        for (int i = 0; i < others.size(); ++i)
+            data.put(new JSONObject());
+        if (!others.isEmpty())
+            line.append(" [others] ").append(others.size());
+        return data;
     }
 
     // Inputs seen by the current tick
