@@ -14,6 +14,9 @@ import java.util.Set;
  * it or impose it. The same rules as a choice, without the player: their choice stays when the other action can take
  * another input, else the group goes back to its defaults. Two choices of the player that meet (a file changed by hand)
  * are left as they are.
+ *
+ * First every group that goes back to its defaults, then the exchanges: an input is only given in exchange for a choice
+ * that stays. An exchange gives a free input: it makes no other group go back.
  */
 final class ControlStart {
     private final ControlBoard board;
@@ -47,14 +50,18 @@ final class ControlStart {
             for (InputGroup group : member.groups)
                 checkAlone(member, group);
         }
-        // Each round but the last one gives a group back to its defaults, which others may have taken
+        // Each round but the last one gives groups back to their defaults, which others may have taken
         boolean again = true;
         for (int round = 0; again && round <= count; ++round) {
             again = false;
             for (ControlMember member : members) {
                 for (InputGroup group : member.groups)
-                    again |= checkOthers(member, group);
+                    again |= checkRefused(member, group);
             }
+        }
+        for (ControlMember member : members) {
+            for (InputGroup group : member.groups)
+                checkExchanged(member, group);
         }
     }
 
@@ -80,27 +87,40 @@ final class ControlStart {
             giveBack(member, group, "it had none left");
     }
 
+    // Those that have the key of a choice by the game alone, and neither share it nor may have it at the same time
+    private List<ControlBoard.Holder> meeting(ControlMember member, InputGroup group, String key) {
+        List<ControlBoard.Holder> meeting = new ArrayList<>();
+        for (ControlBoard.Holder holder : board.holders(key)) {
+            boolean isOfPlayer = !holder.isFixed && isChosen(holder.member, holder.group);
+            boolean isShared = holder.member != member && holder.member.shares(holder.isFixed);
+            if (!isOfPlayer && !isShared && !ControlBoard.CanBothHave(key, member, group, holder))
+                meeting.add(holder);
+        }
+        return meeting;
+    }
+
     // True when the group went back to its defaults
-    private boolean checkOthers(ControlMember member, InputGroup group) {
+    private boolean checkRefused(ControlMember member, InputGroup group) {
         if (!isChosen(member, group))
             return false;
         for (String key : board.keys(member, group)) {
-            for (ControlBoard.Holder holder : board.holders(key)) {
-                boolean isItself = holder.member == member && holder.group.equals(group);
-                if (isItself || ControlBoard.CanBothHave(key, member, group, holder)
-                        || (!holder.isFixed && isChosen(holder.member, holder.group)))
-                    continue;
-
-                if (holder.member != member && holder.member.shares(holder.isFixed))
-                    continue;
+            for (ControlBoard.Holder holder : meeting(member, group, key)) {
                 if (holder.isFixed || (holder.member != member && holder.member.rule() == EConflictRule.REFUSE)) {
                     giveBack(member, group, key + " is that of " + holder.member + " now");
                     return true;
                 }
-                exchange(member, group, key, holder);
             }
         }
         return false;
+    }
+
+    private void checkExchanged(ControlMember member, InputGroup group) {
+        if (!isChosen(member, group))
+            return;
+        for (String key : board.keys(member, group)) {
+            for (ControlBoard.Holder holder : meeting(member, group, key))
+                exchange(member, group, key, holder);
+        }
     }
 
     // The holder, that the player did not touch, gets the first default the other one left that it can have

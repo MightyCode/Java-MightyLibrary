@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
@@ -17,8 +18,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static io.github.mightycode.mightylib.inputs.TestControls.KEYBOARD;
@@ -26,6 +31,7 @@ import static io.github.mightycode.mightylib.inputs.TestControls.plugin;
 import static io.github.mightycode.mightylib.inputs.TestControls.texts;
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.key;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.on;
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.parse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -105,6 +111,28 @@ class ControlsStartTest {
         assertKeys(DASH, "key:SPACE");
     }
 
+    // The choice does not stay: the new action keeps its input, though it could have had Space
+    @Test
+    void nothingIsExchangedForAChoiceThatGoesBack() {
+        assertTrue(controls.choose(JUMP, KEYBOARD, 1, parse("key:K")).isDone());
+        Consumer<InputsSection> next = inputs -> inputs.action(DASH, key(GLFW_KEY_J)).remappable(DASH, "Dash")
+                .action(InputAction.of("game:map"), key(GLFW_KEY_K));
+        update(next);
+        assertTrue(controls.isDefault(JUMP));
+        assertTrue(controls.isDefault(DASH));
+        assertTrue(controls.conflicts().isEmpty());
+        assertWritten(next);
+    }
+
+    @Test
+    void twoNewActionsOnTheSameInputFollowTheStrictest() {
+        update(inputs -> inputs.action(DASH, key(GLFW_KEY_J)).remappable(DASH, "Dash")
+                .action(InputAction.of("game:map"), key(GLFW_KEY_J)));
+        assertTrue(controls.isDefault(JUMP));
+        assertTrue(controls.isDefault(DASH));
+        assertTrue(controls.conflicts().isEmpty());
+    }
+
     // Space is that of another new action: nothing left to give
     @Test
     void withoutAnInputToGiveBothKeepIt() {
@@ -176,6 +204,70 @@ class ControlsStartTest {
         assertKeys(JUMP, "key:J");
         assertEquals(List.of("key:SPACE"), texts(controls.imposed(JUMP, KEYBOARD)));
         assertEquals(List.of("key:J", "key:SPACE"), texts(controls.bindings(JUMP).entries(KEYBOARD)));
+    }
+
+    // ---- Updates at random ----
+
+    private static final List<Integer> CODES = List.of(GLFW_KEY_A, GLFW_KEY_B, GLFW_KEY_C, GLFW_KEY_D, GLFW_KEY_E,
+            GLFW_KEY_F, GLFW_KEY_G, GLFW_KEY_H, GLFW_KEY_I, GLFW_KEY_J);
+    private static final InputScheme LEFT = InputScheme.of("game:left");
+    private static final InputScheme RIGHT = InputScheme.of("game:right");
+
+    // Actions of one or two halves of the keyboard, the last one fixed at times
+    private static IPlugin randomGame(Random random) {
+        List<Integer> codes = new ArrayList<>(CODES);
+        Collections.shuffle(codes, random);
+        List<Boolean> choices = random.ints(20, 0, 3).mapToObj(value -> value == 0).collect(Collectors.toList());
+        return plugin("game", inputs -> {
+            inputs.scheme(LEFT, 0, "Left").scheme(RIGHT, 1, "Right");
+            for (int i = 0; i < 4; ++i) {
+                InputAction action = InputAction.of("game:action_" + i);
+                IAction left = key(codes.get(2 * i));
+                IAction right = key(codes.get(2 * i + 1));
+                inputs.action(action, choices.get(i) ? any(on(LEFT, left), on(RIGHT, right)) : on(LEFT, any(left, right)));
+                if (i < 3 || choices.get(4))
+                    inputs.remappable(action, "Action " + i);
+                if (choices.get(5 + i))
+                    inputs.onConflict(EConflictRule.REFUSE, action);
+            }
+        });
+    }
+
+    private List<ActionInputs> values() {
+        return controls.actions().stream().map(action -> options.get(controls.option(action)))
+                .collect(Collectors.toList());
+    }
+
+    // An update settles the choices once: no action is left without input, and the next run of the same game changes nothing
+    @Test
+    void anUpdateIsSettledAtOnce() {
+        Random random = new Random(20261228);
+        int settled = 0;
+        for (int i = 0; i < 100; ++i) {
+            start(randomGame(random));
+            controls.resetAll();
+            for (int j = 0; j < 8; ++j) {
+                InputAction action = controls.actions().get(random.nextInt(controls.actions().size()));
+                InputGroup group = controls.groups(action).get(0);
+                controls.choose(action, group, random.nextInt(controls.entries(action, group).size()),
+                        key(CODES.get(random.nextInt(CODES.size()))));
+            }
+            List<ActionInputs> before = values();
+            IPlugin next = randomGame(random);
+            start(next);
+            List<ActionInputs> after = values();
+            if (!after.equals(before))
+                ++settled;
+            for (InputAction action : controls.actions()) {
+                for (InputGroup group : controls.groups(action)) {
+                    if (!group.equals(InputGroup.GAMEPADS))
+                        assertFalse(controls.bindings(action).entries(group).isEmpty(), i + ": " + action);
+                }
+            }
+            start(next);
+            assertEquals(after, values(), "update " + i);
+        }
+        assertTrue(settled > 25, "only " + settled + " updates settled");
     }
 
     // ---- A file changed by hand ----
