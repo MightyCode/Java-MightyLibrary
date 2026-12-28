@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 
 import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.IInputDevice;
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.IPlayerInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
@@ -15,8 +17,12 @@ import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.inputs.inputType.Bindings;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -30,11 +36,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.lwjgl.glfw.GLFW;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.SortedSet;
@@ -52,7 +57,6 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 public final class InputGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "input";
 
-    private static final String KEY_PREFIX = "GLFW_KEY_";
     private static final List<String> MOUSE_BUTTONS = Arrays.asList("left", "right", "middle");
 
     public InputGenCom() {
@@ -100,7 +104,7 @@ public final class InputGenCom extends BaseCommand {
             @Override
             public Integer parse(String word, CommandContext context) {
                 try {
-                    return parseKey(word);
+                    return KeyboardManager.parseKey(word);
                 } catch (IllegalArgumentException e) {
                     throw CommandSyntaxException.expected("a key (the end of a GLFW_KEY_ name like ENTER, A, LEFT_SHIFT, or a number)", word);
                 }
@@ -108,7 +112,7 @@ public final class InputGenCom extends BaseCommand {
 
             @Override
             public Collection<String> complete(String start, CommandContext context) {
-                return keyNames();
+                return KeyboardManager.keyNames();
             }
 
             @Override
@@ -157,6 +161,11 @@ public final class InputGenCom extends BaseCommand {
                         .executes(context -> list(inputManager())))
                 .then(literal("state", "Inputs seen by the current tick (mouse, keys, text, actions, those of each player)")
                         .executes(context -> state(inputManager())))
+                .then(literal("bindings", "List the inputs of the actions and their labels, by scheme and for the gamepads")
+                        .executes(guarded(context -> bindings(inputManager(), null)))
+                        .then(argument("action", actions, "Name or id of an action")
+                                .executes("List the inputs of an action", guarded(context ->
+                                        bindings(inputManager(), findAction(context.get("action")))))))
                 .then(literal("press", "Press an action during ticks (1 by default)")
                         .then(pressAction(actions)))
                 .then(literal("hold", "Press an action until it is released")
@@ -222,13 +231,13 @@ public final class InputGenCom extends BaseCommand {
                                 .then(argument("key", key, "The key").executes(guarded(context -> {
                                     int code = context.get("key");
                                     inputManager().getKeyboardManager().simulateKey(code, Simulation.UNTIL_RELEASE);
-                                    return CommandResult.ok("Key " + keyName(code) + " held from the next tick");
+                                    return CommandResult.ok("Key " + KeyboardManager.keyName(code) + " held from the next tick");
                                 }))))
                         .then(literal("release", "Release a held key")
                                 .then(argument("key", key, "The key").executes(guarded(context -> {
                                     int code = context.get("key");
                                     inputManager().getKeyboardManager().simulateKeyRelease(code);
-                                    return CommandResult.ok("Key " + keyName(code) + " released from the next tick");
+                                    return CommandResult.ok("Key " + KeyboardManager.keyName(code) + " released from the next tick");
                                 }))))
                         .then(argument("key", key, "The end of a GLFW_KEY_ name (ENTER, BACKSPACE, A, LEFT_SHIFT...) or a number")
                                 .executes(guarded(context -> pressKey(context.get("key"), 1)))
@@ -316,7 +325,7 @@ public final class InputGenCom extends BaseCommand {
     private static CommandResult pressKey(int key, int ticks) {
         inputManager().getKeyboardManager().simulateKey(key, ticks);
 
-        return CommandResult.ok("Key " + keyName(key) + " pressed from the next tick during " + ticks + " tick(s)");
+        return CommandResult.ok("Key " + KeyboardManager.keyName(key) + " pressed from the next tick during " + ticks + " tick(s)");
     }
 
     private static InputAxis findAxis(IInputManager inputManager, String name) {
@@ -452,6 +461,61 @@ public final class InputGenCom extends BaseCommand {
         return CommandResult.ok("Bound actions and axes (full identifier, or path alone when unique)", data);
     }
 
+    // action: null for every bound one
+    private static CommandResult bindings(IInputManager inputManager, InputAction action) {
+        List<InputAction> shown = new ArrayList<>();
+        if (action != null) {
+            shown.add(action);
+        } else {
+            for (ActionInput bound : inputManager.getActions())
+                shown.add(bound.action());
+            shown.sort(Comparator.comparing(InputAction::identifier));
+        }
+
+        IInputNames names = InputsAccess.names().of(inputManager);
+
+        StringBuilder lines = new StringBuilder();
+        JSONArray actions = new JSONArray();
+        for (InputAction one : shown) {
+            ActionBindings bindings = inputManager.bindings(one);
+            if (lines.length() > 0)
+                lines.append('\n');
+            lines.append(one).append(':');
+
+            JSONObject schemes = new JSONObject();
+            for (InputScheme scheme : bindings.schemes())
+                schemes.put(scheme.toString(), entriesData(bindings.entries(scheme), names, scheme.toString(), lines));
+            actions.put(new JSONObject().put("id", one.toString()).put("schemes", schemes)
+                    .put("gamepads", entriesData(bindings.gamepads(), names, "gamepads", lines))
+                    .put("others", othersData(bindings.others(), names, lines)));
+        }
+        return CommandResult.ok(lines.length() == 0 ? "No action is bound" : lines.toString(),
+                new JSONObject().put("actions", actions));
+    }
+
+    // The entries of a group, added to the line of their action
+    private static JSONArray entriesData(List<IAction> entries, IInputNames names, String group, StringBuilder line) {
+        JSONArray data = new JSONArray();
+        for (IAction entry : entries) {
+            String input = Bindings.format(entry);
+            String label = entry.text(names);
+            line.append(data.isEmpty() ? " [" + group + "] " : ", ").append(input).append(" (").append(label).append(')');
+            data.put(new JSONObject().put("input", input).put("label", label));
+        }
+        return data;
+    }
+
+    // The entries the engine cannot write: their label alone, "" when the game gives none
+    private static JSONArray othersData(List<IAction> others, IInputNames names, StringBuilder line) {
+        JSONArray data = new JSONArray();
+        for (IAction other : others) {
+            String label = other.text(names);
+            line.append(data.isEmpty() ? " [others] " : ", ").append(label.isEmpty() ? "without name" : label);
+            data.put(new JSONObject().put("label", label));
+        }
+        return data;
+    }
+
     // Inputs seen by the current tick
     private static CommandResult state(IInputManager inputManager) {
         MouseManager mouse = inputManager.getMouseManager();
@@ -464,17 +528,20 @@ public final class InputGenCom extends BaseCommand {
             JSONArray keys = new JSONArray();
             for (int key = 0; key <= GLFW.GLFW_KEY_LAST; ++key) {
                 if (keyboard.getKeyState(key))
-                    keys.put(keyName(key));
+                    keys.put(KeyboardManager.keyName(key));
             }
             data.put("keys", keys);
             data.put("text", keyboard.getTypedText());
         }
 
         data.put("actions", heldActions(inputManager, inputManager));
+        data.put("lastDevice", deviceData(inputManager.lastDevice()));
 
         JSONObject players = new JSONObject();
         for (int player : knownPlayers(inputManager))
-            players.put(String.valueOf(player), heldActions(inputManager, inputManager.player(player)));
+            players.put(String.valueOf(player), new JSONObject()
+                    .put("actions", heldActions(inputManager, inputManager.player(player)))
+                    .put("lastDevice", deviceData(inputManager.player(player).lastDevice())));
         data.put("players", players);
 
         JSONObject axes = new JSONObject();
@@ -486,6 +553,13 @@ public final class InputGenCom extends BaseCommand {
         data.put("axes", axes);
 
         return CommandResult.ok("Inputs of the current tick (mouse position in virtual coordinates)", data);
+    }
+
+    // The scheme, or the slot of the gamepad; null without device
+    private static Object deviceData(IInputDevice device) {
+        if (device == null)
+            return JSONObject.NULL;
+        return device instanceof Gamepad ? "gamepad " + ((Gamepad) device).getId() : device.toString();
     }
 
     // Read by the readings: those without player, or those of a player
@@ -535,23 +609,6 @@ public final class InputGenCom extends BaseCommand {
         }
     }
 
-    // Name of a GLFW_KEY_ constant without its prefix (ENTER, A, LEFT_SHIFT...) or the GLFW number of the key
-    static int parseKey(String text) {
-        try {
-            Field field = GLFW.class.getField(KEY_PREFIX + text.toUpperCase(Locale.ROOT));
-            if (Modifier.isStatic(field.getModifiers()) && field.getType() == int.class)
-                return field.getInt(null);
-        } catch (NoSuchFieldException | IllegalAccessException ignored) {
-            // Maybe a number
-        }
-
-        try {
-            return Integer.parseInt(text);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Unknown key ->" + text + "<-, use the end of a GLFW_KEY_ name (ENTER, A, LEFT_SHIFT...) or a number");
-        }
-    }
-
     // Full identifiers and their paths alone (accepted when unique)
     private static List<String> actionNames(IInputManager inputManager) {
         List<String> names = new ArrayList<>();
@@ -580,31 +637,5 @@ public final class InputGenCom extends BaseCommand {
             names.add(scheme.identifier().path());
         }
         return names;
-    }
-
-    // Names accepted by parseKey
-    static List<String> keyNames() {
-        List<String> names = new ArrayList<>();
-        for (Field field : GLFW.class.getFields()) {
-            if (field.getName().startsWith(KEY_PREFIX) && !field.getName().equals("GLFW_KEY_LAST") && field.getType() == int.class)
-                names.add(field.getName().substring(KEY_PREFIX.length()));
-        }
-        return names;
-    }
-
-    static String keyName(int key) {
-        for (Field field : GLFW.class.getFields()) {
-            if (!field.getName().startsWith(KEY_PREFIX) || field.getName().equals("GLFW_KEY_LAST") || field.getType() != int.class)
-                continue;
-
-            try {
-                if (field.getInt(null) == key)
-                    return field.getName().substring(KEY_PREFIX.length());
-            } catch (IllegalAccessException ignored) {
-                // Public constants
-            }
-        }
-
-        return String.valueOf(key);
     }
 }

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 
@@ -25,6 +26,12 @@ import java.util.Objects;
  */
 public final class InputManager implements IInputManager {
     static {
+        InputsAccess.setNames(inputs -> {
+            if (inputs instanceof InputManager)
+                return ((InputManager) inputs).everyone.names();
+            IInputDevice last = inputs.lastDevice();
+            return new DeviceNames(inputs.getKeyboardManager(), last instanceof Gamepad ? (Gamepad) last : null);
+        });
         InputsAccess.setLayers(new InputsAccess.ILayers() {
             @Override
             public void setTop(IInputManager inputs, Object layer) {
@@ -84,6 +91,8 @@ public final class InputManager implements IInputManager {
     public InputRegistry registry() { return registry; }
 
     private final Map<InputAction, ActionInput> actionConfigurations;
+    // The entries of each of them, made with the binding
+    private final Map<InputAction, ActionBindings> actionBindings;
     // Signed values, not bounded, their meaning is given by their bindings (AxisBinding)
     private final Map<InputAxis, AxisInput> axisConfigurations;
 
@@ -91,6 +100,9 @@ public final class InputManager implements IInputManager {
     // presses, kept from the first time it is asked
     private final List<PlayerInputs> playerInputs;
     private final List<IPlayerInputs> playerViews;
+    // The last use of each device, and the changes of the bindings: the texts of the actions
+    private final DeviceUses uses;
+    private int bindingsVersion;
     // The readings without player
     private final EveryoneReader everyone;
     // One device without player after the other (joining)
@@ -122,7 +134,9 @@ public final class InputManager implements IInputManager {
             throw new IllegalArgumentException("The players are those of another registry of inputs");
 
         actionConfigurations = new HashMap<>();
+        actionBindings = new HashMap<>();
         axisConfigurations = new HashMap<>();
+        uses = new DeviceUses(registry);
         playerInputs = new ArrayList<>();
         playerViews = Collections.unmodifiableList(playerInputs);
         everyone = new EveryoneReader(this, playerInputs);
@@ -137,15 +151,27 @@ public final class InputManager implements IInputManager {
     @Override
     public void bindDefaults(boolean pluginInputs) {
         actionConfigurations.clear();
+        actionBindings.clear();
         axisConfigurations.clear();
         // The time of an action held by its former binding is not that of the new one
         everyone.forgetHolds();
         for (PlayerInputs player : playerInputs)
             player.forgetHolds();
         for (ActionInput actionInput : registry.defaultActions(pluginInputs))
-            actionConfigurations.put(actionInput.action(), actionInput);
+            bind(actionInput);
         for (AxisInput axisInput : registry.defaultAxes(pluginInputs))
             axisConfigurations.put(axisInput.axis(), axisInput);
+        bindingsChanged();
+    }
+
+    private void bindingsChanged() {
+        uses.setBindings(actionBindings.values(), axisConfigurations.values());
+        ++bindingsVersion;
+    }
+
+    private void bind(ActionInput actionInput) {
+        actionConfigurations.put(actionInput.action(), actionInput);
+        actionBindings.put(actionInput.action(), ActionBindings.Of(actionInput));
     }
 
     @Override
@@ -163,13 +189,14 @@ public final class InputManager implements IInputManager {
 
         for (ActionInput actionInput : actionInputs) {
             registry.index(actionInput.action());
-            this.actionConfigurations.put(actionInput.action(), actionInput);
+            bind(actionInput);
         }
 
         for (AxisInput axisInput : axisInputs) {
             registry.index(axisInput.axis());
             this.axisConfigurations.put(axisInput.axis(), axisInput);
         }
+        bindingsChanged();
     }
 
     // ---- What hides the inputs ----
@@ -404,6 +431,10 @@ public final class InputManager implements IInputManager {
         }
     }
 
+    DeviceUses uses() { return uses; }
+
+    int bindingsVersion() { return bindingsVersion; }
+
     // ---- Readings ----
 
     @Override
@@ -475,6 +506,21 @@ public final class InputManager implements IInputManager {
     @Override
     public float heldTime(InputAction action) { return everyone.heldTime(action); }
 
+    @Override
+    public IInputDevice lastDevice() { return everyone.lastDevice(); }
+
+    @Override
+    public String text(InputAction action) { return everyone.text(action); }
+
+    @Override
+    public String text(InputAction action, IInputDevice device) { return everyone.text(action, device); }
+
+    @Override
+    public List<String> texts(InputAction action) { return everyone.texts(action); }
+
+    @Override
+    public int textsVersion() { return everyone.textsVersion(); }
+
     // Bound axes matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
     @Override
     public List<AxisInput> matchAxes(String name) {
@@ -521,6 +567,12 @@ public final class InputManager implements IInputManager {
     @Override
     public Collection<ActionInput> getActions() {
         return actionConfigurations.values();
+    }
+
+    @Override
+    public ActionBindings bindings(InputAction action) {
+        registry.index(action);
+        return actionBindings.getOrDefault(action, ActionBindings.NONE);
     }
 
     // ---- Memory of the presses ----
@@ -675,6 +727,15 @@ public final class InputManager implements IInputManager {
             setReader(previous);
         }
         updateIdleTime(realSeconds);
+        updateUses();
+    }
+
+    private void updateUses() {
+        if (players.gamepads() != null)
+            uses.forgetLeft(players.gamepads());
+        // The player is in the modal window that blocks this one
+        if (!blocked)
+            uses.update(tick, keyManager, mouseManager, players);
     }
 
     // Package-private for the tests (no keyboard nor mouse there)

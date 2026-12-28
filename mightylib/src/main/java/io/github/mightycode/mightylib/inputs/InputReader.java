@@ -1,7 +1,19 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.inputs.inputType.EInputType;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.inputs.inputType.InputAnd;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
+import io.github.mightycode.mightylib.inputs.inputType.InputOnScheme;
+import io.github.mightycode.mightylib.inputs.inputType.InputOr;
+import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /*
  * The actions and axes of a window for one reader: everyone (the readings without player), a player, or a device
@@ -18,6 +30,15 @@ abstract class InputReader implements IInputs {
     }
 
     abstract IInputSource source();
+
+    // By InputRegistry.index. Asked at each reading: an assignment applies at once
+    abstract boolean hasScheme(int scheme);
+
+    // Null: none
+    abstract Gamepad gamepad();
+
+    // The tick of the last use of the scheme for this reader
+    long lastUse(int scheme) { return inputs.uses().ofScheme(scheme); }
 
     // The simulated actions and axes of the reader, by InputRegistry.index
     abstract boolean isSimulatedHeld(int action);
@@ -155,6 +176,145 @@ abstract class InputReader implements IInputs {
     public float heldTime(InputAction action) {
         int index = inputs.registry().index(action);
         return inputs.shownBinding(action) == null ? 0 : holds.get(index);
+    }
+
+    // ---- The texts of the actions ----
+
+    // What the texts were made of when their version was last asked
+    private int textsVersion;
+    private boolean[] namedSchemes;
+    private IInputDevice namedDevice;
+    private Gamepad namedGamepad;
+    private int namedConnection;
+    private int namedBindings;
+
+    // The schemes come first: at the same tick, or without any use, the keyboard is kept
+    @Override
+    public IInputDevice lastDevice() {
+        List<InputScheme> schemes = inputs.registry().getSchemes();
+        int last = -1;
+        for (int scheme = 0; scheme < schemes.size(); ++scheme) {
+            if (hasScheme(scheme) && (last < 0 || lastUse(scheme) > lastUse(last)))
+                last = scheme;
+        }
+
+        Gamepad gamepad = gamepad();
+        if (gamepad != null && (last < 0 || inputs.uses().ofGamepad(gamepad) > lastUse(last)))
+            return gamepad;
+        return last < 0 ? null : schemes.get(last);
+    }
+
+    @Override
+    public String text(InputAction action) {
+        ActionBindings bindings = inputs.bindings(action);
+        IInputNames names = names();
+        IInputDevice device = lastDevice();
+        String text = device == null ? "" : firstText(bindings.entries(device), names);
+
+        List<InputScheme> schemes = inputs.registry().getSchemes();
+        for (int scheme = 0; text.isEmpty() && scheme < schemes.size(); ++scheme) {
+            if (hasScheme(scheme))
+                text = firstText(bindings.entries(schemes.get(scheme)), names);
+        }
+        if (text.isEmpty())
+            text = firstText(bindings.gamepads(), names);
+        List<IAction> others = bindings.others();
+        for (int i = 0; text.isEmpty() && i < others.size(); ++i) {
+            if (canRead(others.get(i), null))
+                text = others.get(i).text(names);
+        }
+        return text;
+    }
+
+    // Those of the devices read here
+    IInputNames names() { return new DeviceNames(inputs.getKeyboardManager(), gamepad()); }
+
+    // Whether an entry of no group has no key of a scheme this reader does not have: it would name the key of someone
+    // else. Scheme null: none is around the input, so an input of the game may read anything
+    private boolean canRead(IAction input, InputScheme scheme) {
+        if (input instanceof ActionInput)
+            return canRead(((ActionInput) input).actionInput(), scheme);
+        if (input instanceof InputOnScheme)
+            return canRead(((InputOnScheme) input).input(), ((InputOnScheme) input).scheme());
+        if (input instanceof InputAnd)
+            return canRead(((InputAnd) input).first(), scheme) && canRead(((InputAnd) input).second(), scheme);
+        if (input instanceof InputOr)
+            return canRead(((InputOr) input).first(), scheme) && canRead(((InputOr) input).second(), scheme);
+        if (input instanceof InputGamepadButton || input instanceof InputGamepadAxis)
+            return true;
+        if (input instanceof InputSimple) {
+            EInputType type = ((InputSimple) input).type();
+            if (type != EInputType.Keyboard && type != EInputType.Mouse)
+                return true;
+            return reads(scheme == null ? InputScheme.KEYBOARD_MOUSE : scheme);
+        }
+        return scheme == null || reads(scheme);
+    }
+
+    private boolean reads(InputScheme scheme) {
+        return inputs.registry().isDeclared(scheme) && hasScheme(inputs.registry().index(scheme));
+    }
+
+    @Override
+    public String text(InputAction action, IInputDevice device) {
+        ActionBindings bindings = inputs.bindings(action);
+        List<IAction> entries = bindings.entries(device);
+        if (device instanceof InputScheme)
+            // An error if it is not declared
+            inputs.registry().index((InputScheme) device);
+        return firstText(entries, new DeviceNames(inputs.getKeyboardManager(),
+                device instanceof Gamepad ? (Gamepad) device : null));
+    }
+
+    @Override
+    public List<String> texts(InputAction action) {
+        ActionBindings bindings = inputs.bindings(action);
+        IInputDevice device = lastDevice();
+        if (device == null)
+            return List.of();
+
+        IInputNames names = names();
+        List<String> texts = new ArrayList<>();
+        for (IAction entry : bindings.entries(device)) {
+            String text = entry.text(names);
+            if (!text.isEmpty())
+                texts.add(text);
+        }
+        return texts;
+    }
+
+    private static String firstText(List<IAction> entries, IInputNames names) {
+        for (IAction entry : entries) {
+            String text = entry.text(names);
+            if (!text.isEmpty())
+                return text;
+        }
+        return "";
+    }
+
+    // Compared when it is asked: an assignment and a gamepad unplugged count at once
+    @Override
+    public int textsVersion() {
+        IInputDevice device = lastDevice();
+        Gamepad gamepad = gamepad();
+        int connection = gamepad == null ? 0 : gamepad.connections();
+        boolean changed = device != namedDevice || gamepad != namedGamepad || connection != namedConnection
+                || inputs.bindingsVersion() != namedBindings;
+        namedDevice = device;
+        namedGamepad = gamepad;
+        namedConnection = connection;
+        namedBindings = inputs.bindingsVersion();
+
+        if (namedSchemes == null)
+            namedSchemes = new boolean[inputs.registry().getSchemes().size()];
+        for (int scheme = 0; scheme < namedSchemes.length; ++scheme) {
+            boolean has = hasScheme(scheme);
+            changed |= has != namedSchemes[scheme];
+            namedSchemes[scheme] = has;
+        }
+        if (changed)
+            ++textsVersion;
+        return textsVersion;
     }
 
     static void checkTicks(int ticks) {

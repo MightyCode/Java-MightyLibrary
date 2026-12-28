@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.IInputDevice;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.IPlayerInputs;
@@ -326,12 +327,22 @@ public class Inputs2D extends Scene {
         return false;
     }
 
-    // The devices of the player, then a line per action of the duel
+    /** The device a player used last, whose names their actions have: "last used: gamepad 1". */
+    static String lastDevice(IPlayerInputs player) {
+        IInputDevice device = player.lastDevice();
+        if (device == null)
+            return "last used: none";
+        return "last used: " + (device instanceof Gamepad ? "gamepad " + ((Gamepad) device).getId()
+                : ((InputScheme) device).identifier().path());
+    }
+
+    // The devices of the player, the one used last, then a line per action of the duel with its name on that one
     private String describePlayer(IInputManager input, int player) {
         IPlayerInputs own = input.player(player);
-        StringBuilder builder = new StringBuilder(devices(input.players(), player));
+        StringBuilder builder = new StringBuilder(devices(input.players(), player)).append('\n').append(lastDevice(own));
         for (Followed followed : duel.get(player))
-            builder.append('\n').append(followed.line(own.getValue(followed.action), own.isSimulated(followed.action)));
+            builder.append('\n').append(followed.line(own.getValue(followed.action), own.isSimulated(followed.action)))
+                    .append("  ").append(own.text(followed.action));
         return builder.toString();
     }
 

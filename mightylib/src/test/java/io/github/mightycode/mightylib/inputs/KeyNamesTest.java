@@ -8,6 +8,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,6 +81,50 @@ class KeyNamesTest {
     @Test
     void aCodeNoKeyHasIsNamedByItsCode() {
         assertEquals("Key 33", KeyNames.Of(33));
+        assertEquals("33", KeyboardManager.keyName(33));
+        assertEquals(33, KeyboardManager.parseKey("33"));
+    }
+
+    @Test
+    void theNameOfEachKeyInATextIsReadBack() throws IllegalAccessException {
+        Map<String, Integer> keys = glfwKeys();
+        keys.remove("GLFW_KEY_LAST");
+        for (Map.Entry<String, Integer> key : keys.entrySet()) {
+            String name = key.getKey().substring("GLFW_KEY_".length());
+            assertEquals(name, KeyboardManager.keyName(key.getValue()));
+            assertEquals(key.getValue(), KeyboardManager.parseKey(name));
+            assertEquals(key.getValue(), KeyboardManager.parseKey(name.toLowerCase(Locale.ROOT)));
+        }
+        assertEquals(keys.size(), KeyboardManager.keyNames().size());
+        assertEquals("SPACE", KeyboardManager.keyNames().get(0));
+        assertThrows(UnsupportedOperationException.class, () -> KeyboardManager.keyNames().add("OTHER"));
+    }
+
+    @Test
+    void aKeyIsReadByItsCodeTooButADigitIsTheKeyOfTheDigit() {
+        assertEquals(GLFW.GLFW_KEY_ENTER, KeyboardManager.parseKey("257"));
+        assertEquals(GLFW.GLFW_KEY_1, KeyboardManager.parseKey("1"));
+    }
+
+    @Test
+    void aTextThatIsNoKeyIsRefused() {
+        for (String text : List.of("LAST", "UNKNOWN", "SHIFT", "", "-1", "31", String.valueOf(KeyboardManager.KEYS)))
+            assertThrows(IllegalArgumentException.class, () -> KeyboardManager.parseKey(text), text);
+    }
+
+    // The names an AZERTY layout gives: "&" on the first digit
+    @Test
+    void theLayoutNamesTheKeysButTheDigitsAndTheKeypad() {
+        assertEquals("Z", KeyNames.Label(GLFW.GLFW_KEY_W, "z"));
+        assertEquals("1", KeyNames.Label(GLFW.GLFW_KEY_1, "&"));
+        assertEquals("0", KeyNames.Label(GLFW.GLFW_KEY_0, "à"));
+        assertEquals("Keypad 1", KeyNames.Label(GLFW.GLFW_KEY_KP_1, "1"));
+        assertEquals("Escape", KeyNames.Label(GLFW.GLFW_KEY_ESCAPE, null));
+        assertEquals("W", KeyNames.Label(GLFW.GLFW_KEY_W, ""));
+
+        KeyboardManager withoutWindow = new KeyboardManager();
+        assertEquals("1", withoutWindow.keyLabel(GLFW.GLFW_KEY_1));
+        assertEquals("W", withoutWindow.keyLabel(GLFW.GLFW_KEY_W));
     }
 
     @Test

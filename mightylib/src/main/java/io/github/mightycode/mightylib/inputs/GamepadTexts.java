@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
+
 import static io.github.mightycode.mightylib.inputs.Gamepad.*;
 
 // English names of the buttons and axes of the gamepads for the player, by model: what is printed or told by the maker,
@@ -151,6 +153,22 @@ final class GamepadTexts {
                 return "Right stick";
             default:
                 return OfTrigger(type, axis == AXIS_LEFT_TRIGGER);
+        }
+    }
+
+    // A stick with its direction: y is positive downward. A trigger has one direction only
+    static String OfAxis(EGamepadType type, int axis, int direction) {
+        String text = OfAxis(type, axis);
+        boolean positive = direction == InputGamepadAxis.POSITIVE;
+        switch (axis) {
+            case AXIS_LEFT_X:
+            case AXIS_RIGHT_X:
+                return text + (positive ? " right" : " left");
+            case AXIS_LEFT_Y:
+            case AXIS_RIGHT_Y:
+                return text + (positive ? " down" : " up");
+            default:
+                return text;
         }
     }
 

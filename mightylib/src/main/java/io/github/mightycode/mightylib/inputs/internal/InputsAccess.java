@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.inputs.internal;
 
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
@@ -43,4 +44,15 @@ public final class InputsAccess {
     public static ILayers layers() { return LAYERS.get(); }
 
     public static void setLayers(ILayers access) { LAYERS.set(access); }
+
+    /** The names IInputManager.text gives the inputs, for a tool that shows every entry of a binding. */
+    public interface INames {
+        IInputNames of(IInputManager inputs);
+    }
+
+    private static final AccessSlot<INames> NAMES = new AccessSlot<>(InputManager.class);
+
+    public static INames names() { return NAMES.get(); }
+
+    public static void setNames(INames access) { NAMES.set(access); }
 }

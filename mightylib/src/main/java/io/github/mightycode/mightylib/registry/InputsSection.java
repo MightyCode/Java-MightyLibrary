@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.IAxis;
+import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 
 import java.util.Objects;
 
@@ -109,6 +110,27 @@ public final class InputsSection {
 
         registrations.inputs.replace(registry.namespace(), action.identifier(),
                 new Input(action, defaultBinding, null, null));
+        return this;
+    }
+
+    /**
+     * Adds an input after the ones an action of a previous plugin (the engine included) starts with by default, which it
+     * keeps: {@code extend(MenuActions.UP, key(GLFW_KEY_W))}. The action stays the one of its plugin. The plugins are
+     * registered in their order: a {@link #replace} by a later one drops the addition.
+     * @throws IllegalStateException if no action has this identifier
+     */
+    public InputsSection extend(InputAction action, IAction addition) {
+        registrations.checkOpen();
+        Objects.requireNonNull(addition, "addition");
+        Input existing = registrations.inputs.get(Objects.requireNonNull(action, "action").identifier());
+        if (existing == null)
+            throw new IllegalStateException("Input " + action + " can't be extended by " + registry.namespace()
+                    + ": nothing registered it");
+        if (existing.action == null)
+            throw new IllegalStateException(action + " is an axis, not an action");
+
+        IAction binding = existing.actionBinding == null ? addition : new InputOr(existing.actionBinding, addition);
+        registrations.inputs.update(action.identifier(), new Input(action, binding, null, null));
         return this;
     }
 

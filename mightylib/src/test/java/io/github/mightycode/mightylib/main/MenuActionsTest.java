@@ -5,18 +5,25 @@ import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.TestInputs;
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
+import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.format;
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.key;
+import static io.github.mightycode.mightylib.inputs.inputType.Bindings.parse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.lwjgl.glfw.GLFW.*;
@@ -138,5 +145,25 @@ class MenuActionsTest {
         inputs.simulatePress(MenuActions.VALIDATE, 1);
         inputs.updateInputs();
         assertTrue(inputs.inputPressed(MenuActions.VALIDATE));
+    }
+
+    // What a file of the player writes: no default of the engine is out of its reach
+    @Test
+    void everyDefaultEntryIsWrittenThenReadBack() {
+        InputManager inputs = inputs(List.of());
+        int entries = 0;
+        for (ActionInput action : inputs.getActions()) {
+            ActionBindings bindings = inputs.bindings(action.action());
+            assertTrue(bindings.others().isEmpty(), action.action().toString());
+            List<IAction> all = new ArrayList<>(bindings.gamepads());
+            for (InputScheme scheme : bindings.schemes())
+                all.addAll(bindings.entries(scheme));
+            for (IAction entry : all)
+                assertEquals(format(entry), format(parse(format(entry))));
+            entries += all.size();
+        }
+        assertTrue(entries > ACTIONS.size(), String.valueOf(entries));
+        assertEquals("(key:LEFT_SHIFT|key:RIGHT_SHIFT)+key:TAB",
+                format(inputs.bindings(MenuActions.PREVIOUS).entries(InputScheme.KEYBOARD_MOUSE).get(0)));
     }
 }

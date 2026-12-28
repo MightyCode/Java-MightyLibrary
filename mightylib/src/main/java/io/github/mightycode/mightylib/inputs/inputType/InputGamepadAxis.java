@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 
 /**
@@ -24,7 +25,8 @@ public final class InputGamepadAxis implements IAction {
     public InputGamepadAxis(int axis, int direction, float threshold) {
         if (direction != POSITIVE && direction != NEGATIVE)
             throw new IllegalArgumentException("Direction must be POSITIVE or NEGATIVE : " + direction);
-        if (threshold <= 0 || threshold > 1)
+        // Not a number is refused too
+        if (!(threshold > 0 && threshold <= 1))
             throw new IllegalArgumentException("Threshold must be in ]0, 1] : " + threshold);
 
         this.axis = axis;
@@ -61,4 +63,7 @@ public final class InputGamepadAxis implements IAction {
     public boolean actionReleased(IInputSource inputs) {
         return !beyond(inputs.gamepadAxis(axis)) && beyond(inputs.gamepadOldAxis(axis));
     }
+
+    @Override
+    public String text(IInputNames names) { return names.axis(axis, direction); }
 }

@@ -2,9 +2,6 @@ package io.github.mightycode.mightylibdemo.main;
 
 import java.util.List;
 
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_0;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_9;
-
 /**
  * The text of the help panel of a scene of the demo (DemoHelp), without GL: its keys, the keys every such scene
  * shares (free camera, zones), its commands, then how to close the panel.
@@ -71,17 +68,6 @@ public final class DemoHelpText {
                                       String faster) {
         return forward + " " + left + " " + back + " " + right + " and the mouse move the camera, " + up + " and "
                 + down + " up and down, " + faster + " faster";
-    }
-
-    /**
-     * The name a line of the keys gives a key (GLFW_KEY_..., a position) whose label in the layout of the keyboard is
-     * this one: the label, but a key of the row of the digits is named by its digit, printed on it in every layout,
-     * where an AZERTY label would be the sign typed without Shift ("&amp;" for GLFW_KEY_1).
-     */
-    public static String KeyName(int glfwKey, String label) {
-        if (glfwKey >= GLFW_KEY_0 && glfwKey <= GLFW_KEY_9)
-            return String.valueOf((char) ('0' + glfwKey - GLFW_KEY_0));
-        return label;
     }
 
     /** The title of the panel: the name of the scene, then its group when it declares one (null: none). */

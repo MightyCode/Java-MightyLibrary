@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.IInputDevice;
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -24,13 +25,9 @@ import io.github.mightycode.mightylibdemo.scenes.duel.EDuelPhase;
 import io.github.mightycode.mightylibdemo.scenes.duel.SeatLostScreen;
 import org.joml.Vector2f;
 
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
+import java.util.Arrays;
+
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * A duel of two tanks on one screen, the sample of the bricks of a game in Java: two players read the same actions, each
@@ -60,6 +57,9 @@ public class Duel2D extends Scene {
     private Label message;
     private Label score;
     private final Label[] names = new Label[DuelSeats.PLAYERS];
+    // What the names were made of
+    private final IInputDevice[] namedDevices = new IInputDevice[DuelSeats.PLAYERS];
+    private final int[] textsVersions = new int[DuelSeats.PLAYERS];
 
     @Override
     protected String[] getInvolvedBatch() {
@@ -94,6 +94,7 @@ public class Duel2D extends Scene {
         score = new Label(EDirection.Up, ETextAlignment.Center, WIDTH / 2, MARGIN, 52);
         names[0] = new Label(EDirection.LeftUp, ETextAlignment.Left, MARGIN, MARGIN, 22);
         names[1] = new Label(EDirection.RightUp, ETextAlignment.Right, WIDTH - MARGIN, MARGIN, 22);
+        Arrays.fill(textsVersions, -1);
 
         IInputManager inputs = context().getInputManager();
         level = new DuelLevel(phases(EDuelPhase.class),
@@ -131,8 +132,15 @@ public class Duel2D extends Scene {
         message.show(missing != InputPlayers.NO_PLAYER && !phases(EDuelPhase.class).is(EDuelPhase.WAITING)
                 ? "Player " + (missing + 1) + ": press fire to come back" : level.message());
         score.show(level.score(0) + " - " + level.score(1));
-        for (int player = 0; player < names.length; ++player)
-            names[player].show("Player " + (player + 1) + "\n" + describe(seats.device(player)));
+        for (int player = 0; player < names.length; ++player) {
+            // The keys named again only when they may have changed
+            IInputDevice device = seats.device(player);
+            int version = context().getInputManager().player(player).textsVersion();
+            if (device != namedDevices[player] || version != textsVersions[player])
+                names[player].show("Player " + (player + 1) + "\n" + describe(device));
+            namedDevices[player] = device;
+            textsVersions[player] = version;
+        }
     }
 
     private String describe(IInputDevice device) {
@@ -140,16 +148,18 @@ public class Duel2D extends Scene {
             return "no device";
         if (!(device instanceof Gamepad))
             return keysOf(device);
-        Gamepad gamepad = (Gamepad) device;
-        return gamepad.getName() + "\n" + gamepad.buttonText(Gamepad.BUTTON_SOUTH) + " fires";
+        return ((Gamepad) device).getName() + "\n" + text(ActionId.DUEL_FIRE, device) + " fires";
     }
 
     // The keys of a half of the keyboard, the fire at the end
     private String keysOf(IInputDevice side) {
-        if (!side.equals(SchemeId.DUEL_LEFT))
-            return "arrows, " + demoHelp.key(GLFW_KEY_ENTER);
-        return demoHelp.key(GLFW_KEY_W) + " " + demoHelp.key(GLFW_KEY_A) + " " + demoHelp.key(GLFW_KEY_S) + " "
-                + demoHelp.key(GLFW_KEY_D) + ", " + demoHelp.key(GLFW_KEY_SPACE);
+        return text(ActionId.DUEL_UP, side) + " " + text(ActionId.DUEL_LEFT, side) + " "
+                + text(ActionId.DUEL_DOWN, side) + " " + text(ActionId.DUEL_RIGHT, side) + ", "
+                + text(ActionId.DUEL_FIRE, side);
+    }
+
+    private String text(InputAction action, IInputDevice device) {
+        return context().getInputManager().text(action, device);
     }
 
     @Override

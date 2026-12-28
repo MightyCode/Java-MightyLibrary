@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 
 /**
@@ -29,4 +30,7 @@ public final class InputGamepadButton implements IAction {
     public boolean actionReleased(IInputSource inputs) {
         return inputs.gamepadButtonReleased(button);
     }
+
+    @Override
+    public String text(IInputNames names) { return names.button(button); }
 }

@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.inputs;
 
+import java.util.List;
+
 /**
  * The readings of the actions and axes, in the current tick. The code that only reads (a player controller) takes this
  * type: it does not have to know whose inputs they are. An action or axis that is not declared in the registry is an
@@ -57,4 +59,47 @@ public interface IInputs {
 
     /** Value of the axis for this tick, 0 if not bound. */
     float getAxis(InputAxis axis);
+
+    /**
+     * The device used last among those read here now, whose names {@link #text} gives: a scheme of the keyboard and the
+     * mouse, or a gamepad. A key, a click or a gamepad button pressed, a stick or a trigger pushed beyond the half are
+     * uses, seen under the focus and the screens too; the movement of the mouse, its wheel, the sensors, the touchpads
+     * and the simulated actions are not. A key counts for the schemes whose actions or axes use it, and for
+     * {@link InputScheme#KEYBOARD_MOUSE} only when no other scheme that a player has does; a player does not see a key
+     * nothing uses.
+     * Without any use yet the first scheme, else the gamepad; null for a player without device.
+     */
+    IInputDevice lastDevice();
+
+    /**
+     * What to show the player for the action ("Press " + text): its first input on {@link #lastDevice}, named for the
+     * layout of the keyboard and the model of the gamepad ("Z", "Cross", "Left Shift + Tab"). An action without input
+     * there gives its first one on another device read here, a gamepad button even without gamepad; "" for an action not
+     * bound, that has no name, or that has only keys of schemes this player does not have. In English, the same under
+     * the focus. Main thread of the engine: keep it until {@link #textsVersion} changes.
+     * @throws IllegalStateException if the action is not declared
+     */
+    String text(InputAction action);
+
+    /**
+     * Same as {@link #text(InputAction)} for the inputs of a device, whoever has it and whatever was used last; "" if the
+     * action has none there.
+     * @throws IllegalArgumentException for a device that is neither a scheme nor a gamepad
+     * @throws IllegalStateException    if the action or the scheme is not declared
+     */
+    String text(InputAction action, IInputDevice device);
+
+    /**
+     * Every input of the action on {@link #lastDevice}, named as {@link #text(InputAction)}, in the order of its binding;
+     * empty if it has none there.
+     * @throws IllegalStateException if the action is not declared
+     */
+    List<String> texts(InputAction action);
+
+    /**
+     * A number that changes when the texts may have changed: another last device, other devices for the player, another
+     * gamepad, other bindings. The layout of the keyboard changed by the player meanwhile is not seen. Allocates nothing:
+     * asked at each tick, to make the texts again only then.
+     */
+    int textsVersion();
 }

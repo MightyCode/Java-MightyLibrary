@@ -244,8 +244,9 @@ class HeadlessInputsTest {
             assertEquals(0f, first.getAxis(MOVE));
 
             JSONObject held = execute(engine, "input state").getData().getJSONObject("players");
-            assertEquals(List.of(JUMP.toString()), held.getJSONArray("1").toList());
-            assertEquals(List.of(), held.getJSONArray("0").toList());
+            assertEquals(List.of(JUMP.toString()), held.getJSONObject("1").getJSONArray("actions").toList());
+            assertEquals(List.of(), held.getJSONObject("0").getJSONArray("actions").toList());
+            assertEquals(RIGHT.toString(), held.getJSONObject("1").getString("lastDevice"));
 
             execute(engine, "input release jump 1");
             execute(engine, "input axis move release 1");

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 
 /**
@@ -13,6 +14,9 @@ public final class InputAnd implements IAction {
         this.input1 = input1;
         this.input2 = input2;
     }
+
+    public IAction first() { return input1; }
+    public IAction second() { return input2; }
 
     @Override
     public boolean getState(IInputSource inputs) {
@@ -41,5 +45,12 @@ public final class InputAnd implements IAction {
     public boolean actionReleased(IInputSource inputs) {
         return (input1.actionReleased(inputs) && input2.getOldState(inputs))
                 || (input2.actionReleased(inputs) && input1.getOldState(inputs));
+    }
+
+    @Override
+    public String text(IInputNames names) {
+        String text1 = input1.text(names);
+        String text2 = input2.text(names);
+        return text1.isEmpty() || text2.isEmpty() ? "" : text1 + " + " + text2;
     }
 }

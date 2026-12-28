@@ -66,4 +66,23 @@ public final class Bindings {
     public static AxisBinding on(InputScheme scheme, IAxis axis) {
         return new AxisOnScheme(scheme, axis);
     }
+
+    /**
+     * The text of one entry of an action ({@link ActionBindings}), to write it in a file: {@code key:LEFT_SHIFT},
+     * {@code mouse:LEFT} (then {@code RIGHT}, {@code MIDDLE}, {@code 4} to {@code 8}), {@code button:SOUTH},
+     * {@code axis:LEFT_X:NEGATIVE} (with its threshold when it is not a half: {@code axis:LEFT_X:NEGATIVE:0.35});
+     * inputs held together {@code key:LEFT_CONTROL+key:S}, with a choice in them
+     * {@code (key:LEFT_SHIFT|key:RIGHT_SHIFT)+key:TAB}. It names positions, whatever the layout and the gamepad:
+     * {@link #parse} reads it back.
+     * @throws IllegalArgumentException for an input of the game, an input with its scheme, a key or a click held with a
+     *                                  gamepad, or a choice alone, which is several entries
+     */
+    public static String format(IAction entry) { return BindingText.Format(entry); }
+
+    /**
+     * The entry written by {@link #format}, in upper or lower case.
+     * @throws IllegalArgumentException for a text that is not one, the message names the wrong part; or that has more
+     *                                  than 1000 characters
+     */
+    public static IAction parse(String text) { return BindingText.Parse(text); }
 }

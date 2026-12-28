@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
+import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
 import io.github.mightycode.mightylib.main.utils.GameTime;
@@ -22,6 +23,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.lwjgl.glfw.GLFW;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -97,6 +99,9 @@ class ScriptInputModuleTest {
                 "  negative = function() local held = input.held('game:jump', -1) return held end,",
                 "  times = function() return input.heldTime('game:jump'), input.heldTime('game:jump', 1), "
                         + "input.idleTime() end,",
+                "  texts = function() return input.text('game:jump'), input.text('game:jump', 1) end,",
+                "  versions = function() return input.textsVersion(), input.textsVersion(1) end,",
+                "  negativeVersion = function() local version = input.textsVersion(-1) return version end,",
                 "  resetIdle = function() input.resetIdleTime() return true end,",
                 "}").getBytes(StandardCharsets.UTF_8));
     }
@@ -188,6 +193,30 @@ class ScriptInputModuleTest {
     void aNegativePlayerIsRefusedAtTheLineOfTheScript() {
         String negative = failure("negative");
         assertTrue(negative.contains("scripts/input.lua:12: input: a player is numbered from 0, not -1"), negative);
+    }
+
+    private long[] versions() {
+        IScriptCall call = helpers.function("versions").call();
+        assertTrue(call.invoke(2), logs.toString());
+        return new long[]{call.integer(0), call.integer(1)};
+    }
+
+    // The keyboard is of player 0: the other one has no device, so no key to be told
+    @Test
+    void theTextOfAnActionIsRead() {
+        long[] before = versions();
+        manager.init(new ActionInput[]{new ActionInput(JUMP, Bindings.key(GLFW.GLFW_KEY_SPACE))});
+        IScriptCall call = helpers.function("texts").call();
+        assertTrue(call.invoke(2), logs.toString());
+        assertEquals("Space", call.string(0));
+        assertEquals("", call.string(1));
+
+        long[] after = versions();
+        assertNotEquals(before[0], after[0]);
+        assertNotEquals(before[1], after[1]);
+        assertArrayEquals(after, versions());
+        String negative = failure("negativeVersion");
+        assertTrue(negative.contains("a player is numbered from 0, not -1"), negative);
     }
 
     @Test

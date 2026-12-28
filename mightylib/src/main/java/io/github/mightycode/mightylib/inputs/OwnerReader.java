@@ -13,12 +13,6 @@ abstract class OwnerReader extends InputReader {
             sources[scheme] = new Source(scheme);
     }
 
-    // Asked at each reading: an assignment applies at once
-    abstract boolean hasScheme(int scheme);
-
-    // Null: none
-    abstract Gamepad gamepad();
-
     @Override
     IInputSource source() {
         return sources[inputs.registry().index(InputScheme.KEYBOARD_MOUSE)];

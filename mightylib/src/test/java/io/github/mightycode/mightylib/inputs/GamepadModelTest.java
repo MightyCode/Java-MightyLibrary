@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -102,6 +104,29 @@ class GamepadModelTest {
         gamepad.setButtonLabel(Gamepad.BUTTON_EAST, EGamepadButtonLabel.A);
         assertEquals("A", gamepad.buttonText(Gamepad.BUTTON_EAST));
         assertEquals("Create", gamepad.buttonText(Gamepad.BUTTON_BACK));
+    }
+
+    // The y of a stick is positive downward
+    @Test
+    void aStickIsNamedWithItsDirectionATriggerAlone() {
+        int more = InputGamepadAxis.POSITIVE;
+        int less = InputGamepadAxis.NEGATIVE;
+        for (EGamepadType type : EGamepadType.values()) {
+            assertEquals("Left stick right", Gamepad.axisText(type, Gamepad.AXIS_LEFT_X, more));
+            assertEquals("Left stick left", Gamepad.axisText(type, Gamepad.AXIS_LEFT_X, less));
+            assertEquals("Left stick down", Gamepad.axisText(type, Gamepad.AXIS_LEFT_Y, more));
+            assertEquals("Left stick up", Gamepad.axisText(type, Gamepad.AXIS_LEFT_Y, less));
+            assertEquals("Right stick right", Gamepad.axisText(type, Gamepad.AXIS_RIGHT_X, more));
+            assertEquals("Right stick left", Gamepad.axisText(type, Gamepad.AXIS_RIGHT_X, less));
+            assertEquals("Right stick down", Gamepad.axisText(type, Gamepad.AXIS_RIGHT_Y, more));
+            assertEquals("Right stick up", Gamepad.axisText(type, Gamepad.AXIS_RIGHT_Y, less));
+        }
+
+        assertEquals("RT", Gamepad.axisText(EGamepadType.XBOX_ONE, Gamepad.AXIS_RIGHT_TRIGGER, more));
+        assertEquals("L2", Gamepad.axisText(EGamepadType.PS5, Gamepad.AXIS_LEFT_TRIGGER, more));
+        assertEquals("ZR", Gamepad.axisText(EGamepadType.SWITCH_PRO, Gamepad.AXIS_RIGHT_TRIGGER, more));
+        assertThrows(IllegalArgumentException.class,
+                () -> Gamepad.axisText(EGamepadType.PS5, Gamepad.AXIS_LEFT_X, 0));
     }
 
     @Test
