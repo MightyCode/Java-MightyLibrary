@@ -580,7 +580,8 @@ public final class ArcadeBody {
      * The part has no move of its own: its velocity, {@link #moveBy} and {@link #moveTo} do nothing while it is
      * attached. {@link #setPosition} still changes its place from the solid.
      * <p>
-     * Kept while one of them is removed from the world (moved again once both are back).
+     * Kept while one of them is removed from the world (moved again once both are back): a part stays there, still and
+     * solid, when its solid alone is removed.
      * @param solid a kinematic solid of the same world, replaces the previous attachment
      * @throws IllegalArgumentException for a body of another world, an actor, or itself; for a kinematic solid, a
      *                                  solid that is a part itself

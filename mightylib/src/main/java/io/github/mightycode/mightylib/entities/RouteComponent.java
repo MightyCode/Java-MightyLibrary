@@ -62,8 +62,9 @@ public final class RouteComponent extends EntityComponent {
             throw new IllegalArgumentException("Anchor not finite: " + fractionX + ", " + fractionY);
         anchorX = fractionX;
         anchorY = fractionY;
-        if (mover != null)
-            anchorBody(entity().component(ArcadeBodyComponent.class));
+        ArcadeBodyComponent bodyComponent = mover == null ? null : entity().component(ArcadeBodyComponent.class);
+        if (bodyComponent != null)
+            anchorBody(bodyComponent);
         return this;
     }
 

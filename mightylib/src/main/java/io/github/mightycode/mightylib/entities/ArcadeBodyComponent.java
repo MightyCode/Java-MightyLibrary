@@ -74,12 +74,13 @@ public final class ArcadeBodyComponent extends EntityComponent {
     }
 
     /**
-     * Adds a box to a kinematic body: a kinematic body of the same physics world, at its place around the body, which
-     * becomes a part of it ({@link ArcadeBody#attachTo}) and is in the physics world when the body is. Its settings
-     * (categories, one way) are its own; its user data is the entity.
+     * Adds a box to a kinematic body: a kinematic body of the same physics world, which becomes a part of it where it
+     * is now ({@link ArcadeBody#attachTo}; not to be detached) and is in the physics world when the body is. Its
+     * settings (categories, one way) are its own; its user data is the entity. A part already added is kept as it is.
      * @throws IllegalStateException when the body is not made yet (created by the component when the entity enters
      *                               its world): give the component its body
-     * @throws IllegalArgumentException when one of the two bodies is an actor, or they are of two physics worlds
+     * @throws IllegalArgumentException when one of the two bodies is an actor, they are of two physics worlds, or the
+     *                                  part is attached to another body
      */
     public ArcadeBodyComponent addPart(ArcadeBody part) {
         Objects.requireNonNull(part, "part");
@@ -88,6 +89,10 @@ public final class ArcadeBodyComponent extends EntityComponent {
         if (part.role() != EArcadeRole.KINEMATIC || role != EArcadeRole.KINEMATIC)
             throw new IllegalArgumentException("Only a kinematic body has parts, kinematic too: " + part + " to "
                     + body);
+        if (parts.contains(part))
+            return this;
+        if (part.attachedTo() != null && part.attachedTo() != body)
+            throw new IllegalArgumentException(part + " is a part of " + part.attachedTo());
         part.attachTo(body);
         parts.add(part);
         if (entity() != null && entity().world() != null)
