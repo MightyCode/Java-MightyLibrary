@@ -328,12 +328,12 @@ public final class ControlsBlock implements IOptionBlock {
     }
 
     private void startPicking(ActionRow row, int column) {
-        if (!InputPicker.isAvailable(inputs, group)) {
-            tell(noDeviceText(), row.action, column);
+        if (!InputPicker.isAvailable(inputs, row.own)) {
+            tell(noDeviceText(row.own), row.action, column);
             return;
         }
 
-        InputPicker started = new InputPicker(inputs, group);
+        InputPicker started = new InputPicker(inputs, row.own);
         pickerSetup.accept(started);
         if (!started.start().isWaiting())
             return;
@@ -345,10 +345,11 @@ public final class ControlsBlock implements IOptionBlock {
         row.show(inputs.names());
     }
 
-    private String noDeviceText() { return group.scheme() == null ? noGamepadText : ""; }
+    private String noDeviceText(InputGroup group) { return group.scheme() == null ? noGamepadText : ""; }
 
     private void endPicking() {
         InputPicker ended = picker;
+        InputGroup group = ended.group();
         picker = null;
         if (ended.entry() != null) {
             int index = pickedColumn - controls.imposed(pickedAction, group).size();
@@ -356,15 +357,15 @@ public final class ControlsBlock implements IOptionBlock {
             index = Math.min(index, controls.entries(pickedAction, group).size());
             tell(controls.choose(pickedAction, group, index, ended.entry()), pickedAction, pickedColumn);
         } else if (!InputPicker.isAvailable(inputs, group)) {
-            tell(noDeviceText(), pickedAction, pickedColumn);
+            tell(noDeviceText(group), pickedAction, pickedColumn);
         }
         show();
     }
 
     private void clear(ActionRow row, int column) {
-        int index = column - controls.imposed(row.action, group).size();
-        if (index >= 0 && index < controls.entries(row.action, group).size())
-            tell(controls.remove(row.action, group, index), row.action, column);
+        int index = column - controls.imposed(row.action, row.own).size();
+        if (index >= 0 && index < controls.entries(row.action, row.own).size())
+            tell(controls.remove(row.action, row.own, index), row.action, column);
     }
 
     private void tell(ControlChange change, InputAction action, int column) {
@@ -400,7 +401,7 @@ public final class ControlsBlock implements IOptionBlock {
     }
 
     private String waitingDescription() {
-        String prompt = group.scheme() == null ? gamepadPrompt : keyboardPrompt;
+        String prompt = picker.group().scheme() == null ? gamepadPrompt : keyboardPrompt;
         String text = prompt + " (" + (int) Math.ceil(picker.timeLeft()) + ")";
         return picker.cancelAction() == null ? text : Joined("\n", text, help(picker.cancelAction(), cancelText));
     }
@@ -418,7 +419,7 @@ public final class ControlsBlock implements IOptionBlock {
         }
 
         IAction entry = row.entry(column);
-        String shared = entry == null ? "" : shared(row.action, entry);
+        String shared = entry == null ? "" : shared(row, entry);
         boolean clearable = entry != null;
         String help = Joined(", ", help(MenuActions.VALIDATE, changeText),
                 clearable ? help(MenuActions.CLEAR, clearText) : "");
@@ -431,7 +432,7 @@ public final class ControlsBlock implements IOptionBlock {
     }
 
     // The other actions that have the input though none shares it
-    private String shared(InputAction action, IAction entry) {
+    private String shared(ActionRow row, IAction entry) {
         String key = Bindings.format(entry);
         for (ControlConflict conflict : controls.conflicts()) {
             if (!Bindings.format(conflict.entry()).equals(key))
@@ -439,7 +440,7 @@ public final class ControlsBlock implements IOptionBlock {
             boolean own = false;
             Set<String> others = new LinkedHashSet<>();
             for (ControlUse use : conflict.uses()) {
-                if (action.equals(use.action()) && use.group().equals(group))
+                if (row.action.equals(use.action()) && use.group().equals(row.own))
                     own = true;
                 else
                     others.add(use.name());
@@ -529,6 +530,8 @@ public final class ControlsBlock implements IOptionBlock {
     /** An action: its name, then its inputs in the group, the imposed ones first. */
     private final class ActionRow implements IOptionRow {
         final InputAction action;
+        // The one of the rows made last: the player may have chosen another one since
+        final InputGroup own = group;
         final Option<ActionInputs> option;
         final List<Button> cells = new ArrayList<>();
         // Null until the row is seen, as the texts of the cells
@@ -548,13 +551,13 @@ public final class ControlsBlock implements IOptionBlock {
 
         // Null for an empty cell, and for one whose input is imposed
         IAction entry(int column) {
-            int index = column - controls.imposed(action, group).size();
-            List<IAction> entries = controls.entries(action, group);
+            int index = column - controls.imposed(action, own).size();
+            List<IAction> entries = controls.entries(action, own);
             return index >= 0 && index < entries.size() ? entries.get(index) : null;
         }
 
         void show(IInputNames names) {
-            List<IAction> imposed = controls.imposed(action, group), entries = controls.entries(action, group);
+            List<IAction> imposed = controls.imposed(action, own), entries = controls.entries(action, own);
             enabled = option.isEnabled(values);
             for (int column = 0; column < cells.size(); ++column) {
                 int index = column - imposed.size();
@@ -614,7 +617,7 @@ public final class ControlsBlock implements IOptionBlock {
             for (int column = 0; column < cells.size(); ++column)
                 cells.get(column).setPosition(start + column * (cellWidth + between()), y).setSize(cellWidth, height);
             // From its name too, the first one the player can change
-            int changeable = controls.imposed(action, group).size();
+            int changeable = controls.imposed(action, own).size();
             if (changeable < cells.size())
                 cells.get(changeable).setHoverArea(x, y, start - x, height);
         }

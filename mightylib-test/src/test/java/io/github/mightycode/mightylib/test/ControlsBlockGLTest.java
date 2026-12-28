@@ -43,6 +43,7 @@ class ControlsBlockGLTest {
     private static final InputAction WALK = InputAction.of("keys:walk"), SAVE = InputAction.of("keys:save");
     private static final InputAction MAP = InputAction.of("keys:map"), ZOOM = InputAction.of("keys:zoom");
     private static final InputAction HIT = InputAction.of("keys:hit"), DODGE = InputAction.of("keys:dodge");
+    private static final InputAction CROUCH = InputAction.of("keys:crouch"), LEAN = InputAction.of("keys:lean");
     private static final InputScheme LEFT = InputScheme.of("keys:left"), RIGHT = InputScheme.of("keys:right");
     private static final InputGroup KEYBOARD = InputGroup.of(InputScheme.KEYBOARD_MOUSE);
     private static final InputGroup GAMEPADS = InputGroup.GAMEPADS;
@@ -66,6 +67,8 @@ class ControlsBlockGLTest {
                                     .action(MAP, key(GLFW_KEY_F4)).action(ZOOM, key(GLFW_KEY_F7))
                                     .action(HIT, any(on(LEFT, key(GLFW_KEY_KP_1)), on(RIGHT, key(GLFW_KEY_KP_2))))
                                     .action(DODGE, any(on(LEFT, key(GLFW_KEY_KP_4)), on(RIGHT, key(GLFW_KEY_KP_5))))
+                                    .action(CROUCH, key(GLFW_KEY_F10)).action(LEAN, on(LEFT, key(GLFW_KEY_KP_7)))
+                                    .remappable(CROUCH, "Crouch", "Mixed").remappable(LEAN, "Lean", "Mixed")
                                     .remappable(JUMP, "Jump").remappable(RUN, "Run").remappable(WALK, "Walk")
                                     .remappable(SAVE, "Save").remappable(MAP, "Map", "Others")
                                     .remappable(ZOOM, "Zoom", "Others")
@@ -380,6 +383,25 @@ class ControlsBlockGLTest {
             assertInputs(JUMP, GAMEPADS, "button:WEST");
             buttons(gamepad, Gamepad.BUTTON_EAST);
             assertTrue(runner.scene().screens().isEmpty());
+        } finally {
+            gamepads.disconnectVirtual(gamepad);
+            runner.frames(1);
+        }
+    }
+
+    // The first button of the gamepad changes the names and the group at the same tick: Crouch is not in the new one
+    @Test
+    void theFirstButtonOfAnotherDeviceMayChangeTheGroup() {
+        GamepadManager gamepads = runner.engine().engine().contexts().getGamepadManager();
+        Gamepad gamepad = gamepads.connectVirtual();
+        try {
+            open("Mixed");
+            assertTrue(texts().contains("Crouch"));
+            screen.group().select(selector());
+            buttons(gamepad, Gamepad.BUTTON_DPAD_RIGHT);
+            assertEquals("Left side", selector().getSelectedName());
+            assertFalse(texts().contains("Crouch"));
+            assertTrue(texts().contains("Lean"));
         } finally {
             gamepads.disconnectVirtual(gamepad);
             runner.frames(1);
