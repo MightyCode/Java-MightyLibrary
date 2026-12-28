@@ -44,8 +44,8 @@ void main()
     float falloff = 1.0;
     if (lightValue.w > 0.0)
         falloff = pow(clamp(1.0 - lightDistance(), 0.0, 1.0), lightValue.w);
-    if (shadowValue.w > 0.5 && falloff > 0.0)
-        falloff *= softShadow2D(occlusionCoords, shadowValue.xy, shadowValue.z, lightSource.xy, lightSource.z);
+    if (falloff > 0.0)
+        falloff *= softShadow2D(occlusionCoords, shadowValue, lightSource.xy, lightSource.z);
 
     FragColor = vec4(lightValue.rgb * texel.rgb * falloff, texel.a);
 }

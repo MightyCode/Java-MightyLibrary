@@ -148,7 +148,7 @@ public final class LightGenCom extends BaseCommand {
                         .put(lighting.getCamera().getCamPosRef().y));
     }
 
-    // The rectangle of the occlusion image (occlusion pixels) and the size of its texture
+    // The rectangle of the occlusion image (pixels of the view) and the size of its texture
     private static JSONObject occlusion(IOcclusion2D occlusion) {
         JSONObject json = new JSONObject().put("drawn", occlusion.isDrawn()).put("x", occlusion.x())
                 .put("y", occlusion.y()).put("width", occlusion.width()).put("height", occlusion.height())

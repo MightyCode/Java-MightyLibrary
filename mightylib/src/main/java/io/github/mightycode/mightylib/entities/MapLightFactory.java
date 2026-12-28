@@ -16,7 +16,7 @@ import java.util.Set;
  * a {@link PointLight2D} ({@link Light2DComponent}, centered). Properties: {@code Color} (white), {@code Intensity}
  * (1), {@code Texture} (a texture name; none: a radial falloff), {@code Air} (intensity in the air, 0),
  * {@code Enabled} (true), {@code Shadows} (stopped by the occluders of the lighting, false), {@code ShadowDepth}
- * (its depth in the occluders in occlusion pixels; absent: the one of the lighting), {@code SourceWidth} and
+ * (its depth in the occluders in pixels at zoom 1; absent: the one of the lighting), {@code SourceWidth} and
  * {@code SourceHeight} (the size of what gives the light in units, a disc or an oval, {@link PointLight2D#setSource};
  * only one given: a disc; 0, a point). Its size: the box of a rectangle or an ellipse; for a point, {@code Width} and
  * {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its default kept.

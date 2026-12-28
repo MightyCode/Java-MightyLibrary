@@ -20,7 +20,7 @@ public abstract class Light2D {
     private float airIntensity;
     private boolean enabled = true;
     private boolean shadows;
-    // In occlusion pixels; negative: the one of the lighting
+    // In pixels at zoom 1; negative: the one of the lighting
     private float shadowDepth = -1f;
     private ILightAnchor2D anchor;
     // The lights of the lighting it is in, null when none
@@ -106,10 +106,10 @@ public abstract class Light2D {
     }
 
     /**
-     * How deep its light goes into an occluder, in occlusion pixels (pixels of the camera of the lighting), measured
-     * from the nearest face it lights, whatever its angle: full on that face, it fades evenly to nothing at that depth
-     * (16: over 16 pixels; the other side of a thinner occluder still has some light). 0 for walls whose face stays
-     * dark; negative (the default) for the depth of its lighting (Lighting2D.setShadowDepth).
+     * How deep its light goes into an occluder, in pixels of the camera of the lighting at zoom 1 (world units x its
+     * pixels per unit: the zoom makes it larger with the world), measured from the nearest face it lights, whatever its
+     * angle: full on that face, it fades evenly to nothing at that depth (16: over 16 pixels; the other side of a
+     * thinner occluder still has some light). 0 for walls whose face stays dark; negative (the default) for the depth of its lighting (Lighting2D.setShadowDepth).
      */
     public final Light2D setShadowDepth(float depth) {
         if (Float.isNaN(depth) || Float.isInfinite(depth))

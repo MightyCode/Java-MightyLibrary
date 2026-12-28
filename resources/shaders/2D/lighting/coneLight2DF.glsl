@@ -24,8 +24,8 @@ void main()
         falloff *= pow(along, lightValue.w);
     else
         falloff *= step(0.0, 1.0 - distance);
-    if (shadowValue.w > 0.5 && falloff > 0.0)
-        falloff *= shadow2D(occlusionCoords, shadowValue.xy, shadowValue.z);
+    if (falloff > 0.0)
+        falloff *= shadow2D(occlusionCoords, shadowValue);
 
     FragColor = vec4(lightValue.rgb * falloff, 1.0);
 }

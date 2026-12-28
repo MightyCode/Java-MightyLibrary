@@ -294,9 +294,10 @@ public final class Lighting2D {
     }
 
     /**
-     * How deep the light of its lights with shadows goes into an occluder, in occlusion pixels, measured from the
-     * nearest face it lights, for the lights without their own (Light2D.setShadowDepth): 0 (the default) keeps the
-     * walls dark, 16 lights their face and fades to nothing over 16 pixels.
+     * How deep the light of its lights with shadows goes into an occluder, in pixels of the camera at zoom 1 (world
+     * units x its pixels per unit), measured from the nearest face it lights, for the lights without their own
+     * (Light2D.setShadowDepth): 0 (the default) keeps the walls dark, 16 lights their face and fades to nothing over 16
+     * pixels.
      */
     public Lighting2D setShadowDepth(float depth) {
         if (!(depth >= 0f) || Float.isInfinite(depth))
@@ -309,7 +310,7 @@ public final class Lighting2D {
         return shadowDepth;
     }
 
-    /** The depth in occluders used for this light, in occlusion pixels: its own, or the one of this lighting. */
+    /** The depth in occluders used for this light, in pixels at zoom 1: its own, or the one of this lighting. */
     public float shadowDepthOf(Light2D light) {
         float own = light.getShadowDepth();
         return own >= 0f ? own : shadowDepth;
@@ -433,7 +434,7 @@ public final class Lighting2D {
             timed = true;
             if (scissor)
                 state.capability(GLStateCache.SCISSOR_TEST, false);
-            occlusion.draw(this, batch, occluderGrids, occluders, occlusionDrawers);
+            occlusion.draw(this, batch, occlusionRect, occluderGrids, occluders, occlusionDrawers);
         } else {
             occlusion.skip();
         }
@@ -484,7 +485,7 @@ public final class Lighting2D {
     // Places the lights turned on, even those that give no light to the image (their glow in the air is drawn there,
     // drawAir), and grows the occlusion rectangle to the visible lights with shadows: the count of the copy drawn
     private int placeLights() {
-        occlusionRect.viewOf(camera);
+        occlusionRect.viewOf(camera, image.getWidth(), image.getHeight());
         lastShadowLights = 0;
         int count = lights.startDrawing();
         for (int i = 0; i < count; ++i) {
@@ -650,9 +651,10 @@ public final class Lighting2D {
 
     /**
      * The shadow of a light drawn at (x, y) world units, as the attribute aShadow of BatchFormats.LIGHT: its center
-     * in texels of the occlusion image (IOcclusion2D.toOcclusion), its depth in occluders (shadowDepthOf), 1. Zeros
-     * and false when it is not shadowed now ({@link #isShadowed}): its shader does not read the occlusion image.
-     * Called in {@link Light2D#draw}. Main thread.
+     * in texels of the occlusion image (IOcclusion2D.toOcclusion), its depth in occluders (shadowDepthOf) in the same
+     * texels, and how many of them make a pixel of the camera at zoom 1. Given as they are to the functions of
+     * utils/shadow2D.glsl. Zeros and false when it is not shadowed now ({@link #isShadowed}): its shader does not read
+     * the occlusion image. Called in {@link Light2D#draw}. Main thread.
      */
     public boolean shadowOf(Light2D light, float x, float y, Vector4f out) {
         if (!isShadowed(light)) {
@@ -660,7 +662,7 @@ public final class Lighting2D {
             return false;
         }
         occlusion.toOcclusion(x, y, occlusionPoint);
-        out.set(occlusionPoint.x, occlusionPoint.y, shadowDepthOf(light), 1f);
+        out.set(occlusionPoint.x, occlusionPoint.y, shadowDepthOf(light) * occlusion.zoom(), occlusion.zoom());
         return true;
     }
 
@@ -706,7 +708,7 @@ public final class Lighting2D {
         if (released || !showOcclusion || !surface.isBound() || !occlusion.isDrawn())
             return;
         KeepOrder(view.batch2D());
-        occlusion.drawOverlay(view.batch2D(), camera);
+        occlusion.drawOverlay(view.batch2D(), view.screenCamera2D());
     }
 
     private void release() {

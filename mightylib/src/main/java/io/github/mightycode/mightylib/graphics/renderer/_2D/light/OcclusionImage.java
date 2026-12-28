@@ -27,8 +27,8 @@ import static org.lwjgl.opengl.GL30.GL_COLOR;
 import static org.lwjgl.opengl.GL30.glClearBufferfv;
 
 /*
- * The occlusion image of a lighting: one channel (R8), 1 where the light of the lights with shadows stops, aligned on
- * the axes of the world, one pixel per pixel of the camera of the lighting (world units x its pixels per unit), over
+ * The occlusion image of a lighting: one channel (R8), 1 where the light of the lights with shadows stops, drawn by the
+ * camera of the lighting (OcclusionCamera): its pixels are those of the view, with a margin of whole pixels around it,
  * the rectangle OcclusionRect gives. Its texture is only made larger (the capacity kept, the viewport on the part
  * used, at its bottom left): its top row is the top of the rectangle, like a view. Main thread.
  */
@@ -47,12 +47,14 @@ final class OcclusionImage implements IOcclusion2D {
     private static final int OVERLAY = 0xFF33339A;
     private int maxTextureSize;
 
-    // The rectangle of the last drawing, in occlusion pixels, and its pixels per unit
+    // The rectangle of the last drawing, in pixels of the view, and its scale
     private int x;
     private int y;
     private int width;
     private int height;
+    // Those of the camera at zoom 1: the unit of the rectangles of the grids
     private float pixelsPerUnit = 1f;
+    private float zoom = 1f;
     private boolean drawn;
 
     private int lastOccluders;
@@ -78,16 +80,17 @@ final class OcclusionImage implements IOcclusion2D {
         width = rect.width();
         height = rect.height();
         pixelsPerUnit = rect.pixelsPerUnit();
+        zoom = rect.zoom();
         ensureCapacity(width, height);
         target.bindFrameBuffer();
     }
 
     // Draws the image bound over its rectangle: grids, occluders turned on, then the drawers. The scissor is off.
-    void draw(Lighting2D lighting, DrawBatch2D viewBatch, List<IOccluderGrid2D> grids, OccluderList occluders,
-              List<IOcclusionDrawer> drawers) {
+    void draw(Lighting2D lighting, DrawBatch2D viewBatch, OcclusionRect rect, List<IOccluderGrid2D> grids,
+              OccluderList occluders, List<IOcclusionDrawer> drawers) {
         GLContext.setViewport(0, 0, width, height);
         glClearBufferfv(GL_COLOR, 0, CLEAR);
-        camera.show(x, y, width, height, pixelsPerUnit);
+        camera.show(lighting.getCamera(), rect);
 
         batch = viewBatch;
         lastCells = 0;
@@ -102,7 +105,8 @@ final class OcclusionImage implements IOcclusion2D {
         state = batch.state(material, camera, ELightReception2D.NONE);
         if (state >= 0) {
             for (int i = 0; i < grids.size(); ++i) {
-                lastRects += runs.emit(grids.get(i), x, y, width, height, pixelsPerUnit, sink);
+                lastRects += runs.emit(grids.get(i), rect.gridX(), rect.gridY(), rect.gridWidth(), rect.gridHeight(),
+                        pixelsPerUnit, sink);
                 lastCells += runs.cells();
             }
             drawOccluders(occluders);
@@ -143,7 +147,7 @@ final class OcclusionImage implements IOcclusion2D {
         }
     }
 
-    // A rectangle of OcclusionRuns, in occlusion pixels
+    // A rectangle of OcclusionRuns, in pixels of the camera at zoom 1
     private void pixelRect(int left, int top, int rectWidth, int rectHeight) {
         unitRect(left / pixelsPerUnit, top / pixelsPerUnit, (left + rectWidth) / pixelsPerUnit,
                 (top + rectHeight) / pixelsPerUnit);
@@ -185,8 +189,8 @@ final class OcclusionImage implements IOcclusion2D {
             overlay.setMainTexture(target);
     }
 
-    // The image drawn in translucent red over the surface bound, through the camera of the lighting
-    void drawOverlay(DrawBatch2D batch, Camera2D lightingCamera) {
+    // The image drawn in translucent red over the surface bound, through the screen camera of the view: pixel on pixel
+    void drawOverlay(DrawBatch2D batch, Camera2D screenCamera) {
         if (target == null)
             return;
         if (overlay == null) {
@@ -195,27 +199,30 @@ final class OcclusionImage implements IOcclusion2D {
             overlay.setBlendMode(EBlendMode.ALPHA);
             overlay.retain();
         }
-        int overlayState = batch.state(overlay, lightingCamera, ELightReception2D.NONE);
+        int overlayState = batch.state(overlay, screenCamera, ELightReception2D.NONE);
         if (overlayState < 0)
             return;
 
-        float left = x / pixelsPerUnit;
-        float top = y / pixelsPerUnit;
-        float right = (x + width) / pixelsPerUnit;
-        float bottom = (y + height) / pixelsPerUnit;
+        float right = x + width;
+        float bottom = y + height;
         // The top of the rectangle is the top row of its part of the texture
         float u = width / (float) target.getWidth();
         float v = height / (float) target.getHeight();
         batch.quad(overlayState, 0, 0f,
-                left, top, 0f, v,
-                right, top, u, v,
+                x, y, 0f, v,
+                right, y, u, v,
                 right, bottom, u, 0f,
-                left, bottom, 0f, 0f,
+                x, bottom, 0f, 0f,
                 OVERLAY);
     }
 
     private static int RoundUp(int size) {
         return Math.max(STEP, (size + STEP - 1) / STEP * STEP);
+    }
+
+    // Pixels of the image per pixel of the camera at zoom 1
+    float zoom() {
+        return zoom;
     }
 
     int lastOccluders() {
@@ -280,11 +287,11 @@ final class OcclusionImage implements IOcclusion2D {
 
     @Override
     public float pixelsPerUnit() {
-        return pixelsPerUnit;
+        return pixelsPerUnit * zoom;
     }
 
     @Override
     public Vector2f toOcclusion(float worldX, float worldY, Vector2f out) {
-        return out.set(worldX * pixelsPerUnit - x, height - (worldY * pixelsPerUnit - y));
+        return camera.toTexel(worldX, worldY, out);
     }
 }

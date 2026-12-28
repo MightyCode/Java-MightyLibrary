@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONObject;
@@ -359,6 +360,17 @@ class Lighting2DShadowGLTest {
             s.lighting.setShadowDepth(16f);
             s.light.setSize(600f, 600f).setPosition(50f, 100f);
         });
+        for (int zoom : new int[]{1, 2, 4})
+            assertNoStripe(runner, scene, corners, zoom);
+        runner.toEmptyScene();
+    }
+
+    // The slab turned by 0 to 180 degrees, seen at this zoom
+    private static void assertNoStripe(SceneRunner runner, ShadowScene scene, float[] corners, int zoom) {
+        Camera2D camera = scene.camera2D();
+        camera.setZoomLevel(zoom);
+        camera.setViewCenter(180f, 100f);
+        Vector2f pixel = new Vector2f();
         for (int half = 0; half <= 360; half += half < 30 ? 1 : 9) {
             double angle = Math.toRadians(half * 0.5);
             double cos = Math.cos(angle);
@@ -374,15 +386,94 @@ class Lighting2DShadowGLTest {
             // Along the slab, on lines under its two long faces, away from its ends: as shown (sRGB), no jump
             for (double across = -5; across <= 5; across += 2.5) {
                 double before = -1;
-                for (int along = -26; along <= 38; ++along) {
-                    double shown = shown(light.at((int) Math.floor(180 + along * cos - across * sin),
-                            (int) Math.floor(100 + along * sin + across * cos)));
+                for (int i = -26 * zoom; i <= 38 * zoom; ++i) {
+                    double along = i / (double) zoom;
+                    camera.worldToScreen((float) (180 + along * cos - across * sin),
+                            (float) (100 + along * sin + across * cos), pixel);
+                    double shown = shown(light.at((int) Math.floor(pixel.x), (int) Math.floor(pixel.y)));
                     if (before >= 0)
-                        assertTrue(Math.abs(shown - before) < 0.14, "at " + half * 0.5 + " degrees, " + across
-                                + " across, " + along + " along: " + before + " then " + shown);
+                        assertTrue(Math.abs(shown - before) < 0.14, "zoom " + zoom + ", at " + half * 0.5
+                                + " degrees, " + across + " across, " + along + " along: " + before + " then "
+                                + shown);
                     before = shown;
                 }
             }
+        }
+    }
+
+    // A slope of pixel art (one pixel up every few pixels) shown at zoom 4: its steps of four texels are those of one
+    // face, as at zoom 1
+    @Test
+    void aStairOfPixelArtHasNoStripeOnceZoomed(SceneRunner runner) {
+        int[] run = {2};
+        IOcclusionDrawer stair = (lighting, batch, camera) -> {
+            ShadowScene scene = (ShadowScene) runner.scene();
+            if (scene.occluderMaterial == null) {
+                scene.occluderMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
+                scene.occluderMaterial.retain();
+            }
+            int state = batch.state(scene.occluderMaterial, camera, ELightReception2D.NONE);
+            for (int x = 130; state >= 0 && x < 230; ++x) {
+                int top = 100 + (x - 130) / run[0];
+                batch.quad(state, 0, 0f, x, top, 0f, 0f, x + 1, top, 1f, 0f, x + 1, top + 24, 1f, 1f, x, top + 24, 0f,
+                        1f, 0xFFFFFFFF);
+            }
+        };
+        ShadowScene scene = start(runner, s -> {
+            s.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY);
+            s.lighting.addOcclusionDrawer(stair);
+            s.lighting.setShadowDepth(16f);
+            s.light.setSize(600f, 600f).setPosition(170f, 20f);
+        });
+        Camera2D camera = scene.camera2D();
+        Vector2f pixel = new Vector2f();
+        for (int zoom : new int[]{1, 4}) {
+            camera.setZoomLevel(zoom);
+            camera.setViewCenter(180f, 110f);
+            for (int steps : new int[]{1, 2, 3, 5}) {
+                run[0] = steps;
+                runner.frames(1);
+                Light light = new Light(scene.lighting);
+                // The middle of the tread of each step, away from the ends, at these depths under it
+                for (int under = 1; under <= 11; under += 5) {
+                    double before = -1;
+                    for (int x = 130 + 5 * steps; x < 215; x += steps) {
+                        camera.worldToScreen(x + steps / 2 + 0.5f, 100 + (x - 130) / steps + under - 0.5f, pixel);
+                        double shown = shown(light.at((int) Math.floor(pixel.x), (int) Math.floor(pixel.y)));
+                        if (under == 1)
+                            assertTrue(shown > 0.6, "its face is lit, zoom " + zoom + ", x " + x + ": " + shown);
+                        if (before >= 0)
+                            assertTrue(Math.abs(shown - before) < 0.1, "zoom " + zoom + ", a step every " + steps
+                                    + " pixels, " + under + " under, x " + x + ": " + before + " then " + shown);
+                        before = shown;
+                    }
+                }
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    // The depth is given in pixels at zoom 1: the band grows with the world
+    @Test
+    void theBandGrowsWithTheZoom(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> {
+            s.lighting.setShadowDepth(8f);
+            s.light.setSize(600f, 600f);
+        });
+        Camera2D camera = scene.camera2D();
+        for (int zoom : new int[]{1, 2, 4}) {
+            camera.setZoomLevel(zoom);
+            camera.setViewCenter(150f, 100f);
+            runner.frames(1);
+            assertEquals(zoom, scene.lighting.occlusion().pixelsPerUnit(), 1e-6f);
+            Light light = new Light(scene.lighting);
+            Vector2f face = camera.worldToScreen(144f, 100.5f, new Vector2f());
+            int left = Math.round(face.x);
+            int row = (int) Math.floor(face.y);
+            assertEquals(1f, light.at(left - 1, row), 1e-3f, "before the wall, zoom " + zoom);
+            for (int i = 0; i < 16 * zoom; ++i)
+                assertEquals(left(i + 1, 8f * zoom), light.at(left + i, row), 1e-3f, "zoom " + zoom + ", texel " + i);
+            assertTrue(light.at(left + 8 * zoom - 1, row) > 0f, "lit to 8 pixels at zoom 1");
         }
         runner.toEmptyScene();
     }

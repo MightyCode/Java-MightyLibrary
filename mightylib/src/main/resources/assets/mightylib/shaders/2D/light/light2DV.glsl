@@ -19,7 +19,8 @@ layout(location = 3) in vec4 inTexRegion;
 layout(location = 4) in vec4 aLight;
 // The corner in texels of the occlusion image (utils/shadow2D.glsl)
 layout(location = 5) in vec2 aOcclusion;
-// The center of the light in texels of the occlusion image, its depth in walls, 1 for a light with shadows (0: none)
+// The center of the light in texels of the occlusion image, its depth in occluders in texels, the texels in a pixel at
+// zoom 1 (0: a light without shadows)
 layout(location = 6) in vec4 aShadow;
 // Half the size of the light, then half the size of its source, in the same unit (0, 0: a point)
 layout(location = 7) in vec4 aSizes;
