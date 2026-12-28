@@ -28,12 +28,6 @@ import java.util.Set;
  */
 public final class InputManager implements IInputManager {
     static {
-        InputsAccess.setNames(inputs -> {
-            if (inputs instanceof InputManager)
-                return ((InputManager) inputs).everyone.names();
-            IInputDevice last = inputs.lastDevice();
-            return new DeviceNames(inputs.getKeyboardManager(), last instanceof Gamepad ? (Gamepad) last : null);
-        });
         InputsAccess.setLayers(new InputsAccess.ILayers() {
             @Override
             public void setTop(IInputManager inputs, Object layer) {
@@ -578,6 +572,12 @@ public final class InputManager implements IInputManager {
 
     @Override
     public List<String> texts(InputAction action) { return everyone.texts(action); }
+
+    @Override
+    public List<String> texts(InputAction action, IInputDevice device) { return everyone.texts(action, device); }
+
+    @Override
+    public IInputNames names() { return everyone.names(); }
 
     @Override
     public int textsVersion() { return everyone.textsVersion(); }

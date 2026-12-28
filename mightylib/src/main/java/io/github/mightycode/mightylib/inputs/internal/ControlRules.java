@@ -33,6 +33,12 @@ public final class ControlRules {
     // As the plugins gave them: checked against the defaults once every plugin is done
     private final Map<InputAction, List<IAction>> imposed = new LinkedHashMap<>();
 
+    private int slots = 2;
+
+    public int slots() { return slots; }
+
+    public void setSlots(int slots) { this.slots = slots; }
+
     public void addToSet(Identifier actionOrAxis, ActionSet set) {
         sets.computeIfAbsent(actionOrAxis, key -> new LinkedHashSet<>()).add(set);
     }

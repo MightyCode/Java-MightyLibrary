@@ -29,7 +29,6 @@ import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
-import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -605,7 +604,7 @@ public final class InputGenCom extends BaseCommand {
             shown.sort(Comparator.comparing(InputAction::identifier));
         }
 
-        IInputNames names = InputsAccess.names().of(inputManager);
+        IInputNames names = inputManager.names();
         Controls controls = Views.engine().controls();
 
         StringBuilder lines = new StringBuilder();

@@ -344,6 +344,19 @@ public final class InputsSection {
         return this;
     }
 
+    /**
+     * How many inputs of an action a screen that lets the player choose them shows for each group, two without this
+     * call: more when an action has more, as {@code Controls.choose} is not bounded by it. The last plugin wins.
+     * @throws IllegalArgumentException for a number under 1
+     */
+    public InputsSection slots(int count) {
+        registrations.checkOpen();
+        if (count < 1)
+            throw new IllegalArgumentException("A screen shows one input of an action at least, not " + count);
+        registrations.controlRules.setSlots(count);
+        return this;
+    }
+
     private static String keyOf(IAction entry) {
         String key = ControlInputs.Key(entry);
         if (key == null)

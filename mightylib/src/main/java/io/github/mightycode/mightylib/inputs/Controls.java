@@ -14,6 +14,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -180,6 +181,12 @@ public final class Controls {
         return member.imposed(group);
     }
 
+    /**
+     * How many inputs of an action a screen shows for each group, for the ones to add too ({@code
+     * registry.inputs().slots}): two by default, more when an action has more. No limit for {@link #choose}.
+     */
+    public int slots() { return registry.rules().slots(); }
+
     /** The action has the inputs of the game in every group. */
     public boolean isDefault(InputAction action) {
         for (InputGroup group : groups(action)) {
@@ -335,6 +342,24 @@ public final class Controls {
         return move(board, member, targets, ControlChange.Kind.RESET, null, true);
     }
 
+    /**
+     * Gives several actions the inputs of the game back at once, those of a page: they let go what they have of each
+     * other whatever their rules, the actions apart follow theirs as in {@link #reset(InputAction)}. An action that can't
+     * have its defaults back keeps what it has, all of it or the groups concerned; the ones that prevent it are then in
+     * {@link ControlChange#others}, after those that exchanged an input.
+     * @return done when one of them changed at least
+     * @throws IllegalArgumentException if the player cannot change one of them
+     */
+    public ControlChange reset(Collection<InputAction> actions) {
+        Set<ControlMember> asked = new LinkedHashSet<>();
+        for (InputAction action : actions)
+            asked.add(remappable(action));
+        ControlBoard.Outcome outcome = board().reset(asked);
+        if (outcome.status == EControlStatus.DONE)
+            write(outcome.board);
+        return new ControlChange(asked.size() == this.actions.size(), outcome.status, outcome.others);
+    }
+
     /** Gives every action the inputs of the game back at once: no rule applies. */
     public ControlChange resetAll() {
         boolean isChanged = false;
@@ -342,8 +367,7 @@ public final class Controls {
             isChanged |= !isDefault(action);
         // Also those already at their defaults: what the file holds for them is forgotten
         options.reset(actionOptions.values());
-        return new ControlChange(ControlChange.Kind.RESET, null, null,
-                isChanged ? EControlStatus.DONE : EControlStatus.UNCHANGED);
+        return new ControlChange(true, isChanged ? EControlStatus.DONE : EControlStatus.UNCHANGED, List.of());
     }
 
     private ControlChange move(ControlBoard board, ControlMember member, Map<InputGroup, List<String>> targets,

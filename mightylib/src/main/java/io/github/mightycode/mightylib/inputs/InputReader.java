@@ -257,25 +257,36 @@ abstract class InputReader implements IInputs {
 
     @Override
     public String text(InputAction action, IInputDevice device) {
-        ActionBindings bindings = inputs.bindings(action);
-        List<IAction> entries = bindings.entries(device);
-        if (device instanceof InputScheme)
-            // An error if it is not declared
-            inputs.registry().index((InputScheme) device);
-        return firstText(entries, new DeviceNames(inputs.getKeyboardManager(),
-                device instanceof Gamepad ? (Gamepad) device : null));
+        return firstText(entries(action, device), namesOf(device));
     }
 
     @Override
     public List<String> texts(InputAction action) {
         ActionBindings bindings = inputs.bindings(action);
         IInputDevice device = lastDevice();
-        if (device == null)
-            return List.of();
+        return device == null ? List.of() : allTexts(bindings.entries(device), names());
+    }
 
-        IInputNames names = names();
+    @Override
+    public List<String> texts(InputAction action, IInputDevice device) {
+        return allTexts(entries(action, device), namesOf(device));
+    }
+
+    // An error if the device is a scheme that is not declared
+    private List<IAction> entries(InputAction action, IInputDevice device) {
+        List<IAction> entries = inputs.bindings(action).entries(device);
+        if (device instanceof InputScheme)
+            inputs.registry().index((InputScheme) device);
+        return entries;
+    }
+
+    private IInputNames namesOf(IInputDevice device) {
+        return new DeviceNames(inputs.getKeyboardManager(), device instanceof Gamepad ? (Gamepad) device : null);
+    }
+
+    private static List<String> allTexts(List<IAction> entries, IInputNames names) {
         List<String> texts = new ArrayList<>();
-        for (IAction entry : bindings.entries(device)) {
+        for (IAction entry : entries) {
             String text = entry.text(names);
             if (!text.isEmpty())
                 texts.add(text);

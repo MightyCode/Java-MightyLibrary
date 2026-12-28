@@ -5,7 +5,6 @@ import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
-import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -128,6 +127,11 @@ class InputTextTest {
         assertEquals("Menu", inputs.text(PAD_ONLY, xbox));
         assertEquals("Space", inputs.text(JUMP, InputScheme.KEYBOARD_MOUSE));
         assertEquals("W", inputs.text(JUMP, LEFT));
+        assertEquals(List.of("A", "Left stick up"), inputs.texts(JUMP, xbox));
+        assertEquals(List.of("Space", "Up"), inputs.texts(JUMP, InputScheme.KEYBOARD_MOUSE));
+        assertEquals(List.of("W"), inputs.player(3).texts(JUMP, LEFT), "whoever has it");
+        assertEquals(List.of(), inputs.texts(MENU, xbox));
+        assertThrows(IllegalStateException.class, () -> inputs.texts(JUMP, InputScheme.of("test_texts:gone")));
     }
 
     // The command that lists the bindings names the buttons as the texts do, after a key too
@@ -140,7 +144,7 @@ class InputTextTest {
         inputs.getKeyboardManager().simulateKey(GLFW_KEY_SPACE, 1);
         tick();
         assertEquals("Menu", inputs.text(PAD_ONLY));
-        assertEquals("Menu", InputsAccess.names().of(inputs).button(Gamepad.BUTTON_START));
+        assertEquals("Menu", inputs.names().button(Gamepad.BUTTON_START));
     }
 
     // Better the key than nothing: a menu with no button on the gamepad

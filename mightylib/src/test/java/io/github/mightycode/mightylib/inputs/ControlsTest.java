@@ -496,6 +496,129 @@ class ControlsTest {
         assertEquals(EControlStatus.UNCHANGED, controls.resetAll().status());
     }
 
+    // ---- The defaults of several actions ----
+
+    private static List<IAction> keys(int... keys) {
+        List<IAction> entries = new ArrayList<>();
+        for (int key : keys)
+            entries.add(key(key));
+        return entries;
+    }
+
+    private void setKeys(InputAction action, int... keys) {
+        options.set(controls.option(action), ActionInputs.NONE.with(KEYBOARD, keys(keys)));
+    }
+
+    @Test
+    void severalActionsExchangeTheirDefaultsBack() {
+        assertDone(choose(STRIKE, KEYBOARD, 0, "key:SPACE"), JUMP);
+        ControlChange change = controls.reset(List.of(STRIKE, JUMP));
+        assertDone(change);
+        assertMessage("These actions have their default inputs again", change);
+        assertTrue(controls.isDefault(STRIKE) && controls.isDefault(JUMP));
+        change = controls.reset(List.of(STRIKE, JUMP));
+        assertEquals(EControlStatus.UNCHANGED, change.status());
+        assertMessage("These actions already have their default inputs", change);
+        assertEquals(EControlStatus.UNCHANGED, controls.reset(List.of()).status());
+        assertThrows(IllegalArgumentException.class, () -> controls.reset(List.of(JUMP, HELP)));
+    }
+
+    // Each has the default of the next one, and lets none go by its rule
+    @Test
+    void aCycleOfRefusalsIsGivenBack() {
+        startWith(inputs -> inputs.replace(JUMP, key(GLFW_KEY_SPACE)).onConflict(EConflictRule.REFUSE));
+        setKeys(JUMP, GLFW_KEY_F);
+        setKeys(STRIKE, GLFW_KEY_M);
+        setKeys(MAP, GLFW_KEY_SPACE);
+        assertEquals(EControlStatus.REFUSED, controls.reset(JUMP).status());
+        assertDone(controls.reset(List.of(JUMP, STRIKE, MAP)));
+        for (InputAction action : controls.actions())
+            assertTrue(controls.isDefault(action), action.toString());
+    }
+
+    // One by one, each would take the last input of the other
+    @Test
+    void actionsThatLeaveNothingToEachOtherAreGivenBack() {
+        startWith(inputs -> inputs.replace(JUMP, any(key(GLFW_KEY_A), key(GLFW_KEY_B)))
+                .replace(STRIKE, any(key(GLFW_KEY_C), key(GLFW_KEY_D))));
+        setKeys(JUMP, GLFW_KEY_D);
+        setKeys(STRIKE, GLFW_KEY_B);
+        assertEquals(EControlStatus.ONLY_INPUT, controls.reset(JUMP).status());
+        assertEquals(EControlStatus.ONLY_INPUT, controls.reset(STRIKE).status());
+        assertDone(controls.reset(List.of(JUMP, STRIKE)));
+        assertTrue(controls.isDefault(JUMP) && controls.isDefault(STRIKE));
+    }
+
+    // The map has the default of the strike, and gets what is left once both are back
+    @Test
+    void anActionApartFollowsTheExchanges() {
+        startWith(inputs -> inputs.replace(JUMP, key(GLFW_KEY_SPACE)));
+        setKeys(JUMP, GLFW_KEY_X);
+        setKeys(STRIKE, GLFW_KEY_SPACE);
+        setKeys(MAP, GLFW_KEY_F);
+        ControlChange change = controls.reset(List.of(STRIKE, JUMP));
+        assertDone(change, MAP);
+        assertMessage("F was Map, which now has X", change);
+        assertKeys(MAP, "key:X");
+        assertTrue(controls.isDefault(JUMP) && controls.isDefault(STRIKE));
+        assertTrue(controls.conflicts().isEmpty());
+    }
+
+    @Test
+    void anActionApartThatRefusesKeepsItsInput() {
+        startWith(inputs -> inputs.onConflict(EConflictRule.REFUSE, MAP));
+        assertDone(choose(STRIKE, KEYBOARD, 0, "key:X"));
+        assertDone(choose(STRIKE, GAMEPADS, 0, "button:EAST"));
+        assertDone(choose(MAP, KEYBOARD, 0, "key:F"));
+        assertDone(choose(JUMP, KEYBOARD, 0, "key:Y"));
+        ControlChange change = controls.reset(List.of(STRIKE, JUMP));
+        assertDone(change, MAP);
+        assertMessage("F is already Map", change);
+        assertTrue(controls.isDefault(JUMP));
+        assertKeys(STRIKE, "key:X");
+        assertButtons(STRIKE, "button:WEST");
+
+        change = controls.reset(List.of(STRIKE, JUMP));
+        assertEquals(EControlStatus.REFUSED, change.status());
+        assertOthers(change, MAP);
+        assertMessage("F is already Map", change);
+    }
+
+    @Test
+    void anActionApartThatSharesKeepsItsInput() {
+        startWith(inputs -> inputs.onConflict(EConflictRule.SHARE, MAP));
+        assertDone(choose(STRIKE, KEYBOARD, 0, "key:X"));
+        assertDone(choose(MAP, KEYBOARD, 0, "key:F"));
+        ControlChange change = controls.reset(List.of(STRIKE, JUMP));
+        assertDone(change, MAP);
+        assertMessage("F is also Map", change);
+        assertTrue(controls.isDefault(STRIKE));
+        assertKeys(MAP, "key:F");
+        assertTrue(controls.conflicts().isEmpty());
+    }
+
+    @Test
+    void theDefaultsOfSeveralActionsAreWrittenOnce() {
+        assertDone(choose(STRIKE, KEYBOARD, 0, "key:SPACE"), JUMP);
+        int version = options.version();
+        int[] versions = new int[1];
+        options.set(controls.option(HORN), ActionInputs.NONE.with(KEYBOARD, keys(GLFW_KEY_Z)));
+        versions[0] = options.version() - version;
+        controls.reset(controls.actions());
+        // As for three values set together
+        assertEquals(version + versions[0] + 3 * versions[0], options.version());
+        assertMessage("Every action already has its default inputs", controls.reset(controls.actions()));
+    }
+
+    @Test
+    void theNumberOfSlotsIsThatOfTheLastPlugin() {
+        assertEquals(2, controls.slots());
+        start(GAME, plugin("mod", inputs -> inputs.slots(3)), plugin("other", inputs -> inputs.slots(1)));
+        assertEquals(1, controls.slots());
+        assertDone(choose(JUMP, KEYBOARD, 2, "key:X"));
+        assertThrows(IllegalArgumentException.class, () -> startWith(inputs -> inputs.slots(0)));
+    }
+
     // ---- Two halves of a keyboard ----
 
     private static final InputScheme LEFT = InputScheme.of("duel:left");
@@ -712,6 +835,43 @@ class ControlsTest {
         }
         assertTrue(done > 1000, "only " + done + " choices done");
         assertFalse(controls.actions().stream().allMatch(controls::isDefault));
+    }
+
+    // Whatever the choices: all together as without rule, some of them without breaking any
+    @Test
+    void noResetOfSeveralActionsBreaksTheRules() {
+        Random random = new Random(20261228);
+        InputAction free = InputAction.of("mod:free");
+        start(GAME, DUEL, plugin("mod", inputs -> inputs
+                .action(free, any(key(GLFW_KEY_Y), key(GLFW_KEY_X))).remappable(free, "Free")
+                .impose(JUMP, key(GLFW_KEY_SPACE)).set(DRIVING, STRIKE)
+                .onConflict(EConflictRule.SHARE, MAP).onConflict(EConflictRule.REFUSE, HORN, free)
+                .forbid(key(GLFW_KEY_F12))));
+        int partial = 0;
+        for (int round = 0; round < 400; ++round) {
+            for (int i = 0; i < 25; ++i) {
+                InputAction action = controls.actions().get(random.nextInt(controls.actions().size()));
+                List<InputGroup> groups = controls.groups(action);
+                InputGroup group = groups.get(random.nextInt(groups.size()));
+                List<String> inputs = group.equals(GAMEPADS) ? BUTTONS : KEYS;
+                choose(action, group, random.nextInt(controls.entries(action, group).size() + 1),
+                        inputs.get(random.nextInt(inputs.size())));
+            }
+            List<InputAction> asked = new ArrayList<>(controls.actions());
+            if (round % 2 == 0) {
+                asked.removeIf(action -> random.nextBoolean());
+                ControlChange change = controls.reset(asked);
+                boolean isWhole = asked.stream().allMatch(controls::isDefault);
+                assertTrue(isWhole || !change.others().isEmpty(), round + ": " + change);
+                partial += isWhole ? 0 : 1;
+            } else {
+                controls.reset(asked);
+                for (InputAction action : controls.actions())
+                    assertTrue(controls.isDefault(action), round + ": " + action);
+            }
+            assertRules(round + ": " + asked);
+        }
+        assertTrue(partial > 0, "never refused");
     }
 
     private void assertRules(String after) {
