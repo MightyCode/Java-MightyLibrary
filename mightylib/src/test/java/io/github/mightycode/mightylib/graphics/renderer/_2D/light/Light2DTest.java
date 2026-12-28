@@ -36,6 +36,15 @@ class Light2DTest {
         assertThrows(IllegalArgumentException.class, () -> light.setIntensity(Float.POSITIVE_INFINITY));
         assertThrows(IllegalArgumentException.class, () -> light.setSize(0f, 2f));
         assertThrows(IllegalArgumentException.class, () -> light.setFalloff(-1f));
+        assertEquals(0f, light.getSourceWidth(), "given by a point");
+        assertEquals(0f, light.getSourceHeight());
+        light.setSource(3f, 0f);
+        assertEquals(3f, light.getSourceWidth());
+        assertEquals(0f, light.getSourceHeight(), "a thin line");
+        assertThrows(IllegalArgumentException.class, () -> light.setSource(-1f, 1f));
+        assertThrows(IllegalArgumentException.class, () -> light.setSource(1f, Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> light.setSource(Float.POSITIVE_INFINITY, 1f));
+        assertEquals(3f, light.getSourceWidth(), "kept when refused");
         assertThrows(IllegalArgumentException.class, () -> light.setColor(null));
 
         light.setIntensity(3.5f).setColor(new Color4f(1f, 0.5f, 0f, 1f));

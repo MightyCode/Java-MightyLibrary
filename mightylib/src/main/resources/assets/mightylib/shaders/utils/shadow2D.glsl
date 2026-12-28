@@ -2,7 +2,7 @@
 // mlOcclusion (one channel, a red above one half where the light stops, Lighting2D.OCCLUSION_UNIT for the lights of
 // the engine), its texture cleared to 0 outside the part drawn. Coordinates in texels of that texture (x right, y up
 // from its bottom row, 1 per texel: IOcclusion2D.toOcclusion). Replaceable by a higher source (game, mod): keep the
-// name of the function.
+// names of the two functions, shadow2D and softShadow2D.
 uniform sampler2D mlOcclusion;
 
 bool mlOccluded(ivec2 texel, ivec2 size) {
@@ -56,38 +56,102 @@ bool mlLightsFace(vec2 light, vec2 target, ivec2 size) {
     return false;
 }
 
-// 1 when the light at light reaches the fragment, 0 in the shadow (hard shadows). A fragment in the clear is lit when
-// the path from the light meets no opaque texel (mlWalk). A fragment in an opaque texel is lit as the face above it:
-// along x and along y, both ways, the first clear texel no farther than depth texels is the one before a face, and
-// the fragment is lit when the light lights one of these faces (mlLightsFace: back toward the light first). The face
-// of a wall is lit on a band of that depth whatever the angle of the light and of the face (a turned occluder has an
-// even band), a block or a platform thinner than it is lit whole, a face turned away stays dark, the shadow cast on a
-// face darkens its band too. The wall that holds the light is lit whole. A thin wall never lets light through.
-float shadow2D(vec2 fragment, vec2 light, float depth) {
-    ivec2 size = textureSize(mlOcclusion, 0);
-    ivec2 texel = ivec2(floor(fragment));
-    if (!mlOccluded(texel, size))
-        return mlWalk(light, fragment, size) == 1 ? 1.0 : 0.0;
-    ivec2 origin = ivec2(floor(light));
-    if (mlOccluded(origin, size) && mlWalk(light, fragment, size) == 2)
-        return 1.0;
-    // Back toward the light first (toward x and y negative for a light on the same column or row)
-    ivec2 back = ivec2(texel.x > origin.x ? -1 : 1, texel.y > origin.y ? -1 : 1);
-    ivec2 ways[4] = ivec2[4](ivec2(back.x, 0), ivec2(0, back.y), ivec2(-back.x, 0), ivec2(0, -back.y));
-    // The fragment is the k-th texel under a face when the k-th texel from it is the first clear one. The faces are
-    // searched before any walk: a walk inside this loop would be run at each of its turns
+// The four ways along x and along y
+const ivec2 ML_WAYS[4] = ivec2[4](ivec2(-1, 0), ivec2(0, -1), ivec2(1, 0), ivec2(0, 1));
+
+// The faces above an opaque texel: how far the first clear texel is along each way, no farther than depth texels
+// (0: none). Searched before any walk: a walk inside this loop would be run at each of its turns.
+ivec4 mlFaces(ivec2 texel, float depth, ivec2 size) {
     ivec4 found = ivec4(0);
     // No face is farther than the size of the image (clear out of it), whatever the depth asked
     int reach = int(min(floor(depth), float(max(size.x, size.y))));
     for (int k = 1; k <= reach && any(equal(found, ivec4(0))); ++k) {
         for (int way = 0; way < 4; ++way) {
-            if (found[way] == 0 && !mlOccluded(texel + ways[way] * k, size))
+            if (found[way] == 0 && !mlOccluded(texel + ML_WAYS[way] * k, size))
                 found[way] = k;
         }
     }
+    return found;
+}
+
+// True when a point that gives light reaches the fragment: in the clear (opaque false) by a path that meets no opaque
+// texel, in an occluder by lighting one of the faces above it
+bool mlReached(vec2 fragment, vec2 light, bool opaque, ivec4 faces, ivec2 size) {
+    if (!opaque)
+        return mlWalk(light, fragment, size) == 1;
+    ivec2 texel = ivec2(floor(fragment));
     for (int way = 0; way < 4; ++way) {
-        if (found[way] > 0 && mlLightsFace(light, vec2(texel + ways[way] * found[way]) + 0.5, size))
-            return 1.0;
+        if (faces[way] > 0 && mlLightsFace(light, vec2(texel + ML_WAYS[way] * faces[way]) + 0.5, size))
+            return true;
     }
-    return 0.0;
+    return false;
+}
+
+// 1 when the light at light reaches the fragment, 0 in the shadow (hard shadows). A fragment in the clear is lit when
+// the path from the light meets no opaque texel (mlWalk). A fragment in an opaque texel is lit as the face above it:
+// along x and along y, both ways, the first clear texel no farther than depth texels is the one before a face, and
+// the fragment is lit when the light lights one of these faces (mlLightsFace). The face of a wall is lit on a band of
+// that depth whatever the angle of the light and of the face (a turned occluder has an even band), a block or a
+// platform thinner than it is lit whole, a face turned away stays dark, the shadow cast on a face darkens its band
+// too. The wall that holds the light is lit whole. A thin wall never lets light through.
+float shadow2D(vec2 fragment, vec2 light, float depth) {
+    ivec2 size = textureSize(mlOcclusion, 0);
+    ivec2 texel = ivec2(floor(fragment));
+    bool opaque = mlOccluded(texel, size);
+    if (opaque && mlOccluded(ivec2(floor(light)), size) && mlWalk(light, fragment, size) == 2)
+        return 1.0;
+    ivec4 faces = opaque ? mlFaces(texel, depth, size) : ivec4(0);
+    return mlReached(fragment, light, opaque, faces, size) ? 1.0 : 0.0;
+}
+
+// The part of the way from the center of a source to one of its points that is clear of occluders, from 0 to 1
+float mlClearPart(vec2 light, vec2 reach, ivec2 size) {
+    int steps = int(ceil(max(abs(reach.x), abs(reach.y))));
+    for (int i = 1; i <= steps; ++i) {
+        if (mlOccluded(ivec2(floor(light + reach * (float(i) / float(steps)))), size))
+            return float(i - 1) / float(steps);
+    }
+    return 1.0;
+}
+
+// The most points of a source tried for a fragment, and the ones tried first
+const int ML_SOURCE_POINTS = 17;
+const int ML_FIRST_POINTS = 5;
+
+// The part of a source with a size that reaches the fragment, from 0 (in the shadow) to 1: a soft edge between the
+// two, as wide as the source seen from the occluder. The source: its center, the segment from it to one of its ends
+// and its radius (0, 0 and 0: a point, shadow2D), in texels. Points are taken across the source as the fragment sees
+// it, those behind an occluder left out: a source that touches a wall never lights the other side. Five points first,
+// all alike for most fragments; the others, one per texel of the source, in the soft edge only. The occluder that
+// holds the center is lit as by a point.
+float softShadow2D(vec2 fragment, vec2 light, float depth, vec2 segment, float radius) {
+    vec2 toward = fragment - light;
+    float far = length(toward);
+    ivec2 size = textureSize(mlOcclusion, 0);
+    if (length(segment) + radius < 0.5 || far < 1e-3 || mlOccluded(ivec2(floor(light)), size))
+        return shadow2D(fragment, light, depth);
+
+    vec2 across = vec2(-toward.y, toward.x) / far;
+    vec2 reach = across * radius + (dot(segment, across) < 0.0 ? -segment : segment);
+    vec2 from = light - reach * mlClearPart(light, -reach, size);
+    vec2 to = light + reach * mlClearPart(light, reach, size);
+
+    ivec2 texel = ivec2(floor(fragment));
+    bool opaque = mlOccluded(texel, size);
+    ivec4 faces = opaque ? mlFaces(texel, depth, size) : ivec4(0);
+    int lit = 0;
+    for (int i = 0; i < ML_FIRST_POINTS; ++i) {
+        if (mlReached(fragment, mix(from, to, float(i) / float(ML_FIRST_POINTS - 1)), opaque, faces, size))
+            ++lit;
+    }
+    if (lit == 0 || lit == ML_FIRST_POINTS)
+        return lit == 0 ? 0.0 : 1.0;
+
+    int points = clamp(int(ceil(length(to - from))) + 1, ML_FIRST_POINTS, ML_SOURCE_POINTS);
+    lit = 0;
+    for (int i = 0; i < points; ++i) {
+        if (mlReached(fragment, mix(from, to, (float(i) + 0.5) / float(points)), opaque, faces, size))
+            ++lit;
+    }
+    return float(lit) / float(points);
 }

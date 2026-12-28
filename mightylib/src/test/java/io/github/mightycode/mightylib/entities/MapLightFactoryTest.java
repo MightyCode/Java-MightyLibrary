@@ -67,7 +67,7 @@ class MapLightFactoryTest {
         MapObject torch = MapObject.builder(1).className("Light").name("torch").ellipse(16, 0, 32, 16)
                 .properties(MapProperties.builder().color("Color", 0xFFFF8000).decimal("Intensity", 2.5)
                         .string("Texture", "halo").decimal("Air", 0.25).bool("Enabled", false).bool("Shadows", true)
-                        .integer("ShadowDepth", 16).build()).build();
+                        .integer("ShadowDepth", 16).integer("SourceWidth", 6).decimal("SourceHeight", 8.5).build()).build();
         EntityWorld world = world();
         world.spawnMap(room(torch), 0, 0);
 
@@ -84,6 +84,8 @@ class MapLightFactoryTest {
         assertFalse(light.isEnabled());
         assertTrue(light.castsShadows());
         assertEquals(16f, light.getShadowDepth());
+        assertEquals(6f, light.getSourceWidth());
+        assertEquals(8.5f, light.getSourceHeight());
         assertEquals(0, warnings("Light object"));
     }
 
@@ -91,7 +93,7 @@ class MapLightFactoryTest {
     void aPointIsSizedByItsPropertiesOrTwoUnits() {
         MapObject plain = MapObject.builder(1).className("Light").point(8, 8).build();
         MapObject sized = MapObject.builder(2).className("Light").point(24, 8)
-                .properties(MapProperties.builder().integer("Width", 6).decimal("Height", 3.5).build()).build();
+                .properties(MapProperties.builder().integer("Width", 6).decimal("Height", 3.5).integer("SourceHeight", 2).build()).build();
         EntityWorld world = world();
         world.spawnMap(room(plain, sized), 0, 0);
 
@@ -110,6 +112,9 @@ class MapLightFactoryTest {
         PointLight2D second = lightOf(world, 2);
         assertEquals(6f, second.getWidth());
         assertEquals(3.5f, second.getHeight());
+        assertEquals(0f, first.getSourceWidth(), "a point");
+        assertEquals(2f, second.getSourceWidth(), "one side alone: a disc");
+        assertEquals(2f, second.getSourceHeight());
     }
 
     @Test
@@ -117,7 +122,8 @@ class MapLightFactoryTest {
         MapObject wrong = MapObject.builder(1).className("Light").name("wrong").point(8, 8)
                 .properties(MapProperties.builder().string("Intensity", "bright").decimal("Air", -1)
                         .integer("Width", 0).string("Color", "red").integer("Enabled", 1)
-                        .bool("Flicker", true).string("Shadows", "yes").decimal("ShadowDepth", -2).build()).build();
+                        .bool("Flicker", true).string("Shadows", "yes").decimal("ShadowDepth", -2)
+                        .decimal("SourceWidth", -1).build()).build();
         EntityWorld world = world();
         world.spawnMap(room(wrong), 0, 0);
 
@@ -129,9 +135,9 @@ class MapLightFactoryTest {
         assertTrue(light.isEnabled());
         assertFalse(light.castsShadows());
         assertTrue(light.getShadowDepth() < 0f);
-        for (String name : new String[]{"Intensity", "Air", "Width", "Color", "Enabled", "Flicker", "Shadows is",
-                "ShadowDepth"})
+        for (String name : new String[]{"Intensity", "Air", ": Width", "Color", "Enabled", "Flicker", "Shadows is",
+                "ShadowDepth", "SourceWidth"})
             assertEquals(1, warnings(name), name);
-        assertEquals(8, warnings("Light object 1 (wrong)"));
+        assertEquals(9, warnings("Light object 1 (wrong)"));
     }
 }

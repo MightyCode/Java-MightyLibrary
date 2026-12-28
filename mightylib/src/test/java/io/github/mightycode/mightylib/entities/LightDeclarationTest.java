@@ -87,6 +87,8 @@ class LightDeclarationTest {
         assertEquals(1f, light.getFalloff());
         assertEquals((float) Math.PI / 2, light.getRotation(), 1e-6f, "degrees in the script");
         assertEquals("halo", light.getTexture());
+        assertEquals(1f, light.getSourceWidth());
+        assertEquals(0.5f, light.getSourceHeight());
         assertNull(component.pattern());
 
         Light2DComponent plain = lightOf(scripted("plain"));
@@ -103,6 +105,8 @@ class LightDeclarationTest {
         assertEquals(2f, defaults.getFalloff());
         assertEquals(0f, defaults.getRotation());
         assertNull(defaults.getTexture());
+        assertEquals(0f, defaults.getSourceWidth(), "given by a point");
+        assertEquals(0f, defaults.getSourceHeight());
     }
 
     @Test
@@ -139,6 +143,11 @@ class LightDeclarationTest {
         assertTrue(changed.isNone(11), "that of the lighting again");
         assertTrue(changed.isNone(12), "no texture");
         assertTrue(lightOf(lamp).isCenteredOnEntity());
+
+        assertTrue(fixture.call(lamp, "shape").arg(2.0).arg(3.0).invoke(), fixture.errors());
+        IScriptCall source = invoke(lamp, "source", 2);
+        assertEquals(2.0, source.number(0));
+        assertEquals(3.0, source.number(1));
     }
 
     @Test
@@ -150,6 +159,9 @@ class LightDeclarationTest {
         assertFalse(fixture.call(lamp, "dim").arg(-1.0).invoke());
         assertTrue(fixture.errors().contains("light:setIntensity: The intensity of a light is 0 or more: -1.0"),
                 fixture.errors());
+        assertFalse(fixture.call(lamp, "shape").arg(-1.0).arg(1.0).invoke());
+        assertTrue(fixture.errors().contains("light:setSource: The size of the source of a light is 0 or more: "
+                + "-1.0 x 1.0"), fixture.errors());
         assertFalse(fixture.call(lamp, "play").invoke());
         assertTrue(fixture.errors().contains("light:play: no set (the light declares none)"), fixture.errors());
         assertEquals(0xcc / 255f, lightOf(lamp).light().getColor().y, 1e-6f, "its color kept");
@@ -241,6 +253,8 @@ class LightDeclarationTest {
         fixture.assertDisabled(scripted("zeroradius"), "scripts/light/zeroradius.lua:2: components.light: radius: "
                 + "a radius above 0, got 0.0");
         fixture.assertDisabled(scripted("badsize"), "scripts/light/badsize.lua:2: components.light: size: 2 "
+                + "numbers {width, height}, got 1");
+        fixture.assertDisabled(scripted("badsource"), "scripts/light/badsource.lua:2: components.light: source: 2 "
                 + "numbers {width, height}, got 1");
         fixture.assertDisabled(scripted("unknown"), "scripts/light/unknown.lua:2: components.light.colour: "
                 + "unknown field");

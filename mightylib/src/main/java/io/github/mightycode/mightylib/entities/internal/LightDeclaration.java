@@ -43,6 +43,9 @@ public final class LightDeclaration {
             .field("falloff", EScriptFieldType.NUMBER, "How it fades from its center to its edge: "
                     + "(1 - distance)^falloff (0 or more, 0: none); 2 by default, 0 with a texture or a set (the "
                     + "pattern alone, as a light of Tiled)")
+            .field("source", EScriptFieldType.NUMBERS, "{width, height}: the size of what gives the light, units (0 or "
+                    + "more), a disc or an oval with round ends, full over all of it, faded from its edge, its shadows "
+                    + "soft; a point by default")
             .field("rotation", EScriptFieldType.NUMBER, "Its turn around its center, degrees; 0 by default")
             .field("texture", EScriptFieldType.STRING, "The texture of its pattern, multiplied by its color (not "
                     + "with set)")
@@ -98,6 +101,12 @@ public final class LightDeclaration {
             SetShadowDepth(light, fields.number("shadowDepth", 0), "shadowDepth");
         boolean patterned = fields.has("texture") || fields.has("set");
         Check(() -> light.setFalloff((float) fields.number("falloff", patterned ? 0 : 2)), "falloff");
+        double[] source = fields.numbers("source");
+        if (source != null) {
+            if (source.length != 2)
+                throw new ScriptException("source: 2 numbers {width, height}, got " + source.length);
+            SetSource(light, source[0], source[1], "source");
+        }
         SetRotation(light, fields.number("rotation", 0), "rotation");
         if (fields.has("texture"))
             light.setTexture(TextureName(fields.string("texture", null), "texture"));
@@ -187,6 +196,18 @@ public final class LightDeclaration {
                 .function("falloff", ScriptSignature.of("How it fades from its center to its edge")
                                 .returns("falloff", EScriptType.NUMBER),
                         (light, call) -> call.result(Point(light, "falloff").getFalloff()))
+                .function("setSource", ScriptSignature.of("The size of what gives the light, units (0 or more; 0, 0: a "
+                                + "point): a disc or an oval with round ends")
+                                .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER),
+                        (light, call) -> SetSource(Point(light, "setSource"), call.number(0), call.number(1),
+                                "light:setSource"))
+                .function("source", ScriptSignature.of("The size of what gives the light, units (0, 0: a point)")
+                                .returns("width", EScriptType.NUMBER).returns("height", EScriptType.NUMBER),
+                        (light, call) -> {
+                            PointLight2D point = Point(light, "source");
+                            call.result(point.getSourceWidth());
+                            call.result(point.getSourceHeight());
+                        })
                 .function("setShadows", ScriptSignature.of("Whether the occluders stop its light")
                                 .argument("shadows", EScriptType.BOOLEAN),
                         (light, call) -> light.light().setShadows(call.bool(0)))
@@ -302,6 +323,10 @@ public final class LightDeclaration {
 
     private static void SetSize(PointLight2D light, double width, double height, String where) {
         Check(() -> light.setSize((float) width, (float) height), where);
+    }
+
+    private static void SetSource(PointLight2D light, double width, double height, String where) {
+        Check(() -> light.setSource((float) width, (float) height), where);
     }
 
     private static void SetOffset(Light2DComponent component, double x, double y, String where) {

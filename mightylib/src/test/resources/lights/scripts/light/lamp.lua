@@ -4,6 +4,7 @@ Lamp.components = {
     light = {
         size = { 3, 2 }, offset = { 1, 0.5 }, color = "#ffcc88", intensity = 1.5, air = 0.25, enabled = false,
         shadows = true, shadowDepth = 4, falloff = 1, rotation = 90, texture = "halo",
+        source = { 1, 0.5 },
     },
 }
 
@@ -42,6 +43,14 @@ end
 
 function Lamp:turn(degrees)
     self.light:setRotation(degrees)
+end
+
+function Lamp:shape(width, height)
+    self.light:setSource(width, height)
+end
+
+function Lamp:source()
+    return self.light:source()
 end
 
 function Lamp:deepen(depth)

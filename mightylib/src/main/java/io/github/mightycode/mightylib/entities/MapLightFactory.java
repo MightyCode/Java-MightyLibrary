@@ -16,13 +16,14 @@ import java.util.Set;
  * a {@link PointLight2D} ({@link Light2DComponent}, centered). Properties: {@code Color} (white), {@code Intensity}
  * (1), {@code Texture} (a texture name; none: a radial falloff), {@code Air} (intensity in the air, 0),
  * {@code Enabled} (true), {@code Shadows} (stopped by the occluders of the lighting, false), {@code ShadowDepth}
- * (its depth in the occluders in occlusion pixels; absent: the one of the lighting). Its size: the box of a rectangle
- * or an ellipse; for a point, {@code Width} and
+ * (its depth in the occluders in occlusion pixels; absent: the one of the lighting), {@code SourceWidth} and
+ * {@code SourceHeight} (the size of what gives the light in units, a disc or an oval, {@link PointLight2D#setSource};
+ * only one given: a disc; 0, a point). Its size: the box of a rectangle or an ellipse; for a point, {@code Width} and
  * {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its default kept.
  */
 public final class MapLightFactory implements IEntityFactory {
     private static final Set<String> KNOWN = Set.of("Color", "Intensity", "Texture", "Air", "Enabled", "Shadows",
-            "ShadowDepth", "Width", "Height");
+            "ShadowDepth", "Width", "Height", "SourceWidth", "SourceHeight");
     private static final float POINT_SIZE = 2f;
 
     @Override
@@ -37,6 +38,11 @@ public final class MapLightFactory implements IEntityFactory {
         float width = point ? number(object, "Width", POINT_SIZE, true) : context.width();
         float height = point ? number(object, "Height", POINT_SIZE, true) : context.height();
         PointLight2D light = new PointLight2D(width, height);
+        // One of the two alone: a disc
+        float sourceWidth = number(object, "SourceWidth", 0f, false);
+        float sourceHeight = number(object, "SourceHeight", 0f, false);
+        light.setSource(properties.has("SourceWidth") ? sourceWidth : sourceHeight,
+                properties.has("SourceHeight") ? sourceHeight : sourceWidth);
 
         Color4f color = new Color4f(1f, 1f, 1f, 1f);
         if (properties.has("Color")) {

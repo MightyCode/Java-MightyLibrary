@@ -510,6 +510,9 @@ class Lighting2DShadowGLTest {
                     corner.set(0f, 0f);
                 batch.put(corner.x, corner.y);
                 batch.put(shadow.x, shadow.y, shadow.z, shadow.w);
+                // Given by a point: no size
+                batch.put(0f, 0f, 0f, 0f);
+                batch.put(0f, 0f, 0f);
             }
             batch.index(0);
             batch.index(1);
