@@ -124,6 +124,12 @@ class WindowIconGLTest {
                     assertNotEquals(given, systemIcon(main, BIG), "the one of the system again");
                 }
             });
+
+            engine.scenes().start(EmptyScene::new).untilLoaded();
+            engine.run(() -> engine.engine().contexts().getMainContext()
+                    .openWindow(new WindowConfig("child").setSize(100, 100).setIcon(icon), new EmptyView()));
+            assertEquals(List.of(false, Platform.get() == Platform.WINDOWS), opened.systemIcons,
+                    "the child opens with its own icon, without one for the project");
         }
     }
 
