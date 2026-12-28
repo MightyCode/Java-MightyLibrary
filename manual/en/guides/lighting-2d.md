@@ -86,6 +86,7 @@ everything.
   [[api:Light2D#setShadowDepth|Light2D.setShadowDepth]] gives one light its own.
 - **Look of the walls**: [[api:Lighting2D#setOccluderLight|setOccluderLight]] chooses how the light looks inside what
   stops it, for the lighting or for [[api:Light2D#setOccluderLight|one light]]. What is behind stays in the shadow.
+  A wall that holds the center of a light is lit whole, whatever the look.
 
 | [[api:EOccluderLight2D]] | Inside the first wall the light meets |
 |---|---|
@@ -151,7 +152,8 @@ with its color:
 
 The camera given shows the world as the camera of the lighting does, its zoom and its rotation included, a little
 farther on each side when a light out of the view needs it: draw your shape in world units through it, by the same
-vertices as in the world, and its shadow starts at its last pixel.
+vertices as in the world, and its shadow starts at its last pixel. To draw only what it shows, ask it: its
+`screenToWorld` counts from the corner of the image, not of the window.
 
 ## Draw freely into the light image
 
