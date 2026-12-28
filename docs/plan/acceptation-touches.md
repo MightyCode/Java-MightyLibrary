@@ -81,3 +81,23 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/greenhouse-controls`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les trois étapes, sans changement de la bibliothèque.
+
+**Écarts au plan**
+- Discussion menée avec Opus 5.6, confirmé par l'utilisateur.
+- `GreenhouseHud` relit `textsVersion()` dans `display`, pas dans `update` : la scène reste dessinée sous la pause, où le joueur change ses touches, et `update` n'y est pas appelé.
+- Aucun test existant à adapter : aucun ne comptait ces lignes ou ces pages.
+- Vérification en jeu : `input reset greenhouse:catalog` au lieu d'`input reset`, qui aurait effacé tous les choix gardés dans le dossier du joueur.
+
+**Vérifié**, sur le commit `117c593a3` (celui de ce bilan n'ajoute que ce texte)
+- Suite complète (`mvn -o test`) : 6 837 tests, aucun échec, 27 ignorés.
+- `python tools/manual.py build` : réussi (dans un worktree du même commit).
+- `scenario.py` : après `input bind`, F8 ouvre `CatalogScreen` et le texte à droite dit « F8: catalog » ; ni fuite, ni erreur, ni avertissement.
+- Place à l'écran (`GreenhouseControlsTest`) : la ligne des vues avec Maj gauche et Ctrl droit tient dans la fenêtre, et les quatre lignes au-dessus de « said ».
+
+**À vérifier à la main** (`Greenhouse2D`)
+- Échap, « Options », page « Greenhouse keys » : changer « Catalog » au clavier, puis avec une vraie manette ; de retour au jeu, la nouvelle entrée ouvre le catalogue et le texte à droite la nomme.
+- Relancer la démo : le choix est retrouvé.
+- F1 : l'aide renvoie au texte de droite et à la page.
