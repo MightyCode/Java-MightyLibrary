@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
 
 // The controls of a value in the debug window of the tweaks, without GL: the control of each type and the values it
 // gives (a slider at a place of its bar, the next choice of an enum, the words of several fields). Every value is
-// written as text, the path of the command tweak set. The rows of the window: TweakInspectorModel
+// written as text, the path of the command tweak set. The rows of the window: TweakInspectorModel.
+// Also the thumb of a scroll bar (its height, its place) and the first row shown it gives
 final class TweakPanelModel {
     // The control of a row
     enum EControl {
@@ -17,6 +18,8 @@ final class TweakPanelModel {
     private static final Pattern WORDS = Pattern.compile("[\\s,]+");
     // A slider without step gives this many significant digits over its range
     private static final int SLIDER_DIGITS = 3;
+    // The thumb of a scroll bar stays easy to see and to grab with a very long list
+    static final float MIN_THUMB_HEIGHT = 24f;
 
     static EControl ControlOf(Tweak<?> tweak) {
         switch (tweak.type()) {
@@ -134,5 +137,28 @@ final class TweakPanelModel {
         int index = names.indexOf(tweak.text());
         int next = Math.floorMod(index + delta, names.size());
         return names.get(next);
+    }
+
+    // The height of the thumb of a scroll bar: the part of the rows its zone holds
+    static float ThumbHeight(float trackHeight, int rows, int visibleRows) {
+        if (rows <= visibleRows)
+            return trackHeight;
+        return Math.min(trackHeight, Math.max(MIN_THUMB_HEIGHT, trackHeight * visibleRows / rows));
+    }
+
+    // The top of the thumb from the top of its track: at the bottom when the last rows are shown
+    static float ThumbTop(float trackHeight, int first, int rows, int visibleRows) {
+        if (rows <= visibleRows)
+            return 0f;
+        return (trackHeight - ThumbHeight(trackHeight, rows, visibleRows)) * first / (rows - visibleRows);
+    }
+
+    // The first row shown when the top of the thumb is dragged there, kept in the list
+    static int FirstRowAt(float trackHeight, float thumbTop, int rows, int visibleRows) {
+        float room = trackHeight - ThumbHeight(trackHeight, rows, visibleRows);
+        if (rows <= visibleRows || room <= 0)
+            return 0;
+        float place = Math.max(0f, Math.min(1f, thumbTop / room));
+        return Math.round(place * (rows - visibleRows));
     }
 }

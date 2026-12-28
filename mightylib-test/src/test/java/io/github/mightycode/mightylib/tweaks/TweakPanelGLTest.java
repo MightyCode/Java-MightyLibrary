@@ -28,8 +28,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
  * chosen in the hierarchy, a node folded by its arrow, a section of the inspector folded, the reset of a node, a
  * checkbox clicked, a slider pressed and dragged along its bar, the reset of a value changed, the fields of a vector
  * submitted by Enter, a refused value named in the status line, a button pressed, a monitor read again, the search
- * typed, the state found again by a new panel. The panel in the window of the scene of the kit, updated in the tick of
- * the inputs; the entries of a group of the test.
+ * typed, the scroll bar of each zone dragged, the state found again by a new panel. The panel in the window of the
+ * scene of the kit, updated in the tick of the inputs; the entries of a group of the test.
  */
 @MightySceneTest(config = TweakPanelGLTest.Config.class)
 class TweakPanelGLTest {
@@ -306,6 +306,52 @@ class TweakPanelGLTest {
             assertFalse(fixture.count.isChanged());
             assertTrue(fixture.debug.isChanged());
             fixture.debug.reset();
+        });
+    }
+
+    @Test
+    void aZoneWithHiddenRowsHasAScrollBarThatCanBeDragged(SceneRunner runner) {
+        withPanel(runner, fixture -> {
+            assertFalse(fixture.panel.hasEntriesBar(), "every entry is shown");
+            for (int i = 0; i < 40; ++i)
+                fixture.group.intValue("more.item" + i, i);
+            fixture.refreshed();
+            assertTrue(fixture.panel.hasEntriesBar());
+            assertEquals(0, fixture.model.firstEntry());
+
+            // Held by the thumb at the top, dragged under the window: the last entry is shown
+            float x = fixture.panel.entriesBarX() + TweakPanel.SCROLL_BAR_WIDTH / 2f;
+            fixture.runner.mouse(x, fixture.panel.entriesTop() + 5f);
+            fixture.runner.mouseHold(GLFW_MOUSE_BUTTON_1);
+            fixture.update();
+            assertEquals(0, fixture.model.firstEntry(), "held without moving");
+            fixture.runner.mouse(x - 200f, HEIGHT + 100f);
+            fixture.update();
+            assertFalse(Float.isNaN(fixture.panel.entryTop("panel.more.item39")));
+            int last = fixture.model.firstEntry();
+
+            // Released: the mouse moves without scrolling
+            fixture.runner.mouseRelease(GLFW_MOUSE_BUTTON_1);
+            fixture.update();
+            fixture.runner.mouse(x, fixture.panel.entriesTop() + 5f);
+            fixture.update();
+            assertEquals(last, fixture.model.firstEntry());
+
+            // A click on the track brings the thumb there
+            fixture.click(x, fixture.panel.entriesTop() + 5f);
+            assertEquals(0, fixture.model.firstEntry());
+
+            // The hierarchy has its own
+            assertFalse(fixture.panel.hasNodesBar());
+            for (int i = 0; i < 40; ++i)
+                fixture.group.intValue("node" + i + ".value", i);
+            fixture.model.toggleNode("panel");
+            fixture.refreshed();
+            assertTrue(fixture.panel.hasNodesBar());
+            fixture.click(fixture.panel.nodesBarX() + TweakPanel.SCROLL_BAR_WIDTH / 2f,
+                    fixture.panel.zonesBottom() - 5f);
+            assertEquals(fixture.model.nodeRows().size() - fixture.panel.visibleNodes(), fixture.model.firstNode());
+            assertEquals("panel", fixture.model.shown().path(), "the bar does not choose a node");
         });
     }
 

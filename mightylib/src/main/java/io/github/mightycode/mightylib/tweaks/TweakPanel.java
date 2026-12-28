@@ -27,7 +27,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
  * and reset, its entries, then a section by node under it, folded or not, with its reset). A value: its name (marked
  * when changed), its reset, its control (a checkbox, a slider for bounded numbers, arrows for an enum, fields for the
  * others), its description and place of declaration; a monitor: its value read at each refresh; a button: pressed by a
- * click. The result of the last action at the bottom. Driven by the raw mouse and keyboard of its window (an engine
+ * click. A zone with more rows than it holds has a scroll bar (wheel, thumb dragged, click on its track). The result of
+ * the last action at the bottom. Driven by the raw mouse and keyboard of its window (an engine
  * window has no action of the project), drawn with the screen camera of the view current at its creation; only the
  * rows visible are made. Every change is written as text, the path of the command tweak set: the file of the changes
  * follows it. The state of the model (node chosen, folds, search, separator) is written by the store at each change.
@@ -52,6 +53,8 @@ final class TweakPanel {
     static final float KNOB_WIDTH = 10f;
     static final float BUTTON_WIDTH = 160f;
     static final float SEPARATOR_GRAB = 5f;
+    static final float SCROLL_BAR_WIDTH = 10f;
+    private static final float SCROLL_BAR_GAP = 6f;
     private static final float FIELD_GAP = 8f;
     private static final float SLIDER_FIELD_WIDTH = 90f;
 
@@ -72,6 +75,8 @@ final class TweakPanel {
     private static final Color4f MARK = new Color4f(0.9f, 0.9f, 0.95f, 1f);
     private static final Color4f CHOSEN = new Color4f(0.2f, 0.28f, 0.42f, 1f);
     private static final Color4f SEPARATOR = new Color4f(0.2f, 0.2f, 0.25f, 1f);
+    private static final Color4f SCROLL_TRACK = new Color4f(0.16f, 0.17f, 0.21f, 1f);
+    private static final Color4f SCROLL_THUMB = new Color4f(0.55f, 0.62f, 0.8f, 1f);
     private static final Color4f BUTTON = new Color4f(0.3f, 0.36f, 0.52f, 1f);
 
     private final WindowContext context;
@@ -88,6 +93,8 @@ final class TweakPanel {
     private final Text titleReset;
     private final RectangleRenderer chosenBack;
     private final RectangleRenderer separator;
+    private final ScrollBar nodesBar;
+    private final ScrollBar entriesBar;
     private final List<NodeLine> nodeLines = new ArrayList<>();
     private final List<EntryLine> entryLines = new ArrayList<>();
     private int builtLayout = -1;
@@ -121,6 +128,8 @@ final class TweakPanel {
         titleReset.setText("reset");
         chosenBack = rectangle(0, 0, 1, NODE_HEIGHT, CHOSEN);
         separator = rectangle(0, ZONES_TOP, 2f, zonesBottom() - ZONES_TOP, SEPARATOR);
+        nodesBar = new ScrollBar();
+        entriesBar = new ScrollBar();
 
         refresh();
     }
@@ -140,8 +149,27 @@ final class TweakPanel {
         return splitX() + PADDING;
     }
 
+    // The room of the scroll bar is always kept: the rows do not move when it appears
     float inspectorRight() {
-        return width - PADDING;
+        return width - SCROLL_BAR_WIDTH - SCROLL_BAR_GAP;
+    }
+
+    // The x of the scroll bar of the hierarchy, out of the grab of the separator
+    float nodesBarX() {
+        return splitX() - SEPARATOR_GRAB - 1f - SCROLL_BAR_WIDTH;
+    }
+
+    // Against the right edge of the window
+    float entriesBarX() {
+        return width - SCROLL_BAR_WIDTH;
+    }
+
+    boolean hasNodesBar() {
+        return nodesBar.isShown();
+    }
+
+    boolean hasEntriesBar() {
+        return entriesBar.isShown();
     }
 
     float entriesTop() {
@@ -224,6 +252,14 @@ final class TweakPanel {
         return null;
     }
 
+    float width() {
+        return width;
+    }
+
+    float height() {
+        return height;
+    }
+
     TweakInspectorModel model() {
         return model;
     }
@@ -247,7 +283,7 @@ final class TweakPanel {
         boolean held = mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT);
         boolean inZones = cursor.y >= ZONES_TOP && cursor.y < zonesBottom();
 
-        if (updateSeparator(cursor, pressed, held, inZones))
+        if (updateSeparator(cursor, pressed, held, inZones) || updateScrollBars(cursor, pressed, held))
             return;
 
         float scroll = mouse.getRawMouseScroll().y;
@@ -288,6 +324,19 @@ final class TweakPanel {
         }
         model.setSplit(cursor.x / width);
         if (builtSplit != model.split())
+            rebuild();
+        return true;
+    }
+
+    // The thumb of a zone dragged, or its track pressed: its rows follow. True while dragged
+    private boolean updateScrollBars(Vector2f cursor, boolean pressed, boolean held) {
+        if (nodesBar.update(cursor, pressed, held))
+            model.scrollNodes(nodesBar.firstRow(cursor) - model.firstNode(), visibleNodes());
+        else if (entriesBar.update(cursor, pressed, held))
+            model.scrollEntries(entriesBar.firstRow(cursor) - model.firstEntry(), lastEntriesFitting());
+        else
+            return false;
+        if (builtLayout != model.layout())
             rebuild();
         return true;
     }
@@ -375,6 +424,9 @@ final class TweakPanel {
             entryLines.add(new EntryLine(row, top));
             top += rowHeight;
         }
+
+        nodesBar.place(nodesBarX(), ZONES_TOP, model.firstNode(), nodes.size(), visibleNodes());
+        entriesBar.place(entriesBarX(), entriesTop(), model.firstEntry(), entries.size(), lastEntriesFitting());
         sync();
     }
 
@@ -426,12 +478,14 @@ final class TweakPanel {
             chosenBack.display();
         for (NodeLine line : nodeLines)
             line.display();
+        nodesBar.display();
         separator.display();
         title.display();
         if (model.shown().changed() > 0)
             titleReset.display();
         for (EntryLine line : entryLines)
             line.display();
+        entriesBar.display();
         status.display();
     }
 
@@ -443,6 +497,8 @@ final class TweakPanel {
         titleReset.unload();
         chosenBack.unload();
         separator.unload();
+        nodesBar.unload();
+        entriesBar.unload();
     }
 
     private void unloadLines() {
@@ -491,6 +547,74 @@ final class TweakPanel {
         return point.x >= x && point.x <= x + w && point.y >= y && point.y <= y + h;
     }
 
+    // ---- Scroll bars ----
+
+    // The scroll bar of a zone, from its top to the bottom of the zones: only when some of its rows are hidden
+    private final class ScrollBar {
+        final RectangleRenderer track = rectangle(0, 0, SCROLL_BAR_WIDTH, 1, SCROLL_TRACK);
+        final RectangleRenderer thumb = rectangle(0, 0, SCROLL_BAR_WIDTH, 1, SCROLL_THUMB);
+        float left;
+        float top;
+        int rows;
+        int visibleRows;
+        float thumbTop;
+        boolean dragging;
+        // Where the thumb is held, from its top
+        float grab;
+
+        void place(float left, float top, int first, int rows, int visibleRows) {
+            this.left = left;
+            this.top = top;
+            this.rows = rows;
+            this.visibleRows = visibleRows;
+            thumbTop = TweakPanelModel.ThumbTop(trackHeight(), first, rows, visibleRows);
+            track.setPosition(new Vector2f(left, top));
+            track.setSizePix(SCROLL_BAR_WIDTH, trackHeight());
+            thumb.setPosition(new Vector2f(left, top + thumbTop));
+            thumb.setSizePix(SCROLL_BAR_WIDTH, thumbHeight());
+        }
+
+        boolean isShown() {
+            return rows > visibleRows;
+        }
+
+        float trackHeight() {
+            return zonesBottom() - top;
+        }
+
+        float thumbHeight() {
+            return TweakPanelModel.ThumbHeight(trackHeight(), rows, visibleRows);
+        }
+
+        // Pressed on the thumb: held there; elsewhere on the track: the thumb comes under the cursor. True while dragged
+        boolean update(Vector2f cursor, boolean pressed, boolean held) {
+            if (pressed && isShown() && Inside(cursor, left, top, SCROLL_BAR_WIDTH, trackHeight())) {
+                dragging = true;
+                float place = cursor.y - top - thumbTop;
+                grab = place >= 0 && place <= thumbHeight() ? place : thumbHeight() / 2f;
+            }
+            dragging &= held && isShown();
+            return dragging;
+        }
+
+        // The first row shown with the thumb held by the cursor
+        int firstRow(Vector2f cursor) {
+            return TweakPanelModel.FirstRowAt(trackHeight(), cursor.y - top - grab, rows, visibleRows);
+        }
+
+        void display() {
+            if (!isShown())
+                return;
+            track.display();
+            thumb.display();
+        }
+
+        void unload() {
+            track.unload();
+            thumb.unload();
+        }
+    }
+
     // ---- Rows ----
 
     // A node of the hierarchy: its fold arrow, its name, the number of values changed under it
@@ -509,11 +633,15 @@ final class TweakPanel {
             arrow = text(left, top + 3f, DIM, LABEL_SIZE);
             arrow.setText(row.hasChildren() ? (row.unfolded ? "v" : ">") : " ");
             name = text(left + FOLD_WIDTH, top + 3f, row.node.isSection() ? MARK : LABEL, LABEL_SIZE);
-            name.setText(fit(name, row.node.name(), splitX() - left - FOLD_WIDTH - 40f));
-            count = text(splitX() - PADDING, top + 3f, CHANGED, LABEL_SIZE);
+            name.setText(fit(name, row.node.name(), countRight() - left - FOLD_WIDTH - 30f));
+            count = text(countRight(), top + 3f, CHANGED, LABEL_SIZE);
             count.setReference(EDirection.RightUp);
-            count.setPosition(new Vector2f(splitX() - PADDING, top + 3f));
+            count.setPosition(new Vector2f(countRight(), top + 3f));
             count.setText(" ");
+        }
+
+        private float countRight() {
+            return nodesBarX() - 4f;
         }
 
         void sync() {
