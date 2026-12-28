@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 
 import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.IInputDevice;
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.IPlayerInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
@@ -20,6 +22,7 @@ import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -158,7 +161,7 @@ public final class InputGenCom extends BaseCommand {
                         .executes(context -> list(inputManager())))
                 .then(literal("state", "Inputs seen by the current tick (mouse, keys, text, actions, those of each player)")
                         .executes(context -> state(inputManager())))
-                .then(literal("bindings", "List the inputs of the actions, by scheme and for the gamepads")
+                .then(literal("bindings", "List the inputs of the actions and their labels, by scheme and for the gamepads")
                         .executes(guarded(context -> bindings(inputManager(), null)))
                         .then(argument("action", actions, "Name or id of an action")
                                 .executes("List the inputs of an action", guarded(context ->
@@ -469,6 +472,14 @@ public final class InputGenCom extends BaseCommand {
             shown.sort(Comparator.comparing(InputAction::identifier));
         }
 
+        // Those of the gamepad used last, else of the first one
+        Gamepad gamepad = null;
+        if (inputManager.lastDevice() instanceof Gamepad)
+            gamepad = (Gamepad) inputManager.lastDevice();
+        else if (inputManager.getGamepadManager() != null && !inputManager.getGamepadManager().getConnectedGamepads().isEmpty())
+            gamepad = inputManager.getGamepadManager().getConnectedGamepads().get(0);
+        IInputNames names = InputsAccess.names().of(inputManager.getKeyboardManager(), gamepad);
+
         StringBuilder lines = new StringBuilder();
         JSONArray actions = new JSONArray();
         for (InputAction one : shown) {
@@ -479,33 +490,35 @@ public final class InputGenCom extends BaseCommand {
 
             JSONObject schemes = new JSONObject();
             for (InputScheme scheme : bindings.schemes())
-                schemes.put(scheme.toString(), entriesData(bindings.entries(scheme), scheme.toString(), lines));
+                schemes.put(scheme.toString(), entriesData(bindings.entries(scheme), names, scheme.toString(), lines));
             actions.put(new JSONObject().put("id", one.toString()).put("schemes", schemes)
-                    .put("gamepads", entriesData(bindings.gamepads(), "gamepads", lines))
-                    .put("others", othersData(bindings.others(), lines)));
+                    .put("gamepads", entriesData(bindings.gamepads(), names, "gamepads", lines))
+                    .put("others", othersData(bindings.others(), names, lines)));
         }
         return CommandResult.ok(lines.length() == 0 ? "No action is bound" : lines.toString(),
                 new JSONObject().put("actions", actions));
     }
 
     // The entries of a group, added to the line of their action
-    private static JSONArray entriesData(List<IAction> entries, String group, StringBuilder line) {
+    private static JSONArray entriesData(List<IAction> entries, IInputNames names, String group, StringBuilder line) {
         JSONArray data = new JSONArray();
         for (IAction entry : entries) {
             String input = Bindings.format(entry);
-            line.append(data.isEmpty() ? " [" + group + "] " : ", ").append(input);
-            data.put(new JSONObject().put("input", input));
+            String label = entry.text(names);
+            line.append(data.isEmpty() ? " [" + group + "] " : ", ").append(input).append(" (").append(label).append(')');
+            data.put(new JSONObject().put("input", input).put("label", label));
         }
         return data;
     }
 
-    // The entries without text
-    private static JSONArray othersData(List<IAction> others, StringBuilder line) {
+    // The entries the engine cannot write: their label alone, "" when the game gives none
+    private static JSONArray othersData(List<IAction> others, IInputNames names, StringBuilder line) {
         JSONArray data = new JSONArray();
-        for (int i = 0; i < others.size(); ++i)
-            data.put(new JSONObject());
-        if (!others.isEmpty())
-            line.append(" [others] ").append(others.size());
+        for (IAction other : others) {
+            String label = other.text(names);
+            line.append(data.isEmpty() ? " [others] " : ", ").append(label.isEmpty() ? "without name" : label);
+            data.put(new JSONObject().put("label", label));
+        }
         return data;
     }
 
@@ -528,10 +541,13 @@ public final class InputGenCom extends BaseCommand {
         }
 
         data.put("actions", heldActions(inputManager, inputManager));
+        data.put("lastDevice", deviceData(inputManager.lastDevice()));
 
         JSONObject players = new JSONObject();
         for (int player : knownPlayers(inputManager))
-            players.put(String.valueOf(player), heldActions(inputManager, inputManager.player(player)));
+            players.put(String.valueOf(player), new JSONObject()
+                    .put("actions", heldActions(inputManager, inputManager.player(player)))
+                    .put("lastDevice", deviceData(inputManager.player(player).lastDevice())));
         data.put("players", players);
 
         JSONObject axes = new JSONObject();
@@ -543,6 +559,13 @@ public final class InputGenCom extends BaseCommand {
         data.put("axes", axes);
 
         return CommandResult.ok("Inputs of the current tick (mouse position in virtual coordinates)", data);
+    }
+
+    // The scheme, or the slot of the gamepad; null without device
+    private static Object deviceData(IInputDevice device) {
+        if (device == null)
+            return JSONObject.NULL;
+        return device instanceof Gamepad ? "gamepad " + ((Gamepad) device).getId() : device.toString();
     }
 
     // Read by the readings: those without player, or those of a player

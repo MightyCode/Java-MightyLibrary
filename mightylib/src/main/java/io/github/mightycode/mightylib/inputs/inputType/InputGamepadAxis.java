@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 
 /**
@@ -62,4 +63,7 @@ public final class InputGamepadAxis implements IAction {
     public boolean actionReleased(IInputSource inputs) {
         return !beyond(inputs.gamepadAxis(axis)) && beyond(inputs.gamepadOldAxis(axis));
     }
+
+    @Override
+    public String text(IInputNames names) { return names.axis(axis, direction); }
 }

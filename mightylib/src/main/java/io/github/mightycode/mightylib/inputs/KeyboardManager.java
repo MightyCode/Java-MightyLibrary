@@ -154,6 +154,9 @@ public final class KeyboardManager {
         return false;
     }
 
+    // Whether the key goes down at this tick, whatever is hidden (DeviceUses)
+    boolean rawKeyPressed(int key) { return state[key] && !oldState[key]; }
+
     public String getRawTypedText() { return typedText; }
 
     public List<KeyEvent> getRawKeyEvents() { return keyEvents; }
@@ -211,7 +214,8 @@ public final class KeyboardManager {
      */
     public String keyLabel(int key) {
         CheckKey(key);
-        if (!KeyNames.IsKeypad(key) && !KeyNames.IsDigit(key)) {
+        // Without window GLFW may not be started: no layout to ask
+        if (windowInfo != null && !KeyNames.IsKeypad(key) && !KeyNames.IsDigit(key)) {
             String name = glfwGetKeyName(key, 0);
             if (name != null && !name.isEmpty())
                 return name.toUpperCase(Locale.ROOT);

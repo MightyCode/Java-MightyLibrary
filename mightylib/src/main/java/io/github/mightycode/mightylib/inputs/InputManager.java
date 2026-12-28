@@ -26,6 +26,7 @@ import java.util.Objects;
  */
 public final class InputManager implements IInputManager {
     static {
+        InputsAccess.setNames(DeviceNames::new);
         InputsAccess.setLayers(new InputsAccess.ILayers() {
             @Override
             public void setTop(IInputManager inputs, Object layer) {
@@ -94,6 +95,9 @@ public final class InputManager implements IInputManager {
     // presses, kept from the first time it is asked
     private final List<PlayerInputs> playerInputs;
     private final List<IPlayerInputs> playerViews;
+    // The last use of each device, and the changes of the bindings: the texts of the actions
+    private final DeviceUses uses;
+    private int bindingsVersion;
     // The readings without player
     private final EveryoneReader everyone;
     // One device without player after the other (joining)
@@ -127,6 +131,7 @@ public final class InputManager implements IInputManager {
         actionConfigurations = new HashMap<>();
         actionBindings = new HashMap<>();
         axisConfigurations = new HashMap<>();
+        uses = new DeviceUses(registry);
         playerInputs = new ArrayList<>();
         playerViews = Collections.unmodifiableList(playerInputs);
         everyone = new EveryoneReader(this, playerInputs);
@@ -151,6 +156,12 @@ public final class InputManager implements IInputManager {
             bind(actionInput);
         for (AxisInput axisInput : registry.defaultAxes(pluginInputs))
             axisConfigurations.put(axisInput.axis(), axisInput);
+        bindingsChanged();
+    }
+
+    private void bindingsChanged() {
+        uses.setBindings(actionBindings.values());
+        ++bindingsVersion;
     }
 
     private void bind(ActionInput actionInput) {
@@ -180,6 +191,7 @@ public final class InputManager implements IInputManager {
             registry.index(axisInput.axis());
             this.axisConfigurations.put(axisInput.axis(), axisInput);
         }
+        bindingsChanged();
     }
 
     // ---- What hides the inputs ----
@@ -414,6 +426,10 @@ public final class InputManager implements IInputManager {
         }
     }
 
+    DeviceUses uses() { return uses; }
+
+    int bindingsVersion() { return bindingsVersion; }
+
     // ---- Readings ----
 
     @Override
@@ -484,6 +500,21 @@ public final class InputManager implements IInputManager {
 
     @Override
     public float heldTime(InputAction action) { return everyone.heldTime(action); }
+
+    @Override
+    public IInputDevice lastDevice() { return everyone.lastDevice(); }
+
+    @Override
+    public String text(InputAction action) { return everyone.text(action); }
+
+    @Override
+    public String text(InputAction action, IInputDevice device) { return everyone.text(action, device); }
+
+    @Override
+    public List<String> texts(InputAction action) { return everyone.texts(action); }
+
+    @Override
+    public int textsVersion() { return everyone.textsVersion(); }
 
     // Bound axes matching the name (full identifier, or path alone case-insensitive) : one = found, several = ambiguous
     @Override
@@ -691,6 +722,15 @@ public final class InputManager implements IInputManager {
             setReader(previous);
         }
         updateIdleTime(realSeconds);
+        updateUses();
+    }
+
+    private void updateUses() {
+        if (players.gamepads() != null)
+            uses.forgetLeft(players.gamepads());
+        // The player is in the modal window that blocks this one
+        if (!blocked)
+            uses.update(tick, keyManager, mouseManager, players.gamepads());
     }
 
     // Package-private for the tests (no keyboard nor mouse there)

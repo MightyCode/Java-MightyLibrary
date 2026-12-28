@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
@@ -67,6 +68,20 @@ public final class InputSimple implements IAction {
             default:
                 // Nothing to do for the other values
                 return false;
+        }
+    }
+
+    @Override
+    public String text(IInputNames names) {
+        switch (inputType) {
+            case Keyboard:
+                return names.key(inputId);
+            case Mouse:
+                return names.mouseButton(inputId);
+            case Controller:
+                return names.button(inputId);
+            default:
+                return "";
         }
     }
 }

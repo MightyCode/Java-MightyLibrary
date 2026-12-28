@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 import io.github.mightycode.mightylib.inputs.InputAction;
 
@@ -42,4 +43,7 @@ public final class ActionInput implements IAction {
     public boolean actionReleased(IInputSource inputs) {
         return actionInput().actionReleased(inputs);
     }
+
+    @Override
+    public String text(IInputNames names) { return input.text(names); }
 }

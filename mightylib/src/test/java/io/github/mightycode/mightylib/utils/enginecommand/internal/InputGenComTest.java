@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.lwjgl.glfw.GLFW.*;
 
-// The command input bindings on the actions of a game in an engine without window: its text, its data, its errors
+// The command input on the actions of a game in an engine without window: their bindings, the last device
 class InputGenComTest {
     private static final InputScheme LEFT = InputScheme.of("game:left");
 
@@ -104,8 +104,8 @@ class InputGenComTest {
     @Test
     void bindingsOfAnAction() {
         CommandResult result = run("input bindings fire");
-        assertEquals("game:fire: [game:left] key:SPACE [mightylib:keyboard_mouse] key:ENTER [gamepads] button:SOUTH"
-                + " [others] 1", result.getMessage());
+        assertEquals("game:fire: [game:left] key:SPACE (Space) [mightylib:keyboard_mouse] key:ENTER (Enter)"
+                + " [gamepads] button:SOUTH (A) [others] without name", result.getMessage());
 
         JSONArray actions = result.getData().getJSONArray("actions");
         assertEquals(1, actions.length());
@@ -116,9 +116,12 @@ class InputGenComTest {
         assertEquals("key:SPACE", schemes.getJSONArray("game:left").getJSONObject(0).getString("input"));
         assertEquals("key:ENTER",
                 schemes.getJSONArray("mightylib:keyboard_mouse").getJSONObject(0).getString("input"));
+        assertEquals("Enter",
+                schemes.getJSONArray("mightylib:keyboard_mouse").getJSONObject(0).getString("label"));
         assertEquals("button:SOUTH", fire.getJSONArray("gamepads").getJSONObject(0).getString("input"));
         assertEquals(1, fire.getJSONArray("others").length());
         assertFalse(fire.getJSONArray("others").getJSONObject(0).has("input"));
+        assertEquals("", fire.getJSONArray("others").getJSONObject(0).getString("label"));
     }
 
     // One line per bound action, in the order of the identifiers
@@ -131,15 +134,27 @@ class InputGenComTest {
         assertEquals(actions.length(), lines.length);
         assertTrue(lines[0].startsWith("game:fire:"), lines[0]);
         assertTrue(result.getMessage().contains("mightylib:menu/previous: [mightylib:keyboard_mouse]"
-                + " (key:LEFT_SHIFT|key:RIGHT_SHIFT)+key:TAB"), result.getMessage());
+                + " (key:LEFT_SHIFT|key:RIGHT_SHIFT)+key:TAB (Left Shift + Tab)"), result.getMessage());
         assertFalse(result.getMessage().contains("game:free"), "not bound");
+    }
+
+    // Of the readings without player, then of each player
+    @Test
+    void theStateGivesTheLastDevice() {
+        JSONObject data = run("input state").getData();
+        assertEquals("mightylib:keyboard_mouse", data.getString("lastDevice"));
+        JSONObject players = data.getJSONObject("players");
+        assertEquals("game:left", players.getJSONObject("1").getString("lastDevice"));
+        engine.inputs().player(4);
+        players = run("input state").getData().getJSONObject("players");
+        assertTrue(players.getJSONObject("4").isNull("lastDevice"));
     }
 
     @Test
     void anUnknownOrAmbiguousActionIsRefused() {
         fails("input bindings nothing", "Unknown action ->nothing<-");
         fails("input bindings menu/up", "Ambiguous action ->menu/up<-");
-        assertEquals("game:menu/up: [mightylib:keyboard_mouse] key:W",
+        assertEquals("game:menu/up: [mightylib:keyboard_mouse] key:W (W)",
                 run("input bindings game:menu/up").getMessage());
     }
 }

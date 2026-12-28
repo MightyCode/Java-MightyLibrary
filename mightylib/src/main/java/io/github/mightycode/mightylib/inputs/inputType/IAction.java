@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs.inputType;
 
+import io.github.mightycode.mightylib.inputs.IInputNames;
 import io.github.mightycode.mightylib.inputs.IInputSource;
 
 /**
@@ -25,4 +26,11 @@ public interface IAction {
     default float getValue(IInputSource inputs) {
         return getState(inputs) ? 1 : 0;
     }
+
+    /**
+     * What to show the player for this input ("Left Shift + Tab"), "" when it has no name. An input of a game can tell
+     * its own; the devices it reads are still unknown to {@code IInputs.lastDevice}.
+     * @param names the keys and the buttons as the player knows them
+     */
+    default String text(IInputNames names) { return ""; }
 }

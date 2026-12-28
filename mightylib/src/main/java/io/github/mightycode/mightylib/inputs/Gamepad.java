@@ -205,6 +205,8 @@ public final class Gamepad implements IInputDevice {
 
     private boolean connected;
     private boolean connectedThisTick;
+    // How many times a pad was connected here: its names may be those of another model
+    private int connections;
     private boolean disconnectedThisTick;
     private String name;
     private String guid;
@@ -285,6 +287,7 @@ public final class Gamepad implements IInputDevice {
     public boolean isConnected() { return connected; }
     public boolean connectedThisTick() { return connectedThisTick; }
     public boolean disconnectedThisTick() { return disconnectedThisTick; }
+    int connections() { return connections; }
     public boolean isMapped() { return mapped; }
     public String getName() { return name; }
     public String getGuid() { return guid; }
@@ -343,6 +346,7 @@ public final class Gamepad implements IInputDevice {
     void connect(String name, String guid, boolean mapped, EGamepadType type) {
         this.connected = true;
         this.connectedThisTick = true;
+        ++connections;
         this.name = name == null ? "" : name;
         this.guid = guid == null ? "" : guid;
         this.mapped = mapped;

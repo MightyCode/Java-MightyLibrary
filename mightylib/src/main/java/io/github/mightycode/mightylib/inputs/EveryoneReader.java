@@ -17,6 +17,29 @@ final class EveryoneReader extends InputReader {
     @Override
     IInputSource source() { return source; }
 
+    @Override
+    boolean hasScheme(int scheme) { return true; }
+
+    // The one used last, else the first connected
+    @Override
+    Gamepad gamepad() {
+        if (inputs.getGamepadManager() == null)
+            return null;
+        List<Gamepad> connected = inputs.getGamepadManager().getConnectedGamepads();
+        Gamepad last = null;
+        for (int i = 0; i < connected.size(); ++i) {
+            Gamepad gamepad = connected.get(i);
+            // A joystick without mapping reads nothing
+            if (gamepad.isMapped()
+                    && (last == null || inputs.uses().ofGamepad(gamepad) > inputs.uses().ofGamepad(last)))
+                last = gamepad;
+        }
+        return last;
+    }
+
+    @Override
+    long lastUse(int scheme) { return inputs.uses().ofSchemeForEveryone(scheme); }
+
     // By index: no iterator per reading
     @Override
     boolean isSimulatedHeld(int action) {
