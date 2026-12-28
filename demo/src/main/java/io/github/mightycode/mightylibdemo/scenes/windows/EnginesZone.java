@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.main.MainLoop;
 import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import io.github.mightycode.mightylibdemo.main.Main;
 
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
@@ -44,10 +45,12 @@ public final class EnginesZone {
 
     // The demo once more: another title, no debug server, a folder of the player of its own
     private static EngineConfig secondConfig() {
-        return Main.createConfig()
-                .setProjectName("Java-MightyLibrary (second engine)")
+        EngineConfig config = Main.createConfig();
+        // Inside the folder of the first one, wherever it is
+        String folder = Path.of(config.getPlayerDataFolder(), "second-engine").toString();
+        return config.setProjectName("Java-MightyLibrary (second engine)")
                 .setDebugServerPort(0)
-                .setPlayerDataFolder(EngineConfig.DEFAULT_PLAYER_DATA_FOLDER + "second-engine/");
+                .setPlayerDataFolder(folder);
     }
 
     public void update(KeyboardManager keyboard) {

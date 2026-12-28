@@ -35,6 +35,8 @@ import io.github.mightycode.mightylib.utils.enginecommand.TestCommands;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.net.URL;
@@ -697,6 +699,32 @@ class HeadlessEngineTest {
         List<String> lines = logOf(resources, player, "2.0", notReplaced(classes));
         assertTrue(lines.get(0).endsWith(" Tanks 2.0" + ENGINE_AND_SYSTEM), lines.get(0));
         assertTrue(lines.stream().noneMatch(line -> line.contains("WARN")), lines.toString());
+    }
+
+    @Test
+    void theLogSaysWhereTheDataOfThePlayerIs(@TempDir Path resources, @TempDir Path player) throws IOException {
+        List<String> lines = logOf(resources, player, "2.0");
+        assertTrue(lines.stream().anyMatch(line -> line.endsWith("The folder of the player is " + player)),
+                lines.toString());
+    }
+
+    // Left open to the player by mistake: said at the start, and only for a packaged game
+    @ParameterizedTest
+    @CsvSource({"true, DEBUG, true", "true, RELEASE, false", "false, DEBUG, false"})
+    void aPackagedGameInDebugModeIsAWarning(boolean packaged, EEngineMode mode, boolean warned,
+                                            @TempDir Path resources, @TempDir Path player) throws IOException {
+        System.setProperty(EngineConfig.PACKAGED_PROPERTY, String.valueOf(packaged));
+        try {
+            Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setLogFile(true)
+                    .setMode(mode).setDebugServerPort(0));
+            started.shutdown(ListError.NO_ERROR);
+            engine = null;
+        } finally {
+            System.clearProperty(EngineConfig.PACKAGED_PROPERTY);
+        }
+        List<String> lines = Files.readAllLines(player.resolve("logs").resolve("latest.log"));
+        assertEquals(warned, lines.stream().anyMatch(line -> line.contains("WARN") && line.contains("debug mode")),
+                lines.toString());
     }
 
     // The file of a game whose IDE did not replace the version

@@ -8,6 +8,8 @@ Usage:
     python tools/scenario.py --modulepath "scene" ...  # run the game as a Java module (default: classpath)
     python tools/scenario.py --project ../my-game wait-loaded "?gl summary"
                                                        # run a game built on the engine instead of the demo
+    python tools/scenario.py --packaged demo/target/game-folder/out/mightylib-demo wait-loaded
+                                                       # run the executable of a game folder, as its player does
     python tools/scenario.py --jfr "scene Stress2D" wait-loaded "input key K" sleep:5
                                                        # record a Java Flight Recorder profile, summarized at the end
 
@@ -44,6 +46,12 @@ computed again when its pom or the installed engine changes), started by the cla
 mightylib.mainClass of its pom (the module of its module-info.java with --modulepath), FOLDER as working directory.
 The steps, the summary and the problems are the same.
 
+--packaged FOLDER launches the executable of a game folder (mvn -P game-folder package) with the Java it holds, from an
+empty working directory and with an empty folder of the player (target/scenario-packaged-<pid>, deleted at the end).
+Nothing is built. The game must be in debug mode (the steps go through its debug server). The options of the JVM go
+through JAVA_TOOL_OPTIONS, the message box of a failure is off. On top of the usual checks, the log of the session must
+be in the folder of the player, and nothing in the working directory.
+
 Machine specific paths can be changed with the environment variables MIGHTY_JAVA (java used to run the game),
 MIGHTY_MVN (maven executable), MIGHTY_MAVEN_JDK (JAVA_HOME used by maven) and MIGHTY_MAVEN_REPO (local Maven
 repository, default ~/.m2/repository).
@@ -55,6 +63,8 @@ import math
 import os
 import re
 import shlex
+import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -267,20 +277,18 @@ def jfr_options(path):
             f"-XX:StartFlightRecording=filename={path},settings=profile,dumponexit=true"]
 
 
-def launch(game, log_path, monitor, strict=False, capture_mouse=False, platform=None, defines=(), module_path=False,
-           jfr_path=None):
-    classpath = game_classpath(game, _read(game.classpath_file))
-
+def java_options(log_path, monitor, strict=False, capture_mouse=False, platform=None, defines=(), jfr_path=None):
+    """The options of the JVM of the game launched; the files of its previous run are deleted."""
     if os.path.exists(PORT_FILE):
         os.remove(PORT_FILE)
-    problems_path = problems_file(log_path)
+    # The game has a working directory of its own
+    problems_path = os.path.abspath(problems_file(log_path))
     # The folder target does not exist in a fresh clone launched without compiling it
     for path in (PORT_FILE, log_path):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     if os.path.exists(problems_path):
         os.remove(problems_path)
 
-    log = open(log_path, "w", encoding="utf-8")
     options = [f"-D{PORT_FILE_PROPERTY}={PORT_FILE}", f"-D{PROBLEMS_FILE_PROPERTY}={problems_path}",
                f"-D{PLAYER_DISPLAY_PROPERTY}=off"]
     if monitor:
@@ -294,14 +302,91 @@ def launch(game, log_path, monitor, strict=False, capture_mouse=False, platform=
         options.append(f"-D{NO_CURSOR_CAPTURE_PROPERTY}=true")
     options.extend(f"-D{define}" for define in defines)
     if jfr_path:
+        jfr_path = os.path.abspath(jfr_path)
         os.makedirs(os.path.dirname(jfr_path), exist_ok=True)
         if os.path.exists(jfr_path):
             os.remove(jfr_path)
         options.extend(jfr_options(jfr_path))
+    return options
 
-    target = launch_target(game, classpath, module_path)
+
+def launch(game, log_path, options, module_path=False):
+    target = launch_target(game, game_classpath(game, _read(game.classpath_file)), module_path)
+    log = open(log_path, "w", encoding="utf-8")
     return subprocess.Popen([JAVA, *options, *target], cwd=game.folder,
                             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+
+
+# ---- A game folder (--packaged) ----
+
+ERROR_DIALOG_PROPERTY = "mightylib.errorDialog"
+
+
+def packaged_executable(folder, windows=os.name == "nt"):
+    """The executable of a game folder made by the profile game-folder: the only .exe of its root on Windows, the only
+    file of its bin/ on Linux. Raises ValueError without it."""
+    place = os.path.abspath(folder) if windows else os.path.join(os.path.abspath(folder), "bin")
+    names = [name for name in (os.listdir(place) if os.path.isdir(place) else ())
+             if os.path.isfile(os.path.join(place, name)) and (not windows or name.lower().endswith(".exe"))]
+    if len(names) != 1:
+        raise ValueError(f"{place}: {len(names)} executables, one expected (the folder made by mvn -P game-folder"
+                         " package)")
+    return os.path.join(place, names[0])
+
+
+def tool_options(options):
+    """The options as the variable JAVA_TOOL_OPTIONS, where a space separates two options outside quotes
+    (double or single: an apostrophe opens one)."""
+    for option in options:
+        if '"' in option:
+            raise ValueError(f"an option of the JVM with a quote can't be given to a packaged game: {option}")
+    return " ".join(f'"{option}"' if re.search(r"[\s']", option) else option for option in options)
+
+
+class PackagedRun:
+    """The folders of one run of a packaged game: its working directory, and the one where the system keeps the data of
+    the applications of its user."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.work = os.path.join(folder, "work")
+        self.data = os.path.join(folder, "data")
+        for path in (self.work, self.data):
+            os.makedirs(path)
+
+    def environment(self, options, environ, windows=os.name == "nt"):
+        return dict(environ, JAVA_TOOL_OPTIONS=tool_options(options),
+                    **{"APPDATA" if windows else "XDG_DATA_HOME": self.data})
+
+    def problems(self):
+        """What the run should not have done, or did not do (texts)."""
+        found = []
+        logs = [name for name in sorted(os.listdir(self.data))
+                if os.path.isfile(os.path.join(self.data, name, "logs", "latest.log"))]
+        if not logs:
+            found.append("no log in the folder of the player")
+        written = sorted(os.listdir(self.work))
+        if written:
+            found.append("written in the working directory: " + ", ".join(written))
+        return found
+
+
+def launch_packaged(executable, run, log_path, options):
+    options = [*options, f"-D{ERROR_DIALOG_PROPERTY}=false"]
+    log = open(log_path, "w", encoding="utf-8")
+    # A group of its own: the launcher may run the game in a second process (kill)
+    return subprocess.Popen([executable], cwd=run.work, env=run.environment(options, os.environ),
+                            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                            start_new_session=os.name != "nt")
+
+
+def kill(process):
+    """Kills the game with the processes it started: the launcher of a packaged game waits for a second one."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    elif os.getpgid(process.pid) == process.pid:
+        os.killpg(process.pid, signal.SIGKILL)
+    process.kill()
 
 
 def wait_port(process, timeout):
@@ -709,7 +794,7 @@ def stop(process, port):
     try:
         process.wait(15)
     except subprocess.TimeoutExpired:
-        process.kill()
+        kill(process)
         print("Game killed: it did not exit after 15 seconds")
 
 
@@ -782,6 +867,8 @@ def main():
                         help="launch the game as a Java module (--module-path), not on the classpath")
     parser.add_argument("--project", metavar="FOLDER",
                         help="launch the Maven project of FOLDER (a game on the jar of the engine) instead of the demo")
+    parser.add_argument("--packaged", metavar="FOLDER",
+                        help="launch the executable of a game folder (mvn -P game-folder package), as its player does")
     parser.add_argument("--strict", action="store_true",
                         help="a resource that fails stops the game instead of using its fallback (debug mode only)")
     parser.add_argument("--capture-mouse", action="store_true",
@@ -804,23 +891,40 @@ def main():
     if args.attach:
         return 0 if run_steps(args.port, args.steps, args.timeout) else 1
 
-    try:
-        game = project_game(args.project) if args.project else demo_game()
-    except (OSError, ValueError) as error:
-        print(f"--project: {error}")
-        return 1
-    if args.modulepath and game.main_module is None:
-        print(f"--modulepath: {game.folder} has no src/main/java/module-info.java")
-        return 1
-    prepare(game, not args.no_compile)
-    process = launch(game, args.log, args.monitor, args.strict, args.capture_mouse, args.platform, args.defines,
-                     args.modulepath, args.jfr_file if args.jfr else None)
+    def options():
+        return java_options(args.log, args.monitor, args.strict, args.capture_mouse, args.platform, args.defines,
+                            args.jfr_file if args.jfr else None)
+
+    packaged_run = None
+    if args.packaged:
+        if args.project or args.modulepath:
+            parser.error("--packaged launches a folder already made: without --project nor --modulepath")
+        try:
+            executable = packaged_executable(args.packaged)
+            packaged_run = PackagedRun(os.path.join(ROOT, "target", f"scenario-packaged-{os.getpid()}"))
+            process = launch_packaged(executable, packaged_run, args.log, options())
+        except (OSError, ValueError) as error:
+            print(f"--packaged: {error}")
+            if packaged_run:
+                shutil.rmtree(packaged_run.folder, ignore_errors=True)
+            return 1
+    else:
+        try:
+            game = project_game(args.project) if args.project else demo_game()
+        except (OSError, ValueError) as error:
+            print(f"--project: {error}")
+            return 1
+        if args.modulepath and game.main_module is None:
+            print(f"--modulepath: {game.folder} has no src/main/java/module-info.java")
+            return 1
+        prepare(game, not args.no_compile)
+        process = launch(game, args.log, options(), args.modulepath)
 
     # A blocked game (main thread stuck, no answer) must not block the caller forever
     def kill_blocked_game():
         if process.poll() is None:
             print(f"Game killed: scenario longer than {args.max_duration:g} seconds")
-            process.kill()
+            kill(process)
 
     watchdog = threading.Timer(args.max_duration, kill_blocked_game)
     watchdog.daemon = True
@@ -848,6 +952,13 @@ def main():
     end_ok = report_end(args.log, process.poll())
     if args.jfr:
         summarize_jfr(args.jfr_file)
+    # A game still open keeps its folders
+    if packaged_run and not args.keep_open:
+        packaged_problems = packaged_run.problems()
+        for problem in packaged_problems:
+            print("packaged: " + problem)
+        end_ok = end_ok and not packaged_problems
+        shutil.rmtree(packaged_run.folder, ignore_errors=True)
     return 0 if success and end_ok else 1
 
 

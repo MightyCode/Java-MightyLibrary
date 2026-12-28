@@ -28,6 +28,7 @@ import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
+import io.github.mightycode.mightylib.resources.source.ClasspathSource;
 import io.github.mightycode.mightylib.resources.sound.MusicLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
@@ -67,6 +68,8 @@ public class DemoPlugin implements IPlugin {
     // Category of the messages of the demo in the Logger channel
     public static final String CATEGORY = NAMESPACE;
 
+    private static final String PACKAGED_RESOURCES = "assets/demo-resources/";
+
     // Events seen by the hooks (main thread)
     private int started;
     private int sceneChanges;
@@ -82,6 +85,11 @@ public class DemoPlugin implements IPlugin {
 
     @Override
     public void register(EngineRegistry registry) {
+        // The packaged demo (profile game-folder of its pom) has the files of resources/ in a jar, in place of the folder
+        // of the game
+        ClasspathSource packaged = new ClasspathSource(DemoPlugin.class.getClassLoader(), PACKAGED_RESOURCES);
+        if (packaged.isPresent())
+            registry.resources().source(packaged);
         // The optional loaders of the library the demo uses: all of them (LibraryLoaders.all() does the same),
         // then those of the demo
         registry.resources()
