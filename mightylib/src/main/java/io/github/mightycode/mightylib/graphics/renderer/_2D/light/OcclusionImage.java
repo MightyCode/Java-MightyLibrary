@@ -7,8 +7,10 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -20,27 +22,49 @@ import java.util.List;
 import static org.lwjgl.opengl.GL11.GL_MAX_TEXTURE_SIZE;
 import static org.lwjgl.opengl.GL11.GL_RED;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
+import static org.lwjgl.opengl.GL11.GL_NEAREST_MIPMAP_NEAREST;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER;
+import static org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE;
 import static org.lwjgl.opengl.GL11.glGetInteger;
+import static org.lwjgl.opengl.GL11.glTexImage2D;
 import static org.lwjgl.opengl.GL11.glTexParameteri;
-import static org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_A;
+import static org.lwjgl.opengl.GL12.GL_TEXTURE_BASE_LEVEL;
+import static org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL;
 import static org.lwjgl.opengl.GL30.GL_COLOR;
+import static org.lwjgl.opengl.GL30.GL_COLOR_ATTACHMENT0;
+import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER;
+import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_COMPLETE;
+import static org.lwjgl.opengl.GL30.glCheckFramebufferStatus;
 import static org.lwjgl.opengl.GL30.glClearBufferfv;
+import static org.lwjgl.opengl.GL30.glFramebufferTexture2D;
+import static org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_A;
 
 /*
  * The occlusion image of a lighting: one channel (R8), 1 where the light of the lights with shadows stops, drawn by the
  * camera of the lighting (OcclusionCamera): its pixels are those of the view, with a margin of whole pixels around it,
  * the rectangle OcclusionRect gives. Its texture is only made larger (the capacity kept, the viewport on the part
- * used, at its bottom left): its top row is the top of the rectangle, like a view. Main thread.
+ * used, at its bottom left): its top row is the top of the rectangle, like a view. Its texture has LEVELS reduced
+ * levels, drawn after it, that say where a cell of 2, 4, 8 or 16 texels holds something: the paths of the shader jump
+ * over the empty ones. Main thread.
  */
 final class OcclusionImage implements IOcclusion2D {
     // A texture made larger by steps of this many pixels, not reallocated for each pixel of a growing rectangle
     private static final int STEP = 64;
+    // The reduced levels (ML_SKIP_LEVELS of utils/shadow2D.glsl): STEP is a multiple of the cell of the last one
+    private static final int LEVELS = 4;
     private static final float[] CLEAR = {0f, 0f, 0f, 0f};
+    private static final float[] FULL = {1f, 1f, 1f, 1f};
     private static final int WHITE = 0xFFFFFFFF;
 
     private final OcclusionCamera camera = new OcclusionCamera();
     private final OcclusionRuns runs = new OcclusionRuns();
     private FrameBuffer target;
+    // The targets of the levels 1 to LEVELS of its texture, in the context that made them
+    private final int[] levels = new int[LEVELS];
+    private GLContext levelsOwner;
+    private FullScreenPass reduce;
+    // The levels say that everything holds something: their program is still loading
+    private boolean levelsFull;
     private Material material;
     // The debug view over the surface (Lighting2D.setShowOcclusion), made at its first use
     private Material overlay;
@@ -119,7 +143,80 @@ final class OcclusionImage implements IOcclusion2D {
 
         // The draws sent into the image
         target.unbindFrameBuffer();
+        drawLevels();
         drawn = true;
+    }
+
+    // The levels 1 to LEVELS, each from the one before, over the part of the image drawn. Beyond it, the image holds
+    // nothing: whatever the levels say there, a path finds the same
+    private void drawLevels() {
+        if (reduce == null) {
+            reduce = new FullScreenPass(EngineResources.OCCLUSION_REDUCE);
+            reduce.setBlendMode(EBlendMode.NONE);
+        }
+        if (!reduce.material().isShaderLoaded()) {
+            for (int i = 0; i < LEVELS && !levelsFull; ++i) {
+                levelsOwner.bindFramebuffer(levels[i]);
+                glClearBufferfv(GL_COLOR, 0, FULL);
+                levelsOwner.unbindFramebuffer(levels[i]);
+            }
+            levelsFull = true;
+            return;
+        }
+
+        levelsFull = false;
+        reduce.material().setMainTexture(target);
+        for (int i = 0; i < LEVELS; ++i) {
+            int cell = 2 << i;
+            levelsOwner.bindFramebuffer(levels[i]);
+            GLContext.setViewport(0, 0, (width + cell - 1) / cell, (height + cell - 1) / cell);
+            // Only the level before is read while this one is drawn
+            showLevels(i, i);
+            reduce.display();
+            levelsOwner.unbindFramebuffer(levels[i]);
+        }
+        showLevels(0, LEVELS);
+        if (Logger.isGLErrorCheck())
+            Logger.CheckOpenGLError("Reduced levels of the occlusion image");
+    }
+
+    // The levels of the texture its readers see
+    private void showLevels(int first, int last) {
+        target.bindRenderTexture(0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, first);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, last);
+    }
+
+    // The levels of a texture just made
+    private void createLevels() {
+        levelsOwner = GLContext.current();
+        target.bindRenderTexture(0);
+        for (int i = 1; i <= LEVELS; ++i)
+            glTexImage2D(GL_TEXTURE_2D, i, target.getFormat().internalFormat(), Math.max(1, target.getWidth() >> i),
+                    Math.max(1, target.getHeight() >> i), 0, GL_RED, GL_UNSIGNED_BYTE, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, LEVELS);
+        // A texture is read beyond its first level only when its filter uses them
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+        for (int i = 0; i < LEVELS; ++i) {
+            levels[i] = GenDeleteResources.GenFramebuffers();
+            levelsOwner.bindFramebuffer(levels[i]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.getRenderTextureId(),
+                    i + 1);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                Logger.Error(Logger.CATEGORY_GL, "The level " + (i + 1) + " of the occlusion image is not complete");
+            levelsOwner.unbindFramebuffer(levels[i]);
+        }
+        levelsFull = false;
+        Logger.CheckOpenGLError("Create the levels of the occlusion image");
+    }
+
+    // Before their texture
+    private void deleteLevels() {
+        for (int i = 0; i < LEVELS; ++i) {
+            if (levels[i] != 0)
+                levelsOwner.deleteFramebuffer(levels[i]);
+            levels[i] = 0;
+        }
     }
 
     // Not drawn this frame (no light with shadows in the view): nothing occludes
@@ -175,6 +272,7 @@ final class OcclusionImage implements IOcclusion2D {
         if (target != null) {
             // The draws asked before read the texture deleted (the glow of the lights in the air)
             GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+            deleteLevels();
             target.unload();
         }
         target = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
@@ -185,6 +283,7 @@ final class OcclusionImage implements IOcclusion2D {
         GLContext.currentState().bindTexture(GL_TEXTURE_2D, target.getRenderTextureId());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_RED);
         Logger.CheckOpenGLError("Swizzle of the occlusion image : " + target.getRenderTextureId());
+        createLevels();
         if (overlay != null)
             overlay.setMainTexture(target);
     }
@@ -239,8 +338,13 @@ final class OcclusionImage implements IOcclusion2D {
 
     void release() {
         if (target != null) {
+            deleteLevels();
             target.unload();
             target = null;
+        }
+        if (reduce != null) {
+            reduce.unload();
+            reduce = null;
         }
         if (material != null) {
             material.release();

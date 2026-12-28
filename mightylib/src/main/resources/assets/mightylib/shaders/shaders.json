@@ -143,6 +143,13 @@
 			"tags" : ["2D", "batch2D"],
 			"batch": "light2D"
 		},
+		"occlusionReduce": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"2D/light/occlusionReduceF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"sprite2DInstanced": {
 			"files": [
 				"2D/batch/sprite2DInstancedV.glsl",
