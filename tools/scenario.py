@@ -302,6 +302,7 @@ def java_options(log_path, monitor, strict=False, capture_mouse=False, platform=
         options.append(f"-D{NO_CURSOR_CAPTURE_PROPERTY}=true")
     options.extend(f"-D{define}" for define in defines)
     if jfr_path:
+        jfr_path = os.path.abspath(jfr_path)
         os.makedirs(os.path.dirname(jfr_path), exist_ok=True)
         if os.path.exists(jfr_path):
             os.remove(jfr_path)
@@ -334,11 +335,12 @@ def packaged_executable(folder, windows=os.name == "nt"):
 
 
 def tool_options(options):
-    """The options as the variable JAVA_TOOL_OPTIONS, where a space separates two options outside quotes."""
+    """The options as the variable JAVA_TOOL_OPTIONS, where a space separates two options outside quotes
+    (double or single: an apostrophe opens one)."""
     for option in options:
         if '"' in option:
             raise ValueError(f"an option of the JVM with a quote can't be given to a packaged game: {option}")
-    return " ".join(f'"{option}"' if re.search(r"\s", option) else option for option in options)
+    return " ".join(f'"{option}"' if re.search(r"[\s']", option) else option for option in options)
 
 
 class PackagedRun:

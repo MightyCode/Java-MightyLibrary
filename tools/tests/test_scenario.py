@@ -176,6 +176,8 @@ class PackagedTest(unittest.TestCase):
 
     def test_options_with_spaces_are_quoted(self):
         self.assertEqual('-Da=1 "-Db=C:\\my games\\port"', scenario.tool_options(["-Da=1", "-Db=C:\\my games\\port"]))
+        # An apostrophe opens a quote too, outside double quotes
+        self.assertEqual('"-Da=/home/o\'neil" -Db=1', scenario.tool_options(["-Da=/home/o'neil", "-Db=1"]))
         with self.assertRaises(ValueError):
             scenario.tool_options(['-Da="1"'])
 
@@ -187,13 +189,15 @@ class PackagedTest(unittest.TestCase):
         self.assertEqual({"PATH": "p", "APPDATA": "mine", "XDG_DATA_HOME": run.data, "JAVA_TOOL_OPTIONS": "-Da=1"},
                          run.environment(["-Da=1"], environ, windows=False))
 
-    def test_problem_file_of_a_relative_log_is_absolute(self):
+    def test_relative_files_are_absolute_for_the_game(self):
         port_file = os.path.join(self.tmp, "scenario.port")
         with mock.patch.object(scenario, "PORT_FILE", port_file):
-            options = scenario.java_options(os.path.relpath(os.path.join(self.tmp, "game.log"), self.tmp), None)
+            options = scenario.java_options("game.log", None, jfr_path="missing-recording.jfr")
         prefix = f"-D{scenario.PROBLEMS_FILE_PROPERTY}="
         path = next(option for option in options if option.startswith(prefix))[len(prefix):]
         self.assertTrue(os.path.isabs(path), path)
+        recording = os.path.abspath("missing-recording.jfr")
+        self.assertTrue(any(f"filename={recording}," in option for option in options), options)
 
     def test_what_the_run_wrote(self):
         run = scenario.PackagedRun(os.path.join(self.tmp, "run"))
