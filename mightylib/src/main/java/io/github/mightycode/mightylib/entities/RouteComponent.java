@@ -63,8 +63,16 @@ public final class RouteComponent extends EntityComponent {
         anchorX = fractionX;
         anchorY = fractionY;
         if (mover != null)
-            mover.setAnchor(fractionX, fractionY);
+            anchorBody(entity().component(ArcadeBodyComponent.class));
         return this;
+    }
+
+    // The anchor is a point of the entity, the mover wants it as a fraction of its body, which may be a box of its own
+    // (ArcadeBodyComponent.setOffset): outside of 0..1 then when the point is out of the body
+    private void anchorBody(ArcadeBodyComponent component) {
+        ArcadeBody body = component.body();
+        mover.setAnchor((anchorX * entity().width() - component.offsetX()) / body.width(),
+                (anchorY * entity().height() - component.offsetY()) / body.height());
     }
 
     /** X of the anchor, as a fraction of the width of the entity. */
@@ -185,7 +193,8 @@ public final class RouteComponent extends EntityComponent {
         ArcadeBodyComponent bodyComponent = entity().component(ArcadeBodyComponent.class);
         ArcadeBody body = bodyComponent == null ? null : bodyComponent.body();
         if (body != null && body.role() == EArcadeRole.KINEMATIC && bodyComponent.isSolid()) {
-            mover = new ArcadeRouteMover(body, follower).setAnchor(anchorX, anchorY);
+            mover = new ArcadeRouteMover(body, follower);
+            anchorBody(bodyComponent);
             mover.attach();
         } else if (body != null && bodyComponent.isSolid()) {
             // The entity follows its body: the route would draw it away from it
