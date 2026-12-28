@@ -103,6 +103,9 @@ final class KeyNames {
         KEYS_BY_ID.put(id, key);
     }
 
+    // Whether a GLFW_KEY_ constant is this key
+    static boolean IsNamed(int key) { return key >= 0 && key < NAMES.length && NAMES[key] != null; }
+
     // The fixed name of a key between BEGIN_KEYS and KEYS - 1; "Key <code>" for a code no GLFW key has
     static String Of(int key) {
         KeyboardManager.CheckKey(key);

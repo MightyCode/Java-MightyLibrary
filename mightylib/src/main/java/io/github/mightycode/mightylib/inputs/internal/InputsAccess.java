@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
@@ -42,6 +43,9 @@ public final class InputsAccess {
 
         // What holds this action reads released until it is, for every other reader, the keys typed included
         void hideHeld(IInputManager inputs, InputAction action);
+
+        // The same for one input, that no action may have
+        void hideHeld(IInputManager inputs, IAction entry);
     }
 
     private static final AccessSlot<ILayers> LAYERS = new AccessSlot<>(InputManager.class);

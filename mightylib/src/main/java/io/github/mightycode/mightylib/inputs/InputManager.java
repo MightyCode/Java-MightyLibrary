@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,6 +62,12 @@ public final class InputManager implements IInputManager {
             public void hideHeld(IInputManager inputs, InputAction action) {
                 if (inputs instanceof InputManager)
                     ((InputManager) inputs).hideHeld(action);
+            }
+
+            @Override
+            public void hideHeld(IInputManager inputs, IAction entry) {
+                if (inputs instanceof InputManager)
+                    ((InputManager) inputs).hideHeld(entry);
             }
         });
     }
@@ -379,6 +386,15 @@ public final class InputManager implements IInputManager {
 
     void hideHeld(InputAction action) {
         hideHolders(action);
+        dropHeld();
+    }
+
+    void hideHeld(IAction entry) {
+        hideDevices(entry);
+        dropHeld();
+    }
+
+    private void dropHeld() {
         if (keyManager != null)
             keyManager.dropHeldBackEvents();
         forgetPresses();
@@ -390,13 +406,17 @@ public final class InputManager implements IInputManager {
         if (binding == null)
             return;
 
+        hideDevices(binding);
+        for (PlayerInputs player : playerInputs)
+            player.simulation().hideHeld(registry.index(action));
+    }
+
+    private void hideDevices(IAction binding) {
         hideHeld(binding, null);
         if (players.gamepads() != null) {
             for (Gamepad gamepad : players.gamepads().getConnectedGamepads())
                 hideHeld(binding, gamepad);
         }
-        for (PlayerInputs player : playerInputs)
-            player.simulation().hideHeld(registry.index(action));
     }
 
     // Those of a button just hidden, made just before
@@ -407,7 +427,7 @@ public final class InputManager implements IInputManager {
     }
 
     // Read again without what is hidden so far until it is released: two of its keys may be held
-    private void hideHeld(ActionInput binding, Gamepad gamepad) {
+    private void hideHeld(IAction binding, Gamepad gamepad) {
         boolean added = true;
         while (added) {
             heldGamepads.startNotes();
