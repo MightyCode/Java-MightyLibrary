@@ -6,6 +6,8 @@ La démo se lance sur le classpath (`-cp`, jar `jar-with-dependencies`) ou comme
 
 Réglages du temps dans `EngineConfig` : `setTps` (pas fixe, fixé au setup), `setFps` (`SCREEN_RATE` : la fréquence de l'écran, `boucle.md`), `setMaxGameDelta`, `setInterpolation` (vrai par défaut : ce qui bouge est dessiné entre ses deux derniers états, `temps.md`).
 
+**Jeu livré** (`-Dmightylib.packaged=true`, `EngineConfig.isPackaged()`, écrit dans l'exécutable par le profil `game-folder` : `dossier-de-jeu.md`) : le dossier du joueur est celui du système ; en mode `DEBUG`, permis, un WARNING `config` le dit (console et serveur de debug ouverts) et l'entrée standard n'est pas lue (un exécutable Windows sans console n'en a pas). `setupCore` écrit toujours le dossier du joueur retenu (INFO `playerData`). Tests : `HeadlessEngineTest`, `PackagedKitTest`.
+
 **Version du jeu** (`ProjectVersion`, `Engine.projectVersion()`) : `EngineConfig.setProjectVersion`, sinon le fichier `META-INF/mightylib/game.properties` du jeu (`version=@project.version@`, filtré par `game-parent` : `structure.md`), sinon inconnue (`isKnown()` faux, textes `unknown`, jamais `null`). `full()` = le texte entier, `release()` = sans `-SNAPSHOT`.
 - Lecture par `main/internal/BuildVersions`, une fois par processus, par le chargeur de classes du moteur ; `META-INF/mightylib` n'est pas un package : lisible aussi sur le chemin de modules. Version du moteur par le même chemin (`engine.properties`), interne.
 - Fichier absent : seul l'en-tête du journal le dit. Fichier non filtré, vide ou illisible, ou plusieurs fichiers de versions différentes (le premier gagne) : WARNING `config` écrit par `setupCore` après l'en-tête, sauf si le jeu donne sa version lui-même ; de même pour `engine.properties`.

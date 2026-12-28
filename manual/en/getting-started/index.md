@@ -11,7 +11,7 @@ The lesson has four steps:
 1. [Create a game](create-a-game.md): the project, a scene, the keyboard and the score.
 2. [Test your game](test-your-game.md): a test that runs the scene in a hidden window.
 3. [Use the debug console](debug-console.md): open the console in the game and type commands.
-4. [Share your game](share-your-game.md): one jar that starts the game.
+4. [Share your game](share-your-game.md): a folder with its own Java, that the player only starts.
 
 The code you see is the code of a real project, `manual/getting-started/` in the repository of the engine. The build
 of the engine compiles it and runs its test, so the lesson stays right when the engine changes.
