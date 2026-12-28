@@ -30,6 +30,8 @@ public final class ArcadeBody {
     private final ArcadeWorld2D world;
     private final EArcadeRole role;
     boolean inWorld;
+    // Among the bodies created of its world: since it entered it for the first time
+    boolean counted;
 
     // Position and size in physics pixels, remainders in [-0.5, 0.5)
     int x;

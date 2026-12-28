@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.physics.arcade.internal;
 
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -15,6 +17,10 @@ public final class PhysicsAccess {
 
         // Each body: index, name, role, position in pixels and units, remainder, size, velocity, contacts, settings
         JSONArray describeBodies(ArcadeWorld2D world);
+
+        // A body out of the world, that leaves no trace there until ArcadeWorld2D.add: added soon, since the settings
+        // of the world (pixels per unit, categories) can still change
+        ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height);
     }
 
     private static final AccessSlot<IArcadeWorldAccess> ARCADE_WORLD = new AccessSlot<>(ArcadeWorld2D.class);
