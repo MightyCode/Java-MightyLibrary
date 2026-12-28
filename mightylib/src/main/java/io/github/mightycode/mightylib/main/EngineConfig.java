@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.inputs.EGamepadBackend;
 import io.github.mightycode.mightylib.inputs.text.CommandLineEditor;
 import io.github.mightycode.mightylib.main.internal.BuildVersions;
+import io.github.mightycode.mightylib.main.internal.PlayerFolders;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -60,7 +61,8 @@ public final class EngineConfig {
     private EScaleMode scaleMode = EScaleMode.FIT;
     private float pixelsPerUnit = 1f;
 
-    private String projectName = "MightyLibrary";
+    private static final String DEFAULT_PROJECT_NAME = "MightyLibrary";
+    private String projectName = DEFAULT_PROJECT_NAME;
     // Null: the version the build wrote
     private ProjectVersion projectVersion;
     // What the build wrote for the game; replaced in the tests
@@ -124,7 +126,10 @@ public final class EngineConfig {
 
     private Resources.LoadingMethod resourcesLoadingMethod = new Resources.AllResourcesMethod();
     private String resourcesFolder = Resources.DEFAULT_FOLDER;
-    private String playerDataFolder = DEFAULT_PLAYER_DATA_FOLDER;
+    // Null until the game gives one: the folder then depends on whether the game is packaged
+    private String playerDataFolder;
+    // Null: made from the name of the project
+    private String playerFolderName;
     // Null: the classpath source of the engine
     private String engineResourcesFolder;
     private int maxThreads = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
@@ -375,20 +380,59 @@ public final class EngineConfig {
 
     public static final String STRICT_RESOURCES_PROPERTY = "mightylib.resources.strict";
 
-    // The folder of the data of the player by default, relative to the working folder
+    /**
+     * System property of a game delivered to its players ({@code -Dmightylib.packaged=true}), written in its executable
+     * by the build of its folder: the data of the player go to the folder the system keeps for them.
+     */
+    public static final String PACKAGED_PROPERTY = "mightylib.packaged";
+
+    /** Whether this program is a game delivered to its players (PACKAGED_PROPERTY), and not one being developed. */
+    public boolean isPackaged() {
+        return Boolean.getBoolean(PACKAGED_PROPERTY);
+    }
+
+    /** The folder of the data of the player of a game being developed, relative to the working folder. */
     public static final String DEFAULT_PLAYER_DATA_FOLDER = "data/";
 
     /**
-     * The folder of the data of the player (DEFAULT_PLAYER_DATA_FOLDER by default, relative to the working folder):
-     * its "configs" folder is the highest source of the resources, where ConfigData writes what the player changes.
+     * The folder of the data of the player, instead of the default one: DEFAULT_PLAYER_DATA_FOLDER while the game is
+     * developed, a folder of the user of the computer once it is packaged (see setPlayerFolderName). Its "configs"
+     * folder is the highest source of the resources, where ConfigData writes what the player changes.
      */
     public EngineConfig setPlayerDataFolder(String playerDataFolder) {
         this.playerDataFolder = Objects.requireNonNull(playerDataFolder, "playerDataFolder");
         return this;
     }
 
+    /** The folder given by the game, else the default one (see setPlayerDataFolder). */
     public String getPlayerDataFolder() {
-        return playerDataFolder;
+        if (playerDataFolder != null)
+            return playerDataFolder;
+        return isPackaged() ? PlayerFolders.current(getPlayerFolderName()).toString() : DEFAULT_PLAYER_DATA_FOLDER;
+    }
+
+    // Whether the game chose its folder: the test kit replaces the default one only
+    boolean isPlayerDataFolderGiven() {
+        return playerDataFolder != null && !playerDataFolder.equals(DEFAULT_PLAYER_DATA_FOLDER);
+    }
+
+    /**
+     * The name of the folder of the player of a packaged game: {@code %APPDATA%\<name>} on Windows,
+     * {@code $XDG_DATA_HOME/<name>} (by default {@code ~/.local/share/<name>}) on Linux,
+     * {@code ~/Library/Application Support/<name>} on macOS. Without it, the name of the project, where a character a
+     * system refuses becomes {@code -}. Once the game is released, another name hides the saves of its players: give
+     * it when the project may be renamed.
+     * @throws IllegalArgumentException when a system refuses this name: blank, a separator or another forbidden
+     * character, a dot or a space at the end, a name reserved by Windows (CON, NUL...)
+     */
+    public EngineConfig setPlayerFolderName(String name) {
+        playerFolderName = PlayerFolders.checked(Objects.requireNonNull(name, "name"));
+        return this;
+    }
+
+    /** The name given, else the one made from the name of the project (see setPlayerFolderName). */
+    public String getPlayerFolderName() {
+        return playerFolderName != null ? playerFolderName : PlayerFolders.from(projectName, DEFAULT_PROJECT_NAME);
     }
 
     /**

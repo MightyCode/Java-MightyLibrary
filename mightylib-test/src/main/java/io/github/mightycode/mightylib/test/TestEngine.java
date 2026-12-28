@@ -259,9 +259,10 @@ public final class TestEngine implements AutoCloseable {
         return this;
     }
 
-    // The folder of the game ("data/" of the working folder) never receives what a test writes
+    // The default folder of the game ("data/" of the working folder, or the one of the user of the machine when the
+    // tests run as a packaged game) never receives what a test writes
     private void usePlayerDataFolder() {
-        if (!EngineConfig.DEFAULT_PLAYER_DATA_FOLDER.equals(config.getPlayerDataFolder())) {
+        if (KitEngineAccess.isPlayerDataFolderGiven(config)) {
             playerDataFolder = Paths.get(config.getPlayerDataFolder());
             return;
         }
