@@ -60,9 +60,9 @@ entity ([[api:EntityWorld#setLighting2D|setLighting2D]]) and moves it with the e
 light: a flame that flickers.
 
 The light objects of a Tiled map become such entities when the game registers [[api:MapLightFactory]] for their class
-(`Light`, for example): their color, intensity, texture, glow in the air, shadows and look of the walls (`OccluderLight`)
-are properties of the object, their
-size the box of the object, or the properties `Width` and `Height` of a point object (see [Entities](entities.md)).
+(`Light`, for example): their color, intensity, texture, glow in the air, shadows, look of the walls (`OccluderLight`)
+and edge of the shadows (`ShadowEdge`) are properties of the object, their size the box of the object, or the properties
+`Width` and `Height` of a point object (see [Entities](entities.md)).
 
 ## Shadows
 
@@ -94,19 +94,26 @@ everything.
 | `DARK` | nothing: a sharp limit at the outline, whatever the depth |
 | `LIT` | lit whole, whatever its thickness; tiles that touch each other are one wall |
 
-A light that comes from one point has hard shadows. With a size ([[api:PointLight2D#setSource|setSource]]), their edge
-is soft, wider as the shadow goes away from what casts it, and such a light costs several times one of a point: keep it
-for the lamps the player looks at. The cost grows with the size of the lights with shadows on the screen: a small torch is
-cheap, a light that covers the screen is not. [[api:Lighting2D#setShadowsEnabled|setShadowsEnabled(false)]] turns them
-all off (an option of the settings of your game).
+The edge of a shadow is a stair of pixels, right for a pixel art. For shapes drawn smooth,
+[[api:Lighting2D#setShadowEdge|setShadowEdge(EShadowEdge2D.SMOOTH)]] anti-aliases it, for the lighting or for
+[[api:Light2D#setShadowEdge|one light]]: one pixel of the view wide, at any zoom. The light image then takes up to twice
+the GPU time. Only the shadow is smoothed, not the outline of what casts it: draw the shape itself with a vector
+renderer ([[api:PolygonRenderer]], for example), as the light stops at the pixels of the occlusion image.
+
+A light that comes from one point has shadows as sharp near what casts them as far from it. With a size
+([[api:PointLight2D#setSource|setSource]]), their edge is soft, wider as the shadow goes away from what casts it, and
+such a light costs several times one of a point: keep it for the lamps the player looks at. The cost grows with the size
+of the lights with shadows on the screen: a small torch is cheap, a light that covers the screen is not.
+[[api:Lighting2D#setShadowsEnabled|setShadowsEnabled(false)]] turns them all off (an option of the settings of your
+game).
 
 ## Lights from Lua scripts
 
 An entity written in Lua declares its light like its body: a `light` component with its size, color, intensity, glow,
-shadows, the look of the walls it meets (`occluderLight`), the size of its source, and the set and clip of its pattern;
-an `occluder` component stops the light, turned by its `rotation` in degrees. The torch of the page
-[Entity scripts](entity-scripts.md#animate-create-and-wait) is such an entity; the page [Lua API](../reference/lua-api.md)
-lists their fields and functions.
+shadows, their edge (`shadowEdge`), the look of the walls it meets (`occluderLight`), the size of its source, and the
+set and clip of its pattern; an `occluder` component stops the light, turned by its `rotation` in degrees. The torch of
+the page [Entity scripts](entity-scripts.md#animate-create-and-wait) is such an entity; the page [Lua
+API](../reference/lua-api.md) lists their fields and functions.
 
 ## Write your own light
 
@@ -182,10 +189,11 @@ Without the uniform `mlLightMode`, a shader is never lit, without an error.
 
 ## Look at it while it runs
 
-The command `light` shows the state of the lighting: its lights and those drawn, the lights with shadows, the time
-of the image on the CPU (and the part spent placing the lights) and on the GPU. `light shadows off` compares the cost
-without shadows, `light show occlusion` draws the occlusion image in red over the view, `light off` the scene unlit.
-`stats` gives the same times averaged over a second. The page [Commands](../reference/commands.md) has them all.
+The command `light` shows the state of the lighting: its lights and those drawn, the lights with shadows, the time of
+the image on the CPU (and the part spent placing the lights) and on the GPU. `light shadows off` compares the cost
+without shadows, `light edge smooth` the two edges, `light show occlusion` draws the occlusion image in red over the
+view, `light off` the scene unlit. `stats` gives the same times averaged over a second. The page
+[Commands](../reference/commands.md) has them all.
 
 ## See also
 

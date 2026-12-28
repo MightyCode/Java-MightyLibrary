@@ -95,6 +95,7 @@ Une commande (ou une famille) par ligne, ses sous-commandes en sous-puces : cher
   - `light ambient <r> <g> <b>` (0 à 1, sRGB).
   - `light dither on|off`.
   - `light shadows on|off` (lumières à ombres éclairant comme sans, pour comparer le rendu et le coût).
+  - `light edge hard|smooth` (bord des ombres des lumières qui n'ont pas le leur, pour comparer le rendu et le coût).
   - `light show occlusion [on|off]` (image d'occultation en rouge translucide par-dessus la vue, HUD compris ; sans argument : bascule ; non sauvé).
   - `light off|on` (rien d'éclairé, pour comparer).
   - `stats` donne `lights2D` (`imagesPerFrame`, `lightsPerFrame`, `drawnPerFrame`, `imageCpuMs`, `placeCpuMs` (part du placement), `imageGpuMs` : temps GPU de l'image d'occultation et des lumières par frame, -1 sans résultat).
