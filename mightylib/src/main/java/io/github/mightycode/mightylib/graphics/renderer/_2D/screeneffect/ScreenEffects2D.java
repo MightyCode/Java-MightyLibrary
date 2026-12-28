@@ -63,7 +63,7 @@ public final class ScreenEffects2D {
     private final GlowImage glow;
     private boolean lastGlow;
 
-    // apply() was called since the view started this surface
+    // Since the view started this surface: what is drawn then, waiting in a batch or not, is out of the effects
     private boolean applied;
     private boolean applying;
     private boolean misuseReported;
@@ -210,7 +210,8 @@ public final class ScreenEffects2D {
             if (!misuseReported) {
                 misuseReported = true;
                 Logger.Error(Logger.CATEGORY_GL, "ScreenEffects2D.apply() of " + view.getClass().getSimpleName()
-                        + (applied ? " called twice in a frame" : " called while the surface of the view is not bound")
+                        + (surface.isBound() ? " called twice in a frame"
+                        : " called while the surface of the view is not bound")
                         + ": nothing is applied (reported once)");
             }
             return;
@@ -457,13 +458,18 @@ public final class ScreenEffects2D {
             effects.get(i).tick(seconds);
     }
 
+    private void surfaceStarting() {
+        applied = false;
+    }
+
+    // The screens and the draws waiting come after it, on the same surface: applied until the next one starts
     private void surfaceEnding() {
         if (released)
             return;
 
         if (!applied && surface.isBound())
             run(readsGlow());
-        applied = false;
+        applied = true;
     }
 
     private void release() {
@@ -495,6 +501,11 @@ public final class ScreenEffects2D {
         @Override
         public void update(ScreenEffects2D effects) {
             effects.update();
+        }
+
+        @Override
+        public void surfaceStarting(ScreenEffects2D effects) {
+            effects.surfaceStarting();
         }
 
         @Override

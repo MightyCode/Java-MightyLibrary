@@ -835,6 +835,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             CutoutAccess.cutout().frameStarted(cutout2D);
         if (lighting2D != null)
             LightAccess.lighting().frameStarted(lighting2D);
+        if (screenEffects2D != null)
+            ScreenEffectAccess.effects().surfaceStarting(screenEffects2D);
         scRenderer.bindFrameBuff();
         mainContext.getWindow().setVirtualViewport();
     }
