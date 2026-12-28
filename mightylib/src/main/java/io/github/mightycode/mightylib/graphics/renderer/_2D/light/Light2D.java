@@ -24,6 +24,8 @@ public abstract class Light2D {
     private float shadowDepth = -1f;
     // Null: that of the lighting
     private EOccluderLight2D occluderLight;
+    // Null: that of the lighting
+    private EShadowEdge2D shadowEdge;
     private ILightAnchor2D anchor;
     // The lights of the lighting it is in, null when none
     private LightList list;
@@ -135,6 +137,17 @@ public abstract class Light2D {
     /** Its own look in the occluders, null when it takes the one of its lighting (Lighting2D.occluderLightOf). */
     public final EOccluderLight2D getOccluderLight() {
         return occluderLight;
+    }
+
+    /** The edge of the shadows it casts; null (the default): as its lighting says (Lighting2D.setShadowEdge). */
+    public final Light2D setShadowEdge(EShadowEdge2D shadowEdge) {
+        this.shadowEdge = shadowEdge;
+        return this;
+    }
+
+    /** Its own edge of shadow, null when it takes the one of its lighting (Lighting2D.shadowEdgeOf). */
+    public final EShadowEdge2D getShadowEdge() {
+        return shadowEdge;
     }
 
     /** What gives its position when the image is drawn (null: its own position). */

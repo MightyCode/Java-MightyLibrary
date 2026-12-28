@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusion2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
@@ -241,14 +242,15 @@ class Lighting2DSkipGLTest {
             scene.camera2D().setPos(0f, 0f);
             float width = scene.camera2D().getViewWidth();
             float height = scene.camera2D().getViewHeight();
-            for (int i = 0; i < 12; ++i) {
+            for (int i = 0; i < 24; ++i) {
                 scene.quads = quads(random, 4 + random.nextInt(30), width, height);
                 float x = random.nextFloat() * width;
                 float y = random.nextFloat() * height;
                 float radius = i % 2 == 0 ? 0f : 2 + random.nextFloat() * 12;
+                EShadowEdge2D edge = i % 4 < 2 ? EShadowEdge2D.HARD : EShadowEdge2D.SMOOTH;
                 for (ShaderLight light : new ShaderLight[]{scene.jumping, scene.linear}) {
                     light.radius = radius;
-                    light.setPosition(x, y).setShadowDepth(i % 3 == 0 ? 0f : 12f);
+                    light.setPosition(x, y).setShadowDepth(i % 3 == 0 ? 0f : 12f).setShadowEdge(edge);
                 }
                 float[] jumping = lightImage(runner, scene, scene.jumping);
                 float[] linear = lightImage(runner, scene, scene.linear);
@@ -260,7 +262,7 @@ class Lighting2DSkipGLTest {
                     if (linear[j] > 0f)
                         ++lit;
                 }
-                String where = "zoom " + zoom + ", scene " + i + ", source " + radius;
+                String where = "zoom " + zoom + ", scene " + i + ", source " + radius + ", " + edge;
                 assertTrue(lit > 100, where + ": something is lit");
                 assertEquals(0, different, where + ": pixels that differ");
             }

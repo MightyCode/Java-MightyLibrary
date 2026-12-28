@@ -66,6 +66,60 @@ int mlFirstOpaque(vec2 start, vec2 delta, int first, int last, ivec2 size) {
     return last + 1;
 }
 
+// The part of the way from the light to a target, from 0 to 1, where it enters an opaque texel, every texel crossed
+// read, even by a corner (mlFirstOpaque reads one per step); the run of opaque texels that holds the light skipped.
+// Above 1 when it meets none, negative when it never leaves that run. Going exactly between two opaque texels that
+// touch by a corner is entering them.
+// What is crossed depends only on the places of the borders on the way, always worked out alike: a jump over an empty
+// cell of a reduced level goes on from the texel a path read texel by texel would be in.
+float mlFirstCrossed(vec2 light, vec2 target, ivec2 size) {
+    vec2 delta = target - light;
+    ivec2 way = ivec2(delta.x < 0.0 ? -1 : 1, delta.y < 0.0 ? -1 : 1);
+    // From a texel to its border ahead: 1 or 0
+    ivec2 ahead = (way + 1) / 2;
+    vec2 pace = vec2(delta.x == 0.0 ? 1e30 : 1.0 / delta.x, delta.y == 0.0 ? 1e30 : 1.0 / delta.y);
+    ivec2 texel = ivec2(floor(light));
+    bool holding = true;
+    int level = 0;
+    float at = 0.0;
+    while (at < 1.0) {
+        bool opaque = mlHeld(texel >> level, level, size);
+        if (opaque && !holding) {
+            if (level == 0)
+                return at;
+            --level;
+            continue;
+        }
+        if (holding && !opaque) {
+            holding = false;
+            level = ML_SKIP_LEVELS;
+            continue;
+        }
+        // Out of the cell by its nearest border ahead
+        ivec2 border = ((texel >> level) + ahead) << level;
+        ivec2 beyond = border + ahead - 1;
+        vec2 leave = (vec2(border) - light) * pace;
+        at = min(leave.x, leave.y);
+        if (at >= 1.0)
+            break;
+        if (!holding && leave.x == leave.y) {
+            ivec2 inner = border - ahead;
+            if (mlOccluded(ivec2(beyond.x, inner.y), size) && mlOccluded(ivec2(inner.x, beyond.y), size))
+                return at;
+        }
+        // The texel there: past the borders met until now, whatever the rounding of the place
+        texel = ivec2(floor(light + delta * at));
+        texel += way * ivec2(lessThanEqual((vec2(texel + ahead) - light) * pace, vec2(at)));
+        texel -= way * ivec2(greaterThan((vec2(texel + 1 - ahead) - light) * pace, vec2(at)));
+        if (leave.x <= at)
+            texel.x = beyond.x;
+        if (leave.y <= at)
+            texel.y = beyond.y;
+        level = holding ? 0 : min(level + 1, ML_SKIP_LEVELS);
+    }
+    return holding ? -1.0 : 2.0;
+}
+
 // Whether a clear texel is at the side of an occluder, across a path (side: 1 texel along its shorter axis): next to it,
 // or one step of a pixel art away
 bool mlBeside(ivec2 texel, ivec2 side, int stride, ivec2 size) {
@@ -79,16 +133,25 @@ bool mlBeside(ivec2 texel, ivec2 side, int stride, ivec2 size) {
 // inside: 0 for a target in the clear; for one in an occluder lit whole, the stride: true when the path never leaves
 // the first occluder it meets. One along a turned face goes out and in by its steps: a gap whose texels are all at the
 // side of an occluder is not one.
-bool mlReaches(vec2 light, vec2 target, int inside, ivec2 size) {
+// smoothed: every texel crossed is read until the first occluder (mlFirstCrossed), not one per step.
+bool mlReaches(vec2 light, vec2 target, int inside, bool smoothed, ivec2 size) {
     vec2 delta = target - light;
     int steps = int(ceil(max(abs(delta.x), abs(delta.y))));
     vec2 stepDelta = steps > 0 ? delta / float(steps) : vec2(0.0);
-    int i = 0;
-    while (i <= steps && mlOccluded(ivec2(floor(light + stepDelta * float(i))), size))
-        ++i;
-    int met = mlFirstOpaque(light, stepDelta, i + 1, steps, size);
-    if (inside == 0 || met > steps)
-        return i <= steps && met > steps;
+    int met = 0;
+    if (smoothed) {
+        float at = mlFirstCrossed(light, target, size);
+        if (inside == 0 || at < 0.0 || at > 1.0)
+            return at > 1.0;
+        met = int(floor(at * float(steps)));
+    } else {
+        int i = 0;
+        while (i <= steps && mlOccluded(ivec2(floor(light + stepDelta * float(i))), size))
+            ++i;
+        met = mlFirstOpaque(light, stepDelta, i + 1, steps, size);
+        if (inside == 0 || met > steps)
+            return i <= steps && met > steps;
+    }
     ivec2 side = abs(delta.x) >= abs(delta.y) ? ivec2(0, 1) : ivec2(1, 0);
     while (++met < steps) {
         ivec2 texel = ivec2(floor(light + stepDelta * float(met)));
@@ -116,8 +179,21 @@ const int ML_EDGE_STEPS = 3;
 // The part of a source, across from one point to another (the same for a point), that lights a target (inside: as for
 // mlReaches). One path at a time: each point of the source, then, when its answer is not the one of the point before,
 // the steps between them.
-float mlSeen(vec2 from, vec2 to, vec2 target, int inside, ivec2 size) {
-    int points = from == to ? 1 : ML_SOURCE_POINTS;
+// smoothed: the target is as wide as its texel, across the path. A path goes from one side of the source to the same
+// side of the target, so that the two widths add up; for a point, the part of the texel out of the shadow.
+float mlSeen(vec2 from, vec2 to, vec2 target, int inside, bool smoothed, ivec2 size) {
+    vec2 first = target;
+    vec2 last = target;
+    if (smoothed) {
+        vec2 toward = target - (from + to) * 0.5;
+        vec2 across = vec2(-toward.y, toward.x) * (0.5 / max(length(toward), 1e-3));
+        // A side in a texel of the other kind stays at the target: no dark line along a wall
+        if (mlOccluded(ivec2(floor(target - across)), size) == (inside != 0))
+            first = target - across;
+        if (mlOccluded(ivec2(floor(target + across)), size) == (inside != 0))
+            last = target + across;
+    }
+    int points = from != to ? ML_SOURCE_POINTS : smoothed ? 2 : 1;
     float gaps = float(max(points - 1, 1));
     float lit = 0.0;
     // The answers of the point before and of this one, and the steps left between them
@@ -130,7 +206,8 @@ float mlSeen(vec2 from, vec2 to, vec2 target, int inside, ivec2 size) {
     while (i < points) {
         float middle = (before + after) * 0.5;
         float place = left > 0 ? float(i - 1) + middle : float(i);
-        bool reached = mlReaches(mix(from, to, place / gaps), target, inside, size);
+        bool reached = mlReaches(mix(from, to, place / gaps), smoothed ? mix(first, last, place / gaps) : target,
+                inside, smoothed, size);
         if (left > 0) {
             if (reached == previous)
                 before = middle;
@@ -301,7 +378,7 @@ const float ML_FULL_SINE = 0.15;
 // What a face gives, no more than limit: seen from the light, one step off it (its stairs would hide it from a light
 // that grazes it)
 float mlFaceLight(vec2 from, vec2 to, vec2 light, ivec2 texel, vec2 normal, float limit, float least, int stride,
-        ivec2 size) {
+        bool smoothed, ivec2 size) {
     if (limit <= least)
         return least;
     vec2 target = vec2(texel) + 0.5;
@@ -310,13 +387,14 @@ float mlFaceLight(vec2 from, vec2 to, vec2 light, ivec2 texel, vec2 normal, floa
         target += off;
     vec2 toward = light - target;
     float given = limit * smoothstep(0.0, ML_FULL_SINE, dot(toward, normal) / max(length(toward), 1e-4));
-    return given <= least ? least : max(least, given * mlSeen(from, to, target, 0, size));
+    return given <= least ? least : max(least, given * mlSeen(from, to, target, 0, smoothed, size));
 }
 
 // The light in an opaque texel: the most of what the faces around it give, no farther than depth texels. Along x and
 // along y, both ways, the face at the first clear texel; in diagonal, the corner of a wall on a floor, brought back to
 // the clear texel nearest to both.
-float mlMatter(ivec2 texel, vec2 from, vec2 to, vec2 light, float depth, int stride, ivec2 size) {
+float mlMatter(ivec2 texel, vec2 from, vec2 to, vec2 light, float depth, int stride, bool smoothed,
+        ivec2 size) {
     // No face is farther than the size of the image (clear out of it), whatever the depth asked
     int reach = int(min(floor(depth), float(max(size.x, size.y))));
     float most = 0.0;
@@ -360,7 +438,7 @@ float mlMatter(ivec2 texel, vec2 from, vec2 to, vec2 light, float depth, int str
                 fade = mlFade((float(k) - 0.5) * abs(dot(normal, vec2(away))) + height, depth);
             faced = faced || face;
             float given = mlFaceLight(from, to, light, texel + offset, normal, fade, face ? most : mostOfSteps, stride,
-                    size);
+                    smoothed, size);
             if (face)
                 most = given;
             else
@@ -404,7 +482,9 @@ float softShadow2D(vec2 fragment, vec4 shadow, vec2 segment, float radius) {
         return 1.0;
     ivec2 size = textureSize(mlOcclusion, 0);
     vec2 light = shadow.xy;
-    float depth = shadow.z;
+    // Lighting2D.shadowOf: -(depth + 1) for a smooth edge
+    bool smoothed = shadow.z < 0.0;
+    float depth = smoothed ? -shadow.z - 1.0 : shadow.z;
     ivec2 texel = ivec2(floor(fragment));
     bool matter = mlOccluded(texel, size);
     bool held = mlOccluded(ivec2(floor(light)), size);
@@ -427,13 +507,13 @@ float softShadow2D(vec2 fragment, vec4 shadow, vec2 segment, float radius) {
     }
     int stride = max(int(floor(abs(shadow.w) + 0.5)), 1);
     if (!matter || whole)
-        return mlSeen(from, to, fragment, matter ? stride : 0, size);
+        return mlSeen(from, to, fragment, matter ? stride : 0, smoothed, size);
 
     float lit = 0.0;
     // A texel alone at a corner, hidden by its neighbors: as the one behind it
     int tries = 2;
     while (tries > 0) {
-        lit = mlMatter(texel, from, to, light, depth, stride, size);
+        lit = mlMatter(texel, from, to, light, depth, stride, smoothed, size);
         ivec2 behind = mlInward(texel, stride, size);
         tries = lit > 0.0 || behind == texel ? 0 : tries - 1;
         texel = behind;
@@ -441,15 +521,16 @@ float softShadow2D(vec2 fragment, vec4 shadow, vec2 segment, float radius) {
     return lit;
 }
 
-// What reaches the fragment of a light: 1 in the clear, 0 in the shadow (hard shadows), in between in an occluder.
-// shadow: the attribute aShadow as Lighting2D.shadowOf gives it, the center of the light, its depth in occluders and
-// the texels in a pixel of the camera at zoom 1 (0: no shadow, 1 everywhere; negative: the first occluder met is lit
-// whole, EOccluderLight2D.LIT, whatever the depth). A fragment in the clear is lit when the
-// path from the light meets no opaque texel (mlReaches). A fragment in an opaque texel takes the light of the lit faces
-// around it, no farther than the depth (mlMatter): full under the face, faded to nothing at that depth, measured
-// across the face whatever its angle, evenly around a corner. A block or a platform thinner than the depth is still lit
-// at its other side, a face turned away gives nothing, one the light grazes gives less, the shadow cast on a face
-// darkens what is under it too. The wall that holds the light is lit whole. A thin wall never lets light through.
+// What reaches the fragment of a light: 1 in the clear, 0 in the shadow, in between in an occluder and, for a smooth
+// edge (EShadowEdge2D.SMOOTH), in the texels the edge of the shadow goes through.
+// shadow: the attribute aShadow as Lighting2D.shadowOf gives it, the center of the light, its depth in occluders
+// (-(depth + 1) for a smooth edge) and the texels in a pixel of the camera at zoom 1 (0: no shadow, 1 everywhere;
+// negative: the first occluder met is lit whole, EOccluderLight2D.LIT, whatever the depth). A fragment in the clear is
+// lit when the path from the light meets no opaque texel (mlReaches). A fragment in an opaque texel takes the light of
+// the lit faces around it, no farther than the depth (mlMatter): full under the face, faded to nothing at that depth,
+// measured across the face whatever its angle, evenly around a corner. A block or a platform thinner than the depth is
+// still lit at its other side, a face turned away gives nothing, one the light grazes gives less, the shadow cast on a
+// face darkens what is under it too. The wall that holds the light is lit whole. A thin wall never lets light through.
 float shadow2D(vec2 fragment, vec4 shadow) {
     return softShadow2D(fragment, shadow, vec2(0.0), 0.0);
 }
