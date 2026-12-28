@@ -146,13 +146,15 @@ Deux PR, dans l'ordre :
 2. Une fois la première fusionnée : `/pr-ml feature/shaped-glow` → `dev`, sans changement du skill. Cette branche porte aussi `PointLight2D.setSource`, `Material.setGlow` et le bloom en flottants, jamais relus : la relecture porte sur eux, pas une seconde fois sur la première PR. `dev` a avancé (dossier de jeu, MightyCode/Java-MightyLibrary#271) : fusionner `dev` dans la branche avant, puis relancer la suite complète une fois sur ce commit.
 
 ## Bilan
-**Étapes 0 à 4 faites** (un commit chacune) ; 5 à 8 restent.
+**Étapes 0 à 8 faites** (un commit chacune, plus un correctif du shader à l'étape 7), branche poussée ; reste la discussion B.
 
 Écarts au plan :
 - `theOcclusionHasThePixelsOfTheShape` exige 0 écart pour les tuiles (caméra droite), et au plus 1 pixel de contour sur 1 000 pour les formes tournées, au lieu de 0 : la carte arrondit un sommet à 1/256 de pixel, pas toujours du même côté une fois décalé des marges (mesuré : environ 0,0005 par pixel de contour, contre 0,3 à 1 avant).
 - Le parcours de `shadow2D.glsl` est restructuré (peu de points d'appel, boucles de longueur inconnue du pilote) : avec les sauts, la première liaison du shader prenait 30 s (6,4 s avant le plan) ; elle prend 0,6 s.
-- `ConeLightRoom` et `coneLight2DF.glsl` (démo, manuel) ont déjà la nouvelle signature (étape 1) : il ne reste à l'étape 5 que `RotatedOccluderRoom`.
+- `ConeLightRoom` et `coneLight2DF.glsl` (démo, manuel) ont déjà la nouvelle signature (étape 1) : l'étape 5 n'a touché que `RotatedOccluderRoom`, devenue `TriangleOccluderRoom`.
 - Méthodes Lua de lecture ajoutées à côté des réglages : `light:occluderLight()`, `occluder:rotation()`. Tiled accepte `OccluderLight` en minuscules ou en majuscules.
+- Étape 7, défaut trouvé en lisant les pixels de la nouvelle référence à zoom 4 et corrigé dans `mlFace` : la dernière colonne avant le bout d'une face tournée est son coin coupé ; comptée comme une marche, elle tournait la petite face vers la lumière (quelques pixels clairs dans le noir). Une marche ne compte plus que si la colonne suivante continue la face. Test `theEndOfATurnedSlabHasNoBrightPixel` : échoue avec l'ancien shader, passe avec le nouveau.
+- `ReferenceLighting2D` est séparée en trois salles (une par aspect) ; les autres références `windows-nvidia` n'ont pas bougé.
 
 Temps GPU de l'image (RTX 4080, médiane de 25 relevés, deux tours, sans synchronisation verticale) :
 
@@ -165,6 +167,15 @@ Temps GPU de l'image (RTX 4080, médiane de 25 relevés, deux tours, sans synchr
 
 Critère de l'étape 2 tenu : zoom 1 pas plus cher, zoom 4 à moins de 1,5 fois le zoom 1.
 
-Vérifié : tests du système touché à chaque étape ; en jeu après l'étape 2, `LightTurn2D` et `Lighting2D` chargées sans erreur, `leakcheck Lighting2D` sans fuite. Pas encore relancés depuis l'étape 2 : tests de la démo et du manuel ; jamais lancés : suite complète, `manual.py build`, couverture, références (étape 8).
+Après le correctif de l'étape 7 (`FADE`) : zoom 1 : 1,77 / 1,83 ms ; zoom 2 : 2,28 / 2,25 ; zoom 4 : 3,15 / 2,63 ; `scale` : 4,19 / 3,89. Première liaison du shader : 0,69 s.
 
-Limite à noter à l'étape 8 : un pixel art proche de 45° à un zoom non entier (1,5) peut couper une face (marches plus hautes que le pas).
+Vérifié :
+- tests du système touché à chaque étape ; zone `edges` pilotée en jeu avec toutes ses touches, caméra tournée, `leakcheck Lighting2D` sans fuite ;
+- sur le code final : suite complète sans échec (`mvn -o -q test`, sur `f006218b`, seuls des documents et des images de référence ont suivi), `manual.py build`, couverture 92,6 % des lignes (plancher 92 inchangé), scénario des zones `edges`, `shadows`, `cutout`, `custom`, `scale` de `Lighting2D` : 0 erreur, 0 avertissement, aucune fuite ;
+- CI du premier push : moteur, exemples et manuel verts ; démo rouge pour les seules références `linux-mesa-llvmpipe` manquantes, ajoutées depuis.
+
+Reste à faire avant la fusion :
+- références de la CI `linux-mesa-llvmpipe` : ajoutées ; écart avec `windows-nvidia` : 2 niveaux sur 255 au plus, sauf 16 pixels entre 3 et 8. Vérifier que le CI du dernier push est vert ;
+- références `linux-mesa-intel` : à rendre par l'utilisateur sur sa machine Linux (`python tools/references.py --update`).
+
+À regarder à la main (scène `Lighting2D`) : zone `edges`, chaque forme à zoom 1, 2 et 4, caméra tournée (3), les trois aspects (X) : aucun pixel de la forme d'une autre couleur que la forme au bord de la lumière, aucun saut en tournant ; zones `shadows`, `cutout` et `custom` : même aspect qu'avant, bords justes au zoom.
