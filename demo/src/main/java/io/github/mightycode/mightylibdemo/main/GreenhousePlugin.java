@@ -36,7 +36,8 @@ public final class GreenhousePlugin implements IPlugin {
         registry.inputs()
                 .action(DETAILS, any(key(GLFW_KEY_E), button(Gamepad.BUTTON_WEST), mouse(GLFW_MOUSE_BUTTON_RIGHT)))
                 .action(CATALOG, any(key(GLFW_KEY_C), button(Gamepad.BUTTON_NORTH)))
-                .action(ORDERS, any(key(GLFW_KEY_O), button(Gamepad.BUTTON_BACK)));
+                .action(ORDERS, any(key(GLFW_KEY_O), button(Gamepad.BUTTON_BACK)))
+                .set(SetId.SCENES, DETAILS, CATALOG, ORDERS);
         GreenhouseOptions.Register(registry);
         registry.screens().register(GreenhouseOptionsScreen.IDENTIFIER, GreenhouseOptionsScreen.class,
                 () -> MenuSounds.On(new GreenhouseOptionsScreen()),

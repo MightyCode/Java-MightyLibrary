@@ -35,10 +35,19 @@ public interface IInputManager extends IInputs {
     InputRegistry registry();
 
     /**
-     * The default bindings of the registry: those of the engine (console...), and those of the plugins when the window
-     * has the inputs of the game (WindowConfig.hasProjectInputs; not the detached console).
+     * The bindings of the registry, with the inputs the player chose (Engine.controls) in place of the defaults: those
+     * of the engine (console...), and those of the plugins when the window has the inputs of the game
+     * (WindowConfig.hasProjectInputs; not the detached console).
      */
     void bindDefaults(boolean pluginInputs);
+
+    /**
+     * Binds these actions again to the inputs the player chose, called by the engine at each change. An action bound by
+     * {@link #init} keeps its binding, one this window does not have stays so. What holds an action whose inputs changed
+     * reads released until it is: a key just chosen does not start its action.
+     * @throws IllegalStateException if an action is not declared
+     */
+    void rebind(Collection<InputAction> actions);
 
     void init(ActionInput[] actionInputs);
 
@@ -140,7 +149,7 @@ public interface IInputManager extends IInputs {
 
     /**
      * The inputs that start an action in this window, by device ({@link ActionBindings#NONE} if it is not bound).
-     * Changed by {@link #bindDefaults} and {@link #init}.
+     * Changed by {@link #bindDefaults}, {@link #rebind} and {@link #init}.
      * @throws IllegalStateException if the action is not declared
      */
     ActionBindings bindings(InputAction action);

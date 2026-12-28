@@ -11,6 +11,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.inputs.InputScheme;
+import io.github.mightycode.mightylib.inputs.internal.ControlRules;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.options.OptionDeclaration;
 import io.github.mightycode.mightylib.options.OptionType;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
@@ -51,8 +53,9 @@ public final class Registrations {
     final Entries<ReaderKey, IResourceReader<?>> readers = new Entries<>("Reader of", ReaderKey::toString);
     final Entries<Identifier, BaseCommand> commands = new Entries<>("Command", Identifier::toString);
     final Entries<Identifier, InputsSection.Input> inputs = new Entries<>("Input", Identifier::toString);
-    // Each scheme of the keyboard with its first player
-    final Entries<InputScheme, Integer> inputSchemes = new Entries<>("Input scheme", InputScheme::toString);
+    final Entries<InputScheme, InputsSection.Scheme> inputSchemes = new Entries<>("Input scheme", InputScheme::toString);
+    // The sets, the inputs the player may change and how: apart from the bindings, which a plugin replaces
+    final ControlRules controlRules = new ControlRules();
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
     final Entries<Identifier, ScreensSection.ScreenEntry> screens = new Entries<>("Screen", Identifier::toString);
     final Entries<Identifier, OptionDeclaration<?>> options = new Entries<>("Option", Identifier::toString);
@@ -119,7 +122,13 @@ public final class Registrations {
             else
                 inputRegistry.declareAxis(input.axis, input.axisBinding);
         }
-        inputSchemes.toMap().forEach(inputRegistry::declareScheme);
+        inputSchemes.toMap().forEach((scheme, declared) -> {
+            if (declared.label == null)
+                inputRegistry.declareScheme(scheme, declared.player);
+            else
+                inputRegistry.declareScheme(scheme, declared.player, declared.label);
+        });
+        InputsAccess.registry().setRules(inputRegistry, controlRules);
         inputRegistry.freeze();
 
         sceneRegistry = new SceneRegistry();

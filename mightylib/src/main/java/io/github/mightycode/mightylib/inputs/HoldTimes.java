@@ -32,6 +32,11 @@ final class HoldTimes {
         return index < seconds.length ? (float) Math.max(0, seconds[index]) : 0;
     }
 
+    void forget(int index) {
+        if (index < seconds.length)
+            seconds[index] = NOT_HELD;
+    }
+
     void forgetAll() {
         Arrays.fill(seconds, NOT_HELD);
     }

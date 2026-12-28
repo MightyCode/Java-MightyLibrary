@@ -3,14 +3,17 @@ package io.github.mightycode.mightylib.main;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLShareGroup;
+import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
+import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 
@@ -18,6 +21,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -41,6 +45,8 @@ public final class ContextManager {
     private int lastWindowId;
     // The actions and axes of the engine (set by the engine before its first context), bound in each window
     private InputRegistry inputRegistry = new InputRegistry().freeze();
+    // The inputs the player chose, bound in each window (null in the tests without engine)
+    private Controls controls;
     // Creates the input manager of each window (set by the engine from the registry)
     private IInputManagerFactory inputManagerFactory = InputManager::new;
     // Hidden context that every window shares its objects with, created with the first window
@@ -73,6 +79,22 @@ public final class ContextManager {
 
     void setInputRegistry(InputRegistry inputRegistry) {
         this.inputRegistry = inputRegistry;
+    }
+
+    // Before the first window
+    void setControls(Controls controls) {
+        this.controls = controls;
+        InputsAccess.controls().setWindows(controls, this::rebind);
+    }
+
+    // The player changed the inputs of these actions
+    private void rebind(Collection<InputAction> actions) {
+        if (headlessInputs != null)
+            headlessInputs.rebind(actions);
+        for (Context context : contexts) {
+            for (WindowContext window : context.getWindows())
+                window.getInputManager().rebind(actions);
+        }
     }
 
     void setInputManagerFactory(IInputManagerFactory inputManagerFactory) {
@@ -143,7 +165,7 @@ public final class ContextManager {
         if (inputPlayers == null)
             inputPlayers = new InputPlayers(inputRegistry, getGamepadManager());
         IInputManager inputManager = inputManagerFactory.create(keyboardManager, mouseManager, inputPlayers,
-                inputRegistry);
+                inputRegistry, controls);
         inputManager.bindDefaults(config.hasProjectInputs());
 
         WindowContext windowContext = new WindowContext(++lastWindowId, owner, name, closesEngine, view, window,
@@ -159,7 +181,7 @@ public final class ContextManager {
             throw new IllegalStateException("The inputs without window already exist");
 
         inputPlayers = new InputPlayers(inputRegistry, null);
-        headlessInputs = inputManagerFactory.create(null, null, inputPlayers, inputRegistry);
+        headlessInputs = inputManagerFactory.create(null, null, inputPlayers, inputRegistry, controls);
         headlessInputs.bindDefaults(true);
     }
 

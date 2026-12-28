@@ -11,6 +11,8 @@ import io.github.mightycode.mightylib.graphics.color.ColorService;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.shader.ShaderService;
+import io.github.mightycode.mightylib.inputs.ActionSet;
+import io.github.mightycode.mightylib.inputs.EConflictRule;
 import io.github.mightycode.mightylib.inputs.EngineActions;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.InputManager;
@@ -123,6 +125,7 @@ final class EnginePlugin implements IPlugin {
                 .action(EngineActions.TOGGLE_FULLSCREEN, all(any(key(GLFW_KEY_LEFT_ALT), key(GLFW_KEY_RIGHT_ALT)),
                         key(GLFW_KEY_ENTER)));
         RegisterMenuActions(registry.inputs());
+        registerControlRules(registry.inputs());
 
         registry.services().sceneManager(SceneManager::new).inputManager(InputManager::new);
 
@@ -212,6 +215,20 @@ final class EnginePlugin implements IPlugin {
                     if (!engine.isHeadless())
                         engine.contexts().getGamepadManager().setRumbleScale(scale);
                 });
+    }
+
+    // What the player may choose for the actions of a game: the tools of the engine give way when nobody has them
+    private void registerControlRules(InputsSection inputs) {
+        inputs.set(ActionSet.MENUS, MenuActions.UP, MenuActions.DOWN, MenuActions.LEFT, MenuActions.RIGHT,
+                        MenuActions.VALIDATE, MenuActions.BACK, MenuActions.NEXT, MenuActions.PREVIOUS,
+                        MenuActions.PREVIOUS_PAGE, MenuActions.NEXT_PAGE, MenuActions.CLICK)
+                .set(ActionSet.EVERYWHERE, MenuActions.PAUSE, EngineActions.TOGGLE_CONSOLE,
+                        EngineActions.DETACH_CONSOLE, EngineActions.RELOAD_TEXTURE, EngineActions.TOGGLE_FULLSCREEN)
+                .onConflict(EConflictRule.SHARE, EngineActions.RELOAD_TEXTURE)
+                // Taken by the system, or by Steam
+                .forbid(key(GLFW_KEY_LEFT_SUPER), key(GLFW_KEY_RIGHT_SUPER), button(Gamepad.BUTTON_GUIDE));
+        if (!console)
+            inputs.onConflict(EConflictRule.SHARE, EngineActions.TOGGLE_CONSOLE, EngineActions.DETACH_CONSOLE);
     }
 
     // Previous is Shift and Tab, which presses Next too: a menu reads it first

@@ -1,10 +1,14 @@
 package io.github.mightycode.mightylib.inputs;
 
-import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.IAxis;
+import io.github.mightycode.mightylib.inputs.internal.ControlInputs;
+import io.github.mightycode.mightylib.inputs.internal.ControlRules;
+import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -25,6 +30,16 @@ import java.util.function.Function;
  * Frozen once built: a key that is not declared is an error wherever it is used.
  */
 public final class InputRegistry {
+    static {
+        InputsAccess.setRegistry(new InputsAccess.IRegistryAccess() {
+            @Override
+            public void setRules(InputRegistry registry, ControlRules rules) { registry.setRules(rules); }
+
+            @Override
+            public boolean isOfEngine(InputAction action) { return EngineActions.isSeenUnderFocus(action); }
+        });
+    }
+
     private static final class Element<K, B> {
         private final K key;
         private final int index;
@@ -42,10 +57,12 @@ public final class InputRegistry {
         private final int index;
         // InputPlayers.NO_PLAYER: nobody at the start
         private final int player;
+        private final InputGroup group;
 
-        private Scheme(int index, int player) {
+        private Scheme(int index, int player, InputGroup group) {
             this.index = index;
             this.player = player;
+            this.group = group;
         }
     }
 
@@ -55,6 +72,9 @@ public final class InputRegistry {
     private final Map<InputScheme, Scheme> schemes = new HashMap<>();
     private final List<InputScheme> schemeKeys = new ArrayList<>();
     private final List<InputScheme> schemeKeysView = Collections.unmodifiableList(schemeKeys);
+    // What the plugins say of the inputs the player may choose; the imposed ones, checked at the freeze
+    private ControlRules rules = new ControlRules();
+    private final Map<InputAction, ActionInputs> imposed = new HashMap<>();
     private int nextIndex;
     private boolean frozen;
 
@@ -84,13 +104,28 @@ public final class InputRegistry {
      * @throws IllegalArgumentException if the scheme is already declared
      */
     public InputRegistry declareScheme(InputScheme scheme, int player) {
-        checkNotFrozen(Objects.requireNonNull(scheme, "scheme").identifier());
+        return declareScheme(InputGroup.of(scheme), player);
+    }
+
+    /**
+     * {@link #declareScheme(InputScheme, int)} with the name the player reads ("Left side").
+     * @throws IllegalArgumentException if the scheme is already declared, or for an empty label
+     */
+    public InputRegistry declareScheme(InputScheme scheme, int player, String label) {
+        if (label == null || label.isBlank())
+            throw new IllegalArgumentException("The label of the scheme " + scheme + " can't be empty");
+        return declareScheme(InputGroup.Labelled(Objects.requireNonNull(scheme, "scheme"), label), player);
+    }
+
+    private InputRegistry declareScheme(InputGroup group, int player) {
+        InputScheme scheme = group.scheme();
+        checkNotFrozen(scheme.identifier());
         if (player < 0 && player != InputPlayers.NO_PLAYER)
             throw new IllegalArgumentException("A player is numbered from 0, not " + player);
         if (schemes.containsKey(scheme))
             throw new IllegalArgumentException("The scheme " + scheme + " is already declared");
 
-        schemes.put(scheme, new Scheme(schemeKeys.size(), player));
+        schemes.put(scheme, new Scheme(schemeKeys.size(), player, group));
         schemeKeys.add(scheme);
         return this;
     }
@@ -98,7 +133,84 @@ public final class InputRegistry {
     // Nothing can be declared afterward
     public InputRegistry freeze() {
         frozen = true;
+        rules.imposed().forEach((action, entries) -> imposed.put(action, checkImposed(action, entries)));
         return this;
+    }
+
+    // Among the defaults the last plugin left: one that is no longer there is not added
+    private ActionInputs checkImposed(InputAction action, List<IAction> entries) {
+        ActionBindings defaults = defaults(action);
+        ActionInputs kept = ActionInputs.NONE;
+        for (IAction given : entries) {
+            ActionBindings asked = ActionBindings.Of(given);
+            for (InputGroup group : asked.groups()) {
+                List<String> keys = ControlInputs.Keys(defaults.entries(group));
+                List<IAction> ofGroup = new ArrayList<>(kept.entries(group));
+                for (IAction entry : asked.entries(group)) {
+                    if (keys.contains(ControlInputs.Key(entry)))
+                        ofGroup.add(entry);
+                    else
+                        Logger.Warn(Logger.CATEGORY_CONFIG, "The input " + ControlInputs.Key(entry) + " of " + group
+                                + " is not imposed to the action " + action + ": it is not one of its defaults");
+                }
+                if (!ofGroup.isEmpty())
+                    kept = kept.with(group, ofGroup);
+            }
+        }
+        return kept;
+    }
+
+    void setRules(ControlRules rules) {
+        if (frozen)
+            throw new IllegalStateException("The inputs are frozen");
+        this.rules = rules;
+    }
+
+    ControlRules rules() { return rules; }
+
+    // The inputs of an action the player cannot take from it, though they may change its others
+    ActionInputs imposed(InputAction action) { return imposed.getOrDefault(action, ActionInputs.NONE); }
+
+    /**
+     * The sets of the action, in the order the plugins put it in; empty without any. Unmodifiable.
+     * @throws IllegalStateException if the action is not declared
+     */
+    public Set<ActionSet> sets(InputAction action) {
+        index(action);
+        return Collections.unmodifiableSet(rules.sets(action.identifier()));
+    }
+
+    /**
+     * The sets of the axis, as {@link #sets(InputAction)}.
+     * @throws IllegalStateException if the axis is not declared
+     */
+    public Set<ActionSet> sets(InputAxis axis) {
+        index(axis);
+        return Collections.unmodifiableSet(rules.sets(axis.identifier()));
+    }
+
+    /**
+     * The group of a scheme with the label it was declared with.
+     * @throws IllegalStateException if the scheme is not declared
+     */
+    public InputGroup group(InputScheme scheme) { return element(scheme).group; }
+
+    // In declaration order
+    Set<InputAction> declaredActions() { return Collections.unmodifiableSet(actions.keySet()); }
+
+    Set<InputAxis> declaredAxes() { return Collections.unmodifiableSet(axes.keySet()); }
+
+    // The entries the action starts with, none when it is not bound by default
+    ActionBindings defaults(InputAction action) {
+        index(action);
+        IAction binding = actions.get(action).defaultBinding;
+        return binding == null ? ActionBindings.NONE : ActionBindings.Of(binding);
+    }
+
+    // Null when it is not bound by default
+    IAxis defaultAxis(InputAxis axis) {
+        index(axis);
+        return axes.get(axis).defaultBinding;
     }
 
     boolean isFrozen() { return frozen; }
@@ -169,21 +281,11 @@ public final class InputRegistry {
     }
 
     // The engine's (namespace mightylib) are bound in every window, the others in the windows of the game
-    private static boolean IsBoundIn(Identifier identifier, boolean pluginInputs) {
+    static boolean IsBoundIn(Identifier identifier, boolean pluginInputs) {
         return pluginInputs || Identifier.ENGINE_NAMESPACE.equals(identifier.namespace());
     }
 
     // The default bindings of a window, in declaration order
-    List<ActionInput> defaultActions(boolean pluginInputs) {
-        List<ActionInput> bindings = new ArrayList<>();
-        for (Element<InputAction, IAction> element : actions.values()) {
-            if (element.defaultBinding != null && IsBoundIn(element.key.identifier(), pluginInputs))
-                bindings.add(new ActionInput(element.key, element.defaultBinding));
-        }
-
-        return bindings;
-    }
-
     List<AxisInput> defaultAxes(boolean pluginInputs) {
         List<AxisInput> bindings = new ArrayList<>();
         for (Element<InputAxis, IAxis> element : axes.values()) {

@@ -218,7 +218,9 @@ public final class DemoScenes {
                     .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
                             + "the system, the text typed")
                     .zone("players", "Players: the same actions read for each, their half of the keyboard and "
-                            + "their gamepad"),
+                            + "their gamepad")
+                    .zone("controls", "Controls: the inputs the player gives to three actions (input bind) and the "
+                            + "last change"),
             scene(Network2D.class, Network2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "A TCP server and its client in the same game, on localhost and a free port: each side sends a "
                             + "message, and the log shows what the other one received."),

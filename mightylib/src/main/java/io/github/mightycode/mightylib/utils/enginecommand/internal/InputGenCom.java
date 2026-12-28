@@ -5,6 +5,12 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 
+import io.github.mightycode.mightylib.inputs.ActionSet;
+import io.github.mightycode.mightylib.inputs.ControlChange;
+import io.github.mightycode.mightylib.inputs.ControlConflict;
+import io.github.mightycode.mightylib.inputs.ControlUse;
+import io.github.mightycode.mightylib.inputs.Controls;
+import io.github.mightycode.mightylib.inputs.EControlStatus;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.IInputDevice;
 import io.github.mightycode.mightylib.inputs.IInputNames;
@@ -12,6 +18,7 @@ import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.IPlayerInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputAxis;
+import io.github.mightycode.mightylib.inputs.InputGroup;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.inputs.InputScheme;
 import io.github.mightycode.mightylib.inputs.IInputManager;
@@ -45,6 +52,7 @@ import java.util.Locale;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
@@ -154,6 +162,12 @@ public final class InputGenCom extends BaseCommand {
         ArgumentType<Integer> key = keyType();
         ArgumentType<Integer> button = mouseButtonType();
         ArgumentType<String> schemes = suggest(() -> schemeNames(inputManager()));
+        ArgumentType<String> remappable = suggest(InputGenCom::remappableNames);
+        ArgumentType<String> groups = suggest(() -> {
+            List<String> names = schemeNames(inputManager());
+            names.add(InputGroup.GAMEPADS.toString());
+            return names;
+        });
 
         // Without window: the actions and axes only (no keyboard, mouse nor text to simulate)
         root.requires(hasInputs())
@@ -165,7 +179,30 @@ public final class InputGenCom extends BaseCommand {
                         .executes(guarded(context -> bindings(inputManager(), null)))
                         .then(argument("action", actions, "Name or id of an action")
                                 .executes("List the inputs of an action", guarded(context ->
-                                        bindings(inputManager(), findAction(context.get("action")))))))
+                                        bindings(inputManager(), findDeclared(context.get("action")))))))
+                // The inputs the player chooses, with the rules of a choice (engine.controls)
+                .then(literal("bind", "Give an input to an action the player can change, as they do")
+                        .then(argument("action", remappable, "Name or id of an action the player can change")
+                                .then(argument("group", groups, "Name or id of a scheme, or gamepads")
+                                        .then(argument("number", integer(1, Integer.MAX_VALUE),
+                                                "The input to replace, from 1 (input bindings); the next number adds one")
+                                                .then(argument("input", text(), "key:X, button:SOUTH, axis:LEFT_X:NEGATIVE...")
+                                                        .executes(guarded(InputGenCom::bind)))))))
+                .then(literal("unbind", "Take an input from an action the player can change")
+                        .then(argument("action", remappable, "Name or id of an action the player can change")
+                                .then(argument("group", groups, "Name or id of a scheme, or gamepads")
+                                        .then(argument("number", integer(1, Integer.MAX_VALUE), "The input, from 1")
+                                                .executes(guarded(InputGenCom::unbind))))))
+                .then(literal("reset", "Give the actions the inputs of the game back")
+                        .executes(guarded(context -> changed(Views.engine().controls().resetAll(), null, null)))
+                        .then(argument("action", remappable, "Name or id of an action the player can change")
+                                .executes("Give an action the inputs of the game back, with the rules of a choice",
+                                        guarded(context -> {
+                                            InputAction action = findDeclared(context.get("action"));
+                                            return changed(Views.engine().controls().reset(action), action, null);
+                                        }))))
+                .then(literal("conflicts", "List the inputs that several actions have though none of them shares it")
+                        .executes(context -> conflicts()))
                 .then(literal("press", "Press an action during ticks (1 by default)")
                         .then(pressAction(actions)))
                 .then(literal("hold", "Press an action until it is released")
@@ -374,18 +411,114 @@ public final class InputGenCom extends BaseCommand {
         return CommandResult.ok(action + " released from the next tick" + forPlayer(context));
     }
 
+    private static InputScheme findScheme(String name) {
+        List<InputScheme> matches = inputManager().registry().matchSchemes(name);
+        if (matches.isEmpty())
+            throw new IllegalArgumentException("Unknown scheme ->" + name + "<-, write -> input players <- to list them");
+        if (matches.size() > 1)
+            throw new IllegalArgumentException("Ambiguous scheme ->" + name + "<-, write the full identifier : "
+                    + matches.stream().map(InputScheme::toString).collect(Collectors.joining(", ")));
+
+        return matches.get(0);
+    }
+
+    private static InputGroup findGroup(String name) {
+        if (name.equals(InputGroup.GAMEPADS.toString()))
+            return InputGroup.GAMEPADS;
+        return inputManager().registry().group(findScheme(name));
+    }
+
+    // Also an action without input yet
+    private static InputAction findDeclared(String name) {
+        List<InputAction> matches = inputManager().registry().matchActions(name);
+        if (matches.size() != 1)
+            throw new IllegalArgumentException(notFound("action", name,
+                    matches.stream().map(InputAction::toString).collect(Collectors.toList())).getMessage());
+
+        return matches.get(0);
+    }
+
+    private static CommandResult bind(CommandContext context) {
+        InputAction action = findDeclared(context.get("action"));
+        InputGroup group = findGroup(context.get("group"));
+        int index = index(context, action, group, true);
+        ControlChange change = Views.engine().controls().choose(action, group, index, Bindings.parse(context.get("input")));
+        return changed(change, action, group);
+    }
+
+    private static CommandResult unbind(CommandContext context) {
+        InputAction action = findDeclared(context.get("action"));
+        InputGroup group = findGroup(context.get("group"));
+        int index = index(context, action, group, false);
+        return changed(Views.engine().controls().remove(action, group, index), action, group);
+    }
+
+    // From the number typed; the first free one adds an input
+    private static int index(CommandContext context, InputAction action, InputGroup group, boolean canAdd) {
+        Controls controls = Views.engine().controls();
+        // Before the number: an action the player cannot change has none
+        controls.option(action);
+        int number = context.get("number");
+        int count = controls.entries(action, group).size();
+        if (number > (canAdd ? count + 1 : count))
+            throw new IllegalArgumentException(action + " has " + count + " input(s) to change in " + group);
+
+        return number - 1;
+    }
+
+    // A choice that changes nothing because it is refused is an error, with its reason. action, group: null for all
+    private static CommandResult changed(ControlChange change, InputAction action, InputGroup group) {
+        JSONObject data = new JSONObject().put("status", change.status().name()).put("others", usesData(change.others()));
+        if (action != null)
+            data.put("action", action.toString());
+        if (group != null)
+            data.put("group", group.toString()).put("inputs", inputsData(
+                    Views.engine().controls().entries(action, group)));
+
+        String message = change.message(inputManager());
+        boolean isError = !change.isDone() && change.status() != EControlStatus.UNCHANGED;
+        return isError ? CommandResult.error(message, data) : CommandResult.ok(message, data);
+    }
+
+    private static JSONArray inputsData(List<IAction> entries) {
+        JSONArray data = new JSONArray();
+        for (IAction entry : entries)
+            data.put(Bindings.format(entry));
+        return data;
+    }
+
+    // input: the one it has now, null when it lost it
+    private static JSONArray usesData(List<ControlUse> uses) {
+        JSONArray data = new JSONArray();
+        for (ControlUse use : uses) {
+            JSONObject one = new JSONObject().put("group", use.group().toString())
+                    .put("input", use.entry() == null ? JSONObject.NULL : Bindings.format(use.entry()));
+            if (use.action() != null)
+                one.put("action", use.action().toString());
+            else
+                one.put("axis", use.axis().toString());
+            data.put(one);
+        }
+        return data;
+    }
+
+    private static CommandResult conflicts() {
+        StringBuilder lines = new StringBuilder();
+        JSONArray conflicts = new JSONArray();
+        for (ControlConflict conflict : Views.engine().controls().conflicts()) {
+            String input = Bindings.format(conflict.entry());
+            lines.append(lines.length() == 0 ? "" : "\n").append(input).append(": ").append(conflict.uses().stream()
+                    .map(use -> use.name() + " (" + use + ")").collect(Collectors.joining(", ")));
+            conflicts.put(new JSONObject().put("input", input).put("uses", usesData(conflict.uses())));
+        }
+        return CommandResult.ok(lines.length() == 0 ? "No conflict" : lines.toString(),
+                new JSONObject().put("conflicts", conflicts));
+    }
+
     // Applied at once, as gamepad assign
     private static CommandResult assign(CommandContext context, int player) {
         IInputManager inputManager = inputManager();
-        String name = context.get("scheme");
-        List<InputScheme> matches = inputManager.registry().matchSchemes(name);
-        if (matches.isEmpty())
-            return CommandResult.error("Unknown scheme ->" + name + "<-, write -> input players <- to list them");
-        if (matches.size() > 1)
-            return CommandResult.error("Ambiguous scheme ->" + name + "<-, write the full identifier : "
-                    + matches.stream().map(InputScheme::toString).collect(Collectors.joining(", ")));
-
-        InputScheme scheme = matches.get(0);
+        InputScheme scheme = findScheme(context.get("scheme"));
         if (player == InputPlayers.NO_PLAYER)
             inputManager.players().unassign(scheme);
         else
@@ -473,6 +606,7 @@ public final class InputGenCom extends BaseCommand {
         }
 
         IInputNames names = InputsAccess.names().of(inputManager);
+        Controls controls = Views.engine().controls();
 
         StringBuilder lines = new StringBuilder();
         JSONArray actions = new JSONArray();
@@ -480,27 +614,55 @@ public final class InputGenCom extends BaseCommand {
             ActionBindings bindings = inputManager.bindings(one);
             if (lines.length() > 0)
                 lines.append('\n');
-            lines.append(one).append(':');
+            boolean isRemappable = controls.isRemappable(one);
+            boolean isChanged = isRemappable && !controls.isDefault(one);
+            List<String> sets = inputManager.registry().sets(one).stream().map(ActionSet::toString)
+                    .collect(Collectors.toList());
+            lines.append(one).append(about(isRemappable, isChanged, sets)).append(':');
 
             JSONObject schemes = new JSONObject();
             for (InputScheme scheme : bindings.schemes())
-                schemes.put(scheme.toString(), entriesData(bindings.entries(scheme), names, scheme.toString(), lines));
-            actions.put(new JSONObject().put("id", one.toString()).put("schemes", schemes)
-                    .put("gamepads", entriesData(bindings.gamepads(), names, "gamepads", lines))
+                schemes.put(scheme.toString(), entriesData(bindings.entries(scheme), names, scheme.toString(),
+                        imposed(controls, one, InputGroup.of(scheme)), lines));
+            actions.put(new JSONObject().put("id", one.toString()).put("remappable", isRemappable)
+                    .put("changed", isChanged).put("sets", new JSONArray(sets)).put("schemes", schemes)
+                    .put("gamepads", entriesData(bindings.gamepads(), names, "gamepads",
+                            imposed(controls, one, InputGroup.GAMEPADS), lines))
                     .put("others", othersData(bindings.others(), names, lines)));
+            if (bindings.binding() == null)
+                lines.append(" no input");
         }
         return CommandResult.ok(lines.length() == 0 ? "No action is bound" : lines.toString(),
                 new JSONObject().put("actions", actions));
     }
 
+    // " (remappable, changed; game:driving)", empty for an action the player cannot change without set
+    private static String about(boolean isRemappable, boolean isChanged, List<String> sets) {
+        String state = isRemappable ? "remappable" + (isChanged ? ", changed" : "") : "";
+        String parts = Stream.of(state, String.join(", ", sets)).filter(part -> !part.isEmpty())
+                .collect(Collectors.joining("; "));
+        return parts.isEmpty() ? "" : " (" + parts + ")";
+    }
+
+    // The inputs that stay in an action the player can change; empty for the others, that keep all of theirs
+    private static List<String> imposed(Controls controls, InputAction action, InputGroup group) {
+        // The code may have bound the action in another scheme (IInputManager.init)
+        if (!controls.isRemappable(action) || !controls.groups(action).contains(group))
+            return List.of();
+        return controls.imposed(action, group).stream().map(Bindings::format).collect(Collectors.toList());
+    }
+
     // The entries of a group, added to the line of their action
-    private static JSONArray entriesData(List<IAction> entries, IInputNames names, String group, StringBuilder line) {
+    private static JSONArray entriesData(List<IAction> entries, IInputNames names, String group, List<String> imposed,
+                                         StringBuilder line) {
         JSONArray data = new JSONArray();
         for (IAction entry : entries) {
             String input = Bindings.format(entry);
             String label = entry.text(names);
-            line.append(data.isEmpty() ? " [" + group + "] " : ", ").append(input).append(" (").append(label).append(')');
-            data.put(new JSONObject().put("input", input).put("label", label));
+            boolean isImposed = imposed.contains(input);
+            line.append(data.isEmpty() ? " [" + group + "] " : ", ").append(input).append(" (").append(label)
+                    .append(isImposed ? ", imposed)" : ")");
+            data.put(new JSONObject().put("input", input).put("label", label).put("imposed", isImposed));
         }
         return data;
     }
@@ -615,6 +777,16 @@ public final class InputGenCom extends BaseCommand {
         for (ActionInput action : inputManager.getActions()) {
             names.add(action.action().toString());
             names.add(action.action().identifier().path());
+        }
+        return names;
+    }
+
+    // Of the actions the player can change, bound or not
+    private static List<String> remappableNames() {
+        List<String> names = new ArrayList<>();
+        for (InputAction action : Views.engine().controls().actions()) {
+            names.add(action.toString());
+            names.add(action.identifier().path());
         }
         return names;
     }
