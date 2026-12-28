@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
@@ -68,7 +69,7 @@ class MapLightFactoryTest {
         MapObject torch = MapObject.builder(1).className("Light").name("torch").ellipse(16, 0, 32, 16)
                 .properties(MapProperties.builder().color("Color", 0xFFFF8000).decimal("Intensity", 2.5)
                         .string("Texture", "halo").decimal("Air", 0.25).bool("Enabled", false).bool("Shadows", true)
-                        .integer("ShadowDepth", 16).string("OccluderLight", "lit")
+                        .integer("ShadowDepth", 16).string("OccluderLight", "lit").string("ShadowEdge", "smooth")
                         .integer("SourceWidth", 6).decimal("SourceHeight", 8.5).build()).build();
         EntityWorld world = world();
         world.spawnMap(room(torch), 0, 0);
@@ -87,6 +88,7 @@ class MapLightFactoryTest {
         assertTrue(light.castsShadows());
         assertEquals(16f, light.getShadowDepth());
         assertEquals(EOccluderLight2D.LIT, light.getOccluderLight());
+        assertEquals(EShadowEdge2D.SMOOTH, light.getShadowEdge());
         assertEquals(6f, light.getSourceWidth());
         assertEquals(8.5f, light.getSourceHeight());
         assertEquals(0, warnings("Light object"));
@@ -97,7 +99,8 @@ class MapLightFactoryTest {
         MapObject plain = MapObject.builder(1).className("Light").point(8, 8).build();
         MapObject sized = MapObject.builder(2).className("Light").point(24, 8)
                 .properties(MapProperties.builder().integer("Width", 6).decimal("Height", 3.5)
-                        .integer("SourceHeight", 2).string("OccluderLight", "DARK").build()).build();
+                        .integer("SourceHeight", 2).string("OccluderLight", "DARK")
+                        .string("ShadowEdge", "HARD").build()).build();
         EntityWorld world = world();
         world.spawnMap(room(plain, sized), 0, 0);
 
@@ -113,10 +116,12 @@ class MapLightFactoryTest {
         assertFalse(first.castsShadows(), "no shadows by default");
         assertTrue(first.getShadowDepth() < 0f, "the depth of the lighting");
         assertNull(first.getOccluderLight(), "the look of the lighting");
+        assertNull(first.getShadowEdge(), "the edge of the lighting");
 
         PointLight2D second = lightOf(world, 2);
         assertEquals(6f, second.getWidth());
         assertEquals(EOccluderLight2D.DARK, second.getOccluderLight(), "the name of the enum too");
+        assertEquals(EShadowEdge2D.HARD, second.getShadowEdge());
         assertEquals(3.5f, second.getHeight());
         assertEquals(0f, first.getSourceWidth(), "a point");
         assertEquals(2f, second.getSourceWidth(), "one side alone: a disc");
@@ -129,7 +134,8 @@ class MapLightFactoryTest {
                 .properties(MapProperties.builder().string("Intensity", "bright").decimal("Air", -1)
                         .integer("Width", 0).string("Color", "red").integer("Enabled", 1)
                         .bool("Flicker", true).string("Shadows", "yes").decimal("ShadowDepth", -2)
-                        .decimal("SourceWidth", -1).string("OccluderLight", "bright").build()).build();
+                        .decimal("SourceWidth", -1).string("OccluderLight", "bright")
+                        .string("ShadowEdge", "soft").build()).build();
         EntityWorld world = world();
         world.spawnMap(room(wrong), 0, 0);
 
@@ -142,9 +148,10 @@ class MapLightFactoryTest {
         assertFalse(light.castsShadows());
         assertTrue(light.getShadowDepth() < 0f);
         assertNull(light.getOccluderLight());
+        assertNull(light.getShadowEdge());
         for (String name : new String[]{"Intensity", "Air", ": Width", "Color", "Enabled", "Flicker", "Shadows is",
-                "ShadowDepth", "SourceWidth", "OccluderLight"})
+                "ShadowDepth", "SourceWidth", "OccluderLight", "ShadowEdge"})
             assertEquals(1, warnings(name), name);
-        assertEquals(10, warnings("Light object 1 (wrong)"));
+        assertEquals(11, warnings("Light object 1 (wrong)"));
     }
 }

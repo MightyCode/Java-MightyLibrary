@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
@@ -46,6 +47,8 @@ public final class LightDeclaration {
             .field("occluderLight", EScriptFieldType.STRING, "Its look in the occluders: \"fade\" (from the lit "
                     + "face to the shadow depth), \"dark\" (nothing enters) or \"lit\" (the first one met is lit "
                     + "whole); that of the lighting by default")
+            .field("shadowEdge", EScriptFieldType.STRING, "The edge of its shadows: \"hard\" (each pixel lit or not) "
+                    + "or \"smooth\" (anti-aliased); that of the lighting by default")
             .field("falloff", EScriptFieldType.NUMBER, "How it fades from its center to its edge: "
                     + "(1 - distance)^falloff (0 or more, 0: none); 2 by default, 0 with a texture or a set (the "
                     + "pattern alone, as a light of Tiled)")
@@ -107,6 +110,8 @@ public final class LightDeclaration {
             SetShadowDepth(light, fields.number("shadowDepth", 0), "shadowDepth");
         if (fields.has("occluderLight"))
             light.setOccluderLight(Look(fields.string("occluderLight", null), "occluderLight"));
+        if (fields.has("shadowEdge"))
+            light.setShadowEdge(Edge(fields.string("shadowEdge", null), "shadowEdge"));
         boolean patterned = fields.has("texture") || fields.has("set");
         Check(() -> light.setFalloff((float) fields.number("falloff", patterned ? 0 : 2)), "falloff");
         double[] source = fields.numbers("source");
@@ -253,6 +258,19 @@ public final class LightDeclaration {
                             else
                                 call.result(look.name().toLowerCase(Locale.ROOT));
                         })
+                .function("setShadowEdge", ScriptSignature.of("The edge of its shadows: \"hard\" or \"smooth\"; "
+                                + "without it, that of the lighting").optional("edge", EScriptType.STRING),
+                        (light, call) -> light.light().setShadowEdge(
+                                call.has(0) ? Edge(call.string(0), "light:setShadowEdge") : null))
+                .function("shadowEdge", ScriptSignature.of("Its own edge of shadow; nil when it takes that of the "
+                                + "lighting").returnsOptional("edge", EScriptType.STRING),
+                        (light, call) -> {
+                            EShadowEdge2D edge = light.light().getShadowEdge();
+                            if (edge == null)
+                                call.resultNone();
+                            else
+                                call.result(edge.name().toLowerCase(Locale.ROOT));
+                        })
                 .function("setTexture", ScriptSignature.of("The texture of its pattern (nil: none), for a light "
                                 + "without set").optional("texture", EScriptType.STRING),
                         (light, call) -> {
@@ -374,6 +392,14 @@ public final class LightDeclaration {
                 return look;
         }
         throw new ScriptException(where + ": \"fade\", \"dark\" or \"lit\", got \"" + name + "\"");
+    }
+
+    private static EShadowEdge2D Edge(String name, String where) {
+        for (EShadowEdge2D edge : EShadowEdge2D.values()) {
+            if (edge.name().toLowerCase(Locale.ROOT).equals(name))
+                return edge;
+        }
+        throw new ScriptException(where + ": \"hard\" or \"smooth\", got \"" + name + "\"");
     }
 
     private static String TextureName(String name, String where) {
