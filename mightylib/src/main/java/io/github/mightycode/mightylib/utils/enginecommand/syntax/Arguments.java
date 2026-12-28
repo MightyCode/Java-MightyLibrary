@@ -215,21 +215,34 @@ public final class Arguments {
         };
     }
 
+    private static boolean IsClosed(String line) {
+        return line.chars().filter(c -> c == '"').count() % 2 == 0;
+    }
+
     /**
-     * A command line: the rest of the line like text, but several words are joined so that splitting the value gives
-     * them back (as user screenshot "a b.png" gives screenshot "a b.png"); a single word is given as it is
-     * (as user "stats fps" gives stats fps).
+     * A command line: the rest of the line as typed, its quotes and spaces included, like code (as user screenshot
+     * "a b.png" gives screenshot "a b.png"); a single word is given without its quotes (as user "stats fps" gives
+     * stats fps).
      */
     public static ArgumentType<String> commandLine() {
         return new ArgumentType<>() {
+            // The rest of the line; the words joined below when the line is not known
             @Override
             public String parse(String word, CommandContext context) {
-                return word;
+                if (context.line() == null)
+                    return word;
+                String[] words = CommandLine.SplitPartial(word).getWords();
+                return words.length == 1 && IsClosed(word) ? words[0] : word;
             }
 
             @Override
             public String describe() {
                 return "command line";
+            }
+
+            @Override
+            public boolean isRaw() {
+                return true;
             }
 
             @Override
