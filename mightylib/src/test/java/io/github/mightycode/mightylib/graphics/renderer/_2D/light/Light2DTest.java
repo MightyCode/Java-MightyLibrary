@@ -72,6 +72,19 @@ class Light2DTest {
         assertNull(light.getOccluderLight(), "the look of its lighting by default");
         assertEquals(EOccluderLight2D.LIT, light.setOccluderLight(EOccluderLight2D.LIT).getOccluderLight());
         assertNull(light.setOccluderLight(null).getOccluderLight(), "back to the look of the lighting");
+        assertNull(light.getShadowEdge(), "the edge of its lighting by default");
+        assertEquals(EShadowEdge2D.SMOOTH, light.setShadowEdge(EShadowEdge2D.SMOOTH).getShadowEdge());
+        assertNull(light.setShadowEdge(null).getShadowEdge(), "back to the edge of the lighting");
+    }
+
+    @Test
+    void theEdgeOfTheShadowsIsInTheSignOfTheDepth() {
+        for (float depth : new float[]{0f, 0.25f, 16f, 4096f}) {
+            assertEquals(depth, Lighting2D.PackDepth(depth, EShadowEdge2D.HARD), "a hard edge changes nothing");
+            float packed = Lighting2D.PackDepth(depth, EShadowEdge2D.SMOOTH);
+            assertTrue(packed < 0f, "a smooth edge is negative, for the depth 0 too");
+            assertEquals(depth, -packed - 1f, "and the depth is read back");
+        }
     }
 
     @Test

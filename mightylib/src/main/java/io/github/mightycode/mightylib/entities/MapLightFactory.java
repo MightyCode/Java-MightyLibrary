@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
@@ -19,14 +20,15 @@ import java.util.Set;
  * {@code Enabled} (true), {@code Shadows} (stopped by the occluders of the lighting, false), {@code ShadowDepth}
  * (its depth in the occluders in pixels at zoom 1; absent: the one of the lighting), {@code OccluderLight} (its look in
  * the occluders, the name of an {@link EOccluderLight2D} in small or capital letters; absent: the one of the lighting),
- * {@code SourceWidth} and {@code SourceHeight} (the size of what gives the light in units, a disc or an oval,
- * {@link PointLight2D#setSource}; only one given: a disc; 0, a point). Its size: the box of a rectangle or an ellipse;
- * for a point, {@code Width} and {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its
+ * {@code ShadowEdge} (the edge of its shadows, the name of an {@link EShadowEdge2D}, the same way), {@code SourceWidth}
+ * and {@code SourceHeight} (the size of what gives the light in units, a disc or an oval, {@link
+ * PointLight2D#setSource}; only one given: a disc; 0, a point). Its size: the box of a rectangle or an ellipse; for a
+ * point, {@code Width} and {@code Height} in units (2 by default). An unknown or invalid property: a WARNING, its
  * default kept.
  */
 public final class MapLightFactory implements IEntityFactory {
     private static final Set<String> KNOWN = Set.of("Color", "Intensity", "Texture", "Air", "Enabled", "Shadows",
-            "ShadowDepth", "OccluderLight", "Width", "Height", "SourceWidth", "SourceHeight");
+            "ShadowDepth", "OccluderLight", "ShadowEdge", "Width", "Height", "SourceWidth", "SourceHeight");
     private static final float POINT_SIZE = 2f;
 
     @Override
@@ -92,6 +94,13 @@ public final class MapLightFactory implements IEntityFactory {
             else
                 warn(object, "OccluderLight is not fade, dark or lit, the look of the lighting kept");
         }
+        if (properties.has("ShadowEdge")) {
+            EShadowEdge2D edge = ShadowEdge(properties.getString("ShadowEdge", ""));
+            if (edge != null)
+                light.setShadowEdge(edge);
+            else
+                warn(object, "ShadowEdge is not hard or smooth, the edge of the lighting kept");
+        }
 
         Entity entity = context.place(new Entity(object.name()));
         entity.add(new Light2DComponent(light));
@@ -121,6 +130,15 @@ public final class MapLightFactory implements IEntityFactory {
         for (EOccluderLight2D look : EOccluderLight2D.values()) {
             if (look.name().equalsIgnoreCase(name))
                 return look;
+        }
+        return null;
+    }
+
+    // Null for an unknown name
+    private static EShadowEdge2D ShadowEdge(String name) {
+        for (EShadowEdge2D edge : EShadowEdge2D.values()) {
+            if (edge.name().equalsIgnoreCase(name))
+                return edge;
         }
         return null;
     }

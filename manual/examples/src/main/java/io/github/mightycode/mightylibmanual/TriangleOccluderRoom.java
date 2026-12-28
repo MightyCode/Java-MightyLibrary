@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusionDrawer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
@@ -89,6 +90,8 @@ public class TriangleOccluderRoom extends Scene {
         setClearColor(0.5f, 0.5f, 0.55f);
         Lighting2D lighting = enableLighting2D();
         lighting.setAmbient(new Color4f(0.05f, 0.05f, 0.1f, 1f));
+        // No stair of pixels along the shadow of a shape that turns
+        lighting.setShadowEdge(EShadowEdge2D.SMOOTH);
         lighting.add(new PointLight2D(360, 360).setColor(new Color4f(1f, 0.75f, 0.4f, 1f)).setIntensity(1.5f)
                 .setShadows(true).setPosition(100, 150));
 

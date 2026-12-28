@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusion2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -61,6 +62,11 @@ public final class LightGenCom extends BaseCommand {
                         .then(argument("state", choice("on", "off"), "on or off")
                                 .executes(context -> change(lighting -> lighting.setShadowsEnabled(
                                         "on".equals(context.get("state")))))))
+                .then(literal("edge", "The edge of the shadows of the lights without their own")
+                        .then(argument("edge", choice("hard", "smooth"), "hard or smooth")
+                                .executes(context -> change(lighting -> lighting.setShadowEdge(
+                                        "smooth".equals(context.get("edge")) ? EShadowEdge2D.SMOOTH
+                                                : EShadowEdge2D.HARD)))))
                 .then(literal("show", "A debug view drawn over the view, not saved")
                         .then(literal("occlusion", "The occlusion image in translucent red over the view, HUD "
                                 + "included: switched on or off")
@@ -108,11 +114,13 @@ public final class LightGenCom extends BaseCommand {
     static String Describe(Lighting2D lighting) {
         Color4f ambient = lighting.getAmbient();
         return String.format(Locale.ROOT, "Lighting %s, image %d x %d, ambient %.2f %.2f %.2f, %d lights (%d drawn), "
-                        + "dither %s, shadows %s (%s, %d lights, %d occluders, %d cells%s), image %.3f ms CPU, %s",
+                        + "dither %s, shadows %s (%s, %s edge, %d lights, %d occluders, %d cells%s), "
+                        + "image %.3f ms CPU, %s",
                 lighting.isEnabled() ? "on" : "off", lighting.imageWidth(), lighting.imageHeight(), ambient.x,
                 ambient.y, ambient.z, lighting.lightCount(), lighting.lastDrawnLights(),
                 lighting.isDither() ? "on" : "off", lighting.isShadowsEnabled() ? "on" : "off",
-                LookName(lighting), lighting.lastShadowLights(), lighting.lastOccluders(), lighting.lastOcclusionCells(),
+                LookName(lighting), EdgeName(lighting), lighting.lastShadowLights(), lighting.lastOccluders(),
+                lighting.lastOcclusionCells(),
                 lighting.isShowOcclusion() ? ", shown" : "", lighting.lastImageMillis(),
                 GpuTime(lighting.lastImageGpuMillis()));
     }
@@ -120,6 +128,10 @@ public final class LightGenCom extends BaseCommand {
     // The look of the light in the occluders, as the scripts name it
     private static String LookName(Lighting2D lighting) {
         return lighting.getOccluderLight().name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String EdgeName(Lighting2D lighting) {
+        return lighting.getShadowEdge().name().toLowerCase(Locale.ROOT);
     }
 
     // The GPU time of the image for the console: known a few frames after the first image (negative before)
@@ -143,6 +155,7 @@ public final class LightGenCom extends BaseCommand {
                 .put("shadows", lighting.isShadowsEnabled())
                 .put("shadowDepth", lighting.getShadowDepth())
                 .put("occluderLight", LookName(lighting))
+                .put("shadowEdge", EdgeName(lighting))
                 .put("shadowLights", lighting.lastShadowLights())
                 .put("occluders", lighting.occluders().size())
                 .put("drawnOccluders", lighting.lastOccluders())

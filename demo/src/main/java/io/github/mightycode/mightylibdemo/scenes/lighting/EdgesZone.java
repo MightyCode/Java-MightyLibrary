@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes.lighting;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
@@ -16,8 +17,8 @@ import java.util.Locale;
  * The zone edges of Lighting2D: one shape in front of one light, to look at the pixels where the light stops, at any
  * angle of the shape and any zoom and turn of the camera. The shape turned by the mouse: four rectangles (TurnedBar)
  * and a triangle of the game (PolygonOccluder); a cone or a point, with the size of its source; the look of the light
- * in the shape and its depth. The camera can turn and zoom without end around the shape: each pixel of the shape must
- * stay of the shape.
+ * in the shape and its depth; the edge of its shadow, hard or smooth. The camera can turn and zoom without end around
+ * the shape: each pixel of the shape must stay of the shape.
  */
 public final class EdgesZone {
     public static final float WIDTH = 600;
@@ -45,6 +46,7 @@ public final class EdgesZone {
     private int source;
     private boolean pointLight;
     private EOccluderLight2D look = EOccluderLight2D.FADE;
+    private EShadowEdge2D edge = EShadowEdge2D.HARD;
     private float degrees = 5;
     private boolean cameraTurning;
     private float cameraTime;
@@ -109,6 +111,12 @@ public final class EdgesZone {
         apply();
     }
 
+    /** The edge of the shadow: hard, smooth. */
+    public void nextEdge() {
+        edge = EShadowEdge2D.values()[(edge.ordinal() + 1) % EShadowEdge2D.values().length];
+        apply();
+    }
+
     /** The cone or the point. */
     public void switchLight() {
         pointLight = !pointLight;
@@ -158,16 +166,16 @@ public final class EdgesZone {
         cone.setEnabled(!pointLight);
         point.setSource(SOURCES[source], SOURCES[source]).setEnabled(pointLight);
         for (Light2D light : new Light2D[]{cone, point})
-            light.setShadowDepth(DEPTHS[depth]).setOccluderLight(look);
+            light.setShadowDepth(DEPTHS[depth]).setOccluderLight(look).setShadowEdge(edge);
     }
 
     /** What is shown, for the text of the scene. */
     public String describe() {
-        return String.format(Locale.ROOT, "edges: angle %.1f   %s   %s   %s, depth %.0f%s", degrees,
+        return String.format(Locale.ROOT, "edges: angle %.1f   %s   %s   %s, depth %.0f   %s edge%s", degrees,
                 shape == bars.length ? "triangle" : String.format(Locale.ROOT, "%.0f x %.0f", SIZES[shape][0],
                         SIZES[shape][1]),
                 pointLight ? "point, source " + (int) SOURCES[source] : "cone", look.name().toLowerCase(Locale.ROOT),
-                DEPTHS[depth], cameraTurning ? "   camera turning" : "");
+                DEPTHS[depth], edge.name().toLowerCase(Locale.ROOT), cameraTurning ? "   camera turning" : "");
     }
 
     /** The shape, after the shapes of the zones. */

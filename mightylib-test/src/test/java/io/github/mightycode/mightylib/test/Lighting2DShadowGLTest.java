@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusionDrawer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
@@ -340,7 +341,8 @@ class Lighting2DShadowGLTest {
         runner.toEmptyScene();
     }
 
-    // The slab of the demo (90 x 14) turned in front of the light: a face in steps the light grazes has no stripe
+    // The slab of the demo (90 x 14) turned in front of the light: a face in steps the light grazes has no stripe,
+    // whatever the edge of the shadows
     @Test
     void aTurnedSlabHasNoStripe(SceneRunner runner) {
         float[] corners = new float[8];
@@ -350,13 +352,16 @@ class Lighting2DShadowGLTest {
             s.lighting.setShadowDepth(16f);
             s.light.setSize(600f, 600f).setPosition(50f, 100f);
         });
-        for (int zoom : new int[]{1, 2, 4})
-            assertNoStripe(runner, scene, corners, zoom);
+        for (EShadowEdge2D edge : EShadowEdge2D.values()) {
+            scene.light.setShadowEdge(edge);
+            for (int zoom : new int[]{1, 2, 4})
+                assertNoStripe(runner, scene, corners, zoom);
+        }
         runner.toEmptyScene();
     }
 
     // An occluder drawn by its corners, read at each frame
-    private static IOcclusionDrawer quad(SceneRunner runner, float[] corners) {
+    static IOcclusionDrawer quad(SceneRunner runner, float[] corners) {
         return (lighting, batch, camera) -> {
             ShadowScene scene = (ShadowScene) runner.scene();
             if (scene.occluderMaterial == null) {
@@ -371,7 +376,7 @@ class Lighting2DShadowGLTest {
     }
 
     // The corners of a slab of 90 units, turned around (180, 100), between two distances of its middle line
-    private static void turn(float[] corners, double angle, double from, double to) {
+    static void turn(float[] corners, double angle, double from, double to) {
         double cos = Math.cos(angle);
         double sin = Math.sin(angle);
         for (int i = 0; i < 4; ++i) {
@@ -404,9 +409,9 @@ class Lighting2DShadowGLTest {
                             (float) (100 + along * sin + across * cos), pixel);
                     double shown = shown(light.at((int) Math.floor(pixel.x), (int) Math.floor(pixel.y)));
                     if (before >= 0)
-                        assertTrue(Math.abs(shown - before) < 0.14, "zoom " + zoom + ", at " + half * 0.5
-                                + " degrees, " + across + " across, " + along + " along: " + before + " then "
-                                + shown);
+                        assertTrue(Math.abs(shown - before) < 0.14, scene.light.getShadowEdge() + ", zoom " + zoom
+                                + ", at " + half * 0.5 + " degrees, " + across + " across, " + along + " along: "
+                                + before + " then " + shown);
                     before = shown;
                 }
             }
@@ -476,47 +481,51 @@ class Lighting2DShadowGLTest {
         });
         Camera2D camera = scene.camera2D();
         Vector2f world = new Vector2f();
-        for (int zoom : new int[]{1, 2, 4}) {
-            camera.setZoomLevel(zoom);
-            camera.setViewCenter(180f, 100f);
-            for (int half = 0; half <= 360; half += half < 30 ? 1 : 9) {
-                double angle = Math.toRadians(half * 0.5);
-                turn(first, angle, -16, -2);
-                turn(second, angle, 2, 16);
-                runner.frames(1);
-                Light light = new Light(scene.lighting);
-                double cos = Math.cos(angle);
-                double sin = Math.sin(angle);
-                double lightAlong = -130 * cos;
-                double lightAcross = 130 * sin;
-                double unit = 1.0 / zoom;
-                int lit = 0;
-                for (int y = 0; y < light.height; ++y) {
-                    for (int x = 0; x < light.width; ++x) {
-                        camera.screenToWorld(x + 0.5f, y + 0.5f, world);
-                        double along = (world.x - 180) * cos + (world.y - 100) * sin;
-                        double across = -(world.x - 180) * sin + (world.y - 100) * cos;
-                        if (Math.abs(along) > 60 || Math.abs(across) > 60 || onEdge(along, across + 9)
-                                || onEdge(along, across - 9))
-                            continue;
-                        String where = "zoom " + zoom + ", at " + half * 0.5 + " degrees, " + along + " along, "
-                                + across + " across";
-                        // In a slab: hidden by the other one only
-                        boolean inFirst = Math.abs(along) < 45 && Math.abs(across + 9) < 7;
-                        boolean inSecond = Math.abs(along) < 45 && Math.abs(across - 9) < 7;
-                        boolean hidden = !inFirst && crosses(lightAlong, lightAcross, along, across, -9, -unit)
-                                || !inSecond && crosses(lightAlong, lightAcross, along, across, 9, -unit);
-                        boolean seen = (inFirst || !crosses(lightAlong, lightAcross, along, across, -9, unit))
-                                && (inSecond || !crosses(lightAlong, lightAcross, along, across, 9, unit));
-                        if (hidden)
-                            assertEquals(0f, light.at(x, y), where);
-                        else if (seen)
-                            assertEquals(1f, light.at(x, y), where);
-                        if (seen && (inFirst || inSecond))
-                            ++lit;
+        for (EShadowEdge2D edge : EShadowEdge2D.values()) {
+            scene.light.setShadowEdge(edge);
+            for (int zoom : new int[]{1, 2, 4}) {
+                camera.setZoomLevel(zoom);
+                camera.setViewCenter(180f, 100f);
+                for (int half = 0; half <= 360; half += half < 30 ? 1 : 9) {
+                    double angle = Math.toRadians(half * 0.5);
+                    turn(first, angle, -16, -2);
+                    turn(second, angle, 2, 16);
+                    runner.frames(1);
+                    Light light = new Light(scene.lighting);
+                    double cos = Math.cos(angle);
+                    double sin = Math.sin(angle);
+                    double lightAlong = -130 * cos;
+                    double lightAcross = 130 * sin;
+                    // A smooth edge is spread over one pixel more
+                    double unit = (edge == EShadowEdge2D.SMOOTH ? 2.0 : 1.0) / zoom;
+                    int lit = 0;
+                    for (int y = 0; y < light.height; ++y) {
+                        for (int x = 0; x < light.width; ++x) {
+                            camera.screenToWorld(x + 0.5f, y + 0.5f, world);
+                            double along = (world.x - 180) * cos + (world.y - 100) * sin;
+                            double across = -(world.x - 180) * sin + (world.y - 100) * cos;
+                            if (Math.abs(along) > 60 || Math.abs(across) > 60 || onEdge(along, across + 9)
+                                    || onEdge(along, across - 9))
+                                continue;
+                            String where = edge + ", zoom " + zoom + ", at " + half * 0.5 + " degrees, " + along
+                                    + " along, " + across + " across";
+                            // In a slab: hidden by the other one only
+                            boolean inFirst = Math.abs(along) < 45 && Math.abs(across + 9) < 7;
+                            boolean inSecond = Math.abs(along) < 45 && Math.abs(across - 9) < 7;
+                            boolean hidden = !inFirst && crosses(lightAlong, lightAcross, along, across, -9, -unit)
+                                    || !inSecond && crosses(lightAlong, lightAcross, along, across, 9, -unit);
+                            boolean seen = (inFirst || !crosses(lightAlong, lightAcross, along, across, -9, unit))
+                                    && (inSecond || !crosses(lightAlong, lightAcross, along, across, 9, unit));
+                            if (hidden)
+                                assertEquals(0f, light.at(x, y), where);
+                            else if (seen)
+                                assertEquals(1f, light.at(x, y), where);
+                            if (seen && (inFirst || inSecond))
+                                ++lit;
+                        }
                     }
+                    assertTrue(lit > 500 * zoom * zoom, "the slab is seen: " + lit);
                 }
-                assertTrue(lit > 500 * zoom * zoom, "the slab is seen: " + lit);
             }
         }
         runner.toEmptyScene();
@@ -749,7 +758,8 @@ class Lighting2DShadowGLTest {
         JSONObject data = shown.getData();
         assertTrue(data.getBoolean("shadows"));
         assertEquals("fade", data.getString("occluderLight"));
-        assertTrue(shown.getMessage().contains("shadows on (fade, 1 lights"), shown.getMessage());
+        assertEquals("hard", data.getString("shadowEdge"));
+        assertTrue(shown.getMessage().contains("shadows on (fade, hard edge, 1 lights"), shown.getMessage());
         assertEquals(1, data.getInt("shadowLights"));
         assertEquals(1, data.getInt("occluderGrids"));
         assertEquals(8, data.getInt("occlusionCells"));
@@ -763,6 +773,9 @@ class Lighting2DShadowGLTest {
         assertFalse(scene.lighting.isShadowsEnabled());
         assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "lit as without shadows");
         assertTrue(runner.execute("light shadows on").isSuccess());
+        assertEquals("smooth", runner.execute("light edge smooth").getData().getString("shadowEdge"));
+        assertEquals(EShadowEdge2D.SMOOTH, scene.lighting.shadowEdgeOf(scene.light));
+        assertEquals("hard", runner.execute("light edge hard").getData().getString("shadowEdge"));
 
         // The occlusion image over the view: red on the wall, nothing elsewhere
         assertTrue(runner.execute("light show occlusion").isSuccess());

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
@@ -87,6 +88,7 @@ class LightDeclarationTest {
         assertTrue(light.castsShadows());
         assertEquals(4f, light.getShadowDepth());
         assertEquals(EOccluderLight2D.LIT, light.getOccluderLight());
+        assertEquals(EShadowEdge2D.SMOOTH, light.getShadowEdge());
         assertEquals(1f, light.getFalloff());
         assertEquals((float) Math.PI / 2, light.getRotation(), 1e-6f, "degrees in the script");
         assertEquals("halo", light.getTexture());
@@ -106,6 +108,7 @@ class LightDeclarationTest {
         assertFalse(defaults.castsShadows());
         assertTrue(defaults.getShadowDepth() < 0f, "that of the lighting");
         assertNull(defaults.getOccluderLight(), "that of the lighting");
+        assertNull(defaults.getShadowEdge(), "that of the lighting");
         assertEquals(2f, defaults.getFalloff());
         assertEquals(0f, defaults.getRotation());
         assertNull(defaults.getTexture());
@@ -173,6 +176,27 @@ class LightDeclarationTest {
 
         fixture.assertDisabled(scripted("unknownlook"), "scripts/light/unknownlook.lua:2: components.light: "
                 + "occluderLight: \"fade\", \"dark\" or \"lit\", got \"LIT\"");
+    }
+
+    @Test
+    void theScriptChoosesTheEdgeOfTheShadows() {
+        Entity lamp = scripted("lamp");
+        assertEquals("smooth", invoke(lamp, "edge", 1).string(0));
+        for (EShadowEdge2D edge : EShadowEdge2D.values()) {
+            String name = edge.name().toLowerCase(Locale.ROOT);
+            assertTrue(fixture.call(lamp, "reedge").arg(name).invoke(), fixture.errors());
+            assertEquals(edge, lightOf(lamp).light().getShadowEdge());
+            assertEquals(name, invoke(lamp, "edge", 1).string(0));
+        }
+        assertFalse(fixture.call(lamp, "reedge").arg("soft").invoke());
+        assertTrue(fixture.errors().contains("light:setShadowEdge: \"hard\" or \"smooth\", got \"soft\""),
+                fixture.errors());
+        assertTrue(fixture.call(lamp, "reedge").invoke(), fixture.errors());
+        assertNull(lightOf(lamp).light().getShadowEdge());
+        assertTrue(invoke(lamp, "edge", 1).isNone(0), "that of the lighting again");
+
+        fixture.assertDisabled(scripted("unknownedge"), "scripts/light/unknownedge.lua:2: components.light: "
+                + "shadowEdge: \"hard\" or \"smooth\", got \"SMOOTH\"");
     }
 
     @Test
