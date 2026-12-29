@@ -114,6 +114,9 @@ public abstract class EntityComponent {
      */
     protected void onRemoved() {}
 
+    // Made by the declaration of a script that is refused, so never added to its entity: frees the renderer it owns
+    void discard() {}
+
     /**
      * The name the scripts see the component by ({@code self.shadow}) instead of the one declared for its class
      * ({@code registry.scripting().component(...)}): for a second component of the same class on an entity, which

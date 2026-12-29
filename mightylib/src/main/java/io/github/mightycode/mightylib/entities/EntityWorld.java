@@ -1254,7 +1254,7 @@ public final class EntityWorld {
             for (int i = 0; i < particleComponents.size(); ++i) {
                 ParticleComponent component = particleComponents.get(i);
                 try {
-                    component.follow();
+                    component.follow(seconds);
                 } catch (RuntimeException e) {
                     fail(component.entity(), component + ".update", e);
                 }

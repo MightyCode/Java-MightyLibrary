@@ -60,9 +60,14 @@ class ScriptParticlesTest {
                 + "function Torch:setRate(rate) self.particles:setRate(rate) end\n"
                 + "function Torch:state() return self.particles:isEmitting(), self.particles:rate() end\n"
                 + "return Torch\n");
+        write("scripts/dusty.lua", "local Dusty = {}\n"
+                + "Dusty.components = function(props) return { particles = { effect = props.Particles, fill = true, "
+                + "rate = 0.5 } } end\nreturn Dusty\n");
         for (String[] wrong : new String[][]{{"none", ""}, {"absent", "effect = \"nope\""},
                 {"offset", "effect = \"smoke\", offset = {1}"}, {"rate", "effect = \"smoke\", rate = -1"},
-                {"field", "effect = \"smoke\", colour = 1"}, {"frame", "effect = \"mark\""}})
+                {"field", "effect = \"smoke\", colour = 1"}, {"frame", "effect = \"mark\""},
+                {"fill", "effect = \"smoke\", fill = true, offset = {1, 2}"},
+                {"fillType", "effect = \"smoke\", fill = 3"}})
             write("scripts/wrong/" + wrong[0] + ".lua", "local Wrong = {}\n"
                     + "Wrong.components = { particles = { " + wrong[1] + " } }\nreturn Wrong\n");
         fixture = new ScriptedWorldFixture(folder, registry -> {}, List.of(new ParticleEffectLoader()));
@@ -170,11 +175,25 @@ class ScriptParticlesTest {
     }
 
     @Test
+    void theDeclaredParticlesFillTheBoxOfTheirEntity() {
+        entity = fixture.scripted("dusty", 10, 20, 4, 5, MapProperties.builder().string("Particles", "smoke").build());
+        ParticleComponent component = entity.component(ParticleComponent.class);
+        assertNotNull(component, fixture.errors());
+        assertTrue(component.isFilling());
+        for (int i = 0; i < 10; ++i)
+            fixture.world.update(TICK);
+        assertEquals(12, component.stream().x(), "its middle");
+        assertEquals(100, particles().aliveCount(), 1, "10 per second and per square unit, at half its rate");
+        assertEquals("[]", fixture.errors());
+    }
+
+    @Test
     void aWrongDeclarationDisablesTheScriptAtItsLine() {
         for (String[] wrong : new String[][]{{"none", "effect: the name of a particle effect is required"},
                 {"absent", "effect: no particle effect 'nope'"}, {"offset", "offset: {x, y}"},
                 {"rate", "rate: a rate scale of 0 or more"}, {"field", "colour: unknown field"},
-                {"frame", "effect: 'mark' places particles in a frame"}}) {
+                {"frame", "effect: 'mark' places particles in a frame"},
+                {"fill", "fill: the whole box of the entity, no offset"}, {"fillType", "fill: "}}) {
             Entity made = fixture.scripted("wrong/" + wrong[0], 0, 0, 1, 1, MapProperties.EMPTY);
             ScriptComponent script = made.component(ScriptComponent.class);
             assertTrue(script.isDisabled(), wrong[0]);

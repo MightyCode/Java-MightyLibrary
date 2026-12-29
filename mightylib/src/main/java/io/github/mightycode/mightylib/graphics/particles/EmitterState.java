@@ -116,7 +116,12 @@ final class EmitterState {
     }
 
     int places() {
-        return emitter.whenFull() == EWhenFull.REPLACE_OLDEST ? emitter.capacity() * 2 : emitter.capacity();
+        return places(emitter.capacity());
+    }
+
+    // The places of a pool of this capacity
+    int places(int capacity) {
+        return emitter.whenFull() == EWhenFull.REPLACE_OLDEST ? capacity * 2 : capacity;
     }
 
     TextureData texture() {

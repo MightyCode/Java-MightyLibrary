@@ -68,6 +68,7 @@ On `self`:
   `self:setPosition(x, y)`, `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
   `self:emit(signal, value)`, `self:publish(topic, value)`, `self:subscribe(topic)`, `self:unsubscribe(topic)`,
   `self:attachTo(carrier, offsetX, offsetY)`, `self:detach()`, `self:destroy()`, `self:removeForGood()`,
+  `self:setAlwaysActive(on)`, `self:isAlwaysActive()` ([below](#a-mechanism-that-arrives-out-of-the-view)),
   `self:isAlive()`, `self:objectOf(property)`, `self:objectsOf(property)` (below), and those your game gives to its
   classes of entities (below). A script cannot define a field
   with one of these names, nor `props`, `saved`, `object` or the name of a component: it is refused when the script is loaded
@@ -369,6 +370,50 @@ that says so.
 of the entity; `self:cancel("method")` stops it. One wait per method: a new `after` replaces the old one, so starting
 a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
 lost when the entity leaves its world.
+
+## An entity filled with tiles
+
+A bridge, a pillar, a crate, a grid: things whose size changes from one place to the next, drawn with the same few
+tiles. The declarable `tiles` fills the box of the entity with tiles of a tile set (`.tsj`), so that one script makes
+bridges of every length, each one a rectangle in Tiled:
+
+[[example:bridge.lua]]
+
+| Field | What it sets |
+|---|---|
+| `set` | the name of the tile set (or of any [set of animations](animations.md)), required |
+| `tiles` | the tiles, row after row, required: their ids in Tiled, -1 for a hole |
+| `columns` | the number of tiles in a row; all of them on one row by default |
+| `borders` | `{left, top, right, bottom}`: how many columns and rows stay at the edges; the others are repeated between them |
+| `offset`, `size` | drawn from the top left corner plus this offset, over this size, in units; the box of the entity by default |
+
+The pattern starts at the top left corner, and the last tile is cut when the size is not a whole number of tiles. The
+tiles are drawn at the size of their pixels, move pixel by pixel with the entity, and take its layer and its depth. An
+animated tile shows its first frame.
+
+`self.tiles:cutTo(left, top, right, bottom)` draws only what is inside these limits of the world, `nil` for no limit:
+a gate that rises into the stone, a pillar that sinks into its base. The limits do not move with the entity. Set them once, in
+`init`: `self.tiles:cutTo(nil, nil, nil, self:y() + self:height())` hides everything that goes below the place where the
+entity starts. `self.tiles:cutTo()` draws it whole again, `self.tiles:setVisible(false)` hides it.
+
+In Java, a [[api:TilesComponent]] does the same, and a [[api:TilePatternRenderer]] draws a pattern without entity.
+
+## A mechanism that arrives out of the view
+
+When the camera follows the player ([[api:EntityWorld#followCamera|followCamera]]), the entities far from it sleep: their `update` no longer
+runs. A door that moves when the player leaves would stop half-way. `self:setAlwaysActive(true)` keeps it awake for the time of its
+move, and `false` lets it sleep again once arrived. Signals reach sleeping entities too, so a lever wakes it:
+
+[[example:gate.lua]]
+
+This gate has a body, and a body needs three precautions:
+
+- **Read its place from the body.** The physics moves the body after the update of the entities, and the entity follows
+  it at its next update: in `update`, `self:y()` is where the body was one tick ago. `self.body:box()` is
+  where it is now. Without a body, `self:y()` is right.
+- **End with `move`, not with a velocity.** `setVelocity(0, left / dt)` followed by a stop at the next tick depends on
+  the order of the two; `move` places the body exactly.
+- **Stop it before it sleeps.** The body of a sleeping entity keeps its velocity: it would go on without its script.
 
 ## The sounds of an entity
 

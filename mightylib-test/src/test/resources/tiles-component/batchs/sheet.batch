@@ -1,0 +1,1 @@
+{ "batchs" : [ { "type" : "TextureData", "files" : [ "kitTilesSheet" ], "regex" : [], "gpu" : false } ] }

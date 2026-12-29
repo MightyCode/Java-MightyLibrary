@@ -122,8 +122,11 @@ public final class DemoScenes {
                             + "read again as it runs. The game paused by a menu, stopped, slowed."),
             scene(LuaScripts2D.class, LuaScripts2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
-                            + "calls a function of Java. A script that fails and one that never ends are stopped, "
-                            + "shown and logged; the calls, the time and the memory of the state are shown."),
+                            + "calls a function of Java, those that fail or never end stopped and shown. A workshop "
+                            + "of Tiled made of scripts, repeated tiles and steam.")
+                    .zone("orbits", "Orbits: squares placed by a script at each tick, a turn told to Java")
+                    .zone("factory", "Factory: belts of any length, a door sliding into its walls, steam that fills "
+                            + "rooms"),
             scene(PhysicsCrates2D.class, PhysicsCrates2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "The arcade 2D physics, the display at the pixel and the follow camera in a window of 480 x 270, "
                             + "its scale, rounding and borders switched, platforms on routes. The scenario of the "

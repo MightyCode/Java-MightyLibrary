@@ -158,6 +158,26 @@ goes down as a tall rectangle, not as a wide one turned. The entity has the name
 its [[api:SoundComponent]] changes the sound while the game runs. A sound that reacts (a machine switched by a lever)
 belongs to a script: see [Entity scripts](entity-scripts.md#the-sounds-of-an-entity).
 
+### Particles in the map
+
+A mist, dust, steam that fills a place needs no code either: draw a rectangle, and register [[api:MapParticlesFactory]]
+under the class of your choice:
+
+[[example:MarshCrossing#plugin]]
+
+The particles are born all over the rectangle, as dense whatever its size: the effect is written for one square unit
+([Particles](particles.md#fill-an-area)). It is loaded with the map. Its properties:
+
+| Property | Type | What it sets |
+|---|---|---|
+| `Particles` | string | the name of the effect, required |
+| `Rate` | float | multiplies the rates of the effect, 1 by default: 0.5 for a mist half as dense, 0 for none |
+| `Fill` | bool | `true` by default; `false` plays the effect in its own shape, at the middle of the object |
+
+A point plays the effect in its own shape. An ellipse or a polygon fills the box around it, and a rotation is ignored,
+both with a warning. `world.find("lake fog")` gives the entity of an object, and its [[api:ParticleComponent]] changes it while
+the game runs.
+
 ## Project, classes and templates
 
 Tiled writes in a file only the values that differ from their class: a property left at its default is absent. Give

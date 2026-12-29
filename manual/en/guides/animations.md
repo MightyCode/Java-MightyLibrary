@@ -140,8 +140,8 @@ alone): the dark parts turn white too, and the transparent parts stay transparen
 before the light, so a character hit in the dark stays in the dark. Like the tint, it does not break the batch. A
 textured [[api:RectangleRenderer]] has it too, and your own renderer can implement [[api:IFlashable]].
 
-A flash lasts. In an entity world, a [[api:FlashComponent]] holds it over time and gives it to every sprite and
-animation of its entity:
+A flash lasts. In an entity world, a [[api:FlashComponent]] holds it over time and gives it to every sprite,
+animation and [pattern of tiles](entity-scripts.md#an-entity-filled-with-tiles) of its entity:
 
 [[example:KnightAnimations#flash]]
 

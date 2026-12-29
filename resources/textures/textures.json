@@ -73,6 +73,10 @@
 				"file": "throwEarth.png",
 				"qualityType" : "pixelart"
 			},
+			"factoryTiles" : {
+				"file": "factoryTiles.png",
+				"qualityType" : "pixelart"
+			},
 			"greenhouseBeds" : {
 				"file": "greenhouseBeds.png",
 				"qualityType" : "pixelart"

@@ -540,7 +540,8 @@ public final class ParticleEmitter {
 
         /**
          * How many particles of this emitter live together, in each of its groups of the same layer, depth and
-         * frame; 256 by default. Their memory is taken at once.
+         * frame; 256 by default. Their memory is taken at once. A group grows above it for the particles born over
+         * an area ({@link ParticleOptions#fill}).
          */
         public Builder capacity(int particles) {
             if (particles < 1)

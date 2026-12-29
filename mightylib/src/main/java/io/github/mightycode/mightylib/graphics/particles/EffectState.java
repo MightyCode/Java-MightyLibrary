@@ -14,6 +14,8 @@ final class EffectState {
     // The name of an emitter that emits without end, null when a burst can play the effect
     String endless;
     boolean hasTimedEmitter;
+    // An area that needs more particles than a pool can hold was told, for this version
+    boolean overflowTold;
 
     EffectState(ParticleEffectData data) {
         this.data = data;

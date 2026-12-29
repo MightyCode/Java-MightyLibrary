@@ -1,0 +1,13 @@
+{ "columns":4,
+ "image":"..\/textures\/kitTiles.png",
+ "imageheight":32,
+ "imagewidth":64,
+ "margin":0,
+ "name":"kitTiles",
+ "spacing":0,
+ "tilecount":8,
+ "tileheight":16,
+ "tilewidth":16,
+ "type":"tileset",
+ "version":"1.10"
+}

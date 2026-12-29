@@ -119,6 +119,23 @@ public final class ParticleStream {
     }
 
     /**
+     * The rectangle its next particles are born in, centered on the emitter, as {@link ParticleOptions#fill}: the
+     * rates and the bursts of the effect count for one square unit.
+     *
+     * @throws IllegalArgumentException when a size is negative or not finite
+     */
+    public ParticleStream setFill(float width, float height) {
+        options.fill(width, height);
+        return this;
+    }
+
+    /** Its next particles are born in the shape of their emitter again, after a {@link #setFill}. */
+    public ParticleStream noFill() {
+        options.noFill();
+        return this;
+    }
+
+    /**
      * The layer its next particles are born at (the layers of the emitters are added to it); those alive keep
      * theirs, but those placed from it ({@link EParticleSpace#LOCAL}) follow it.
      */

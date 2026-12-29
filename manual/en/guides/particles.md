@@ -88,13 +88,37 @@ turn, the tint, and unless it has its own the size and the image of the particle
 ## Follow an entity
 
 [[api:ParticleComponent]] carries a stream with an entity: a smoke, a trail. It follows the entity, at its layer and its
-depth, and sleeps with it out of the active area. When the entity leaves, its particles end their life where they are.
+depth, and sleeps with it out of the active area. When it wakes, the particles it would have are there: those born during the last
+`warmUp` seconds, as if it had never slept. Its `burst` is not played again, and its `duration` went on. When the entity leaves, its particles end their life where they are.
 Those of an emitter in `"space": "local"` move with the entity, and leave with it.
 
 A script declares it, and plays effects with `self:burst` or `entities.burst`. The effects named in the text of the
 script are loaded with it:
 
 [[example:assets/yard/scripts/lamp.lua]]
+
+## Fill an area
+
+Dust in a room, a mist over a pond, the steam of a grating: particles born all over a rectangle, as dense in a small
+room as in a large hall. Write the effect for *one square unit*, then give it the area when you play it:
+
+[[example:assets/marsh/particles/fog.particles]]
+
+- **An object of the map**: a rectangle in Tiled, no code
+  ([Tiled maps](tiled-maps.md#particles-in-the-map)).
+- **A script**: `components = { particles = { effect = "fog", fill = true } }` fills the box of the entity.
+- **Java**: [[api:ParticleComponent#setFill|ParticleComponent.setFill(true)]] fills the entity, and
+  [[api:ParticleOptions#fill|ParticleOptions.fill(width, height)]] or
+  [[api:ParticleStream#setFill|ParticleStream.setFill]] a rectangle around the place of the effect.
+
+The rectangle replaces the `shape` of the emitters. Their `rate` and their `burst` are multiplied by its area, in square units
+of the world: a `rate` of 1 over a room of 20 by 10 gives 200 births per second, and with a `lifetime` of 5 seconds, a
+thousand particles. If one unit of your world is one pixel, the same effect needs a much smaller `rate`.
+
+You do not have to count the `capacity`: a group grows for the particles of an area, up to 16 384. Above, births are refused
+and a warning says how many particles your areas ask for: lower the `rate` or the `lifetime`.
+
+Give the effect a `warmUp` as long as its longest `lifetime`: the room is full as soon as it appears.
 
 ## Leave marks on the ground
 
@@ -139,7 +163,7 @@ once, from the oldest to the newest. A sprite is before or after the whole group
 At the same layer and depth, the particles are drawn after the entities.
 
 The images chosen by the options do not split a group: its `capacity` is shared by all of them, so count the pieces
-of every image together.
+of every image together. The groups that [fill an area](#fill-an-area) grow by themselves.
 
 The memory of a group is its `capacity`, twice that with `replaceOldest`, taken at its first particle. Once the group
 is empty, the next groups of its emitter use it again; it is given back when the particles are unloaded. A full emitter

@@ -106,6 +106,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
 | `textures/world/throwClouds.png` et `throwEarth.png` (nuages et terre de `Throw2D`) | généré par programme pour le projet (`tools/generate_throw_images.py`) | aucune |
 | `textures/world/greenhouseBeds.png` (cases de `Greenhouse2D`) | généré par programme pour le projet (`tools/generate_greenhouse_images.py`) | aucune |
+| `textures/world/factoryTiles.png` (atelier de `LuaScripts2D`) | généré par programme pour le projet (`tools/generate_factory_tiles.py`) | aucune |
 | `textures/world/entitiesSky.png` (ciel des salles de `JavaPlatformer2D`) | généré par programme pour le projet (`tools/generate_sky.py`) | aucune |
 | `manual/examples/src/main/resources/assets/parallax/*` (exemple des fonds en parallaxe) | images générées par programme et carte écrite pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/ground/*` (exemple du fond défilant) | images générées par programme pour le projet | aucune |
@@ -122,6 +123,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `manual/examples/src/main/resources/assets/torch/*` (torche du guide des scripts d'entité) | image dessinée par programme pour le projet (script local), fichiers écrits pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/harbor/*`, `assets/bells/*` (exemples des guides des sons et de la musique) | sons générés par programme (script local) et fichiers écrits pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/title/*`, `assets/cards/*` (exemples des guides des menus de textes et des options du joueur) | sons générés par programme (script local) et fichiers écrits pour le projet | aucune |
+| `manual/examples/src/main/resources/assets/marsh/*` (ponts, herse et brume du guide des scripts d'entité) | image dessinée par programme pour le projet (script local), fichiers écrits pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/mill/*` (moulin et cascade du guide des scripts d'entité) | sons générés par programme (script local) et fichiers écrits pour le projet | aucune |
 | `textures/world/luaanim.png`, `animations/demo*.anim` (levier, porte, étincelle, fumée, tourelle et mannequin de `LuaPlatformer2D`), `particles/demo*.particles` (effets de `Particles2D`, qui en lisent des régions), `textures/world/lightFlame.png` et `animations/demoFlame.anim` (motif de flamme d'une lumière, zone `scripts` de `Lighting2D`) ; sa copie `manual/examples/src/main/resources/assets/scripted/textures/levers.png` et `animations/lever.anim`, `door.anim` (exemple du guide des scripts d'entité) | image dessinée par programme pour le projet (script local), fichiers `.anim` écrits pour le projet | aucune |
 | `textures/world/stressAtlas.png`, `animations/stressSlime.anim` | assemblés par `tools/generate_stress_atlas.py` depuis `textures/world/tileset.png` et `slime.png` (et `slime.anim`), sans autre contenu | ceux de `tileset.png` et `slime.png` (**à confirmer**, ligne `textures/world/*.png`) |
