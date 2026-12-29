@@ -194,6 +194,10 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- Several JVMs (mightylib.test.forks), each running one class at a time: the tests of the library
+                         use the process-wide listeners and state directly, they never share a JVM at the same time -->
+                    <forkCount>${mightylib.test.forks}</forkCount>
+                    <reuseForks>true</reuseForks>
                     <environmentVariables>
                         <ALSOFT_DRIVERS>null</ALSOFT_DRIVERS>
                     </environmentVariables>

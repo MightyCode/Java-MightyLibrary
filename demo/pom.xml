@@ -117,15 +117,19 @@
 
     <build>
         <plugins>
-            <!-- The tests in parallel: the classes CONCURRENT (the headless tests, @MightyEngineTest, at once), the
+            <!-- The tests shared between several JVMs (mightylib.test.forks), each running one class at a time, whatever
+                 its kind. With a single one (-Dmightylib.test.forks=1), JUnit runs them in parallel in it as in a game
+                 that asks for it: the classes CONCURRENT (the headless tests, @MightyEngineTest, at once), the
                  methods of a class on its thread. The scene tests (@MightySceneTest, SAME_THREAD) run in series on the
                  root thread of JUnit, the thread of GLFW; a class that checks a state of the process is @Isolated.
                  Here, not in mightylib-game-parent: a game chooses (see the manual, Test your game); the tests of
-                 the library (mightylib) stay in series, they test the process-wide listeners and state directly -->
+                 the library (mightylib) never do, they test the process-wide listeners and state directly -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <forkCount>${mightylib.test.forks}</forkCount>
+                    <reuseForks>true</reuseForks>
                     <properties>
                         <configurationParameters>
                             junit.jupiter.execution.parallel.enabled = ${mightylib.test.parallel}
