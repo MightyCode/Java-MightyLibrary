@@ -2,14 +2,17 @@ package io.github.mightycode.mightylibdemo.scenes.greenhouse;
 
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.random.SeededRandom;
+import io.github.mightycode.mightylib.saves.ESaveState;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.SaveResult;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.main.HerbsPlugin;
 import io.github.mightycode.mightylibdemo.main.WithoutHerbsConfig;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -140,6 +143,36 @@ class HerbsPluginTest {
             level.start(60);
             assertEquals(0, level.stock(BASIL), "an ordinary stock again");
         });
+    }
+
+    // Left on the result of the season: its stock was sold without the basil, which the next season must not clear
+    @Test
+    void theModPutBackOnTheResultOfASeasonFindsItsStock() throws IOException {
+        String over = play(new WithoutHerbsConfig(), withBasil(), List.of(HerbsPlugin.NAMESPACE), (save, level) -> {
+            pass(level, 180);
+            assertEquals(EGreenhousePhase.RESULT, level.phase());
+        });
+        play(new DemoTestConfig(), over, List.of(), (save, level) -> {
+            assertEquals(EGreenhousePhase.RESULT, level.phase());
+            level.start(60);
+            assertEquals(2, level.stock(BASIL));
+            assertEquals(2 * BASIL.sale(), level.sellStock());
+        });
+    }
+
+    // Read as a whole number, 1.5 would be written again as 1
+    @Test
+    void anAlmanacOfWrongCountsIsRefused() throws IOException {
+        String file = withBasil();
+        for (Object wrong : new Object[]{1.5, "2", 0, -1}) {
+            JSONObject save = new JSONObject(file);
+            save.getJSONObject("sections").getJSONObject(HerbsPlugin.NAMESPACE).getJSONObject("objects")
+                    .getJSONObject("almanac").put(BASIL.toString(), wrong);
+            try (TestEngine engine = MightyTest.headless(new DemoTestConfig().get()).start()) {
+                engine.expectProblem(ELogLevel.ERROR, "almanac");
+                assertEquals(ESaveState.FAILED, engine.readSave(save.toString()).state(), wrong::toString);
+            }
+        }
     }
 
     @Test

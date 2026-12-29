@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.SavedObject;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseGame;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.SavedNumbers;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.Seed;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.SeedCatalog;
 import org.json.JSONException;
@@ -39,7 +40,7 @@ public final class HerbsPlugin implements IPlugin {
         private static Almanac FromJson(JSONObject json) {
             Almanac almanac = new Almanac();
             for (String name : json.keySet()) {
-                int count = json.getInt(name);
+                int count = SavedNumbers.Int(json, name);
                 if (count <= 0)
                     throw new JSONException("Not a count of harvests of " + name + ": " + count);
                 almanac.harvested.put(Identifier.parse(name), count);

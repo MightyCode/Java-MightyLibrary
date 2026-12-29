@@ -69,8 +69,14 @@ public final class GreenhouseLevel {
         this.stock = Objects.requireNonNull(stock, "stock");
     }
 
-    /** The next season, of this many seconds, everything empty. The seed in hand stays. */
+    /**
+     * The next season, of this many seconds, everything empty but the stock that the season before could not sell, whose
+     * mod may be back since. The seed in hand stays.
+     */
     public void start(float seconds) {
+        // At the end of a season, what is known was sold already
+        if (phase() == EGreenhousePhase.SEASON)
+            clearStock();
         this.seconds = seconds;
         ++season;
         time = 0;
@@ -80,7 +86,6 @@ public final class GreenhouseLevel {
         arrived = 0;
         delivered = 0;
         Arrays.fill(planted, null);
-        clearStock();
         orders.clear();
         ++version;
     }
@@ -278,7 +283,8 @@ public final class GreenhouseLevel {
 
     /** From 0, just planted, to 1, ripe; 0 for an empty bed, or one that is not known. */
     public float progress(int bed) {
-        return planted[bed] == null || !planted[bed].isKnown() ? 0 : (float) Math.min(1, (time - plantedAt[bed]) / planted[bed].growth());
+        Seed seed = planted[bed];
+        return seed == null || !seed.isKnown() ? 0 : (float) Math.min(1, (time - plantedAt[bed]) / seed.growth());
     }
 
     /** Seconds before it ripens or withers; 0 for a bed that waits for the player. */

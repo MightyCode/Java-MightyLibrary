@@ -79,16 +79,20 @@ class GreenhouseSavedGameTest {
     @Test
     void aGameLeftIsGoneOnWithInAPause(SceneRunner runner) {
         with(runner);
+        // As another scene set it: this one writes in the slot of its game, never there
+        runner.engine().run(() -> saves.setExitSlot(OTHER));
         newGame();
         Greenhouse2D scene = open();
         assertTrue(scene.screens().isEmpty(), "a new game starts at once");
         assertTrue(saves.isWriteOnExit());
+        assertNull(saves.exitSlot());
         press(GLFW_KEY_RIGHT, GLFW_KEY_ENTER);
         runner.ticks(140);
         assertFalse(saves.exists(SLOT), "nothing written while it is played");
         runner.toEmptyScene();
         assertFalse(saves.hasCurrent());
         assertFalse(saves.isWriteOnExit(), "as before the scene");
+        assertEquals(OTHER, saves.exitSlot());
         String left = scene.level().trace();
 
         load();

@@ -375,7 +375,8 @@ public class Greenhouse2D extends Scene {
                 return CommandResult.ok(level.trace(), new JSONObject().put("phase", level.phase().name())
                         .put("season", level.season()).put("saved", isSaved())
                         .put("secondsLeft", level.secondsLeft()).put("coins", level.coins())
-                        .put("hand", level.hand().toString()).put("beds", beds).put("stock", stock).put("unknownStock", level.unknownStock()).put("orders", orders)
+                        .put("hand", level.hand().toString()).put("beds", beds).put("stock", stock)
+                        .put("unknownStock", level.unknownStock()).put("orders", orders)
                         .put("selectedBed", grid.selectedBed()));
             });
         }

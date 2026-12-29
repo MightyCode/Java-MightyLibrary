@@ -3,11 +3,11 @@ package io.github.mightycode.mightylibdemo.scenes.greenhouse;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// The numbers of the JSON of a save as they were written: JSONObject also takes "12" for a number, and 1.5 for 1
-final class SavedNumbers {
+/** The numbers of the JSON of a save as they were written: JSONObject also takes "12" for a number, and 1.5 for 1. */
+public final class SavedNumbers {
     private SavedNumbers() {}
 
-    static int Int(JSONObject json, String key) {
+    public static int Int(JSONObject json, String key) {
         Object value = json.get(key);
         if (!(value instanceof Integer))
             throw new JSONException("Not a whole number, " + key + ": " + value);
