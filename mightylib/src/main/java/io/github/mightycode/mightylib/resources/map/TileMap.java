@@ -471,11 +471,16 @@ public final class TileMap extends SingleSourceDataType {
         return -1;
     }
 
-    // The name of a tile set of the atlas for the changes of the map: one written in the map without the name of the
-    // map, which a save may rename
-    String tilesetName(int index) {
+    /**
+     * The name of a tile set of the atlas for {@link #tileType}; {@code #name} for one written in the map, the same
+     * whatever the name of the map.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public String tilesetName(int index) {
         String name = tileSetAtlas.getTileSet(index).getDataName();
-        return name.startsWith(getDataName() + "#") ? name.substring(getDataName().length()) : name;
+        int length = getDataName().length();
+        boolean written = name.length() > length && name.charAt(length) == '#' && name.startsWith(getDataName());
+        return written ? name.substring(length) : name;
     }
 
     public Vector2i getMapSize() { return new Vector2i(mapSize); }
