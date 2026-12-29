@@ -14,11 +14,11 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The persistent state of the entities of a game (one store per game played, the one
- * of its save, {@link GameSave#states}, given to its world by {@link EntityWorld#setStates}): the values of each entity of a map by its identifier ({@link Entity#state()}), those
- * of each map, and the entities removed for good. It survives the removal of the entities (a map left then visited
- * again finds its levers as they were). Everything else of an entity is transient: an enemy without state is made
- * again at each visit.
+ * The persistent state of the entities of a game (one store per game played, the one of its save,
+ * {@link GameSave#states}, given to its world by {@link EntityWorld#setStates}): the values of each entity of a map by
+ * its identifier ({@link Entity#state()}), those of each map, and the entities removed for good. It survives the
+ * removal of the entities (a map left then visited again finds its levers as they were). Everything else of an entity
+ * is transient: an enemy without state is made again at each visit.
  * <p>
  * JSON: {@code {"maps": {"room": {...}}, "entities": {"room#3": {"removedForGood": true, "values": {...}}}}}. One
  * thread, the one of the world.
@@ -126,23 +126,24 @@ public final class EntityStates {
     /**
      * The store written by {@link #toJson}.
      *
-     * @throws IllegalArgumentException when the JSON is not a store (a value of another type, an identifier that is
-     *                                  not {@code map#id})
+     * @throws IllegalArgumentException when the JSON is not a store (a part missing, a value of another type, an
+     *                                  identifier that is not {@code map#id})
      */
     public static EntityStates FromJson(JSONObject json) {
         EntityStates states = new EntityStates();
         try {
-            JSONObject mapsJson = SavedJson.Optional(json, "maps");
+            // Each part is always written: read as empty, a missing one would be lost at the next write
+            JSONObject mapsJson = json.getJSONObject("maps");
             for (String name : mapsJson.keySet())
                 SavedJson.Read(mapsJson.getJSONObject(name), states.map(name));
 
-            JSONObject entitiesJson = SavedJson.Optional(json, "entities");
+            JSONObject entitiesJson = json.getJSONObject("entities");
             for (String key : entitiesJson.keySet()) {
                 JSONObject entity = entitiesJson.getJSONObject(key);
                 EntityId id = EntityId.parse(key);
                 if (entity.has("removedForGood") && entity.getBoolean("removedForGood"))
                     states.setRemovedForGood(id, true);
-                JSONObject values = SavedJson.Optional(entity, "values");
+                JSONObject values = entity.getJSONObject("values");
                 if (!values.isEmpty())
                     SavedJson.Read(values, states.of(id));
             }

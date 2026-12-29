@@ -12,7 +12,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // The content of a save, its JSON, and what is taken for a damaged file
 class GameSaveTest {
-    private static final String EMPTY = "{\"format\": 1, \"summary\": {}, \"states\": {}, \"sections\": {}}";
+    private static final String EMPTY = "{\"format\": 1, \"summary\": {}, "
+            + "\"states\": {\"maps\": {}, \"entities\": {}}, \"sections\": {}}";
 
     private static GameSave reread(GameSave save) {
         return GameSave.FromJson(new JSONObject(save.toJson().toString()));
@@ -29,7 +30,7 @@ class GameSaveTest {
     }
 
     private static String withSection(String section) {
-        return "{\"format\": 1, \"summary\": {}, \"states\": {}, \"sections\": " + section + "}";
+        return EMPTY.replace("\"sections\": {}", "\"sections\": " + section);
     }
 
     @Test
@@ -86,7 +87,8 @@ class GameSaveTest {
                 EMPTY.replace("1", "\"1\""), EMPTY.replace("1", "1.5"), EMPTY.replace("1", "null"),
                 EMPTY.replace("\"states\"", "\"state\""), EMPTY.replace("\"sections\"", "\"section\""),
                 EMPTY.replace("\"summary\": {}", "\"summary\": 1"),
-                "{\"format\": 1, \"summary\": {}, \"states\": {\"maps\": 1}, \"sections\": {}}",
+                EMPTY.replace("\"maps\": {}", "\"maps\": 1"), EMPTY.replace("\"maps\"", "\"map\""),
+                EMPTY.replace("\"entities\"", "\"entity\""),
                 withSection("{\"a\": 1}"), withSection("{\"A\": {\"version\": 1, \"values\": {}}}"),
                 withSection("{\"a\": {\"values\": {}}}"), withSection("{\"a\": {\"version\": 0, \"values\": {}}}"),
                 withSection("{\"a\": {\"version\": 1}}"),

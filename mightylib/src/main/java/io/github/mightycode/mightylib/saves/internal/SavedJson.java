@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.saves.internal;
 
 import io.github.mightycode.mightylib.saves.SavedValues;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.math.BigInteger;
@@ -39,13 +38,5 @@ public final class SavedJson {
                 throw new IllegalArgumentException("The value " + key + " is not a boolean, a number nor a text: "
                         + value);
         }
-    }
-
-    /**
-     * The object of this property, empty when it is absent.
-     * @throws JSONException when it is something else: read as absent, its content would be lost at the next write
-     */
-    public static JSONObject Optional(JSONObject json, String key) {
-        return json.has(key) ? json.getJSONObject(key) : new JSONObject();
     }
 }

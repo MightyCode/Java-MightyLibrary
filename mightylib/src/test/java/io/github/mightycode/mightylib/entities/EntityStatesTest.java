@@ -78,13 +78,18 @@ class EntityStatesTest {
     // Read as absent, the wrong part would be lost at the next write
     @Test
     void whatIsNotAStoreIsRefused() {
-        for (String json : List.of("{\"maps\": 3}", "{\"maps\": {\"room\": []}}", "{\"maps\": {\"\": {}}}",
-                "{\"entities\": [1]}", "{\"entities\": {\"room\": {}}}", "{\"entities\": {\"room#1\": 1}}",
-                "{\"entities\": {\"room#1\": {\"values\": 1}}}",
-                "{\"entities\": {\"room#1\": {\"removedForGood\": 1}}}",
-                "{\"entities\": {\"room#1\": {\"values\": {\"a\": [1]}}}}"))
+        for (String json : List.of("{}", "{\"maps\": {}}", "{\"entities\": {}}", store("3", "{}"),
+                store("{\"room\": []}", "{}"), store("{\"\": {}}", "{}"), store("{}", "[1]"),
+                store("{}", "{\"room\": {\"values\": {}}}"), store("{}", "{\"room#1\": 1}"),
+                store("{}", "{\"room#1\": {}}"), store("{}", "{\"room#1\": {\"values\": 1}}"),
+                store("{}", "{\"room#1\": {\"removedForGood\": 1, \"values\": {}}}"),
+                store("{}", "{\"room#1\": {\"values\": {\"a\": [1]}}}")))
             assertThrows(IllegalArgumentException.class, () -> EntityStates.FromJson(new JSONObject(json)), json);
-        assertTrue(EntityStates.FromJson(new JSONObject()).entities().isEmpty());
+        assertTrue(EntityStates.FromJson(new JSONObject(store("{}", "{}"))).entities().isEmpty());
+    }
+
+    private static String store(String maps, String entities) {
+        return "{\"maps\": " + maps + ", \"entities\": " + entities + "}";
     }
 
     @Test
