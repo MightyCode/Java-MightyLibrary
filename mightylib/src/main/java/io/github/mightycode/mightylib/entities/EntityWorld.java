@@ -890,8 +890,8 @@ public final class EntityWorld {
 
     /**
      * A map in play whose tiles changed are those of {@link #states()} ({@link EntityStates#tiles(String)}): written with
-     * the save, found again at the next visit. Given to the renderer of the map, to its grids and to {@link #spawnMap},
-     * under the same name; made after {@link #setStates}, whose states it holds.
+     * the save, found again at the next visit. Given to the renderer of the map, to its grids and to {@link #spawnMap};
+     * made after {@link #setStates}, whose states it holds.
      *
      * @param name name of the map in the states (not empty, without {@code #})
      */
@@ -900,10 +900,12 @@ public final class EntityWorld {
     }
 
     /**
-     * {@link #spawnMap(String, TileMapInstance, float, float)} under the name of the map resource.
+     * {@link #spawnMap(String, TileMapInstance, float, float)} under the name given to {@link #instance}, so that the
+     * states of the entities and the tiles go together; the one of the map resource for an instance that no save keeps.
      */
     public EntityGroup spawnMap(TileMapInstance tiles, float offsetX, float offsetY) {
-        return spawnMap(tiles.map().getDataName(), tiles, offsetX, offsetY);
+        String name = states.mapOf(tiles.changes());
+        return spawnMap(name != null ? name : tiles.map().getDataName(), tiles, offsetX, offsetY);
     }
 
     /**

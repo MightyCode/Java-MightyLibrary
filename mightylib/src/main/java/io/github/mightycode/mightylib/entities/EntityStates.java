@@ -49,6 +49,15 @@ public final class EntityStates {
         return tiles.computeIfAbsent(EntityId.CheckMap(map), ignored -> new TileChanges());
     }
 
+    // The map these changes are those of, null for the ones of nobody here (an instance that no save keeps)
+    String mapOf(TileChanges changes) {
+        for (Map.Entry<String, TileChanges> entry : tiles.entrySet()) {
+            if (entry.getValue() == changes)
+                return entry.getKey();
+        }
+        return null;
+    }
+
     /** The values of an entity of a map, made at the first call. */
     public SavedValues of(EntityId id) {
         return entities.computeIfAbsent(Objects.requireNonNull(id, "id"), ignored -> new SavedValues());
@@ -118,7 +127,8 @@ public final class EntityStates {
 
     /**
      * Gives the values of a map, its tiles changed and the states of its entities to another name: in the conversion of
-     * a save, as {@link #move}. Nothing for a map without any.
+     * a save, as {@link #move}. Nothing for a map without any. Not for a map in play: its instance, made under a name,
+     * keeps the tiles of this name.
      *
      * @throws IllegalStateException if the other map has values, tiles changed or states of entities: nothing is renamed
      */

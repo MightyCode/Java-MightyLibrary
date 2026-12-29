@@ -227,6 +227,16 @@ class MapEntitiesTest {
         assertSame(world.find(new EntityId("next", 2)), lever.targetAtAwake);
     }
 
+    // The states of the entities and the tiles under one name: reset together
+    @Test
+    void aMapSpawnedUnderTheNameOfItsInstance() {
+        EntityWorld world = new EntityWorld().setFactories(factories());
+        assertEquals("cellar", world.spawnMap(world.instance("cellar", room()), 0, 0).name());
+        assertEquals("room", world.spawnMap(world.instance(room()), 0, 0).name());
+        assertEquals("room", world.spawnMap(new TileMapInstance(room()), 0, 0).name(), "kept by no save");
+        assertEquals("attic", world.spawnMap("attic", world.instance("cellar", room()), 0, 0).name());
+    }
+
     @Test
     void namesOfMapsChecked() {
         EntityWorld world = new EntityWorld().setFactories(factories());
