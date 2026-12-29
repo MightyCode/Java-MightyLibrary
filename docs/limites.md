@@ -80,7 +80,6 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 ## Ressources et chargement (`architecture/ressources-cpu.md`, `ressources-rechargement.md`, `ressources-gpu.md`)
 - **Couche du joueur d'une configuration (`ConfigData`)** : pas de copie de secours, un JSON abîmé y est ignoré avec un WARNING et les changements du joueur sont perdus. Cible : l'écrire par un `SafeFile`.
 - **Fichier du joueur tenu ouvert par un autre programme** : le worker qui l'écrit attend jusqu'à 1 s, puis l'écriture échoue (WARNING).
-- **Arrêt du moteur sur un thread principal interrompu** *(bug relevé)* : `PlayerData.awaitPending` cesse d'attendre dès l'interruption, puis `Workers.stop` retire les tâches pas commencées ; une écriture du joueur encore dans la file est perdue (ERROR qui la nomme), celle en cours va au bout. Cible : à l'arrêt, attendre jusqu'au délai et rendre l'interruption à la fin.
 ### Chargement : optimisations seulement si les mesures ou un vrai jeu l'exigent
 - **Shaders** : `GL_KHR_parallel_shader_compile` (lancer toutes les compilations, puis interroger `GL_COMPLETION_STATUS_KHR` aux frames suivantes ; une étape = un `glCompileShader` bloquant) ; pic de frame de ~58 ms au chargement, jugé acceptable.
 - **Priorité plus fine** que courant/préchargement (rechargement à chaud, ressources du premier affichage) ; une donnée garde sa priorité urgente si la référence urgente est retirée avant la préchargée.
