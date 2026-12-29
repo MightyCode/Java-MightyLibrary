@@ -137,6 +137,7 @@ public final class EntitiesGenCom extends BaseCommand {
         Set<String> names = new LinkedHashSet<>();
         for (EntityWorld world : worlds.get().worlds()) {
             names.addAll(world.states().maps().keySet());
+            names.addAll(world.states().tiles().keySet());
             for (EntityId id : world.states().entities().keySet())
                 names.add(id.map());
             for (EntityId id : world.states().removedForGood())
@@ -324,6 +325,11 @@ public final class EntitiesGenCom extends BaseCommand {
             JSONObject maps = json.getJSONObject("maps");
             message.append("\nmap ").append(map).append(": ").append(maps.has(map) ? maps.get(map) : "{}");
         }
+        JSONObject tiles = json.getJSONObject("tiles");
+        if (map != null)
+            tiles.keySet().removeIf(name -> !name.equals(map));
+        for (String name : tiles.keySet())
+            message.append("\ntiles changed in ").append(name).append(": ").append(states.tiles(name).count());
         JSONObject entities = json.getJSONObject("entities");
         JSONObject kept = new JSONObject();
         Set<EntityId> ids = new LinkedHashSet<>(states.entities().keySet());

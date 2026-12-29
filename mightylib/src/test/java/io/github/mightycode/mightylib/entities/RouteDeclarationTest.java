@@ -94,7 +94,7 @@ class RouteDeclarationTest {
     }
 
     private Entity platform(TileMap map) {
-        fixture.world.spawnMap(map, 0, 0);
+        fixture.world.spawnMap(fixture.world.instance(map), 0, 0);
         Entity platform = fixture.world.find("platform");
         assertNotNull(platform, fixture.errors());
         return platform;

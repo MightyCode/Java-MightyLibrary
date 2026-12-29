@@ -89,7 +89,7 @@ class MapSoundFactoryTest {
 
     @Test
     void anObjectWithOnlyItsSoundIsAnAmbience() {
-        world.spawnMap(room(object(1).point(8, 6).properties(named(LONG).build()).build()), 0, 0);
+        world.spawnMap(world.instance(room(object(1).point(8, 6).properties(named(LONG).build()).build())), 0, 0);
         SoundComponent component = soundOf(1);
         ISound sound = component.sound();
         assertTrue(component.isPlaying());
@@ -108,13 +108,13 @@ class MapSoundFactoryTest {
 
     @Test
     void thePropertiesOfTheObjectMakeTheSound() {
-        world.spawnMap(room(object(1).rectangle(16, 0, 32, 16).properties(named(LONG).decimal("Volume", 0.5)
+        world.spawnMap(world.instance(room(object(1).rectangle(16, 0, 32, 16).properties(named(LONG).decimal("Volume", 0.5)
                         .decimal("Pitch", 1.5).bool("Loop", true).bool("AutoPlay", false).integer("Range", 12)
                         .decimal("FullVolumeRadius", 2.5).string("Node", "music").string("Priority", "high").build())
                         .build(),
                 object(2).ellipse(0, 0, 8, 4).properties(named(SECOND).bool("Loop", false).build()).build(),
                 object(3).point(0, 0).properties(named(SECOND).bool("Loop", false).bool("AutoPlay", true).build())
-                        .build()), 0, 0);
+                        .build())), 0, 0);
         SoundComponent component = soundOf(1);
         assertFalse(component.isPlaying());
         component.play();
@@ -139,10 +139,10 @@ class MapSoundFactoryTest {
 
     @Test
     void anObjectWithoutSoundIsAnEntityWithoutSound() {
-        world.spawnMap(room(object(1).name("mute").point(0, 0).build(),
+        world.spawnMap(world.instance(room(object(1).name("mute").point(0, 0).build(),
                 object(2).point(0, 0).properties(named("").build()).build(),
                 object(3).point(0, 0).properties(MapProperties.builder().integer("Sound", 3).build()).build(),
-                object(4).point(0, 0).properties(MapProperties.builder().file("Sound", LONG).build()).build()), 0, 0);
+                object(4).point(0, 0).properties(MapProperties.builder().file("Sound", LONG).build()).build())), 0, 0);
         for (int id = 1; id <= 4; ++id)
             assertNull(soundOf(id));
         assertEquals(4, warnings().size(), warnings().toString());
@@ -151,10 +151,10 @@ class MapSoundFactoryTest {
 
     @Test
     void anInvalidOrUnknownPropertyIsSaidAndItsDefaultKept() {
-        world.spawnMap(room(object(1).name("wrong").point(0, 0).properties(named(LONG).decimal("Volume", -1)
+        world.spawnMap(world.instance(room(object(1).name("wrong").point(0, 0).properties(named(LONG).decimal("Volume", -1)
                 .integer("Pitch", 0).integer("Loop", 1).string("AutoPlay", "yes").integer("Range", 0)
                 .string("FullVolumeRadius", "far").string("Node", "nodes").string("Priority", "HIGHEST")
-                .bool("Echo", true).build()).build()), 0, 0);
+                .bool("Echo", true).build()).build())), 0, 0);
         SoundComponent component = soundOf(1);
         assertTrue(component.isPlaying());
         ISound sound = component.sound();
@@ -175,8 +175,8 @@ class MapSoundFactoryTest {
 
     @Test
     void aShapeThatIsNotABoxIsSaid() {
-        world.spawnMap(room(object(1).rectangle(0, 0, 8, 4).rotation(30).properties(named(LONG).build()).build(),
-                object(2).polygon(0, 0, new float[]{0, 0, 8, 0, 8, 4}).properties(named(LONG).build()).build()), 0, 0);
+        world.spawnMap(world.instance(room(object(1).rectangle(0, 0, 8, 4).rotation(30).properties(named(LONG).build()).build(),
+                object(2).polygon(0, 0, new float[]{0, 0, 8, 0, 8, 4}).properties(named(LONG).build()).build())), 0, 0);
         assertEquals(8, soundOf(1).sound().width());
         assertEquals(4, soundOf(1).sound().height());
         assertEquals(8, soundOf(2).sound().width());

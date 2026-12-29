@@ -4,9 +4,11 @@ import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileChanges;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import org.joml.Vector2i;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
@@ -78,7 +80,8 @@ class EntityStatesTest {
     // Read as absent, the wrong part would be lost at the next write
     @Test
     void whatIsNotAStoreIsRefused() {
-        for (String json : List.of("{}", "{\"maps\": {}}", "{\"entities\": {}}", store("3", "{}"),
+        for (String json : List.of("{}", "{\"maps\": {}, \"tiles\": {}}", "{\"tiles\": {}, \"entities\": {}}",
+                "{\"maps\": {}, \"entities\": {}}", store("3", "{}"),
                 store("{\"room\": []}", "{}"), store("{\"\": {}}", "{}"), store("{}", "[1]"),
                 store("{}", "{\"room\": {\"values\": {}}}"), store("{}", "{\"room#1\": 1}"),
                 store("{}", "{\"room#1\": {}}"), store("{}", "{\"room#1\": {\"values\": 1}}"),
@@ -89,7 +92,66 @@ class EntityStatesTest {
     }
 
     private static String store(String maps, String entities) {
-        return "{\"maps\": " + maps + ", \"entities\": " + entities + "}";
+        return "{\"maps\": " + maps + ", \"tiles\": {}, \"entities\": " + entities + "}";
+    }
+
+    // One tile emptied in a layer without id
+    private static TileChanges change(int x) {
+        return TileChanges.FromJson(new JSONArray("[{\"tileLayer\": 0, \"cells\": [" + x + ", 0]}]"));
+    }
+
+    private static EntityStates withTiles(String map, TileChanges changes) {
+        return EntityStates.FromJson(new JSONObject(store("{}", "{}"))
+                .put("tiles", new JSONObject().put(map, changes.toJson())));
+    }
+
+    @Test
+    void theTilesOfAMapAreWrittenWithIt() {
+        EntityStates states = withTiles("room", change(3));
+        assertSame(states.tiles("room"), states.tiles("room"));
+        assertEquals(1, states.tiles("room").count());
+        // Looked at, not changed: left out
+        assertTrue(states.tiles("cave").isEmpty());
+        assertEquals(Set.of("room", "cave"), states.tiles().keySet());
+        assertEquals(Set.of("room"), states.toJson().getJSONObject("tiles").keySet());
+        assertTrue(change(3).toJson().similar(states.toJson().getJSONObject("tiles").getJSONArray("room")));
+        assertTrue(states.toString().contains("1 tiles changed"), states::toString);
+        assertThrows(IllegalArgumentException.class, () -> states.tiles("a#b"));
+
+        for (String tiles : List.of("[]", "{\"room\": {}}", "{\"\": []}", "{\"room\": [{\"layer\": 0, \"cells\": []}]}"))
+            assertThrows(IllegalArgumentException.class, () -> EntityStates.FromJson(
+                    new JSONObject(store("{}", "{}").replace("\"tiles\": {}", "\"tiles\": " + tiles))), tiles);
+    }
+
+    // The map in play holds them: emptied, never replaced
+    @Test
+    void theTilesOfAMapAreResetWithIt() {
+        EntityStates states = withTiles("room", change(3));
+        TileChanges held = states.tiles("room");
+        states.resetMap("cave");
+        assertEquals(1, held.count());
+        states.resetMap("room");
+        assertTrue(held.isEmpty());
+        assertSame(held, states.tiles("room"));
+
+        EntityStates cleared = withTiles("room", change(3));
+        held = cleared.tiles("room");
+        cleared.clear();
+        assertTrue(held.isEmpty());
+        assertSame(held, cleared.tiles("room"));
+    }
+
+    @Test
+    void theTilesOfAMapAreRenamedWithIt() {
+        EntityStates states = withTiles("room", change(3));
+        states.tiles("hall");
+        states.renameMap("room", "hall");
+        assertEquals(1, states.tiles("hall").count());
+        assertTrue(states.tiles("room").isEmpty());
+
+        states.map("cave").setBool("completed", true);
+        assertThrows(IllegalStateException.class, () -> states.renameMap("cave", "hall"), "tiles changed");
+        assertEquals(1, states.tiles("hall").count());
     }
 
     @Test
@@ -165,7 +227,7 @@ class EntityStatesTest {
     @Test
     void aMapLeftThenVisitedAgain() {
         EntityWorld world = new EntityWorld().setFactories(factories());
-        EntityGroup visit = world.spawnMap(room(), 0, 0);
+        EntityGroup visit = world.spawnMap(world.instance(room()), 0, 0);
         Lever lever = (Lever) world.find(new EntityId("room", 1));
         Enemy enemy = (Enemy) world.find(new EntityId("room", 2));
         lever.pull();
@@ -177,7 +239,7 @@ class EntityStatesTest {
         // Left, then visited again: the lever kept, the enemy made again, the key gone
         world.removeGroup(visit);
         assertEquals(0, world.size());
-        world.spawnMap(room(), 0, 0);
+        world.spawnMap(world.instance(room()), 0, 0);
         Lever again = (Lever) world.find(new EntityId("room", 1));
         assertNotSame(lever, again);
         assertTrue(again.on);
@@ -187,14 +249,14 @@ class EntityStatesTest {
         // A new world reads the saved store
         EntityStates saved = EntityStates.FromJson(world.states().toJson());
         EntityWorld next = new EntityWorld().setFactories(factories()).setStates(saved);
-        next.spawnMap(room(), 0, 0);
+        next.spawnMap(next.instance(room()), 0, 0);
         assertTrue(((Lever) next.find(new EntityId("room", 1))).on);
         assertNull(next.find(new EntityId("room", 3)));
 
         // The room reset: as new
         next.states().resetMap("room");
         next.clear();
-        next.spawnMap(room(), 0, 0);
+        next.spawnMap(next.instance(room()), 0, 0);
         assertFalse(((Lever) next.find(new EntityId("room", 1))).on);
         assertNotNull(next.find(new EntityId("room", 3)));
     }

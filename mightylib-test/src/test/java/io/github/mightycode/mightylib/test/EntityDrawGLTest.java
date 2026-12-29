@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -62,7 +63,7 @@ class EntityDrawGLTest {
             try (Views.Scope ignored = Views.enter(scene)) {
                 byHand = rectangle(new Color4f(0, 1, 0, 1), 2 * SCALE, SCALE);
                 map = Views.engine().resources().getResource(TileMap.class, "slices");
-                slices.setTileMap(map);
+                slices.setTileMap(new TileMapInstance(map));
                 slices.setScale(new Vector3f(SCALE, SCALE, 1));
                 slices.setPosition(new Vector3f(LEFT, TOP, 0));
                 byHand.setPosition(new Vector2f(LEFT + SCALE, TOP));

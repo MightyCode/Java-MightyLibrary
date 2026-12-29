@@ -335,7 +335,7 @@ class AnimationComponentTest {
                         // Flipped vertically (flip 2 * 4)
                         tileObject(5, tileSet, 1, 8)))));
                 EntityWorld world = new EntityWorld();
-                world.spawnMap(map, 0, 0);
+                world.spawnMap(world.instance(map), 0, 0);
                 try {
                     Entity animated = world.find(new EntityId("room", 1));
                     ScriptComponent script = animated.component(ScriptComponent.class);

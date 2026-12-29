@@ -38,7 +38,7 @@ public final class ScriptsZone {
         this.y = y;
         shapes.rectangle(x, y, WIDTH, HEIGHT, new Color4f(0.5f, 0.47f, 0.42f, 1f));
         shapes.rectangle(x, y + 272, WIDTH, 48, new Color4f(0.35f, 0.3f, 0.27f, 1f));
-        room = world.spawnMap(map, x, y);
+        room = world.spawnMap(world.instance(map), x, y);
     }
 
     /** Pulls the lever, by its script (toggle). */
@@ -53,6 +53,6 @@ public final class ScriptsZone {
     /** Leaves the room and enters it again, its state kept. */
     public void enterAgain() {
         world.removeGroup(room);
-        room = world.spawnMap(map, x, y);
+        room = world.spawnMap(world.instance(map), x, y);
     }
 }

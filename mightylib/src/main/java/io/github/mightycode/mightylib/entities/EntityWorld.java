@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
@@ -96,6 +97,9 @@ public final class EntityWorld {
     private boolean applying;
     private boolean clearing;
     private final ArrayList<Entity> batch;
+    // Made by spawnMap, until removeGroup or clear
+    private final List<EntityGroup> groups = new ArrayList<>();
+    private final List<EntityGroup> groupsView = Collections.unmodifiableList(groups);
     private boolean pendingRemovals;
     // A pass (update, draw, hooks of a change) runs: changes wait for its end
     private boolean passing;
@@ -506,9 +510,12 @@ public final class EntityWorld {
         }
     }
 
-    /** Removes every entity (see {@link #remove}), every particle and every stream of {@link #particles()}. */
+    /** Removes every entity (see {@link #remove}), every group, every particle and every stream of {@link #particles()}. */
     public void clear() {
         clearing = true;
+        for (EntityGroup group : groups)
+            group.setRemoved();
+        groups.clear();
         for (int i = nextUpdateAdds.size() - 1; i >= 0; --i)
             remove(nextUpdateAdds.get(i));
         for (int i = pendingAdds.size() - 1; i >= 0; --i)
@@ -876,11 +883,29 @@ public final class EntityWorld {
         return this;
     }
 
+    /** {@link #instance(String, TileMap)} under the name of the map resource. */
+    public TileMapInstance instance(TileMap map) {
+        return instance(map.getDataName(), map);
+    }
+
     /**
-     * {@link #spawnMap(String, TileMap, float, float)} under the name of the map resource.
+     * A map in play whose tiles changed are those of {@link #states()} ({@link EntityStates#tiles(String)}): written with
+     * the save, found again at the next visit. Given to the renderer of the map, to its grids and to {@link #spawnMap};
+     * made after {@link #setStates}, whose states it holds.
+     *
+     * @param name name of the map in the states (not empty, without {@code #})
      */
-    public EntityGroup spawnMap(TileMap map, float offsetX, float offsetY) {
-        return spawnMap(map.getDataName(), map, offsetX, offsetY);
+    public TileMapInstance instance(String name, TileMap map) {
+        return new TileMapInstance(map, states.tiles(name));
+    }
+
+    /**
+     * {@link #spawnMap(String, TileMapInstance, float, float)} under the name given to {@link #instance}, so that the
+     * states of the entities and the tiles go together; the one of the map resource for an instance that no save keeps.
+     */
+    public EntityGroup spawnMap(TileMapInstance tiles, float offsetX, float offsetY) {
+        String name = states.mapOf(tiles.changes());
+        return spawnMap(name != null ? name : tiles.map().getDataName(), tiles, offsetX, offsetY);
     }
 
     /**
@@ -896,14 +921,15 @@ public final class EntityWorld {
      * throws is an ERROR, its object is skipped.
      *
      * @param name    name of the map, the first part of the identifiers (not empty, without {@code #})
+     * @param tiles   the map in play: {@link #instance}, or {@code new TileMapInstance(map)} for tiles that no save keeps
      * @param offsetX where the left side of the map is in the world, units
      * @param offsetY where the top side of the map is in the world, units
      * @return the group of the entities made
      */
-    public EntityGroup spawnMap(String name, TileMap map, float offsetX, float offsetY) {
-        Objects.requireNonNull(map, "map");
+    public EntityGroup spawnMap(String name, TileMapInstance tiles, float offsetX, float offsetY) {
+        TileMap map = tiles.map();
         EntityId.CheckMap(name);
-        EntityGroup group = new EntityGroup(this, name, map, offsetX, offsetY);
+        EntityGroup group = new EntityGroup(this, name, tiles, offsetX, offsetY);
         EntitySpawnContext context = new EntitySpawnContext(this, group);
         Map<Integer, Entity> byObject = new HashMap<>();
         List<MapObject> objects = new ArrayList<>();
@@ -955,6 +981,7 @@ public final class EntityWorld {
             }
         }
 
+        groups.add(group);
         // Added together: every onAdded, then every onAwake
         boolean wasPassing = passing;
         passing = true;
@@ -1014,6 +1041,11 @@ public final class EntityWorld {
         }
     }
 
+    /** The groups made by {@link #spawnMap}, in their order, until they are removed; read-only, live. */
+    public List<EntityGroup> groups() {
+        return groupsView;
+    }
+
     /**
      * Removes the entities of a group still in this world (their persistent state is kept); the entities made by
      * the code stay.
@@ -1025,6 +1057,7 @@ public final class EntityWorld {
         if (group.world() != this)
             throw new IllegalArgumentException("The " + group + " belongs to the world " + group.world().name());
         group.setRemoved();
+        groups.remove(group);
         boolean wasPassing = passing;
         passing = true;
         try {

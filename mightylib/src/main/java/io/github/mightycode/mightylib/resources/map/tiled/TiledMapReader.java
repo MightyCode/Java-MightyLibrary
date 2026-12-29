@@ -210,8 +210,7 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                 reading.ranges.add(TiledObjects.GidRange.external(firstGid, tileSet, reading.resources));
             } else {
                 // Written in the map: a tile set of the map only, its texture a dependency of the map
-                TileSet tileSet = new TileSet(reading.map.getDataName() + "#" + entry.optString("name", String.valueOf(i)),
-                        reading.file);
+                TileSet tileSet = new TileSet(nameInMap(entry, i, reading), reading.file);
                 TextureData texture = TiledTileSets.fill(tileSet, entry, reading.file, reading.resources,
                         reading.classes, TiledTileSets.EUse.MAP);
                 // Read here: its path is the map's, the loader of tile sets has no file to read it from; outside the
@@ -224,6 +223,26 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                         TiledObjects.EObjectAlignment.of(entry, reading.file)));
             }
         }
+    }
+
+    // Tiled lets two tile sets have one name, but the tiles a save keeps are found by it: the next ones get a number
+    private static String nameInMap(JSONObject entry, int place, Reading reading) {
+        String name = reading.map.getDataName() + "#" + entry.optString("name", String.valueOf(place));
+        String unique = name;
+        for (int number = 2; isTaken(unique, reading); ++number)
+            unique = name + "~" + number;
+        if (!unique.equals(name))
+            Logger.Warn(Logger.CATEGORY_RESOURCES, reading.file + ": several tile sets written in the map are named "
+                    + entry.optString("name") + ", this one is " + unique + " by its place: give each one its name");
+        return unique;
+    }
+
+    private static boolean isTaken(String name, Reading reading) {
+        for (TiledObjects.GidRange range : reading.ranges) {
+            if (range.tileSet.getDataName().equals(name))
+                return true;
+        }
+        return false;
     }
 
     private static void readLayers(JSONArray layers, Inherited parent, Reading reading) {

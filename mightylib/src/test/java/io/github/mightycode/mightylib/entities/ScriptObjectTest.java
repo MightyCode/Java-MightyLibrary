@@ -91,7 +91,7 @@ class ScriptObjectTest {
                         .build(),
                 MapObject.builder(6).rectangle(64, 0, 16, 16)
                         .properties(MapProperties.builder().string("LuaScript", "other").build()).build()))));
-        fixture.world.spawnMap(map, 10, 20);
+        fixture.world.spawnMap(fixture.world.instance(map), 10, 20);
         Entity geo = fixture.world.find("geo");
         assertNotNull(geo, fixture.errors());
         return geo;

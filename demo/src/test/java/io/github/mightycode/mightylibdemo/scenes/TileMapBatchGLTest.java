@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.game.TileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.CapturedDrawing;
@@ -76,8 +77,8 @@ class TileMapBatchGLTest {
             TileMap tileMap = Views.engine().resources().getResource(TileMap.class, "map");
             LayersTileMapRenderer leftUp = new LayersTileMapRenderer("texture2D", false);
             LayersTileMapRenderer centered = new LayersTileMapRenderer("texture2D", false);
-            leftUp.setTileMap(tileMap);
-            centered.setTileMap(tileMap);
+            leftUp.setTileMap(new TileMapInstance(tileMap));
+            centered.setTileMap(new TileMapInstance(tileMap));
             Vector2i tile = tileMap.tileSetAtlas().getTileSize();
             Vector2f mapSize = new Vector2f(tileMap.mapWidth() * tile.x, tileMap.mapHeight() * tile.y);
             // The offset of a reference is in whole pixels
@@ -137,8 +138,8 @@ class TileMapBatchGLTest {
             TileMap tileMap = Views.engine().resources().getResource(TileMap.class, "map");
             LayersTileMapRenderer inPixels = new LayersTileMapRenderer("texture2D", false);
             LayersTileMapRenderer inUnits = new LayersTileMapRenderer("texture2D", false);
-            inPixels.setTileMap(tileMap);
-            inUnits.setTileMap(tileMap);
+            inPixels.setTileMap(new TileMapInstance(tileMap));
+            inUnits.setTileMap(new TileMapInstance(tileMap));
             Camera2D pixels = scene.camera2D().copy();
             pixels.setPixelsPerUnit(1);
             pixels.setZoomReference(EDirection.LeftUp);
@@ -187,7 +188,7 @@ class TileMapBatchGLTest {
         try (Views.Scope ignored = Views.enter(scene)) {
             TileMap tileMap = Views.engine().resources().getResource(TileMap.class, "map");
             LayersTileMapRenderer map = new LayersTileMapRenderer("texture2D", false);
-            map.setTileMap(tileMap);
+            map.setTileMap(new TileMapInstance(tileMap));
             Vector2i tile = tileMap.tileSetAtlas().getTileSize();
             Vector2f mapSize = new Vector2f(tileMap.mapWidth() * tile.x, tileMap.mapHeight() * tile.y);
             // Tiles of the map drawn or left out: the same in every view and mode (set by the first sample)

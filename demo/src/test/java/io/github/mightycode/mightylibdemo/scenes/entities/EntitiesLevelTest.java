@@ -408,11 +408,11 @@ class EntitiesLevelTest {
             TileMap map = level.map();
             TileLayer wall = FrontCover.coverOf(map);
             standAt(level, 10, 15);
-            assertFalse(FrontCover.isBehind(map, wall, level.player()), "before it");
+            assertFalse(FrontCover.isBehind(level.tiles(), wall, level.player()), "before it");
             standAt(level, 15, 15);
-            assertTrue(FrontCover.isBehind(map, wall, level.player()), "behind it");
+            assertTrue(FrontCover.isBehind(level.tiles(), wall, level.player()), "behind it");
             standAt(level, 15, 12);
-            assertFalse(FrontCover.isBehind(map, wall, level.player()), "on the planks over it");
+            assertFalse(FrontCover.isBehind(level.tiles(), wall, level.player()), "on the planks over it");
         });
         closeLevels(engine);
     }

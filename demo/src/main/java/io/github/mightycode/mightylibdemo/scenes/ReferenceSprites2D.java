@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -37,7 +38,7 @@ public class ReferenceSprites2D extends Scene {
 
         // The map is drawn from the origin of the world; built once: its animated tiles stay on their first frame
         map = new LayersTileMapRenderer("texture2D", false);
-        map.setTileMap(resources().getResource(TileMap.class, "map"));
+        map.setTileMap(new TileMapInstance(resources().getResource(TileMap.class, "map")));
         map.update();
 
         textures.add(texture("painting", 150, 10, 160, 120));

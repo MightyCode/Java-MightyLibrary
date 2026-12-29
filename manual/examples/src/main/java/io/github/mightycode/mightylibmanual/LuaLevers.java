@@ -62,7 +62,7 @@ public final class LuaLevers {
     public static EntityWorld enter(TileMap map) {
         EntityWorld world = new EntityWorld("scripted-room");
         // The scripts of the map were loaded with it: init(self) of each script runs here
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         world.update(0);
         return world;
     }

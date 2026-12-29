@@ -3,16 +3,25 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.game.TileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderCell;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.TileMapOccluderGrid;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
 import java.util.function.Consumer;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
@@ -39,9 +48,9 @@ class TileMapLayersGLTest {
         inScene(runner, scene -> {
             runner.engine().loadUntilDone();
             LayersTileMapRenderer layers = new LayersTileMapRenderer(EngineResources.TEXTURE_2D, true);
-            TileMap map;
+            TileMapInstance map;
             try (Views.Scope ignored = Views.enter(scene)) {
-                map = Views.engine().resources().getResource(TileMap.class, mapName);
+                map = new TileMapInstance(Views.engine().resources().getResource(TileMap.class, mapName));
                 layers.setTileMap(map);
                 for (String category : layers.getCategories()) {
                     TileMapRenderer renderer = layers.getTileMapRenderer(category);
@@ -65,11 +74,11 @@ class TileMapLayersGLTest {
 
     private static final class Fixture {
         final Scene scene;
-        final TileMap map;
+        final TileMapInstance map;
         final LayersTileMapRenderer layers;
         final Capture capture;
 
-        Fixture(Scene scene, TileMap map, LayersTileMapRenderer layers, Capture capture) {
+        Fixture(Scene scene, TileMapInstance map, LayersTileMapRenderer layers, Capture capture) {
             this.scene = scene;
             this.map = map;
             this.layers = layers;
@@ -136,7 +145,7 @@ class TileMapLayersGLTest {
     @Test
     void aChangedTileIsDrawnAfterTheUpdate(SceneRunner runner) {
         withLayers(runner, "layers", fixture -> {
-            TileMap map = fixture.map;
+            TileMapInstance map = fixture.map;
             try {
                 map.setTileType(0, 2, 1, 1);
                 map.setTileType(0, 0, 0, 2);
@@ -155,7 +164,7 @@ class TileMapLayersGLTest {
 
                 map.setTileType(1, 1, 0, -1);
                 fixture.layers.update();
-                assertEquals(0, fixture.indices("Front"));
+                assertEquals(TILE_INDICES, fixture.indices("Front"), "its place kept, nothing drawn there");
                 CapturedDrawing emptied = fixture.draw(fixture.layers::display);
                 assertColor(RED, fixture.tile(emptied, 1, 0), "Back under the emptied Front tile");
             } finally {
@@ -167,18 +176,47 @@ class TileMapLayersGLTest {
         });
     }
 
+    // One instance for what is drawn, what blocks and what stops the light; another game over the same map sees nothing
+    @Test
+    void aChangedTileIsSeenByTheDrawingTheCollisionsAndTheShadows(SceneRunner runner) {
+        withLayers(runner, "layers", fixture -> {
+            TileMapInstance map = fixture.map;
+            TileMapArcadeGrid collisions = new TileMapArcadeGrid(map, "Back", 0, SCALE,
+                    type -> type >= 0 ? EArcadeCell.SOLID : EArcadeCell.EMPTY);
+            TileMapOccluderGrid shadows = TileMapOccluderGrid.ofTileRule(map, SCALE, tile -> EOccluderCell.OPAQUE, 0);
+            assertEquals(EArcadeCell.EMPTY, collisions.cell(2, 1));
+            assertEquals(EOccluderCell.CLEAR, shadows.cell(2, 1));
+            assertEquals(EArcadeCell.SOLID, collisions.cell(0, 0));
+
+            map.setTileType(0, 2, 1, 1);
+            map.setTileType(0, 0, 0, -1);
+            fixture.layers.update();
+            assertEquals(EArcadeCell.SOLID, collisions.cell(2, 1));
+            assertEquals(EArcadeCell.EMPTY, collisions.cell(0, 0));
+            assertEquals(EOccluderCell.OPAQUE, shadows.cell(2, 1));
+            assertEquals(EOccluderCell.CLEAR, shadows.cell(0, 0));
+            CapturedDrawing changed = fixture.draw(fixture.layers::display);
+            assertColor(GREEN, fixture.tile(changed, 2, 1), "filled tile");
+            assertColor(CLEAR, fixture.tile(changed, 0, 0), "emptied tile");
+
+            fixture.layers.setTileMap(new TileMapInstance(map.map()));
+            assertEquals(5 * TILE_INDICES, fixture.indices("Back"));
+            assertEquals(-1, map.map().getTileType(0, 2, 1));
+        });
+    }
+
     // One change of the map is seen by the renderer of each category, whatever the order of their updates
     @Test
     void everyCategorySeesTheSameChange(SceneRunner runner) {
         withLayers(runner, "layers", fixture -> {
-            TileMap map = fixture.map;
+            TileMapInstance map = fixture.map;
             try {
                 map.setTileType(0, 2, 1, 1);
                 map.setTileType(1, 0, 1, 2);
                 fixture.layers.getTileMapRenderer("Front").update();
                 fixture.layers.getTileMapRenderer("Back").update();
                 assertEquals(6 * TILE_INDICES, fixture.indices("Back"));
-                assertEquals(2 * TILE_INDICES, fixture.indices("Front"));
+                assertEquals(6 * TILE_INDICES, fixture.indices("Front"), "a place for each cell of a layer filled");
                 CapturedDrawing changed = fixture.draw(fixture.layers::display);
                 assertColor(GREEN, fixture.tile(changed, 2, 1), "Back tile");
                 assertColor(BLUE, fixture.tile(changed, 0, 1), "Front tile");
@@ -186,6 +224,64 @@ class TileMapLayersGLTest {
                 map.setTileType(0, 2, 1, -1);
                 map.setTileType(1, 0, 1, -1);
                 fixture.layers.update();
+            }
+        });
+    }
+
+    // Bytes of the texture position, the region and the position of the four corners of a tile
+    private static final long TILE_BYTES = (8 + 16 + 8) * Float.BYTES;
+
+    @Test
+    void aTileChangedSendsItselfAlone(SceneRunner runner) {
+        withLayers(runner, "layers", fixture -> {
+            TileMapInstance map = fixture.map;
+            Runnable update = fixture.layers::update;
+            map.setTileType(0, 0, 0, 1);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "a tile for another one");
+            map.setTileType(0, 0, 0, -1);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "a cell emptied");
+            map.setTileType(0, 0, 0, 2);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "filled again");
+            map.setTileType(0, 0, 0, 1);
+            map.setTileType(0, 0, 0, 0);
+            map.setTileType(0, 1, 0, 1);
+            assertEquals(2 * TILE_BYTES, fixture.capture.uploadedBy(update), "two cells side by side");
+
+            // A cell empty since the start: its whole layer once, then alone too
+            map.setTileType(1, 2, 0, 1);
+            assertTrue(fixture.capture.uploadedBy(update) > TILE_BYTES);
+            map.setTileType(1, 2, 1, 1);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "the next one of the layer");
+        });
+    }
+
+    // Any run of changes: the picture is the one of renderers built from the tiles as they are, drawn alone or batched
+    @ParameterizedTest
+    @ValueSource(strings = { "layers", "animated" })
+    void tilesChangedOneByOneAreDrawnAsBuiltAgain(String name, SceneRunner runner) {
+        withLayers(runner, name, fixture -> {
+            Random random = new Random(11);
+            TileMapInstance map = fixture.map;
+            for (int step = 0; step < 40; ++step) {
+                for (int changes = random.nextInt(4); changes >= 0; --changes)
+                    map.setTileType(random.nextInt(map.map().tileLayerCount()), random.nextInt(map.map().mapWidth()),
+                            random.nextInt(map.map().mapHeight()), random.nextInt(4) - 1);
+                for (String category : fixture.layers.getCategories())
+                    fixture.layers.getTileMapRenderer(category).update(0f);
+
+                LayersTileMapRenderer built = new LayersTileMapRenderer(EngineResources.TEXTURE_2D, true);
+                built.setTileMap(map);
+                for (String category : built.getCategories()) {
+                    built.getTileMapRenderer(category).setScale(new Vector3f(SCALE, SCALE, 1));
+                    built.getTileMapRenderer(category).setPosition(new Vector3f(LEFT, TOP, 0));
+                }
+                for (EBatch2DMode mode : List.of(EBatch2DMode.OFF, EBatch2DMode.ORPHAN)) {
+                    Views.engine().setBatch2DMode(mode);
+                    ImageComparison comparison = ImageComparison.compare(fixture.draw(built::display).image(),
+                            fixture.draw(fixture.layers::display).image(), ImageTolerance.STRICT);
+                    assertEquals(0, comparison.differentPixels(), mode + ", step " + step + ": " + comparison);
+                }
+                built.unload();
             }
         });
     }

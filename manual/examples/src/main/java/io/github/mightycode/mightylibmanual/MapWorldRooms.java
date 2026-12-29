@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.MapWorldPreloader;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
@@ -85,7 +86,7 @@ public class MapWorldRooms extends Scene {
         rooms.update();
         if (rooms.isReady(room) && (shown == null || !shown.getDataName().equals(room))) {
             shown = resources().getResource(TileMap.class, room);
-            slices.setTileMap(shown);
+            slices.setTileMap(new TileMapInstance(shown));
         }
         slices.update();
     }

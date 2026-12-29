@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
@@ -54,7 +55,7 @@ public class ParallaxRoom extends Scene {
     public void launch(String[] args) {
         map = resources().getResource(TileMap.class, "valley");
         slices = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
-        slices.setTileMap(map);
+        slices.setTileMap(new TileMapInstance(map));
         ground = sliceOf("Ground");
         front = sliceOf("Front");
 

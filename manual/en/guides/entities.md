@@ -28,8 +28,9 @@ units, so a tile of 16 pixels at 16 pixels per unit is one unit.
 
 [[example:LeverRoom#world]]
 
-[[api:EntityWorld#spawnMap(TileMap,float,float)|spawnMap]] makes one entity per object that has a factory, in a group
-you can remove later ([[api:EntityWorld#removeGroup|removeGroup]]); the objects without a factory stay data of the map.
+[[api:EntityWorld#instance(TileMap)|instance]] gives the map in play, its tiles as the game has changed them
+([below](#tiles-kept-in-the-save)). [[api:EntityWorld#spawnMap(TileMapInstance,float,float)|spawnMap]] makes one
+entity per object that has a factory, in a group you can remove later ([[api:EntityWorld#removeGroup|removeGroup]]); the objects without a factory stay data of the map.
 The group takes an offset, so two maps can sit side by side. The *links* of the map (a property of type object: the
 `target` of the lever) are resolved before `onAwake`, so `link("target")` already gives the door there.
 
@@ -100,7 +101,26 @@ player can decide to lose a save. What lives only in your scene, such as the pos
 from [[api:Scene#onSaving|onSaving]], called before each write. With `setWriteOnExit(true)` the save played is also
 written when the game stops, but not after a failure of the game, nor when your code calls `System.exit`.
 
-[[api:EntityStates#resetMap|resetMap(name)]] forgets what one room remembers: the key that makes a room new again.
+[[api:EntityStates#resetMap|resetMap(name)]] forgets what one room remembers, its tiles changed included: the key that
+makes a room new again.
+
+## Tiles kept in the save
+
+A wall broken, a hole dug: the states keep the tiles the game changes too, next to those of the entities. The world
+gives the map in play, a [[api:TileMapInstance]], after `setStates`; give the same one to the grid of the physics, to
+`spawnMap` and to the renderer of the map:
+
+[[example:DugGround#enter]]
+
+A tile changed ([Changing tiles](tiled-maps.md#changing-tiles)) is then in the save at its next write, and the room
+entered again, in this run or in another one, shows it. There is nothing to put back yourself. Only the cells that
+differ from the map are written, so a large map barely touched costs a few numbers.
+
+The save names a tile by its tile set and its place in it, and a layer by its id in Tiled. You can go on drawing the
+map after a player has saved: a tile the player changed stays as the player left it, the others follow the new file. What the
+map no longer has, a layer deleted or a tile set taken out, is not shown and is kept in the save. When you rename a tile
+set, the conversion of the save says so: [[api:TileChanges#renameTileset|renameTileset]] on
+[[api:EntityStates#tiles(String)|states().tiles(map)]].
 
 ## Carry, collide, draw
 

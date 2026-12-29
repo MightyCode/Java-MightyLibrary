@@ -6,11 +6,16 @@ import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
 import io.github.mightycode.mightylib.main.ProjectVersion;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.joml.Vector2i;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
@@ -956,6 +961,7 @@ class GameSavesTest {
         keys.getJSONArray("items").put("lamp");
         save.setObject("bag", keys).removeObject("keys").removeObject("absent");
         save.states().move(new EntityId("hall", 1), new EntityId("hall", 9));
+        save.states().tiles("hall").moveLayer(3, 4);
     };
 
     @Test
@@ -963,6 +969,9 @@ class GameSavesTest {
         GameSave old = restart(plugin("game", 1)).create("a");
         old.section("game").values().setInt("coins", 12).setString("key", "red");
         old.states().of(new EntityId("room", 1)).setBool("on", true);
+        TileMap room = new TileMap("room", "room.tmj");
+        room.setLayers(new Vector2i(2, 2), List.of(new TileLayer(new Vector2i(2, 2), new MapLayer.Attributes().id(3))));
+        new TileMapInstance(room, old.states().tiles("room")).setTileType(0, 1, 0, -1);
         done(saves().write());
         String before = disk("a.json");
 
@@ -974,6 +983,7 @@ class GameSavesTest {
         assertFalse(save.section("game").values().has("coins"));
         assertEquals(List.of("red", "lamp"), save.get(BAG).items);
         assertTrue(save.states().of(new EntityId("hall", 9)).getBool("on", false));
+        assertTrue(new JSONArray("[{\"layer\": 4, \"cells\": [1, 0]}]").similar(save.states().tiles("hall").toJson()));
         assertEquals(before, disk("a.json"), "nothing on the disk before the first write");
 
         done(saves().write());

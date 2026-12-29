@@ -99,6 +99,10 @@
    }
   },
   {
+   "id": 6,
+   "type": "Block"
+  },
+  {
    "id": 8,
    "type": "Block",
    "objectgroup": {

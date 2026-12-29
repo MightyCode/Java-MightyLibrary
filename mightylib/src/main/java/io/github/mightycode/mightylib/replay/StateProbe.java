@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.replay;
 
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityGroup;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -68,8 +69,12 @@ final class StateProbe {
         if (scene.isLaunched())
             add("camera2D", Hash(scene.camera2D()));
         for (EntityWorld world : EntityWorlds.of(engine).worlds()) {
-            if (!others.contains(world))
-                add(Name("entities", ranks.computeIfAbsent(world, key -> ++entityWorlds)), Hash(world));
+            if (others.contains(world))
+                continue;
+            int rank = ranks.computeIfAbsent(world, key -> ++entityWorlds);
+            add(Name("entities", rank), Hash(world));
+            // Without map too: a name in one of the two only is not compared
+            add(Name("tiles", rank), HashTiles(world));
         }
         for (ArcadeWorld2D world : ArcadeWorlds.of(engine).worlds()) {
             if (!others.contains(world))
@@ -123,6 +128,15 @@ final class StateProbe {
                     .add(entity.y()).add(entity.width()).add(entity.height()).add(entity.layer())
                     .add(entity.isActive());
         }
+        return hash;
+    }
+
+    // The tiles the game changed, not those of the files
+    private static StateHash HashTiles(EntityWorld world) {
+        StateHash hash = new StateHash();
+        List<EntityGroup> groups = world.groups();
+        for (int i = 0; i < groups.size(); ++i)
+            hash.add(groups.get(i).name()).add(groups.get(i).tiles().changes().hashCode());
         return hash;
     }
 

@@ -58,7 +58,7 @@ class EntityDebugDrawTest {
                 .add("Lever", (object, context) -> context.place(new Entity("lever")))
                 .add("Door", (object, context) -> context.place(new Entity("door")))
                 .build());
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         return world;
     }
 

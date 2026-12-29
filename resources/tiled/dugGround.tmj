@@ -1,0 +1,53 @@
+{
+ "compressionlevel": -1,
+ "width": 18,
+ "height": 5,
+ "infinite": false,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "map",
+ "version": "1.10",
+ "nextlayerid": 2,
+ "nextobjectid": 1,
+ "properties": [
+  {
+   "name": "Title",
+   "type": "string",
+   "value": "The ground dug in SaveSlots2D"
+  },
+  {
+   "name": "pixelsPerUnit",
+   "type": "int",
+   "value": 16
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "entitiesTiles.tsj"
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "Ground",
+   "type": "tilelayer",
+   "width": 18,
+   "height": 5,
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    0, 5, 5, 5, 0, 0, 0, 5, 5, 0, 0, 8, 0, 5, 5, 0, 0, 0,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 7, 7, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 6, 1, 1, 7, 1, 1, 1, 1, 1,
+    1, 1, 7, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 6, 1, 1
+   ]
+  }
+ ]
+}

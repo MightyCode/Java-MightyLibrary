@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
@@ -43,8 +44,10 @@ import static org.lwjgl.glfw.GLFW.*;
  * button in the tweak window), a crate the player pushes, a zone that counts the entities in it into a component of
  * the demo, a platform on a route of the map (a list of points, one with a pause) that carries the player, stopped and
  * started again by its lever and found as it was left, and the command brokenlever of the player script, which makes
- * a lever whose script fails (disabled, shown). The levers are heard from where they are (self:playSound), the player
- * hears (sound.listen).
+ * a lever whose script fails (disabled, shown). A cracked wall closes the way to the exit: a few strikes break it (the
+ * tiles of the map changed by its script, the collisions too), it stays broken when the room is found again, and the
+ * walls broken in the whole game are counted in the save. The levers are heard from where they are (self:playSound),
+ * the player hears (sound.listen).
  */
 public class LuaPlatformer2D extends Scene {
     static final String SLOT = "lua-platformer";
@@ -85,6 +88,7 @@ public class LuaPlatformer2D extends Scene {
                                 + "1 2 3 set the scale of its time to 0.25, 0.5, 1",
                         "Edit scripts/demo/platformer/lever.lua while it runs: the levers keep their state and run "
                                 + "the new code (its version shown)",
+                        "The cracked wall before the exit falls in two strikes, and stays broken in the save",
                         "The lever beside the moving platform stops it and starts it again",
                         "The levers are heard on their side of the player: use headphones")
                 .commands("time",
@@ -97,7 +101,8 @@ public class LuaPlatformer2D extends Scene {
                         "tweak window",
                         "entities list",
                         "sounds",
-                        "lua info");
+                        "lua info",
+                        "map changes " + PlatformerLevel.MAP);
 
         // Not DemoCamera.free: the camera follows the player, who uses the arrows
         setClearColor(24, 26, 36, 1f);
@@ -121,7 +126,7 @@ public class LuaPlatformer2D extends Scene {
         addUpdatable(follow);
 
         slices = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
-        slices.setTileMap(map);
+        slices.setTileMap(level.tiles());
 
         Color4f white = new Color4f(1f, 1f, 1f, 1f);
         status = text(new Vector2f(20, 20), 18, white);
@@ -195,6 +200,7 @@ public class LuaPlatformer2D extends Scene {
                 + "   shutter: " + (level.ask("shutter", "isOpen") ? "open" : "closed")
                 + "\nEnemy: " + (level.ask("enemy", "isPatrolling") ? "patrols" : "waits")
                 + "   in the zone: " + inZone() + "   visits of the room: " + level.visits()
+                + "\nWalls broken in the save: " + wallsBroken()
                 + "\nVersion of lever.lua: " + version(LEVER) + disabled();
     }
 
@@ -203,6 +209,13 @@ public class LuaPlatformer2D extends Scene {
         Entity zone = level.find("zone");
         CounterComponent counter = zone == null ? null : zone.component(CounterComponent.class);
         return counter == null ? 0 : counter.value();
+    }
+
+    // Counted by the script of the walls (wall.lua)
+    private int wallsBroken() {
+        GameSaves saves = engine().saves();
+        return saves.hasCurrent()
+                ? saves.current().section(DemoPlugin.NAMESPACE).values().getInt("walls_broken", 0) : 0;
     }
 
     private String version(String script) {

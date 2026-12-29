@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.entities.combat.Hitbox;
 import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -52,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * script changed during the visit keeps its state, a room found again is posed without reactivation, resetMap, the
  * zone counts what is in it, the broken lever of the command is disabled and the room goes on, the platform on its
  * route of the map stops and starts again by its lever and is found again as it was left, no other ERROR nor WARNING,
+ * the wall before the exit falls under the sword, for the collisions too, and stays broken in the save,
  * the placed sounds are heard from the player, the same run takes the same steps.
  */
 class LuaPlatformerTest {
@@ -66,6 +68,8 @@ class LuaPlatformerTest {
     private static final String LEVER_FILE = "scripts/demo/platformer/lever.lua";
     // The row of the levers and the doors starts at 14, units; the turret shoots at 9
     private static final float EFFECTS_FROM_Y = 12;
+    // The cracked wall before the exit, its rows 12 to 14
+    private static final int WALL_COLUMN = 34;
 
     @TempDir
     Path above;
@@ -93,7 +97,7 @@ class LuaPlatformerTest {
     private PlatformerLevel newLevel() {
         return engine.supply(() -> {
             TileMap map = engine.resources().getResource(TileMap.class, PlatformerLevel.MAP);
-            PlatformerLevel made = new PlatformerLevel(map, new GameSave());
+            PlatformerLevel made = new PlatformerLevel(map, engine.engine().saves().create("lua-platformer"));
             made.world().signals().subscribe("gate", witness);
             return made;
         });
@@ -747,6 +751,64 @@ class LuaPlatformerTest {
         interact();
         steps(10);
         assertTrue(ask("platform", "isRunning"), "started again: " + state());
+        assertNoProblem();
+    }
+
+    private EArcadeCell wallCell(int row) {
+        return engine.supply(() -> level.physics().grid().cell(WALL_COLUMN, row));
+    }
+
+    private int wallsBroken() {
+        return engine.supply(() -> engine.engine().saves().current().section("demo").values()
+                .getInt("walls_broken", 0));
+    }
+
+    // The tiles of the map changed by a script: the wall stops the player, falls under the sword, and the save has both
+    // its tiles and the number of the walls broken
+    @Test
+    void theWallBrokenByTheSwordLetsThePlayerThroughAndStaysBroken() {
+        steps(2);
+        float exitX = engine.supply(() -> entity("exit").x());
+        putPlayerAt(WALL_COLUMN - 1.5f);
+        engine.hold(ActionId.MOVE_RIGHT_2D);
+        steps(30);
+        engine.releaseInputs();
+        assertTrue(engine.supply(() -> player().x() + player().width()) <= WALL_COLUMN + 1e-3f, state());
+        assertEquals(EArcadeCell.SOLID, wallCell(14));
+
+        strike();
+        assertEquals(EArcadeCell.SOLID, wallCell(14), "cracked only");
+        assertEquals(0, wallsBroken());
+        strike();
+        for (int row = 12; row <= 14; ++row)
+            assertEquals(EArcadeCell.EMPTY, wallCell(row), "row " + row + ": " + state());
+        assertEquals(EArcadeCell.SOLID, wallCell(15), "the floor stays");
+        assertEquals(1, wallsBroken());
+        assertNull(engine.supply(() -> level.find("wall")), state());
+
+        // Through it, into the exit: the room made again
+        engine.hold(ActionId.MOVE_RIGHT_2D);
+        waitUntil("the exit reached through the wall at " + exitX, () -> level.visits() == 2, 120);
+        engine.releaseInputs();
+        steps(2);
+        assertEquals(EArcadeCell.EMPTY, wallCell(14), "broken still");
+        assertNull(engine.supply(() -> level.find("wall")), "its object makes no entity anymore");
+
+        // The save written and read, by another level
+        String written = engine.supply(() -> engine.engine().saves().current().toJson().toString());
+        GameSave read = engine.readSave(written).save();
+        engine.run(() -> {
+            level.close();
+            level = new PlatformerLevel(level.map(), read);
+        });
+        assertEquals(EArcadeCell.EMPTY, wallCell(12));
+        assertEquals(1, read.section("demo").values().getInt("walls_broken", 0));
+
+        // The room as new: the wall stands again, the count of the game stays
+        engine.run(() -> level.resetMap());
+        assertEquals(EArcadeCell.SOLID, wallCell(12));
+        assertNotNull(engine.supply(() -> level.find("wall")));
+        assertEquals(1, wallsBroken());
         assertNoProblem();
     }
 

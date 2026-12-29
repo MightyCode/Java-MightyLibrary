@@ -22,12 +22,14 @@ import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * Draws the layers of one category or one slice of a tile map in one mesh, only the tiles in view. An animated tile rewrites only
- * its texture coordinates; a tile changed by the code rebuilds the mesh at the next update.
+ * its texture coordinates, a tile changed by the game only itself, at the next update.
  */
 public final class TileMapRenderer extends MeshRenderer {
     // Tile of the map using an animation: where it is in the buffers, to update only its texture position, and its own
@@ -116,6 +118,8 @@ public final class TileMapRenderer extends MeshRenderer {
     // Offset of the left top corner of the map from the position of the renderer, set by the reference
     private final Vector2f referenceOffset;
     private EDirection reference;
+    // The map in play, its tiles, and its map
+    private TileMapInstance tiles;
     private TileMap tilemap;
     // Version of the map content (load, reload) and of its tiles the tiles were built with
     private int tileMapVersion;
@@ -144,7 +148,18 @@ public final class TileMapRenderer extends MeshRenderer {
     // layer (layer by layer, rows from the top; one more at the end), and the grid they were built with
     private int[] tilesColumn = new int[0];
     private int[] rowStarts = new int[]{0};
-    private int builtLayers, builtRows, builtColumns;
+    private int builtFirstLayer, builtLayers, builtRows, builtColumns;
+    // The layers (of those built) with a place in the arrays for every cell: those an empty cell of which was filled
+    private boolean[] fullLayers = new boolean[0];
+    // The places that draw nothing (a cell emptied since the build, an empty one of a full layer), those of animated tiles
+    private final BitSet emptyPlaces = new BitSet();
+    private final BitSet animatedPlaces = new BitSet();
+    // Of one update: the places written again, whether everything is to be built again
+    private static final int UPLOADS = 64;
+    private int[] changedPlaces = new int[16];
+    private int changedCount;
+    private boolean rebuildNeeded;
+    private final TileMapInstance.IChangedTile changeTile = this::changeTile;
     // Reused by each batched draw: the clip transform of the map, the box of the view, the visible range
     private final Matrix4f clip = new Matrix4f();
     private final Vector4f viewBox = new Vector4f();
@@ -220,11 +235,12 @@ public final class TileMapRenderer extends MeshRenderer {
         return this.reference;
     }
 
-    public void setTilemap(TileMap tilemap) {
+    public void setTilemap(TileMapInstance tiles) {
         reset();
-        this.tilemap = tilemap;
+        this.tiles = tiles;
+        this.tilemap = tiles.map();
         this.tileMapVersion = tilemap.getVersion();
-        this.builtTilesVersion = tilemap.tilesVersion();
+        this.builtTilesVersion = tiles.tilesVersion();
         this.tileSetAtlas = tilemap.tileSetAtlas();
         // The same element as the one a batch listing the map sends during the loading
         atlasTexture = glResources().addElementOrReturnIfPresent(Texture.class, tilemap.createGLElement(), tilemap.glElementName());
@@ -263,8 +279,8 @@ public final class TileMapRenderer extends MeshRenderer {
         }
     }
 
-    public TileMap getTileMap(){
-        return tilemap;
+    public TileMapInstance getTileMap(){
+        return tiles;
     }
 
     private void loadGeneralInformation() {
@@ -303,13 +319,24 @@ public final class TileMapRenderer extends MeshRenderer {
             layerIndexTo = -1;
         }
 
+        builtFirstLayer = layerIndexFrom;
+        builtLayers = Math.max(0, layerIndexTo - layerIndexFrom + 1);
+        builtRows = tilemap.mapHeight();
+        builtColumns = tilemap.mapWidth();
+        if (fullLayers.length != builtLayers)
+            fullLayers = new boolean[builtLayers];
+
         int tileNumber = 0;
         for (int layer = layerIndexFrom; layer <= layerIndexTo; ++layer) {
             if (!tilemap.tileLayer(layer).isVisible())
                 continue;
-            for (int y = 0; y < tilemap.mapHeight(); ++y)
-                for (int x = 0; x < tilemap.mapWidth(); ++x)
-                    if (tilemap.getTileType(layer, x, y) >= 0)
+            if (fullLayers[layer - layerIndexFrom]) {
+                tileNumber += builtRows * builtColumns;
+                continue;
+            }
+            for (int y = 0; y < builtRows; ++y)
+                for (int x = 0; x < builtColumns; ++x)
+                    if (tileSetAtlas.getTileSetIndexRelatedTo(tiles.getTileType(layer, x, y)) >= 0)
                         ++tileNumber;
         }
         int tileCount = 0;
@@ -319,14 +346,9 @@ public final class TileMapRenderer extends MeshRenderer {
         tilesTextureRegion = new float[tileNumber * SIZE_REGIONS];
         tilesPosition = new float[tileNumber * 8];
         tilesColumn = new int[tileNumber];
-
-        int rawTileType;
-        int tileType;
-
-        builtLayers = java.lang.Math.max(0, layerIndexTo - layerIndexFrom + 1);
-        builtRows = tilemap.mapHeight();
-        builtColumns = tilemap.mapWidth();
         rowStarts = new int[builtLayers * builtRows + 1];
+        emptyPlaces.clear();
+        animatedPlaces.clear();
 
         // Rebuilt from scratch below, otherwise the lists would grow at each reload
         for (AnimatedTile animatedTile : animatedTiles)
@@ -335,55 +357,22 @@ public final class TileMapRenderer extends MeshRenderer {
         for (int layer = layerIndexFrom; layer <= layerIndexTo; ++layer) {
             // An invisible layer: its rows empty
             boolean visible = tilemap.tileLayer(layer).isVisible();
-            for (int y = 0; y < tilemap.mapHeight(); ++y) {
+            boolean full = fullLayers[layer - layerIndexFrom];
+            for (int y = 0; y < builtRows; ++y) {
                 rowStarts[(layer - layerIndexFrom) * builtRows + y] = tileCount;
-                for (int x = 0; visible && x < tilemap.mapWidth(); ++x) {
-                    rawTileType = tilemap.getTileType(layer, x, y);
-
-                    if (rawTileType < 0)
+                for (int x = 0; visible && x < builtColumns; ++x) {
+                    int type = tiles.getTileType(layer, x, y);
+                    int tileSetIndex = tileSetAtlas.getTileSetIndexRelatedTo(type);
+                    if (tileSetIndex < 0 && !full)
                         continue;
-
-                    int tileSetIndex = tileSetAtlas.getTileSetIndexRelatedTo(rawTileType);
-
-                    if (tileSetIndex == -1)
-                        continue;
-
-                    rawTileType -= tileSetAtlas.getStartId(tileSetIndex);
-
-                    TileSet tileSet = tileSetAtlas.getTileSet(tileSetIndex);
-
-                    AnimatedTile animatedTile = animatedTile(tileSetIndex, tileSet, rawTileType);
-                    int rotation = 0, flip = 0;
-                    if (animatedTile != null) {
-                        if (animatedTile.getAnimationData().getReferenceId() != rawTileType) {
-                            rotation = tileSet.getTileRotation(rawTileType);
-                            flip = tileSet.getTileFlip(rawTileType);
-                        }
-                        rawTileType = animatedTile.getCurrentTileId();
-                        animatedTile.addConcernedTile(new AnimatedTileInstance(tileCount, rotation, flip));
-                    }
-
-                    tileType = tileSet.getConvertedId(rawTileType);
 
                     setTilesIndices(tilesIndices, tileCount);
                     tilesColumn[tileCount] = x;
-
-                    Vector4f rect = getTilePosition(x, y);
-
-                    setTilePosition(tilesPosition, tileCount, rect);
-
-                    Vector2i tileTexturePosition = getTilePosition(tileType, tileSetsNumber[tileSetIndex]);
-
-                    Vector4f tileTextureRect = getTileTextureRect(tileTexturePosition, tileSetIndex);
-
-                    setTextureRegion(tilesTextureRegion, tileCount * SIZE_REGIONS, tileTextureRect);
-                    setTexturePosition(tilesTexturePosition, tileCount * SIZE_COORDINATES,
-                            tileTextureRect,
-                            tileSet.getTileRotation(rawTileType),
-                            tileSet.getTileFlip(rawTileType));
-                    orientTexturePosition(tilesTexturePosition, tileCount * SIZE_COORDINATES, rotation, flip,
-                            shownCorners);
-
+                    // The arrays are new: an empty place has its corners at one point
+                    if (tileSetIndex < 0)
+                        emptyPlaces.set(tileCount);
+                    else
+                        writeTile(tileCount, type, tileSetIndex, x, y);
                     ++tileCount;
                 }
             }
@@ -395,6 +384,103 @@ public final class TileMapRenderer extends MeshRenderer {
         getMesh().updateVbo(tilesTexturePosition, textureIndex);
         getMesh().updateVbo(tilesTextureRegion, regionIndex);
         getMesh().updateVbo(tilesPosition, positionIndex);
+    }
+
+    // The tile of this type (of the tile set at this index) in the arrays, at this place of theirs
+    private void writeTile(int place, int type, int tileSetIndex, int x, int y) {
+        int rawTileType = type - tileSetAtlas.getStartId(tileSetIndex);
+        TileSet tileSet = tileSetAtlas.getTileSet(tileSetIndex);
+
+        AnimatedTile animatedTile = animatedTile(tileSetIndex, tileSet, rawTileType);
+        int rotation = 0, flip = 0;
+        if (animatedTile != null) {
+            if (animatedTile.getAnimationData().getReferenceId() != rawTileType) {
+                rotation = tileSet.getTileRotation(rawTileType);
+                flip = tileSet.getTileFlip(rawTileType);
+            }
+            rawTileType = animatedTile.getCurrentTileId();
+            animatedTile.addConcernedTile(new AnimatedTileInstance(place, rotation, flip));
+            animatedPlaces.set(place);
+        }
+
+        setTilePosition(tilesPosition, place, getTilePosition(x, y));
+
+        Vector2i tileTexturePosition = getTilePosition(tileSet.getConvertedId(rawTileType), tileSetsNumber[tileSetIndex]);
+        Vector4f tileTextureRect = getTileTextureRect(tileTexturePosition, tileSetIndex);
+        setTextureRegion(tilesTextureRegion, place * SIZE_REGIONS, tileTextureRect);
+        setTexturePosition(tilesTexturePosition, place * SIZE_COORDINATES, tileTextureRect,
+                tileSet.getTileRotation(rawTileType), tileSet.getTileFlip(rawTileType));
+        orientTexturePosition(tilesTexturePosition, place * SIZE_COORDINATES, rotation, flip, shownCorners);
+    }
+
+    // ---- Tiles changed since the build ----
+
+    // Writes the tiles changed since the version built, false when everything is to be built again
+    private boolean changeTiles() {
+        changedCount = 0;
+        rebuildNeeded = false;
+        if (!tiles.changedSince(builtTilesVersion, changeTile) || rebuildNeeded)
+            return false;
+        uploadChangedPlaces();
+        return true;
+    }
+
+    private void changeTile(int layerNumber, int x, int y) {
+        int layer = layerNumber - builtFirstLayer;
+        if (layer < 0 || layer >= builtLayers || !tilemap.tileLayer(layerNumber).isVisible())
+            return;
+
+        int rowIndex = layer * builtRows + y;
+        int place = TileVisibility.FirstInRow(tilesColumn, rowStarts[rowIndex], rowStarts[rowIndex + 1], x);
+        boolean hasPlace = place < rowStarts[rowIndex + 1] && tilesColumn[place] == x;
+        int type = tiles.getTileType(layerNumber, x, y);
+        int tileSetIndex = tileSetAtlas.getTileSetIndexRelatedTo(type);
+        if (!hasPlace) {
+            // The next cells filled in this layer will have their place
+            if (tileSetIndex >= 0) {
+                fullLayers[layer] = true;
+                rebuildNeeded = true;
+            }
+            return;
+        }
+
+        // The lists of the animated tiles hold their places
+        boolean animated = tileSetIndex >= 0 && animatedTile(tileSetIndex, tileSetAtlas.getTileSet(tileSetIndex),
+                type - tileSetAtlas.getStartId(tileSetIndex)) != null;
+        if (animated || animatedPlaces.get(place))
+            rebuildNeeded = true;
+        if (rebuildNeeded)
+            return;
+
+        if (tileSetIndex >= 0) {
+            emptyPlaces.clear(place);
+            writeTile(place, type, tileSetIndex, x, y);
+        } else {
+            emptyPlaces.set(place);
+            Arrays.fill(tilesPosition, place * SIZE_COORDINATES, (place + 1) * SIZE_COORDINATES, 0f);
+        }
+        if (changedCount == changedPlaces.length)
+            changedPlaces = Arrays.copyOf(changedPlaces, 2 * changedCount);
+        changedPlaces[changedCount++] = place;
+    }
+
+    // The places close to each other in one upload: never many more than UPLOADS, however many tiles changed
+    private void uploadChangedPlaces() {
+        Arrays.sort(changedPlaces, 0, changedCount);
+        int gap = changedCount <= UPLOADS ? UPLOADS : Math.max(UPLOADS, tilesColumn.length / UPLOADS);
+        for (int first = 0; first < changedCount; ) {
+            int last = first;
+            while (last + 1 < changedCount && changedPlaces[last + 1] - changedPlaces[last] <= gap)
+                ++last;
+
+            int start = changedPlaces[first], count = changedPlaces[last] - start + 1;
+            getMesh().updateVboPart(tilesTexturePosition, textureIndex, start * SIZE_COORDINATES, count * SIZE_COORDINATES);
+            getMesh().updateVboPart(tilesTextureRegion, regionIndex, start * SIZE_REGIONS, count * SIZE_REGIONS);
+            getMesh().updateVboPart(tilesPosition, positionIndex, start * SIZE_COORDINATES, count * SIZE_COORDINATES);
+            first = last + 1;
+        }
+        if (Logger.isGLErrorCheck())
+            Logger.CheckOpenGLError("Upload of the tiles changed in a map");
     }
 
     /**
@@ -410,7 +496,8 @@ public final class TileMapRenderer extends MeshRenderer {
         visibleTiles();
         int firstColumn = visibleRange[0], lastColumn = visibleRange[1];
         int firstRow = visibleRange[2], lastRow = visibleRange[3];
-        int total = rowStarts[rowStarts.length - 1];
+        int total = rowStarts[rowStarts.length - 1] - emptyPlaces.cardinality();
+        boolean allDrawn = emptyPlaces.isEmpty();
         if (firstColumn > lastColumn || firstRow > lastRow) {
             Engine.current().stats().countTiles(total, 0);
             return true;
@@ -431,6 +518,8 @@ public final class TileMapRenderer extends MeshRenderer {
                 int end = rowStarts[rowIndex + 1];
                 int tile = TileVisibility.FirstInRow(tilesColumn, rowStarts[rowIndex], end, firstColumn);
                 for (; tile < end && tilesColumn[tile] <= lastColumn; ++tile) {
+                    if (!allDrawn && emptyPlaces.get(tile))
+                        continue;
                     int at = tile * SIZE_COORDINATES;
                     int region = tile * SIZE_REGIONS;
                     batch.textureRegion(tilesTextureRegion[region], tilesTextureRegion[region + 1],
@@ -494,7 +583,8 @@ public final class TileMapRenderer extends MeshRenderer {
                 return;
 
             tileMapVersion = tilemap.getVersion();
-            builtTilesVersion = tilemap.tilesVersion();
+            builtTilesVersion = tiles.tilesVersion();
+            fullLayers = new boolean[0];
             loadGeneralInformation();
             loadTileMapInformation();
         }
@@ -511,12 +601,17 @@ public final class TileMapRenderer extends MeshRenderer {
             }
         }
 
-        // A tile changed since the build needs a full rebuild, an animation only changes texture positions
-        if (tilemap.tilesVersion() != builtTilesVersion) {
-            builtTilesVersion = tilemap.tilesVersion();
-            loadTileMapInformation();
+        int tilesVersion = tiles.tilesVersion();
+        if (tilesVersion != builtTilesVersion) {
+            boolean changed = changeTiles();
+            builtTilesVersion = tilesVersion;
+            if (!changed) {
+                loadTileMapInformation();
+                return;
+            }
         }
-        else if (animationChanged) {
+        // An animation only changes texture positions
+        if (animationChanged) {
             getMesh().updateVbo(tilesTexturePosition, textureIndex);
             getMesh().updateVbo(tilesTextureRegion, regionIndex);
         }
@@ -684,9 +779,13 @@ public final class TileMapRenderer extends MeshRenderer {
 
     public void reset() {
         this.tilemap = null;
+        this.tiles = null;
         tilesColumn = new int[0];
         rowStarts = new int[]{0};
         builtLayers = 0;
+        fullLayers = new boolean[0];
+        emptyPlaces.clear();
+        animatedPlaces.clear();
         this.tileSetAtlas = null;
         getMesh().setEbo(new int[0]);
         getMesh().updateVbo(new float[0], positionIndex);

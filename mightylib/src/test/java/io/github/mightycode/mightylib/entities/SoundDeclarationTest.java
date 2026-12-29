@@ -236,11 +236,11 @@ class SoundDeclarationTest {
             return entity;
         }).add("Sound", new MapSoundFactory()).build());
         // The lever is awake before the machine
-        fixture.world.spawnMap(MapSoundFactoryTest.room(
+        fixture.world.spawnMap(fixture.world.instance(MapSoundFactoryTest.room(
                 MapObject.builder(1).className("Lever").name("lever").rectangle(0, 0, 1, 1)
                         .properties(MapProperties.builder().object("Machine", 2).build()).build(),
                 MapObject.builder(2).className("Sound").name("machine").point(5, 0)
-                        .properties(MapProperties.builder().string("Sound", LONG).build()).build()), 0, 0);
+                        .properties(MapProperties.builder().string("Sound", LONG).build()).build())), 0, 0);
         SoundComponent machine = soundOf(fixture.world.find("machine"));
         assertFalse(machine.isPlaying(), fixture.errors());
         sounds.tick(TICK);
@@ -290,9 +290,9 @@ class SoundDeclarationTest {
             entity.add(new ScriptComponent("coin", object.properties()));
             return entity;
         }).build());
-        EntityGroup room = fixture.world.spawnMap(MapSoundFactoryTest.room(
+        EntityGroup room = fixture.world.spawnMap(fixture.world.instance(MapSoundFactoryTest.room(
                 MapObject.builder(1).className("Coin").name("left").point(0, 0).build(),
-                MapObject.builder(2).className("Coin").name("taken").point(0, 0).build()), 0, 0);
+                MapObject.builder(2).className("Coin").name("taken").point(0, 0).build())), 0, 0);
         fixture.world.remove(fixture.world.find("taken"));
         sounds.tick(TICK);
         assertEquals(1, sounds.plays(), "taken in its room");

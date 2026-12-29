@@ -15,6 +15,7 @@ import org.lwjgl.BufferUtils;
 
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 
 import static org.lwjgl.opengl.ARBVertexArrayObject.glBindVertexArray;
 import static org.lwjgl.opengl.GL32.*;
@@ -256,6 +257,22 @@ public class Mesh {
         bind();
         glBindBuffer(GL_ARRAY_BUFFER, vbos.get(vboPosition));
         glBufferSubData(GL_ARRAY_BUFFER, startIndex, vertices);
+    }
+
+    /**
+     * Sends a part of the vbo again: count values from start (a number of values, not of bytes), read at the same place
+     * of an array that holds the whole vbo. Like updateVbo with a copy on the CPU.
+     */
+    public final void updateVboPart(float[] vertices, int vboPosition, int start, int count) {
+        if (cpuData != null) {
+            updateSubVbo(Arrays.copyOfRange(vertices, start, start + count), vboPosition, start * Float.BYTES);
+            return;
+        }
+
+        Engine.current().stats().countBufferUpload((long) count * Float.BYTES);
+        bind();
+        glBindBuffer(GL_ARRAY_BUFFER, vbos.get(vboPosition));
+        glBufferSubData(GL_ARRAY_BUFFER, (long) start * Float.BYTES, uploadBuffer(vertices, start, count));
     }
 
     public final void updateSubVbo(int[] vertices, int vboPosition, int startIndex){

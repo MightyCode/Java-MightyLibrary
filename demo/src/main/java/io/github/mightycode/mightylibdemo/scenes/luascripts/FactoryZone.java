@@ -42,7 +42,7 @@ public final class FactoryZone {
     public FactoryZone(TileMap map, float x, float y) {
         world = new EntityWorld("factory")
                 .setFactories(EntityFactories.builder().add("Steam", new MapParticlesFactory()).build());
-        world.spawnMap(map, x, y);
+        world.spawnMap(world.instance(map), x, y);
     }
 
     /** Only what is near the view of the camera is updated from now on. */

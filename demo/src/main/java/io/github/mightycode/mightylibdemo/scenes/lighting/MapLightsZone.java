@@ -34,7 +34,7 @@ public final class MapLightsZone {
         for (int i = 0; i < 4; ++i)
             shapes.rectangle(x + 40 + i * 140, y + 120, 80, 220, new Color4f(0.6f, 0.65f, 0.7f, 1f));
 
-        world.spawnMap(map(), x, y);
+        world.spawnMap(world.instance(map()), x, y);
 
         Entity platform = MovingPlatform.of(x + 60, x + 460, y + 300, 80, 12);
         platform.add(new SpriteComponent(ZoneShapes.rectangleOf(80, 12, new Color4f(0.3f, 0.3f, 0.35f, 1f))))

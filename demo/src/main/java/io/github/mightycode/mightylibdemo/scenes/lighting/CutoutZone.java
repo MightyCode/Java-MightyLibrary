@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -58,9 +59,10 @@ public final class CutoutZone {
     public CutoutZone(Lighting2D lighting, EntityWorld world, ZoneShapes shapes, Torches torches, TileMap map,
                       Cutout2D cutout, int x, int y) {
         shapes.rectangle(x, y, WIDTH, HEIGHT, new Color4f(0.5f, 0.47f, 0.42f, 1f));
-        TileMapArcadeGrid walls = layerGrid(map, 0).setOrigin(x, y);
-        TileMapArcadeGrid hollow = layerGrid(map, 1).setOrigin(x, y);
-        TileMapArcadeGrid bridge = layerGrid(map, 2).setOrigin(x, y);
+        TileMapInstance tiles = new TileMapInstance(map);
+        TileMapArcadeGrid walls = layerGrid(tiles, 0).setOrigin(x, y);
+        TileMapArcadeGrid hollow = layerGrid(tiles, 1).setOrigin(x, y);
+        TileMapArcadeGrid bridge = layerGrid(tiles, 2).setOrigin(x, y);
         ArcadeWorld2D physics = new ArcadeWorld2D("cutout").setPixelsPerUnit(1);
         room = new CutoutRoom(walls, hollow, bridge, physics);
         this.cutout = cutout.setSet(room.set()).setEdge(EDGES[edge]);
@@ -68,13 +70,13 @@ public final class CutoutZone {
         // One slice per layer (object layers between them): the hollow wall outside the zones, the bridge inside, the
         // foreground outside (drawn after the entities)
         layers = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
-        layers.setTileMap(map);
+        layers.setTileMap(tiles);
         layers.setPosition(new Vector3f(x, y, 0f));
         layers.setCutout(1, ECutoutSide.OUTSIDE);
         layers.setCutout(2, ECutoutSide.INSIDE);
         layers.setCutout(FOREGROUND, ECutoutSide.OUTSIDE);
         // The walls whole, the hollow wall and the bridge cut as their collisions; the foreground stops nothing
-        lighting.addOccluderGrid(TileMapOccluderGrid.ofProperty(map, TILE, "Opaque", 0).setOrigin(x, y));
+        lighting.addOccluderGrid(TileMapOccluderGrid.ofProperty(tiles, TILE, "Opaque", 0).setOrigin(x, y));
         for (IOccluderGrid2D grid : room.shadowGrids())
             lighting.addOccluderGrid(grid);
         // Behind the hollow wall, and in the pit under the bridge: the bridge in a zone stops its light
@@ -98,8 +100,8 @@ public final class CutoutZone {
     }
 
     // A tile layer of the map as an arcade grid: any tile is solid
-    private static TileMapArcadeGrid layerGrid(TileMap map, int layer) {
-        return new TileMapArcadeGrid(map, TileLayer.DEFAULT_CATEGORY_NAME, layer, TILE,
+    private static TileMapArcadeGrid layerGrid(TileMapInstance tiles, int layer) {
+        return new TileMapArcadeGrid(tiles, TileLayer.DEFAULT_CATEGORY_NAME, layer, TILE,
                 number -> number >= 0 ? EArcadeCell.SOLID : EArcadeCell.EMPTY);
     }
 

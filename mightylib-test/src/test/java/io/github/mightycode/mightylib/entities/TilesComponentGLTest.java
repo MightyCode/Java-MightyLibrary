@@ -200,7 +200,7 @@ class TilesComponentGLTest {
             assertShaft(runner.captureDrawing(world::draw).image(), 32, 32, 1000, "held by a batch");
         });
         inWorld(runner, List.of("sheet", "room"), world -> {
-            world.spawnMap(Views.engine().resources().getResource(TileMap.class, "kitRoom"), 0, 0);
+            world.spawnMap(world.instance(Views.engine().resources().getResource(TileMap.class, "kitRoom")), 0, 0);
             assertEquals(1, world.entities().size());
             assertShaft(runner.captureDrawing(world::draw).image(), 32, 32, 1000, "held by a map");
         });

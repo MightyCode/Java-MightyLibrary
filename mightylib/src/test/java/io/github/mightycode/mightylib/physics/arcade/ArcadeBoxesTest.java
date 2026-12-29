@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileShape;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -136,7 +137,7 @@ class ArcadeBoxesTest {
     }
 
     // 10 x 6 tiles: a decoration layer (0) over a ground layer (1) with a floor of whole tiles on the row 5
-    private static TileMap map() throws ReflectiveOperationException {
+    private static TileMapInstance map() throws ReflectiveOperationException {
         Vector2i size = new Vector2i(10, 6);
         TileLayer decoration = layer(size, 1), ground = layer(size, 2);
         for (int x = 0; x < 10; ++x)
@@ -145,7 +146,7 @@ class ArcadeBoxesTest {
         map.addTileset(tileSet(), 0);
         map.setTileSize(16, 16);
         map.setLayers(size, List.of(decoration, ground));
-        return map;
+        return new TileMapInstance(map);
     }
 
     private static EArcadeCell rule(MapProperties properties) {
@@ -154,7 +155,7 @@ class ArcadeBoxesTest {
 
     @Test
     void zonesOfTheTilesAreTheBoxesOfTheirCells() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 3, 4, 0);
         // Flipped vertically: the top half
         map.setTileType(1, 5, 4, 8);
@@ -182,7 +183,7 @@ class ArcadeBoxesTest {
 
     @Test
     void zoneThatIsNotARectangleWarnedOncePerTile() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 2, 4, 16);
         map.setTileType(1, 6, 4, 16 + 4);
         TileMapArcadeGrid grid = TileMapArcadeGrid.ofTileRule(map, 16, ArcadeBoxesTest::rule, 1);
@@ -258,7 +259,7 @@ class ArcadeBoxesTest {
         run(world, actors, 300);
         Allocations.assertNoAllocationPerOperation(count -> run(world, actors, count), 240);
 
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 3, 4, 0);
         map.setTileType(1, 5, 4, 8);
         List<ArcadeBody> onMap = new ArrayList<>();

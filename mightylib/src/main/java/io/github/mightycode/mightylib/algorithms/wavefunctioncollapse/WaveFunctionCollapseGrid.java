@@ -1,13 +1,12 @@
 package io.github.mightycode.mightylib.algorithms.wavefunctioncollapse;
 
-import io.github.mightycode.mightylib.resources.map.TileLayer;
-import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import org.joml.Vector2i;
 
 import java.util.*;
 
 public final class WaveFunctionCollapseGrid {
-    private final TileMap map;
+    private final TileMapInstance tiles;
     private final Vector2i mapSize;
 
     private final WaveCollapseRules rule;
@@ -20,24 +19,14 @@ public final class WaveFunctionCollapseGrid {
     private final Map<Integer, List<Vector2i>> minimumPossibleTilePositions;
 
     /**
-     * An empty grid; every choice is drawn from this generator: the same seed gives the same map.
+     * Empties the first tile layer of the map, then fills it: the map has its layers and the tile sets of the rules, its
+     * first types those of the rules. Every choice is drawn from this generator: the same seed gives the same map.
      */
-    public WaveFunctionCollapseGrid(WaveCollapseRules rule, TileMap map, Vector2i mapSize, Random random) {
+    public WaveFunctionCollapseGrid(WaveCollapseRules rule, TileMapInstance tiles, Random random) {
         this.random = Objects.requireNonNull(random, "random");
         this.rule = rule;
-        this.map = map;
-        this.mapSize = mapSize;
-
-        TileLayer layer = new TileLayer(mapSize);
-
-        TileLayer[] layers = new TileLayer[1];
-        layers[0] = layer;
-
-        map.setInformation(mapSize, layers, null, null);
-        // A new layer is filled with the tile 0: the cells are empty until they are collapsed
-        for (int y = 0; y < mapSize.y; ++y)
-            for (int x = 0; x < mapSize.x; ++x)
-                layer.setTileType(x, y, -1);
+        this.tiles = tiles;
+        this.mapSize = tiles.map().getMapSize();
 
         availableTiles = newTileLists(mapSize.y, mapSize.x);
         for (int y = 0; y < mapSize.y; ++y) {
@@ -48,7 +37,7 @@ public final class WaveFunctionCollapseGrid {
 
         minimumPossibleTilePositions = new TreeMap<>();
 
-        init();
+        reset();
     }
 
     private void init() {
@@ -72,7 +61,7 @@ public final class WaveFunctionCollapseGrid {
     public void reset(){
         for (int x = 0; x < mapSize.x; ++x) {
             for (int y = 0; y < mapSize.y; ++y) {
-                map.setTileType(0, x, y, -1);
+                tiles.setTileType(0, x, y, -1);
             }
         }
 
@@ -94,7 +83,7 @@ public final class WaveFunctionCollapseGrid {
     }
 
     private void setTileAt(int x, int y, int tileId){
-        map.setTileType(0, x, y, tileId);
+        tiles.setTileType(0, x, y, tileId);
 
         if (tileId != -1) {
             availableTiles[y][x].clear();

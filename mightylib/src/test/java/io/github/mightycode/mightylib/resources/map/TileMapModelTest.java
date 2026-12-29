@@ -50,7 +50,7 @@ class TileMapModelTest {
         TileLayer front = tiles("Foreground", 4);
 
         map.setLayers(SIZE, List.of(back, back2, objects, front));
-        map.setTileType(2, 1, 1, 5);
+        front.setTileType(1, 1, 5);
         map.setProperties(MapProperties.builder().className("Room").decimal("Lighting", 0.5).build());
 
         assertEquals(List.of(back, back2, objects, front), map.layers());

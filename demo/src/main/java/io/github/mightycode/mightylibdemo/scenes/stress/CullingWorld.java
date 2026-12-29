@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.utils.math.geometry.Polygon;
@@ -55,7 +56,7 @@ public final class CullingWorld {
         Random random = new Random(SEED);
 
         map = new LayersTileMapRenderer("texture2D", false);
-        map.setTileMap(resources.getResource(TileMap.class, "map"));
+        map.setTileMap(new TileMapInstance(resources.getResource(TileMap.class, "map")));
 
         for (int i = 0; i < 500; ++i) {
             RectangleRenderer rectangle = new RectangleRenderer(i % 3 == 0 ? "colorShape2D" : "texture2D");

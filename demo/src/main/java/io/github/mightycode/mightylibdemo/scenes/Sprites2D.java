@@ -120,6 +120,11 @@ public class Sprites2D extends Scene {
         zones.place(name, rect[0], rect[1], rect[2], rect[3]);
     }
 
+    // For its test
+    TilesZone tilesZone() {
+        return tiles;
+    }
+
     @Override
     public void update() {
         super.update();

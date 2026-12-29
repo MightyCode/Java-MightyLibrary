@@ -23,18 +23,14 @@ import java.util.Set;
 
 /**
  * A tile map as a resource: its layers in drawing order ({@link #layers()}, the back ones first), of tiles over tile
- * sets ({@link TileLayer}, changed by the code tile by tile, each change raising its version), of objects
- * ({@link ObjectLayer}, read only) or of an image ({@link ImageLayer}), and its properties. The tile layers are numbered
- * among themselves (the layer number of getTileType and setTileType); the categories of the engine's format are named
- * ranges of them.
+ * sets ({@link TileLayer}), of objects ({@link ObjectLayer}) or of an image ({@link ImageLayer}), and its properties.
+ * The tile layers are numbered among themselves (the layer number of getTileType); the categories of the engine's
+ * format are named ranges of them.
+ * <p>
+ * Shared by all that uses it, it never changes once loaded: a game draws, reads and changes its tiles through a
+ * {@link TileMapInstance}.
  */
 public final class TileMap extends SingleSourceDataType {
-    // Increased at each tile changed and at each reload (main thread): readers compare it to the version they used
-    private int tilesVersion;
-    // Tile changes made by the code since the map was loaded or reloaded (a tile changed twice counts twice): lost by
-    // a reload, which reports them
-    private int tileChanges;
-
     private final Vector2i mapSize;
     private final TileSetAtlas tileSetAtlas;
 
@@ -97,8 +93,7 @@ public final class TileMap extends SingleSourceDataType {
         return new TileMap(getTypeSetUp(), getDataName(), path());
     }
 
-    // The atlas objects stay the same (used by the renderers): only their content is exchanged.
-    // The file wins: the changes made by the code to the previous version are lost, and reported.
+    // The atlas objects stay the same (used by the renderers): only their content is exchanged
     @Override
     protected void swapContent(DataType copy) {
         TileMap other = (TileMap) copy;
@@ -149,18 +144,25 @@ public final class TileMap extends SingleSourceDataType {
         other.layersCategoriesTo = layersCategoriesTo;
         layersCategoriesFrom = otherFrom;
         layersCategoriesTo = otherTo;
-
-        if (tileChanges > 0)
-            Logger.Warn(Logger.CATEGORY_RESOURCES, getDataName() + " reloaded: " + tileChanges
-                    + " tile changes made by the code are lost");
-        tileChanges = 0;
-        ++tilesVersion;
     }
 
+    /**
+     * Adds a tile set its tile layers draw, whose first tile has this type.
+     *
+     * @throws IllegalStateException once the map is loaded
+     */
     public void addTileset(TileSet tileset, int startId) {
+        checkNotLoaded();
         addDependency(tileset);
         keepImage(tileset);
         tileSetAtlas.addTileSet(tileset, startId);
+    }
+
+    // Shared by those who read it: its content is given before its load, or by its reload
+    private void checkNotLoaded() {
+        if (isLoaded())
+            throw new IllegalStateException("The map " + getDataName() + " is loaded: its layers and its tile sets don't"
+                    + " change (its tiles: TileMapInstance)");
     }
 
     // An external tile set has its image as its own dependency
@@ -184,9 +186,12 @@ public final class TileMap extends SingleSourceDataType {
 
     /**
      * A tile set whose tiles the map does not draw (objects of tiles only): a dependency of the map, not in its atlas.
+     *
+     * @throws IllegalStateException once the map is loaded
      */
     @API(status = API.Status.EXPERIMENTAL)
     public void addObjectTileset(TileSet tileset) {
+        checkNotLoaded();
         addDependency(tileset);
         keepImage(tileset);
     }
@@ -195,8 +200,10 @@ public final class TileMap extends SingleSourceDataType {
      * The tile layers of the engine's format, every one a layer of the map in this order, grouped by category: each
      * category from its first layer to the first layer of the next one.
      * @param layersCategories null or empty: one category, TileLayer.DEFAULT_CATEGORY_NAME
+     * @throws IllegalStateException once the map is loaded
      */
     public void setInformation(Vector2i mapSize, TileLayer[] layers, String[] layersCategories, int[] layersCategoriesBeginIndex) {
+        checkNotLoaded();
         this.mapSize.set(mapSize);
         this.layers = layers.clone();
         placeLayers(Arrays.asList(this.layers));
@@ -226,6 +233,7 @@ public final class TileMap extends SingleSourceDataType {
      * Every layer of the map in drawing order, tiles, objects and images; the tile layers in one category,
      * TileLayer.DEFAULT_CATEGORY_NAME. The object ids must be unique in the map.
      * @throws IllegalArgumentException if two objects have the same id
+     * @throws IllegalStateException    once the map is loaded
      */
     @API(status = API.Status.EXPERIMENTAL)
     public void setLayers(Vector2i mapSize, List<? extends MapLayer> ordered) {
@@ -456,6 +464,41 @@ public final class TileMap extends SingleSourceDataType {
         return Collections.unmodifiableList(oriented);
     }
 
+    /**
+     * The type of a tile by its names, for the layers of this map as it is now: it changes with the tile sets of the map.
+     *
+     * @param tileset     the name of a tile set that a tile layer of the map draws; {@code #name} for one written in the
+     *                    map
+     * @param tile        its place in the tile set, from 0, without orientation
+     * @param orientation flip * 4 + rotation, 0 as drawn ({@link TileSet#getOrientedId})
+     * @return -1 when the map has no such tile, or its tile set does not use this orientation
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public int tileType(String tileset, int tile, int orientation) {
+        for (int index = 0; index < tileSetAtlas.getNumberTileset(); ++index) {
+            TileSet tileSet = tileSetAtlas.getTileSet(index);
+            if (!tileSet.getDataName().equals(tileset) && !tilesetName(index).equals(tileset))
+                continue;
+
+            Vector2i tiles = tileSet.tilesNumberAxis();
+            boolean oriented = orientation >= 0 && orientation < 16
+                    && (orientation % 4 == 0 || tileSet.usesRotation()) && (orientation < 4 || tileSet.usesFlip());
+            if (tile < 0 || tile >= tiles.x * tiles.y || !oriented)
+                return -1;
+            return tileSetAtlas.getStartId(index) + tileSet.getOrientedId(tile, orientation);
+        }
+        return -1;
+    }
+
+    /**
+     * The name of a tile set of the atlas for {@link #tileType}; {@code #name} for one written in the map, the same
+     * whatever the name of the map.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public String tilesetName(int index) {
+        return tileSetAtlas.nameOf(index);
+    }
+
     public Vector2i getMapSize() { return new Vector2i(mapSize); }
 
     public int mapHeight() { return mapSize.y; }
@@ -470,36 +513,8 @@ public final class TileMap extends SingleSourceDataType {
     public int getLayerCategoryFrom(String category) { return layersCategoriesFrom.get(category); }
 
 
-    public void setTileType(int layerNumber, int x, int y, int type){
-        setTile(layerNumber, x, y, type);
-    }
-
-    private void setTile(int layerNumber, int x, int y, int type) {
-        int previousType = layers[layerNumber].getTile(x, y);
-        layers[layerNumber].setTileType(x, y, type);
-
-        if (isLoaded() && previousType != type) {
-            ++tileChanges;
-            ++tilesVersion;
-        }
-    }
-
     /**
-     * Increased at each tile changed (setTileType with another value, once loaded) and at each reload: a reader
-     * keeps the version it built with and builds again when it differs, nothing to clear. See also getVersion (the
-     * content read from the file, increased by the load and the reload only).
-     */
-    public int tilesVersion() {
-        return tilesVersion;
-    }
-
-    // Tile changes made by the code since the load or the last reload (a reload loses them)
-    int tileChanges() {
-        return tileChanges;
-    }
-
-    /**
-     * Tile of a layer numbered over all the categories (the number setTileType takes), -1 for an empty tile.
+     * Tile of a layer numbered over all the categories, as its file gives it, -1 for an empty tile.
      * @throws IndexOutOfBoundsException outside the map or its layers
      */
     public int getTileType(int layerNumber, int x, int y) {
@@ -540,6 +555,8 @@ public final class TileMap extends SingleSourceDataType {
     protected boolean internLoad() {
         if (layers == null || mapSize.x == 0 || mapSize.y == 0 || !tileSetAtlas.build(resources()))
             return false;
+        for (TileLayer layer : layers)
+            layer.close();
         reportPixelsPerUnit();
         reportLightReceptions();
         return true;
@@ -597,7 +614,6 @@ public final class TileMap extends SingleSourceDataType {
         properties = MapProperties.EMPTY;
         tileSize.set(0, 0);
         setParallaxOrigin(0, 0);
-        tileChanges = 0;
         tileSetAtlas.clear();
         tilesetImages.clear();
         mapSize.x = 0;

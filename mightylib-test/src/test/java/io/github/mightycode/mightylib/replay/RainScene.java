@@ -7,8 +7,12 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.scenes.Scene;
+import org.joml.Vector2i;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,13 +21,15 @@ import java.util.concurrent.CompletableFuture;
 import static org.lwjgl.glfw.GLFW.*;
 
 // A small whole game of its own kind: drops fall at random on a cart that the arrows push, a click freezes the time, the
-// best score is in the save. The mistakes that break a replay are asked by its fields
+// best score and the ground dug by the drops are in the save. The mistakes that break a replay are asked by its fields
 final class RainScene extends Scene {
     static final Option<Integer> DROPS = Option.integer("test_rain:drops", 1, 1, 5);
     static final Identifier SCORE = Identifier.parse("test_rain:score");
     static final String SLOT = "rain";
     private static final float SPEED = 120;
     private static final float GROUND = 200;
+    private static final int CELL = 16;
+    private static final int CELLS = 40;
 
     // A draw outside of the streams of the engine
     static boolean unseeded;
@@ -32,6 +38,10 @@ final class RainScene extends Scene {
 
     private final List<Entity> drops = new ArrayList<>();
     private EntityWorld world;
+    // One row, each cell dug where a drop falls
+    private TileMapInstance ground;
+    // Before the first tick: the ground of the save
+    int dugAtLaunch;
     private ArcadeWorld2D physics;
     private ArcadeBody cart;
     private SeededRandom random;
@@ -57,8 +67,21 @@ final class RainScene extends Scene {
         random = engine().random().game();
         physics = new ArcadeWorld2D();
         cart = physics.createActor(100 + random.range(0, 50), GROUND, 16, 8);
-        world = new EntityWorld().setPhysics(physics);
+        saved();
+        world = new EntityWorld().setPhysics(physics).setStates(engine().saves().current().states());
+        TileMap map = new TileMap("ground", "ground");
+        map.setLayers(new Vector2i(CELLS, 1), List.of(new TileLayer(new Vector2i(CELLS, 1))));
+        ground = world.spawnMap(world.instance(map), 0, GROUND).tiles();
+        dugAtLaunch = dug();
         engine().replays().addCheck(SCORE, hash -> hash.add(score).add(saved().getInt("best", 0)));
+    }
+
+    int dug() {
+        return ground.changes().count();
+    }
+
+    void dig(int cell) {
+        ground.setTileType(0, cell, 0, -1);
     }
 
     private void addDrop() {
@@ -96,6 +119,7 @@ final class RainScene extends Scene {
             drop.setPosition(unseeded ? (float) Math.random() : drop.x(), drop.y() + moved);
             if (drop.y() < GROUND)
                 continue;
+            dig((int) drop.x() / CELL);
             if (Math.abs(drop.x() - cart.x()) < 40)
                 catchDrop();
             drops.remove(i);

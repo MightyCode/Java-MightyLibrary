@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileShape;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -76,13 +77,13 @@ class TileMapOccluderGridTest {
     }
 
     // 8 x 4 tiles of 16 pixels at 1 pixel per unit (no property): a front layer (0) over a back layer (1)
-    static TileMap map() throws ReflectiveOperationException {
+    static TileMapInstance map() throws ReflectiveOperationException {
         Vector2i size = new Vector2i(8, 4);
         TileMap map = new TileMap("room", "room.tmj");
         map.addTileset(tileSet(), 0);
         map.setTileSize(16, 16);
         map.setLayers(size, List.of(layer(size, 1), layer(size, 2)));
-        return map;
+        return new TileMapInstance(map);
     }
 
     private static EOccluderCell rule(MapProperties properties) {
@@ -93,7 +94,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void propertyGivesTheOpaqueTiles() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 2, 1, WALL);
         map.setTileType(1, 3, 1, DECORATION);
         map.setTileType(1, 4, 1, HALF);
@@ -112,7 +113,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void ruleGivesTheZonesAsBoxes() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 1, 2, HALF);
         map.setTileType(1, 2, 2, WALL);
         TileMapOccluderGrid grid = TileMapOccluderGrid.ofTileRule(map, 8, TileMapOccluderGridTest::rule, 1);
@@ -129,7 +130,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void zoneThatIsNotARectangleWarnedOnce() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 1, 0, ROUND);
         map.setTileType(1, 5, 0, ROUND);
         TileMapOccluderGrid grid = TileMapOccluderGrid.ofTileRule(map, 16, TileMapOccluderGridTest::rule, 1);
@@ -144,7 +145,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void propertyThatIsNotABooleanWarnedOncePerTile() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 1, 0, DECORATION);
         map.setTileType(1, 5, 0, DECORATION);
         // "Dense" is the text "true" on the decoration tile: not opaque, and said once
@@ -165,21 +166,21 @@ class TileMapOccluderGridTest {
 
     @Test
     void kindsOfTheTilesBuiltAgainWhenTheMapIsLoadedAgain() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         map.setTileType(1, 2, 1, WALL);
         TileMapOccluderGrid grid = TileMapOccluderGrid.ofProperty(map, 16, "Opaque", 1);
         assertEquals(EOccluderCell.OPAQUE, grid.cell(2, 1));
 
         // The properties of a tile type are read once per version of the map: its load or reload
-        map.tileSetAtlas().getTileSet(0).setTile(0, MapProperties.builder().bool("Opaque", false).build(), List.of());
+        map.map().tileSetAtlas().getTileSet(0).setTile(0, MapProperties.builder().bool("Opaque", false).build(), List.of());
         assertEquals(EOccluderCell.OPAQUE, grid.cell(2, 1), "kept until the map is loaded again");
-        DataTypeTestAccess.markLoaded(map);
+        DataTypeTestAccess.markLoaded(map.map());
         assertEquals(EOccluderCell.CLEAR, grid.cell(2, 1));
     }
 
     @Test
     void firstLayerWhoseTileIsNotClearWins() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         // A decoration in front of a wall: the wall stops the light
         map.setTileType(0, 3, 3, DECORATION);
         map.setTileType(1, 3, 3, WALL);
@@ -194,7 +195,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void tileChangedSeenAtOnce() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         TileMapOccluderGrid grid = TileMapOccluderGrid.ofProperty(map, 16, "Opaque", 1);
         assertEquals(EOccluderCell.CLEAR, grid.cell(6, 2));
 
@@ -206,7 +207,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void pixelsPerUnitFollowTheMap() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         // 16 pixel tiles at 1 pixel per unit (16 units), 32 pixel cells: 2 pixels of the grid per unit
         assertEquals(2f, TileMapOccluderGrid.ofProperty(map, 32, "Opaque", 1).pixelsPerUnit(), 1e-6f);
         TileMapOccluderGrid grid = TileMapOccluderGrid.ofProperty(map, 16, "Opaque", 1).setOrigin(-8, 4);
@@ -217,7 +218,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void mapWithoutContentHasNoCell() {
-        TileMapOccluderGrid grid = TileMapOccluderGrid.ofProperty(new TileMap("empty", "empty.tmj"), 16,
+        TileMapOccluderGrid grid = TileMapOccluderGrid.ofProperty(new TileMapInstance(new TileMap("empty", "empty.tmj")), 16,
                 "Opaque", 0);
         assertEquals(0, grid.columns());
         assertEquals(EOccluderCell.CLEAR, grid.cell(0, 0));
@@ -225,7 +226,7 @@ class TileMapOccluderGridTest {
 
     @Test
     void invalidArguments() throws ReflectiveOperationException {
-        TileMap map = map();
+        TileMapInstance map = map();
         assertThrows(IllegalArgumentException.class, () -> TileMapOccluderGrid.ofProperty(map, 0, "Opaque", 1));
         assertThrows(IllegalArgumentException.class, () -> TileMapOccluderGrid.ofProperty(map, 16, "Opaque"));
         assertThrows(IllegalArgumentException.class, () -> TileMapOccluderGrid.ofProperty(map, 16, "Opaque", -1));

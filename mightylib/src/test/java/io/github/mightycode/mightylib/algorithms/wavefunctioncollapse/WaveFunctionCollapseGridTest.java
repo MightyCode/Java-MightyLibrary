@@ -1,7 +1,10 @@
 package io.github.mightycode.mightylib.algorithms.wavefunctioncollapse;
 
 import io.github.mightycode.mightylib.resources.data.JSONFile;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
+import io.github.mightycode.mightylib.resources.map.TileSet;
 import org.joml.Vector2i;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
@@ -13,7 +16,15 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WaveFunctionCollapseGridTest {
-    private static final String CATEGORY = "Default";
+    // A map of one layer whose tile set has the types of the rules
+    private static TileMapInstance map(Vector2i size) {
+        TileSet tileSet = new TileSet("t", "t.tileset");
+        tileSet.setTilesNumberAxis(3, 1);
+        TileMap map = new TileMap("map", "map");
+        map.addTileset(tileSet, 0);
+        map.setInformation(size, new TileLayer[]{new TileLayer(size)}, null, null);
+        return new TileMapInstance(map);
+    }
 
     private static WaveCollapseRules rules(String json) {
         JSONFile file = new JSONFile(JSONFile.TYPE_SET_UP.THREAD_CONTEXT, "rules.wavecollapse", "rules.wavecollapse");
@@ -43,11 +54,11 @@ class WaveFunctionCollapseGridTest {
         return rules(json.append('}').toString());
     }
 
-    private static int tile(TileMap map, int x, int y) {
-        return map.getTileType(CATEGORY, 0, x, y);
+    private static int tile(TileMapInstance map, int x, int y) {
+        return map.getTileType(0, x, y);
     }
 
-    private static int countCollapsed(TileMap map, Vector2i size) {
+    private static int countCollapsed(TileMapInstance map, Vector2i size) {
         int count = 0;
         for (int y = 0; y < size.y; ++y)
             for (int x = 0; x < size.x; ++x)
@@ -57,19 +68,10 @@ class WaveFunctionCollapseGridTest {
     }
 
     @Test
-    void theMapIsCreatedWithTheRequestedSize() {
-        TileMap map = new TileMap("map", "map");
-        new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(5, 3), new Random(5));
-
-        assertEquals(5, map.mapWidth());
-        assertEquals(3, map.mapHeight());
-    }
-
-    @Test
     void aNewGridIsEmpty() {
         Vector2i size = new Vector2i(4, 4);
-        TileMap map = new TileMap("map", "map");
-        new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
+        TileMapInstance map = map(size);
+        new WaveFunctionCollapseGrid(checkerboard(), map, new Random(5));
 
         assertEquals(0, countCollapsed(map, size));
     }
@@ -78,8 +80,8 @@ class WaveFunctionCollapseGridTest {
     void theFullAlgorithmFillsEveryCellAndRespectsTheRules() {
         Vector2i size = new Vector2i(6, 5);
         for (int attempt = 0; attempt < 20; ++attempt) {
-            TileMap map = new TileMap("map", "map");
-            WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(attempt));
+            TileMapInstance map = map(size);
+            WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Random(attempt));
             assertFalse(grid.isFinished());
 
             grid.waveFunctionAlgorithm();
@@ -100,8 +102,8 @@ class WaveFunctionCollapseGridTest {
 
     private static List<Integer> generated(long seed) {
         Vector2i size = new Vector2i(12, 12);
-        TileMap map = new TileMap("map", "map");
-        new WaveFunctionCollapseGrid(free(3), map, size, new Random(seed)).waveFunctionAlgorithm();
+        TileMapInstance map = map(size);
+        new WaveFunctionCollapseGrid(free(3), map, new Random(seed)).waveFunctionAlgorithm();
         List<Integer> tiles = new ArrayList<>();
         for (int y = 0; y < size.y; ++y)
             for (int x = 0; x < size.x; ++x)
@@ -118,8 +120,8 @@ class WaveFunctionCollapseGridTest {
     @Test
     void freeTilesAreAllUsedAcrossTheMap() {
         Vector2i size = new Vector2i(20, 20);
-        TileMap map = new TileMap("map", "map");
-        new WaveFunctionCollapseGrid(free(3), map, size, new Random(5)).waveFunctionAlgorithm();
+        TileMapInstance map = map(size);
+        new WaveFunctionCollapseGrid(free(3), map, new Random(5)).waveFunctionAlgorithm();
 
         boolean[] seen = new boolean[3];
         for (int y = 0; y < size.y; ++y)
@@ -130,8 +132,8 @@ class WaveFunctionCollapseGridTest {
 
     @Test
     void aForcedTileConstrainsItsNeighbours() {
-        TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(3, 3), new Random(5));
+        TileMapInstance map = map(new Vector2i(3, 3));
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Random(5));
 
         grid.forceTileType(1, 1, 1);
         grid.waveFunctionAlgorithm();
@@ -145,8 +147,8 @@ class WaveFunctionCollapseGridTest {
 
     @Test
     void aForcedTileIsKeptByTheAlgorithm() {
-        TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Vector2i(3, 3), new Random(5));
+        TileMapInstance map = map(new Vector2i(3, 3));
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Random(5));
 
         grid.forceTileType(1, 1, 1);
         grid.waveFunctionAlgorithm();
@@ -161,8 +163,8 @@ class WaveFunctionCollapseGridTest {
                 + "\"0\":{\"list\":[{\"direction\":[1,0],\"available\":{\"list\":[1]}}]},"
                 + "\"1\":{\"list\":[{\"direction\":[1,0],\"available\":{\"list\":[2]}}]},"
                 + "\"2\":{\"list\":[{\"direction\":[1,0],\"available\":{\"list\":[2]}}]}}");
-        TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(rules, map, new Vector2i(3, 1), new Random(5));
+        TileMapInstance map = map(new Vector2i(3, 1));
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(rules, map, new Random(5));
 
         grid.forceTileType(0, 0, 0);
         grid.forceTileType(1, 0, 1);
@@ -175,8 +177,8 @@ class WaveFunctionCollapseGridTest {
     @Test
     void resetEmptiesTheMapAndStartsAgain() {
         Vector2i size = new Vector2i(4, 4);
-        TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
+        TileMapInstance map = map(size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Random(5));
         grid.waveFunctionAlgorithm();
         assertEquals(16, countCollapsed(map, size));
 
@@ -193,8 +195,8 @@ class WaveFunctionCollapseGridTest {
     @Test
     void oneStepCollapsesOneCell() {
         Vector2i size = new Vector2i(4, 4);
-        TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
+        TileMapInstance map = map(size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Random(5));
         grid.reset();
 
         grid.waveFunctionAlgorithmStep(1);
@@ -208,8 +210,8 @@ class WaveFunctionCollapseGridTest {
     @Test
     void steppingUntilTheEndFinishesTheGrid() {
         Vector2i size = new Vector2i(3, 3);
-        TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
+        TileMapInstance map = map(size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Random(5));
         grid.reset();
 
         int steps = 0;
@@ -226,8 +228,8 @@ class WaveFunctionCollapseGridTest {
     @Test
     void severalStepsCollapseSeveralCells() {
         Vector2i size = new Vector2i(4, 4);
-        TileMap map = new TileMap("map", "map");
-        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, size, new Random(5));
+        TileMapInstance map = map(size);
+        WaveFunctionCollapseGrid grid = new WaveFunctionCollapseGrid(checkerboard(), map, new Random(5));
         grid.reset();
 
         grid.waveFunctionAlgorithmStep(3);

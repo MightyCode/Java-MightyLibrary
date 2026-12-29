@@ -85,7 +85,7 @@ class LuaLeversTest {
 
                 // A room made again: the lever and the door (Saved) as left, posed; the gate and its lever as new
                 world.removeGroup(world.find("door").group());
-                world.spawnMap(map, 0, 0);
+                world.spawnMap(world.instance(map), 0, 0);
                 world.update(0);
                 assertTrue(LuaLevers.isOpen(world, "door"));
                 assertEquals("open", clip(world, "door"));

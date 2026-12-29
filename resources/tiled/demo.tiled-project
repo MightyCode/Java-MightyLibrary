@@ -376,6 +376,21 @@
    ]
   },
   {
+   "id": 25,
+   "name": "LuaWall",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/wall"
+    }
+   ]
+  },
+  {
    "id": 24,
    "name": "Sound",
    "type": "class",

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileSetAtlas;
 import io.github.mightycode.mightylib.resources.map.TileShape;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -15,9 +16,9 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * An {@link IOccluderGrid2D} over tile layers of a {@link TileMap}, read at each drawing of the occlusion image: a tile
- * changed by {@link TileMap#setTileType} stops the light from the next frame on, nothing to rebuild. The kind of a tile
- * comes from its properties (TileMap.tilePropertiesOfType), by a rule ({@link #ofTileRule}) or a boolean property
+ * An {@link IOccluderGrid2D} over tile layers of a map in play, read at each drawing of the occlusion image: a tile
+ * changed by {@link TileMapInstance#setTileType} stops the light from the next frame on, nothing to rebuild. The kind of
+ * a tile comes from its properties (TileMap.tilePropertiesOfType), by a rule ({@link #ofTileRule}) or a boolean property
  * ({@link #ofProperty}); a cell is the one of the first of the layers whose tile is not CLEAR. The kinds and boxes are
  * built once per tile type after each load or reload of the map. Until the map is loaded the grid has no cell.
  * <p>
@@ -26,6 +27,8 @@ import java.util.function.Function;
  * cellSize of 16 has the pixels of the occlusion image of a camera at 16 pixels per unit.
  */
 public final class TileMapOccluderGrid implements IOccluderGrid2D {
+    // The map in play, its tiles, and its map
+    private final TileMapInstance tiles;
     private final TileMap map;
     private final int cellSize;
     private final int[] tileLayers;
@@ -43,9 +46,10 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
     private int originX;
     private int originY;
 
-    private TileMapOccluderGrid(TileMap map, int cellSize, Function<MapProperties, EOccluderCell> rule,
+    private TileMapOccluderGrid(TileMapInstance tiles, int cellSize, Function<MapProperties, EOccluderCell> rule,
                                 String boolProperty, int[] tileLayers) {
-        this.map = Objects.requireNonNull(map, "map");
+        this.tiles = Objects.requireNonNull(tiles, "tiles");
+        this.map = tiles.map();
         this.rule = Objects.requireNonNull(rule, "rule");
         this.boolProperty = boolProperty;
         if (cellSize <= 0)
@@ -70,9 +74,9 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
      * @param tileLayers the tile layers read, by their numbers among the tile layers (TileMap.tileLayer), the first one
      *                   first
      */
-    public static TileMapOccluderGrid ofTileRule(TileMap map, int cellSize, Function<MapProperties, EOccluderCell> rule,
-                                                 int... tileLayers) {
-        return new TileMapOccluderGrid(map, cellSize, rule, null, tileLayers);
+    public static TileMapOccluderGrid ofTileRule(TileMapInstance tiles, int cellSize,
+                                                 Function<MapProperties, EOccluderCell> rule, int... tileLayers) {
+        return new TileMapOccluderGrid(tiles, cellSize, rule, null, tileLayers);
     }
 
     /**
@@ -80,9 +84,10 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
      * whole cell); the others are clear, a tile whose property is not a boolean too (a warning once per tile).
      * Otherwise like {@link #ofTileRule}.
      */
-    public static TileMapOccluderGrid ofProperty(TileMap map, int cellSize, String property, int... tileLayers) {
+    public static TileMapOccluderGrid ofProperty(TileMapInstance tiles, int cellSize, String property,
+                                                 int... tileLayers) {
         Objects.requireNonNull(property, "property");
-        return new TileMapOccluderGrid(map, cellSize,
+        return new TileMapOccluderGrid(tiles, cellSize,
                 properties -> properties.getBool(property, false) ? EOccluderCell.OPAQUE : EOccluderCell.CLEAR,
                 property, tileLayers);
     }
@@ -94,8 +99,9 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
         return this;
     }
 
-    public TileMap map() {
-        return map;
+    /** The map in play whose tiles are read. */
+    public TileMapInstance tiles() {
+        return tiles;
     }
 
     @Override
@@ -172,7 +178,7 @@ public final class TileMapOccluderGrid implements IOccluderGrid2D {
         for (int tileLayer : tileLayers) {
             if (tileLayer >= map.tileLayerCount())
                 continue;
-            int type = map.getTileType(tileLayer, column, row);
+            int type = tiles.getTileType(tileLayer, column, row);
             if (type >= 0 && type < typeKinds.length && typeKinds[type] != EOccluderCell.CLEAR)
                 return type;
         }

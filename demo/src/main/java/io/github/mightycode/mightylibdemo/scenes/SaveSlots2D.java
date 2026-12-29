@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.saves.ESaveState;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
@@ -21,6 +22,7 @@ import io.github.mightycode.mightylibdemo.main.DemoInventory;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.gui.OptionsZone;
+import io.github.mightycode.mightylibdemo.scenes.saves.GroundZone;
 import org.joml.Vector2f;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -44,7 +46,7 @@ import java.util.function.UnaryOperator;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * What the player keeps, two zones of a fixed interface (DemoZones.screen). slots: three slots of the saves of the
+ * What the player keeps, three zones of a fixed interface (DemoZones.screen). slots: three slots of the saves of the
  * engine (Engine.saves()), slot1 to slot3 in saves/ of the folder of the player, each a counter kept in the save as it
  * changes, an inventory (DemoInventory, an object of Java the save writes by itself) and the position of a square put in
  * it when it is written (onSaving). 1 2 3 choose the slot and play its
@@ -58,8 +60,11 @@ import static org.lwjgl.glfw.GLFW.*;
  * write at the exit of the game on, in a slot apart (auto); C goes on with the last save written: the one of auto is
  * played in the slot it comes from. Delete empties auto too when it comes from the slot. options: the options
  * of the subtitles of the demo (DemoOptions), kept by the engine in options/ of the same folder (OptionsZone).
- * Check: "?saves", "?saves list", "?saves show slot1", "option list demo", "?zone"; close the window with the write at
- * the exit on, start again, C. The time played stops while the clock of the game is paused ("time pause").
+ * ground: a small map whose tiles a click digs and fills again (GroundZone); the tiles changed are in the save of the
+ * slot.
+ * Check: "?saves", "?saves list", "?saves show slot1" (the tiles of the ground too), "option list demo", "?zone"; close
+ * the window with the write at the exit on, start again, C. The time played stops while the clock of the game is paused
+ * ("time pause").
  */
 public class SaveSlots2D extends Scene {
     static final int SLOTS = 3;
@@ -74,7 +79,8 @@ public class SaveSlots2D extends Scene {
             .withZone(ZoneId.systemDefault());
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
     private static final float[] SLOTS_ZONE = {20, 60, 600, 640};
-    private static final float[] OPTIONS_ZONE = {660, 60, 600, 640};
+    private static final float[] OPTIONS_ZONE = {660, 60, 600, 400};
+    private static final float[] GROUND_ZONE = {660, 515, 600, 185};
 
     private PlayerData playerData;
     private GameSaves saves;
@@ -183,10 +189,16 @@ public class SaveSlots2D extends Scene {
     }
 
     private OptionsZone options;
+    private GroundZone ground;
     // The keys of the menus drive the widgets of the options, their zone gone to
     private boolean keysToOptions;
     private DemoHelp demoHelp;
     private DemoZones zones;
+
+    @Override
+    protected String[] getInvolvedBatch() {
+        return new String[]{GroundZone.BATCH};
+    }
 
     @Override
     public void launch(String[] args) {
@@ -198,6 +210,7 @@ public class SaveSlots2D extends Scene {
                         + demoHelp.key(GLFW_KEY_MINUS) + ") change the counter",
                 demoHelp.key(ADD_ITEM) + " adds an item to the inventory, an object of Java kept by the save",
                 "Left click in the zone of the slots moves the square",
+                "Left click on a tile of the ground digs it, or fills it again: the tiles changed are in the save",
                 "F5 writes the save, F9 reads it again, Delete empties the slot",
                 "F8 damages its file: F9 then finds the version before the last F5",
                 "F4 gives its file the format of a later version: F9 then refuses it",
@@ -229,6 +242,10 @@ public class SaveSlots2D extends Scene {
 
         options = new OptionsZone(this, OPTIONS_ZONE);
         options.launch();
+        ground = new GroundZone(this, GROUND_ZONE);
+        ground.launch(resources().getResource(TileMap.class, GroundZone.MAP));
+        zones.place("ground", GROUND_ZONE[0], GROUND_ZONE[1], GROUND_ZONE[2], GROUND_ZONE[3]);
+        zones.status("ground", ground::state);
         zones.status("options", options::state);
         zones.status("slots", () -> shown);
 
@@ -259,6 +276,8 @@ public class SaveSlots2D extends Scene {
             Vector2f mouse = screenCamera2D().transformPosition(context().getMouseManager().pos());
             if (InSlots(mouse))
                 moveSquare(mouse.x, mouse.y);
+            else
+                ground.click(mouse.x, mouse.y);
         }
 
         if (keyboard.keyPressed(GLFW_KEY_F5) && saves.hasCurrent())
@@ -289,6 +308,9 @@ public class SaveSlots2D extends Scene {
             options.giveKeys(keysToOptions);
         }
         options.update();
+        // Another save when the slot was read, emptied or left: its ground is the one of this save
+        ground.play(saves.hasCurrent() ? saves.current() : null);
+        ground.update();
         refreshState();
     }
 
@@ -485,6 +507,7 @@ public class SaveSlots2D extends Scene {
             text.append("\nCounter : ").append(values().getInt("count", 0))
                     .append("   square : ").append(Math.round(x)).append(", ").append(Math.round(y))
                     .append("\nInventory : ").append(saves.current().get(DemoInventory.SAVED))
+                    .append("\nGround : ").append(ground.state())
                     .append("\nTime played : ").append(TimeOf(saves.current().summary().playTime()));
         else
             text.append("\nNo save played : F9 reads the slot, Delete empties it");
@@ -530,6 +553,10 @@ public class SaveSlots2D extends Scene {
         return shown;
     }
 
+    GroundZone ground() {
+        return ground;
+    }
+
     @Override
     public void display() {
         setVirtualScene();
@@ -538,6 +565,7 @@ public class SaveSlots2D extends Scene {
         square.display();
         state.display();
         options.display();
+        ground.display();
         zones.display();
 
         demoHelp.display();
@@ -554,5 +582,6 @@ public class SaveSlots2D extends Scene {
         square.unload();
         state.unload();
         options.unload();
+        ground.unload();
     }
 }

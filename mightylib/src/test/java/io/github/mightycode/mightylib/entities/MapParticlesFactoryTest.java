@@ -83,7 +83,7 @@ class MapParticlesFactoryTest {
 
     @Test
     void anObjectWithOnlyItsEffectFillsItsBoxAsSoonAsTheRoomAppears() {
-        fixture.world.spawnMap(room(object(1).rectangle(16, 0, 20, 10).properties(named("dust").build()).build()),
+        fixture.world.spawnMap(fixture.world.instance(room(object(1).rectangle(16, 0, 20, 10).properties(named("dust").build()).build())),
                 0, 0);
         ParticleComponent component = particlesOf(1);
         assertTrue(component.isFilling());
@@ -100,11 +100,11 @@ class MapParticlesFactoryTest {
 
     @Test
     void thePropertiesOfTheObjectMakeTheEmitter() {
-        fixture.world.spawnMap(room(
+        fixture.world.spawnMap(fixture.world.instance(room(
                 object(1).rectangle(0, 0, 10, 10).properties(named("dust").decimal("Rate", 0.5).build()).build(),
                 object(2).rectangle(0, 0, 10, 10).properties(named("dust").integer("Rate", 3).bool("Fill", false)
                         .build()).build(),
-                object(3).point(5, 5).properties(named("dust").string("LuaScript", "quiet").build()).build()), 0, 0);
+                object(3).point(5, 5).properties(named("dust").string("LuaScript", "quiet").build()).build())), 0, 0);
         assertEquals(0.5f, particlesOf(1).rate());
         assertTrue(particlesOf(1).isFilling());
         assertEquals(3, particlesOf(2).rate());
@@ -118,11 +118,11 @@ class MapParticlesFactoryTest {
 
     @Test
     void anObjectWithoutEffectIsAnEntityWithoutParticles() {
-        fixture.world.spawnMap(room(object(1).name("mute").rectangle(0, 0, 4, 4).build(),
+        fixture.world.spawnMap(fixture.world.instance(room(object(1).name("mute").rectangle(0, 0, 4, 4).build(),
                 object(2).rectangle(0, 0, 4, 4).properties(named("").build()).build(),
                 object(3).rectangle(0, 0, 4, 4).properties(MapProperties.builder().integer("Particles", 3).build())
                         .build(),
-                object(4).rectangle(0, 0, 4, 4).properties(named("smoke").build()).build()), 0, 0);
+                object(4).rectangle(0, 0, 4, 4).properties(named("smoke").build()).build())), 0, 0);
         for (int id = 1; id <= 4; ++id)
             assertNull(particlesOf(id));
         assertEquals(4, warnings().size(), warnings().toString());
@@ -132,10 +132,10 @@ class MapParticlesFactoryTest {
 
     @Test
     void anInvalidOrUnknownPropertyIsSaidAndItsDefaultKept() {
-        fixture.world.spawnMap(room(object(1).name("wrong").rectangle(0, 0, 4, 4).properties(named("dust")
+        fixture.world.spawnMap(fixture.world.instance(room(object(1).name("wrong").rectangle(0, 0, 4, 4).properties(named("dust")
                         .decimal("Rate", -1).string("Fill", "yes").integer("Density", 2).build()).build(),
                 object(2).name("wrong").point(0, 0).properties(named("dust").string("Rate", "much").bool("Fill", true)
-                        .build()).build()), 0, 0);
+                        .build()).build())), 0, 0);
         assertEquals(1, particlesOf(1).rate());
         assertTrue(particlesOf(1).isFilling());
         assertEquals(1, particlesOf(2).rate());
@@ -151,10 +151,10 @@ class MapParticlesFactoryTest {
 
     @Test
     void aShapeThatIsNotABoxIsSaid() {
-        fixture.world.spawnMap(room(
+        fixture.world.spawnMap(fixture.world.instance(room(
                 object(1).rectangle(0, 0, 8, 4).rotation(30).properties(named("dust").build()).build(),
                 object(2).polygon(0, 0, new float[]{0, 0, 8, 0, 8, 4}).properties(named("dust").build()).build(),
-                object(3).ellipse(0, 0, 8, 4).properties(named("dust").build()).build()), 0, 0);
+                object(3).ellipse(0, 0, 8, 4).properties(named("dust").build()).build())), 0, 0);
         assertEquals(3, warnings().size(), warnings().toString());
         fixture.world.update(TICK);
         assertEquals(3 * 64, particles().aliveCount(), 8);
