@@ -25,6 +25,7 @@ import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.IDrawSortKey;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.replay.internal.ReplaysAccess;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
@@ -795,6 +796,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             boolean resourcesLoaded = loadingScene != null ? loadingScene.isFinished() : resources.finishedCurrentLoading();
             if (resourcesLoaded) {
                 launched = true;
+                if (engine.sceneManager() != null && engine.sceneManager().getCurrentScene() == this)
+                    ReplaysAccess.replays().sceneLaunching(engine.replays(), this);
                 launchByManager(args);
             }
         } else if (!ready) {

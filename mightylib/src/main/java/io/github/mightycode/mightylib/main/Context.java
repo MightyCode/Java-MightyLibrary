@@ -206,16 +206,26 @@ public final class Context implements IView {
         sceneManager.update();
 
         for (WindowContext window : subWindows()) {
+            if (waitsForScene(window))
+                continue;
             window.getWindow().bindWindow();
             window.getView().updateByContext();
         }
+    }
+
+    // The windows a scene opens in its launch start with it, at its first tick: it still waits for its GL elements,
+    // during a number of ticks that depends on the machine
+    private boolean waitsForScene(WindowContext window) {
+        WindowTree.Node<WindowContext> node = windows.find(window);
+        return node != null && !node.persistent && sceneManager.isCurrentSceneLoading()
+                && node.opener == sceneManager.getCurrentScene();
     }
 
     void postUpdate() {
         sceneManager.postUpdate();
 
         for (WindowContext window : subWindows()) {
-            if (windows.find(window) != null) {
+            if (windows.find(window) != null && !waitsForScene(window)) {
                 window.getWindow().bindWindow();
                 window.getView().postUpdateByContext();
             }

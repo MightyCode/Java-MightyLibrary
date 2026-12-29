@@ -93,12 +93,12 @@ public final class SafeFile {
         if (waiting.content != null && waiting.check == check)
             return new SafeContent(ESafeState.VALID, waiting.content);
 
-        Optional<byte[]> content = waiting.asked ? Optional.ofNullable(waiting.content) : PlayerData.ReadFile(file);
+        Optional<byte[]> content = waiting.asked ? Optional.ofNullable(waiting.content) : playerData.readDisk(file);
         Optional<String> damage = content.flatMap(bytes -> PlayerFiles.Damage(check, bytes));
         if (content.isPresent() && damage.isEmpty())
             return new SafeContent(ESafeState.VALID, content.get());
 
-        Optional<byte[]> copy = waiting.deletesCopies ? Optional.empty() : PlayerData.ReadFile(PlayerFiles.Backup(file));
+        Optional<byte[]> copy = waiting.deletesCopies ? Optional.empty() : playerData.readDisk(PlayerFiles.Backup(file));
         if (content.isEmpty() && copy.isEmpty())
             return new SafeContent(ESafeState.ABSENT, null);
 
@@ -117,7 +117,7 @@ public final class SafeFile {
     /** The file or its copy is there, damaged or not, or a write waits (false if a delete waits): read is not ABSENT. */
     public boolean exists() {
         PlayerData.Waiting waiting = playerData.waiting(file);
-        return (waiting.asked ? waiting.content != null : Files.isRegularFile(file))
-                || (!waiting.deletesCopies && Files.isRegularFile(PlayerFiles.Backup(file)));
+        return (waiting.asked ? waiting.content != null : playerData.isOnDisk(file))
+                || (!waiting.deletesCopies && playerData.isOnDisk(PlayerFiles.Backup(file)));
     }
 }

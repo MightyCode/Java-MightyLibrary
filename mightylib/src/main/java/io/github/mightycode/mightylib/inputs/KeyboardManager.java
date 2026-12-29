@@ -9,6 +9,7 @@ import org.lwjgl.glfw.GLFWCharCallback;
 import org.lwjgl.glfw.GLFWKeyCallback;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
 
@@ -41,7 +42,7 @@ public final class KeyboardManager {
     private final ArrayList<KeyEvent> incomingKeyEvents = new ArrayList<>();
     private List<KeyEvent> keyEvents = Collections.emptyList();
 
-    // Simulated keys and text (commands, scripts, later replays), applied at the next updateInputs like real inputs
+    // Simulated keys and text (commands, scripts), applied at the next updateInputs like real inputs
     private final InputSimulation keySimulation = new InputSimulation();
     private final StringBuilder pendingSimulatedText = new StringBuilder();
     private final boolean[] oldSimulated = new boolean[KEYS];
@@ -257,9 +258,69 @@ public final class KeyboardManager {
 
     public boolean isBlocked() { return blocked; }
 
+    // ---- Replay: the ticks of a recording in place of the keyboard ----
+
+    // Null: the real keyboard
+    private DeviceFrame replayed;
+    // The real keys down when the replay ended, not heard until their release
+    private final BitSet heldAtEnd = new BitSet();
+
+    void replay(DeviceFrame frame) {
+        // What the player holds at the end (the Escape that stopped it) is not pressed for the game
+        if (frame == null && replayed != null) {
+            incomingKeyEvents.clear();
+            for (int key = BEGIN_KEYS; key < KEYS; ++key)
+                heldAtEnd.set(key, testState(key));
+        }
+        replayed = frame;
+    }
+
+    private boolean isHeldAtEnd(int key) {
+        if (heldAtEnd.isEmpty() || !heldAtEnd.get(key))
+            return false;
+        heldAtEnd.set(key, testState(key));
+        return heldAtEnd.get(key);
+    }
+
+    void capture(DeviceFrame frame) {
+        frame.keys.clear();
+        for (int key = BEGIN_KEYS; key < KEYS; ++key) {
+            if (state[key])
+                frame.keys.set(key);
+        }
+        frame.text = typedText;
+        frame.keyEvents = keyEvents;
+    }
+
+    // The real key now, a replay or not
+    boolean isRealKeyDown(int key) { return testState(key); }
+
+    private void updateReplayed() {
+        // What the player types meanwhile, and what was simulated, is for nobody
+        incomingText.setLength(0);
+        incomingKeyEvents.clear();
+        pendingSimulatedText.setLength(0);
+        keySimulation.releaseAll();
+        keySimulation.update();
+
+        typedText = blocked ? "" : replayed.text;
+        for (int key = BEGIN_KEYS; key < KEYS; ++key) {
+            oldState[key] = state[key];
+            state[key] = !blocked && replayed.keys.get(key);
+            oldSimulated[key] = false;
+        }
+        heldBack.update(oldState);
+        keyEvents = blocked ? Collections.emptyList() : replayed.keyEvents;
+        dropHeldBackEvents();
+    }
+
     // The keys of the tick that starts (InputManager.updateInputs)
     public void updateInputs(){
         edgesDropped = false;
+        if (replayed != null) {
+            updateReplayed();
+            return;
+        }
 
         // Text typed since the last updateInputs, then the simulated one
         incomingText.append(pendingSimulatedText);
@@ -273,7 +334,7 @@ public final class KeyboardManager {
         for(int key = BEGIN_KEYS; key < state.length; ++key){
             oldState[key] = state[key];
             boolean simulated = keySimulation.getState(key);
-            state[key] = !blocked && (testState(key) || simulated);
+            state[key] = !blocked && ((testState(key) && !isHeldAtEnd(key)) || simulated);
 
             // A simulated key is typed like a real one
             if (simulated && !oldSimulated[key]) {
@@ -282,6 +343,9 @@ public final class KeyboardManager {
             }
             oldSimulated[key] = simulated;
         }
+        // Its repetitions
+        if (!heldAtEnd.isEmpty())
+            events.removeIf(event -> event.isRepeat() && heldAtEnd.get(event.key()));
         heldBack.update(oldState);
 
         keyEvents = blocked ? Collections.emptyList() : Collections.unmodifiableList(events);

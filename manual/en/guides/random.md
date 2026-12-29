@@ -48,6 +48,9 @@ start)`. To replay a run:
 
 The generators stay the same objects: those you keep in a field follow the new seed.
 
+The seed gives the same draws, not the same run: the keys and the duration of the ticks differ. To see the whole run
+again, use a [replay](replays.md).
+
 ## Save in the middle of a run
 
 The seed alone would start the draws again: the player would load a save to open the same chest twice. Save also the

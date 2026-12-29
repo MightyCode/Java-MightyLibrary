@@ -26,8 +26,15 @@ public final class GameTime {
     // The clock when the time started (creation, new clock, end of the setup of the engine), in nanoseconds
     private long origin;
 
-    // The clock at the last tick, in nanoseconds
+    // The time at the last tick, in nanoseconds: the clock, or behind and ahead of it after a replay, which gives the
+    // durations of its ticks
     private long currentTime;
+
+    // The clock at the last tick, in nanoseconds
+    private long clockAtTick;
+
+    // Real duration of the last tick, in nanoseconds
+    private long lastTickNanos;
 
     // Real duration of the last tick, in seconds
     private float realDeltaTime;
@@ -63,6 +70,28 @@ public final class GameTime {
         @Override
         public void tick(GameTime time) {
             time.tick();
+        }
+
+        @Override
+        public void tick(GameTime time, long realNanos) {
+            time.clockAtTick = Math.max(time.clockAtTick, time.clock.getAsLong());
+            time.tick(realNanos);
+        }
+
+        @Override
+        public long lastTickNanos(GameTime time) {
+            return time.lastTickNanos;
+        }
+
+        @Override
+        public MainUtilsAccess.GameClockState gameState(GameTime time) {
+            return time.game.state(time.realDeltaTime);
+        }
+
+        @Override
+        public void setGameState(GameTime time, MainUtilsAccess.GameClockState state) {
+            time.game.setState(state);
+            time.realDeltaTime = state.realDelta;
         }
 
         @Override
@@ -194,7 +223,7 @@ public final class GameTime {
 
     /** Real time passed since the last tick, in seconds, read from the source now. */
     public float sinceLastTick() {
-        return ((float) Math.max(0, clock.getAsLong() - currentTime)) / NANO_TO_SEC;
+        return ((float) Math.max(0, clock.getAsLong() - clockAtTick)) / NANO_TO_SEC;
     }
 
     /**
@@ -283,8 +312,14 @@ public final class GameTime {
     // One tick: the real time since the last one becomes the real delta, then the time of the game moves; a source
     // that goes back (a manual one) never moves the real time backward
     private void tick() {
+        long passed = Math.max(0, clock.getAsLong() - clockAtTick);
+        clockAtTick += passed;
+        tick(passed);
+    }
+
+    private void tick(long passed) {
         endFrame();
-        long passed = Math.max(0, clock.getAsLong() - currentTime);
+        lastTickNanos = passed;
         realDeltaTime = ((float) passed) / NANO_TO_SEC;
         currentTime += passed;
         game.advance(passed, maxGameDelta, fixedDeltaTime);
@@ -307,6 +342,8 @@ public final class GameTime {
     private void restart() {
         origin = clock.getAsLong();
         currentTime = origin;
+        clockAtTick = origin;
+        lastTickNanos = 0;
         realDeltaTime = 0;
         game.restart();
         endFrame();

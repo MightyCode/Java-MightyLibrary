@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.main.internal.SeenFiles;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import org.json.JSONObject;
@@ -17,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -69,6 +71,12 @@ public final class PlayerData {
     private final Map<Path, FileQueue> files = new HashMap<>();
     // Guarded by lock: the latest failures, the oldest first
     private final Deque<JSONObject> failures = new ArrayDeque<>();
+    // Guarded by lock: what a replay asked, never done on the disk; null when attached (setDetached)
+    private Map<Path, FileQueue> detached;
+    // Guarded by lock: what the replay reads in place of the disk; null when attached
+    private SeenFiles given;
+    // Guarded by lock: what the scene recorded reads (null: nothing is noted)
+    private SeenFiles seen;
     // Guarded by lock: the engine stops, no operation is accepted any more
     private boolean closed;
 
@@ -201,8 +209,13 @@ public final class PlayerData {
 
         FileQueue queue = null;
         boolean schedule = false;
+        boolean kept = false;
         synchronized (lock) {
-            if (!closed) {
+            if (detached != null) {
+                kept = true;
+                keep(file, operation);
+            } else if (!closed) {
+                noteWrite(file);
                 queue = files.computeIfAbsent(file, key -> new FileQueue());
                 // The replaced operation is never done: its futures complete with this one
                 if (queue.next != null) {
@@ -216,6 +229,12 @@ public final class PlayerData {
                 schedule = !queue.draining;
                 queue.draining = true;
             }
+        }
+
+        if (kept) {
+            // On a worker, as after a write
+            executor.execute(() -> future.complete(null));
+            return future;
         }
 
         // A mistake of the game: everything that writes is released before the shutdown of the player data
@@ -237,6 +256,13 @@ public final class PlayerData {
         }
 
         return future;
+    }
+
+    // Under lock, detached: the latest operation of the file, that the reads find
+    private void keep(Path file, Operation operation) {
+        FileQueue queue = detached.computeIfAbsent(file, key -> new FileQueue());
+        operation.copiesFirst |= queue.next != null && queue.next.deletesCopies();
+        queue.next = operation;
     }
 
     // It would be hidden, then deleted with the abandoned ones
@@ -351,7 +377,7 @@ public final class PlayerData {
                 return waiting.content == null ? Optional.empty() : Optional.of(waiting.content.clone());
         }
 
-        return ReadFile(file);
+        return readDisk(file);
     }
 
     // The disk alone; empty if there is no file
@@ -377,7 +403,54 @@ public final class PlayerData {
                 return waiting.content != null;
         }
 
-        return Files.isRegularFile(file);
+        return isOnDisk(file);
+    }
+
+    // The disk, or the one a replay gives
+    Optional<byte[]> readDisk(Path file) throws IOException {
+        String name = logical(file);
+        synchronized (lock) {
+            if (given != null && given.hasContent(name))
+                return Optional.ofNullable(given.content(name));
+            if (given != null && Boolean.FALSE.equals(given.exists(name)))
+                return Optional.empty();
+        }
+
+        Optional<byte[]> content = ReadFile(file);
+        synchronized (lock) {
+            noteContent(file, content.orElse(null));
+        }
+        return content;
+    }
+
+    boolean isOnDisk(Path file) {
+        synchronized (lock) {
+            Boolean known = given == null ? null : given.exists(logical(file));
+            if (known != null)
+                return known;
+        }
+
+        boolean exists = Files.isRegularFile(file);
+        synchronized (lock) {
+            if (seen != null)
+                seen.noteExists(logical(file), exists);
+        }
+        return exists;
+    }
+
+    private String folderName(Path listed) { return listed.equals(folder) ? "" : logical(listed); }
+
+    // Under lock
+    private void noteContent(Path file, byte[] content) {
+        if (seen != null)
+            seen.noteContent(logical(file), content);
+    }
+
+    // Under lock
+    private void noteWrite(Path file) {
+        if (seen != null && !seen.isWritten(logical(file)))
+            seen.noteWrite(logical(file), Files.isRegularFile(file), logical(PlayerFiles.Backup(file)),
+                    logical(PlayerFiles.Invalid(file)));
     }
 
     /**
@@ -395,7 +468,11 @@ public final class PlayerData {
         Set<Path> written = new HashSet<>();
         Set<Path> deleted = new HashSet<>();
         synchronized (lock) {
-            for (Map.Entry<Path, FileQueue> entry : files.entrySet()) {
+            boolean known = given != null && given.files(folderName(listed)) != null;
+            Map<Path, FileQueue> asked = known ? new HashMap<>() : new HashMap<>(files);
+            if (detached != null)
+                asked.putAll(detached);
+            for (Map.Entry<Path, FileQueue> entry : asked.entrySet()) {
                 Path file = entry.getKey();
                 if (!listed.equals(file.getParent()))
                     continue;
@@ -411,6 +488,24 @@ public final class PlayerData {
         }
 
         // Paths, not names: Windows ignores the case. The name on the disk is the one kept
+        Set<Path> found = listDisk(listed);
+        found.removeAll(deleted);
+        found.addAll(written);
+        synchronized (lock) {
+            if (seen != null)
+                seen.noteFolder(folderName(listed), found.stream().map(this::logical).collect(Collectors.toSet()));
+        }
+
+        return found.stream().map(this::logical).sorted().collect(Collectors.toList());
+    }
+
+    private Set<Path> listDisk(Path listed) throws IOException {
+        synchronized (lock) {
+            Collection<String> names = given == null ? null : given.files(folderName(listed));
+            if (names != null)
+                return names.stream().map(folder::resolve).collect(Collectors.toCollection(HashSet::new));
+        }
+
         Set<Path> found = new HashSet<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(listed)) {
             for (Path entry : entries) {
@@ -423,27 +518,43 @@ public final class PlayerData {
         } catch (DirectoryIteratorException e) {
             throw e.getCause();
         }
-        found.removeAll(deleted);
-        found.addAll(written);
-
-        return found.stream().map(this::logical).sorted().collect(Collectors.toList());
+        return found;
     }
 
     // Of SafeFile: what is asked on this file and not finished
     Waiting waiting(Path file) {
         synchronized (lock) {
-            FileQueue queue = files.get(file);
+            FileQueue queue = queue(file);
             return new Waiting(latest(file), queue != null && queue.deletesCopies());
         }
     }
 
+    // Under lock: what a replay asked wins, then what its scene had read, not the writes of the player that still wait
+    private FileQueue queue(Path file) {
+        FileQueue kept = detached == null ? null : detached.get(file);
+        if (kept != null)
+            return kept;
+        return given != null && given.exists(logical(file)) != null ? null : files.get(file);
+    }
+
     // Under lock: the latest operation requested on the file and not finished, null if none
     private Operation latest(Path file) {
-        FileQueue queue = files.get(file);
+        FileQueue queue = queue(file);
         if (queue == null)
             return null;
 
-        return queue.next != null ? queue.next : queue.running;
+        Operation latest = queue.next != null ? queue.next : queue.running;
+        // Done, its future completes: the disk holds it
+        if (latest == null)
+            return null;
+
+        // Asked before the scene: it finds it there
+        noteContent(file, latest.content);
+        if (queue.deletesCopies()) {
+            noteContent(PlayerFiles.Backup(file), null);
+            noteContent(PlayerFiles.Invalid(file), null);
+        }
+        return latest;
     }
 
     // ---- Engine and commands ----
@@ -517,6 +628,21 @@ public final class PlayerData {
 
         @Override
         public List<JSONObject> failures(PlayerData data) { return data.failures(); }
+
+        @Override
+        public void note(PlayerData data, SeenFiles seen) {
+            synchronized (data.lock) {
+                data.seen = seen;
+            }
+        }
+
+        @Override
+        public void detach(PlayerData data, SeenFiles given) {
+            synchronized (data.lock) {
+                data.given = given;
+                data.detached = given == null ? null : new HashMap<>();
+            }
+        }
     }
 
     // The latest failures (at most 20), the oldest first: path, operation, message, date

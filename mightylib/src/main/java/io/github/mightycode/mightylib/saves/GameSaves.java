@@ -89,6 +89,57 @@ public final class GameSaves {
 
         @Override
         public SaveResult read(GameSaves saves, String content) { return saves.readContent(content); }
+
+        @Override
+        public String playedText(GameSaves saves) {
+            return saves.current == null ? null : saves.current.toJson().toString();
+        }
+
+        @Override
+        public Object replace(GameSaves saves, String slot, String text) {
+            Played replaced = new Played(saves);
+            if (text == null) {
+                saves.play(null, null, null);
+                return replaced;
+            }
+            // Converted, when the game that recorded it was an older one
+            SaveResult read = saves.readContent(text);
+            if (!read.hasSave())
+                throw new IllegalArgumentException(read.toString());
+            saves.play(slot, read.save(), null);
+            return replaced;
+        }
+
+        @Override
+        public void restore(GameSaves saves, Object replaced) {
+            Played played = (Played) replaced;
+            saves.play(played.slot, played.save, played.original);
+            saves.replacement = played.replacement;
+            saves.originalWrite = played.originalWrite;
+            saves.writeOnExit = played.writeOnExit;
+            saves.exitSlot = played.exitSlot;
+        }
+    }
+
+    // The save played, put aside by a replay
+    private static final class Played {
+        private final String slot;
+        private final GameSave save;
+        private final CompletableFuture<Void> replacement;
+        private final byte[] original;
+        private final CompletableFuture<Void> originalWrite;
+        private final boolean writeOnExit;
+        private final String exitSlot;
+
+        private Played(GameSaves saves) {
+            slot = saves.currentSlot;
+            save = saves.current;
+            replacement = saves.replacement;
+            original = saves.original;
+            originalWrite = saves.originalWrite;
+            writeOnExit = saves.writeOnExit;
+            exitSlot = saves.exitSlot;
+        }
     }
 
     // ---- Slots ----

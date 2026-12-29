@@ -9,6 +9,9 @@ import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
+import java.io.DataInput;
+import java.io.DataOutput;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.function.Consumer;
 
@@ -89,4 +92,50 @@ public final class InputsAccess {
     public static IRegistryAccess registry() { return REGISTRY.get(); }
 
     public static void setRegistry(IRegistryAccess access) { REGISTRY.set(access); }
+
+    /** What the devices gave to one tick (DeviceFrame), written as its differences from the previous one. */
+    public interface IDeviceFrame {
+        void write(DataOutput out, IDeviceFrame previous) throws IOException;
+
+        // Over the frame of the previous tick
+        // throws IOException for a content no tick can give (damaged file)
+        void read(DataInput in) throws IOException;
+
+        // The frame before a take: whole, with what is held since before the scene
+        void writeStart(DataOutput out) throws IOException;
+
+        // Over a new frame
+        void readStart(DataInput in) throws IOException;
+    }
+
+    /** The devices of a window recorded, and replaced by those of a recording (replay). Main thread. */
+    public interface IDevicesAccess {
+        // False for a manager of the game that is not the one of the engine: its devices are not known
+        boolean isRecordable(IInputManager inputs);
+
+        // Nothing pressed, no gamepad
+        IDeviceFrame newFrame();
+
+        // The devices of the tick, once the inputs are updated; the simulations are part of them
+        void capture(IInputManager inputs, boolean focused, IDeviceFrame into);
+
+        // The start of a replay: as if this frame was the one of the previous tick. Read until the next replay call
+        void start(IInputManager inputs, IDeviceFrame before);
+
+        // The next updates of the inputs read this frame in place of the devices and of the simulations; null: the
+        // devices again, what the replay held is released
+        void replay(IInputManager inputs, IDeviceFrame frame);
+
+        // Whether the window had the focus in this frame
+        boolean isFocused(IDeviceFrame frame);
+
+        // The key of the real keyboard now, a replay or not; false when the real devices are ignored
+        boolean isRealKeyDown(IInputManager inputs, int key);
+    }
+
+    private static final AccessSlot<IDevicesAccess> DEVICES = new AccessSlot<>(InputManager.class);
+
+    public static IDevicesAccess devices() { return DEVICES.get(); }
+
+    public static void setDevices(IDevicesAccess access) { DEVICES.set(access); }
 }

@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.KitStatsAccess;
+import io.github.mightycode.mightylib.replay.Replay;
+import io.github.mightycode.mightylib.replay.ReplayReport;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
@@ -39,6 +41,11 @@ public final class SceneRunner {
     private final TestEngine engine;
     // The longest fade of a music waited for by toEmptyScene, in seconds of the engine
     private static final double MUSIC_FADE_WAIT = 10;
+
+    // A replay without a new tick for this time is stuck: however slow the machine is, it goes on
+    private static final Duration REPLAY_STUCK = Duration.ofSeconds(30);
+    // A frame (loading, tasks of the main thread) after this number of ticks of a replay
+    private static final int REPLAY_TICKS_PER_FRAME = 10;
 
     // The driver reads the image of a hidden window back (checked at the first capture)
     private boolean readBackChecked;
@@ -148,6 +155,77 @@ public final class SceneRunner {
         } finally {
             engine.exit();
         }
+    }
+
+    // ---- Replays ----
+
+    /**
+     * Records the next scenes ({@code Engine.replays()}), as a game in debug mode does. To call before {@link #start}.
+     */
+    public SceneRunner record() {
+        engine.supply(() -> {
+            engine.engine().replays().setRecording(true);
+            return null;
+        });
+        return this;
+    }
+
+    /**
+     * Plays this run again in a new scene, to its end, as fast as the machine can (its ticks, a frame from time to
+     * time), and says whether it was identical. The scene played stays there, played for real.
+     */
+    public ReplayReport replay(Replay replay) {
+        engine.run(() -> engine.engine().replays().play(replay));
+        return played(replay);
+    }
+
+    /** The same, for a scene the engine can't make alone: neither registered nor the start scene. */
+    public ReplayReport replay(Replay replay, Supplier<? extends Scene> scene) {
+        engine.run(() -> engine.engine().replays().play(replay, Math.max(1, replay.ticks()), scene));
+        return played(replay);
+    }
+
+    private boolean isReplaying() { return engine.supply(() -> engine.engine().replays().isPlaying()); }
+
+    // 0 until its scene is there: the report is still the one of the replay before
+    private int playedTicks(Replay replay) {
+        ReplayReport report = engine.supply(() -> engine.engine().replays().report());
+        return report == null || report.replay() != replay ? 0 : report.ticks();
+    }
+
+    private ReplayReport played(Replay replay) {
+        int played = 0;
+        long lastTick = System.nanoTime();
+        while (isReplaying()) {
+            // Each tick that waits for the scene has its frame, which loads it
+            int ticks = playedTicks(replay);
+            if (ticks != played)
+                lastTick = System.nanoTime();
+            else if (System.nanoTime() - lastTick > REPLAY_STUCK.toNanos())
+                throw engine.loadingTimeout("Replay stuck: " + engine.supply(() -> engine.engine().replays().report()));
+            // One by one: after the last one, the scene is played for real
+            for (int i = 1; ticks != played && i < REPLAY_TICKS_PER_FRAME && isReplaying(); ++i)
+                engine.ticks(1);
+            played = ticks;
+            if (isReplaying())
+                engine.step();
+        }
+        return engine.supply(() -> engine.engine().replays().report());
+    }
+
+    /**
+     * Fails unless the scene in progress, recorded ({@link #record}), does the same thing when its run is played again:
+     * the test of a scene that must stay replayable, after any actions. Tells the first tick that differs, and what.
+     * @param scene makes the same scene again, for one that is neither registered nor the start scene; else null
+     */
+    public ReplayReport assertReplayable(Supplier<? extends Scene> scene) {
+        Replay replay = engine.supply(() -> engine.engine().replays().take());
+        if (replay == null)
+            throw new AssertionError("The scene " + describeScene() + " is not recorded: call record() before start()");
+        ReplayReport report = scene == null ? replay(replay) : replay(replay, scene);
+        if (!report.isIdentical() || !report.isComplete())
+            throw new AssertionError("Not the same run: " + report);
+        return report;
     }
 
     private String describeScene() {

@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.replay.internal.ReplaysAccess;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 
@@ -95,6 +96,8 @@ public final class SceneManager implements ISceneManager {
             Scene previous = lastRunningScene;
             lastRunningScene = currentScene;
             engine.lifecycle().sceneChanged(context, previous, currentScene);
+            if (runsCommands)
+                ReplaysAccess.replays().sceneShown(engine.replays(), currentScene);
         }
     }
 
@@ -102,6 +105,11 @@ public final class SceneManager implements ISceneManager {
     @Override
     public void postUpdate() {
         currentScene.postUpdateByManager();
+        if (runsCommands && sceneInterface.isWantingChange() && ReplaysAccess.replays().isLastTick(engine.replays())) {
+            Logger.Info(Logger.CATEGORY_ENGINE, "Replays: the scene asks for " + sceneInterface.getNewScene().getClass()
+                    .getSimpleName() + " at the end of its replay, which stays there");
+            sceneInterface.setNewScene(null, new String[0]);
+        }
     }
 
     private void changeScene() {
@@ -118,6 +126,10 @@ public final class SceneManager implements ISceneManager {
         }
 
         // Assign the new scene
+        // Before anything reads the save, the options or the random draws for it: a replay gives them back
+        if (runsCommands)
+            ReplaysAccess.replays().sceneChanging(engine.replays(), sceneInterface.getNewScene(),
+                    sceneInterface.getChangeArgs());
         currentScene = sceneInterface.getNewScene();
         assert currentScene != null;
         // Its window is the main window of this context, whatever the view that made it

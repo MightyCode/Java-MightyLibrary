@@ -193,6 +193,41 @@ class SceneLifecycleGLTest {
         }
     }
 
+    // Its window counts its ticks, from the first one of the scene
+    static final class TwoWindowsScene extends Scene {
+        final List<Integer> windowTicks = new ArrayList<>();
+        int inWindow;
+
+        @Override
+        public void launch(String[] args) {
+            WindowContext ignored = openWindow(new WindowConfig("Counting").setSize(64, 64), new WindowView() {
+                @Override
+                public void update() {
+                    super.update();
+                    ++inWindow;
+                }
+            });
+        }
+
+        @Override
+        public void update() {
+            super.update();
+            windowTicks.add(inWindow);
+        }
+    }
+
+    // The scene waits for its GL elements after its launch, during a number of ticks nobody knows: its windows too
+    @Test
+    void theWindowsOfASceneStartWithIt(SceneRunner runner) {
+        TwoWindowsScene scene = new TwoWindowsScene();
+        runner.start(() -> scene);
+        while (!scene.isLaunched())
+            runner.frames(1);
+        runner.ticks(3).untilLoaded().ticks(3);
+        assertEquals(List.of(0, 1, 2), scene.windowTicks.subList(0, 3));
+        assertEquals(scene.windowTicks.size(), scene.inWindow);
+    }
+
     static final class MakingView extends WindowView {
         private final OpeningScene scene;
 

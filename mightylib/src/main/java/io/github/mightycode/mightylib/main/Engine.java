@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.BuildVersions;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.main.internal.SeenFiles;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
@@ -36,12 +37,15 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.IOptionValues;
+import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.internal.OptionsAccess;
 import io.github.mightycode.mightylib.random.RandomStreams;
 import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.LifecycleHooks;
 import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.replay.Replays;
+import io.github.mightycode.mightylib.replay.internal.ReplaysAccess;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
@@ -420,6 +424,17 @@ public final class Engine implements IView {
     /** The slots of the saves of the player and the save played, kept from a scene to the next (null before the start). */
     public GameSaves saves() { return saves; }
 
+    // Created by the setup; null before
+    private Replays replays;
+    // The engine stops in the scene of a replay
+    private boolean replayedAtExit;
+
+    /**
+     * The replays: the scene in progress recorded as it is played, in debug mode, and played again identically (null
+     * before the start).
+     */
+    public Replays replays() { return replays; }
+
     // It failed (setup, uncaught exception of a step): what the game holds may be half changed, it is not saved
     private boolean failed;
 
@@ -431,7 +446,7 @@ public final class Engine implements IView {
         for (Context context : contexts.getContexts()) {
             ISceneManager manager = context.getSceneManager();
             Scene scene = manager == null ? null : manager.getCurrentScene();
-            if (scene != null)
+            if (scene != null && !replayedAtExit)
                 ScenesAccess.state().saving(scene, save);
         }
         lifecycle().saving(save);
@@ -596,6 +611,9 @@ public final class Engine implements IView {
 
         @Override
         public LogFile logFile(Engine engine) { return engine.logFile(); }
+
+        @Override
+        public boolean isDisplayOption(Option<?> option) { return PlayerDisplay.OPTIONS.contains(option); }
 
         @Override
         public boolean isRealDevicesIgnored(Engine engine) { return engine.realDevicesIgnored; }
@@ -965,6 +983,7 @@ public final class Engine implements IView {
         }
         // What they declare is needed to read a save
         saves = SavesAccess.saves().create(playerData, registrations.saves(), this::completeSave);
+        replays = ReplaysAccess.replays().create(this, !headless && config.isReplayRecording(underTest));
         // Before the window and the services, which may read them
         // The runs of the test kit and the reproducible ones start from the display of the project
         boolean displayForgotten = underTest || config.isPlayerDisplayForgotten();
@@ -1345,6 +1364,7 @@ public final class Engine implements IView {
         // First the inputs of this tick, from the events read since the previous one (and the simulated inputs given
         // meanwhile): a key read by the last frame acts in the next tick, not one tick later
         contexts.updateInputs();
+        ReplaysAccess.replays().inputsRead(replays);
 
         // The delay of the options to confirm goes on whatever the pause, with or without a screen that shows it
         OptionsAccess.options().tick(options, time.realDeltaTime());
@@ -1521,6 +1541,12 @@ public final class Engine implements IView {
     // First: the scenes, their worlds and the plugins are still whole. A write that the unload of a scene asks later on
     // the same slot takes the place of this one
     private void writeSaveOnExit() {
+        // The scene of a replay: what it holds is not of the player, who gets their own save and options back first
+        try {
+            replayedAtExit = replays != null && ReplaysAccess.replays().stopping(replays);
+        } catch (RuntimeException | Error e) {
+            Logger.LogException("The end of the replay failed", e);
+        }
         if (saves == null || failed)
             return;
         try {
@@ -1544,7 +1570,15 @@ public final class Engine implements IView {
         stopWebServer();
 
         // What every window shows, then the resources, while the OpenGL contexts exist
-        contexts.unloadViews();
+        // The scene of a replay may still write in its unload: for nobody
+        if (replayedAtExit)
+            MainAccess.playerData().detach(playerData, new SeenFiles());
+        try {
+            contexts.unloadViews();
+        } finally {
+            if (replayedAtExit)
+                MainAccess.playerData().detach(playerData, null);
+        }
 
         // The voices of the sound, the GL objects of the console (in the main window when it exists)
         WindowContext mainWindow = contexts.getMainWindow();

@@ -52,6 +52,8 @@ final class FailureDialog implements IFailureHandler {
             message.append(" has stopped because of an error.");
         if (failure.logFile() != null)
             message.append("\n\nThe details are in this file:\n").append(failure.logFile());
+        if (failure.replay() != null)
+            message.append("\n\nThe last run is in this one, to send with it:\n").append(failure.replay());
         return message.toString();
     }
 }

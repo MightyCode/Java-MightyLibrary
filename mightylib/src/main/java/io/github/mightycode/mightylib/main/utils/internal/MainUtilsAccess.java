@@ -2,8 +2,10 @@ package io.github.mightycode.mightylib.main.utils.internal;
 
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
+import java.util.List;
 import java.util.function.LongSupplier;
 
 /** The access of the engine to the members of the package main.utils reserved to it (AccessSlot). */
@@ -16,6 +18,17 @@ public final class MainUtilsAccess {
 
         // One tick of the engine: the real time since the last one becomes the real delta, then the game moves
         void tick(GameTime time);
+
+        // One tick of this real duration, whatever the clock says (a replay)
+        void tick(GameTime time, long realNanos);
+
+        // Real duration of the last tick, exact (GameTime.realDeltaTime is rounded)
+        long lastTickNanos(GameTime time);
+
+        // The clock of the game as it is, to give it back later (without its children, which follow it)
+        GameClockState gameState(GameTime time);
+
+        void setGameState(GameTime time, GameClockState state);
 
         // 1 / TPS of the configuration, set by the setup
         void setFixedDeltaTime(GameTime time, float seconds);
@@ -32,6 +45,30 @@ public final class MainUtilsAccess {
 
         // The end of the drawing of a frame: back to the state of the tick
         void endFrame(GameTime time);
+    }
+
+    /** The time of the game at one moment, for a replay. */
+    public static final class GameClockState {
+        public final double now;
+        public final float delta;
+        public final float realDelta;
+        public final float scale;
+        public final long freezeNanos;
+        public final int steps;
+        private final List<Identifier> pauses;
+
+        public GameClockState(double now, float delta, float realDelta, float scale, long freezeNanos, int steps,
+                              List<Identifier> pauses) {
+            this.now = now;
+            this.delta = delta;
+            this.realDelta = realDelta;
+            this.scale = scale;
+            this.freezeNanos = freezeNanos;
+            this.steps = steps;
+            this.pauses = List.copyOf(pauses);
+        }
+
+        public List<Identifier> pauses() { return pauses; }
     }
 
     public interface IStatsAccess {

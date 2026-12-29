@@ -50,7 +50,7 @@ public class MouseManager {
 
     private final Vector2f mouseScroll;
 
-    // Simulated mouse (commands, scripts, later replays), applied at the next updateInputs like real inputs
+    // Simulated mouse (commands, scripts), applied at the next updateInputs like real inputs
     private final InputSimulation buttonSimulation;
     // Window pixels, origin at the top left
     private Vector2f pendingSimulatedCursor;
@@ -127,8 +127,9 @@ public class MouseManager {
         // The one of the tick, whose release is told: the real one may be released since
         if (heldBack.isNoting())
             return heldBack.note(buttonId, getRawButton(buttonId));
-        return !captured && isButton(buttonId) && !isHeldBack(buttonId)
-                && (realButton(buttonId) || buttonSimulation.getState(buttonId));
+        if (captured || !isButton(buttonId) || isHeldBack(buttonId))
+            return false;
+        return replayed != null ? state[buttonId] : realButton(buttonId) || buttonSimulation.getState(buttonId);
     }
 
     // The button of the real mouse now (GLFW), whatever the capture; never pressed when the real devices are ignored
@@ -341,6 +342,69 @@ public class MouseManager {
 
     public boolean isBlocked() { return blocked; }
 
+    // ---- Replay: the ticks of a recording in place of the mouse ----
+
+    // Null: the real mouse
+    private DeviceFrame replayed;
+
+    void replay(DeviceFrame frame) {
+        // The real cursor is elsewhere: neither a movement nor the end of a simulated one
+        if (frame == null && replayed != null)
+            lastWindowX = Float.NaN;
+        replayed = frame;
+    }
+
+    void capture(DeviceFrame frame) {
+        frame.windowX = windowPos.x;
+        frame.windowY = windowPos.y;
+        frame.virtualX = pos.x;
+        frame.virtualY = pos.y;
+        frame.deltaX = delta.x;
+        frame.deltaY = delta.y;
+        frame.moved = moved;
+        frame.inView = inView;
+        frame.scrollX = mouseScroll.x;
+        frame.scrollY = mouseScroll.y;
+        int held = 0;
+        for (int button = 0; button < MOUSE_BUTTONS; ++button)
+            held |= state[button] ? 1 << button : 0;
+        frame.buttons = held;
+    }
+
+    private void updateReplayed() {
+        realScroll.set(0);
+        pendingScroll.set(0);
+        pendingSimulatedCursor = null;
+        simulatedCursor = null;
+        buttonSimulation.releaseAll();
+        buttonSimulation.update();
+
+        windowPos.set(replayed.windowX, replayed.windowY);
+        pos.set(replayed.virtualX, replayed.virtualY);
+        delta.set(replayed.deltaX, replayed.deltaY);
+        moved = replayed.moved;
+        inView = replayed.inView;
+        mouseScroll.set(replayed.scrollX, replayed.scrollY);
+        if (blocked) {
+            pos.set(-1_000_000f);
+            delta.set(0);
+            mouseScroll.set(0);
+        }
+        updateRelativePos();
+        for (int button = 0; button < MOUSE_BUTTONS; ++button) {
+            oldState[button] = state[button];
+            state[button] = !blocked && (replayed.buttons & 1 << button) != 0;
+        }
+        heldBack.update(oldState);
+    }
+
+    private void updateRelativePos() {
+        if (windowInfo != null) {
+            relativePos.x = pos.x / windowInfo.getSizeRef().x;
+            relativePos.y = pos.y / windowInfo.getSizeRef().y;
+        }
+    }
+
     /**
      * Computes the buttons, the position and the scroll of the tick that starts, from the events read since the
      * previous one and the simulated inputs. Called by the input manager of the window at the start of each tick; an
@@ -349,16 +413,18 @@ public class MouseManager {
     public void updateInputs(){
         edgesDropped = false;
         oldPos.set(pos);
+        if (replayed != null) {
+            updateReplayed();
+            return;
+        }
+
         mouseUpdate();
         if (blocked) {
             pos.set(-1_000_000f);
             delta.set(0);
         }
 
-        if (windowInfo != null) {
-            relativePos.x = pos.x / windowInfo.getSizeRef().x;
-            relativePos.y = pos.y / windowInfo.getSizeRef().y;
-        }
+        updateRelativePos();
 
         buttonSimulation.update();
         for(int key = 0; key < state.length; ++key){
@@ -438,6 +504,9 @@ public class MouseManager {
     // GLFW puts the cursor it shows back where it was hidden: neither a movement of the player, which would choose the
     // element of a menu under it, nor the end of a simulated one
     private void placeRealCursor() {
+        if (replayed != null)
+            return;
+
         realCursor(cursorX, cursorY);
         lastRealCursorX = cursorX[0];
         lastRealCursorY = cursorY[0];
