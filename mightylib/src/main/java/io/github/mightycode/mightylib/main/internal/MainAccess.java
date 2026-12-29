@@ -153,9 +153,14 @@ public final class MainAccess {
         // The latest failures (at most 20), the oldest first: path, operation, message, date
         List<JSONObject> failures(PlayerData data);
 
-        // Detached: the writes and the deletes asked from now on stay in memory, read back as if they were done (their
-        // futures complete too); attached again, they are forgotten. The replay of a scene writes nothing of the player
-        void setDetached(PlayerData data, boolean detached);
+        // The files read from now on are noted there as they were at this moment, whatever is written since; null: no
+        // longer noted
+        void note(PlayerData data, SeenFiles seen);
+
+        // Detached: the files of these notes are read in place of those of the disk, the writes and the deletes asked
+        // from now on stay in memory, read back as if they were done (their futures complete too). Null: attached
+        // again, they are forgotten. The replay of a scene writes nothing of the player
+        void detach(PlayerData data, SeenFiles given);
     }
 
     private static final AccessSlot<IEngineAccess> ENGINE = new AccessSlot<>(Engine.class);

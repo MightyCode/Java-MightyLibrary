@@ -55,7 +55,7 @@ public final class MainUtilsAccess {
         public final float scale;
         public final long freezeNanos;
         public final int steps;
-        public final List<Identifier> pauses;
+        private final List<Identifier> pauses;
 
         public GameClockState(double now, float delta, float realDelta, float scale, long freezeNanos, int steps,
                               List<Identifier> pauses) {
@@ -67,6 +67,8 @@ public final class MainUtilsAccess {
             this.steps = steps;
             this.pauses = List.copyOf(pauses);
         }
+
+        public List<Identifier> pauses() { return pauses; }
     }
 
     public interface IStatsAccess {

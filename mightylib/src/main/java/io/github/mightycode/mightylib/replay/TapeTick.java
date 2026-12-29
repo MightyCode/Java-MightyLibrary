@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -29,6 +30,7 @@ final class TapeTick {
     private static final int KNOWN = CHECKED | NAMES | COMMANDS;
 
     private static final int MAX_NAMES = 10_000;
+    private static final int MAX_TEXT = 16 * 1024 * 1024;
 
     // Real duration
     long nanos;
@@ -48,7 +50,7 @@ final class TapeTick {
             out.writeShort(commands.size());
             for (Command command : commands) {
                 out.writeUTF(command.level.name());
-                out.writeUTF(command.line);
+                WriteText(out, command.line);
             }
         }
         if (named) {
@@ -73,7 +75,7 @@ final class TapeTick {
         if ((content & COMMANDS) != 0) {
             commands = new ArrayList<>();
             for (int left = in.readUnsignedShort(); left > 0; --left)
-                commands.add(new Command(level(in.readUTF()), in.readUTF()));
+                commands.add(new Command(level(in.readUTF()), ReadText(in)));
         }
         if ((content & NAMES) != 0) {
             int count = in.readUnsignedShort();
@@ -89,6 +91,22 @@ final class TapeTick {
             for (int i = 0; i < names.size(); ++i)
                 hashes[i] = in.readInt();
         }
+    }
+
+    // Of any length, unlike writeUTF: a command of the debug server may hold a whole script
+    private static void WriteText(DataOutput out, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        out.writeInt(bytes.length);
+        out.write(bytes);
+    }
+
+    private static String ReadText(DataInput in) throws IOException {
+        int length = in.readInt();
+        if (length < 0 || length > MAX_TEXT)
+            throw new IOException("not the length of a command: " + length);
+        byte[] bytes = new byte[length];
+        in.readFully(bytes);
+        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     private static ECommandLevel level(String name) throws IOException {

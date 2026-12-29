@@ -48,7 +48,7 @@ final class Moment {
         for (Map.Entry<Identifier, Long> stream : streams.entrySet())
             states.put(stream.getKey().toString(), stream.getValue());
         JSONArray pauses = new JSONArray();
-        for (Identifier pause : clock.pauses)
+        for (Identifier pause : clock.pauses())
             pauses.put(pause.toString());
         return new JSONObject().put("seed", seed).put("streams", states).put("clock", new JSONObject()
                 .put("now", Double.doubleToLongBits(clock.now)).put("delta", Float.floatToIntBits(clock.delta))

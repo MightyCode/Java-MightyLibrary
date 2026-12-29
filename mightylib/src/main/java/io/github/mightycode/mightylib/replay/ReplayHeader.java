@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.replay;
 
+import io.github.mightycode.mightylib.main.internal.SeenFiles;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -29,6 +30,8 @@ final class ReplayHeader {
     // Identifier of the option to its JSON value, and of the scheme to its player
     JSONObject options = new JSONObject();
     JSONObject schemes = new JSONObject();
+    // What it read of the folder of the player
+    SeenFiles files = new SeenFiles();
     boolean consoleOpen;
     int ticks;
     long nanos;
@@ -41,7 +44,7 @@ final class ReplayHeader {
                 .put("args", new JSONArray(args)).put("tick", Float.floatToIntBits(tick))
                 .put("maxGameDelta", Float.floatToIntBits(maxGameDelta)).put("beforeInit", beforeInit.toJson())
                 .put("options", options).put("schemes", schemes).put("consoleOpen", consoleOpen)
-                .put("ticks", ticks).put("nanos", nanos);
+                .put("ticks", ticks).put("nanos", nanos).put("files", files.toJson());
         // Absent when null
         json.putOpt("scene", sceneId);
         json.putOpt("saveSlot", saveSlot);
@@ -76,6 +79,7 @@ final class ReplayHeader {
         header.save = json.optString("save", null);
         header.options = json.getJSONObject("options");
         header.schemes = json.getJSONObject("schemes");
+        header.files = SeenFiles.FromJson(json.getJSONObject("files"));
         header.consoleOpen = json.getBoolean("consoleOpen");
         header.ticks = json.getInt("ticks");
         header.nanos = json.getLong("nanos");

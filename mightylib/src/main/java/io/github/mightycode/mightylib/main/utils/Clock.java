@@ -244,7 +244,7 @@ public final class Clock implements IClock {
         freezeLeft = state.freezeNanos;
         stepsLeft = state.steps;
         pauses.clear();
-        pauses.addAll(state.pauses);
+        pauses.addAll(state.pauses());
     }
 
     // Root only: the real seconds since the last tick of the frame drawn, capped; 0 outside of a frame

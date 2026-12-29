@@ -369,6 +369,7 @@ public final class Replays {
         if (take != null)
             take.end();
         take = null;
+        MainAccess.playerData().note(engine.playerData(), null);
         // A command, or a run that differs: the recording had more ticks
         if (playback != null)
             finish("its scene was left");
@@ -414,6 +415,7 @@ public final class Replays {
         header.options = optionValues();
         for (InputScheme scheme : engine.inputRegistry().getSchemes())
             header.schemes.put(scheme.toString(), inputs().players().playerOf(scheme));
+        MainAccess.playerData().note(engine.playerData(), header.files);
         header.beforeInit = Moment.Of(engine);
         take = new Take(header, new StateProbe(engine, scene, checks));
     }
@@ -499,7 +501,7 @@ public final class Replays {
         // From here on, nothing is written in the folder of the player until the next scene
         real = new Real();
         PlayerData playerData = engine.playerData();
-        MainAccess.playerData().setDetached(playerData, true);
+        MainAccess.playerData().detach(playerData, header.files);
         try {
             real.save = SavesAccess.saves().replace(engine.saves(), header.saveSlot, header.save);
         } catch (RuntimeException e) {
@@ -603,7 +605,7 @@ public final class Replays {
         for (Map.Entry<InputScheme, Integer> scheme : real.schemes.entrySet())
             assign(scheme.getKey(), scheme.getValue());
         SavesAccess.saves().restore(engine.saves(), real.save);
-        MainAccess.playerData().setDetached(engine.playerData(), false);
+        MainAccess.playerData().detach(engine.playerData(), null);
         real = null;
     }
 
