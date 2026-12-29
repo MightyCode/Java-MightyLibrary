@@ -1,16 +1,25 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.utils.Logger;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.CopyOption;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 
 /**
@@ -22,6 +31,12 @@ final class PlayerFiles {
     // Milliseconds: 10, 20, 40... until the total
     static final long FIRST_PAUSE = 10;
     static final long MAX_WAIT = 1000;
+
+    // <file>.<digits>.tmp, the digits at random: two engines may share the folder
+    private static final String TEMPORARY_SUFFIX = ".tmp";
+    private static final Pattern TEMPORARY = Pattern.compile(".+\\.[0-9]+\\.tmp", Pattern.DOTALL);
+    // A younger one may be the write of another engine
+    private static final Duration ABANDONED = Duration.ofDays(1);
 
     // The calls tried again and the wait between two tries; the tests replace them
     static class Disk {
@@ -39,6 +54,8 @@ final class PlayerFiles {
     }
 
     private final Disk disk;
+    // The folders whose abandoned temporary files were deleted, one time each
+    private final Set<Path> cleaned = ConcurrentHashMap.newKeySet();
 
     PlayerFiles() {
         this(new Disk());
@@ -46,6 +63,11 @@ final class PlayerFiles {
 
     PlayerFiles(Disk disk) {
         this.disk = disk;
+    }
+
+    // The name of a file that a write renames at its end; a game gives none like it
+    static boolean IsTemporary(Path file) {
+        return file.getFileName() != null && TEMPORARY.matcher(file.getFileName().toString()).matches();
     }
 
     /**
@@ -82,7 +104,9 @@ final class PlayerFiles {
         if (parent == null || name == null)
             throw new IOException("A root is not a file: " + file);
         Files.createDirectories(parent);
-        Path temporary = Files.createTempFile(parent, name.toString(), ".tmp");
+        if (cleaned.add(parent))
+            DeleteAbandoned(parent);
+        Path temporary = Files.createTempFile(parent, name + ".", TEMPORARY_SUFFIX);
         try {
             // The content on the disk before the renaming: else the system may keep the new name with no content
             try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
@@ -100,6 +124,20 @@ final class PlayerFiles {
                 e.addSuppressed(notDeleted);
             }
             throw e;
+        }
+    }
+
+    // The temporary files of the runs that stopped in the middle of a write. A failure is not the one of the write
+    private static void DeleteAbandoned(Path folder) {
+        Instant limit = Instant.now().minus(ABANDONED);
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, PlayerFiles::IsTemporary)) {
+            for (Path file : files) {
+                if (Files.isRegularFile(file) && Files.getLastModifiedTime(file).toInstant().isBefore(limit))
+                    Files.deleteIfExists(file);
+            }
+        } catch (IOException | DirectoryIteratorException e) {
+            Logger.Debug(Logger.CATEGORY_PLAYER_DATA, "Player data: the abandoned temporary files of " + folder
+                    + " can't be deleted: " + e);
         }
     }
 

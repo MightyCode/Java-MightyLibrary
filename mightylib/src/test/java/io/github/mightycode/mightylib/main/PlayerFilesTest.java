@@ -16,6 +16,9 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -198,6 +201,50 @@ class PlayerFilesTest {
         }
         assertEquals(3, pauses.size());
         assertEquals("new", Files.readString(file));
+    }
+
+    private void create(String name, Duration age) throws IOException {
+        Path file = Files.writeString(folder.resolve(name), "x");
+        Files.setLastModifiedTime(file, FileTime.from(Instant.now().minus(age)));
+    }
+
+    @Test
+    void theAbandonedTemporaryFilesAreDeletedOnce() throws IOException {
+        create("slot1.json.123456.tmp", Duration.ofDays(2));
+        create("slot1.json.99.tmp", Duration.ofHours(1));
+        // The ones of the game
+        create("x.tmp", Duration.ofDays(2));
+        create("slot1.json.12a.tmp", Duration.ofDays(2));
+        create("slot1.json.12.tmp.old", Duration.ofDays(2));
+        PlayerFiles files = new PlayerFiles();
+        files.write(folder.resolve("a.txt"), bytes("a"));
+        List<String> kept = List.of("a.txt", "slot1.json.12.tmp.old", "slot1.json.12a.tmp", "slot1.json.99.tmp", "x.tmp");
+        assertEquals(kept, names());
+
+        // One time by folder
+        create("slot2.json.7.tmp", Duration.ofDays(2));
+        files.write(folder.resolve("a.txt"), bytes("b"));
+        assertTrue(names().contains("slot2.json.7.tmp"));
+        files.write(folder.resolve("deeper").resolve("a.txt"), bytes("b"));
+        assertTrue(names().contains("slot2.json.7.tmp"));
+        new PlayerFiles().write(folder.resolve("a.txt"), bytes("c"));
+        assertFalse(names().contains("slot2.json.7.tmp"));
+    }
+
+    @Test
+    void aWriteStoppedLeavesATemporaryFileOfThisName() throws IOException {
+        List<Path> temporaries = new ArrayList<>();
+        PlayerFiles.Disk disk = new PlayerFiles.Disk() {
+            @Override
+            void move(Path source, Path target, CopyOption... options) throws IOException {
+                temporaries.add(source);
+                super.move(source, target, options);
+            }
+        };
+        new PlayerFiles(disk).write(folder.resolve("slot1.json"), bytes("{}"));
+        String name = temporaries.get(0).getFileName().toString();
+        assertTrue(name.matches("slot1\\.json\\.[0-9]+\\.tmp"), name);
+        assertTrue(PlayerFiles.IsTemporary(temporaries.get(0)));
     }
 
     @Test

@@ -60,6 +60,14 @@ class PlayerDataTest {
     }
 
     @Test
+    void theNameOfATemporaryFileIsRefused() {
+        PlayerData data = new PlayerData(folder, Runnable::run);
+        assertThrows(IllegalArgumentException.class, () -> data.write("saves/slot1.json.12.tmp", "x"));
+        data.write("saves/x.tmp", "x").join();
+        assertTrue(data.exists("saves/x.tmp"));
+    }
+
+    @Test
     void normalizedPathsAreAccepted() {
         PlayerData data = new PlayerData(folder, Runnable::run);
         Path root = folder.toAbsolutePath().normalize();

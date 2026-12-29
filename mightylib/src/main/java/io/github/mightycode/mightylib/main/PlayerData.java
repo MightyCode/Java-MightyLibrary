@@ -120,7 +120,8 @@ public final class PlayerData {
     // ---- Writing ----
 
     /**
-     * Writes this text (UTF-8) in the file, its folders created. The future completes once the file holds this
+     * Writes this text (UTF-8) in the file, its folders created. A name like "x.12.tmp" (digits, then .tmp) is refused
+     * (IllegalArgumentException): the one of the temporary files. The future completes once the file holds this
      * content or a newer one; it fails with the IOException (and a WARNING) if the file can't be written. It
      * completes on a worker: go back to the main thread (MainThread.Execute) for the scene or OpenGL.
      */
@@ -142,6 +143,8 @@ public final class PlayerData {
 
     private CompletableFuture<Void> request(String path, byte[] content) {
         Path file = resolve(path);
+        if (content != null)
+            refuseTemporary(file);
         Operation operation = new Operation(logical(file), content);
         CompletableFuture<Void> future = new CompletableFuture<>();
 
@@ -189,6 +192,13 @@ public final class PlayerData {
         }
 
         return future;
+    }
+
+    // It would be hidden, then deleted with the abandoned ones
+    private void refuseTemporary(Path file) {
+        if (PlayerFiles.IsTemporary(file))
+            throw new IllegalArgumentException("A path of the player data can't be the one of a temporary file "
+                    + "(<name>.<digits>.tmp) ->" + logical(file) + "<-");
     }
 
     // The executor refused the task: nothing will do the operations of the file
