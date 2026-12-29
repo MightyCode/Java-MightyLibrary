@@ -198,6 +198,11 @@
                          use the process-wide listeners and state directly, they never share a JVM at the same time -->
                     <forkCount>${mightylib.test.forks}</forkCount>
                     <reuseForks>true</reuseForks>
+                    <!-- A folder for each JVM: in the one LWJGL shares, a JVM may load a native another is still writing
+                         (a crash without message on a new machine) -->
+                    <systemPropertyVariables>
+                        <org.lwjgl.system.SharedLibraryExtractPath>${project.build.directory}/lwjgl-natives/${surefire.forkNumber}</org.lwjgl.system.SharedLibraryExtractPath>
+                    </systemPropertyVariables>
                     <environmentVariables>
                         <ALSOFT_DRIVERS>null</ALSOFT_DRIVERS>
                     </environmentVariables>
