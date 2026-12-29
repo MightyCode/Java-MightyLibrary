@@ -361,7 +361,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## Sauvegardes de partie (`architecture/sauvegardes.md`)
 - **Original d'avant une conversion raté** : son écriture refusée par le système (fichier tenu par un autre programme) n'est redemandée que tant que la partie est jouée. Après une fermeture, un nouveau chargement ou un arrêt brutal, seule la copie `.bak` le tient encore, jusqu'à la prochaine écriture qui la remplace. Cible si un jeu le rencontre : reprendre au chargement une copie `.bak` d'une version plus ancienne que le fichier.
-- **Copie de secours et écritures rapprochées** : la date du résumé change à chaque écriture, donc deux écritures de suite sans rien jouer entre elles remplacent aussi `.bak` par la même partie. Cible si un jeu le rencontre : ne pas décaler la copie quand seul le résumé a changé.
 - **Reconnaître les parties d'un jeu** : quand plusieurs jeux partagent un dossier (la démo), une `GameSave` ne dit pas si elle tient un objet sans le créer (`get`) ; la serre se reconnaît à une valeur de sa section (`GreenhouseGame.IsOne`). Cible si un jeu le demande : `GameSave.has(objet)`.
 - **Image dans le résumé**, si un jeu le demande : capture réduite rendue en mémoire (`ScreenshotRequests`), PNG en base64 dans le fichier de la partie, texture faite d'octets, instant choisi par le jeu pour ne pas photographier son menu pause ; coût à la lecture d'une longue liste à mesurer (`SlotListBenchTest`).
 
