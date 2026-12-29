@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.saves;
 
+import java.util.List;
+
 /**
  * What a slot held when it was read ({@link GameSaves#read}): its state, for VALID and BACKUP its save, for the others
  * what is wrong.
@@ -13,24 +15,27 @@ public final class SaveResult {
     private final String problem;
     // The content of the file, when the save was converted from it; null otherwise. Never changed
     private final byte[] original;
+    private final List<String> missingPlugins;
 
-    private SaveResult(ESaveState state, GameSave save, String namespace, String problem, byte[] original) {
+    private SaveResult(ESaveState state, GameSave save, String namespace, String problem, byte[] original,
+                       List<String> missingPlugins) {
         this.state = state;
         this.save = save;
         this.namespace = namespace;
         this.problem = problem;
         this.original = original;
+        this.missingPlugins = missingPlugins;
     }
 
     static SaveResult Without(ESaveState state, String namespace, String problem) {
-        return new SaveResult(state, null, namespace, problem, null);
+        return new SaveResult(state, null, namespace, problem, null, List.of());
     }
 
-    // Original: null for a save that was not converted
-    static SaveResult With(ESaveState state, GameSave save, byte[] original) {
+    // Original: null for a save that was not converted. Missing plugins: never changed
+    static SaveResult With(ESaveState state, GameSave save, byte[] original, List<String> missingPlugins) {
         return new SaveResult(state, save, null, state == ESaveState.BACKUP
                 ? "The file is damaged or missing: the save is the one of its copy, the version before the last write"
-                : null, original);
+                : null, original, missingPlugins);
     }
 
     // What the file held before the conversion of the save, to keep at its first write; null without conversion
@@ -69,6 +74,15 @@ public final class SaveResult {
      */
     public String problem() {
         return problem;
+    }
+
+    /**
+     * The namespaces of the sections that hold a value or an object and whose plugin is not there, sorted, read-only:
+     * the mods taken out since, whose content the save keeps. Empty without save. A section that the game names
+     * otherwise than its plugin is among them.
+     */
+    public List<String> missingPlugins() {
+        return missingPlugins;
     }
 
     @Override

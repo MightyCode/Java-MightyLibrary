@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.saves;
 
 import java.io.IOException;
+import java.util.List;
 
 /**
  * A slot as a menu shows it ({@link GameSaves#readList}, {@link GameSaves#readSummary}): its state and the summary of
@@ -15,28 +16,31 @@ public final class SlotEntry {
     private final String namespace;
     private final String problem;
     private final IOException failure;
+    private final List<String> missingPlugins;
 
     private SlotEntry(String name, ESaveState state, SaveSummary summary, String namespace, String problem,
-                      IOException failure) {
+                      IOException failure, List<String> missingPlugins) {
         this.name = name;
         this.state = state;
         this.summary = summary;
         this.namespace = namespace;
         this.problem = problem;
         this.failure = failure;
+        this.missingPlugins = missingPlugins;
     }
 
     static SlotEntry NotReady(String name) {
-        return new SlotEntry(name, null, null, null, null, null);
+        return new SlotEntry(name, null, null, null, null, null, List.of());
     }
 
     static SlotEntry Refused(String name, IOException failure) {
-        return new SlotEntry(name, null, null, null, failure.toString(), failure);
+        return new SlotEntry(name, null, null, null, failure.toString(), failure, List.of());
     }
 
-    // Summary: null for none. The rest as the result says it, whose save is not kept
-    static SlotEntry Of(String name, SaveResult result, SaveSummary summary) {
-        return new SlotEntry(name, result.state(), summary, result.namespace(), result.problem(), null);
+    // Summary: null for none, and no missing plugin then. The rest as the result says it, whose save is not kept
+    static SlotEntry Of(String name, SaveResult result, SaveSummary summary, List<String> missingPlugins) {
+        return new SlotEntry(name, result.state(), summary, result.namespace(), result.problem(), null,
+                missingPlugins);
     }
 
     /** The name of the slot, to give to {@link GameSaves#load}. */
@@ -85,6 +89,14 @@ public final class SlotEntry {
     /** As {@link SaveResult#namespace}: the section that refuses the save, for TOO_RECENT; else {@code null}. */
     public String namespace() {
         return namespace;
+    }
+
+    /**
+     * As {@link SaveResult#missingPlugins}, for a menu that warns the player before the save is played; known as soon as
+     * there is a summary ({@link #hasSummary}), for TOO_RECENT too. Empty without.
+     */
+    public List<String> missingPlugins() {
+        return missingPlugins;
     }
 
     /** What is wrong, in English, for a log or a report; {@code null} without problem. */

@@ -25,6 +25,7 @@ import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -190,12 +191,17 @@ public final class GameSaves {
      * @throws IOException if the folder of the saves can't be read
      */
     public List<String> list() throws IOException {
+        return list(slot -> true);
+    }
+
+    // The slots refused are not even looked for on the disk
+    private List<String> list(Predicate<String> accepted) throws IOException {
         Set<String> slots = new TreeSet<>();
         for (String path : data.list(FOLDER)) {
             String name = path.substring(FOLDER.length() + 1);
             String slot = name.endsWith(EXTENSION) ? withoutEnd(name, EXTENSION)
                     : name.endsWith(BACKUP) ? withoutEnd(name, BACKUP) : null;
-            if (slot != null && isSlot(slot) && exists(slot))
+            if (slot != null && isSlot(slot) && accepted.test(slot) && exists(slot))
                 slots.add(slot);
         }
         return new ArrayList<>(slots);
@@ -237,9 +243,19 @@ public final class GameSaves {
      * two at most. The writes and deletions asked before are seen, even if they are not done yet.
      */
     public SlotList readList() {
+        return readList(slot -> true);
+    }
+
+    /**
+     * As {@link #readList()}, with only the slots whose name is accepted, for a game that keeps several kinds of saves:
+     * the others are neither read nor listed, {@link SlotList#latest} included. The filter is called on a worker, before
+     * any reading; if it throws, the list is empty and done, with a {@link SlotList#failure}.
+     */
+    public SlotList readList(Predicate<String> slots) {
+        Objects.requireNonNull(slots, "slots");
         return SlotList.Start(new SlotList.ISource() {
             @Override
-            public List<String> names() throws IOException { return list(); }
+            public List<String> names() throws IOException { return list(slots); }
 
             @Override
             public SlotEntry read(String name) throws IOException { return readSummary(name); }
@@ -256,7 +272,7 @@ public final class GameSaves {
         SaveContent parsed = new SaveContent(declarations);
         ESafeState state = file(slot, parsed).read().state();
         if (state != ESafeState.VALID && state != ESafeState.BACKUP)
-            return SlotEntry.Of(slot, without(state), null);
+            return SlotEntry.Of(slot, without(state), null, List.of());
         return SaveReading.ReadSummary(slot, parsed, state == ESafeState.BACKUP, declarations);
     }
 

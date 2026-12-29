@@ -901,6 +901,43 @@ class GameSavesTest {
         assertEquals(List.of("key"), saves().current().get(modBag).items);
     }
 
+    // Only those that left something: every plugin has its section, even empty
+    @Test
+    void thePluginsTakenOutThatLeftSomethingAreNamed() throws IOException {
+        SavedObject<Bag> modBag = SavedObject.of("objects:bag", Bag::new, Bag::FromJson, Bag::toJson);
+        SaveDeclaration[] all = { plugin("game", 1), plugin("values", 3), plugin("objects", 1, modBag),
+                plugin("nothing", 1) };
+        GameSave save = restart(all).create("a");
+        save.section("values").values().setInt("n", 7);
+        save.get(modBag).items.add("key");
+        save.section("own-name").values().setInt("n", 1);
+        done(saves().write());
+        assertEquals(List.of("own-name"), read("a").missingPlugins(), "a section named otherwise than its plugin");
+
+        restart(plugin("game", 1), plugin("added", 2));
+        SaveResult without = saves().load("a");
+        assertEquals(List.of("objects", "own-name", "values"), without.missingPlugins());
+        assertThrows(UnsupportedOperationException.class, () -> without.missingPlugins().clear());
+        done(saves().write());
+        assertEquals(List.of("objects", "own-name", "values"), read("a").missingPlugins(), "kept by the write");
+
+        // Back, one after the other
+        restart(plugin("game", 1), plugin("values", 3));
+        assertEquals(List.of("objects", "own-name"), read("a").missingPlugins());
+        restart(all);
+        assertEquals(List.of("own-name"), read("a").missingPlugins());
+    }
+
+    @Test
+    void withoutSaveNoPluginIsMissing() throws IOException {
+        put("a.json", sections("game", 3, "mod", 1));
+        restart(plugin("game", 2));
+        assertEquals(ESaveState.TOO_RECENT, read("a").state());
+        assertEquals(List.of(), read("a").missingPlugins());
+        assertEquals(List.of("mod"), saves().readSummary("a").missingPlugins(), "its summary is there");
+        assertEquals(List.of(), read("none").missingPlugins());
+    }
+
     // Known in the menu, not in the middle of the game; the copy is not read in its place
     @Test
     void anObjectThatCannotBeReadRefusesTheSave() throws IOException {

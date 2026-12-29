@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Predicate;
 
 /**
  * The slots of the player for a menu ({@link GameSaves#readList}), filled by the workers while the menu is shown: first
@@ -55,12 +56,15 @@ public final class SlotList {
         return entries;
     }
 
-    /** True once every slot is read, or when the folder can't be ({@link #failure}). */
+    /** True once every slot is read, or when their names can't be ({@link #failure}). */
     public boolean isDone() {
         return done;
     }
 
-    /** Why the folder of the saves can't be read, {@code null} when it can: the list is then empty and done. */
+    /**
+     * Why the folder of the saves can't be read, or what the filter of {@link GameSaves#readList(Predicate)} threw:
+     * the list is then empty and done. {@code null} without problem.
+     */
     public IOException failure() {
         return failure;
     }

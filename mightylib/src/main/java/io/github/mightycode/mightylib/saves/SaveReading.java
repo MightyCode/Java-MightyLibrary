@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.saves;
 
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 // From the content of a file, already checked and parsed (SaveContent), to the save of this version of the game and of
@@ -36,6 +39,8 @@ final class SaveReading {
         if (refusal != null)
             return refusal;
 
+        // Before the steps: they give a section to every plugin, and may move what the save holds
+        List<String> missing = MissingPlugins(save, declarations);
         boolean converted = false;
         try {
             for (SaveDeclaration declaration : declarations.all())
@@ -47,19 +52,37 @@ final class SaveReading {
                     + e.getMessage(), e.getCause());
             return SaveResult.Without(ESaveState.FAILED, e.namespace, e.getMessage());
         }
-        return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, converted ? bytes : null);
+        return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, converted ? bytes : null,
+                missing);
     }
 
     // The same without any code of the plugins: neither converted nor its objects read, so never FAILED
     static SlotEntry ReadSummary(String name, SaveContent content, boolean copy, SaveDeclarations declarations) {
         GameSave save = content.save();
         if (save == null)
-            return SlotEntry.Of(name, LaterFormat(content.format()), null);
+            return SlotEntry.Of(name, LaterFormat(content.format()), null, List.of());
 
         WarnOfSummary(name, save);
         SaveResult refusal = LaterSection(save, declarations);
         return SlotEntry.Of(name, refusal != null ? refusal
-                : SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, null), save.summary());
+                : SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, null, List.of()), save.summary(),
+                MissingPlugins(save, declarations));
+    }
+
+    // The sections that hold something and whose plugin is not there, sorted. An empty one says nothing to a player:
+    // every plugin has its section. The save as it was read: its objects are not read yet
+    private static List<String> MissingPlugins(GameSave save, SaveDeclarations declarations) {
+        if (declarations == SaveDeclarations.UNKNOWN)
+            return List.of();
+
+        List<String> missing = new ArrayList<>();
+        for (Map.Entry<String, SaveSection> entry : save.sections().entrySet()) {
+            SaveSection section = entry.getValue();
+            if (!declarations.has(entry.getKey()) && !(section.values().isEmpty() && section.unread().isEmpty()))
+                missing.add(entry.getKey());
+        }
+        Collections.sort(missing);
+        return Collections.unmodifiableList(missing);
     }
 
     private static void WarnOfSummary(String name, GameSave save) {
