@@ -371,21 +371,23 @@ public class SaveSlots2D extends Scene {
 
     // "Continue": the save of the exit goes on in the slot it comes from, unless another game took it since
     private void playLatest() {
-        // An operation still waiting may change which one it is
-        if (list != null || !settled)
-            return;
         operationName = "continue";
         operation = null;
-        Optional<SlotEntry> latest = Latest(entries);
-        if (latest.isEmpty()) {
-            status = "no save";
-            return;
-        }
+        settled = true;
         try {
-            String read = latest.get().name();
+            // Read now: the list shown does not know what was written elsewhere (command saves)
+            List<SlotEntry> read = new ArrayList<>(List.of(saves.readSummary(EXIT_SLOT)));
+            for (int i = 1; i <= SLOTS; ++i)
+                read.add(saves.readSummary(NameOf(i)));
+            Optional<SlotEntry> latest = Latest(read);
+            if (latest.isEmpty()) {
+                status = "no save";
+                return;
+            }
+            String name = latest.get().name();
             int played = SlotOf(latest.get());
-            SaveResult result = saves.load(read, NameOf(played));
-            status = read + " " + StateName(result.state()) + ", played in " + NameOf(played);
+            SaveResult result = saves.load(name, NameOf(played));
+            status = name + " " + StateName(result.state()) + ", played in " + NameOf(played);
             if (result.hasSave()) {
                 slot = played;
                 placeSquare();

@@ -17,6 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The menu of the saves, without window: what its lines say, and what each button does to the slots
@@ -52,6 +53,19 @@ class SaveMenuTest {
             return saves.writeCopy(SaveMenu.EXIT_SLOT, true);
         }).join();
         engine.run(saves::close);
+    }
+
+    private Path file(String slot) {
+        return engine.playerDataFolder().resolve("saves").resolve(slot + ".json");
+    }
+
+    // Two writes in a row may have the same date, to the millisecond
+    private String makeOlder(String slot) throws IOException {
+        String content = Files.readString(file(slot));
+        String older = content.replaceFirst("\"date\": \"\\d+", "\"date\": \"2000");
+        assertNotEquals(content, older);
+        Files.writeString(file(slot), older);
+        return older;
     }
 
     private SaveMenu open() {
@@ -92,6 +106,7 @@ class SaveMenuTest {
         assertFalse(open().canContinue());
         write("slot1", "Cave", 10);
         exit("Tower");
+        makeOlder("slot1");
 
         SaveMenu menu = open();
         assertTrue(menu.canContinue());
@@ -102,10 +117,11 @@ class SaveMenuTest {
 
     // A copy the player made is another line of the menu: it goes on where it is
     @Test
-    void aCopyIsPlayedInItsOwnSlot() {
+    void aCopyIsPlayedInItsOwnSlot() throws IOException {
         write("slot1", "Cave", 10);
         engine.supply(() -> saves.writeCopy("slot2", false)).join();
         engine.run(saves::close);
+        makeOlder("slot1");
         SaveMenu menu = open();
         assertTrue(engine.supply(() -> continued(menu)));
         assertEquals("slot2", saves.currentSlot());
@@ -127,15 +143,13 @@ class SaveMenuTest {
         engine.supply(() -> saves.delete("slot1")).join();
         write("slot1", "Beach", 0);
         engine.run(saves::close);
-        Path file = engine.playerDataFolder().resolve("saves").resolve("slot1.json");
-        String other = Files.readString(file).replaceFirst("\"date\": \"\\d+", "\"date\": \"2000");
-        Files.writeString(file, other);
+        String other = makeOlder("slot1");
 
         SaveMenu menu = open();
         assertTrue(menu.canContinue());
         assertFalse(engine.supply(() -> continued(menu)));
         assertFalse(saves.hasCurrent());
-        assertEquals(other, Files.readString(file));
+        assertEquals(other, Files.readString(file("slot1")));
     }
 
     @Test

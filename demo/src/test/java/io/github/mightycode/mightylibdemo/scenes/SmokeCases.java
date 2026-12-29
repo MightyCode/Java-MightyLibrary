@@ -222,6 +222,13 @@ final class SmokeCases {
                         assertEquals(2, saves.current().section("demo").values().getInt("count", 0));
                         assertTrue(saves.current().summary().playTime() > 0);
                         WaitForSlots(runner, scene);
+
+                        // Written without the scene, as by the command: seen all the same
+                        runner.key(GLFW.GLFW_KEY_KP_ADD, 1).frames(2);
+                        runner.engine().supply(saves::write).join();
+                        runner.key(SaveSlots2D.CONTINUE, 1).frames(2);
+                        assertEquals(3, saves.current().section("demo").values().getInt("count", 0), scene::shown);
+                        WaitForSlots(runner, scene);
                         runner.key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
                         assertFalse(saves.exists(SaveSlots2D.EXIT_SLOT));
                     }),
