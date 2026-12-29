@@ -124,6 +124,19 @@ Aucune.
 - **Étape 1, replays** : le temps de jeu et `isPlayTimeCounted` entrent dans `Moment` (rendus avant `init`, avant `launch` et au premier tick : un chargement dure un nombre de ticks variable) et le temps dans `StateProbe` (`playTime`), comme `rejeux.md` le demande pour toute nouvelle horloge. Format des rejeux : 2.
 - **Étape 1, écriture ratée** : si `onSaving` ou un objet lève, le résumé en mémoire reprend la date, la version et l'emplacement d'avant. Un disque qui refuse ensuite ne les reprend pas (la prochaine écriture les remplit de nouveau).
 - **Étape 3, une seule analyse par lecture** : `read`, `readSummary`, `hasOriginal` et `load` gardent ce que la vérification du fichier a analysé (`SaveContent`), au lieu de l'analyser trois fois ; `IContentCheck.JSON` partage son analyse (`main/internal/WholeJson`). Un emplacement effacé pendant la lecture quitte la liste ; à l'arrêt du moteur, la liste reste inachevée, sans erreur.
+- **Étape 4, `SaveSummary.values()`** : lecture publique ajoutée (valeurs par espace de noms, lecture seule, comme `GameSave.sections()`), dont la commande a besoin. Les données du résumé sont dans un objet `summary` (`null` sans résumé), car la clé `slot` nomme déjà l'emplacement dans `saves list`.
+- **Étape 5, `latest()` pas utilisé par la démo** : ses scènes partagent un dossier de parties ; `SaveSlots2D.Latest` écarte celles des autres. C relit les résumés à l'appui (bloquant, quatre petits fichiers) : la liste affichée ignore ce qu'écrit la commande `saves` (défaut trouvé en jeu, corrigé, test dans `SmokeCases`).
+- **Limite trouvée** : la date change à chaque écriture, donc deux écritures de suite sans jouer remplacent aussi `.bak` (`limites.md`).
+
+### Vérifié
+- Suite complète sur `682d3a01f` : 7 160 tests, un échec, `SaveMenuTest.aCopyIsPlayedInItsOwnSlot` (deux écritures datées de la même milliseconde ; le test date maintenant ses fichiers). Après la correction (`299e56bd0`), seulement les tests touchés, tous verts : `SaveMenuTest`, `SaveSlots2DTest`, `SmokeCasesTest`, `DemoScenesSmokeGLTest`, `DemoScenesLenientSmokeGLTest`, `DemoReplaysGLTest`.
+- En jeu sur `299e56bd0` (`scenario.py`, deux lancements, ni erreur ni avertissement) : écriture dans deux emplacements, C reprend le dernier écrit ; F6 puis arrêt écrit `auto` ; après relance, C reprend `auto` dans `slot2` ; le temps n'avance pas pendant `time pause` ; le texte des emplacements tient dans sa zone.
+- `python tools/manual.py build` sur `299e56bd0` : réussi.
+- Pas fait : mesure de la couverture, plancher inchangé.
+
+### À vérifier à la main
+- `SaveSlots2D`, zone `slots` : écrire (F5) dans deux emplacements, F6, fermer la fenêtre par sa croix, relancer : C reprend la partie de l'arrêt dans son emplacement. Le scénario arrête le jeu par une commande, pas par la croix.
+- Le temps de jeu affiché n'avance pas pendant `time pause`, et repart à `time resume`.
 
 ### Mesures
 `SlotListBenchTest` (`-Dmightylib.bench=true`), deux tâches à la fois ; « à froid » = première liste de la JVM :

@@ -21,7 +21,7 @@
 - `scenes.md` (`scenes`) : cycle de vie d'une scène.
 - `ecrans.md` (`scenes/screen`) : pile d'écrans sur une scène : pause, confirmation, transitions, registre.
 - `donnees-joueur.md` (`main`) : `PlayerData`, dossier du joueur, écritures.
-- `sauvegardes.md` (`saves`) : parties, emplacements, partie en cours, objets du jeu, versions et conversions, format du fichier, écriture à l'arrêt.
+- `sauvegardes.md` (`saves`) : parties, emplacements, résumé, temps de jeu, liste pour un menu, partie en cours, objets du jeu, versions et conversions, format du fichier, écriture à l'arrêt.
 - `options.md` (`options`) : options du joueur : types, déclaration, valeurs, fichiers par portée, effets, options du moteur.
 - `ressources-cpu.md` (`resources`) : types, sources, états, priorités, références par lot et par propriétaire, échecs.
 - `ressources-rechargement.md` (`resources`) : rechargement à chaud, copies, observateur de fichiers.
