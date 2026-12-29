@@ -36,7 +36,8 @@ jobs:
   # slowest tests). Every test is in one part:
   # - library: the library, without window;
   # - kit: the test kit without its lights and effects of a whole view, in kit-light;
-  # - demo: the demo without the smoke test of its scenes and Stress2DGLTest (thousands of objects), in demo-scenes;
+  # - demo: the demo without the smoke test of its scenes, in demo-scenes, and Stress2DGLTest (thousands of objects), in
+  #   demo-stress;
   # - examples: the examples of the manual, the lesson
   # More parts rather than more JVMs in one: the tests with a window draw on the processors of the runner (llvmpipe has
   # its own threads), two JVMs that draw at once only wait for each other. They run in a single JVM
@@ -48,11 +49,11 @@ jobs:
       # The other parts tell what they found
       fail-fast: false
       matrix:
-        part: [library, kit, kit-light, demo, demo-scenes, examples]
+        part: [library, kit, kit-light, demo, demo-scenes, demo-stress, examples]
     # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
     # of runner generates that series again in the same commit (tools/references.py --from-ci)
     runs-on: ubuntu-24.04
-    # A part takes 3 to 5 minutes: a test engine that never ends its loading fails every next test after its
+    # A part takes 2 to 4 minutes: a test engine that never ends its loading fails every next test after its
     # wait, without limit for hours
     timeout-minutes: 30
     env:
@@ -93,13 +94,13 @@ jobs:
       # The demonstration pack (out of git, models/backpack of Scene3D): downloaded from its release, checked against
       # the sha256 of its manifest, kept in the cache while the manifest does not change
       - name: Cache of the demonstration pack
-        if: startsWith(matrix.part, 'demo')
+        if: matrix.part == 'demo' || matrix.part == 'demo-scenes'
         uses: actions/cache@v4
         with:
           path: resources/models/backpack
           key: demo-assets-${{ hashFiles('tools/demo_assets.json') }}
       - name: Demonstration pack
-        if: startsWith(matrix.part, 'demo')
+        if: matrix.part == 'demo' || matrix.part == 'demo-scenes'
         run: python3 tools/demo_assets.py
 
       # Profile coverage: JaCoCo records the tests of the library, of the kit and of the demo (job coverage).
@@ -127,11 +128,14 @@ jobs:
         run: >-
           xvfb-run -a mvn -B -P coverage verify -pl demo -Dmightylib.test.forks=1
           '-Dtest=*Test,!DemoScenes*SmokeGLTest,!Stress2DGLTest' $REQUIRED
-      - name: Smoke test and stress scene of the demo
+      - name: Smoke test of the scenes of the demo
         if: matrix.part == 'demo-scenes'
         run: >-
           xvfb-run -a mvn -B -P coverage verify -pl demo -Dmightylib.test.forks=1
-          '-Dtest=DemoScenes*SmokeGLTest,Stress2DGLTest' $REQUIRED
+          '-Dtest=DemoScenes*SmokeGLTest' $REQUIRED
+      - name: Stress scene of the demo
+        if: matrix.part == 'demo-stress'
+        run: xvfb-run -a mvn -B -P coverage verify -pl demo -Dmightylib.test.forks=1 -Dtest=Stress2DGLTest $REQUIRED
       - name: Examples of the manual
         if: matrix.part == 'examples'
         run: xvfb-run -a mvn -B verify -pl manual/examples -Dmightylib.test.forks=1 $REQUIRED
@@ -188,7 +192,7 @@ jobs:
           name: references-${{ matrix.part }}
           path: '*/target/references/'
           if-no-files-found: ignore
-      # What the tests of this part ran, under a name of its own: two parts test the kit, two the demo (the examples of
+      # What the tests of this part ran, under a name of its own: two parts test the kit, three the demo (the examples of
       # the manual are not measured)
       - name: Execution data named after the part
         if: matrix.part != 'examples'
