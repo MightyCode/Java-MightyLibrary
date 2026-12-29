@@ -7,7 +7,7 @@ Réserve des gros points à venir, **dans l'ordre**, guidée par le jeu Historia
 - **Lire** : la liste des points (`grep -n '^## ' docs/later.md`), puis la seule section du point traité et les sections de `limites.md` qu'elle nomme (« Limites liées »).
 
 ## Feuille de route : Historia d'abord
-Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autres\Projet\historia-vision-stone`, plateformer 2D / puzzle en pixel art) ; ce qu'il demande au moteur est dans son `documents/06-besoins-moteur.md`, à relire à chaque changement de son GDD. D'où l'ordre des sections qui suivent : les points du moteur que le jeu demande, dans l'ordre décidé par son GDD (sauvegardes, succès), puis le jeu lui-même, projet séparé qui dépend du moteur par un jar temporaire. Les sections après « Historia sur un jar temporaire » ne sont pas demandées par le jeu : on les reprend après, ou plus tôt quand le jeu les montre (bug, coût mesuré). Cette section n'est pas un point : le « point en tête de `later.md` » (cycle de vie du skill `/planification-ml`, `CLAUDE.md`, `/implement-next-objective`) est la première section `## ` qui la suit.
+Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autres\Projet\historia-vision-stone`, plateformer 2D / puzzle en pixel art) ; ce qu'il demande au moteur est dans son `documents/06-besoins-moteur.md`, à relire à chaque changement de son GDD. D'où l'ordre des sections qui suivent : les points du moteur que le jeu demande, dans l'ordre décidé par son GDD (succès, après les sauvegardes de `current.md`), puis le jeu lui-même, projet séparé qui dépend du moteur par un jar temporaire. Les sections après « Historia sur un jar temporaire » ne sont pas demandées par le jeu : on les reprend après, ou plus tôt quand le jeu les montre (bug, coût mesuré). Cette section n'est pas un point : le « point en tête de `later.md` » (cycle de vie du skill `/planification-ml`, `CLAUDE.md`, `/implement-next-objective`) est la première section `## ` qui la suit.
 - Chaque point reste générique : rien de propre à Historia dans la bibliothèque (règles du jeu, noms de ses entités), seulement les points d'accroche dont il a besoin.
 - Les scènes de démo de ces points peuvent reprendre un morceau du jeu (objet lourd porté, caméra fixée sur lui, plateforme mouvante qui l'emporte) pour éprouver tôt le cœur du concept ; ce morceau n'est jamais le critère de fin d'un point ni son seul test d'acceptation (skill `/planification-ml`, « Écrire `docs/current.md` »).
 - Un point qui ne sert qu'un autre jeu attend son tour plus bas, sauf décision de l'utilisateur.
@@ -16,13 +16,6 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
 - **Fichier de réglages d'effets plein écran** : les ambiances d'une scène dans une ressource rechargée à chaud, lue par la même API publique (`ScreenEffectPreset`, `architecture/effets-ecran-2d.md`) ; modèle : `ParticleEffectData`.
 - **Vitesse maximale de chute d'un corps arcade** : `ArcadeBody.setMaxFallSpeed` (unités/s) et un champ du déclarable `body` en Lua, appliqués à chaque pas (exact quand un tick fait plusieurs pas). Le jeu la borne lui-même en attendant (`PlayerState.boundFall`, `Stone.fall`). Urgence faible.
-
-## Sauvegardes de partie
-Demandé par la tranche verticale d'Historia (J1). `PlayerData` (écriture atomique, dernière version par fichier) et `EntityStates` existent ; il manque ce qui les réunit en une partie.
-- Plusieurs emplacements (nouvelle partie, effacer) ; dans un emplacement, les `EntityStates` de toutes les salles et du jeu (`global()`) avec les données propres au jeu (salles complétées, secrets, chronomètre, PV).
-- Écriture à chaque changement de salle et à la sortie, sans fichier à moitié écrit en cas d'arrêt.
-- Versions et migration d'une sauvegarde ; `save.get/set` en Lua.
-- Ce que le joueur règle n'en fait pas partie (`architecture/options.md`).
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
