@@ -1,0 +1,137 @@
+{
+ "compressionlevel": -1,
+ "width": 40,
+ "height": 12,
+ "infinite": false,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "map",
+ "version": "1.10",
+ "nextlayerid": 3,
+ "nextobjectid": 6,
+ "tilesets": [],
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Things",
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 1,
+     "name": "short bridge",
+     "type": "",
+     "x": 32,
+     "y": 128,
+     "width": 48,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "bridge"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "long bridge",
+     "type": "",
+     "x": 128,
+     "y": 128,
+     "width": 176,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "bridge"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "gate",
+     "type": "",
+     "x": 320,
+     "y": 80,
+     "width": 16,
+     "height": 48,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "gate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "draworder": "topdown",
+   "id": 2,
+   "name": "Weather",
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 4,
+     "name": "pond fog",
+     "type": "Fog",
+     "x": 32,
+     "y": 144,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Particles",
+       "type": "string",
+       "value": "fog"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "lake fog",
+     "type": "Fog",
+     "x": 352,
+     "y": 96,
+     "width": 256,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Particles",
+       "type": "string",
+       "value": "fog"
+      },
+      {
+       "name": "Rate",
+       "type": "float",
+       "value": 0.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

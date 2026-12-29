@@ -4,6 +4,11 @@
             "type" : "ScriptData",
             "files" : ["demo/orbits", "demo/faulty"],
             "regex" : []
+        },
+        {
+            "type" : "TileMap",
+            "files" : ["factory"],
+            "regex" : []
         }
     ]
 }
