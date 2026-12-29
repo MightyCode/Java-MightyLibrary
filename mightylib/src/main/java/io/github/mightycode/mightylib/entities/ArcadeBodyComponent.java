@@ -156,8 +156,9 @@ public final class ArcadeBodyComponent extends EntityComponent {
 
     /**
      * Takes the body out of the physics world (an open door that nothing hits any more, an object picked up) or puts
-     * it back at the top left corner of the entity, which then follows the body again. Kept while the entity leaves
-     * its world and comes back.
+     * it back at the top left corner of the entity, which then follows the body again. Taken out, it leaves the entity
+     * at its last place, unless the entity is carried ({@link Entity#attachTo}). Kept while the entity leaves its world
+     * and comes back.
      */
     public ArcadeBodyComponent setSolid(boolean solid) {
         this.solid = solid;
@@ -167,6 +168,9 @@ public final class ArcadeBodyComponent extends EntityComponent {
             body.setPosition(entity().x() + offsetX, entity().y() + offsetY);
             physics.add(body);
         } else if (!solid && body.isInWorld()) {
+            // The body may have moved since the last update of the entity, which follows it no more
+            if (entity().carrier() == null)
+                copyBox();
             physics.remove(body);
         }
         for (ArcadeBody part : parts)
