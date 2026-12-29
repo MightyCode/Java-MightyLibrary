@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.resources.ResourceReaders;
 import io.github.mightycode.mightylib.resources.map.MapResourceProperties;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.saves.SaveDeclaration;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
 import io.github.mightycode.mightylib.scenes.screen.IOptionBlockFactory;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Everything the plugins registered (EngineRegistry.Collect), frozen once the last plugin is done: the engine reads it
@@ -84,6 +86,8 @@ public final class Registrations {
     final Entries<String, ScriptComponentEntry> scriptComponents = new Entries<>("Script component", name -> name);
     final Entries<String, ScriptDeclarable> scriptDeclarables = new Entries<>("Script declarable", name -> name);
     final Entries<String, String> collisionCategoryNames = new Entries<>("Collision category", name -> name);
+    // One by plugin, in their order
+    final List<GameSavesSection> saveSections = new ArrayList<>();
     // The sources of resources of each plugin, in the order of the plugins then of the calls
     private final Map<String, List<IResourceSource>> sources = new LinkedHashMap<>();
 
@@ -98,6 +102,7 @@ public final class Registrations {
     private EntityScriptApi entityScriptApi = EntityScriptApi.NONE;
     private List<ServiceDeclaration<?>> serviceOrder = Collections.emptyList();
     private CollisionCategories collisionCategorySet = CollisionCategories.DEFAULT;
+    private List<SaveDeclaration> saveDeclarations = Collections.emptyList();
 
     Registrations() {}
 
@@ -171,6 +176,9 @@ public final class Registrations {
         for (String category : collisionCategoryNames.values())
             categories.add(category);
         collisionCategorySet = categories.build();
+
+        saveDeclarations = saveSections.stream().map(GameSavesSection::declaration)
+                .collect(Collectors.toUnmodifiableList());
 
         frozen = true;
     }
@@ -311,6 +319,11 @@ public final class Registrations {
      */
     public CollisionCategories collisionCategories() {
         return collisionCategorySet;
+    }
+
+    /** What each plugin declares of the saves, in their order, frozen; empty before the freeze. */
+    public List<SaveDeclaration> saves() {
+        return saveDeclarations;
     }
 
     // The scenes of every plugin by name, frozen; null before the freeze

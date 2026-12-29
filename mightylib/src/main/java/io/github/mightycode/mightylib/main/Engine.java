@@ -900,7 +900,6 @@ public final class Engine implements IView {
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
-        saves = SavesAccess.saves().create(playerData, this::completeSave);
         if (!EngineProcess.claimPlayerDataFolder(this, playerData.folder()))
             Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The folder of the player " + playerData.folder() + " is used by "
                     + "another running engine: the writes of " + config.getProjectName() + " and of the other engine "
@@ -964,6 +963,8 @@ public final class Engine implements IView {
             Logger.LogException("The registration of the plugins failed", e);
             return ListError.PLUGIN_REGISTRATION_FAIL;
         }
+        // What they declare is needed to read a save
+        saves = SavesAccess.saves().create(playerData, registrations.saves(), this::completeSave);
         // Before the window and the services, which may read them
         // The runs of the test kit and the reproducible ones start from the display of the project
         boolean displayForgotten = underTest || config.isPlayerDisplayForgotten();

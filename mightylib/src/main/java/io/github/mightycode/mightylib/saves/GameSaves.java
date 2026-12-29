@@ -7,9 +7,9 @@ import io.github.mightycode.mightylib.main.SafeFile;
 import io.github.mightycode.mightylib.main.internal.PlayerFolders;
 import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.json.JSONObject;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -28,36 +28,49 @@ import java.util.regex.Pattern;
  * <p>The name of a slot has 1 to 32 characters among a-z 0-9 _ -, and is not one that Windows reserves ("con"); the
  * title the player gives is something else. Another name is an IllegalArgumentException.
  *
+ * <p>A save of an older version of the game or of one of its mods is converted when it is read (EngineRegistry.saves).
+ * Its first write in its slot keeps the file as it was, "saves/slot1.before-update.json": one by slot, that
+ * {@link #restoreOriginal} puts back.
+ *
  * <p>Before each write, the scenes put their last values in the save played (Scene.onSaving), then the plugins
  * (EngineRegistry.lifecycle().onSaving). If one of them throws, nothing is written: an ERROR, and the future fails.
  * What replaces the save played, writes or deletes can't be called there (IllegalStateException).
  *
  * <p>The futures complete on a worker, and fail as the ones of {@link SafeFile}: the version before is then still
- * there. Main thread, except list, exists and read: any thread.
+ * there. Main thread, except list, exists, hasOriginal and read: any thread.
  */
 public final class GameSaves {
     static final String FOLDER = "saves";
     static final String EXTENSION = ".json";
     // The copy of a file whose write was cut, or that was lost: still a save
     private static final String BACKUP = EXTENSION + ".bak";
+    // The file as it was before the conversion of its save. The point: never taken for a slot
+    private static final String ORIGINAL = ".before-update" + EXTENSION;
     private static final Pattern SLOT = Pattern.compile("[a-z0-9_-]{1,32}");
 
     private final PlayerData data;
+    private final SaveDeclarations declarations;
     private final Consumer<GameSave> beforeWrite;
     // Both null when no save is played
     private GameSave current;
     private String currentSlot;
     // The write that put it in the place of another save in its slot; null when there was none, or once it is done
     private CompletableFuture<Void> replacement;
+    // The file of the slot before the conversion of the save played, to keep at its first write there; null without
+    // conversion, once it is kept, or once the save left this slot
+    private byte[] original;
+    // The write of the original, null when not asked yet
+    private CompletableFuture<Void> originalWrite;
     // beforeWrite runs
     private boolean preparing;
     private boolean writeOnExit;
     // Null: the slot of the save played
     private String exitSlot;
 
-    // The engine: its scenes and plugins complete the save
-    GameSaves(PlayerData data, Consumer<GameSave> beforeWrite) {
+    // The engine: what its plugins declare; its scenes and plugins complete the save
+    GameSaves(PlayerData data, List<SaveDeclaration> declarations, Consumer<GameSave> beforeWrite) {
         this.data = Objects.requireNonNull(data, "data");
+        this.declarations = new SaveDeclarations(declarations);
         this.beforeWrite = Objects.requireNonNull(beforeWrite, "beforeWrite");
     }
 
@@ -67,12 +80,15 @@ public final class GameSaves {
 
     private static final class Access implements SavesAccess.ISavesAccess {
         @Override
-        public GameSaves create(PlayerData data, Consumer<GameSave> beforeWrite) {
-            return new GameSaves(data, beforeWrite);
+        public GameSaves create(PlayerData data, List<SaveDeclaration> declarations, Consumer<GameSave> beforeWrite) {
+            return new GameSaves(data, declarations, beforeWrite);
         }
 
         @Override
         public void writeOnExit(GameSaves saves) { saves.exit(); }
+
+        @Override
+        public SaveResult read(GameSaves saves, String content) { return saves.readContent(content); }
     }
 
     // ---- Slots ----
@@ -105,7 +121,8 @@ public final class GameSaves {
     }
 
     /**
-     * Reads a slot without playing its save; nothing changes on the disk. It blocks for the time of the reading.
+     * Reads a slot without playing its save; nothing changes on the disk. It blocks for the time of the reading, that of
+     * the objects the plugins declared included.
      *
      * @throws IOException if the system refuses to read the file: neither empty nor damaged, the save may be whole
      */
@@ -113,14 +130,21 @@ public final class GameSaves {
         SafeContent content = file(slot).read();
         Optional<byte[]> bytes = content.bytes();
         if (bytes.isEmpty())
-            return new SaveResult(content.state() == ESafeState.ABSENT ? ESaveState.ABSENT : ESaveState.DAMAGED, null);
+            return content.state() == ESafeState.ABSENT ? SaveResult.Without(ESaveState.ABSENT, null, null)
+                    : SaveResult.Without(ESaveState.DAMAGED, null, "Neither the file nor its copy is a save");
 
-        JSONObject json = SaveFormat.Parse(bytes.get());
-        // Also for the copy of a damaged file: an older save is never given in the place of a later one
-        if (SaveFormat.Of(json) > SaveFormat.CURRENT)
-            return new SaveResult(ESaveState.TOO_RECENT, null);
-        return new SaveResult(content.state() == ESafeState.BACKUP ? ESaveState.BACKUP : ESaveState.VALID,
-                GameSave.FromJson(json));
+        return SaveReading.Read(slot, bytes.get(), content.state() == ESafeState.BACKUP, declarations);
+    }
+
+    // Without file: the test kit
+    private SaveResult readContent(String content) {
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        try {
+            SaveFormat.CHECK.check(bytes);
+        } catch (RuntimeException | StackOverflowError e) {
+            return SaveResult.Without(ESaveState.DAMAGED, null, "Not a save: " + e);
+        }
+        return SaveReading.Read("given as a text", bytes, false, declarations);
     }
 
     private SafeFile file(String slot) {
@@ -143,13 +167,13 @@ public final class GameSaves {
     /**
      * Plays a new game in an empty slot: nothing is on the disk before the first write.
      *
-     * @throws IllegalStateException if the slot is not empty, a damaged save or one of a later version included:
-     *                               {@link #delete} it first, once the player agreed
+     * @throws IllegalStateException if the slot is not empty, whatever the state of its save (damaged, of a later version
+     *                               ...): {@link #delete} it first, once the player agreed
      */
     public GameSave create(String slot) {
         refuseWhilePreparing("create");
         refuseOccupied(slot);
-        play(slot, new GameSave());
+        play(slot, GameSave.Create(declarations), null);
         return current;
     }
 
@@ -162,14 +186,16 @@ public final class GameSaves {
         refuseWhilePreparing("load");
         SaveResult result = read(slot);
         if (result.hasSave())
-            play(slot, result.save());
+            play(slot, result.save(), result.original());
         return result;
     }
 
-    private void play(String slot, GameSave save) {
+    private void play(String slot, GameSave save, byte[] original) {
         currentSlot = slot;
         current = save;
         replacement = null;
+        this.original = original;
+        originalWrite = null;
     }
 
     /** True when a save is played. */
@@ -192,7 +218,7 @@ public final class GameSaves {
     /** Plays no save any more (back to the menu); writes nothing. */
     public void close() {
         refuseWhilePreparing("close");
-        play(null, null);
+        play(null, null, null);
     }
 
     // ---- Writing ----
@@ -208,8 +234,8 @@ public final class GameSaves {
      * Writes the save played in another slot, which becomes its own: the next writes go there, the slot it leaves
      * keeps its last version. In its own slot, the same as {@link #write()}.
      *
-     * @param replace true to write over the save of a slot that is not empty: its copy is deleted, and it is lost once
-     *                the new one is written
+     * @param replace true to write over the save of a slot that is not empty: its copy and its original are deleted, and
+     *                it is lost once the new one is written
      * @throws IllegalStateException when no save is played, or if the slot is not empty and replace is false
      */
     public CompletableFuture<Void> writeAs(String slot, boolean replace) {
@@ -249,9 +275,19 @@ public final class GameSaves {
 
         // The save replaced must not become the copy of another game: neither now, nor at the next write if this one fails
         boolean replaces = replace || (slot.equals(currentSlot) && isReplacementToDo());
+        boolean converted = slot.equals(currentSlot) && original != null;
+        if (replaces || (!converted && !exists(slot))) {
+            // As its copy: it belongs to the save replaced, or to one deleted before. A failure is already in the log
+            CompletableFuture<Void> ignored = deleteOriginal(slot);
+        } else if (slot.equals(currentSlot)) {
+            keepOriginal();
+        }
         CompletableFuture<Void> written = replaces ? file(slot).replace(content) : file(slot).write(content);
-        if (move)
+        if (move) {
             currentSlot = slot;
+            // The slot it leaves still holds it
+            original = null;
+        }
         if (slot.equals(currentSlot))
             replacement = replaces ? written : null;
         return written;
@@ -263,8 +299,8 @@ public final class GameSaves {
     }
 
     /**
-     * Deletes a slot and its copy, whatever their state; an empty one completes normally. The slot of the save played:
-     * it is played no more ({@link #close}).
+     * Deletes a slot, its copy and its original ({@link #hasOriginal}), whatever their state; an empty one completes
+     * normally. The slot of the save played: it is played no more ({@link #close}).
      */
     public CompletableFuture<Void> delete(String slot) {
         refuseWhilePreparing("delete");
@@ -272,7 +308,89 @@ public final class GameSaves {
         // Else the next write would bring it back
         if (slot.equals(currentSlot))
             close();
-        return file.delete();
+        // allOf wraps the failure in a CompletionException, the other futures give the IOException itself
+        CompletableFuture<Void> deleted = new CompletableFuture<>();
+        CompletableFuture<Void> ignored = CompletableFuture.allOf(file.delete(), deleteOriginal(slot))
+                .whenComplete((nothing, failure) -> {
+                    if (failure == null)
+                        deleted.complete(null);
+                    else
+                        deleted.completeExceptionally(failure.getCause() == null ? failure : failure.getCause());
+                });
+        return deleted;
+    }
+
+    // ---- Before a conversion ----
+
+    private static String original(String slot) {
+        return FOLDER + "/" + checked(slot) + ORIGINAL;
+    }
+
+    /**
+     * True when the slot has the file of its save as it was before its last conversion to a newer version of the game.
+     * It stays until the slot is deleted, replaced ({@link #writeAs}, {@link #writeCopy}) or converted again; the write
+     * at the exit in another slot leaves it. False while the file of the slot still waits for a conversion, failed or
+     * not written yet: nothing older is to put back. It reads the file: not for each frame.
+     */
+    public boolean hasOriginal(String slot) {
+        if (!data.exists(original(slot)))
+            return false;
+        try {
+            return !isToConvert(slot);
+        } catch (IOException e) {
+            // Kept all the same: restoreOriginal gives the failure
+            return true;
+        }
+    }
+
+    // The original kept is then the one of a conversion before: put back, it would cost all that was played since
+    private boolean isToConvert(String slot) throws IOException {
+        Optional<byte[]> content = file(slot).read().bytes();
+        return content.isPresent() && SaveReading.IsToConvert(content.get(), declarations);
+    }
+
+    /**
+     * Puts back the file of a slot as it was before its last conversion: for a player whose save was badly converted,
+     * once the game is corrected, or who comes back to the older version of the game. The last version written becomes
+     * the copy of the slot. If its save is played, it is played no more ({@link #close}), even if the future fails then:
+     * what was not written is lost, load it again. The original stays.
+     *
+     * @throws IllegalStateException if the slot has no original to put back ({@link #hasOriginal})
+     * @throws IOException           if the system refuses to read it, or the file of the slot; nothing changes
+     */
+    public CompletableFuture<Void> restoreOriginal(String slot) throws IOException {
+        refuseWhilePreparing("restoreOriginal");
+        byte[] content = data.read(original(slot))
+                .orElseThrow(() -> new IllegalStateException("The slot " + slot + " has no original to restore"));
+        if (isToConvert(slot))
+            throw new IllegalStateException("The file of the slot " + slot + " still waits for its conversion: its "
+                    + "original is the one of a conversion before");
+        CompletableFuture<Void> restored = file(slot).write(content);
+        // Else the next write would replace it. Refused at once (an original damaged since): nothing changes
+        if (slot.equals(currentSlot) && !restored.isCompletedExceptionally())
+            close();
+        return restored;
+    }
+
+    // With the write of the save played in the slot it was read from. Until it is done, the copy of the slot has the
+    // same content: asked again if it failed
+    private void keepOriginal() {
+        if (originalWrite != null && originalWrite.isDone() && !originalWrite.isCompletedExceptionally())
+            original = null;
+        if (original == null || (originalWrite != null && !originalWrite.isDone()))
+            return;
+        String path = original(currentSlot);
+        originalWrite = data.write(path, original);
+        CompletableFuture<Void> ignored = originalWrite.whenComplete((nothing, failure) -> {
+            if (failure != null)
+                Logger.Error(Logger.CATEGORY_PLAYER_DATA, "The save before its conversion is not kept in " + path
+                        + ": asked again at the next write, if the save is still played", failure);
+        });
+    }
+
+    private CompletableFuture<Void> deleteOriginal(String slot) {
+        String path = original(slot);
+        return data.exists(path) ? data.delete(path) : CompletableFuture.completedFuture(null);
     }
 
     // ---- Exit of the game ----
@@ -295,8 +413,8 @@ public final class GameSaves {
 
     /**
      * The slot written when the game stops, for a save apart from those of the player ("auto"): what it holds is
-     * replaced without a question, except a save of a later version of the game, which stays (WARNING). {@code null},
-     * the default: the slot of the save played.
+     * replaced without a question, except a save that this version of the game can't read (TOO_RECENT, FAILED), which
+     * stays (WARNING). {@code null}, the default: the slot of the save played.
      */
     public GameSaves setExitSlot(String slot) {
         exitSlot = slot == null ? null : checked(slot);
@@ -324,9 +442,11 @@ public final class GameSaves {
     private boolean isKeptAtExit(String slot) {
         String problem;
         try {
-            if (read(slot).state() != ESaveState.TOO_RECENT)
+            SaveResult held = read(slot);
+            // Whole saves, that another version of the game reads
+            if (held.state() != ESaveState.TOO_RECENT && held.state() != ESaveState.FAILED)
                 return false;
-            problem = "it holds a save of a later version of the game";
+            problem = "it holds a save that this version of the game can't read (" + held.problem() + ")";
         } catch (IOException e) {
             problem = "it can't be read (" + e + ")";
         }

@@ -12,6 +12,8 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The persistent state of the entities of a game (one store per game played, the one of its save,
@@ -80,6 +82,68 @@ public final class EntityStates {
     /** The maps that have values, in their order of creation, read-only. */
     public Map<String, SavedValues> maps() {
         return Collections.unmodifiableMap(maps);
+    }
+
+    /**
+     * Gives the state of an entity (its values, its removal for good) to another identifier: in the conversion of a save
+     * (ISaveUpgrade), for an object made again in its map, or moved to another one. Nothing without state to move. Not
+     * for an entity in a world, which keeps the values it has.
+     *
+     * @throws IllegalStateException if the other identifier has a state: nothing is moved
+     */
+    public void move(EntityId from, EntityId to) {
+        Objects.requireNonNull(to, "to");
+        if (!isWritten(from) || from.equals(to))
+            return;
+        if (isWritten(to))
+            throw new IllegalStateException("The state of " + from + " can't be moved to " + to + ", which has one");
+        moveState(from, to);
+    }
+
+    /**
+     * Gives the values of a map and the states of its entities to another name: in the conversion of a save, as
+     * {@link #move}. Nothing for a map without any.
+     *
+     * @throws IllegalStateException if the other map has values, or states of entities: nothing is renamed
+     */
+    public void renameMap(String from, String to) {
+        EntityId.CheckMap(to);
+        Set<EntityId> moved = ofMap(from);
+        if (from.equals(to) || !isWritten(from))
+            return;
+        if (isWritten(to))
+            throw new IllegalStateException("The map " + from + " can't be renamed " + to + ", which has states");
+
+        SavedValues renamed = maps.remove(from);
+        if (renamed != null)
+            maps.put(to, renamed);
+        for (EntityId id : moved)
+            moveState(id, new EntityId(to, id.objectId()));
+    }
+
+    // What a file keeps of it: values made but never written are nothing
+    private boolean isWritten(EntityId id) {
+        SavedValues values = entities.get(id);
+        return removedForGood.contains(id) || (values != null && !values.isEmpty());
+    }
+
+    private boolean isWritten(String map) {
+        SavedValues values = maps.get(map);
+        return (values != null && !values.isEmpty()) || ofMap(map).stream().anyMatch(this::isWritten);
+    }
+
+    private void moveState(EntityId from, EntityId to) {
+        SavedValues values = entities.remove(from);
+        if (values != null)
+            entities.put(to, values);
+        if (removedForGood.remove(from))
+            removedForGood.add(to);
+    }
+
+    // The entities of a map that have a state
+    private Set<EntityId> ofMap(String name) {
+        return Stream.concat(entities.keySet().stream(), removedForGood.stream()).filter(id -> id.map().equals(name))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /** Forgets the values of a map and the states of its entities (the room as new); the other maps keep theirs. */

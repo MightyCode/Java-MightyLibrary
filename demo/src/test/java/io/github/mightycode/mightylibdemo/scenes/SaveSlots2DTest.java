@@ -1,10 +1,18 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.saves.ESaveState;
 import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.SaveResult;
+import io.github.mightycode.mightylib.test.MightyTest;
+import io.github.mightycode.mightylib.test.TestEngine;
+import io.github.mightycode.mightylibdemo.main.DemoInventory;
+import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,5 +47,35 @@ class SaveSlots2DTest {
         assertEquals("slot3", SaveSlots2D.NameOf(SaveSlots2D.SLOTS));
         assertThrows(IllegalArgumentException.class, () -> SaveSlots2D.NameOf(0));
         assertThrows(IllegalArgumentException.class, () -> SaveSlots2D.NameOf(4));
+    }
+
+    // As the slots of the scene: the plugins of the demo read the file
+    @Test
+    void aFileOfTheVersion1IsConverted() {
+        try (TestEngine engine = MightyTest.headless(new DemoTestConfig().get()).start()) {
+            GameSave save = new GameSave();
+            for (String item : List.of("key", "lamp", "key"))
+                save.get(DemoInventory.SAVED).add(item);
+            save.section("demo").values().setInt("count", 4);
+            JSONObject json = save.toJson();
+            json.getJSONObject("sections").getJSONObject("demo").put("version", DemoInventory.VERSION);
+            byte[] file = json.toString().getBytes(StandardCharsets.UTF_8);
+
+            byte[] old = SaveSlots2D.OfVersion1(file);
+            GameSave raw = parse(old);
+            assertEquals(1, raw.section("demo").version());
+            assertEquals(3, raw.section("demo").values().getString(DemoInventory.OLD_ITEMS, "").split(",").length);
+
+            SaveResult read = engine.readSave(new String(old, StandardCharsets.UTF_8));
+            assertEquals(ESaveState.VALID, read.state());
+            assertEquals(Map.of("key", 2, "lamp", 1), read.save().get(DemoInventory.SAVED).counts());
+            assertEquals(4, read.save().section("demo").values().getInt("count", 0));
+            assertFalse(read.save().section("demo").values().has(DemoInventory.OLD_ITEMS));
+
+            SaveResult next = engine.readSave(new String(SaveSlots2D.OfNextVersion(file), StandardCharsets.UTF_8));
+            assertEquals(ESaveState.TOO_RECENT, next.state());
+            assertEquals("demo", next.namespace());
+        }
+        assertArrayEquals(FILE, SaveSlots2D.OfVersion1(FILE), "without section of the demo: as it is");
     }
 }

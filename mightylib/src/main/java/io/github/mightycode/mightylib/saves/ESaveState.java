@@ -10,6 +10,14 @@ public enum ESaveState {
     ABSENT,
     /** Something was there, but neither the file nor its copy is a save. */
     DAMAGED,
-    /** A save written by a later version of the game, which this one can't read. */
-    TOO_RECENT
+    /**
+     * A save written by a later version of the game or of one of its mods ({@link SaveResult#namespace}), which this one
+     * can't read. Without the mod, the game reads it and keeps the section of the mod.
+     */
+    TOO_RECENT,
+    /**
+     * A whole save that the code of the game or of one of its mods ({@link SaveResult#namespace}) failed to read. The
+     * file stays as it is: a corrected version may read it.
+     */
+    FAILED
 }

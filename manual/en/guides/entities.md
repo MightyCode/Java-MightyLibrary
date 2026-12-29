@@ -87,6 +87,9 @@ An enemy that keeps nothing is made again at each entry.
 These states are part of a [[api:GameSave]], the whole of what one game keeps: `setStates(save.states())` gives them to
 the world before its first room. What belongs to the whole game, such as a gem counter, goes in the section of your
 game, `save.section("mygame").values()`: the same typed values, under the namespace of your plugin.
+A list or an inventory is a [[api:SavedObject]], a Java object declared with `registry.saves().object(...)` and read by
+`save.get(...)`; when a later version of your game changes what it keeps, `version(2)` and `upgrade(1, ...)` convert the
+saves of the players.
 
 [[example:LeverRoom#save]]
 
