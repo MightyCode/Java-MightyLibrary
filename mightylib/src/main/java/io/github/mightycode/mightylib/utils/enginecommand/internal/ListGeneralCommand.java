@@ -43,6 +43,7 @@ public final class ListGeneralCommand {
         registry.register(new ProblemsGenCom());
         registry.register(new LogGenCom());
         registry.register(new PlayerDataGenCom());
+        registry.register(new SavesGenCom());
         registry.register(new ScreenshotGenCom());
         registry.register(new SceneGenCom());
         registry.register(new ScreenGenCom());
