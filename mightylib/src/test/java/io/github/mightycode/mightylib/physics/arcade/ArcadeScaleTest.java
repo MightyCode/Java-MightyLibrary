@@ -319,24 +319,28 @@ class ArcadeScaleTest {
         periodicSteps(world, steps, 120);
         return (world.solver().hash().visits() - before) / (120.0 * bodies);
     }
+
     @Test
     void cutGridCostsLittleMoreThanThePlainOne() {
-        double plain = nanosPerStep(periodicScene(200, false));
-        double cut = nanosPerStep(periodicScene(200, true));
-        // Measured on the machine of the project: about 1.1 times (physique-arcade.md); the bound leaves room
+        ArcadeWorld2D plainWorld = periodicScene(200, false);
+        ArcadeWorld2D cutWorld = periodicScene(200, true);
+        int[] plainSteps = new int[1];
+        int[] cutSteps = new int[1];
+        double plain = Double.MAX_VALUE;
+        double cut = Double.MAX_VALUE;
+        // About 1.7 times in this scene on the machine of the project, but 5 times until the JVM has compiled the cut
+        // grid, which lasts on a slow machine: the least time of each, in turn, until the bound holds. A grid that
+        // really costs too much is above it in all the windows
+        for (int window = 0; window < 60 && (window < 5 || cut >= plain * 4); ++window) {
+            plain = Math.min(plain, nanosPerStep(plainWorld, plainSteps));
+            cut = Math.min(cut, nanosPerStep(cutWorld, cutSteps));
+        }
         assertTrue(cut < plain * 4, "ns per step: " + plain + " plain, " + cut + " with the cut walls");
     }
 
-    // The least time of a step of the scene over a few windows, after a warm-up
-    private static double nanosPerStep(ArcadeWorld2D world) {
-        int[] steps = new int[1];
-        periodicSteps(world, steps, 600);
-        long best = Long.MAX_VALUE;
-        for (int window = 0; window < 5; ++window) {
-            long start = System.nanoTime();
-            periodicSteps(world, steps, 120);
-            best = Math.min(best, System.nanoTime() - start);
-        }
-        return best / 120.0;
+    private static double nanosPerStep(ArcadeWorld2D world, int[] steps) {
+        long start = System.nanoTime();
+        periodicSteps(world, steps, 120);
+        return (System.nanoTime() - start) / 120.0;
     }
 }
