@@ -42,8 +42,10 @@ public final class SceneRunner {
     // The longest fade of a music waited for by toEmptyScene, in seconds of the engine
     private static final double MUSIC_FADE_WAIT = 10;
 
-    // The time a tick of a replay may take before the test fails
-    private static final long REPLAY_TICK_NANOS = 20_000_000;
+    // A replay without a new tick for this time is stuck: however slow the machine is, it goes on
+    private static final Duration REPLAY_STUCK = Duration.ofSeconds(30);
+    // A frame (loading, tasks of the main thread) after this number of ticks of a replay
+    private static final int REPLAY_TICKS_PER_FRAME = 10;
 
     // The driver reads the image of a hidden window back (checked at the first capture)
     private boolean readBackChecked;
@@ -183,12 +185,30 @@ public final class SceneRunner {
         return played(replay);
     }
 
+    private boolean isReplaying() { return engine.supply(() -> engine.engine().replays().isPlaying()); }
+
+    // 0 until its scene is there: the report is still the one of the replay before
+    private int playedTicks(Replay replay) {
+        ReplayReport report = engine.supply(() -> engine.engine().replays().report());
+        return report == null || report.replay() != replay ? 0 : report.ticks();
+    }
+
     private ReplayReport played(Replay replay) {
-        long end = System.nanoTime() + Duration.ofSeconds(30).toNanos() + replay.ticks() * REPLAY_TICK_NANOS;
-        while (engine.supply(() -> engine.engine().replays().isPlaying())) {
-            if (System.nanoTime() > end)
-                throw engine.loadingTimeout("Replay not over: " + engine.engine().replays().report());
-            engine.step();
+        int played = 0;
+        long lastTick = System.nanoTime();
+        while (isReplaying()) {
+            // Each tick that waits for the scene has its frame, which loads it
+            int ticks = playedTicks(replay);
+            if (ticks != played)
+                lastTick = System.nanoTime();
+            else if (System.nanoTime() - lastTick > REPLAY_STUCK.toNanos())
+                throw engine.loadingTimeout("Replay stuck: " + engine.supply(() -> engine.engine().replays().report()));
+            // One by one: after the last one, the scene is played for real
+            for (int i = 1; ticks != played && i < REPLAY_TICKS_PER_FRAME && isReplaying(); ++i)
+                engine.ticks(1);
+            played = ticks;
+            if (isReplaying())
+                engine.step();
         }
         return engine.supply(() -> engine.engine().replays().report());
     }

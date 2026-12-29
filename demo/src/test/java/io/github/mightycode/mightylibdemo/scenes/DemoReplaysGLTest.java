@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @MightySceneTest(config = DemoTestConfig.class)
 class DemoReplaysGLTest {
     private static final int TICKS = 240;
-    private static final int TICKS_PER_FRAME = 4;
+    // Few images: the CI draws them on its processors
+    private static final int TICKS_PER_FRAME = 20;
     // Neither Escape nor Enter, that leave some scenes, nor the keys of the debug tools
     private static final int[] KEYS = { GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN,
             GLFW.GLFW_KEY_SPACE, GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_E,
