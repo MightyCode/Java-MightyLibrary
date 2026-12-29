@@ -1,12 +1,11 @@
 package io.github.mightycode.mightylib.saves;
 
 import io.github.mightycode.mightylib.utils.Logger;
-import org.json.JSONObject;
 
 import java.util.Map;
 
-// From the content of a file, already checked (SaveFormat.CHECK), to the save of this version of the game and of its
-// mods, or to what refuses it. Any thread; nothing changes on the disk
+// From the content of a file, already checked and parsed (SaveContent), to the save of this version of the game and of
+// its mods, or to what refuses it. Any thread; nothing changes on the disk
 final class SaveReading {
     // The code of a plugin refused its section
     private static final class SectionException extends Exception {
@@ -22,27 +21,20 @@ final class SaveReading {
 
     private SaveReading() {}
 
-    // Name: of the save in the log. Copy: the content is the one of the copy of the file
-    static SaveResult Read(String name, byte[] content, boolean copy, SaveDeclarations declarations) {
-        JSONObject json = SaveFormat.Parse(content);
-        long format = SaveFormat.Of(json);
+    // Name: of the save in the log. Bytes: what was parsed. Copy: it is the copy of the file. The save of the content is
+    // changed and given: for one reading
+    static SaveResult Read(String name, SaveContent content, byte[] bytes, boolean copy,
+                           SaveDeclarations declarations) {
+        GameSave save = content.save();
         // Also for the copy of a damaged file: an older save is never given in the place of a later one
-        if (format > SaveFormat.CURRENT)
-            return SaveResult.Without(ESaveState.TOO_RECENT, null, "The format of the file is " + format
-                    + ", later than the one of this game (" + SaveFormat.CURRENT + ")");
+        if (save == null)
+            return LaterFormat(content.format());
 
-        GameSave save = GameSave.FromJson(json, declarations);
-        if (save.summary().problem() != null)
-            Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The summary of the save " + name + " is read without what is wrong "
-                    + "in it: " + save.summary().problem());
+        WarnOfSummary(name, save);
         // All of them before any code of the plugins
-        for (SaveDeclaration declaration : declarations.all()) {
-            SaveSection section = save.sections().get(declaration.namespace());
-            if (section != null && section.version() > declaration.version())
-                return SaveResult.Without(ESaveState.TOO_RECENT, declaration.namespace(), "The section "
-                        + declaration.namespace() + " is of the version " + section.version()
-                        + ", later than the one of its plugin (" + declaration.version() + ")");
-        }
+        SaveResult refusal = LaterSection(save, declarations);
+        if (refusal != null)
+            return refusal;
 
         boolean converted = false;
         try {
@@ -55,16 +47,50 @@ final class SaveReading {
                     + e.getMessage(), e.getCause());
             return SaveResult.Without(ESaveState.FAILED, e.namespace, e.getMessage());
         }
-        return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, converted ? content : null);
+        return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, converted ? bytes : null);
+    }
+
+    // The same without any code of the plugins: neither converted nor its objects read, so never FAILED
+    static SlotEntry ReadSummary(String name, SaveContent content, boolean copy, SaveDeclarations declarations) {
+        GameSave save = content.save();
+        if (save == null)
+            return SlotEntry.Of(name, LaterFormat(content.format()), null);
+
+        WarnOfSummary(name, save);
+        SaveResult refusal = LaterSection(save, declarations);
+        return SlotEntry.Of(name, refusal != null ? refusal
+                : SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, null), save.summary());
+    }
+
+    private static void WarnOfSummary(String name, GameSave save) {
+        if (save.summary().problem() != null)
+            Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The summary of the save " + name + " is read without what is wrong "
+                    + "in it: " + save.summary().problem());
+    }
+
+    private static SaveResult LaterFormat(long format) {
+        return SaveResult.Without(ESaveState.TOO_RECENT, null, "The format of the file is " + format
+                + ", later than the one of this game (" + SaveFormat.CURRENT + ")");
+    }
+
+    // Null when no section is later than its plugin
+    private static SaveResult LaterSection(GameSave save, SaveDeclarations declarations) {
+        for (SaveDeclaration declaration : declarations.all()) {
+            SaveSection section = save.sections().get(declaration.namespace());
+            if (section != null && section.version() > declaration.version())
+                return SaveResult.Without(ESaveState.TOO_RECENT, declaration.namespace(), "The section "
+                        + declaration.namespace() + " is of the version " + section.version()
+                        + ", later than the one of its plugin (" + declaration.version() + ")");
+        }
+        return null;
     }
 
     // True when Read would do steps on this content, a valid save
-    static boolean IsToConvert(byte[] content, SaveDeclarations declarations) {
-        JSONObject json = SaveFormat.Parse(content);
-        if (SaveFormat.Of(json) > SaveFormat.CURRENT)
+    static boolean IsToConvert(SaveContent content, SaveDeclarations declarations) {
+        if (content.save() == null)
             return false;
 
-        Map<String, SaveSection> sections = GameSave.FromJson(json, declarations).sections();
+        Map<String, SaveSection> sections = content.save().sections();
         boolean older = false;
         for (SaveDeclaration declaration : declarations.all()) {
             SaveSection section = sections.get(declaration.namespace());

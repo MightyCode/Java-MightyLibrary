@@ -3,8 +3,6 @@ package io.github.mightycode.mightylib.saves;
 import io.github.mightycode.mightylib.main.IContentCheck;
 import org.json.JSONObject;
 
-import java.nio.charset.StandardCharsets;
-
 // The number of the layout of the file of a save, and what a file must hold not to be damaged
 final class SaveFormat {
     static final String KEY = "format";
@@ -12,18 +10,9 @@ final class SaveFormat {
 
     // A save of a later format is whole: its copy, older, must not be read in its place
     // Called at each reading and at each write: no code of the game (conversion, object) runs here
-    static final IContentCheck CHECK = content -> {
-        IContentCheck.JSON.check(content);
-        JSONObject json = Parse(content);
-        if (Of(json) <= CURRENT)
-            GameSave.FromJson(json);
-    };
+    static final IContentCheck CHECK = content -> new SaveContent(SaveDeclarations.UNKNOWN).check(content);
 
     private SaveFormat() {}
-
-    static JSONObject Parse(byte[] content) {
-        return new JSONObject(new String(content, StandardCharsets.UTF_8));
-    }
 
     // The format of the file, at least 1; an IllegalArgumentException when it has none: not a save
     static long Of(JSONObject json) {

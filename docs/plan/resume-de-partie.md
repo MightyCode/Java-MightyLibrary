@@ -123,3 +123,16 @@ Aucune.
 - **Départ depuis `feature/replays`**, pas de `dev` (choix de l'utilisateur, 2026-12-29 : la branche n'était pas encore fusionnée), dans le worktree `.claude/worktrees/save-summary`. PR des replays d'abord ; fusionner `dev` ici ensuite.
 - **Étape 1, replays** : le temps de jeu et `isPlayTimeCounted` entrent dans `Moment` (rendus avant `init`, avant `launch` et au premier tick : un chargement dure un nombre de ticks variable) et le temps dans `StateProbe` (`playTime`), comme `rejeux.md` le demande pour toute nouvelle horloge. Format des rejeux : 2.
 - **Étape 1, écriture ratée** : si `onSaving` ou un objet lève, le résumé en mémoire reprend la date, la version et l'emplacement d'avant. Un disque qui refuse ensuite ne les reprend pas (la prochaine écriture les remplit de nouveau).
+- **Étape 3, une seule analyse par lecture** : `read`, `readSummary`, `hasOriginal` et `load` gardent ce que la vérification du fichier a analysé (`SaveContent`), au lieu de l'analyser trois fois ; `IContentCheck.JSON` partage son analyse (`main/internal/WholeJson`). Un emplacement effacé pendant la lecture quitte la liste ; à l'arrêt du moteur, la liste reste inachevée, sans erreur.
+
+### Mesures
+`SlotListBenchTest` (`-Dmightylib.bench=true`), deux tâches à la fois ; « à froid » = première liste de la JVM :
+
+| Cas | Fichier | Liste à froid | Liste ensuite | Une partie |
+|---|---|---|---|---|
+| 300 parties de 100 états, trois analyses | 12 Kio | 699 ms | 85 ms | 0,51 ms |
+| 100 parties de 5 000 états, trois analyses | 654 Kio | 1 152 ms | 923 ms | 20 ms |
+| 300 parties de 100 états, **une analyse** | 12 Kio | 615 ms | 59 ms | 0,23 ms |
+| 100 parties de 5 000 états, **une analyse** | 654 Kio | 522 ms | 335 ms | 6,5 ms |
+
+Sous la limite de 2 s : pas de cache (décision 13).

@@ -983,7 +983,7 @@ public final class Engine implements IView {
         }
         // What they declare is needed to read a save
         saves = SavesAccess.saves().create(playerData, registrations.saves(), projectVersion(),
-                this::completeSave);
+                workers.executor(), this::completeSave);
         replays = ReplaysAccess.replays().create(this, !headless && config.isReplayRecording(underTest));
         // Before the window and the services, which may read them
         // The runs of the test kit and the reproducible ones start from the display of the project

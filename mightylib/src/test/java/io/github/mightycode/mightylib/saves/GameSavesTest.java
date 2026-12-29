@@ -53,7 +53,7 @@ class GameSavesTest {
     private GameSaves saves() {
         if (saves == null) {
             PlayerData data = PlayerDataTestAccess.withDisk(folder, executor, () -> diskRefuses);
-            saves = new GameSaves(data, declarations, version, save -> beforeWrite.accept(save));
+            saves = new GameSaves(data, declarations, version, executor, save -> beforeWrite.accept(save));
             saves.setNow(() -> now);
         }
         return saves;

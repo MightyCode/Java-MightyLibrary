@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.saves;
 
 import io.github.mightycode.mightylib.main.ESafeState;
+import io.github.mightycode.mightylib.main.IContentCheck;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.ProjectVersion;
 import io.github.mightycode.mightylib.main.SafeContent;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -42,7 +44,7 @@ import java.util.regex.Pattern;
  * What replaces the save played, writes or deletes can't be called there (IllegalStateException).
  *
  * <p>The futures complete on a worker, and fail as the ones of {@link SafeFile}: the version before is then still
- * there. Main thread, except list, exists, hasOriginal and read: any thread.
+ * there. Main thread, except list, exists, hasOriginal, read, readList and readSummary: any thread.
  */
 public final class GameSaves {
     static final String FOLDER = "saves";
@@ -59,6 +61,7 @@ public final class GameSaves {
     private final PlayerData data;
     private final SaveDeclarations declarations;
     private final ProjectVersion version;
+    private final Executor workers;
     private final Consumer<GameSave> beforeWrite;
     // Both null when no save is played
     private GameSave current;
@@ -78,12 +81,13 @@ public final class GameSaves {
     private boolean playTimeCounted = true;
     private Supplier<Instant> now = Instant::now;
 
-    // The engine: what its plugins declare; its scenes and plugins complete the save
-    GameSaves(PlayerData data, List<SaveDeclaration> declarations, ProjectVersion version,
+    // The engine: what its plugins declare; its workers read the list; its scenes and plugins complete the save
+    GameSaves(PlayerData data, List<SaveDeclaration> declarations, ProjectVersion version, Executor workers,
               Consumer<GameSave> beforeWrite) {
         this.data = Objects.requireNonNull(data, "data");
         this.declarations = new SaveDeclarations(declarations);
         this.version = Objects.requireNonNull(version, "version");
+        this.workers = Objects.requireNonNull(workers, "workers");
         this.beforeWrite = Objects.requireNonNull(beforeWrite, "beforeWrite");
     }
 
@@ -99,8 +103,8 @@ public final class GameSaves {
     private static final class Access implements SavesAccess.ISavesAccess {
         @Override
         public GameSaves create(PlayerData data, List<SaveDeclaration> declarations, ProjectVersion version,
-                                Consumer<GameSave> beforeWrite) {
-            return new GameSaves(data, declarations, version, beforeWrite);
+                                Executor workers, Consumer<GameSave> beforeWrite) {
+            return new GameSaves(data, declarations, version, workers, beforeWrite);
         }
 
         @Override
@@ -203,28 +207,68 @@ public final class GameSaves {
      * @throws IOException if the system refuses to read the file: neither empty nor damaged, the save may be whole
      */
     public SaveResult read(String slot) throws IOException {
-        SafeContent content = file(slot).read();
+        SaveContent parsed = new SaveContent(declarations);
+        SafeContent content = file(slot, parsed).read();
         Optional<byte[]> bytes = content.bytes();
         if (bytes.isEmpty())
-            return content.state() == ESafeState.ABSENT ? SaveResult.Without(ESaveState.ABSENT, null, null)
-                    : SaveResult.Without(ESaveState.DAMAGED, null, "Neither the file nor its copy is a save");
+            return without(content.state());
 
-        return SaveReading.Read(slot, bytes.get(), content.state() == ESafeState.BACKUP, declarations);
+        return SaveReading.Read(slot, parsed, bytes.get(), content.state() == ESafeState.BACKUP, declarations);
+    }
+
+    // The two states of a file without content
+    private static SaveResult without(ESafeState state) {
+        return state == ESafeState.ABSENT ? SaveResult.Without(ESaveState.ABSENT, null, null)
+                : SaveResult.Without(ESaveState.DAMAGED, null, "Neither the file nor its copy is a save");
+    }
+
+    /**
+     * The slots with the summary of their saves, for a menu: returns at once, the list is then filled by the workers,
+     * two at most. The writes and deletions asked before are seen, even if they are not done yet.
+     */
+    public SlotList readList() {
+        return SlotList.Start(new SlotList.ISource() {
+            @Override
+            public List<String> names() throws IOException { return list(); }
+
+            @Override
+            public SlotEntry read(String name) throws IOException { return readSummary(name); }
+        }, workers);
+    }
+
+    /**
+     * Reads the summary of one slot (ABSENT when it is empty), without converting its save nor reading its objects. It
+     * blocks for the time of the reading.
+     *
+     * @throws IOException as {@link #read}
+     */
+    public SlotEntry readSummary(String slot) throws IOException {
+        SaveContent parsed = new SaveContent(declarations);
+        ESafeState state = file(slot, parsed).read().state();
+        if (state != ESafeState.VALID && state != ESafeState.BACKUP)
+            return SlotEntry.Of(slot, without(state), null);
+        return SaveReading.ReadSummary(slot, parsed, state == ESafeState.BACKUP, declarations);
     }
 
     // Without file: the test kit
     private SaveResult readContent(String content) {
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        SaveContent parsed = new SaveContent(declarations);
         try {
-            SaveFormat.CHECK.check(bytes);
+            parsed.check(bytes);
         } catch (RuntimeException | StackOverflowError e) {
             return SaveResult.Without(ESaveState.DAMAGED, null, "Not a save: " + e);
         }
-        return SaveReading.Read("given as a text", bytes, false, declarations);
+        return SaveReading.Read("given as a text", parsed, bytes, false, declarations);
     }
 
     private SafeFile file(String slot) {
-        return data.safeFile(FOLDER + "/" + checked(slot) + EXTENSION, SaveFormat.CHECK);
+        return file(slot, SaveFormat.CHECK);
+    }
+
+    // Read only: a check of its own for each reading
+    private SafeFile file(String slot, IContentCheck check) {
+        return data.safeFile(FOLDER + "/" + checked(slot) + EXTENSION, check);
     }
 
     static boolean isSlot(String name) {
@@ -489,8 +533,10 @@ public final class GameSaves {
 
     // The original kept is then the one of a conversion before: put back, it would cost all that was played since
     private boolean isToConvert(String slot) throws IOException {
-        Optional<byte[]> content = file(slot).read().bytes();
-        return content.isPresent() && SaveReading.IsToConvert(content.get(), declarations);
+        SaveContent parsed = new SaveContent(declarations);
+        ESafeState state = file(slot, parsed).read().state();
+        return (state == ESafeState.VALID || state == ESafeState.BACKUP)
+                && SaveReading.IsToConvert(parsed, declarations);
     }
 
     /**

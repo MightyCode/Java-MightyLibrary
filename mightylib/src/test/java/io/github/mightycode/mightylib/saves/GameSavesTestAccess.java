@@ -14,6 +14,6 @@ public final class GameSavesTestAccess {
     }
 
     public static GameSaves of(PlayerData data, List<SaveDeclaration> declarations) {
-        return new GameSaves(data, declarations, ProjectVersion.unknown(), save -> {});
+        return new GameSaves(data, declarations, ProjectVersion.unknown(), Runnable::run, save -> {});
     }
 }
