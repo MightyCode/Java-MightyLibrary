@@ -38,8 +38,8 @@ public final class ScriptSaves {
         final String key;
         // What precedes the key in the errors of a writing
         final String setting;
+        // null until read in this save
         SavedValues values;
-        int saveNumber;
 
         Named(String namespace, String key) {
             this.namespace = namespace;
@@ -52,9 +52,8 @@ public final class ScriptSaves {
     private final Supplier<? extends Collection<String>> namespaces;
     // The values the scripts named, at the place the glue keeps: no name read again at each call
     private final List<Named> named = new ArrayList<>();
-    // The save last seen and its number: another one played has its own sections
+    // The save last seen: another one played has its own sections
     private GameSave seen;
-    private int saveNumber;
 
     private ScriptSaves(Supplier<GameSaves> saves, Supplier<? extends Collection<String>> namespaces) {
         this.saves = Objects.requireNonNull(saves, "saves");
@@ -65,7 +64,8 @@ public final class ScriptSaves {
      * Registers the module save and its glue.
      *
      * @param saves      the saves whose current one the scripts read, asked at each call
-     * @param namespaces those of the plugins, the only sections a script reaches: a wrong name makes no section
+     * @param namespaces those of the plugins, the only sections a script reaches (but the engine, which keeps nothing
+     *                   there): a wrong name makes no section
      */
     public static void Register(ScriptingSection scripting, Supplier<GameSaves> saves,
                                 Supplier<? extends Collection<String>> namespaces) {
@@ -114,28 +114,32 @@ public final class ScriptSaves {
                             ScriptValues.Take(call, 1, values(one, "save.set"), one.key, one.setting);
                         }),
                 Host("exists", ScriptSignature.of("Whether a save is played").returns("exists", EScriptType.BOOLEAN),
-                        call -> call.result(saves.get().hasCurrent())));
+                        call -> call.result(played() != null)));
     }
 
     private static HostFunction Host(String name, ScriptSignature signature, IHostFunction body) {
         return new HostFunction("host", name, signature, body, Identifier.ENGINE_NAMESPACE);
     }
 
-    // The values of the section in the save played
-    private SavedValues values(Named one, String function) {
+    // The save played, null for none; nothing is kept of the previous one
+    private GameSave played() {
         GameSaves slots = saves.get();
-        if (!slots.hasCurrent())
-            throw new ScriptException(function + ": no save is played (save.exists() tells it)");
-
-        GameSave save = slots.current();
+        GameSave save = slots.hasCurrent() ? slots.current() : null;
         if (save != seen) {
             seen = save;
-            ++saveNumber;
+            for (Named one : named)
+                one.values = null;
         }
-        if (one.saveNumber != saveNumber) {
+        return save;
+    }
+
+    // The values of the section in the save played
+    private SavedValues values(Named one, String function) {
+        GameSave save = played();
+        if (save == null)
+            throw new ScriptException(function + ": no save is played (save.exists() tells it)");
+        if (one.values == null)
             one.values = save.section(one.namespace).values();
-            one.saveNumber = saveNumber;
-        }
         return one.values;
     }
 
@@ -145,7 +149,8 @@ public final class ScriptSaves {
         if (separator <= 0 || separator == name.length() - 1)
             throw new ScriptException(function + ": ->" + name + "<- is not an identifier (\"game:gems\")");
         String namespace = name.substring(0, separator);
-        Collection<String> known = namespaces.get();
+        List<String> known = new ArrayList<>(namespaces.get());
+        known.remove(Identifier.ENGINE_NAMESPACE);
         if (!known.contains(namespace))
             throw new ScriptException(function + ": no plugin has the namespace of " + name + " (" + String.join(", ",
                     known) + ")");

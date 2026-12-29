@@ -51,7 +51,8 @@ class ScriptSavesModuleTest {
 
             @Override
             public void register(EngineRegistry registry) {
-                ScriptSaves.Register(registry.scripting(), () -> saves, () -> List.of("game", "mod"));
+                ScriptSaves.Register(registry.scripting(), () -> saves, 
+                        () -> List.of(Identifier.ENGINE_NAMESPACE, "game", "mod"));
             }
         };
         service = ScriptTestAccess.open(EngineRegistry.Collect(engine, List.of()).scriptModules()
@@ -128,6 +129,8 @@ class ScriptSavesModuleTest {
         assertTrue(unknown.startsWith("scripts/test.lua:2: save.set: no plugin has the namespace of gaem:gems (game, "
                 + "mod)"), unknown);
         assertTrue(refusal("save.get('gaem:gems')").contains("save.get: no plugin has the namespace"));
+        assertTrue(refusal("save.set('mightylib:gems', 1)").contains("the namespace of mightylib:gems (game, mod)"),
+                "the engine keeps nothing there");
         assertEquals(Set.of(), save.sections().keySet(), "a wrong name makes no section");
 
         for (String name : List.of("gems", ":gems", "game:", ""))
