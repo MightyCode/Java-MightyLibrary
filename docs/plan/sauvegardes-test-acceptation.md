@@ -119,3 +119,37 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/saves-acceptance`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-29)
+
+Branche `feature/saves-acceptance`, un commit par étape (1 à 6), plus un pour le test de l'image de la serre.
+
+### Fait
+- **Moteur** : `GameSaves.readList(filtre)`, `SlotEntry.missingPlugins()` et `SaveResult.missingPlugins()`, repris par `saves list` et `saves show <emplacement>`.
+- **Serre** : partie en version 1 figée dans `greenhouse-v1.json`, puis version 2 (graines par identifiant, catalogue, mod du basilic) ; `GreenhouseMenu2D` ; plantes, stock, main et commandes d'un mod retiré.
+- **Banc** `SaveWriteBenchTest` : 5 000 états en 11,2 ms une fois la JVM chaude (borne : 16 ms), 20 000 en 44 ms ; première écriture d'une JVM froide, 5 000 états : 85 ms.
+- **Manuel** `guides/saves.md` (exemples `PotionShop`, nouveau, et `SaveMenu`), docs, notes d'Historia et de Dualz (non commitées, dans leurs dossiers).
+
+### Écarts au plan et raison
+- **Menu** : valider une ligne choisit la partie, puis « Play » ou « Delete » sur sa fiche. Survoler une ligne change déjà la sélection de la `ScrollList` : la souris n'aurait pas pu atteindre un bouton sans changer de partie.
+- **Nouvelle partie** : le nom proposé est une indication, le champ part vide (vide = ce nom). Le remplacer demandait de tout sélectionner par une touche qui dépend de la disposition.
+- **`SeedCatalog.addNote`** (non prévu) : la fiche d'une case montre l'almanach sans connaître le mod.
+- **Almanach dans toute partie de la serre**, même sans récolte : sinon un basilic seulement planté ne ferait pas nommer le mod.
+- **`PotionShop`** : exemple ajouté, `SaveMenu` ne montrant ni objet, ni conversion, ni contenu inconnu.
+- **`saves show` de la partie en cours** ne donne pas `missingPlugins` : elle est lue de la mémoire, pas d'un fichier.
+- **Reprise en pause** : la pause s'ouvre en fin de tick, le premier tick après une reprise est donc sauté pour rendre l'état exact.
+- **Étapes 5 et 6** faites sur Opus 5.6 `high`, dans la même discussion.
+
+### Manques notés dans `limites.md` (non corrigés)
+- Une `GameSave` ne dit pas si elle tient un objet sans le créer ; `TextField` n'a pas de longueur maximale.
+
+### Vérifié
+- **Suite complète** (`mvn -o -q test`) sur `d33fa0f46` : 7 255 tests, aucun échec, 36 ignorés. Le commit suivant, `1a1d5d42d`, ne touche que `tools/` ; les 258 tests de `tools/tests` passaient sauf celui de l'image de la serre, corrigé par ce commit et relancé seul.
+- **Manuel** : `manual.py build` sur `d33fa0f46`, les deux langues.
+- **En jeu** (`scenario.py`, aucun ERROR ni WARNING) : nouvelle partie, basilic planté, jeu fermé ; relancé avec `-Ddemo.herbs=off` (mod nommé par `saves list`, question du menu, case « ? » lisible à l'image) ; relancé avec le mod (basilic retrouvé). Reprise par « Continue » : en pause, à l'état exact. `leakcheck Greenhouse2D` : aucune fuite.
+- **Non mesuré** : la couverture (`tools/coverage.py`) ; le plancher n'a pas été relevé, le CI le contrôle.
+
+### À vérifier à la main
+- `GreenhouseMenu2D` : nouvelle partie, planter, fermer la fenêtre par sa croix, relancer, « Continue » : le jeu reprend en pause, la plante est là.
+- La même partie avec du basilic (catalogue : C), relancée avec `-Ddemo.herbs=off` : la ligne de la partie nomme le mod, une question vient avant de jouer, la case montre « ? » et ne s'arrache qu'après une question ; puis relancée sans l'option : basilic et almanach (fiche de la case : E) retrouvés.
+- Le menu à la manette seule : nom proposé accepté sans clavier, choisir une partie, la jouer, l'effacer avec sa confirmation.
