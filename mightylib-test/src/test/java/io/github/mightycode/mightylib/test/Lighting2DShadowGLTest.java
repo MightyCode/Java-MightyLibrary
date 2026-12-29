@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
@@ -31,6 +32,7 @@ import org.lwjgl.BufferUtils;
 
 import java.nio.FloatBuffer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.opengl.GL11.GL_FLOAT;
@@ -44,8 +46,16 @@ import static org.lwjgl.opengl.GL11.glGetTexImage;
  * on (100, 100) with shadows, a grid of cells of 16 pixels. The wall: the column 9 (x from 144 to 159), rows 0 to 7
  * (y from 0 to 127).
  */
-@MightySceneTest(config = SceneRunnerTest.Config.class)
+@MightySceneTest(config = Lighting2DShadowGLTest.Config.class)
 class Lighting2DShadowGLTest {
+    // A view as small as what the tests read: the CI computes each path of light on the processor, hundreds of frames
+    static final class Config implements Supplier<EngineConfig> {
+        @Override
+        public EngineConfig get() {
+            return new SceneRunnerTest.Config().get().setWindowSize(480, 480).setVirtualSize(480, 480);
+        }
+    }
+
     static Consumer<ShadowScene> setup = scene -> {};
 
     public static final class ShadowScene extends Scene {
@@ -408,8 +418,9 @@ class Lighting2DShadowGLTest {
                     camera.worldToScreen((float) (180 + along * cos - across * sin),
                             (float) (100 + along * sin + across * cos), pixel);
                     double shown = shown(light.at((int) Math.floor(pixel.x), (int) Math.floor(pixel.y)));
-                    if (before >= 0)
-                        assertTrue(Math.abs(shown - before) < 0.14, scene.light.getShadowEdge() + ", zoom " + zoom
+                    // The message made for a failure only: hundreds of thousands of pixels
+                    if (before >= 0 && !(Math.abs(shown - before) < 0.14))
+                        fail(scene.light.getShadowEdge() + ", zoom " + zoom
                                 + ", at " + half * 0.5 + " degrees, " + across + " across, " + along + " along: "
                                 + before + " then " + shown);
                     before = shown;
@@ -507,8 +518,6 @@ class Lighting2DShadowGLTest {
                             if (Math.abs(along) > 60 || Math.abs(across) > 60 || onEdge(along, across + 9)
                                     || onEdge(along, across - 9))
                                 continue;
-                            String where = edge + ", zoom " + zoom + ", at " + half * 0.5 + " degrees, " + along
-                                    + " along, " + across + " across";
                             // In a slab: hidden by the other one only
                             boolean inFirst = Math.abs(along) < 45 && Math.abs(across + 9) < 7;
                             boolean inSecond = Math.abs(along) < 45 && Math.abs(across - 9) < 7;
@@ -516,10 +525,10 @@ class Lighting2DShadowGLTest {
                                     || !inSecond && crosses(lightAlong, lightAcross, along, across, 9, -unit);
                             boolean seen = (inFirst || !crosses(lightAlong, lightAcross, along, across, -9, unit))
                                     && (inSecond || !crosses(lightAlong, lightAcross, along, across, 9, unit));
-                            if (hidden)
-                                assertEquals(0f, light.at(x, y), where);
-                            else if (seen)
-                                assertEquals(1f, light.at(x, y), where);
+                            // The message made for a failure only: millions of pixels
+                            if ((hidden || seen) && light.at(x, y) != (hidden ? 0f : 1f))
+                                fail(edge + ", zoom " + zoom + ", at " + half * 0.5 + " degrees, " + along + " along, "
+                                        + across + " across: " + light.at(x, y) + (hidden ? ", hidden" : ", seen"));
                             if (seen && (inFirst || inSecond))
                                 ++lit;
                         }
@@ -576,9 +585,10 @@ class Lighting2DShadowGLTest {
                 for (int x = 120; x < 240; ++x) {
                     double along = (x + 0.5 - 180) * Math.cos(angle) + (y + 0.5 - 100) * Math.sin(angle);
                     double across = -(x + 0.5 - 180) * Math.sin(angle) + (y + 0.5 - 100) * Math.cos(angle);
-                    if (Math.abs(along) < 45 && Math.abs(across) < 7 && !onEdge(along, across))
-                        assertEquals(1f, light.at(x, y), 1e-6f, "at " + half * 0.5 + " degrees, " + along + " along, "
-                                + across + " across");
+                    if (Math.abs(along) < 45 && Math.abs(across) < 7 && !onEdge(along, across)
+                            && !(Math.abs(light.at(x, y) - 1f) <= 1e-6f))
+                        fail("at " + half * 0.5 + " degrees, " + along + " along, " + across + " across: "
+                                + light.at(x, y));
                 }
             }
         }
@@ -656,7 +666,7 @@ class Lighting2DShadowGLTest {
         Vector2f pixel = new Vector2f();
         for (int zoom : new int[]{1, 4}) {
             camera.setZoomLevel(zoom);
-            camera.setViewCenter(180f, 110f);
+            camera.setViewCenter(180f, 145f);
             for (int steps : new int[]{1, 2, 3, 5}) {
                 run[0] = steps;
                 runner.frames(1);

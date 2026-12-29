@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import static io.github.mightycode.mightylibdemo.scenes.TileMapBatchGLTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
+import static org.lwjgl.opengl.GL30.*;
 
 /**
  * The acceptance scene of the 2D batch: its mix (animated slimes and tiles of one atlas, shapes with strokes, texts)
@@ -354,9 +355,15 @@ class Stress2DGLTest {
     }
 
     // Bytes allocated by this thread (the main thread of the engine) in count frames: the least of 6 windows after one
-    // to warm up (the first frames still run code the JIT has not compiled, which allocates more)
+    // to warm up (the first frames still run code the JIT has not compiled, which allocates more). The frames are sent
+    // whole but no pixel is drawn: the CI draws them on the processor, minutes for a picture nobody reads
     private static long allocatedBy(SceneRunner runner, int count) {
-        return Allocations.leastBytes(() -> runner.frames(count), 6);
+        glEnable(GL_RASTERIZER_DISCARD);
+        try {
+            return Allocations.leastBytes(() -> runner.frames(count), 6);
+        } finally {
+            glDisable(GL_RASTERIZER_DISCARD);
+        }
     }
 
     // The mode particles: about N alive, every emitter in one call of the batch; gone with the mode

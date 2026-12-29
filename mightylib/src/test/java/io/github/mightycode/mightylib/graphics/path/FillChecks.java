@@ -75,7 +75,7 @@ public final class FillChecks {
             for (int i = 0; i < count; i++) {
                 int a = first + i, b = first + (i + 1) % count;
                 double dx = outline.x(b) - outline.x(a), dy = outline.y(b) - outline.y(a);
-                double length = Math.hypot(dx, dy);
+                double length = length(dx, dy);
                 if (length < near * 20)
                     continue;
                 double mx = (outline.x(a) + outline.x(b)) / 2.0, my = (outline.y(a) + outline.y(b)) / 2.0;
@@ -153,7 +153,7 @@ public final class FillChecks {
                     double lengthSquared = dx * dx + dy * dy;
                     double t = lengthSquared == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy)
                             / lengthSquared));
-                    double distance = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+                    double distance = length(x - ax - dx * t, y - ay - dy * t);
                     if (distance > threshold)
                         best = Math.min(best, distance);
                     else
@@ -205,7 +205,12 @@ public final class FillChecks {
         double dx = g.x(b) - ax, dy = g.y(b) - ay;
         double lengthSquared = dx * dx + dy * dy;
         double t = lengthSquared == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / lengthSquared));
-        return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+        return length(x - ax - dx * t, y - ay - dy * t);
+    }
+
+    // Not Math.hypot, exact to the last bit but ten times slower: millions of calls, a third of the time of the tests
+    static double length(double x, double y) {
+        return Math.sqrt(x * x + y * y);
     }
 
     public static boolean covers(FillGeometry g, double x, double y) {
