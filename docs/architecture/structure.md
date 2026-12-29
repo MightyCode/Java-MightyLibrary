@@ -47,6 +47,6 @@ mightylib/src/main/resources/assets/mightylib/   # source du moteur, dans son ja
 mightylib-test/src/main/java/io/github/mightycode/
   mightylib/test/  # kit de test : MightyTest, TestEngine, SceneRunner, extensions JUnit ; ponts main/KitEngineAccess, main/utils/KitTimeAccess et KitStatsAccess
 demo/src/main/java/io/github/mightycode/
-  mightylibdemo/   # démo : Main, DemoPlugin et GreenhousePlugin, ActionId, AxisId, resources/ (LayeredTextureData), scènes de démo (liste DemoScenes)
+  mightylibdemo/   # démo : Main, DemoPlugin, GreenhousePlugin et HerbsPlugin (mod de la serre), ActionId, AxisId, resources/ (LayeredTextureData), scènes de démo (liste DemoScenes)
 resources/         # assets de la démo, à la racine ; batchs/*.batch = groupes de ressources ; models/backpack/ = paquet de démonstration (hors de git)
 ```

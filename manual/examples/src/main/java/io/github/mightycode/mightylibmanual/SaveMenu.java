@@ -81,6 +81,9 @@ public final class SaveMenu {
             default:
                 break;
         }
+        // Mods taken out that left something in this save: it can be played, and keeps what they left
+        if (!slot.missingPlugins().isEmpty())
+            state += " (without " + String.join(", ", slot.missingPlugins()) + ")";
         return slot.hasSummary() ? describe(slot.summary()) + state : "unknown" + state;
     }
 
