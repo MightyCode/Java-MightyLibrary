@@ -139,3 +139,42 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/map-instances`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les huit étapes, un commit chacune (l'étape 8 en trois : démo, manuel et documents, correction de la démo). Coût d'une tuile changée sur 256 × 256 × 3 calques (`TileMapChangeBenchTest`, calcul et envoi) :
+
+| Cas | Avant | Après |
+|---|---|---|
+| Tuile remplacée | 20,3 ms | 0,033 ms |
+| Case vidée | ≈ 20 ms | 0,005 ms |
+| Case vide remplie | ≈ 20 ms | 0,005 ms (59 ms la première fois dans un calque : reconstruction) |
+| 100 tuiles remplacées | ≈ 20 ms | 0,18 ms |
+
+Partie de 100 000 cases changées (`TileChangesBenchTest`) : JSON formé en 17 ms sur le thread principal, texte 40 ms, relecture 86 ms, application 3,3 ms, 3,9 Mio.
+
+### Écarts au plan, et pourquoi
+- **Étape 7, case vide remplie** : pas de « place libre » réservée, mais une place pour chaque case du calque dès la première case vide remplie. Un sol creusé puis rebouché, ou un jeu qui construit, ne reconstruit donc qu'une fois ; prix : la mémoire d'un calque plein, pour ces seuls calques.
+- **API publique ajoutée en plus** : `EntityWorld.instance(TileMap)` (nom de la ressource), `EntityWorld.groups()` (pour `map tile` et `map changes`), `EntityStates.tiles()` (lecture de toutes les cartes), `TileMapInstance.changedSince` et `IChangedTile` (le renderer, et un lecteur de tuiles d'un jeu), `Mesh.updateVboPart`, `TileMap.tilesetName(int)`, `TileChanges.equals`/`hashCode` (empreinte des rejeux tenue à jour à chaque changement).
+- **Tileset écrit dans la carte** : nommé `#nom` dans la partie, sans le nom de la carte, pour survivre à une carte renommée.
+- **Grilles** : l'accesseur de la carte devient `tiles()` et rend l'instance.
+- `entities state` montre aussi les tuiles changées.
+- `ScriptValues` : passage des valeurs simples entre Lua et Java, partagé par `self.saved` et `save`, au lieu d'une copie.
+- **Démo** : la tuile 6 d'`entitiesTiles.tsj` (planche pleine, jusque-là sans classe) devient un `Block`, pour servir de mur ; aucune image ajoutée.
+
+### Vérifié
+- Suite complète (`mvn -o -q test`, tests GL compris) : passée sur `858353755`. Le commit suivant, `c087e5ecb`, ne touche que la démo : `DemoScenesSmokeGLTest`, `DemoScenesLenientSmokeGLTest`, `SmokeCasesTest`, `SaveSlots2DTest` et `DemoScenesTest` repassés dessus.
+- `python tools/manual.py build` (anglais et français) et `tools/tests/test_manual.py` : passés.
+- En jeu (`scenario.py`) : sol creusé puis écrit dans l'emplacement 3, vide dans le 2, retrouvé dans le 3 (image regardée) ; mur de `LuaPlatformer2D` cassé par deux coups simulés (`combat hit wall`), 3 tuiles vidées et `walls_broken` à 1 dans la partie, encore cassé après un passage par le menu ; `leakcheck SaveSlots2D` sans fuite ; aucune erreur.
+- Défaut trouvé en jeu et corrigé (`c087e5ecb`) : le sol de `SaveSlots2D` était dessiné 16 fois trop petit (pixels par unité de la carte et des tuiles différents) ; la variante `slots` de `SmokeCases` regarde maintenant une tuile creusée à l'image.
+- Non lancé : `tools/coverage.py` (plancher non relevé), `leakcheck LuaPlatformer2D` à la main (le test de fumée charge la scène deux fois sans fuite), rechargement d'une carte depuis Tiled dans une fenêtre (couvert sans fenêtre par `TileMapInstanceTest`).
+
+### À relire en discussion B
+- Le manuel français : `guides/entities.md`, `entity-scripts.md` et `tiled-maps.md` ont changé en anglais, leur traduction est en retard (bandeau, traduction en lot avant une version).
+- Notes écrites dans `docs/notes-moteur.md` d'Historia et de Dualz, **non commitées** (celle d'Historia avait déjà des lignes en attente de commit).
+
+### À vérifier à la main par l'utilisateur
+- `SaveSlots2D`, zone `ground` (`3` pour un emplacement vide) : cliquer des tuiles (elles se vident, un second clic les remet), F5, `1` ou `2` (un autre sol), `3` puis F9 : les trous sont là.
+- `LuaPlatformer2D` : casser le mur devant la sortie (deux coups, X), passer, revenir par la sortie : il reste cassé, le compte à l'écran vaut 1 ; quitter la scène et la relancer : toujours cassé ; R : il est refait, le compte reste.
+- La même scène, mur cassé, `luaPlatformerRoom.tmj` réenregistré dans Tiled avec une autre tuile changée : la retouche apparaît, le mur reste cassé.
+- Les parties de démo déjà dans `data/saves/` sont de l'ancien format, donc `DAMAGED` (décision 16) : Suppr dans `SaveSlots2D`, `saves delete java-platformer` pour `JavaPlatformer2D`.
