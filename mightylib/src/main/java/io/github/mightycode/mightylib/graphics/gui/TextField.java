@@ -38,7 +38,7 @@ public final class TextField extends GUI {
     private static final Color4f HINT_COLOR = new Color4f(0.55f, 0.55f, 0.6f, 1f);
 
     private final WindowContext context;
-    private final float x, y, width, height;
+    private float x, y, width, height;
 
     private final TextFieldModel model;
     private final TextFieldModel.Tick tick = new TextFieldModel.Tick();
@@ -61,10 +61,6 @@ public final class TextField extends GUI {
     public TextField(WindowContext context, float x, float y, float width, float height, String fontName, float fontSize) {
         super();
         this.context = context;
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
 
         // Every part drawn with the camera that reads the mouse (the screen camera), before its sizes
         text = new Text();
@@ -79,12 +75,9 @@ public final class TextField extends GUI {
         hint.setColor(HINT_COLOR);
 
         model = new TextFieldModel(this, text::measureWidth);
-        model.setAvailableWidth(width - 2 * PADDING);
 
         background = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
         background.setReferenceCamera(referenceCamera());
-        background.setPosition(new Vector2f(x, y));
-        background.setSizePix(width, height);
 
         selection = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
         selection.setReferenceCamera(referenceCamera());
@@ -105,6 +98,31 @@ public final class TextField extends GUI {
                 TextField.this.context.getSystemInfo().setClipboardContent(content);
             }
         };
+
+        setPosition(x, y);
+        setSize(width, height);
+    }
+
+    /** The top left corner, in units of the camera of the field; the typing goes on. */
+    public TextField setPosition(float x, float y) {
+        this.x = x;
+        this.y = y;
+        background.setPosition(drawPosition.set(x, y));
+        return this;
+    }
+
+    /**
+     * The size of the whole field, in units of its camera (negative values are taken as 0). The text keeps its own size:
+     * too long for another width, it is shown from its start, or around the cursor while it is typed in.
+     */
+    public TextField setSize(float width, float height) {
+        this.width = Math.max(0, width);
+        this.height = Math.max(0, height);
+        background.setSizePix(this.width, this.height);
+        model.setAvailableWidth(this.width - 2 * PADDING);
+        if (hasFocus())
+            model.keepCursorVisible();
+        return this;
     }
 
     public String getText() { return model.getText(); }
@@ -210,7 +228,8 @@ public final class TextField extends GUI {
         if (tick.mousePressed || tick.mouseHeld) {
             // The cursor of the window in the virtual space of the GUI, whatever the focus
             Vector2f at = referenceCamera().transformPosition(mouse.getRawVirtualPos());
-            tick.mouseInside = isInside(at);
+            // Scrolled out of its area while typing, it may be where another element is
+            tick.mouseInside = isInView() && isInside(at);
             tick.mouseX = at.x - x - PADDING;
             tick.mouseY = at.y - y;
         }
