@@ -21,8 +21,8 @@ Un bug vu en jouant ne se reproduit pas : la graine ne suffit pas (`limites.md`,
 7. **Format à nous, binaire, compressé et versionné** : un tick sans changement coûte quelques octets.
 
 ## Étapes
-1. Trame des périphériques (`inputs/internal/DeviceFrame`), lecture et relecture dans clavier, souris, manettes, simulation.
-2. Fichier (`replay/Replay`, `ReplayTape`), empreintes (`StateHash`, `IReplayCheck`).
+1. Trame des périphériques (`inputs/DeviceFrame`), lecture et relecture dans clavier, souris, manettes, simulation.
+2. Fichier (`replay/Replay`, `TapeTick`), empreintes (`StateHash`, `IReplayCheck`).
 3. `Replays` dans le moteur : prise toujours en cours, relecture, moments d'une scène, données du joueur détachées, boîte noire.
 4. Commande `replay`, réglage `EngineConfig.setReplayRecording`.
 5. Kit de test (`SceneRunner`), audit de déterminisme des scènes de la démo.
@@ -30,3 +30,15 @@ Un bug vu en jouant ne se reproduit pas : la graine ne suffit pas (`limites.md`,
 
 ## Hors périmètre
 Voir « Rejeux » dans `limites.md` à la fin : plusieurs scènes de suite, fenêtres secondaires, commandes du serveur de debug, retour en arrière.
+
+## Bilan
+Tout est fait, plus ce que les essais ont montré :
+- **Dossier du joueur** : une scène qui lit sa partie sur le disque ne retrouvait pas la même au rejeu. Ce qu'elle lit est noté et rendu (`SeenFiles`).
+- **Fenêtres d'une scène** (changement pour tous les jeux) : elles avançaient avant la scène qui les ouvre, d'un nombre de ticks variable ; elles commencent maintenant avec elle. Vu seulement dans le vrai jeu (`JavaPlatformer2D`), pas dans le kit.
+- **Relecture par un sous-agent** : douze défauts, tous corrigés ou inscrits dans `limites.md` (écritures d'un worker, `ConfigData`).
+
+Prouvé par les tests : chaque scène de la démo jouée au hasard puis rejouée sans différence ; un tirage par `Math.random` signalé au bon tick ; un crash rejoué au même tick dans une autre exécution ; la partie, les options et les fichiers du joueur intacts, même si le jeu est fermé pendant un rejeu.
+
+À vérifier à la main (les vraies touches ne sont pas entendues par les tests) : `replay play` puis **Échap** : le rejeu s'arrête, le jeu ne reçoit pas cet Échap (pas de menu, pas de retour), et répond à nouveau ensuite.
+
+Fusion : `feature/save-objects`, faite en parallèle, touche aussi `GameSaves` et `SavesAccess` ; si `GameSave.FromJson` y change, reprendre `GameSaves.Access.replace`.

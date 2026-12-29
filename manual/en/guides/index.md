@@ -37,6 +37,7 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [Later: actions, sequences and phases](scheduling.md): call something in two seconds, chain the steps of a title, cut
   a scene into phases, wait between two shots.
 - [Random draws](random.md): draw the loot of a chest, replay a run from its seed, save in the middle of it, test it.
+- [Replays](replays.md): play a bug again tick for tick, keep the run of a crash, find what differs, make it a test.
 - [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.
 - [Options of the player](player-options.md): the volumes, the subtitles, the difficulty: declared once, kept from a run
   to the next, given back their defaults.
