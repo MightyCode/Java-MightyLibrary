@@ -1,9 +1,14 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.saves.ESaveState;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.SaveResult;
+import io.github.mightycode.mightylib.saves.SaveSummary;
+import io.github.mightycode.mightylib.saves.SavedValues;
+import io.github.mightycode.mightylib.saves.SlotEntry;
+import io.github.mightycode.mightylib.saves.internal.SavedJson;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -14,6 +19,7 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
@@ -43,8 +49,8 @@ public final class SavesGenCom extends BaseCommand {
 
     @Override
     protected void syntax(CommandNode root) {
-        root.executes("The save played and what is written when the game stops", context -> describe())
-                .then(literal("list").executes("The slots that are not empty and their state", context -> list()))
+        root.executes("The save played and what is written when the game stops", context -> describePlayed())
+                .then(literal("list").executes("The slots that are not empty, their state and their summary", context -> list()))
                 .then(literal("show").executes("The content of the save played", context -> showCurrent())
                         .then(argument(SLOT, suggest(this::slots), "A slot")
                                 .executes("The content of a slot, as it is on the disk",
@@ -70,17 +76,19 @@ public final class SavesGenCom extends BaseCommand {
         return value == null ? JSONObject.NULL : value;
     }
 
-    private CommandResult describe() {
+    private CommandResult describePlayed() {
         GameSaves current = saves.get();
         String slot = current.hasCurrent() ? current.currentSlot() : null;
         StringBuilder message = new StringBuilder(slot == null ? "No save played" : "Save played: " + slot);
         if (slot != null)
-            message.append("\n  ").append(current.current());
+            message.append("\n  ").append(current.current()).append("\n  Summary: ")
+                    .append(text(current.current().summary()));
         message.append("\nWritten when the game stops: ").append(current.isWriteOnExit() ? "yes" : "no");
         if (current.exitSlot() != null)
             message.append(", in ").append(current.exitSlot());
 
         return CommandResult.ok(message.toString(), new JSONObject().put("current", orNull(slot))
+                .put("summary", slot == null ? JSONObject.NULL : json(current.current().summary()))
                 .put("sections", slot == null ? new JSONArray() : new JSONArray(current.current().sections().keySet()))
                 .put("writeOnExit", current.isWriteOnExit()).put("exitSlot", orNull(current.exitSlot())));
     }
@@ -106,8 +114,12 @@ public final class SavesGenCom extends BaseCommand {
                 message.append("  ").append(result.state().name().toLowerCase(Locale.ROOT));
                 if (result.problem() != null)
                     message.append(": ").append(result.problem());
+                SaveSummary summary = summary(current, name, result);
+                slot.put("summary", summary == null ? JSONObject.NULL : json(summary));
+                if (summary != null)
+                    message.append(", ").append(text(summary));
             } catch (IOException e) {
-                slot.put("state", UNREADABLE).put("error", e.toString());
+                slot.put("state", UNREADABLE).put("error", e.toString()).put("summary", JSONObject.NULL);
                 message.append("  ").append(UNREADABLE.toLowerCase(Locale.ROOT)).append(": ").append(e);
             }
             boolean original = current.hasOriginal(name);
@@ -119,6 +131,33 @@ public final class SavesGenCom extends BaseCommand {
             slots.put(slot);
         }
         return CommandResult.ok(message.toString(), new JSONObject().put("slots", slots));
+    }
+
+    // Null for none. The one of a save refused is read apart, as a menu shows it
+    private static SaveSummary summary(GameSaves saves, String slot, SaveResult result) throws IOException {
+        if (result.hasSave())
+            return result.save().summary();
+        if (result.state() != ESaveState.TOO_RECENT && result.state() != ESaveState.FAILED)
+            return null;
+        SlotEntry entry = saves.readSummary(slot);
+        return entry.hasSummary() ? entry.summary() : null;
+    }
+
+    private static String text(SaveSummary summary) {
+        long seconds = (long) summary.playTime();
+        return (summary.date() == null ? "no date" : "written " + summary.date())
+                + String.format(Locale.ROOT, ", time played %d:%02d:%02d", seconds / 3600, seconds / 60 % 60,
+                seconds % 60) + (summary.gameVersion() == null ? "" : ", version " + summary.gameVersion());
+    }
+
+    // slot: the one it was played in, not always the one that holds it
+    private static JSONObject json(SaveSummary summary) {
+        JSONObject values = new JSONObject();
+        for (Map.Entry<String, SavedValues> entry : summary.values().entrySet())
+            values.put(entry.getKey(), SavedJson.ToJson(entry.getValue()));
+        return new JSONObject().put("date", orNull(summary.date() == null ? null : summary.date().toString()))
+                .put("playTime", summary.playTime()).put("version", orNull(summary.gameVersion()))
+                .put(SLOT, orNull(summary.slot())).put("values", values);
     }
 
     // The state of a slot, and what refuses it or null

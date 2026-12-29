@@ -6,6 +6,7 @@ import org.json.JSONObject;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,11 @@ public final class SaveSummary {
      */
     public SavedValues values(String namespace) {
         return values.computeIfAbsent(GameSave.checked(namespace), name -> new SavedValues());
+    }
+
+    /** The values by namespace, in their order of creation, read-only. */
+    public Map<String, SavedValues> values() {
+        return Collections.unmodifiableMap(values);
     }
 
     // ---- JSON ----
