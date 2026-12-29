@@ -100,7 +100,8 @@ whose body overlaps the area, the caller left out; up to four names of categorie
 `sound.playAt(name, x, y)` (a sound played once and forgotten, [below](#the-sounds-of-an-entity)), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
 and `camera.position()`, `random.effects(min, max)` (a draw that changes nothing in those of the game, which
 `math.random` takes: [Random draws](random.md#in-a-script)), `options.get("cards:hints")` (what the player set:
-[Options of the player](player-options.md)), and at the top of the file
+[Options of the player](player-options.md)), `save.get("cards:gems")` and `tiles.clear("Ground", 12, 4)`
+([The save and the tiles](#the-save-and-the-tiles)), and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.
 
@@ -526,6 +527,42 @@ again, and so does every entity in a room made new by [[api:EntityStates#resetMa
 
 An entity that depends on another reads its state in `init` through its link (`self.props.Door:isOpen()`) instead of
 waiting for a signal that a room entered again never sends: the entities before it in the map have run their `init`.
+
+## The save and the tiles
+
+`self.saved` belongs to one entity. What belongs to the whole game, a number of gems or a power found, is in the values
+of the save played, under the full identifier of the value: the namespace of your plugin, then its name. Java reads the
+same value with `save.section("cards").values()`.
+
+```lua
+if save.exists() then
+    save.set("cards:gems", (save.get("cards:gems") or 0) + 1)
+end
+```
+
+`save.get` gives a boolean, an integer, a number or a string, `nil` for a value never set; `save.set` with `nil`
+removes it. A table is refused: an inventory stays an object of Java ([[api:SavedObject]]). Without a save played (a
+menu, a test), `get` and `set` are errors: ask `save.exists()` first where that can happen. The namespace is
+always written, so the script of a mod names what it changes.
+
+The module `tiles` changes the map the entity comes from: a wall that falls, a bridge that closes.
+
+```lua
+function Wall:onHit(attacker)
+    local column, row = tiles.cell(self:x() + 0.5, self:y() + 0.5)
+    tiles.clear("Ground", column, row)
+    self:removeForGood()
+end
+```
+
+- `tiles.cell(x, y)` gives the column and the row of a point of the world;
+- `tiles.get(layer, column, row)` gives the tile set, the tile and its orientation, `nil` for an empty cell;
+- `tiles.set(layer, column, row, tileset, tile[, orientation])` puts a tile, `tiles.clear(layer, column, row)` empties
+  the cell.
+
+The drawing, the collisions and the lights follow, and the change is kept with the states of the world
+([Tiles kept in the save](entities.md#tiles-kept-in-the-save)): `init` has nothing to put back. A layer is named as in Tiled. An
+entity made by the code comes from no map: `tiles` is an error there.
 
 ## Values shared by the entities of a script
 

@@ -190,6 +190,29 @@ With this project, every tile of class `Block` has `Solid` true, even if the til
 projects are merged in their order, a later one wins: a mod adds its own classes. Enums are read as their values,
 written as strings or numbers. An object made from a template (`.tj`) takes the template's values, then its own.
 
+## Changing tiles
+
+The [[api:TileMap]] is a resource, shared by all those who read it: it never changes. The tiles your game changes are
+in a [[api:TileMapInstance]], the map in play, which every reader of tiles takes: the renderers, the grids of the physics
+and of the lights.
+
+[[example:DugGround#change]]
+
+The collisions and the lights see the change at once, the drawing at its next `update()`. A tile is a number, its
+*type*: [[api:TileMap#tileType|tileType(tileset, tile, orientation)]] gives the one of a tile of your tile sets, `-1`
+empties the cell. Ask for the type when you need it rather than keeping it: it moves when a tile set is added to the map.
+The tile set must be drawn by a tile layer of the map. To put back the tile of the file, set the type that
+[[api:TileMap#getTileType|map().getTileType]] gives.
+
+`new TileMapInstance(map)` forgets its changes with it, which suits a menu or a level played again from its start. The
+one of [[api:EntityWorld#instance(TileMap)|EntityWorld.instance]] keeps them in the save:
+[Tiles kept in the save](entities.md#tiles-kept-in-the-save). A map saved again in Tiled while the game runs keeps the
+changes, which win over the tiles of the file.
+
+A tile changed costs next to nothing, even in a large map: the renderer writes that tile alone. Two cases rebuild the
+layers of its renderer, a hitch of a few tens of milliseconds in a very large map: the first empty cell filled in a layer, and an
+animated tile added or removed.
+
 ## Collisions from the tiles
 
 The arcade physics reads its grid from the tile layers: [[api:TileMapArcadeGrid#ofTileRule|ofTileRule]] gives each
@@ -214,7 +237,8 @@ In debug mode, the command `map` shows what the engine read:
 |---|---|
 | `map info room` | size, layers in their order and their kind, slices and their attributes, tile sets, objects |
 | `map objects room --layer 2` | each object of a layer: id, name, class, shape, position |
-| `map tile room 4 6` | the tile of each layer at a cell, its properties and zones |
+| `map tile room 4 6` | the tile of each layer at a cell, its properties and zones, the one changed in play |
+| `map changes room` | how many tiles the game changed, by layer; `--reset` forgets them |
 
 ## Not read yet
 
