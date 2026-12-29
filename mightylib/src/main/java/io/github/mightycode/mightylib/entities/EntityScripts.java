@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.saves.SavedValues;
+import io.github.mightycode.mightylib.saves.internal.ScriptValues;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
@@ -49,12 +50,12 @@ final class EntityScripts {
     static final String GLUE_FILE = "mightylib/" + GLUE_PATH;
 
     // The kinds of the values that cross between Java and the glue (entity.lua)
-    static final int NIL = 0;
-    static final int FALSE = 1;
-    static final int TRUE = 2;
-    static final int INTEGER = 3;
-    static final int FLOAT = 4;
-    static final int TEXT = 5;
+    static final int NIL = ScriptValues.NIL;
+    static final int FALSE = ScriptValues.FALSE;
+    static final int TRUE = ScriptValues.TRUE;
+    static final int INTEGER = ScriptValues.INTEGER;
+    static final int FLOAT = ScriptValues.FLOAT;
+    static final int TEXT = ScriptValues.TEXT;
     static final int ENTITY = 6;
     static final int LINK = 7;
     // A list of objects of self.props: its entities, read at each access
@@ -1097,10 +1098,10 @@ final class EntityScripts {
         add(functions, "savedGet", withHandle("A value of the saved state").argument("key", EScriptType.INTEGER)
                         .returns("kind", EScriptType.INTEGER).returns("integer", EScriptType.INTEGER)
                         .returns("number", EScriptType.NUMBER).returnsOptional("text", EScriptType.STRING),
-                call -> savedGet(call, saved(call).get(nameOf(call, 1))));
+                call -> ScriptValues.Give(call, saved(call).get(nameOf(call, 1))));
         add(functions, "savedSet", withValue(withHandle("Writes a value of the saved state")
                         .argument("key", EScriptType.INTEGER)),
-                call -> savedSet(saved(call), nameOf(call, 1), call));
+                call -> ScriptValues.Take(call, 2, saved(call), nameOf(call, 1), "self.saved."));
         return functions;
     }
 
@@ -1263,64 +1264,5 @@ final class EntityScripts {
         if (entity.world() == null)
             throw new ScriptException("self.saved: the entity is in no world");
         return entity.state();
-    }
-
-    private static void savedGet(IHostCall call, Object value) {
-        if (value instanceof Boolean) {
-            call.result((Boolean) value ? TRUE : FALSE);
-            call.result(0L);
-            call.result(0.0);
-            call.result(null);
-        } else if (value instanceof Integer || value instanceof Long) {
-            // A Long: written by the code of the game, beyond what a script writes
-            call.result(INTEGER);
-            call.result(((Number) value).longValue());
-            call.result(0.0);
-            call.result(null);
-        } else if (value instanceof Float) {
-            call.result(FLOAT);
-            call.result(0L);
-            call.result(((Float) value).doubleValue());
-            call.result(null);
-        } else if (value instanceof String) {
-            call.result(TEXT);
-            call.result(0L);
-            call.result(0.0);
-            call.result((String) value);
-        } else {
-            call.result(NIL);
-            call.result(0L);
-            call.result(0.0);
-            call.result(null);
-        }
-    }
-
-    private static void savedSet(SavedValues state, String key, IHostCall call) {
-        int kind = call.intValue(2);
-        switch (kind) {
-            case NIL:
-                state.remove(key);
-                return;
-            case FALSE:
-            case TRUE:
-                state.setBool(key, kind == TRUE);
-                return;
-            case INTEGER: {
-                long value = call.integer(3);
-                if (value != (int) value)
-                    throw new ScriptException("self.saved." + key + ": " + value + " is beyond the integers kept "
-                            + "(32 bits)");
-                state.setInt(key, (int) value);
-                return;
-            }
-            case FLOAT:
-                state.setFloat(key, (float) call.number(4));
-                return;
-            case TEXT:
-                state.setString(key, call.string(5));
-                return;
-            default:
-                throw new ScriptException("self.saved." + key + ": an entity cannot be saved");
-        }
     }
 }

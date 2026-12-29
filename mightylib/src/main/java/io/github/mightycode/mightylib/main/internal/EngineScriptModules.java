@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.options.internal.ScriptOptions;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.saves.internal.ScriptSaves;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
@@ -55,7 +56,7 @@ import java.util.function.Supplier;
 
 /**
  * The modules of the engine for the scripts (its plugin registers them as a game registers its own): tweaks,
- * commands, random, options, log, input, entities, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
+ * commands, random, options, save, log, input, entities, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
     // Most names of categories given to physics.bodiesIn (optional arguments: no table read at each call)
@@ -171,6 +172,8 @@ public final class EngineScriptModules {
         ScriptCommands.Register(scripting);
         ScriptRandom.Register(scripting, () -> Engine.current().random());
         ScriptOptions.Register(scripting, () -> Engine.current().options());
+        ScriptSaves.Register(scripting, () -> Engine.current().saves(),
+                () -> Engine.current().registrations().plugins());
 
         scripting.module("log")
                 .function("debug", Described(message, "A line of the log at DEBUG (scripts), with the line of the "
