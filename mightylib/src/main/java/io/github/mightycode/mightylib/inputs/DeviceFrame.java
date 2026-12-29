@@ -36,7 +36,6 @@ final class DeviceFrame implements InputsAccess.IDeviceFrame {
     private static final int PAD_MAPPED = 1 << 3;
 
     // Far above what a tick can hold: a damaged file must not fill the memory
-    private static final int MAX_COUNT = 1 << 16;
     private static final int MAX_TEXT = 16 * 1024 * 1024;
 
     // ---- Keyboard ----
@@ -416,9 +415,4 @@ final class DeviceFrame implements InputsAccess.IDeviceFrame {
         return bytes;
     }
 
-    private static int Count(int count) throws IOException {
-        if (count < 0 || count > MAX_COUNT)
-            throw new IOException("Length " + count);
-        return count;
-    }
 }

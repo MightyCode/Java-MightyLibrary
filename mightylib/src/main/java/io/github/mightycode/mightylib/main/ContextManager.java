@@ -334,11 +334,9 @@ public final class ContextManager {
     }
 
     boolean isFocused(WindowContext window) {
-        if (engine.replays() != null && window == getMainWindow()) {
-            Boolean replayed = ReplaysAccess.replays().focus(engine.replays());
-            if (replayed != null)
-                return replayed;
-        }
+        if (engine.replays() != null && window == getMainWindow()
+                && ReplaysAccess.replays().isReplaying(engine.replays()))
+            return ReplaysAccess.replays().isReplayFocused(engine.replays());
 
         if (engine.isRealDevicesIgnored()) {
             boolean open = simulatedFocus != null && simulatedFocus.getContext().getWindows().contains(simulatedFocus);

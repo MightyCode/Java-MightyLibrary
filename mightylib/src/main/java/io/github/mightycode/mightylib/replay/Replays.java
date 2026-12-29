@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -281,7 +283,10 @@ public final class Replays {
         public void sceneShown(Replays replays, Scene scene) { replays.sceneShown(); }
 
         @Override
-        public Boolean focus(Replays replays) { return replays.focus(); }
+        public boolean isReplaying(Replays replays) { return replays.playing; }
+
+        @Override
+        public boolean isReplayFocused(Replays replays) { return replays.isReplayFocused(); }
 
         @Override
         public Path failed(Replays replays, Throwable error) { return replays.failed(error); }
@@ -326,8 +331,10 @@ public final class Replays {
             finish("damaged");
             return -1;
         }
+        CompletableFuture<CommandResult> ignored;
         for (TapeTick.Command command : tick.commands)
-            engine.commands().submit(command.line, SOURCES[command.level.ordinal()]);
+            // Its answer was for the tool that sent it
+            ignored = engine.commands().submit(command.line, SOURCES[command.level.ordinal()]);
         return tick.nanos;
     }
 
@@ -363,9 +370,7 @@ public final class Replays {
         return false;
     }
 
-    private Boolean focus() {
-        return playing ? (Boolean) InputsAccess.devices().isFocused(playback.frame()) : null;
-    }
+    private boolean isReplayFocused() { return InputsAccess.devices().isFocused(playback.frame()); }
 
     private String title() {
         if (!playing)
@@ -666,7 +671,7 @@ public final class Replays {
 
         try {
             take.fail(error);
-            Path file = save(take.replay(), CRASH + LocalDateTime.now().format(STAMP));
+            Path file = save(take.replay(), CRASH + LocalDateTime.now(ZoneId.systemDefault()).format(STAMP));
             Logger.Info(Logger.CATEGORY_ENGINE, "Replays: the run that failed is in " + file);
             deleteOldCrashes();
             return file;
