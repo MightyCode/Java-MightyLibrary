@@ -46,8 +46,8 @@ import static org.lwjgl.glfw.GLFW.*;
  * started again by its lever and found as it was left, and the command brokenlever of the player script, which makes
  * a lever whose script fails (disabled, shown). A cracked wall closes the way to the exit: a few strikes break it (the
  * tiles of the map changed by its script, the collisions too), it stays broken when the room is found again, and the
- * walls broken in the whole game are counted in the save. The levers are heard from where they are (self:playSound), the player
- * hears (sound.listen).
+ * walls broken in the whole game are counted in the save. The levers are heard from where they are (self:playSound),
+ * the player hears (sound.listen).
  */
 public class LuaPlatformer2D extends Scene {
     static final String SLOT = "lua-platformer";

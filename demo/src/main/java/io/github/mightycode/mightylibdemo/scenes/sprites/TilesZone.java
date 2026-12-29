@@ -68,8 +68,8 @@ public final class TilesZone {
     }
 
     private void showState() {
-        state.setText("Left: the tile map, " + tiles.map().mapWidth() + " x " + tiles.map().mapHeight() + " tiles, the first one of "
-                + "type " + tiles.getTileType(0, 0, 0) + ". Right: the atlas of the tile set and the painting, "
+        state.setText("Left: the tile map, " + tiles.map().mapWidth() + " x " + tiles.map().mapHeight()
+                + " tiles, the first one of type " + tiles.getTileType(0, 0, 0) + ". Right: the atlas of the tile set and the painting, "
                 + "packed at the init.");
     }
 

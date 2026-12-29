@@ -62,8 +62,9 @@ import static org.lwjgl.glfw.GLFW.*;
  * of the subtitles of the demo (DemoOptions), kept by the engine in options/ of the same folder (OptionsZone).
  * ground: a small map whose tiles a click digs and fills again (GroundZone); the tiles changed are in the save of the
  * slot.
- * Check: "?saves", "?saves list", "?saves show slot1", "option list demo", "?saves show" (the tiles of the ground), "?zone"; close the window with the write at
- * the exit on, start again, C. The time played stops while the clock of the game is paused ("time pause").
+ * Check: "?saves", "?saves list", "?saves show slot1" (the tiles of the ground too), "option list demo", "?zone"; close
+ * the window with the write at the exit on, start again, C. The time played stops while the clock of the game is paused
+ * ("time pause").
  */
 public class SaveSlots2D extends Scene {
     static final int SLOTS = 3;

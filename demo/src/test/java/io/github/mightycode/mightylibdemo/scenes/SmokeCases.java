@@ -379,7 +379,6 @@ final class SmokeCases {
         return ((Resources2D) runner.scene()).loadedTextures();
     }
 
-    // The workers read the slots again after each operation
     private static int GroundColor(SceneRunner runner, GroundZone ground, int column) {
         float[] center = ground.centerOf(column, 1);
         return runner.capture().rgb(Math.round(center[0]), Math.round(center[1]));
@@ -390,6 +389,7 @@ final class SmokeCases {
         runner.click(GLFW.GLFW_MOUSE_BUTTON_LEFT, center[0], center[1]).frames(2);
     }
 
+    // The workers read the slots again after each operation
     private static void WaitForSlots(SceneRunner runner, SaveSlots2D scene) {
         long end = System.nanoTime() + LOADING_TIMEOUT_NANOS;
         while (scene.isReadingSlots() && System.nanoTime() - end < 0)
