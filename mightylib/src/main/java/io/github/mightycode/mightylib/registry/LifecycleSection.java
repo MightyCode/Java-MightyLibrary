@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.registry;
 
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.saves.GameSave;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -39,6 +40,13 @@ public final class LifecycleSection {
     // The engine stops: called first, before anything is released
     public LifecycleSection onShutdown(Runnable hook) {
         hooks(hook).addShutdown(plugin, hook);
+        return this;
+    }
+
+    // The save played is about to be written (Engine.saves()), after the scenes put their values in it: what a plugin
+    // keeps goes in its section. If the hook throws, nothing is written, even without strict mode
+    public LifecycleSection onSaving(Consumer<GameSave> hook) {
+        hooks(hook).addSaving(plugin, hook);
         return this;
     }
 

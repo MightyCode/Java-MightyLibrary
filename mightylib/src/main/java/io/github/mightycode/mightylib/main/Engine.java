@@ -52,9 +52,13 @@ import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.resources.texture.TextureUploader;
+import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scenes.internal.ScenesAccess;
 import io.github.mightycode.mightylib.scenes.screen.ScreenRegistry;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
@@ -409,6 +413,23 @@ public final class Engine implements IView {
     public Resources resources() { return resources; }
     // The data of the player (saves, screenshots, configurations): its folder and its files (null before the start)
     public PlayerData playerData() { return playerData; }
+
+    // The slots of the saves and the save played, created by the setup; null before
+    private GameSaves saves;
+
+    /** The slots of the saves of the player and the save played, kept from a scene to the next (null before the start). */
+    public GameSaves saves() { return saves; }
+
+    // Before each write of the save played: the scenes, then the plugins, which see what the scenes put in it
+    private void completeSave(GameSave save) {
+        for (Context context : contexts.getContexts()) {
+            ISceneManager manager = context.getSceneManager();
+            Scene scene = manager == null ? null : manager.getCurrentScene();
+            if (scene != null)
+                ScenesAccess.state().saving(scene, save);
+        }
+        lifecycle().saving(save);
+    }
 
     // Tests: a shorter wait for the player data at the shutdown
     void setPlayerDataShutdownWait(long milliseconds) { playerDataShutdownMilliseconds = milliseconds; }
@@ -873,6 +894,7 @@ public final class Engine implements IView {
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
+        saves = SavesAccess.saves().create(playerData, this::completeSave);
         if (!EngineProcess.claimPlayerDataFolder(this, playerData.folder()))
             Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The folder of the player " + playerData.folder() + " is used by "
                     + "another running engine: the writes of " + config.getProjectName() + " and of the other engine "
