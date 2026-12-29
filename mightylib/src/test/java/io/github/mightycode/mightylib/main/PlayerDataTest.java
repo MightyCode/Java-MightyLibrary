@@ -352,10 +352,4 @@ class PlayerDataTest {
         assertEquals(List.of(Map.of()), seen);
         assertEquals(List.of(List.of()), notFinished);
     }
-
-    @Test
-    void aRootIsNotAFile() {
-        Path root = Path.of("").toAbsolutePath().getRoot();
-        assertThrows(IOException.class, () -> PlayerData.WriteAtomically(root, new byte[0]));
-    }
 }

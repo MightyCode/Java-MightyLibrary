@@ -7,16 +7,11 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -39,8 +34,8 @@ import java.util.regex.Pattern;
  * A path that leaves the folder is refused: the game writes nowhere else.
  *
  * <p>write and delete run on a worker; a file is written atomically (a temporary file next to it, then renamed), so
- * it is never half written. For each file the operations keep their order and only the latest one requested is
- * done: the futures of the operations it replaced complete with it. Two files are independent. read and exists
+ * it is never half written; one that another program holds open is tried again, for one second at most. For each file
+ * the operations keep their order and only the latest one requested is done: the futures of the operations it replaced complete with it. Two files are independent. read and exists
  * answer at once and see an operation still waiting (its content, or no file for a delete). Any thread.
  *
  * <p>The futures complete on a worker: what the game chains to them (thenRun, whenComplete…) runs there, or at once
@@ -58,6 +53,7 @@ public final class PlayerData {
 
     private final Path folder;
     private final Executor executor;
+    private final PlayerFiles disk;
 
     private final Object lock = new Object();
     // Guarded by lock: the files with an operation waiting or being done
@@ -77,8 +73,14 @@ public final class PlayerData {
 
     // The engine: its own workers. Tests: an executor that runs the operations when the test wants
     PlayerData(Path folder, Executor executor) {
+        this(folder, executor, new PlayerFiles());
+    }
+
+    // Tests: a disk that refuses what the test wants
+    PlayerData(Path folder, Executor executor, PlayerFiles disk) {
         this.folder = Objects.requireNonNull(folder, "folder").toAbsolutePath().normalize();
         this.executor = Objects.requireNonNull(executor, "executor");
+        this.disk = Objects.requireNonNull(disk, "disk");
     }
 
     // The folder, absolute and normalized (it may not exist yet)
@@ -223,9 +225,9 @@ public final class PlayerData {
             Exception failure = null;
             try {
                 if (operation.content == null)
-                    Files.deleteIfExists(file);
+                    disk.delete(file);
                 else
-                    WriteAtomically(file, operation.content);
+                    disk.write(file, operation.content);
             } catch (IOException | RuntimeException e) {
                 failure = e;
             }
@@ -260,37 +262,6 @@ public final class PlayerData {
 
     private static String Describe(Exception failure) {
         return failure.getClass().getSimpleName() + (failure.getMessage() == null ? "" : ": " + failure.getMessage());
-    }
-
-    /**
-     * A temporary file next to it, forced to the disk, then renamed: the file is never half written, even when the
-     * system stops (a power cut) right after. Its folders are created.
-     * @throws IOException if it can't be written (a root, a file in the place of a folder, no right, disk full)
-     */
-    static void WriteAtomically(Path file, byte[] content) throws IOException {
-        Path absolute = file.toAbsolutePath();
-        Path parent = absolute.getParent();
-        Path name = absolute.getFileName();
-        if (parent == null || name == null)
-            throw new IOException("A root is not a file: " + file);
-        Files.createDirectories(parent);
-        Path temporary = Files.createTempFile(parent, name.toString(), ".tmp");
-        try {
-            // The content on the disk before the renaming: else the system may keep the new name with no content
-            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                ByteBuffer buffer = ByteBuffer.wrap(content);
-                while (buffer.hasRemaining())
-                    channel.write(buffer);
-                channel.force(true);
-            }
-            try {
-                Files.move(temporary, absolute, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
     }
 
     // ---- Reading ----
