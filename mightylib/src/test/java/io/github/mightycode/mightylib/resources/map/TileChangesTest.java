@@ -3,7 +3,10 @@ package io.github.mightycode.mightylib.resources.map;
 import org.json.JSONArray;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -130,5 +133,55 @@ class TileChangesTest {
         assertNotEquals(version, changes.version());
         assertEquals(2, changes.count());
         assertJson("[{\"layer\": 4, \"cells\": [1, 1]}, {\"layer\": 7, \"cells\": [0, 0]}]", changes);
+    }
+
+    // Whatever the way there: a replay compares the hash at each tick
+    @Test
+    void theSameTilesChangedAreEqual() {
+        Random random = new Random(7);
+        TileChanges changes = new TileChanges();
+        for (int i = 0; i < 2000; ++i) {
+            int layer = 1 + random.nextInt(2), x = random.nextInt(8), y = random.nextInt(8);
+            if (random.nextInt(3) == 0)
+                changes.remove(layer, x, y);
+            else
+                changes.put(layer, x, y, random.nextInt(5) == 0 ? TileChanges.Tile.EMPTY
+                        : tile(random.nextBoolean() ? "walls" : "ground", random.nextInt(4), random.nextInt(16)));
+            if (i % 100 == 0) {
+                TileChanges read = TileChanges.FromJson(changes.toJson());
+                assertEquals(read, changes);
+                assertEquals(read.hashCode(), changes.hashCode());
+            }
+        }
+
+        changes.renameTileset("walls", "ground");
+        changes.moveLayer(2, 5);
+        TileChanges read = TileChanges.FromJson(changes.toJson());
+        assertEquals(read, changes);
+        assertEquals(read.hashCode(), changes.hashCode());
+
+        changes.put(5, 20, 20, tile("ground", 1, 0));
+        assertNotEquals(read, changes);
+        assertNotEquals(read.hashCode(), changes.hashCode());
+        changes.clear();
+        assertEquals(new TileChanges(), changes);
+        assertEquals(new TileChanges().hashCode(), changes.hashCode());
+    }
+
+    // The same tile on the other layer, at the cell beside: another hash
+    @Test
+    void closeChangesHaveTheirOwnHash() {
+        Set<Integer> hashes = new HashSet<>();
+        for (int layer = 1; layer <= 3; ++layer) {
+            for (int y = 0; y < 16; ++y) {
+                for (int x = 0; x < 16; ++x) {
+                    TileChanges changes = new TileChanges();
+                    changes.put(layer, x, y, tile("walls", 1, 0));
+                    changes.put(layer, x + 1, y, tile("walls", 2, 0));
+                    hashes.add(changes.hashCode());
+                }
+            }
+        }
+        assertEquals(3 * 16 * 16, hashes.size());
     }
 }

@@ -97,6 +97,9 @@ public final class EntityWorld {
     private boolean applying;
     private boolean clearing;
     private final ArrayList<Entity> batch;
+    // Made by spawnMap, until removeGroup or clear
+    private final List<EntityGroup> groups = new ArrayList<>();
+    private final List<EntityGroup> groupsView = Collections.unmodifiableList(groups);
     private boolean pendingRemovals;
     // A pass (update, draw, hooks of a change) runs: changes wait for its end
     private boolean passing;
@@ -507,9 +510,12 @@ public final class EntityWorld {
         }
     }
 
-    /** Removes every entity (see {@link #remove}), every particle and every stream of {@link #particles()}. */
+    /** Removes every entity (see {@link #remove}), every group, every particle and every stream of {@link #particles()}. */
     public void clear() {
         clearing = true;
+        for (EntityGroup group : groups)
+            group.setRemoved();
+        groups.clear();
         for (int i = nextUpdateAdds.size() - 1; i >= 0; --i)
             remove(nextUpdateAdds.get(i));
         for (int i = pendingAdds.size() - 1; i >= 0; --i)
@@ -973,6 +979,7 @@ public final class EntityWorld {
             }
         }
 
+        groups.add(group);
         // Added together: every onAdded, then every onAwake
         boolean wasPassing = passing;
         passing = true;
@@ -1032,6 +1039,11 @@ public final class EntityWorld {
         }
     }
 
+    /** The groups made by {@link #spawnMap}, in their order, until they are removed; read-only, live. */
+    public List<EntityGroup> groups() {
+        return groupsView;
+    }
+
     /**
      * Removes the entities of a group still in this world (their persistent state is kept); the entities made by
      * the code stay.
@@ -1043,6 +1055,7 @@ public final class EntityWorld {
         if (group.world() != this)
             throw new IllegalArgumentException("The " + group + " belongs to the world " + group.world().name());
         group.setRemoved();
+        groups.remove(group);
         boolean wasPassing = passing;
         passing = true;
         try {

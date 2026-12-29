@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.entities.EntityGroup;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.ImageLayer;
@@ -8,6 +11,7 @@ import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.MapWorld;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileChanges;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
@@ -25,7 +29,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
@@ -36,7 +42,8 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 
 /*
  * A loaded tile map as read: map info (layers in their order and their kind, slices, tile sets, objects), map objects
- * (each object, maybe of one layer), map tile (the tile of each layer at a cell, its properties and zones), map world
+ * (each object, maybe of one layer), map tile (the tile of each layer at a cell, its properties and zones, in the file
+ * and in play), map changes (the tiles changed by the game in the groups made from the map, --reset), map world
  * (the maps of a world, or the neighbours of one of them and their loading state)
  */
 public final class MapGenCom extends BaseCommand {
@@ -44,22 +51,27 @@ public final class MapGenCom extends BaseCommand {
     private static final String NAME = "map";
     private static final String LAYER = "layer";
     private static final String WORLD = "world";
+    private static final String RESET = "reset";
+    // Cells of a layer named by the message of changes (all in the data)
+    private static final int CELLS_IN_MESSAGE = 20;
     private static final String MARGIN = "margin";
     private static final String DEPTH = "depth";
     private static final int MAX_DEPTH = 100;
 
     private final Supplier<Resources> resources;
+    private final Supplier<EntityWorlds> worlds;
 
     public MapGenCom() {
-        this(() -> Views.engine().resources());
+        this(() -> Views.engine().resources(), () -> EntityWorlds.of(Views.engine()));
     }
 
-    // The resources given (tests)
-    public MapGenCom(Supplier<Resources> resources) {
+    // The resources and the worlds given (tests)
+    MapGenCom(Supplier<Resources> resources, Supplier<EntityWorlds> worlds) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
                 "A loaded tile map as read: its layers and slices, its objects, the tile of each layer at a cell;"
-                        + " the maps of a world and the neighbours of one");
+                        + " the tiles changed by the game; the maps of a world and the neighbours of one");
         this.resources = resources;
+        this.worlds = worlds;
     }
 
     @Override
@@ -74,12 +86,17 @@ public final class MapGenCom extends BaseCommand {
                         .executes(context -> withMap(context.get(NAME),
                                 map -> objects(map, context.getOr(LAYER, null))))));
         root.then(literal("tile", "The tile of each tile layer at a cell: its type, tile set, tile and orientation,"
-                        + " its properties and zones")
+                        + " its properties and zones, and the one of the groups of entities that changed it")
                 .then(mapArgument()
                         .then(argument("x", integer(0, Integer.MAX_VALUE), "Column of the cell, from the left")
                                 .then(argument("y", integer(0, Integer.MAX_VALUE), "Row of the cell, from the top")
                                         .executes(context -> withMap(context.get(NAME),
                                                 map -> tile(map, context.get("x"), context.get("y"))))))));
+        root.then(literal("changes", "The tiles changed by the game in the groups of entities made from the map, by"
+                        + " layer")
+                .then(mapArgument()
+                        .option(Option.of(RESET, "Give the map its tiles back, in the save too"))
+                        .executes(context -> withMap(context.get(NAME), map -> changes(map, context.has(RESET))))));
         root.then(literal("world", "The maps of a world and their rectangle; for one map of it, its neighbours"
                         + " (within the margin, up to the depth) and their loading state")
                 .then(argument(WORLD, suggest(this::worldNames), "Name of the MapWorld (its file without extension)")
@@ -421,12 +438,12 @@ public final class MapGenCom extends BaseCommand {
 
     // ---- tile ----
 
-    private static CommandResult tile(TileMap map, int x, int y) {
+    private CommandResult tile(TileMap map, int x, int y) {
         if (x >= map.mapWidth() || y >= map.mapHeight())
             return CommandResult.error("Cell " + x + ", " + y + " outside the map " + map.getDataName() + " of "
                     + map.mapWidth() + " x " + map.mapHeight());
 
-        TileSetAtlas atlas = map.tileSetAtlas();
+        List<EntityGroup> groups = groupsOf(map);
         StringBuilder message = new StringBuilder("Map ").append(map.getDataName()).append(", cell ").append(x)
                 .append(", ").append(y).append(':');
         JSONArray tiles = new JSONArray();
@@ -435,35 +452,134 @@ public final class MapGenCom extends BaseCommand {
             int type = map.getTileType(layer, x, y);
             message.append("\nlayer ").append(layer).append(' ').append(tileLayer.name()).append(": ");
             JSONObject json = new JSONObject().put("tileLayer", layer).put("name", tileLayer.name()).put("type", type);
-            int index = atlas.getTileSetIndexRelatedTo(type);
-            if (type < 0 || index < 0) {
-                message.append(type < 0 ? "empty" : "type " + type + " of no tile set");
-                tiles.put(json);
-                continue;
+            describeTile(map, type, message, json);
+
+            JSONArray inPlay = new JSONArray();
+            for (EntityGroup group : groups) {
+                int played = group.tiles().getTileType(layer, x, y);
+                JSONObject own = describe(group).put("type", played);
+                if (played == type) {
+                    inPlay.put(own);
+                    continue;
+                }
+                message.append("\n  changed in ").append(name(group)).append(": ");
+                describeTile(map, played, message, own);
+                inPlay.put(own);
             }
-
-            TileSet tileSet = atlas.getTileSet(index);
-            int raw = type - atlas.getStartId(index);
-            int tile = tileSet.getConvertedId(raw);
-            int orientation = tileSet.getTileOrientation(raw);
-            List<TileShape> zones = map.tileShapesOfType(type);
-            message.append("tile ").append(tile).append(" of ").append(tileSet.getDataName());
-            if (orientation != 0)
-                message.append(", orientation ").append(orientation);
-            if (!map.tilePropertiesOfType(type).isEmpty() || !map.tilePropertiesOfType(type).className().isEmpty())
-                message.append(", ").append(map.tilePropertiesOfType(type));
-            if (!zones.isEmpty())
-                message.append(", ").append(zones.size()).append(" zones");
-
-            JSONArray shapes = new JSONArray();
-            for (TileShape zone : zones)
-                shapes.put(new JSONObject().put("name", zone.name()).put("shape", zone.shape().name())
-                        .put("box", new JSONArray().put(zone.x()).put(zone.y()).put(zone.width()).put(zone.height())));
-            tiles.put(json.put("tileSet", tileSet.getDataName()).put("tile", tile).put("orientation", orientation)
-                    .put("class", map.tilePropertiesOfType(type).className())
-                    .put("properties", values(map.tilePropertiesOfType(type))).put("zones", shapes));
+            tiles.put(json.put("inPlay", inPlay));
         }
         return CommandResult.ok(message.toString(), new JSONObject().put("name", map.getDataName())
                 .put("cell", new JSONArray().put(x).put(y)).put("tiles", tiles));
+    }
+
+    private static void describeTile(TileMap map, int type, StringBuilder message, JSONObject json) {
+        TileSetAtlas atlas = map.tileSetAtlas();
+        int index = atlas.getTileSetIndexRelatedTo(type);
+        if (type < 0 || index < 0) {
+            message.append(type < 0 ? "empty" : "type " + type + " of no tile set");
+            return;
+        }
+
+        TileSet tileSet = atlas.getTileSet(index);
+        int raw = type - atlas.getStartId(index);
+        int tile = tileSet.getConvertedId(raw);
+        int orientation = tileSet.getTileOrientation(raw);
+        List<TileShape> zones = map.tileShapesOfType(type);
+        message.append("tile ").append(tile).append(" of ").append(tileSet.getDataName());
+        if (orientation != 0)
+            message.append(", orientation ").append(orientation);
+        if (!map.tilePropertiesOfType(type).isEmpty() || !map.tilePropertiesOfType(type).className().isEmpty())
+            message.append(", ").append(map.tilePropertiesOfType(type));
+        if (!zones.isEmpty())
+            message.append(", ").append(zones.size()).append(" zones");
+
+        JSONArray shapes = new JSONArray();
+        for (TileShape zone : zones)
+            shapes.put(new JSONObject().put("name", zone.name()).put("shape", zone.shape().name())
+                    .put("box", new JSONArray().put(zone.x()).put(zone.y()).put(zone.width()).put(zone.height())));
+        json.put("tileSet", tileSet.getDataName()).put("tile", tile).put("orientation", orientation)
+                .put("class", map.tilePropertiesOfType(type).className())
+                .put("properties", values(map.tilePropertiesOfType(type))).put("zones", shapes);
+    }
+
+    // ---- changes ----
+
+    // The groups alive made from the map, in all the worlds
+    private List<EntityGroup> groupsOf(TileMap map) {
+        List<EntityGroup> found = new ArrayList<>();
+        for (EntityWorld world : worlds.get().worlds()) {
+            for (EntityGroup group : world.groups()) {
+                if (group.map() == map)
+                    found.add(group);
+            }
+        }
+        return found;
+    }
+
+    private static JSONObject describe(EntityGroup group) {
+        return new JSONObject().put("world", group.world().name()).put("group", group.name());
+    }
+
+    private static String name(EntityGroup group) {
+        return "the group " + group.name() + " of the world " + group.world().name();
+    }
+
+    private CommandResult changes(TileMap map, boolean reset) {
+        List<EntityGroup> groups = groupsOf(map);
+        if (groups.isEmpty())
+            return CommandResult.error("No group of entities is made from " + map.getDataName()
+                    + ": entities state gives the tiles kept for a map not in play");
+
+        StringBuilder message = new StringBuilder("Map ").append(map.getDataName()).append(':');
+        JSONArray inPlay = new JSONArray();
+        // Two groups of the same name share their changes: given once
+        Set<TileChanges> given = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (EntityGroup group : groups) {
+            TileChanges changes = group.tiles().changes();
+            if (!given.add(changes))
+                continue;
+
+            message.append('\n').append(name(group)).append(": ").append(changes.count()).append(" tiles changed");
+            JSONArray layers = changes.toJson();
+            for (int i = 0; i < layers.length(); ++i)
+                describeChanges(map, layers.getJSONObject(i), message);
+            inPlay.put(describe(group).put("count", changes.count()).put("tiles", layers));
+            if (reset && !changes.isEmpty()) {
+                changes.clear();
+                message.append("\n  reset: the tiles of the map again");
+            }
+        }
+        return CommandResult.ok(message.toString(), new JSONObject().put("name", map.getDataName())
+                .put("reset", reset).put("inPlay", inPlay));
+    }
+
+    // The cells of a layer given the tiles of one tile set, or emptied: a part of TileChanges.toJson
+    private static void describeChanges(TileMap map, JSONObject json, StringBuilder message) {
+        TileLayer layer = null;
+        for (int number = 0; number < map.tileLayerCount() && layer == null; ++number) {
+            TileLayer candidate = map.tileLayer(number);
+            if (json.has("layer") ? candidate.id() == json.getInt("layer") : number == json.getInt("tileLayer"))
+                layer = candidate;
+        }
+
+        boolean emptied = !json.has("tileset");
+        JSONArray cells = json.getJSONArray("cells");
+        int length = emptied ? 2 : 4;
+        int count = cells.length() / length;
+        message.append("\n  layer ");
+        if (layer == null)
+            message.append(json.has("layer") ? "of id " + json.getInt("layer") : json.getInt("tileLayer"))
+                    .append(" (no longer in the map)");
+        else
+            message.append(layer.tileLayerNumber()).append(' ').append(layer.name());
+        message.append(": ").append(count).append(emptied ? " emptied:" : " of " + json.getString("tileset") + ":");
+        for (int i = 0; i < Math.min(count, CELLS_IN_MESSAGE); ++i) {
+            message.append(i == 0 ? " " : ", ").append('(').append(cells.getInt(length * i)).append(", ")
+                    .append(cells.getInt(length * i + 1)).append(')');
+            if (!emptied)
+                message.append(" tile ").append(cells.getInt(length * i + 2));
+        }
+        if (count > CELLS_IN_MESSAGE)
+            message.append("...");
     }
 }

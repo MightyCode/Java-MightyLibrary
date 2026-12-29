@@ -94,7 +94,7 @@ class ReplaysGLTest {
 
     // The state of the game at the end, not only what the replay compares
     private String state() {
-        return rain().score + " " + rain().place + " " + rain().ticks + " "
+        return rain().score + " " + rain().dug() + " " + rain().place + " " + rain().ticks + " "
                 + runner.engine().engine().time().currentTime() + " "
                 + runner.engine().engine().random().game().state() + " " + saves().current() + " "
                 + saves().current().summary().playTime();
@@ -157,6 +157,36 @@ class ReplaysGLTest {
         assertEquals(List.of(RainScene.SCORE.toString()), replays().report().differences());
         assertEquals(51, replays().report().firstDifference());
         replays().stop();
+    }
+
+    @Test
+    void aTileChangedOutsideOfTheGameIsTold() {
+        play(2, 100);
+        replays().play(replays().take());
+        runner.untilLoaded();
+        while (replays().isPlaying() && replays().report().ticks() < 50)
+            runner.ticks(1);
+        rain().dig(39);
+        runner.ticks(1);
+        assertEquals(List.of("tiles"), replays().report().differences());
+        assertEquals(51, replays().report().firstDifference());
+        replays().stop();
+    }
+
+    // The save of the start is in the replay: the tiles it had changed come back, not those of the end
+    @Test
+    void theTilesOfTheSaveComeBack() {
+        play(2, 300);
+        runner.start("test_rain:rain").untilLoaded();
+        int before = rain().dugAtLaunch;
+        assertTrue(before > 0);
+        play(3, 300);
+        assertTrue(rain().dug() > before, rain().dug() + " " + before);
+        String state = state();
+
+        runner.assertReplayable(null);
+        assertEquals(before, rain().dugAtLaunch);
+        assertEquals(state, state());
     }
 
     // Recorded with a save and an option that are no longer those of the player: they come back with the next scene

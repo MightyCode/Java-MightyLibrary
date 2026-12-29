@@ -6,8 +6,14 @@ import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.ResourceReaders;
+import io.github.mightycode.mightylib.entities.EntityGroup;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.MapWorldLoader;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.TiledMapReader;
@@ -36,10 +42,12 @@ import static org.junit.jupiter.api.Assertions.*;
 @ExtendWith(BareEngineExtension.class)
 class MapGenComTest {
     private Resources resources;
+    private EntityWorlds worlds;
 
     @BeforeEach
     void setUp() throws InterruptedException {
         MainThreadTestAccess.setCurrentAsMain();
+        worlds = EntityWorlds.of(Engine.current());
         WorkersTestAccess.ensureThreads(2);
         resources = new Resources(new Resources.AllResourcesMethod(), 2,
                 ResourceSources.of(new FolderSource(TestFiles.path("tiled"))),
@@ -59,7 +67,7 @@ class MapGenComTest {
 
     private CommandResult execute(String line) {
         Commands commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
-        commands.register(new MapGenCom(() -> resources), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
+        commands.register(new MapGenCom(() -> resources, () -> worlds), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
         return commands.execute(line);
     }
 
@@ -177,6 +185,39 @@ class MapGenComTest {
         JSONObject zone = result.getData().getJSONArray("tiles").getJSONObject(0).getJSONArray("zones")
                 .getJSONObject(0);
         assertEquals(0, zone.getJSONArray("box").getDouble(1), 1e-6, "flipped vertically: the top half");
+    }
+
+    @Test
+    void theTilesChangedInPlay() {
+        assertFalse(execute("map changes room").isSuccess(), "in no group");
+        TileMap room = resources.getResource(TileMap.class, "room");
+        EntityWorld world = new EntityWorld("castle");
+        EntityGroup group = world.spawnMap("cellar", world.instance("cellar", room), 0, 0);
+        assertEquals("the group cellar of the world castle: 0 tiles changed",
+                execute("map changes room").getMessage().split("\n")[1]);
+
+        TileMapInstance tiles = group.tiles();
+        tiles.setTileType(0, 1, 1, -1);
+        tiles.setTileType(0, 3, 0, room.tileType("blocks", 5, 0));
+        CommandResult tile = execute("map tile room 1 1");
+        String[] lines = tile.getMessage().split("\n");
+        assertTrue(lines[1].startsWith("layer 0 Background: tile 1 of blocks, orientation 8, "), lines[1]);
+        assertEquals("  changed in the group cellar of the world castle: empty", lines[2]);
+        assertEquals("layer 1 Background: tile 5 of blocks, 1 zones", lines[3]);
+        JSONObject inPlay = tile.getData().getJSONArray("tiles").getJSONObject(0).getJSONArray("inPlay")
+                .getJSONObject(0);
+        assertEquals("cellar", inPlay.getString("group"));
+        assertEquals(-1, inPlay.getInt("type"));
+
+        CommandResult changes = execute("map changes room");
+        assertEquals("Map room:\nthe group cellar of the world castle: 2 tiles changed"
+                + "\n  layer 0 Background: 1 of blocks: (3, 0) tile 5"
+                + "\n  layer 0 Background: 1 emptied: (1, 1)", changes.getMessage());
+        assertEquals(2, changes.getData().getJSONArray("inPlay").getJSONObject(0).getInt("count"));
+
+        assertTrue(execute("map changes room --reset").getMessage().endsWith("the tiles of the map again"));
+        assertTrue(world.states().tiles("cellar").isEmpty());
+        assertEquals(room.getTileType(0, 1, 1), tiles.getTileType(0, 1, 1));
     }
 
     @Test

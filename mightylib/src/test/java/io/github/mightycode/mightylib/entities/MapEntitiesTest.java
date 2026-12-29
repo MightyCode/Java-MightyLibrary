@@ -187,6 +187,7 @@ class MapEntitiesTest {
         EntityGroup first = world.spawnMap(world.instance(room()), 0, 0);
         EntityGroup second = world.spawnMap(world.instance(room()), 64, 0);
         assertEquals(9, world.size());
+        assertEquals(List.of(first, second), world.groups());
         // Two groups of one map: the same identifiers, two places
         assertEquals(16, first.entities().get(0).x());
         assertEquals(80, second.entities().get(0).x());
@@ -196,10 +197,15 @@ class MapEntitiesTest {
 
         world.removeGroup(first);
         assertTrue(first.isRemoved());
+        assertEquals(List.of(second), world.groups());
         assertEquals(5, world.size());
         assertTrue(player.isInWorld());
         assertSame(second.entities().get(0), world.find(new EntityId("room", 1)));
         assertThrows(IllegalArgumentException.class, () -> new EntityWorld("other").removeGroup(second));
+
+        world.clear();
+        assertTrue(second.isRemoved());
+        assertTrue(world.groups().isEmpty());
     }
 
     @Test

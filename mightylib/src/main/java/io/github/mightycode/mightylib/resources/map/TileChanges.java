@@ -46,8 +46,17 @@ public final class TileChanges {
             this.orientation = orientation;
         }
 
-        private boolean isSame(Tile other) {
+        @Override
+        public boolean equals(Object object) {
+            if (!(object instanceof Tile))
+                return false;
+            Tile other = (Tile) object;
             return id == other.id && orientation == other.orientation && Objects.equals(tileset, other.tileset);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * (31 * id + orientation) + Objects.hashCode(tileset);
         }
     }
 
@@ -56,6 +65,8 @@ public final class TileChanges {
     private int count;
     // Increased at each change: an instance compares it to the one it has applied
     private int version;
+    // The sum of the hashes of the cells, followed at each change: read at each tick of a replay
+    private int hash;
 
     /** No change. */
     public TileChanges() {}
@@ -94,6 +105,7 @@ public final class TileChanges {
             return;
         layers.clear();
         count = 0;
+        hash = 0;
         ++version;
     }
 
@@ -107,11 +119,14 @@ public final class TileChanges {
             return;
 
         boolean renamed = false;
-        for (Map<Long, Tile> cells : layers.values()) {
-            for (Map.Entry<Long, Tile> cell : cells.entrySet()) {
+        for (Map.Entry<Integer, Map<Long, Tile>> layer : layers.entrySet()) {
+            for (Map.Entry<Long, Tile> cell : layer.getValue().entrySet()) {
                 Tile tile = cell.getValue();
                 if (tile.tileset != null && tile.tileset.equals(from)) {
-                    cell.setValue(new Tile(to, tile.id, tile.orientation));
+                    Tile named = new Tile(to, tile.id, tile.orientation);
+                    cell.setValue(named);
+                    hash += CellHash(layer.getKey(), cell.getKey(), named)
+                            - CellHash(layer.getKey(), cell.getKey(), tile);
                     renamed = true;
                 }
             }
@@ -135,7 +150,10 @@ public final class TileChanges {
         if (layers.containsKey(to))
             throw new IllegalStateException("The changes of the layer " + from + " can't be moved to the layer " + to
                     + ", which has some");
-        layers.put(to, layers.remove(from));
+        Map<Long, Tile> cells = layers.remove(from);
+        layers.put(to, cells);
+        for (Map.Entry<Long, Tile> cell : cells.entrySet())
+            hash += CellHash(to, cell.getKey(), cell.getValue()) - CellHash(from, cell.getKey(), cell.getValue());
         ++version;
     }
 
@@ -149,17 +167,24 @@ public final class TileChanges {
     }
 
     void put(int layerKey, int x, int y, Tile tile) {
-        Tile previous = layers.computeIfAbsent(layerKey, ignored -> new HashMap<>()).put(CellKey(x, y), tile);
+        long cell = CellKey(x, y);
+        Tile previous = layers.computeIfAbsent(layerKey, ignored -> new HashMap<>()).put(cell, tile);
         if (previous == null)
             ++count;
-        if (previous == null || !previous.isSame(tile))
-            ++version;
+        else if (previous.equals(tile))
+            return;
+        else
+            hash -= CellHash(layerKey, cell, previous);
+        hash += CellHash(layerKey, cell, tile);
+        ++version;
     }
 
     void remove(int layerKey, int x, int y) {
         Map<Long, Tile> cells = layers.get(layerKey);
-        if (cells == null || cells.remove(CellKey(x, y)) == null)
+        Tile previous = cells == null ? null : cells.remove(CellKey(x, y));
+        if (previous == null)
             return;
+        hash -= CellHash(layerKey, CellKey(x, y), previous);
         if (cells.isEmpty())
             layers.remove(layerKey);
         --count;
@@ -262,6 +287,28 @@ public final class TileChanges {
         if (Objects.requireNonNull(name, "tileset").isEmpty())
             throw new IllegalArgumentException("A tile set of tile changes without name");
         return name;
+    }
+
+    // Spread over the 32 bits: the cells are summed, and close ones would compensate each other
+    private static int CellHash(int layerKey, long cell, Tile tile) {
+        long mixed = (cell * 31 + layerKey) * 0x9E3779B97F4A7C15L + tile.hashCode();
+        mixed = (mixed ^ (mixed >>> 32)) * 0xD6E8FEB86659FD93L;
+        return (int) (mixed ^ (mixed >>> 32));
+    }
+
+    /** True for the same tiles changed at the same cells. */
+    @Override
+    public boolean equals(Object object) {
+        if (!(object instanceof TileChanges))
+            return false;
+        TileChanges other = (TileChanges) object;
+        return hash == other.hash && count == other.count && layers.equals(other.layers);
+    }
+
+    /** Follows the changes, as the one of a list; at no cost, whatever their number. */
+    @Override
+    public int hashCode() {
+        return hash;
     }
 
     @Override

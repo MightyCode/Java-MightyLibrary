@@ -69,7 +69,7 @@ public final class EntityGroup {
         return entitiesView;
     }
 
-    /** True once {@link EntityWorld#removeGroup} removed it. */
+    /** True once {@link EntityWorld#removeGroup} or {@link EntityWorld#clear} removed it. */
     public boolean isRemoved() {
         return removed;
     }
