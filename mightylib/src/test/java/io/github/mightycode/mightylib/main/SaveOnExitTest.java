@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.saves.SavedObject;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import org.json.JSONObject;
@@ -31,6 +32,7 @@ class SaveOnExitTest {
 
     private final List<String> events = new ArrayList<>();
     private Runnable onSaving = () -> {};
+    private Consumer<EngineRegistry> declare = registry -> {};
 
     private final IPlugin plugin = new IPlugin() {
         @Override
@@ -38,6 +40,7 @@ class SaveOnExitTest {
 
         @Override
         public void register(EngineRegistry registry) {
+            declare.accept(registry);
             registry.lifecycle().onSaving(save -> {
                 events.add("saving");
                 onSaving.run();
@@ -143,6 +146,24 @@ class SaveOnExitTest {
         assertEquals(List.of("shutdown"), events);
     }
 
+    // Whole: a corrected version of the game reads it
+    @Test
+    void aSaveTheGameFailsToReadStaysInTheSlotOfTheExit() throws IOException {
+        SavedObject<Object> broken = SavedObject.of("test:broken", Object::new, json -> {
+            throw new IllegalArgumentException("broken on purpose (test)");
+        }, value -> new JSONObject());
+        declare = registry -> registry.saves().object(broken);
+        GameSave save = new GameSave();
+        save.get(broken);
+        String previous = save.toJson().toString();
+        put("auto", previous);
+        List<LogEntry> problems = run(engine -> play(engine).setWriteOnExit(true).setExitSlot("auto"));
+        assertEquals(previous, disk("auto"));
+        assertEquals(List.of(ELogLevel.WARNING, ELogLevel.ERROR),
+                problems.stream().map(LogEntry::level).collect(Collectors.toList()));
+        assertEquals(List.of("shutdown"), events);
+    }
+
     // Neither empty nor damaged: maybe a whole save
     @Test
     void aSlotOfTheExitThatCannotBeReadStays() throws IOException {
@@ -175,5 +196,29 @@ class SaveOnExitTest {
         run(engine -> play(engine).setWriteOnExit(true));
         assertNull(disk("slot1"));
         assertEquals(List.of("saving", "shutdown"), events);
+    }
+
+    // The first write of a converted save may be the one of the exit; the slot of the exit keeps its own
+    @Test
+    void theOriginalOfAConvertedSaveIsKeptByTheWriteOfTheExit() throws IOException {
+        declare = registry -> registry.saves().version(2).upgrade(1, save -> {});
+        GameSave old = new GameSave();
+        old.section("test").values().setInt("n", 1);
+        put("slot1", old.toJson().toString());
+        put("auto", old.toJson().toString());
+        put("auto.before-update", "the original of auto");
+        assertEquals(List.of(), run(engine -> {
+            assertTrue(assertDoesNotThrow(() -> engine.saves().load("slot1")).hasSave());
+            engine.saves().setWriteOnExit(true);
+        }));
+        assertEquals(old.toJson().toString(), disk("slot1.before-update"));
+        assertEquals(2, GameSave.FromJson(new JSONObject(disk("slot1"))).section("test").version());
+
+        run(engine -> {
+            assertTrue(assertDoesNotThrow(() -> engine.saves().load("slot1")).hasSave());
+            engine.saves().setWriteOnExit(true).setExitSlot("auto");
+        });
+        assertEquals(2, GameSave.FromJson(new JSONObject(disk("auto"))).section("test").version());
+        assertEquals("the original of auto", disk("auto.before-update"));
     }
 }

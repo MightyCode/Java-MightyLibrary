@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * What a plugin registers, by section (resources, commands, inputs, scenes, screens, options, services, shaders,
- * lifecycle, physics...), during IPlugin.register only. Each plugin gets its own registry, bound to its namespace: it registers
+ * lifecycle, physics, saves...), during IPlugin.register only. Each plugin gets its own registry, bound to its namespace: it registers
  * identifiers of its namespace only, and replaces those of the others explicitly (replace). Pure data: no GL, no engine.
  */
 public final class EngineRegistry {
@@ -26,6 +26,7 @@ public final class EngineRegistry {
     private final ScriptingSection scripting;
     private final MapResourcesSection mapResources;
     private final PhysicsSection physics;
+    private final GameSavesSection saves;
 
     private EngineRegistry(Registrations registrations, String namespace, ClassLoader classLoader) {
         this.registrations = registrations;
@@ -43,6 +44,8 @@ public final class EngineRegistry {
         scripting = new ScriptingSection(registrations, this);
         mapResources = new MapResourcesSection(registrations, this);
         physics = new PhysicsSection(registrations, this);
+        saves = new GameSavesSection(registrations, this);
+        registrations.saveSections.add(saves);
     }
 
     /**
@@ -168,6 +171,12 @@ public final class EngineRegistry {
     public PhysicsSection physics() {
         registrations.checkOpen();
         return physics;
+    }
+
+    /** What the plugin keeps in the saves of the game: its objects, the version of its section. */
+    public GameSavesSection saves() {
+        registrations.checkOpen();
+        return saves;
     }
 
     // A plugin registers the identifiers of its namespace only (replace excepted)

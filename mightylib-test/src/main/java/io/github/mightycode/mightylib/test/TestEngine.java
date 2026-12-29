@@ -18,6 +18,8 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.saves.SaveResult;
+import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -467,6 +469,19 @@ public final class TestEngine implements AutoCloseable {
         } finally {
             exit();
         }
+    }
+
+    /**
+     * Reads the content of a file of a save as the game would (GameSaves.read), converted by its plugins: a game keeps
+     * in the resources of its tests a file of each version it published, and checks that all are still read. Nothing is
+     * played nor written.
+     *
+     * @return FAILED, with an ERROR of the log that fails the test unless it is announced ({@link #expectProblem}), when
+     *         a plugin can't read it; DAMAGED for a text that is not a save
+     */
+    public SaveResult readSave(String json) {
+        Objects.requireNonNull(json, "json");
+        return supply(() -> SavesAccess.saves().read(engine.saves(), json));
     }
 
     public Engine engine() {

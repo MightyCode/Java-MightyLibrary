@@ -41,4 +41,4 @@ Prouvé par les tests : chaque scène de la démo jouée au hasard puis rejouée
 
 À vérifier à la main (les vraies touches ne sont pas entendues par les tests) : `replay play` puis **Échap** : le rejeu s'arrête, le jeu ne reçoit pas cet Échap (pas de menu, pas de retour), et répond à nouveau ensuite.
 
-Fusion : `feature/save-objects`, faite en parallèle, touche aussi `GameSaves` et `SavesAccess` ; si `GameSave.FromJson` y change, reprendre `GameSaves.Access.replace`.
+Fusion avec les objets des sauvegardes (`feature/save-objects`) faite dans la branche : la partie d'un rejeu est lue comme celle d'un emplacement, conversions comprises.

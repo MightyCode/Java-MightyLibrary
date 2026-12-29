@@ -11,6 +11,7 @@ final class SaveFormat {
     static final int CURRENT = 1;
 
     // A save of a later format is whole: its copy, older, must not be read in its place
+    // Called at each reading and at each write: no code of the game (conversion, object) runs here
     static final IContentCheck CHECK = content -> {
         IContentCheck.JSON.check(content);
         JSONObject json = Parse(content);

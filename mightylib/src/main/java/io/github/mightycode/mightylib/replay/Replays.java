@@ -423,7 +423,12 @@ public final class Replays {
         header.args = args == null ? new String[0] : args.clone();
         header.tick = engine.time().fixedDeltaTime();
         header.maxGameDelta = engine.time().maxGameDelta();
-        header.save = SavesAccess.saves().playedText(engine.saves());
+        try {
+            header.save = SavesAccess.saves().playedText(engine.saves());
+        } catch (IllegalStateException e) {
+            // One of its objects can't be written: told again by the write of the save
+            Logger.Warn(Logger.CATEGORY_ENGINE, "Replays: recorded without its save, " + e.getMessage());
+        }
         header.saveSlot = header.save == null ? null : engine.saves().currentSlot();
         header.options = optionValues();
         for (InputScheme scheme : engine.inputRegistry().getSchemes())

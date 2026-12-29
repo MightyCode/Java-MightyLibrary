@@ -51,7 +51,10 @@ public final class SavesGenCom extends BaseCommand {
                                         context -> show(context.get(SLOT)))))
                 .then(literal("write").executes("Writes the save played in its slot", context -> write()))
                 .then(literal("delete").then(argument(SLOT, suggest(this::slots), "A slot")
-                        .executes("Deletes a slot and its copy", context -> delete(context.get(SLOT)))));
+                        .executes("Deletes a slot, its copy and its original", context -> delete(context.get(SLOT)))))
+                .then(literal("restore").then(argument(SLOT, suggest(this::slots), "A slot")
+                        .executes("Puts back the file of a slot as it was before its conversion to this version of the "
+                                + "game", context -> restore(context.get(SLOT)))));
     }
 
     // For the completion: nothing to propose when they can't be read
@@ -98,18 +101,30 @@ public final class SavesGenCom extends BaseCommand {
             JSONObject slot = new JSONObject().put(SLOT, name).put("current", name.equals(played));
             message.append("\n  ").append(name);
             try {
-                String state = current.read(name).state().name();
-                slot.put("state", state);
-                message.append("  ").append(state.toLowerCase(Locale.ROOT));
+                SaveResult result = current.read(name);
+                describe(result, slot);
+                message.append("  ").append(result.state().name().toLowerCase(Locale.ROOT));
+                if (result.problem() != null)
+                    message.append(": ").append(result.problem());
             } catch (IOException e) {
                 slot.put("state", UNREADABLE).put("error", e.toString());
                 message.append("  ").append(UNREADABLE.toLowerCase(Locale.ROOT)).append(": ").append(e);
             }
+            boolean original = current.hasOriginal(name);
+            slot.put("original", original);
+            if (original)
+                message.append(", original kept");
             if (name.equals(played))
                 message.append(", played");
             slots.put(slot);
         }
         return CommandResult.ok(message.toString(), new JSONObject().put("slots", slots));
+    }
+
+    // The state of a slot, and what refuses it or null
+    private static void describe(SaveResult result, JSONObject data) {
+        data.put("state", result.state().name()).put("namespace", orNull(result.namespace()))
+                .put("problem", orNull(result.problem()));
     }
 
     private CommandResult showCurrent() {
@@ -129,9 +144,12 @@ public final class SavesGenCom extends BaseCommand {
             return CommandResult.error("Can't read the slot " + slot + ": " + e);
         }
         String state = result.state().name();
-        if (!result.hasSave())
-            return CommandResult.error("No save to show in the slot " + slot + ": " + state.toLowerCase(Locale.ROOT),
-                    new JSONObject().put(SLOT, slot).put("state", state));
+        if (!result.hasSave()) {
+            JSONObject data = new JSONObject().put(SLOT, slot);
+            describe(result, data);
+            return CommandResult.error("No save to show in the slot " + slot + ": " + state.toLowerCase(Locale.ROOT)
+                    + (result.problem() == null ? "" : " (" + result.problem() + ")"), data);
+        }
         return content(slot, state, result.save());
     }
 
@@ -164,6 +182,24 @@ public final class SavesGenCom extends BaseCommand {
         String closed = played ? ", its save is played no more" : "";
         return after(deleted, slot, "Slot " + slot + " deleted" + closed,
                 "The slot " + slot + " can't be deleted" + closed);
+    }
+
+    private CommandResult restore(String slot) {
+        GameSaves current = saves.get();
+        boolean played = current.hasCurrent() && current.currentSlot().equals(slot);
+        CompletableFuture<Void> restored;
+        try {
+            if (!current.hasOriginal(slot))
+                return CommandResult.error("The slot " + slot + " has no original: its save was not converted");
+            restored = current.restoreOriginal(slot);
+        } catch (IllegalArgumentException e) {
+            return CommandResult.error(e.getMessage());
+        } catch (IOException e) {
+            return CommandResult.error("Can't read the original of the slot " + slot + ": " + e);
+        }
+        String closed = played && !current.hasCurrent() ? ", its save is played no more" : "";
+        return after(restored, slot, "Slot " + slot + " as it was before its conversion" + closed,
+                "The original of the slot " + slot + " is not restored" + closed);
     }
 
     // The answer once the disk is done
