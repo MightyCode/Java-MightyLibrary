@@ -92,7 +92,7 @@ class GameSaveTest {
         for (String content : List.of("", "{", "[]", "{}", EMPTY + " x", EMPTY.replace("1", "0"), EMPTY.replace("1", "-1"),
                 EMPTY.replace("1", "\"1\""), EMPTY.replace("1", "1.5"), EMPTY.replace("1", "null"),
                 EMPTY.replace("\"states\"", "\"state\""), EMPTY.replace("\"sections\"", "\"section\""),
-                EMPTY.replace("\"summary\": {}", "\"summary\": 1"),
+                EMPTY.replace("\"summary\"", "\"resume\""),
                 EMPTY.replace("\"maps\": {}", "\"maps\": 1"), EMPTY.replace("\"maps\"", "\"map\""),
                 EMPTY.replace("\"entities\"", "\"entity\""),
                 withSection("{\"a\": 1}"), withSection(SECTION.replace("\"a\"", "\"A\"")),

@@ -1,10 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
-import org.json.JSONException;
-import org.json.JSONObject;
-import org.json.JSONTokener;
-
-import java.nio.charset.StandardCharsets;
+import io.github.mightycode.mightylib.main.internal.WholeJson;
 
 /**
  * Says if the content of a {@link SafeFile} is whole or damaged (truncated, filled with zeros), whoever wrote it. It
@@ -13,23 +9,11 @@ import java.nio.charset.StandardCharsets;
 @FunctionalInterface
 public interface IContentCheck {
     /** One JSON object, in UTF-8. */
-    IContentCheck JSON = IContentCheck::CheckJson;
+    IContentCheck JSON = WholeJson::Parse;
 
     /**
      * Returns normally for a whole content; any RuntimeException says that it is damaged, its message why. The array
      * must not be changed nor kept.
      */
     void check(byte[] content);
-
-    private static void CheckJson(byte[] content) {
-        String text = new String(content, StandardCharsets.UTF_8);
-        // Read as the end of the text by the parser
-        if (text.indexOf('\0') >= 0)
-            throw new JSONException("A zero in the text");
-
-        JSONTokener tokener = new JSONTokener(text);
-        JSONObject ignored = new JSONObject(tokener);
-        if (tokener.nextClean() != 0)
-            throw tokener.syntaxError("Text after the end of the object");
-    }
 }

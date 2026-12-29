@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.saves;
 
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.ProjectVersion;
 
 import java.util.List;
 
@@ -13,6 +14,6 @@ public final class GameSavesTestAccess {
     }
 
     public static GameSaves of(PlayerData data, List<SaveDeclaration> declarations) {
-        return new GameSaves(data, declarations, save -> {});
+        return new GameSaves(data, declarations, ProjectVersion.unknown(), Runnable::run, save -> {});
     }
 }

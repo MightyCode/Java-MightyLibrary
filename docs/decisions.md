@@ -85,6 +85,11 @@ Pourquoi tel choix a été fait, pour ne pas le rediscuter. Une section par syst
 - **La section de chaque plugin est toujours écrite** (2026-12-29) : c'est la seule version des états des entités ; absente, elle voudrait dire « mod ajouté » et la conversion des états serait sautée.
 - **`FAILED` à part de `DAMAGED`** (2026-12-29) : le fichier est sain, c'est le code qui échoue ; une version corrigée le relira. Ni copie lue à la place, ni écriture à l'arrêt par-dessus. Une section trop récente refuse toute la partie : la lire de travers puis l'écrire la détruirait.
 - **Original gardé à part avant une conversion** (2026-12-29) : le `.bak` est remplacé à la deuxième écriture, une conversion fausse se découvre bien après. Un seul par emplacement, écrit avec la première écriture : lire une partie n'écrit rien. Jamais proposé quand le fichier attend lui-même une conversion : ce serait celui d'une version plus ancienne.
+- **Résumé dans le fichier de la partie, pas dans un index à côté** (2026-12-29) : copie, effacement et synchronisation ne peuvent pas les séparer. Un résumé mal formé n'abîme jamais la partie : il ne fait qu'informer.
+- **Résumés lus sur les workers, sans conversion ni code du jeu** (2026-12-29) : un menu s'affiche tout de suite et aucun mod ne peut le bloquer. Prix : `FAILED` n'est connu qu'au chargement, et une valeur ajoutée depuis est absente. Pas de cache : 300 petites parties ou 100 de 650 Kio se listent en environ 0,6 s au démarrage.
+- **Temps de jeu en temps réel, au plus 1 s par tick** (2026-12-29) : le plafond du temps du jeu (4 ticks) ferait retarder le compteur d'un jeu qui rame ; sans plafond, une mise en veille compterait des heures.
+- **« Continuer » joue dans l'emplacement d'origine** (`load(lu, joué)`, 2026-12-29) : jouée dans `auto`, la partie n'irait plus jamais dans l'emplacement du joueur.
+- **Un identifiant par partie, gardé par ses copies** (2026-12-29) : sans lui, reprendre un vieil `auto` écraserait la partie commencée depuis dans le même emplacement. Tiré hors des flux du hasard du jeu.
 - **Pas de protection contre la triche** (2026-12-29) : le fichier reste lisible et modifiable à la main.
 
 ## Options du joueur (`options.md`)

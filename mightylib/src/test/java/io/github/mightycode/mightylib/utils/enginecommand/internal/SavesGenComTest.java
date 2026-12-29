@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.GameSavesTestAccess;
 import io.github.mightycode.mightylib.saves.SaveDeclaration;
+import io.github.mightycode.mightylib.saves.SaveSummary;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
@@ -95,7 +96,7 @@ class SavesGenComTest {
         saves.load("a");
 
         CommandResult list = ok(execute("saves list"));
-        assertTrue(list.getMessage().startsWith("4 slot(s)\n  a  valid, played\n  b  backup: "), list.getMessage());
+        assertTrue(list.getMessage().startsWith("4 slot(s)\n  a  valid, no date, time played 0:00:00, played\n  b  backup: "), list.getMessage());
         JSONArray slots = list.getData().getJSONArray("slots");
         assertEquals("BACKUP", slots.getJSONObject(1).getString("state"));
         assertTrue(slots.getJSONObject(0).isNull("problem"));
@@ -112,6 +113,41 @@ class SavesGenComTest {
         assertEquals("DAMAGED", damaged.getData().getString("state"));
         assertFalse(execute("saves show none").isSuccess());
         assertFalse(execute("saves show NUL").isSuccess());
+    }
+
+    @Test
+    void theSummariesAreShown() throws IOException {
+        assertTrue(ok(execute("saves")).getData().isNull("summary"));
+        saves = GameSavesTestAccess.of(PlayerDataTestAccess.withExecutor(folder, executor), List.of(
+                new SaveDeclaration("game", 2, List.of(), Map.of(1, save -> {
+                    throw new IllegalStateException("broken on purpose (test)");
+                }))));
+        SaveSummary summary = saves.create("slot1").summary().setPlayTime(3723.9).setGameVersion("1.2.0");
+        summary.values("game").setString("room", "Cave");
+        ok(execute("saves write"));
+        assertTrue(ok(execute("saves")).getMessage().contains("time played 1:02:03, version 1.2.0"));
+        JSONObject played = ok(execute("saves")).getData().getJSONObject("summary");
+        assertEquals("slot1", played.getString("slot"));
+        assertEquals("Cave", played.getJSONObject("values").getJSONObject("game").getString("room"));
+
+        // Refused, its summary shown all the same; the format of a later engine has none that is known
+        String content = Files.readString(folder.resolve("saves/slot1.json"));
+        put("failed.json", content.replace("\"version\": 2", "\"version\": 1"));
+        put("format.json", "{\"format\": 2}");
+        put("later.json", content.replace("\"version\": 2", "\"version\": 3"));
+        JSONArray slots = ok(execute("saves list")).getData().getJSONArray("slots");
+        String[] states = { "FAILED", "TOO_RECENT", "TOO_RECENT", "VALID" };
+        for (int i = 0; i < states.length; ++i) {
+            JSONObject slot = slots.getJSONObject(i);
+            assertEquals(states[i], slot.getString("state"), slot::toString);
+            assertEquals(i == 1, slot.isNull("summary"), slot::toString);
+            if (i == 1)
+                continue;
+            assertEquals(summary.date().toString(), slot.getJSONObject("summary").getString("date"));
+            assertEquals(3723.9, slot.getJSONObject("summary").getDouble("playTime"));
+            assertEquals("1.2.0", slot.getJSONObject("summary").getString("version"));
+            assertEquals("slot1", slot.getJSONObject("summary").getString("slot"));
+        }
     }
 
     @Test

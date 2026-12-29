@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
+import io.github.mightycode.mightylib.main.ProjectVersion;
+import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,11 +47,14 @@ class GameSavesTest {
     private List<SaveDeclaration> declarations = List.of();
     private GameSaves saves;
     private boolean diskRefuses;
+    private ProjectVersion version = ProjectVersion.of("1.2.0");
+    private Instant now = Instant.parse("2026-12-29T15:04:05.123456Z");
 
     private GameSaves saves() {
         if (saves == null) {
             PlayerData data = PlayerDataTestAccess.withDisk(folder, executor, () -> diskRefuses);
-            saves = new GameSaves(data, declarations, save -> beforeWrite.accept(save));
+            saves = new GameSaves(data, declarations, version, executor, save -> beforeWrite.accept(save));
+            saves.setNow(() -> now);
         }
         return saves;
     }
@@ -372,6 +378,195 @@ class GameSavesTest {
         assertEquals(List.of(), saves().list());
     }
 
+    // ---- Played in another slot than the one read ----
+
+    // The game of the slot "slot1" written in "auto" at the exit, 10 coins later
+    private void exitInAuto(int coins) {
+        play("slot1", coins);
+        done(saves().write());
+        saves().current().section("game").values().setInt("coins", coins + 10);
+        saves().setWriteOnExit(true).setExitSlot("auto");
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        saves().close();
+    }
+
+    @Test
+    void theSaveOfTheExitGoesOnInItsSlot() throws IOException {
+        exitInAuto(1);
+        String auto = disk("auto.json");
+        String slot = saves().read("auto").save().summary().slot();
+        assertEquals("slot1", slot);
+
+        assertEquals(ESaveState.VALID, saves().load("auto", slot).state());
+        assertEquals("slot1", saves().currentSlot());
+        assertEquals(11, coins(saves().current()));
+        assertEquals(1, coinsOnDisk("slot1.json"), "nothing written yet");
+        done(saves().write());
+        assertEquals(11, coinsOnDisk("slot1.json"));
+        assertEquals(1, coinsOnDisk("slot1.json.bak"));
+        assertEquals(auto, disk("auto.json"));
+
+        saves().current().section("game").values().setInt("coins", 20);
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        assertEquals(20, coinsOnDisk("auto.json"));
+        assertEquals("slot1", summaryOnDisk("auto.json").slot());
+        assertEquals(11, coinsOnDisk("slot1.json"));
+    }
+
+    @Test
+    void theSlotPlayedMayBeEmptyOrDamaged() throws IOException {
+        exitInAuto(1);
+        done(saves().delete("slot1"));
+        saves().load("auto", "slot1");
+        done(saves().write());
+        assertEquals(11, coinsOnDisk("slot1.json"));
+
+        put("slot1.json", "{");
+        put("slot1.json.bak", "[");
+        logged(() -> {
+            assertDoesNotThrow(() -> saves().load("auto", "slot1"));
+            done(saves().write());
+        });
+        assertEquals(11, coinsOnDisk("slot1.json"));
+        assertEquals("{", disk("slot1.json.invalid"));
+    }
+
+    // The save played before stays, and so do the files
+    private void assertPlayRefused(String content) throws IOException {
+        String auto = disk("auto.json");
+        put("slot1.json", content);
+        saves().create("before");
+        logged(() -> assertThrows(IllegalStateException.class, () -> saves().load("auto", "slot1")));
+        assertEquals("before", saves().currentSlot());
+        executor.runAll();
+        assertEquals(content, disk("slot1.json"));
+        assertEquals(auto, disk("auto.json"));
+        saves().close();
+    }
+
+    @Test
+    void anotherGameInTheSlotPlayedIsNeverLost() throws IOException {
+        exitInAuto(1);
+        done(saves().delete("slot1"));
+        assertPlayRefused(save(100));
+        assertPlayRefused(LATER);
+
+        // Only its copy is left: another game all the same
+        done(saves().delete("slot1"));
+        put("slot1.json.bak", save(100));
+        logged(() -> assertThrows(IllegalStateException.class, () -> saves().load("auto", "slot1")));
+        assertFalse(saves().hasCurrent());
+
+        done(saves().delete("slot1"));
+        assertEquals(ESaveState.VALID, saves().load("auto", "slot1").state());
+    }
+
+    @Test
+    void aSaveTheGameFailsToReadInTheSlotPlayedStays() throws IOException {
+        exitInAuto(1);
+        String broken = new JSONObject(disk("slot1.json")).toString();
+        // In the version 2, only the save of the exit is converted without failure
+        restart(converted("game", List.of(), save -> {
+            if (save.values().getInt("coins", 0) == 1)
+                throw new IllegalStateException("broken on purpose (test)");
+        }));
+        assertPlayRefused(broken);
+    }
+
+    @Test
+    void aSlotTheSystemRefusesOrANameThatIsNoneChangesNothing() throws IOException {
+        exitInAuto(1);
+        done(saves().delete("slot1"));
+        Files.createDirectories(folder.resolve("saves/slot1.json"));
+        play("before", 5);
+        logged(() -> assertThrows(IOException.class, () -> saves().load("auto", "slot1")));
+        for (String name : new String[]{ null, "", "con", "../a" })
+            assertThrows(IllegalArgumentException.class, () -> saves().load("auto", name));
+        assertEquals("before", saves().currentSlot());
+    }
+
+    @Test
+    void withoutSaveToReadNothingIsPlayed() throws IOException {
+        put("slot1.json", save(100));
+        assertEquals(ESaveState.ABSENT, saves().load("auto", "slot1").state());
+        assertFalse(saves().hasCurrent());
+    }
+
+    // The original is the file of the slot written over, not the one that was read
+    @Test
+    void theFileOfTheSlotPlayedIsTheOriginalKept() throws IOException {
+        exitInAuto(1);
+        String slot = disk("slot1.json");
+        restart(converted("game", List.of(), save -> {}));
+        saves().load("auto", "slot1");
+        done(saves().write());
+        assertEquals(slot, disk("slot1.before-update.json"));
+        assertNull(disk("auto.before-update.json"));
+        assertEquals(1, new JSONObject(disk("auto.json")).getJSONObject("sections").getJSONObject("game")
+                .getInt("version"));
+
+        // Already converted: its original stays the one of its conversion
+        saves().load("auto", "slot1");
+        done(saves().write());
+        assertEquals(slot, disk("slot1.before-update.json"));
+    }
+
+    // The newest progress of the player before a conversion is there, not in the slot played
+    @Test
+    void theFileReadIsKeptTooWhenTheExitWritesOverIt() throws IOException {
+        exitInAuto(1);
+        String auto = disk("auto.json");
+        restart(converted("game", List.of(), save -> {}));
+        saves().setWriteOnExit(true).setExitSlot("auto");
+        saves().load("auto", "slot1");
+        for (int i = 0; i < 3; ++i) {
+            SavesAccess.saves().writeOnExit(saves());
+            executor.runAll();
+            assertEquals(auto, disk("auto.before-update.json"));
+        }
+        // The slot played is not written yet: it keeps its own at its first write
+        assertNull(disk("slot1.before-update.json"));
+        String slot = disk("slot1.json");
+        done(saves().write());
+        assertEquals(slot, disk("slot1.before-update.json"));
+
+        assertTrue(saves().hasOriginal("auto"));
+        done(saves().restoreOriginal("auto"));
+        assertEquals(auto, disk("auto.json"));
+    }
+
+    @Test
+    void theOriginalOfTheFileReadGoesWithItsSlot() throws IOException {
+        exitInAuto(1);
+        restart(converted("game", List.of(), save -> {}));
+        saves().load("auto", "slot1");
+        done(saves().delete("auto"));
+        done(saves().writeCopy("auto", false));
+        assertNull(disk("auto.before-update.json"));
+
+        // Moved elsewhere, the save still knows the file it was read from
+        exitAgain();
+        String auto = disk("auto.json");
+        saves().load("auto", "slot1");
+        done(saves().writeAs("slot2", false));
+        saves().setWriteOnExit(true).setExitSlot("auto");
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        assertEquals(auto, disk("auto.before-update.json"));
+        assertNull(disk("slot1.before-update.json"));
+        assertNull(disk("slot2.before-update.json"));
+    }
+
+    // The same game written in "auto" by the version before
+    private void exitAgain() throws IOException {
+        JSONObject old = new JSONObject(disk("auto.json"));
+        old.getJSONObject("sections").getJSONObject("game").put("version", 1);
+        put("auto.json", old.toString());
+        saves().close();
+    }
+
     // ---- Before each write ----
 
     @Test
@@ -384,6 +579,118 @@ class GameSavesTest {
         assertEquals(21, coinsOnDisk("b.json"));
         done(saves().writeAs("c", false));
         assertEquals(31, coinsOnDisk("c.json"));
+    }
+
+    // ---- Summary ----
+
+    private SaveSummary summaryOnDisk(String name) throws IOException {
+        return GameSave.FromJson(new JSONObject(disk(name))).summary();
+    }
+
+    @Test
+    void theSummaryIsFilledBeforeTheScenesAndThePlugins() throws IOException {
+        play("a", 1);
+        assertNull(saves().current().summary().date());
+        List<String> seen = new ArrayList<>();
+        beforeWrite = save -> seen.add(save.summary().slot() + " " + save.summary().date() + " "
+                + save.summary().gameVersion());
+        done(saves().write());
+        assertEquals(List.of("a 2026-12-29T15:04:05.123Z 1.2.0"), seen);
+        assertEquals(Instant.parse("2026-12-29T15:04:05.123Z"), summaryOnDisk("a.json").date());
+
+        // Changed or taken out for this write only
+        beforeWrite = save -> save.summary().setDate(null).setGameVersion("beta");
+        done(saves().write());
+        assertNull(summaryOnDisk("a.json").date());
+        assertEquals("beta", summaryOnDisk("a.json").gameVersion());
+        beforeWrite = save -> {};
+        now = Instant.parse("2027-01-01T00:00:00Z");
+        done(saves().write());
+        assertEquals(now, summaryOnDisk("a.json").date());
+        assertEquals("1.2.0", summaryOnDisk("a.json").gameVersion());
+    }
+
+    @Test
+    void aGameWithoutVersionLeavesTheOneOfTheSummary() throws IOException {
+        version = ProjectVersion.unknown();
+        play("a", 1);
+        done(saves().write());
+        assertNull(summaryOnDisk("a.json").gameVersion());
+        saves().current().summary().setGameVersion("mine");
+        done(saves().write());
+        assertEquals("mine", summaryOnDisk("a.json").gameVersion());
+    }
+
+    @Test
+    void theSummaryKeepsTheSlotWhereItIsPlayed() throws IOException {
+        play("a", 1);
+        done(saves().writeCopy("b", false));
+        assertEquals("a", summaryOnDisk("b.json").slot());
+        done(saves().writeAs("c", false));
+        assertEquals("c", summaryOnDisk("c.json").slot());
+        assertEquals(summaryOnDisk("b.json").id(), summaryOnDisk("c.json").id(), "the same game");
+        saves().create("d");
+        assertNotEquals(summaryOnDisk("c.json").id(), saves().current().summary().id());
+    }
+
+    @Test
+    void aSaveNotWrittenKeepsTheSummaryOfItsLastWrite() {
+        play("a", 1);
+        done(saves().write());
+        Instant before = saves().current().summary().date();
+        now = Instant.parse("2027-01-01T00:00:00Z");
+        beforeWrite = save -> {
+            save.summary().setGameVersion("beta");
+            throw new IllegalStateException("broken on purpose (test)");
+        };
+        logged(() -> assertTrue(saves().writeAs("b", false).isCompletedExceptionally()));
+        SaveSummary summary = saves().current().summary();
+        assertEquals("a", summary.slot());
+        assertEquals(before, summary.date());
+        assertEquals("1.2.0", summary.gameVersion());
+    }
+
+    // The checks of the file read it too: told once
+    @Test
+    void aWrongSummaryNeverRefusesTheSave() throws IOException {
+        put("a.json", new JSONObject(save(7)).put("summary", new JSONObject("{\"date\": 5, \"playTime\": \"long\"}"))
+                .toString());
+        SaveResult[] result = new SaveResult[1];
+        List<LogEntry> entries = logged(() -> result[0] = assertDoesNotThrow(() -> saves().read("a")));
+        assertEquals(ESaveState.VALID, result[0].state());
+        assertEquals(7, coins(result[0].save()));
+        assertEquals(1, entries.size(), entries.toString());
+        assertEquals(ELogLevel.WARNING, entries.get(0).level());
+        assertTrue(entries.get(0).message().contains("date, playTime"), entries.toString());
+    }
+
+    @Test
+    void aSummaryOfAnotherTypeNeverRefusesTheSaveButItsAbsenceDoes() throws IOException {
+        for (Object wrong : new Object[]{ JSONObject.NULL, new JSONArray(), "text", 3 }) {
+            put("a.json", new JSONObject(save(7)).put("summary", wrong).toString());
+            SaveResult[] result = new SaveResult[1];
+            List<LogEntry> entries = logged(() -> result[0] = assertDoesNotThrow(() -> saves().read("a")));
+            assertEquals(ESaveState.VALID, result[0].state(), wrong.toString());
+            assertEquals(7, coins(result[0].save()));
+            assertEquals(1, entries.size(), entries.toString());
+        }
+        JSONObject cut = new JSONObject(save(7));
+        cut.remove("summary");
+        put("a.json", cut.toString());
+        assertState(ESaveState.DAMAGED, "a");
+    }
+
+    // In the same millisecond, or once the clock went back: "Continue" takes the last one
+    @Test
+    void eachWriteIsDatedAfterTheOneBefore() throws IOException {
+        play("b", 1);
+        done(saves().write());
+        done(saves().writeCopy("a", false));
+        now = now.minusSeconds(60);
+        done(saves().writeCopy("c", false));
+        assertEquals(Instant.parse("2026-12-29T15:04:05.123Z"), summaryOnDisk("b.json").date());
+        assertEquals(Instant.parse("2026-12-29T15:04:05.124Z"), summaryOnDisk("a.json").date());
+        assertEquals(Instant.parse("2026-12-29T15:04:05.125Z"), summaryOnDisk("c.json").date());
     }
 
     private void assertNothingWritten(Runnable change) throws IOException {
@@ -778,8 +1085,8 @@ class GameSavesTest {
         // The copy only keeps it until the next write
         saves().current().section("game").values().setInt("coins", 1002);
         done(saves().write());
-        done(saves().write());
         assertEquals(1001, coinsOnDisk("a.json.bak"));
+        done(saves().write());
         assertEquals(old, disk(KEPT));
         assertEquals(List.of("a"), saves().list(), "not a slot");
         assertThrows(IllegalArgumentException.class, () -> saves().read("a.before-update"));
@@ -805,14 +1112,15 @@ class GameSavesTest {
     // Its file is the copy of a damaged one
     @Test
     void theOriginalIsWhatWasRead() throws IOException {
-        put("a.json.bak", save(1));
+        String copy = save(1);
+        put("a.json.bak", copy);
         put("a.json", "{");
         restart(converted("game", List.of(), save -> {}));
         OutputCapture.errorsOf(() -> {
             assertEquals(ESaveState.BACKUP, assertDoesNotThrow(() -> saves().load("a")).state());
             done(saves().write());
         });
-        assertEquals(save(1), disk(KEPT));
+        assertEquals(copy, disk(KEPT));
     }
 
     @Test

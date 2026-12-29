@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.main.internal.TickEvent;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.replay.internal.ReplaysAccess;
+import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
@@ -153,6 +154,8 @@ public final class MainLoop {
             MainUtilsAccess.time().tick(engine.time());
         else
             MainUtilsAccess.time().tick(engine.time(), replayed);
+        if (!engine.time().game().isPaused())
+            SavesAccess.saves().tick(engine.saves(), engine.time().realDeltaTime());
         engine.update();
         ReplaysAccess.replays().endTick(engine.replays());
         long tickWork = System.nanoTime() - tickStart;

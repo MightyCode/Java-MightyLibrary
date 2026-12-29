@@ -8,7 +8,10 @@ import io.github.mightycode.mightylib.saves.ESaveState;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.SaveResult;
+import io.github.mightycode.mightylib.saves.SaveSummary;
 import io.github.mightycode.mightylib.saves.SavedValues;
+import io.github.mightycode.mightylib.saves.SlotEntry;
+import io.github.mightycode.mightylib.saves.SlotList;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -24,9 +27,12 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -47,10 +53,13 @@ import static org.lwjgl.glfw.GLFW.*;
  * the format of a later version of the engine: the text shows the state found; a slot damaged without copy or too
  * recent is not played, Delete empties it first. O writes its file as the version 1 of the demo did: read again, it is
  * converted, its first F5 keeps the file as it was, R puts it back. V gives the section of the demo a later version, as
- * a save of the next version of the game. F6 turns the write at the exit of the game on. options: the options
+ * a save of the next version of the game. The summary of each slot, read by the workers (readList) again after each
+ * operation, shows its date, its time played, its version and its counter, a value the scene puts there. F6 turns the
+ * write at the exit of the game on, in a slot apart (auto); C goes on with the last save written: the one of auto is
+ * played in the slot it comes from. Delete empties auto too when it comes from the slot. options: the options
  * of the subtitles of the demo (DemoOptions), kept by the engine in options/ of the same folder (OptionsZone).
  * Check: "?saves", "?saves list", "?saves show slot1", "option list demo", "?zone"; close the window with the write at
- * the exit on, then start again.
+ * the exit on, start again, C. The time played stops while the clock of the game is paused ("time pause").
  */
 public class SaveSlots2D extends Scene {
     static final int SLOTS = 3;
@@ -58,7 +67,11 @@ public class SaveSlots2D extends Scene {
     private static final float SQUARE = 60;
     private static final List<String> ITEMS = List.of("key", "lamp", "rope");
     static final int ADD_ITEM = GLFW_KEY_I, OLD_VERSION = GLFW_KEY_O, LATER_VERSION = GLFW_KEY_V,
-            RESTORE = GLFW_KEY_R;
+            RESTORE = GLFW_KEY_R, CONTINUE = GLFW_KEY_C;
+    // The slot of the write at the exit
+    static final String EXIT_SLOT = "auto";
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
+            .withZone(ZoneId.systemDefault());
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
     private static final float[] SLOTS_ZONE = {20, 60, 600, 640};
     private static final float[] OPTIONS_ZONE = {660, 60, 600, 640};
@@ -81,6 +94,9 @@ public class SaveSlots2D extends Scene {
     private String cause;
     private boolean original;
     private List<String> files = List.of();
+    // The slots with their summaries, filled by the workers, and the last ones shown until then
+    private SlotList list;
+    private List<SlotEntry> entries = List.of();
 
     private RectangleRenderer square;
     private Text state;
@@ -91,6 +107,29 @@ public class SaveSlots2D extends Scene {
         if (slot < 1 || slot > SLOTS)
             throw new IllegalArgumentException("No slot " + slot + ", 1 to " + SLOTS);
         return "slot" + slot;
+    }
+
+    // The slot of the scene a save goes on in, 0 for the one of another scene of the demo: they share the folder
+    static int SlotOf(SlotEntry entry) {
+        String played = entry.name().equals(EXIT_SLOT) && entry.hasSummary() ? entry.summary().slot() : entry.name();
+        for (int slot = 1; slot <= SLOTS; ++slot) {
+            if (NameOf(slot).equals(played))
+                return slot;
+        }
+        return 0;
+    }
+
+    // The last written of the slots of the scene. A game alone in its folder asks SlotList.latest
+    static Optional<SlotEntry> Latest(List<SlotEntry> entries) {
+        return entries.stream().filter(entry -> entry.isReady() && entry.failure() == null && SlotOf(entry) != 0
+                        && (entry.state() == ESaveState.VALID || entry.state() == ESaveState.BACKUP)
+                        && entry.summary().date() != null)
+                .max(Comparator.comparing(entry -> entry.summary().date()));
+    }
+
+    static String TimeOf(double seconds) {
+        long whole = (long) seconds;
+        return String.format(Locale.ROOT, "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60);
     }
 
     private static String PathOf(int slot) {
@@ -165,7 +204,8 @@ public class SaveSlots2D extends Scene {
                 demoHelp.key(OLD_VERSION) + " writes its file as the version 1 of the demo: F9 converts it, F5 keeps "
                         + "the original, " + demoHelp.key(RESTORE) + " puts it back",
                 demoHelp.key(LATER_VERSION) + " gives its section a later version: F9 refuses it and names the demo",
-                "F6 turns the write at the exit of the game on or off",
+                "F6 turns the write at the exit of the game, in the slot " + EXIT_SLOT + ", on or off",
+                demoHelp.key(CONTINUE) + " goes on with the last save written, the one of the exit in its own slot",
                 "The mouse changes the options, or the keys of the menus once their zone is gone to")
                 .commands("option list demo", "option set demo:subtitles.color yellow", "saves", "saves list",
                         "saves show slot1", "saves restore slot1");
@@ -236,7 +276,9 @@ public class SaveSlots2D extends Scene {
         if (keyboard.keyPressed(RESTORE))
             restore();
         if (keyboard.keyPressed(GLFW_KEY_F6))
-            saves.setWriteOnExit(!saves.isWriteOnExit());
+            saves.setWriteOnExit(!saves.isWriteOnExit()).setExitSlot(EXIT_SLOT);
+        if (keyboard.keyPressed(CONTINUE))
+            playLatest();
         if (keyboard.keyPressed(GLFW_KEY_F9))
             read();
         if (keyboard.keyPressed(GLFW_KEY_DELETE))
@@ -273,10 +315,15 @@ public class SaveSlots2D extends Scene {
         }
     }
 
-    // Emptied, then a new save in it
+    // Emptied, then a new save in it. The write of the exit too, or C would bring the save deleted back
     private void empty() {
         String name = NameOf(slot);
-        ask("delete", saves.delete(name));
+        CompletableFuture<Void> deleted = saves.delete(name);
+        for (SlotEntry entry : entries) {
+            if (entry.name().equals(EXIT_SLOT) && SlotOf(entry) == slot)
+                deleted = CompletableFuture.allOf(deleted, saves.delete(EXIT_SLOT));
+        }
+        ask("delete", deleted);
         saves.create(name);
     }
 
@@ -284,6 +331,7 @@ public class SaveSlots2D extends Scene {
     private void look() throws IOException {
         found = "unreadable";
         files = playerData.list(FOLDER);
+        list = saves.readList();
         see(saves.read(NameOf(slot)));
     }
 
@@ -308,6 +356,7 @@ public class SaveSlots2D extends Scene {
         try {
             found = "unreadable";
             files = playerData.list(FOLDER);
+            list = saves.readList();
             SaveResult result = saves.load(NameOf(slot));
             see(result);
             status = found;
@@ -317,7 +366,43 @@ public class SaveSlots2D extends Scene {
             status = "can't read: " + e.getMessage();
         }
         if (saves.hasCurrent())
-            moveSquare(values().getFloat("x", x), values().getFloat("y", y));
+            placeSquare();
+    }
+
+    // "Continue": the save of the exit goes on in the slot it comes from, unless another game took it since
+    private void playLatest() {
+        operationName = "continue";
+        operation = null;
+        settled = true;
+        try {
+            // Read now: the list shown does not know what was written elsewhere (command saves)
+            List<SlotEntry> read = new ArrayList<>(List.of(saves.readSummary(EXIT_SLOT)));
+            for (int i = 1; i <= SLOTS; ++i)
+                read.add(saves.readSummary(NameOf(i)));
+            Optional<SlotEntry> latest = Latest(read);
+            if (latest.isEmpty()) {
+                status = "no save";
+                return;
+            }
+            String name = latest.get().name();
+            int played = SlotOf(latest.get());
+            SaveResult result = saves.load(name, NameOf(played));
+            status = name + " " + StateName(result.state()) + ", played in " + NameOf(played);
+            if (result.hasSave()) {
+                slot = played;
+                placeSquare();
+            }
+            look();
+        } catch (IllegalStateException e) {
+            status = "refused: " + e.getMessage();
+        } catch (IOException e) {
+            status = "can't read: " + e.getMessage();
+        }
+    }
+
+    // Where the save played has it
+    private void placeSquare() {
+        moveSquare(values().getFloat("x", x), values().getFloat("y", y));
     }
 
     // What the demo keeps in the save played
@@ -355,10 +440,27 @@ public class SaveSlots2D extends Scene {
     // Each write, the one of the exit of the game too
     @Override
     public void onSaving(GameSave save) {
-        save.section(DemoPlugin.NAMESPACE).values().setFloat("x", x).setFloat("y", y);
+        SavedValues values = save.section(DemoPlugin.NAMESPACE).values().setFloat("x", x).setFloat("y", y);
+        save.summary().values(DemoPlugin.NAMESPACE).setInt("count", values.getInt("count", 0));
+    }
+
+    private static String Describe(SlotEntry entry) {
+        if (!entry.isReady())
+            return "being read";
+        if (!entry.hasSummary())
+            return entry.failure() == null ? StateName(entry.state()) : "unreadable";
+
+        SaveSummary summary = entry.summary();
+        return (summary.date() == null ? "no date" : DATE.format(summary.date())) + ", " + TimeOf(summary.playTime())
+                + (summary.gameVersion() == null ? "" : ", " + summary.gameVersion())
+                + ", counter " + summary.values(DemoPlugin.NAMESPACE).getInt("count", 0);
     }
 
     private void refreshState() {
+        if (list != null && list.isDone()) {
+            entries = list.entries();
+            list = null;
+        }
         if (operation != null && !settled) {
             if (!operation.isDone()) {
                 status = "waiting";
@@ -382,15 +484,23 @@ public class SaveSlots2D extends Scene {
         if (saves.hasCurrent())
             text.append("\nCounter : ").append(values().getInt("count", 0))
                     .append("   square : ").append(Math.round(x)).append(", ").append(Math.round(y))
-                    .append("\nInventory : ").append(saves.current().get(DemoInventory.SAVED));
+                    .append("\nInventory : ").append(saves.current().get(DemoInventory.SAVED))
+                    .append("\nTime played : ").append(TimeOf(saves.current().summary().playTime()));
         else
             text.append("\nNo save played : F9 reads the slot, Delete empties it");
-        text.append("\nWrite at the exit (F6) : ").append(saves.isWriteOnExit() ? "on" : "off")
+        text.append("\nWrite at the exit (F6) : ").append(saves.isWriteOnExit() ? "on, in " + EXIT_SLOT : "off")
                 .append("\nLast operation : ").append(operationName).append(" -> ").append(status)
-                .append("\nFolder : ").append(playerData.folder())
-                .append("\nFiles of ").append(FOLDER).append(" :");
-        for (String file : files)
-            text.append("\n  ").append(file);
+                .append("\nSlots :");
+        for (SlotEntry entry : entries) {
+            if (SlotOf(entry) != 0)
+                text.append("\n  ").append(entry.name()).append(" : ").append(Describe(entry));
+        }
+        text.append("\nFolder : ").append(playerData.folder())
+                .append("\nFiles of the slot :");
+        for (String file : files) {
+            if (file.startsWith(FOLDER + "/" + NameOf(slot) + "."))
+                text.append("\n  ").append(file);
+        }
         if (!shown.contentEquals(text)) {
             shown = text.toString();
             state.setText(shown);
@@ -409,6 +519,15 @@ public class SaveSlots2D extends Scene {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             return "failed: " + cause.getMessage();
         }
+    }
+
+    // Tests: the summaries of the last operation are not shown yet, and the text of the slots
+    boolean isReadingSlots() {
+        return list != null || !settled;
+    }
+
+    String shown() {
+        return shown;
     }
 
     @Override
@@ -431,7 +550,7 @@ public class SaveSlots2D extends Scene {
 
         // The settings are those of the engine: the next scene finds them as they were
         saves.close();
-        saves.setWriteOnExit(false);
+        saves.setWriteOnExit(false).setExitSlot(null);
         square.unload();
         state.unload();
         options.unload();

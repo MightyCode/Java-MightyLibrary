@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.saves.SaveSummary;
 import io.github.mightycode.mightylib.saves.SavedObject;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -50,11 +51,16 @@ class SaveOnExitTest {
 
     // Runs an engine: the save played has 5 coins; returns the messages from WARNING
     private List<LogEntry> run(Consumer<Engine> game) {
+        return run(game, "1.0");
+    }
+
+    private List<LogEntry> run(Consumer<Engine> game, String version) {
         System.setProperty(EngineConfig.SOUND_PROPERTY, "silent");
         Engine engine;
         try {
             engine = new Engine(new EngineConfig().setResourcesFolder(folder.resolve("resources").toString())
-                    .setPlayerDataFolder(folder.toString()).setLogFile(false).setMaxThreads(1).addPlugin(plugin));
+                    .setPlayerDataFolder(folder.toString()).setLogFile(false).setMaxThreads(1).addPlugin(plugin)
+                    .setProjectVersion(version));
             assertEquals(ListError.NO_ERROR, engine.setupHeadless(new HeadlessEngineTest.RecordingSink()));
         } finally {
             System.clearProperty(EngineConfig.SOUND_PROPERTY);
@@ -87,6 +93,28 @@ class SaveOnExitTest {
         String content = disk(slot);
         assertNotNull(content, slot);
         return GameSave.FromJson(new JSONObject(content)).section("game").values().getInt("coins", -1);
+    }
+
+    private SaveSummary summary(String slot) throws IOException {
+        return GameSave.FromJson(new JSONObject(disk(slot))).summary();
+    }
+
+    // The plugin, called last, changes what the engine filled
+    @Test
+    void theSummaryIsFilledByTheEngineThenThePlugins() throws IOException {
+        List<SaveSummary> played = new ArrayList<>();
+        onSaving = () -> played.get(0).setGameVersion(played.get(0).gameVersion() + "-modded");
+        run(engine -> played.add(play(engine).setWriteOnExit(true).current().summary()), "3.1");
+        assertEquals("3.1-modded", summary("slot1").gameVersion());
+        assertNotNull(summary("slot1").date());
+
+        onSaving = () -> played.get(1).setDate(null);
+        run(engine -> {
+            assertDoesNotThrow(() -> engine.saves().load("slot1"));
+            played.add(engine.saves().setWriteOnExit(true).current().summary());
+        }, "3.2");
+        assertNull(summary("slot1").date());
+        assertEquals("3.2", summary("slot1").gameVersion());
     }
 
     @Test
@@ -128,6 +156,7 @@ class SaveOnExitTest {
                 put("auto", occupant);
             run(engine -> assertEquals("auto", play(engine).setWriteOnExit(true).setExitSlot("auto").exitSlot()));
             assertEquals(5, coins("auto"), occupant);
+            assertEquals("slot1", summary("auto").slot(), "where it is played");
             assertNull(disk("slot1"));
         }
         // Back to the slot played
