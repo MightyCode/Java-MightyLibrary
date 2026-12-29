@@ -720,12 +720,13 @@ class EngineRegistryTest {
         SavedObject<Object> bag = savedObject("game:bag");
         SavedObject<Object> quests = savedObject("game:quests");
         List<SaveDeclaration> saves = EngineRegistry.Collect(EMPTY_ENGINE, List.of(
-                plugin("game", registry -> registry.saves().object(bag).object(quests)),
+                plugin("game", registry -> registry.saves().version(3).object(bag).object(quests)
+                        .upgrade(2, save -> {}).upgrade(1, save -> {})),
                 plugin("mod", registry -> {}))).saves();
         assertEquals(List.of("mightylib", "game", "mod"),
                 saves.stream().map(SaveDeclaration::namespace).collect(Collectors.toList()));
         assertEquals(List.of(bag, quests), saves.get(1).objects());
-        assertEquals(List.of(1, 1, 1), saves.stream().map(SaveDeclaration::version).collect(Collectors.toList()));
+        assertEquals(List.of(1, 3, 1), saves.stream().map(SaveDeclaration::version).collect(Collectors.toList()));
     }
 
     private static <E extends Exception> void refusedSaves(Class<E> failure, Consumer<GameSavesSection> declare) {
@@ -741,9 +742,19 @@ class EngineRegistryTest {
         refusedSaves(IllegalArgumentException.class, saves -> saves.version(0));
         refusedSaves(IllegalStateException.class, saves -> saves.version(1).version(1));
 
+        // The steps: at the start of the engine, never in front of a player
+        refusedSaves(IllegalStateException.class, saves -> saves.version(2));
+        refusedSaves(IllegalStateException.class, saves -> saves.version(3).upgrade(1, save -> {}));
+        refusedSaves(IllegalStateException.class, saves -> saves.version(3).upgrade(2, save -> {}));
+        refusedSaves(IllegalStateException.class, saves -> saves.upgrade(1, save -> {}));
+        refusedSaves(IllegalStateException.class, saves -> saves.version(2).upgrade(1, save -> {}).upgrade(2, save -> {}));
+        refusedSaves(IllegalStateException.class, saves -> saves.version(2).upgrade(1, save -> {}).upgrade(1, save -> {}));
+        refusedSaves(IllegalArgumentException.class, saves -> saves.upgrade(0, save -> {}));
+
         GameSavesSection[] kept = new GameSavesSection[1];
         EngineRegistry.Collect(EMPTY_ENGINE, List.of(plugin("game", registry -> kept[0] = registry.saves())));
         assertThrows(IllegalStateException.class, () -> kept[0].version(2));
+        assertThrows(IllegalStateException.class, () -> kept[0].upgrade(1, save -> {}));
         assertThrows(IllegalStateException.class, () -> kept[0].object(savedObject("game:bag")));
     }
 }

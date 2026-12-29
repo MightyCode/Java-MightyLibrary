@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.saves;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
@@ -8,6 +9,7 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,7 +17,10 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -469,7 +474,10 @@ class GameSavesTest {
     private static final SavedObject<Bag> BAG = SavedObject.of("game:bag", Bag::new, Bag::FromJson, Bag::toJson);
 
     private static SaveDeclaration plugin(String namespace, int version, SavedObject<?>... objects) {
-        return new SaveDeclaration(namespace, version, List.of(objects));
+        Map<Integer, ISaveUpgrade> upgrades = new HashMap<>();
+        for (int from = 1; from < version; from++)
+            upgrades.put(from, save -> {});
+        return new SaveDeclaration(namespace, version, List.of(objects), upgrades);
     }
 
     // A save whose sections have these versions, "game", 1, "mod", 2
@@ -616,5 +624,127 @@ class GameSavesTest {
         assertNotNull(read("damaged").problem());
         for (String slot : List.of("none", "copy", "damaged"))
             assertNull(read(slot).namespace());
+    }
+
+    // ---- Conversions ----
+
+    // The steps in their order, the first one from the version 1
+    private static SaveDeclaration converted(String namespace, List<SavedObject<?>> objects, ISaveUpgrade... steps) {
+        Map<Integer, ISaveUpgrade> upgrades = new HashMap<>();
+        for (int i = 0; i < steps.length; i++)
+            upgrades.put(i + 1, steps[i]);
+        return new SaveDeclaration(namespace, steps.length + 1, objects, upgrades);
+    }
+
+    // 1: the coins and a list of keys; 2: "coins" is "gold", the keys are in an object; 3: that object is the bag
+    private static final ISaveUpgrade GOLD_AND_KEYS = save -> {
+        save.values().setInt("gold", save.values().getInt("coins", 0)).remove("coins");
+        save.setObject("keys", new JSONObject().put("items", new JSONArray(List.of(save.values().getString("key", "")))));
+        save.states().renameMap("room", "hall");
+    };
+    private static final ISaveUpgrade BAG_OF_KEYS = save -> {
+        assertTrue(save.object("bag").isEmpty());
+        JSONObject keys = save.object("keys").orElseThrow();
+        keys.getJSONArray("items").put("lamp");
+        save.setObject("bag", keys).removeObject("keys").removeObject("absent");
+        save.states().move(new EntityId("hall", 1), new EntityId("hall", 9));
+    };
+
+    @Test
+    void anOldSaveIsConvertedStepByStep() throws IOException {
+        GameSave old = restart(plugin("game", 1)).create("a");
+        old.section("game").values().setInt("coins", 12).setString("key", "red");
+        old.states().of(new EntityId("room", 1)).setBool("on", true);
+        done(saves().write());
+        String before = disk("a.json");
+
+        SaveResult result = restart(converted("game", List.of(BAG), GOLD_AND_KEYS, BAG_OF_KEYS)).load("a");
+        assertEquals(ESaveState.VALID, result.state());
+        GameSave save = result.save();
+        assertEquals(3, save.section("game").version());
+        assertEquals(12, save.section("game").values().getInt("gold", 0));
+        assertFalse(save.section("game").values().has("coins"));
+        assertEquals(List.of("red", "lamp"), save.get(BAG).items);
+        assertTrue(save.states().of(new EntityId("hall", 9)).getBool("on", false));
+        assertEquals(before, disk("a.json"), "nothing on the disk before the first write");
+
+        done(saves().write());
+        JSONObject section = new JSONObject(disk("a.json")).getJSONObject("sections").getJSONObject("game");
+        assertEquals(3, section.getInt("version"));
+        assertEquals(Set.of("bag"), section.getJSONObject("objects").keySet());
+
+        // Already converted: no step
+        ISaveUpgrade never = step -> fail("converted twice");
+        assertEquals(ESaveState.VALID, restart(converted("game", List.of(BAG), never, never)).load("a").state());
+        assertEquals(List.of("red", "lamp"), saves().current().get(BAG).items);
+    }
+
+    @Test
+    void onlyTheStepsFromTheVersionOfTheSaveAreDone() throws IOException {
+        put("a.json", sections("game", 2));
+        List<Integer> steps = new ArrayList<>();
+        restart(converted("game", List.of(), save -> steps.add(1), save -> steps.add(2), save -> steps.add(3)));
+        assertTrue(saves().load("a").hasSave());
+        assertEquals(List.of(2, 3), steps);
+    }
+
+    @Test
+    void aStepThatFailsRefusesTheSave() throws IOException {
+        put("a.json", sections("game", 1, "mod", 1));
+        put("a.json.bak", sections("game", 1));
+        ISaveUpgrade broken = save -> {
+            save.values().clear();
+            throw new IllegalArgumentException("broken on purpose (test)");
+        };
+        restart(converted("game", List.of(), save -> save.values().setInt("n", 1)), converted("mod", List.of(), broken));
+        String problem = refused(ESaveState.FAILED, "mod", "a");
+        assertTrue(problem.contains("version 1") && problem.contains("broken on purpose"), problem);
+        // A name that no object can have, not an absent object
+        restart(converted("game", List.of(), save -> save.object("game:bag")));
+        refused(ESaveState.FAILED, "game", "a");
+        // The corrected game
+        restart(converted("game", List.of(), save -> save.values().setInt("n", 1)));
+        assertEquals(1, saves().load("a").save().section("game").values().getInt("n", 0));
+    }
+
+    @Test
+    void noStepIsDoneWhenAnySectionIsTooRecent() throws IOException {
+        put("a.json", sections("game", 1, "mod", 2));
+        restart(converted("game", List.of(), save -> fail("the save is refused first")), plugin("mod", 1));
+        refused(ESaveState.TOO_RECENT, "mod", "a");
+    }
+
+    // The object of a plugin is read once every plugin is converted
+    @Test
+    void thePluginsAreConvertedInTheirOrder() throws IOException {
+        put("a.json", sections("mod", 1, "game", 1));
+        List<String> calls = new ArrayList<>();
+        SavedObject<Bag> traced = SavedObject.of("game:bag", Bag::new, json -> {
+            calls.add("bag");
+            return Bag.FromJson(json);
+        }, Bag::toJson);
+        restart(converted("game", List.of(traced), save -> {
+            calls.add("game");
+            save.setObject("bag", new Bag().toJson());
+        }), converted("mod", List.of(), save -> calls.add("mod")));
+        assertTrue(saves().load("a").hasSave());
+        assertEquals(List.of("game", "mod", "bag"), calls);
+    }
+
+    @Test
+    void aModComesAndGoesBetweenVersions() throws IOException {
+        restart(plugin("game", 1)).create("a");
+        done(saves().write());
+        // Added in version 2: nothing to convert
+        restart(plugin("game", 1), converted("mod", List.of(), save -> fail("a new section"))).load("a");
+        assertEquals(2, saves().current().section("mod").version());
+        saves().current().section("mod").values().setInt("n", 1);
+        done(saves().write());
+        // Taken out, then back two versions later
+        restart(plugin("game", 1)).load("a");
+        done(saves().write());
+        ISaveUpgrade twice = save -> save.values().setInt("n", save.values().getInt("n", 0) * 2);
+        restart(plugin("game", 1), converted("mod", List.of(), save -> fail("done"), twice, twice)).load("a");
+        assertEquals(4, saves().current().section("mod").values().getInt("n", 0));
     }
 }

@@ -14,7 +14,8 @@ import java.util.TreeSet;
 public final class SaveSection {
     static final int FIRST_VERSION = 1;
 
-    private final int version;
+    // Changed by the conversions only, before the save is given
+    private int version;
     private final SavedValues values = new SavedValues();
     // By name, each in one of the two: the JSON of those nothing asked, or that nothing declares any more...
     private final Map<String, JSONObject> unread = new LinkedHashMap<>();
@@ -46,6 +47,10 @@ public final class SaveSection {
      */
     public int version() {
         return version;
+    }
+
+    void setVersion(int version) {
+        this.version = version;
     }
 
     public SavedValues values() {

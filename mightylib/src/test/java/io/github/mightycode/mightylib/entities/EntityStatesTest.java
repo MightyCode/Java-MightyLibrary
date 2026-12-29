@@ -185,4 +185,59 @@ class EntityStatesTest {
         assertFalse(((Lever) next.find(new EntityId("room", 1))).on);
         assertNotNull(next.find(new EntityId("room", 3)));
     }
+
+    // An object made again in its map has another id
+    @Test
+    void aStateIsGivenToAnotherIdentifier() {
+        EntityStates states = new EntityStates();
+        EntityId lever = new EntityId("room", 1), key = new EntityId("room", 2), other = new EntityId("cave", 7);
+        states.of(lever).setBool("on", true);
+        states.setRemovedForGood(key, true);
+
+        states.move(lever, other);
+        assertFalse(states.has(lever));
+        assertTrue(states.of(other).getBool("on", false));
+        states.move(key, lever);
+        assertFalse(states.has(key));
+        assertTrue(states.isRemovedForGood(lever));
+
+        // Nothing to move, even to an identifier that has a state
+        states.move(key, other);
+        states.move(other, other);
+        assertTrue(states.of(other).getBool("on", false));
+
+        String before = states.toJson().toString();
+        assertThrows(IllegalStateException.class, () -> states.move(other, lever), "removed for good");
+        assertThrows(IllegalStateException.class, () -> states.move(lever, other), "values");
+        assertEquals(before, states.toJson().toString());
+        // Values asked, never written: no file has them
+        states.of(key);
+        states.move(other, key);
+        assertTrue(states.of(key).getBool("on", false));
+    }
+
+    @Test
+    void aMapIsRenamedWithItsEntities() {
+        EntityStates states = new EntityStates();
+        states.map("room").setBool("completed", true);
+        states.of(new EntityId("room", 1)).setInt("hits", 3);
+        states.setRemovedForGood(new EntityId("room", 1), true).setRemovedForGood(new EntityId("room", 2), true);
+        states.of(new EntityId("cave", 1)).setInt("hits", 5);
+
+        states.renameMap("nowhere", "cave");
+        String before = states.toJson().toString();
+        assertThrows(IllegalStateException.class, () -> states.renameMap("room", "cave"), "a state of an entity");
+        assertThrows(IllegalStateException.class, () -> states.renameMap("cave", "room"), "values of the map");
+        assertThrows(IllegalArgumentException.class, () -> states.renameMap("room", "a#b"));
+        states.renameMap("room", "room");
+        assertEquals(before, states.toJson().toString());
+
+        states.renameMap("room", "hall");
+        assertEquals(Set.of("hall"), states.maps().keySet());
+        assertTrue(states.map("hall").getBool("completed", false));
+        assertEquals(3, states.of(new EntityId("hall", 1)).getInt("hits", 0));
+        assertEquals(Set.of(new EntityId("hall", 1), new EntityId("hall", 2)), states.removedForGood());
+        assertFalse(states.has(new EntityId("room", 1)));
+        assertEquals(5, states.of(new EntityId("cave", 1)).getInt("hits", 0));
+    }
 }

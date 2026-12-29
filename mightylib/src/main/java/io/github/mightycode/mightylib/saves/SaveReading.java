@@ -57,9 +57,15 @@ final class SaveReading {
         // Absent, the one of a plugin added since: born in the version of the plugin. Written even if it stays empty, or
         // the next version of the plugin would not know that the states of the save are older than it
         SaveSection section = save.section(namespace);
-        if (section.version() < declaration.version())
-            throw new SectionException(namespace, "The section " + namespace + " is of the version " + section.version()
-                    + ", nothing converts it to the version " + declaration.version(), null);
+        for (int from = section.version(); from < declaration.version(); from++) {
+            try {
+                declaration.upgrade(from).upgrade(new SaveUpgrade(namespace, section, save.states()));
+            } catch (RuntimeException | LinkageError | StackOverflowError e) {
+                throw new SectionException(namespace, "The conversion of the section " + namespace + " from the version "
+                        + from + " to the next one failed: " + e, e);
+            }
+            section.setVersion(from + 1);
+        }
     }
 
     // All of them now: an object that can't be read is known in the menu, not in the middle of the game
