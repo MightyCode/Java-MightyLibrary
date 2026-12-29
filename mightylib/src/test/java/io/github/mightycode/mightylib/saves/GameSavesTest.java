@@ -405,6 +405,28 @@ class GameSavesTest {
     }
 
     @Test
+    void nothingIsWrittenWhenAnObjectCannotBe() throws IOException {
+        put("b.json", save(100));
+        play("a", 1);
+        done(saves().write());
+        RuntimeException[] failure = {new IllegalArgumentException("broken on purpose (test)")};
+        SavedObject<Bag> bag = SavedObject.of("game:bag", Bag::new, Bag::FromJson, value -> {
+            if (failure[0] != null)
+                throw failure[0];
+            return value.toJson();
+        });
+        saves().current().get(bag).items.add("key");
+        saves().current().section("game").values().setInt("coins", 2);
+        assertNothingWritten(() -> assertFailed(saves().write()));
+        assertNothingWritten(() -> assertFailed(saves().writeAs("b", true)));
+
+        failure[0] = null;
+        done(saves().write());
+        assertEquals(2, coinsOnDisk("a.json"));
+        assertEquals(List.of("key"), GameSave.FromJson(new JSONObject(disk("a.json"))).get(bag).items);
+    }
+
+    @Test
     void whatChangesTheSavePlayedIsRefusedWhileItIsWritten() throws IOException {
         put("b.json", save(100));
         play("a", 1);

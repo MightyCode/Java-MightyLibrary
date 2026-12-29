@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.saves;
 import io.github.mightycode.mightylib.entities.EntityId;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -14,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameSaveTest {
     private static final String EMPTY = "{\"format\": 1, \"summary\": {}, "
             + "\"states\": {\"maps\": {}, \"entities\": {}}, \"sections\": {}}";
+
+    private static final String SECTION = "{\"a\": {\"version\": 1, \"values\": {}, \"objects\": {}}}";
 
     private static GameSave reread(GameSave save) {
         return GameSave.FromJson(new JSONObject(save.toJson().toString()));
@@ -63,11 +66,14 @@ class GameSaveTest {
     @Test
     void theSectionOfAModThatIsGoneIsKeptWithItsVersion() {
         GameSave read = GameSave.FromJson(new JSONObject(withSection(
-                "{\"old.mod\": {\"version\": 4, \"values\": {\"a\": \"b\"}}, \"other\": {\"version\": 2, \"values\": {}}}")));
+                "{\"old.mod\": {\"version\": 4, \"values\": {\"a\": \"b\"}, \"objects\": {\"bag\": {\"items\": [1, null, 2.5]}}}, "
+                        + "\"other\": {\"version\": 2, \"values\": {}, \"objects\": {}}}")));
         assertEquals(4, read.section("old.mod").version());
         JSONObject sections = reread(read).toJson().getJSONObject("sections");
         assertEquals("b", sections.getJSONObject("old.mod").getJSONObject("values").getString("a"));
         assertEquals(4, sections.getJSONObject("old.mod").getInt("version"));
+        assertTrue(new JSONObject("{\"bag\": {\"items\": [1, null, 2.5]}}")
+                .similar(sections.getJSONObject("old.mod").getJSONObject("objects")));
         assertEquals(2, sections.getJSONObject("other").getInt("version"));
     }
 
@@ -89,11 +95,16 @@ class GameSaveTest {
                 EMPTY.replace("\"summary\": {}", "\"summary\": 1"),
                 EMPTY.replace("\"maps\": {}", "\"maps\": 1"), EMPTY.replace("\"maps\"", "\"map\""),
                 EMPTY.replace("\"entities\"", "\"entity\""),
-                withSection("{\"a\": 1}"), withSection("{\"A\": {\"version\": 1, \"values\": {}}}"),
-                withSection("{\"a\": {\"values\": {}}}"), withSection("{\"a\": {\"version\": 0, \"values\": {}}}"),
-                withSection("{\"a\": {\"version\": 1}}"),
-                withSection("{\"a\": {\"version\": 1, \"values\": {\"list\": []}}}")))
+                withSection("{\"a\": 1}"), withSection(SECTION.replace("\"a\"", "\"A\"")),
+                withSection(SECTION.replace("\"version\": 1, ", "")), withSection(SECTION.replace("1", "0")),
+                withSection(SECTION.replace("\"values\": {}, ", "")),
+                withSection(SECTION.replace("\"values\": {}", "\"values\": {\"list\": []}")),
+                withSection(SECTION.replace(", \"objects\": {}", "")),
+                withSection(SECTION.replace("\"objects\": {}", "\"objects\": []")),
+                withSection(SECTION.replace("\"objects\": {}", "\"objects\": {\"bag\": [1]}")),
+                withSection(SECTION.replace("\"objects\": {}", "\"objects\": {\"Bag\": {}}"))))
             assertTrue(isDamaged(content), content);
+        assertFalse(isDamaged(withSection(SECTION)));
     }
 
     // Its layout is unknown: only its number is looked at
@@ -103,5 +114,78 @@ class GameSaveTest {
             assertFalse(isDamaged(content), content);
             assertThrows(IllegalArgumentException.class, () -> GameSave.FromJson(new JSONObject(content)));
         }
+    }
+
+    // ---- Objects ----
+
+    private static final SavedObject<Bag> BAG = SavedObject.of("mygame:bag", Bag::new, Bag::FromJson, Bag::toJson);
+
+    @Test
+    void anObjectIsTheSameOneUntilItIsReplaced() {
+        GameSave save = new GameSave();
+        Bag bag = save.get(BAG);
+        assertSame(bag, save.get(BAG));
+        bag.items.add("key");
+        // Written as it is now, nothing to call
+        Bag read = reread(save).get(BAG);
+        assertEquals(List.of("key"), read.items);
+
+        Bag other = new Bag();
+        assertSame(save, save.set(BAG, other));
+        assertSame(other, save.get(BAG));
+        assertEquals(List.of(), reread(save).get(BAG).items);
+        assertThrows(NullPointerException.class, () -> save.set(BAG, null));
+    }
+
+    @Test
+    void anObjectOfTheFileIsReplacedBeforeItIsRead() {
+        GameSave save = new GameSave();
+        save.get(BAG).items.add("key");
+        GameSave read = reread(save);
+        read.set(BAG, new Bag());
+        assertEquals(List.of(), reread(read).get(BAG).items);
+    }
+
+    @Test
+    void anObjectNothingAsksIsKept() {
+        GameSave save = new GameSave();
+        save.get(BAG).items.add("key");
+        GameSave twice = reread(reread(save));
+        assertTrue(save.toJson().similar(twice.toJson()));
+        assertEquals(List.of("key"), twice.get(BAG).items);
+        assertTrue(reread(save).toString().contains("mygame"), "its sections");
+        assertTrue(reread(save).section("mygame").toString().contains("bag"));
+    }
+
+    // The values of the first one may be of another class
+    @Test
+    void anotherConstantWithTheSameIdentifierIsRefused() {
+        SavedObject<StringBuilder> other = SavedObject.of("mygame:bag", StringBuilder::new,
+                json -> new StringBuilder(), text -> new JSONObject());
+        GameSave save = new GameSave();
+        Bag bag = save.get(BAG);
+        assertThrows(IllegalStateException.class, () -> save.get(other));
+        assertThrows(IllegalStateException.class, () -> save.set(other, new StringBuilder()));
+        assertSame(bag, save.get(BAG));
+    }
+
+    @Test
+    void theMistakesOfAnObjectNameIt() {
+        for (String name : new String[]{null, "bag", "My:bag", "mygame:", "mygame:Bag"})
+            assertThrows(IllegalArgumentException.class,
+                    () -> SavedObject.of(name, Bag::new, Bag::FromJson, Bag::toJson), name);
+
+        SavedObject<Bag> nothing = SavedObject.of("mygame:bag", () -> null, json -> null, bag -> null);
+        GameSave empty = new GameSave();
+        assertNames(() -> empty.get(nothing));
+        GameSave full = new GameSave();
+        full.get(BAG);
+        assertNames(() -> reread(full).get(nothing));
+        assertNames(() -> new GameSave().set(nothing, new Bag()).toJson());
+    }
+
+    private static void assertNames(Executable call) {
+        String message = assertThrows(IllegalStateException.class, call).getMessage();
+        assertTrue(message.contains("mygame:bag"), message);
     }
 }
