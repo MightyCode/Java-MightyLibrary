@@ -275,11 +275,12 @@ public final class GameSaves {
 
         // The save replaced must not become the copy of another game: neither now, nor at the next write if this one fails
         boolean replaces = replace || (slot.equals(currentSlot) && isReplacementToDo());
-        if (replaces)
-            // As its copy: it belongs to the save replaced
-            deleteOriginal(slot);
-        else if (slot.equals(currentSlot))
+        if (replaces) {
+            // As its copy: it belongs to the save replaced. A failure is already in the log
+            CompletableFuture<Void> ignored = deleteOriginal(slot);
+        } else if (slot.equals(currentSlot)) {
             keepOriginal();
+        }
         CompletableFuture<Void> written = replaces ? file(slot).replace(content) : file(slot).write(content);
         if (move) {
             currentSlot = slot;
@@ -351,7 +352,7 @@ public final class GameSaves {
             return;
         String path = original(currentSlot);
         originalWrite = data.write(path, original);
-        originalWrite.whenComplete((ignored, failure) -> {
+        CompletableFuture<Void> ignored = originalWrite.whenComplete((nothing, failure) -> {
             if (failure != null)
                 Logger.Error(Logger.CATEGORY_PLAYER_DATA, "The save before its conversion is not kept in " + path
                         + ": asked again at the next write", failure);
