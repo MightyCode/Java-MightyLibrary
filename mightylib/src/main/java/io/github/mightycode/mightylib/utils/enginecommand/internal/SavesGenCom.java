@@ -119,7 +119,8 @@ public final class SavesGenCom extends BaseCommand {
                 SaveSummary summary = result.hasSave() ? result.save().summary()
                         : refused != null && refused.hasSummary() ? refused.summary() : null;
                 List<String> missing = refused == null ? result.missingPlugins() : refused.missingPlugins();
-                slot.put(MISSING, new JSONArray(missing)).put("summary", summary == null ? JSONObject.NULL : json(summary));
+                slot.put(MISSING, new JSONArray(missing))
+                        .put("summary", summary == null ? JSONObject.NULL : json(summary));
                 if (summary != null)
                     message.append(", ").append(text(summary));
                 message.append(text(missing));
