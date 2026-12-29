@@ -106,8 +106,8 @@ that moment: an error there fails every test running then. A test class that che
 process (it replaces `System.out`, sets a system property, logs an error outside any engine on purpose) runs alone
 with `@Isolated` (from JUnit).
 
-To go further, Surefire can also start several JVMs (`forkCount`), each running a part of the classes: it adds to
-the parallel execution inside each JVM.
+To go further, Surefire can also start several JVMs (`forkCount`), each running a part of the classes: each
+JVM then runs its classes one at a time.
 
 ## Test without a window
 
