@@ -104,3 +104,32 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/save-objects`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-29)
+### Fait
+Les sept étapes, un commit chacune, plus un petit commit de code (`adfb58b15`) après la relecture. Notes commitées sur `dev` d'Historia et de Dualz (pas poussées), les trois manques d'Historia rangés dans `later.md` et `limites.md`.
+
+### Écarts au plan et précisions
+- **La section de chaque plugin est toujours écrite** dans une partie du moteur (création et chargement), même vide, `mightylib` compris. Le plan ne le disait pas : un jeu qui ne garde que des états d'entités n'aurait eu aucune section, donc aucun numéro de version, et sa conversion aurait été sautée comme celle d'un mod ajouté.
+- `SaveUpgrade.object(nom)` rend un `Optional<JSONObject>`, modifiable sur place, plutôt que `null` pour un objet absent.
+- Deux `SavedObject` ne sont égaux que si c'est la même constante : une seule par identifiant.
+- L'original reste après `restoreOriginal` (jusqu'à `delete`, un remplacement ou une autre conversion) : reprendre deux fois est possible.
+- Touches de la démo : I ajoute un objet, O écrit la version 1, V la version suivante, R reprend l'original.
+
+### Restes acceptés
+- Un original dont l'effacement a échoué reste seul dans le dossier (échec au journal).
+- `restoreOriginal` passe devant une écriture encore en attente du même emplacement.
+
+### Vérifié
+- Suite complète et tests Python des outils (258) sur `6701f8d04` : aucun échec.
+- En jeu sur `6701f8d04` (`scenario.py`, `SaveSlots2D`, emplacement 3) : partie écrite, mise en version 1, convertie (objets retrouvés, rien sur le disque avant l'écriture), original gardé à la première écriture, repris, section en version 3 refusée (`TOO_RECENT`, `demo`, cause), emplacement effacé avec sa copie et son original. Aucune erreur ; cinq avertissements, tous sur `data/saves/slot1.json`.
+- `manual.py build` sur `6701f8d04` : construit dans les deux langues.
+- `tools/analyse.py` : rien dans les fichiers nouveaux ; les deux constats d'`Engine` (`failed`, `screenRate`) sont d'avant la branche.
+- Pas lancé : `tools/coverage.py` (plancher non relevé).
+
+### À vérifier à la main (`SaveSlots2D`, zone `slots`)
+Le texte et l'affichage n'ont été lus que par les commandes, pas vus à l'écran.
+1. Touche 3, I deux fois, F5, puis O et F9 : l'inventaire est le même ; F5 : « Original before a conversion : kept ».
+2. R puis F9 : la partie d'avant la conversion revient, l'original reste.
+3. V puis F9 : état « too recent », la cause nomme `demo`, le texte tient dans la zone ; Delete vide l'emplacement.
+4. `data/saves/slot1.json` (26 décembre, ancien format de la démo) est `DAMAGED` : Delete sur l'emplacement 1 l'efface.
