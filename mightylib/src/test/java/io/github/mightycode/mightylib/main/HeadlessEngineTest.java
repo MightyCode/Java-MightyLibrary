@@ -568,6 +568,42 @@ class HeadlessEngineTest {
     }
 
     @Test
+    void anInterruptionDuringTheShutdownDoesNotLoseAWrite(@TempDir Path resources, @TempDir Path player)
+            throws Exception {
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setMaxThreads(1));
+        CountDownLatch release = blockTheWorker();
+        CompletableFuture<Void> written = started.playerData().write("saves/slot1.json", "{\"count\": 1}");
+
+        Thread stopping = Thread.currentThread();
+        Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+                stopping.interrupt();
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        releaser.start();
+        engine = null;
+        boolean interruptedAfter;
+        try {
+            assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        } finally {
+            // Never leaks to the next test of the thread
+            interruptedAfter = Thread.interrupted();
+        }
+        releaser.join(5_000);
+
+        assertTrue(interruptedAfter);
+        assertTrue(written.isDone() && !written.isCompletedExceptionally());
+        assertEquals("{\"count\": 1}", Files.readString(player.resolve("saves/slot1.json")));
+        assertTrue(started.problems().last(ELogLevel.ERROR, 10).stream()
+                .noneMatch(entry -> Logger.CATEGORY_PLAYER_DATA.equals(entry.category())));
+    }
+
+    @Test
     void aWriteBlockedPastTheWaitIsAnErrorNamingTheFile(@TempDir Path resources, @TempDir Path player) {
         Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setMaxThreads(1));
         started.setPlayerDataShutdownWait(100);

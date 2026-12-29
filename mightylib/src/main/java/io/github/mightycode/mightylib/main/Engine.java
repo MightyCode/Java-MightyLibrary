@@ -1467,7 +1467,8 @@ public final class Engine implements IView {
     int shutdown(int status) {
         // Not cancellable: an interruption raised before the shutdown (the loop stopped by an interruption, a test
         // interrupted by JUnit) must not cut its bounded waits short (writes of the player data, workers). Noted and
-        // cleared here, set again at the very end; an interruption received during the shutdown keeps its effect
+        // cleared here, set again at the very end. One received during the shutdown cuts short the waits that follow,
+        // except that of the writes of the player (PlayerData.awaitPending)
         boolean interrupted = Thread.interrupted();
         lifecycleState = "stopping";
         try {

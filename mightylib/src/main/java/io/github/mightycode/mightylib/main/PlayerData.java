@@ -436,21 +436,29 @@ public final class PlayerData {
     // ---- Engine and commands ----
 
     /**
-     * Waits until no operation waits or runs, at most this long.
+     * Waits until no operation waits or runs, at most this long. An interruption does not cut the wait short, the
+     * writes it would give up would be lost: the flag is set again at the end.
      * @return the paths of the files whose operations are not finished, sorted (empty: everything is done)
      */
     List<String> awaitPending(long timeout, TimeUnit unit) {
         long deadline = System.nanoTime() + unit.toNanos(timeout);
-        synchronized (lock) {
-            try {
+        boolean interrupted = false;
+        try {
+            synchronized (lock) {
                 long remaining;
-                while (!files.isEmpty() && (remaining = deadline - System.nanoTime()) > 0)
-                    TimeUnit.NANOSECONDS.timedWait(lock, remaining);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+                while (!files.isEmpty() && (remaining = deadline - System.nanoTime()) > 0) {
+                    try {
+                        TimeUnit.NANOSECONDS.timedWait(lock, remaining);
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    }
+                }
 
-            return new ArrayList<>(pendingLocked().keySet());
+                return new ArrayList<>(pendingLocked().keySet());
+            }
+        } finally {
+            if (interrupted)
+                Thread.currentThread().interrupt();
         }
     }
 

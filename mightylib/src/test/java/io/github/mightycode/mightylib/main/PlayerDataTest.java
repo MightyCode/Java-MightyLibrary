@@ -403,6 +403,57 @@ class PlayerDataTest {
     }
 
     @Test
+    void anInterruptionDoesNotCutTheWaitShort() throws Exception {
+        ManualExecutor executor = new ManualExecutor();
+        PlayerData data = new PlayerData(folder, executor);
+        data.write("saves/slot1.json", "x");
+
+        Thread waiting = Thread.currentThread();
+        Thread worker = new Thread(() -> {
+            // Received during the wait, then the write is done
+            while (waiting.getState() != Thread.State.TIMED_WAITING)
+                Thread.onSpinWait();
+            waiting.interrupt();
+            executor.runAll();
+        });
+        List<String> notFinished;
+        boolean interruptedAfter;
+        try {
+            worker.start();
+            notFinished = data.awaitPending(5, TimeUnit.SECONDS);
+        } finally {
+            // Never leaks to the next test of the thread
+            interruptedAfter = Thread.interrupted();
+        }
+        worker.join(5_000);
+
+        assertEquals(List.of(), notFinished);
+        assertTrue(interruptedAfter);
+        assertEquals("x", content("saves/slot1.json"));
+    }
+
+    @Test
+    void anInterruptedWaitStillLastsItsDelay() {
+        PlayerData data = new PlayerData(folder, new ManualExecutor());
+        data.write("a.json", "a");
+
+        List<String> notFinished;
+        boolean interruptedAfter;
+        long start = System.nanoTime();
+        try {
+            // Raised before the wait
+            Thread.currentThread().interrupt();
+            notFinished = data.awaitPending(20, TimeUnit.MILLISECONDS);
+        } finally {
+            interruptedAfter = Thread.interrupted();
+        }
+
+        assertTrue(System.nanoTime() - start >= TimeUnit.MILLISECONDS.toNanos(20));
+        assertEquals(List.of("a.json"), notFinished);
+        assertTrue(interruptedAfter);
+    }
+
+    @Test
     void aFinishedOperationIsNotPending() {
         ManualExecutor executor = new ManualExecutor();
         PlayerData data = new PlayerData(folder, executor);
