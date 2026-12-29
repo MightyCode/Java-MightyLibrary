@@ -26,6 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -876,6 +877,29 @@ class Particles2DTest {
         assertEquals(0, errors().size());
     }
 
+    @Test
+    void anEffectOfALargerCapacityIsNotCutToTheLargestGrowth() {
+        ParticleEffectData mist = one(ParticleEmitter.builder().burst(1).rate(1).warmUp(1).lifetime(9)
+                .capacity(50000));
+        particles.burst(one(ParticleEmitter.builder().burst(1).lifetime(9).capacity(50000)), 0, 0, fill(200, 100));
+        assertEquals(20000, particles.aliveCount());
+        particles.clear();
+        particles.stream(mist, 0, 0, fill(200, 100));
+        assertEquals(40000, particles.aliveCount(), 2, "its burst and its warm-up");
+        assertEquals(0, particles.refusedCount());
+        assertEquals(0, warnings().size(), warnings()::toString);
+    }
+
+    @Test
+    void theAreasStoppedAreNotInTheCountOfTheWarning() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(10).lifetime(2, 4).warmUp(4));
+        for (int i = 0; i < 5; ++i)
+            particles.stream(effect, 0, 0, fill(10, 10)).stop();
+        particles.stream(effect, 0, 0, fill(100, 100));
+        assertEquals(1, warnings().size(), warnings()::toString);
+        assertTrue(warnings().get(0).contains("about 400000 particles at once"), warnings().get(0));
+    }
+
     private List<String> warnings() {
         return logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING).map(LogEntry::message)
                 .collect(Collectors.toList());
@@ -914,16 +938,41 @@ class Particles2DTest {
 
     @Test
     void nothingChangesForAnEffectWithoutArea() {
-        // The draws of every kind of birth, as they were before the areas: the same seed gives the same particles
+        // Every kind of birth, as it was before the areas (values of the code of then): the same draws, and the same
+        // particles
         Random random = new Random(42);
         particles.setRandom(random);
         ParticleEffectData effect = new ParticleEffectData("all", ParticleEffect.builder()
                 .emitter("a", ParticleEmitter.builder().rate(37).burst(2, 9).warmUp(1).lifetime(0.2f, 0.7f)
                         .shape(EmissionShapes.rectangle(4, 4)).speed(1, 2).size(1, 3).then("b"))
                 .emitter("b", ParticleEmitter.builder().burst(1, 3).lifetime(0.1f, 0.3f).spin(-1, 1)).build());
+        ParticleEffectData puff = one(ParticleEmitter.builder().burst(3, 8).lifetime(0.5f, 1)
+                .shape(EmissionShapes.rectangle(2, 6)).speed(1, 5));
         particles.stream(effect, 0, 0);
         run(3, TICK);
         assertEquals(-9207401066549300047L, random.nextLong());
+
+        particles.burst(puff, 5, -3, new ParticleOptions().rotation(1).scale(2, 3).velocity(4, -1));
+        run(0.1f, TICK);
+        assertParticles("a", 19, 13.7433, -37.9902, -59.8600, 45.8560, 35.3784, 108.6225);
+        assertParticles("b", 8, 11.7897, -19.4476, 0, 0, 3.1500, 7.2235);
+        assertParticles("main", 5, 60.0357, -22.4638, 63.7318, -3.0299, 1.5000, 11.7859);
+        assertEquals(7796122954123989877L, random.nextLong());
+    }
+
+    // The sums of the x, y, velocities, ages and lifetimes of the particles, each one times its rank from 1: another
+    // place or another order gives another sum
+    private void assertParticles(String emitter, int count, double... sums) {
+        ParticleBuffer buffer = buffer(emitter);
+        assertEquals(count, buffer.count(), emitter);
+        double[] found = new double[sums.length];
+        for (int i = 0; i < count; ++i) {
+            float[] values = {buffer.x(i), buffer.y(i), buffer.velocityX(i), buffer.velocityY(i), buffer.age(i),
+                    buffer.lifetime(i)};
+            for (int k = 0; k < values.length; ++k)
+                found[k] += values[k] * (i + 1);
+        }
+        assertArrayEquals(sums, found, 0.01, emitter);
     }
 
     // ---- Memory ----

@@ -50,9 +50,8 @@ public final class Particles2D implements IUpdatableDisplayable {
     // A particle that touches the grid is placed at 1/64 of its last move from what it touched
     private static final int CONTACT_HALVES = 6;
     private static final float TURN = (float) (2 * Math.PI);
-    // Over an area: births per second and at once above which no group is large enough, whatever the lifetime
+    // Over an area: births per second above which no group is large enough, whatever the lifetime
     private static final float MOST_PER_SECOND = 1e6f;
-    private static final int MOST_AT_ONCE = ParticlePool.LARGEST + 1;
 
     private final GameTime time;
     // Those of the engine, null without engine or out of its main thread
@@ -485,7 +484,9 @@ public final class Particles2D implements IUpdatableDisplayable {
         for (int i = 0; i < streams.size(); ++i) {
             ParticleStream stream = streams.get(i);
             ParticleOptions options = stream.options;
-            if (stream.effect != state.effect || !options.fills() || state.effect.effect.isFollowUp(state.index)
+            // Those of a sleeping entity ask for nothing
+            if (!stream.emitting || stream.effect != state.effect || !options.fills()
+                    || state.effect.effect.isFollowUp(state.index)
                     || (pool.owner != null ? stream != pool.owner : options.layer() != pool.baseLayer
                     || options.depth() != pool.depth || Frame(state, options) != pool.frame))
                 continue;
@@ -677,10 +678,15 @@ public final class Particles2D implements IUpdatableDisplayable {
             return Math.round(emitter.burst().pick(random));
         if (emitter.burst().max() == 0)
             return 0;
-        float count = Math.min(emitter.burst().pick(random) * options.area(), MOST_AT_ONCE);
+        float count = Math.min(emitter.burst().pick(random) * options.area(), MostAtOnce(emitter));
         // The part of a particle left is a chance: small areas would never have any
         int whole = (int) count;
         return random.nextFloat() < count - whole ? whole + 1 : whole;
+    }
+
+    // Over an area: births at once above which no group of this emitter is large enough, one more than it holds
+    private static int MostAtOnce(ParticleEmitter emitter) {
+        return Math.min(Math.max(ParticlePool.LARGEST, emitter.capacity()), Integer.MAX_VALUE - 1) + 1;
     }
 
     // Particles born per second
@@ -1082,15 +1088,15 @@ public final class Particles2D implements IUpdatableDisplayable {
         float before = run.pending;
         float total = before + births;
         int whole = (int) total;
-        for (int k = FirstOf(whole, stream.options); k < whole; ++k)
+        for (int k = FirstOf(whole, run.state.emitter, stream.options); k < whole; ++k)
             born(poolOf(stream, run), stream.x(), stream.y(), stream.options,
                     ended + (seconds - (k + 1 - before) * seconds / births), step);
         run.pending = total - whole;
     }
 
     // The first of these births worth writing: over an area, those that a group cannot hold are left out
-    private static int FirstOf(int births, ParticleOptions options) {
-        return options.fills() ? Math.max(0, births - MOST_AT_ONCE) : 0;
+    private static int FirstOf(int births, ParticleEmitter emitter, ParticleOptions options) {
+        return options.fills() ? Math.max(0, births - MostAtOnce(emitter)) : 0;
     }
 
     private ParticlePool poolOf(ParticleStream stream, ParticleStream.Run run) {
@@ -1142,7 +1148,7 @@ public final class Particles2D implements IUpdatableDisplayable {
             if (added == 0 && stream.options.fills())
                 count = 0;
             run.pending = Math.max(0, total - count);
-            for (int k = FirstOf(count, stream.options); k < count; ++k) {
+            for (int k = FirstOf(count, emitter, stream.options); k < count; ++k) {
                 // When, in the step, the births so far reach one more particle
                 float moment = Math.min(1, (k + 1 - before) / added * span / seconds);
                 float age = seconds * (1 - moment);
