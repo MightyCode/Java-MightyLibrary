@@ -439,7 +439,12 @@ public final class Engine implements IView {
     private boolean failed;
 
     // By the loop, before the shutdown
-    void setFailed() { failed = true; }
+    void setFailed() {
+        failed = true;
+        // Null: the start failed before them
+        if (saves != null)
+            SavesAccess.saves().fail(saves);
+    }
 
     // Before each write of the save played: the scenes, then the plugins, which see what the scenes put in it
     private void completeSave(GameSave save) {

@@ -148,6 +148,28 @@ class SaveOnExitTest {
         assertEquals(List.of("shutdown"), events);
     }
 
+    // The unload of a scene that writes by itself, after an exception
+    @Test
+    void noWriteAskedByTheGameAfterAFailureOfTheEngine() throws IOException {
+        String previous = new GameSave().toJson().toString();
+        put("slot2", previous);
+        List<LogEntry> problems = run(engine -> {
+            GameSaves saves = play(engine);
+            engine.setFailed();
+            assertTrue(saves.write().isCompletedExceptionally());
+            assertTrue(saves.writeAs("slot2", true).isCompletedExceptionally());
+            assertTrue(saves.writeCopy("slot3", false).isCompletedExceptionally());
+            assertEquals("slot1", saves.currentSlot());
+            assertNull(saves.current().summary().date());
+        });
+        assertNull(disk("slot1"));
+        assertEquals(previous, disk("slot2"));
+        assertNull(disk("slot3"));
+        assertEquals(List.of(ELogLevel.WARNING, ELogLevel.WARNING, ELogLevel.WARNING),
+                problems.stream().map(LogEntry::level).collect(Collectors.toList()));
+        assertEquals(List.of("shutdown"), events);
+    }
+
     @Test
     void anotherSlotGivenByTheGame() throws IOException {
         for (String occupant : new String[]{null, "{", new GameSave().toJson().toString()}) {

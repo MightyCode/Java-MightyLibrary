@@ -80,6 +80,8 @@ public final class GameSaves {
     // Null: the slot of the save played
     private String exitSlot;
     private boolean playTimeCounted = true;
+    // The game failed: what the save played holds may be half changed
+    private boolean failed;
     private Supplier<Instant> now = Instant::now;
     // The one of the last write; null before
     private Instant lastDate;
@@ -125,6 +127,9 @@ public final class GameSaves {
 
         @Override
         public void writeOnExit(GameSaves saves) { saves.exit(); }
+
+        @Override
+        public void fail(GameSaves saves) { saves.failed = true; }
 
         @Override
         public SaveResult read(GameSaves saves, String content) { return saves.readContent(content); }
@@ -428,7 +433,12 @@ public final class GameSaves {
 
     // ---- Writing ----
 
-    /** Writes the save played in its slot. @throws IllegalStateException when no save is played */
+    /**
+     * Writes the save played in its slot. After a failure of the game (an exception that stops it), whose state may be
+     * half changed, nothing is written any more, even from the unload of a scene: a WARNING, and the future fails.
+     *
+     * @throws IllegalStateException when no save is played
+     */
     public CompletableFuture<Void> write() {
         refuseWhilePreparing("write");
         requireCurrent();
@@ -465,6 +475,13 @@ public final class GameSaves {
     }
 
     private CompletableFuture<Void> write(String slot, boolean replace, boolean move) {
+        if (failed) {
+            String refusal = "The save played is not written in the slot " + slot + ": the game failed, what the save "
+                    + "holds may be half changed";
+            Logger.Warn(Logger.CATEGORY_PLAYER_DATA, refusal);
+            return CompletableFuture.failedFuture(new IllegalStateException(refusal));
+        }
+
         String content;
         SaveSummary summary = current.summary();
         String slotBefore = summary.slot();

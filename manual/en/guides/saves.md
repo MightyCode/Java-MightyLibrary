@@ -53,8 +53,10 @@ Write when your game decides: a room entered, a day finished, a button. What liv
 position of the player, goes in the save from [[api:Scene#onSaving|onSaving]], called before each write.
 
 With [[api:GameSaves#setWriteOnExit|setWriteOnExit(true)]], the save played is also written when the game stops, but
-not after a failure of the game, nor when your code calls `System.exit`. A game where the player decides alone when to
-save writes this one in a slot apart, one by game:
+not after a failure of the game, nor when your code calls `System.exit`. After a failure, what the save holds may be
+half changed: a [[api:GameSaves#write()|write]] asked by the `unload` of a scene is refused too, with a warning.
+
+A game where the player decides alone when to save writes the one of the exit in a slot apart, one by game:
 
 [[example:SaveMenu#exit]]
 
