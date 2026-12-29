@@ -311,6 +311,36 @@ class TileMapAttributesGLTest {
         });
     }
 
+    // The tiles the game changed stay over those of the new file, the others follow it; changed again one by one after,
+    // the picture is the one of a renderer made then
+    @Test
+    void aReloadKeepsTheTilesOfTheGame(SceneRunner runner) {
+        withLayers(runner, image -> farAndNear(new MapLayer.Attributes()), (map, slices, capture) -> {
+            TileMapInstance tiles = slices.getTileMap();
+            tiles.setTileType(0, 0, 0, -1);
+            tiles.setTileType(1, 2, 1, BLUE_TILE);
+            slices.update();
+            assertCells(capture.draw(slices::display), CLEAR, BLUE, RED, RED, RED, BLUE);
+
+            reload(runner, map, slices, image -> List.of(
+                    tiles(new MapLayer.Attributes().id(1), BLUE_TILE, BLUE_TILE, BLUE_TILE, RED_TILE, BLUE_TILE, RED_TILE),
+                    tiles(new MapLayer.Attributes().id(2), -1, RED_TILE, -1, -1, -1, -1)));
+            assertCells(capture.draw(slices::display), CLEAR, RED, BLUE, RED, BLUE, BLUE);
+
+            tiles.setTileType(1, 1, 0, -1);
+            tiles.setTileType(1, 0, 1, BLUE_TILE);
+            tiles.setTileType(0, 0, 0, RED_TILE);
+            slices.update();
+            assertCells(capture.draw(slices::display), RED, BLUE, BLUE, BLUE, BLUE, BLUE);
+        });
+    }
+
+    // The six cells of the map, row by row
+    private static void assertCells(CapturedDrawing picture, int... colors) {
+        for (int i = 0; i < colors.length; ++i)
+            assertColor(colors[i], cell(picture, i % SIZE.x, i / SIZE.x), "cell " + i % SIZE.x + ", " + i / SIZE.x);
+    }
+
     // Other attributes with as many slices, then another number of slices: followed, the settings of the game kept
     @Test
     void aReloadChangesTheAttributesAndKeepsTheSettings(SceneRunner runner) {

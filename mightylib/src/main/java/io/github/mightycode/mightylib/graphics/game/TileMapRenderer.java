@@ -779,6 +779,7 @@ public final class TileMapRenderer extends MeshRenderer {
 
     public void reset() {
         this.tilemap = null;
+        this.tiles = null;
         tilesColumn = new int[0];
         rowStarts = new int[]{0};
         builtLayers = 0;
