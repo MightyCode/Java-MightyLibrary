@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.random.RandomStreams;
 import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.saves.GameSaves;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -13,17 +14,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// What an engine lends to a scene, at one moment of its start: its random draws and the clock of the game. Given back
-// at the same moment of a replay, whatever was drawn meanwhile (a loading screen lasts more or less long)
+// What an engine lends to a scene, at one moment of its start: its random draws, the clock of the game and the time
+// played of the save. Given back at the same moment of a replay, whatever happened meanwhile (a loading screen lasts
+// more or less long)
 final class Moment {
     private final long seed;
     private final Map<Identifier, Long> streams;
     private final MainUtilsAccess.GameClockState clock;
+    // Seconds, NaN when no save is played
+    private final double playTime;
+    private final boolean playTimeCounted;
 
-    private Moment(long seed, Map<Identifier, Long> streams, MainUtilsAccess.GameClockState clock) {
+    private Moment(long seed, Map<Identifier, Long> streams, MainUtilsAccess.GameClockState clock, double playTime,
+                   boolean playTimeCounted) {
         this.seed = seed;
         this.streams = streams;
         this.clock = clock;
+        this.playTime = playTime;
+        this.playTimeCounted = playTimeCounted;
     }
 
     static Moment Of(Engine engine) {
@@ -31,7 +39,9 @@ final class Moment {
         Map<Identifier, Long> streams = new LinkedHashMap<>();
         for (Map.Entry<Identifier, SeededRandom> stream : random.streams().entrySet())
             streams.put(stream.getKey(), stream.getValue().state());
-        return new Moment(random.seed(), streams, MainUtilsAccess.time().gameState(engine.time()));
+        GameSaves saves = engine.saves();
+        return new Moment(random.seed(), streams, MainUtilsAccess.time().gameState(engine.time()),
+                saves.hasCurrent() ? saves.current().summary().playTime() : Double.NaN, saves.isPlayTimeCounted());
     }
 
     void restore(Engine engine) {
@@ -40,6 +50,9 @@ final class Moment {
         for (Map.Entry<Identifier, Long> stream : streams.entrySet())
             engine.random().stream(stream.getKey()).setState(stream.getValue());
         MainUtilsAccess.time().setGameState(engine.time(), clock);
+        engine.saves().setPlayTimeCounted(playTimeCounted);
+        if (!Double.isNaN(playTime) && engine.saves().hasCurrent())
+            engine.saves().current().summary().setPlayTime(playTime);
     }
 
     // The bits of the numbers: the decimal text of a float is not always the same float
@@ -50,7 +63,9 @@ final class Moment {
         JSONArray pauses = new JSONArray();
         for (Identifier pause : clock.pauses())
             pauses.put(pause.toString());
-        return new JSONObject().put("seed", seed).put("streams", states).put("clock", new JSONObject()
+        return new JSONObject().put("seed", seed).put("streams", states)
+                .put("playTime", Double.doubleToLongBits(playTime)).put("playTimeCounted", playTimeCounted)
+                .put("clock", new JSONObject()
                 .put("now", Double.doubleToLongBits(clock.now)).put("delta", Float.floatToIntBits(clock.delta))
                 .put("realDelta", Float.floatToIntBits(clock.realDelta))
                 .put("scale", Float.floatToIntBits(clock.scale)).put("freeze", clock.freezeNanos)
@@ -69,6 +84,7 @@ final class Moment {
         return new Moment(json.getLong("seed"), streams, new MainUtilsAccess.GameClockState(
                 Double.longBitsToDouble(clock.getLong("now")), Float.intBitsToFloat(clock.getInt("delta")),
                 Float.intBitsToFloat(clock.getInt("realDelta")), Float.intBitsToFloat(clock.getInt("scale")),
-                clock.getLong("freeze"), clock.getInt("steps"), pauses));
+                clock.getLong("freeze"), clock.getInt("steps"), pauses),
+                Double.longBitsToDouble(json.getLong("playTime")), json.getBoolean("playTimeCounted"));
     }
 }

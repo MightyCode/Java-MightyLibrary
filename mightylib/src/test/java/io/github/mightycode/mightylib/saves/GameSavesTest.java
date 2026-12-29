@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
+import io.github.mightycode.mightylib.main.ProjectVersion;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,11 +46,14 @@ class GameSavesTest {
     private List<SaveDeclaration> declarations = List.of();
     private GameSaves saves;
     private boolean diskRefuses;
+    private ProjectVersion version = ProjectVersion.of("1.2.0");
+    private Instant now = Instant.parse("2026-12-29T15:04:05.123456Z");
 
     private GameSaves saves() {
         if (saves == null) {
             PlayerData data = PlayerDataTestAccess.withDisk(folder, executor, () -> diskRefuses);
-            saves = new GameSaves(data, declarations, save -> beforeWrite.accept(save));
+            saves = new GameSaves(data, declarations, version, save -> beforeWrite.accept(save));
+            saves.setNow(() -> now);
         }
         return saves;
     }
@@ -384,6 +389,89 @@ class GameSavesTest {
         assertEquals(21, coinsOnDisk("b.json"));
         done(saves().writeAs("c", false));
         assertEquals(31, coinsOnDisk("c.json"));
+    }
+
+    // ---- Summary ----
+
+    private SaveSummary summaryOnDisk(String name) throws IOException {
+        return GameSave.FromJson(new JSONObject(disk(name))).summary();
+    }
+
+    @Test
+    void theSummaryIsFilledBeforeTheScenesAndThePlugins() throws IOException {
+        play("a", 1);
+        assertNull(saves().current().summary().date());
+        List<String> seen = new ArrayList<>();
+        beforeWrite = save -> seen.add(save.summary().slot() + " " + save.summary().date() + " "
+                + save.summary().gameVersion());
+        done(saves().write());
+        assertEquals(List.of("a 2026-12-29T15:04:05.123Z 1.2.0"), seen);
+        assertEquals(Instant.parse("2026-12-29T15:04:05.123Z"), summaryOnDisk("a.json").date());
+
+        // Changed or taken out for this write only
+        beforeWrite = save -> save.summary().setDate(null).setGameVersion("beta");
+        done(saves().write());
+        assertNull(summaryOnDisk("a.json").date());
+        assertEquals("beta", summaryOnDisk("a.json").gameVersion());
+        beforeWrite = save -> {};
+        now = Instant.parse("2027-01-01T00:00:00Z");
+        done(saves().write());
+        assertEquals(now, summaryOnDisk("a.json").date());
+        assertEquals("1.2.0", summaryOnDisk("a.json").gameVersion());
+    }
+
+    @Test
+    void aGameWithoutVersionLeavesTheOneOfTheSummary() throws IOException {
+        version = ProjectVersion.unknown();
+        play("a", 1);
+        done(saves().write());
+        assertNull(summaryOnDisk("a.json").gameVersion());
+        saves().current().summary().setGameVersion("mine");
+        done(saves().write());
+        assertEquals("mine", summaryOnDisk("a.json").gameVersion());
+    }
+
+    @Test
+    void theSummaryKeepsTheSlotWhereItIsPlayed() throws IOException {
+        play("a", 1);
+        done(saves().writeCopy("b", false));
+        assertEquals("a", summaryOnDisk("b.json").slot());
+        done(saves().writeAs("c", false));
+        assertEquals("c", summaryOnDisk("c.json").slot());
+        assertEquals(summaryOnDisk("b.json").id(), summaryOnDisk("c.json").id(), "the same game");
+        saves().create("d");
+        assertNotEquals(summaryOnDisk("c.json").id(), saves().current().summary().id());
+    }
+
+    @Test
+    void aSaveNotWrittenKeepsTheSummaryOfItsLastWrite() {
+        play("a", 1);
+        done(saves().write());
+        Instant before = saves().current().summary().date();
+        now = Instant.parse("2027-01-01T00:00:00Z");
+        beforeWrite = save -> {
+            save.summary().setGameVersion("beta");
+            throw new IllegalStateException("broken on purpose (test)");
+        };
+        logged(() -> assertTrue(saves().writeAs("b", false).isCompletedExceptionally()));
+        SaveSummary summary = saves().current().summary();
+        assertEquals("a", summary.slot());
+        assertEquals(before, summary.date());
+        assertEquals("1.2.0", summary.gameVersion());
+    }
+
+    // The checks of the file read it too: told once
+    @Test
+    void aWrongSummaryNeverRefusesTheSave() throws IOException {
+        put("a.json", new JSONObject(save(7)).put("summary", new JSONObject("{\"date\": 5, \"playTime\": \"long\"}"))
+                .toString());
+        SaveResult[] result = new SaveResult[1];
+        List<LogEntry> entries = logged(() -> result[0] = assertDoesNotThrow(() -> saves().read("a")));
+        assertEquals(ESaveState.VALID, result[0].state());
+        assertEquals(7, coins(result[0].save()));
+        assertEquals(1, entries.size(), entries.toString());
+        assertEquals(ELogLevel.WARNING, entries.get(0).level());
+        assertTrue(entries.get(0).message().contains("date, playTime"), entries.toString());
     }
 
     private void assertNothingWritten(Runnable change) throws IOException {
@@ -805,14 +893,15 @@ class GameSavesTest {
     // Its file is the copy of a damaged one
     @Test
     void theOriginalIsWhatWasRead() throws IOException {
-        put("a.json.bak", save(1));
+        String copy = save(1);
+        put("a.json.bak", copy);
         put("a.json", "{");
         restart(converted("game", List.of(), save -> {}));
         OutputCapture.errorsOf(() -> {
             assertEquals(ESaveState.BACKUP, assertDoesNotThrow(() -> saves().load("a")).state());
             done(saves().write());
         });
-        assertEquals(save(1), disk(KEPT));
+        assertEquals(copy, disk(KEPT));
     }
 
     @Test

@@ -96,7 +96,8 @@ class ReplaysGLTest {
     private String state() {
         return rain().score + " " + rain().place + " " + rain().ticks + " "
                 + runner.engine().engine().time().currentTime() + " "
-                + runner.engine().engine().random().game().state() + " " + saves().current();
+                + runner.engine().engine().random().game().state() + " " + saves().current() + " "
+                + saves().current().summary().playTime();
     }
 
     @ParameterizedTest
@@ -173,17 +174,24 @@ class ReplaysGLTest {
         saves().close();
         saves().delete(RainScene.SLOT).join();
         saves().create("mine").section("test_rain").values().setInt("best", 1000);
+        // A menu that keeps the save of the player without counting its time
+        saves().setPlayTimeCounted(false).current().summary().setPlayTime(3600);
         saves().write().join();
         runner.engine().engine().options().reset(RainScene.DROPS);
 
         assertTrue(runner.replay(replay).isIdentical());
         assertEquals(state, state());
+        assertTrue(saves().isPlayTimeCounted());
+        assertTrue(saves().current().summary().playTime() > 0);
         assertEquals(RainScene.SLOT, saves().currentSlot());
         assertEquals(5, runner.engine().engine().options().get(RainScene.DROPS));
 
         runner.toEmptyScene();
         assertEquals("mine", saves().currentSlot());
         assertEquals(1000, saves().current().section("test_rain").values().getInt("best", 0));
+        assertEquals(3600, saves().current().summary().playTime());
+        assertFalse(saves().isPlayTimeCounted());
+        saves().setPlayTimeCounted(true);
         assertTrue(runner.engine().engine().options().isDefault(RainScene.DROPS));
         assertEquals(List.of("mine"), saves().list());
         saves().close();

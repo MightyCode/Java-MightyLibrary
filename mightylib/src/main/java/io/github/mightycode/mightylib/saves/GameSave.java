@@ -12,16 +12,18 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A game played, all that its file keeps: the states of the entities of its maps, and one section by namespace (the
- * game, each of its mods). The section of a mod that is no longer there stays in the save.
+ * A game played, all that its file keeps: the states of the entities of its maps, one section by namespace (the game,
+ * each of its mods), and the summary that a menu shows. The section of a mod that is no longer there stays in the save.
  *
- * <p>JSON: {@code {"format": 1, "summary": {}, "states": {...}, "sections": {"mygame": {"version": 1, "values":
- * {"coins": 12}, "objects": {"inventory": {...}}}}}}, the states as in {@link EntityStates}. One thread, the main one
- * for the save played.
+ * <p>JSON: {@code {"format": 1, "summary": {"id": "...", "slot": "slot1", "date": "2026-12-29T15:04:05Z", "playTime":
+ * 1234.5, "version": "1.2.0", "values": {"mygame": {"room": "Cave"}}}, "states": {...}, "sections": {"mygame":
+ * {"version": 1, "values": {"coins": 12}, "objects": {"inventory": {...}}}}}}, the states as in {@link EntityStates};
+ * what the summary does not know is absent. One thread, the main one for the save played.
  */
 public final class GameSave {
     private final EntityStates states;
     private final SaveDeclarations declarations;
+    private final SaveSummary summary;
     private final Map<String, SaveSection> sections = new LinkedHashMap<>();
 
     /**
@@ -29,20 +31,26 @@ public final class GameSave {
      * played is made by {@link GameSaves#create}.
      */
     public GameSave() {
-        this(new EntityStates(), SaveDeclarations.UNKNOWN);
+        this(new EntityStates(), SaveDeclarations.UNKNOWN, new SaveSummary());
     }
 
-    private GameSave(EntityStates states, SaveDeclarations declarations) {
+    private GameSave(EntityStates states, SaveDeclarations declarations, SaveSummary summary) {
         this.states = states;
         this.declarations = declarations;
+        this.summary = summary;
     }
 
     // A new game with these plugins, the section of each in its version
     static GameSave Create(SaveDeclarations declarations) {
-        GameSave save = new GameSave(new EntityStates(), declarations);
+        GameSave save = new GameSave(new EntityStates(), declarations, new SaveSummary());
         for (SaveDeclaration declaration : declarations.all())
             save.section(declaration.namespace());
         return save;
+    }
+
+    /** What a menu shows of the save: its date, the time played, values of the game. Always the same object. */
+    public SaveSummary summary() {
+        return summary;
     }
 
     /** The states of the entities, to give to the world of the scene ({@code EntityWorld.setStates}). */
@@ -93,8 +101,12 @@ public final class GameSave {
         return this;
     }
 
-    private static String checked(String namespace) {
-        if (!Identifier.IsNamespace(namespace))
+    static boolean isNamespace(String name) {
+        return Identifier.IsNamespace(name);
+    }
+
+    static String checked(String namespace) {
+        if (!isNamespace(namespace))
             throw new IllegalArgumentException("Invalid namespace of a section of a save ->" + namespace
                     + "<- (allowed : a-z 0-9 _ . -)");
         return namespace;
@@ -115,7 +127,7 @@ public final class GameSave {
                     .put("values", SavedJson.ToJson(section.values()))
                     .put("objects", section.objectsToJson()));
         }
-        return new JSONObject().put(SaveFormat.KEY, SaveFormat.CURRENT).put("summary", new JSONObject())
+        return new JSONObject().put(SaveFormat.KEY, SaveFormat.CURRENT).put("summary", summary.toJson())
                 .put("states", states.toJson()).put("sections", sectionsJson);
     }
 
@@ -137,8 +149,8 @@ public final class GameSave {
                     + SaveFormat.CURRENT + ")");
         try {
             // Always written: without them, something else or a save cut by hand, never an empty game
-            json.getJSONObject("summary");
-            GameSave save = new GameSave(EntityStates.FromJson(json.getJSONObject("states")), declarations);
+            SaveSummary summary = SaveSummary.FromJson(json.getJSONObject("summary"));
+            GameSave save = new GameSave(EntityStates.FromJson(json.getJSONObject("states")), declarations, summary);
             JSONObject sectionsJson = json.getJSONObject("sections");
             for (String namespace : sectionsJson.keySet()) {
                 JSONObject sectionJson = sectionsJson.getJSONObject(namespace);

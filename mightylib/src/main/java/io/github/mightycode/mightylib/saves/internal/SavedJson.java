@@ -22,21 +22,23 @@ public final class SavedJson {
      *                                  64 bits, a float too large, an empty key
      */
     public static void Read(JSONObject json, SavedValues values) {
-        for (String key : json.keySet()) {
-            Object value = json.get(key);
-            if (value instanceof Boolean)
-                values.setBool(key, (Boolean) value);
-            else if (value instanceof String)
-                values.setString(key, (String) value);
-            else if (value instanceof Integer || value instanceof Long)
-                values.setLong(key, ((Number) value).longValue());
-            else if (value instanceof BigInteger)
-                throw new IllegalArgumentException("The value " + key + " is an integer beyond 64 bits: " + value);
-            else if (value instanceof Number)
-                values.setFloat(key, ((Number) value).floatValue());
-            else
-                throw new IllegalArgumentException("The value " + key + " is not a boolean, a number nor a text: "
-                        + value);
-        }
+        for (String key : json.keySet())
+            Read(key, json.get(key), values);
+    }
+
+    /** Adds one property, refused as by {@link #Read(JSONObject, SavedValues)}: the values then stay the same. */
+    public static void Read(String key, Object value, SavedValues values) {
+        if (value instanceof Boolean)
+            values.setBool(key, (Boolean) value);
+        else if (value instanceof String)
+            values.setString(key, (String) value);
+        else if (value instanceof Integer || value instanceof Long)
+            values.setLong(key, ((Number) value).longValue());
+        else if (value instanceof BigInteger)
+            throw new IllegalArgumentException("The value " + key + " is an integer beyond 64 bits: " + value);
+        else if (value instanceof Number)
+            values.setFloat(key, ((Number) value).floatValue());
+        else
+            throw new IllegalArgumentException("The value " + key + " is not a boolean, a number nor a text: " + value);
     }
 }

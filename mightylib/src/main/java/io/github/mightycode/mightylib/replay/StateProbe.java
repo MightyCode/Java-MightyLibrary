@@ -57,6 +57,8 @@ final class StateProbe {
 
         add("clock", new StateHash().add(engine.time().currentTime()).add(engine.time().game().scale())
                 .add(engine.time().game().isPaused()));
+        if (engine.saves().hasCurrent())
+            add("playTime", new StateHash().add(engine.saves().current().summary().playTime()));
         for (Map.Entry<Identifier, SeededRandom> stream : engine.random().streams().entrySet()) {
             // What is only seen or heard: the drawing draws there too, and a replay may draw more or fewer frames
             if (!stream.getKey().equals(RandomStreams.EFFECTS) && !stream.getKey().equals(RandomStreams.SOUNDS))

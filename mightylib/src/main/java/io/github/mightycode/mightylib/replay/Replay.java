@@ -32,7 +32,7 @@ public final class Replay {
     private static final double NANO_TO_SEC = 1_000_000_000.0;
     private static final int MAGIC = 0x4D4C5250;
     // Changed when an older file can't be read any more
-    private static final int FORMAT = 1;
+    private static final int FORMAT = 2;
     // A damaged length would ask for all the memory: more than the longest recording, or than the files it holds
     private static final int MAX_PART_BYTES = 80 * 1024 * 1024;
 

@@ -32,6 +32,9 @@ final class SaveReading {
                     + ", later than the one of this game (" + SaveFormat.CURRENT + ")");
 
         GameSave save = GameSave.FromJson(json, declarations);
+        if (save.summary().problem() != null)
+            Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The summary of the save " + name + " is read without what is wrong "
+                    + "in it: " + save.summary().problem());
         // All of them before any code of the plugins
         for (SaveDeclaration declaration : declarations.all()) {
             SaveSection section = save.sections().get(declaration.namespace());

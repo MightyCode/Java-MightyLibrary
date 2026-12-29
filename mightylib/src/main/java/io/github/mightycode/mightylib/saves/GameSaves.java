@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.saves;
 
 import io.github.mightycode.mightylib.main.ESafeState;
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.ProjectVersion;
 import io.github.mightycode.mightylib.main.SafeContent;
 import io.github.mightycode.mightylib.main.SafeFile;
 import io.github.mightycode.mightylib.main.internal.PlayerFolders;
@@ -10,6 +11,8 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -18,6 +21,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -32,7 +36,8 @@ import java.util.regex.Pattern;
  * Its first write in its slot keeps the file as it was, "saves/slot1.before-update.json": one by slot, that
  * {@link #restoreOriginal} puts back.
  *
- * <p>Before each write, the scenes put their last values in the save played (Scene.onSaving), then the plugins
+ * <p>Before each write, the summary of the save played ({@link GameSave#summary}) takes its date, the version of the
+ * game and the slot it is played in, then the scenes put their last values in the save played (Scene.onSaving), then the plugins
  * (EngineRegistry.lifecycle().onSaving). If one of them throws, nothing is written: an ERROR, and the future fails.
  * What replaces the save played, writes or deletes can't be called there (IllegalStateException).
  *
@@ -48,8 +53,12 @@ public final class GameSaves {
     private static final String ORIGINAL = ".before-update" + EXTENSION;
     private static final Pattern SLOT = Pattern.compile("[a-z0-9_-]{1,32}");
 
+    // Seconds. What a tick counts at most in the time played: the computer slept, or the game was stopped by a debugger
+    private static final double LONGEST_TICK = 1;
+
     private final PlayerData data;
     private final SaveDeclarations declarations;
+    private final ProjectVersion version;
     private final Consumer<GameSave> beforeWrite;
     // Both null when no save is played
     private GameSave current;
@@ -66,12 +75,21 @@ public final class GameSaves {
     private boolean writeOnExit;
     // Null: the slot of the save played
     private String exitSlot;
+    private boolean playTimeCounted = true;
+    private Supplier<Instant> now = Instant::now;
 
     // The engine: what its plugins declare; its scenes and plugins complete the save
-    GameSaves(PlayerData data, List<SaveDeclaration> declarations, Consumer<GameSave> beforeWrite) {
+    GameSaves(PlayerData data, List<SaveDeclaration> declarations, ProjectVersion version,
+              Consumer<GameSave> beforeWrite) {
         this.data = Objects.requireNonNull(data, "data");
         this.declarations = new SaveDeclarations(declarations);
+        this.version = Objects.requireNonNull(version, "version");
         this.beforeWrite = Objects.requireNonNull(beforeWrite, "beforeWrite");
+    }
+
+    // Tests: the date of the writes
+    void setNow(Supplier<Instant> now) {
+        this.now = now;
     }
 
     static {
@@ -80,9 +98,13 @@ public final class GameSaves {
 
     private static final class Access implements SavesAccess.ISavesAccess {
         @Override
-        public GameSaves create(PlayerData data, List<SaveDeclaration> declarations, Consumer<GameSave> beforeWrite) {
-            return new GameSaves(data, declarations, beforeWrite);
+        public GameSaves create(PlayerData data, List<SaveDeclaration> declarations, ProjectVersion version,
+                                Consumer<GameSave> beforeWrite) {
+            return new GameSaves(data, declarations, version, beforeWrite);
         }
+
+        @Override
+        public void tick(GameSaves saves, double realSeconds) { saves.tick(realSeconds); }
 
         @Override
         public void writeOnExit(GameSaves saves) { saves.exit(); }
@@ -118,6 +140,7 @@ public final class GameSaves {
             saves.originalWrite = played.originalWrite;
             saves.writeOnExit = played.writeOnExit;
             saves.exitSlot = played.exitSlot;
+            saves.playTimeCounted = played.playTimeCounted;
         }
     }
 
@@ -130,6 +153,7 @@ public final class GameSaves {
         private final CompletableFuture<Void> originalWrite;
         private final boolean writeOnExit;
         private final String exitSlot;
+        private final boolean playTimeCounted;
 
         private Played(GameSaves saves) {
             slot = saves.currentSlot;
@@ -139,6 +163,7 @@ public final class GameSaves {
             originalWrite = saves.originalWrite;
             writeOnExit = saves.writeOnExit;
             exitSlot = saves.exitSlot;
+            playTimeCounted = saves.playTimeCounted;
         }
     }
 
@@ -202,7 +227,7 @@ public final class GameSaves {
         return data.safeFile(FOLDER + "/" + checked(slot) + EXTENSION, SaveFormat.CHECK);
     }
 
-    private static boolean isSlot(String name) {
+    static boolean isSlot(String name) {
         return SLOT.matcher(name).matches() && !PlayerFolders.isReserved(name);
     }
 
@@ -272,6 +297,29 @@ public final class GameSaves {
         play(null, null, null);
     }
 
+    // ---- Time played ----
+
+    /**
+     * Whether the time played of the save played advances ({@link SaveSummary#playTime}), true by default: real time, a
+     * slow motion included, but not while the clock of the game is paused (GameTime.game). A tick counts for one second
+     * at most, whatever it lasted (computer asleep). False for a menu that keeps a save played, or a game that counts
+     * the time itself.
+     */
+    public GameSaves setPlayTimeCounted(boolean playTimeCounted) {
+        this.playTimeCounted = playTimeCounted;
+        return this;
+    }
+
+    /** See {@link #setPlayTimeCounted}. */
+    public boolean isPlayTimeCounted() {
+        return playTimeCounted;
+    }
+
+    private void tick(double realSeconds) {
+        if (current != null && playTimeCounted)
+            current.summary().setPlayTime(current.summary().playTime() + Math.min(realSeconds, LONGEST_TICK));
+    }
+
     // ---- Writing ----
 
     /** Writes the save played in its slot. @throws IllegalStateException when no save is played */
@@ -312,11 +360,23 @@ public final class GameSaves {
 
     private CompletableFuture<Void> write(String slot, boolean replace, boolean move) {
         String content;
+        SaveSummary summary = current.summary();
+        String slotBefore = summary.slot();
+        Instant dateBefore = summary.date();
+        String versionBefore = summary.gameVersion();
         preparing = true;
         try {
+            // Where it is played once written: the slot at the exit, or the one of a copy, is not its own
+            summary.setSlot(move ? slot : currentSlot);
+            summary.setDate(now.get().truncatedTo(ChronoUnit.MILLIS));
+            if (version.isKnown())
+                summary.setGameVersion(version.full());
             beforeWrite.accept(current);
             content = current.toJson().toString(2);
         } catch (RuntimeException e) {
+            // Still those of its last write
+            summary.setSlot(slotBefore);
+            summary.setDate(dateBefore).setGameVersion(versionBefore);
             String message = "The save of the slot " + slot + " is not written: its last values can't be put in it";
             Logger.Error(Logger.CATEGORY_PLAYER_DATA, message, e);
             return CompletableFuture.failedFuture(new IllegalStateException(message, e));

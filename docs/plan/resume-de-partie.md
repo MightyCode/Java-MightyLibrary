@@ -116,3 +116,10 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/save-summary`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+
+### Écarts au plan
+- **Départ depuis `feature/replays`**, pas de `dev` (choix de l'utilisateur, 2026-12-29 : la branche n'était pas encore fusionnée), dans le worktree `.claude/worktrees/save-summary`. PR des replays d'abord ; fusionner `dev` ici ensuite.
+- **Étape 1, replays** : le temps de jeu et `isPlayTimeCounted` entrent dans `Moment` (rendus avant `init`, avant `launch` et au premier tick : un chargement dure un nombre de ticks variable) et le temps dans `StateProbe` (`playTime`), comme `rejeux.md` le demande pour toute nouvelle horloge. Format des rejeux : 2.
+- **Étape 1, écriture ratée** : si `onSaving` ou un objet lève, le résumé en mémoire reprend la date, la version et l'emplacement d'avant. Un disque qui refuse ensuite ne les reprend pas (la prochaine écriture les remplit de nouveau).
