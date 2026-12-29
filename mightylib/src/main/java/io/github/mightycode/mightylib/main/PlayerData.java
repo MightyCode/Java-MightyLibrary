@@ -8,6 +8,8 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
@@ -17,15 +19,18 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 
 /**
@@ -312,6 +317,47 @@ public final class PlayerData {
         }
 
         return Files.isRegularFile(file);
+    }
+
+    /**
+     * The paths of the files directly in this folder ("saves", or "" for the folder of the player), sorted, for the
+     * other methods: the file an operation waiting will write is there, the one a delete waiting will remove is not.
+     * Neither the folders nor the temporary files of the writes. Empty if the folder does not exist.
+     * @throws IOException if it can't be read, or is a file
+     * @throws IllegalArgumentException for a path that {@link #resolve} refuses
+     */
+    public List<String> list(String folder) throws IOException {
+        Objects.requireNonNull(folder, "folder");
+        Path listed = folder.isEmpty() ? this.folder : resolve(folder);
+
+        // Before the disk: an operation finished between the two is then seen in both, never in none
+        Set<Path> written = new HashSet<>();
+        Set<Path> deleted = new HashSet<>();
+        synchronized (lock) {
+            for (Path file : files.keySet()) {
+                Operation waiting = listed.equals(file.getParent()) ? latest(file) : null;
+                if (waiting != null)
+                    (waiting.content == null ? deleted : written).add(file);
+            }
+        }
+
+        // Paths, not names: Windows ignores the case. The name on the disk is the one kept
+        Set<Path> found = new HashSet<>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(listed)) {
+            for (Path entry : entries) {
+                if (!PlayerFiles.IsTemporary(entry) && Files.isRegularFile(entry))
+                    found.add(entry);
+            }
+        } catch (NoSuchFileException e) {
+            // No folder yet: only what a write waiting will create
+            found.clear();
+        } catch (DirectoryIteratorException e) {
+            throw e.getCause();
+        }
+        found.removeAll(deleted);
+        found.addAll(written);
+
+        return found.stream().map(this::logical).sorted().collect(Collectors.toList());
     }
 
     // Under lock: the latest operation requested on the file and not finished, null if none

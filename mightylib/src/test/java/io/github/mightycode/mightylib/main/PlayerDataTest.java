@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -179,6 +181,63 @@ class PlayerDataTest {
         executor.runAll();
         assertEquals("a", content("a.txt"));
         assertEquals("b", content("dir/b.txt"));
+    }
+
+    @Test
+    void theFilesOfAFolderAreListed() throws IOException {
+        PlayerData data = new PlayerData(folder.resolve("player"), Runnable::run);
+        // Neither the folder of the player nor this one exists yet
+        assertEquals(List.of(), data.list(""));
+        assertEquals(List.of(), data.list("saves"));
+
+        for (String path : new String[]{"saves/b.json", "saves/a.json", "saves/B2.json", "saves/deeper/c.json", "root.txt"})
+            data.write(path, "x").join();
+        Files.writeString(data.resolve("saves/a.json.12.tmp"), "x");
+        assertEquals(List.of("saves/B2.json", "saves/a.json", "saves/b.json"), data.list("saves"));
+        assertEquals(data.list("saves"), data.list("saves/deeper/.."));
+        assertEquals(List.of("saves/deeper/c.json"), data.list("saves/deeper"));
+        assertEquals(List.of("root.txt"), data.list(""));
+
+        assertThrows(IOException.class, () -> data.list("root.txt"));
+        for (String path : new String[]{"..", "/", "C:/x", "a\\b", "."})
+            assertThrows(IllegalArgumentException.class, () -> data.list(path), path);
+    }
+
+    @Test
+    void theOperationsWaitingAreListed() throws IOException {
+        ManualExecutor executor = new ManualExecutor();
+        PlayerData data = new PlayerData(folder, executor);
+        data.write("saves/new.json", "x");
+        data.write("saves/deeper/c.json", "x");
+        data.write("root.txt", "x");
+        // Before its folder exists
+        assertEquals(List.of("saves/new.json"), data.list("saves"));
+        executor.runAll();
+        assertEquals(List.of("saves/new.json"), data.list("saves"));
+
+        data.delete("saves/new.json");
+        data.write("saves/other.json", "x");
+        assertTrue(Files.exists(folder.resolve("saves/new.json")));
+        assertEquals(List.of("saves/other.json"), data.list("saves"));
+        // Written then deleted, and the reverse
+        data.delete("saves/other.json");
+        data.write("saves/new.json", "x");
+        assertEquals(List.of("saves/new.json"), data.list("saves"));
+        executor.runAll();
+        assertEquals(List.of("saves/new.json"), data.list("saves"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void aFileIsListedOnceWhateverItsCase() throws IOException {
+        ManualExecutor executor = new ManualExecutor();
+        PlayerData data = new PlayerData(folder, executor);
+        data.write("saves/Slot.json", "x");
+        executor.runAll();
+        data.write("SAVES/slot.JSON", "y");
+        assertEquals(List.of("saves/Slot.json"), data.list("saves"));
+        data.delete("saves/SLOT.json");
+        assertEquals(List.of(), data.list("saves"));
     }
 
     @Test
