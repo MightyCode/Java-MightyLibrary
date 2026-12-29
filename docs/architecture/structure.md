@@ -30,6 +30,7 @@ mightylib/src/main/java/io/github/mightycode/
     inputs/        # InputAction/InputAxis (clés), InputRegistry (actions et axes déclarés, instance de l'Engine), IInputManager/InputManager (liaisons, fabrique remplaçable), KeyboardManager (dont `keyLabel`, noms fixes `KeyNames`), MouseManager, focus ; text/ (CommandLineEditor, LineEditKeys, IClipboard, ClickCounter : édition d'une ligne, partagée par la console et TextField)
     registry/      # Identifier (namespace:path), IPlugin, EngineRegistry et ses sections, Registrations (registre gelé), LifecycleHooks
     options/       # options du joueur : Option et ses types, EngineOptions (valeurs, fichiers), EngineOptionKeys (celles du moteur) ; internal/ : module Lua, accès
+    saves/         # parties du joueur : GameSaves (emplacements, partie en cours), GameSave, SaveSection, SavedValues ; internal/ : accès, lecture du JSON
     sounds/        # ISoundService (service mightylib:sound) : SoundService sur un ISoundDevice (OpenALSoundDevice, SilentSoundDevice) ; sons, voix, réglages, écouteur, arbre de gains
     services/      # IEngineService, ServiceKey, IServiceFactory, ServiceDeclaration, ServiceOrder (tri), ServiceSet (création, phases), EngineServices (clés du moteur)
     scheduling/    # Scheduler, ScheduledAction, Sequence, Phases, Cooldown (actions différées)

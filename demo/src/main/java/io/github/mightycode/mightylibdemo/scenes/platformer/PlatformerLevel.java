@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 
@@ -48,13 +49,13 @@ public final class PlatformerLevel implements AutoCloseable {
     /**
      * The room entered for the first time.
      *
-     * @param map    the map of the room, {@link #MAP}
-     * @param states what the entities keep (their property Saved); read now, written while the level runs
+     * @param map  the map of the room, {@link #MAP}
+     * @param save the save of the game: what the entities keep (their property Saved), changed as the level runs
      * @throws IllegalArgumentException when the map has no tile layer {@link #GROUND}
      */
-    public PlatformerLevel(TileMap map, EntityStates states) {
+    public PlatformerLevel(TileMap map, GameSave save) {
         this.map = map;
-        this.states = states;
+        states = save.states();
         int ground = GroundLayer(map);
         physics = new ArcadeWorld2D("platformer").setPixelsPerUnit(map.pixelsPerUnit()).setGravity(0, GRAVITY);
         world = new EntityWorld("platformer").setStates(states);
@@ -157,10 +158,6 @@ public final class PlatformerLevel implements AutoCloseable {
 
     public ArcadeWorld2D physics() {
         return physics;
-    }
-
-    public EntityStates states() {
-        return states;
     }
 
     public TileMap map() {

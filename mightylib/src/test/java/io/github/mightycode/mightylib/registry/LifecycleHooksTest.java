@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.saves.GameSave;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -66,6 +67,23 @@ class LifecycleHooksTest {
 
         hooks.started();
         assertEquals(List.of("mod"), calls);
+    }
+
+    // A save half filled is never written: the failure stops the hooks and goes to the caller, strict or not
+    @Test
+    void aFailedHookOfSavingIsThrownWithItsPlugin() {
+        List<GameSave> seen = new ArrayList<>();
+        LifecycleHooks hooks = EngineRegistry.Collect(
+                plugin(Identifier.ENGINE_NAMESPACE, registry -> registry.lifecycle().onSaving(seen::add)),
+                List.of(plugin("game", registry -> registry.lifecycle().onSaving(save -> {
+                    throw new IllegalArgumentException("broken on purpose (test)");
+                })), plugin("mod", registry -> registry.lifecycle().onSaving(seen::add)))).lifecycle();
+
+        GameSave save = new GameSave();
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> hooks.saving(save));
+        assertTrue(failure.getMessage().contains("game"), failure.getMessage());
+        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertEquals(List.of(save), seen);
     }
 
     @Test

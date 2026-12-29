@@ -30,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -162,17 +163,21 @@ class EntitiesGenComTest {
         run("entities signal lever toggle");
         world.update(TICK);
         world.states().map("room").setBool("completed", true);
-        world.states().global().setInt("coins", 2);
+        // No value: only its removal
+        world.states().setRemovedForGood(new EntityId("room", 9), true).setRemovedForGood(new EntityId("cave", 4), true);
 
         CommandResult all = run("entities state --world entities");
         assertTrue(all.getMessage().contains("room#1: {\"values\":{\"on\":true}}"), all.getMessage());
-        assertTrue(all.getMessage().contains("global: {\"coins\":2}"), all.getMessage());
-        assertTrue(run("entities state room --world entities").getData().getJSONObject("entities").has("room#1"));
+        assertTrue(all.getMessage().contains("map room: {\"completed\":true}"), all.getMessage());
+        assertTrue(all.getData().getJSONObject("entities").getJSONObject("cave#4").getBoolean("removedForGood"));
+        JSONObject room = run("entities state room --world entities").getData().getJSONObject("entities");
+        assertEquals(Set.of("room#1", "room#9"), room.keySet());
         assertFalse(commands.execute("entities state").isSuccess(), "two worlds: one must be named");
 
         run("entities state reset room --world entities");
         assertFalse(world.states().has(new EntityId("room", 1)));
-        assertEquals(2, world.states().global().getInt("coins", 0));
+        assertFalse(world.states().isRemovedForGood(new EntityId("room", 9)));
+        assertTrue(world.states().isRemovedForGood(new EntityId("cave", 4)));
     }
 
     @Test

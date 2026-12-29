@@ -1,0 +1,176 @@
+package io.github.mightycode.mightylib.utils.enginecommand.internal;
+
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.saves.SaveResult;
+import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
+
+// The slots of the saves and the save played. None is loaded: only the game knows how to make its scene again
+public final class SavesGenCom extends BaseCommand {
+    public static final String COMMAND_NAME = "saves";
+    private static final String SLOT = "slot";
+    // Of a slot the system refuses to read: no ESaveState, neither empty nor damaged
+    private static final String UNREADABLE = "UNREADABLE";
+
+    private final Supplier<GameSaves> saves;
+
+    public SavesGenCom() {
+        this(() -> Views.engine().saves());
+    }
+
+    // The saves given (tests)
+    public SavesGenCom(Supplier<GameSaves> saves) {
+        super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
+                "The slots of the saves of the player and the save played");
+        this.saves = saves;
+    }
+
+    @Override
+    protected void syntax(CommandNode root) {
+        root.executes("The save played and what is written when the game stops", context -> describe())
+                .then(literal("list").executes("The slots that are not empty and their state", context -> list()))
+                .then(literal("show").executes("The content of the save played", context -> showCurrent())
+                        .then(argument(SLOT, suggest(this::slots), "A slot")
+                                .executes("The content of a slot, as it is on the disk",
+                                        context -> show(context.get(SLOT)))))
+                .then(literal("write").executes("Writes the save played in its slot", context -> write()))
+                .then(literal("delete").then(argument(SLOT, suggest(this::slots), "A slot")
+                        .executes("Deletes a slot and its copy", context -> delete(context.get(SLOT)))));
+    }
+
+    // For the completion: nothing to propose when they can't be read
+    private List<String> slots() {
+        try {
+            return saves.get().list();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    private static Object orNull(Object value) {
+        return value == null ? JSONObject.NULL : value;
+    }
+
+    private CommandResult describe() {
+        GameSaves current = saves.get();
+        String slot = current.hasCurrent() ? current.currentSlot() : null;
+        StringBuilder message = new StringBuilder(slot == null ? "No save played" : "Save played: " + slot);
+        if (slot != null)
+            message.append("\n  ").append(current.current());
+        message.append("\nWritten when the game stops: ").append(current.isWriteOnExit() ? "yes" : "no");
+        if (current.exitSlot() != null)
+            message.append(", in ").append(current.exitSlot());
+
+        return CommandResult.ok(message.toString(), new JSONObject().put("current", orNull(slot))
+                .put("sections", slot == null ? new JSONArray() : new JSONArray(current.current().sections().keySet()))
+                .put("writeOnExit", current.isWriteOnExit()).put("exitSlot", orNull(current.exitSlot())));
+    }
+
+    private CommandResult list() {
+        GameSaves current = saves.get();
+        List<String> names;
+        try {
+            names = current.list();
+        } catch (IOException e) {
+            return CommandResult.error("Can't list the saves: " + e);
+        }
+
+        String played = current.hasCurrent() ? current.currentSlot() : null;
+        StringBuilder message = new StringBuilder().append(names.isEmpty() ? "No" : names.size()).append(" slot(s)");
+        JSONArray slots = new JSONArray();
+        for (String name : names) {
+            JSONObject slot = new JSONObject().put(SLOT, name).put("current", name.equals(played));
+            message.append("\n  ").append(name);
+            try {
+                String state = current.read(name).state().name();
+                slot.put("state", state);
+                message.append("  ").append(state.toLowerCase(Locale.ROOT));
+            } catch (IOException e) {
+                slot.put("state", UNREADABLE).put("error", e.toString());
+                message.append("  ").append(UNREADABLE.toLowerCase(Locale.ROOT)).append(": ").append(e);
+            }
+            if (name.equals(played))
+                message.append(", played");
+            slots.put(slot);
+        }
+        return CommandResult.ok(message.toString(), new JSONObject().put("slots", slots));
+    }
+
+    private CommandResult showCurrent() {
+        GameSaves current = saves.get();
+        if (!current.hasCurrent())
+            return CommandResult.error("No save is played (saves show <slot> for one on the disk)");
+        return content(current.currentSlot(), "PLAYED", current.current());
+    }
+
+    private CommandResult show(String slot) {
+        SaveResult result;
+        try {
+            result = saves.get().read(slot);
+        } catch (IllegalArgumentException e) {
+            return CommandResult.error(e.getMessage());
+        } catch (IOException e) {
+            return CommandResult.error("Can't read the slot " + slot + ": " + e);
+        }
+        String state = result.state().name();
+        if (!result.hasSave())
+            return CommandResult.error("No save to show in the slot " + slot + ": " + state.toLowerCase(Locale.ROOT),
+                    new JSONObject().put(SLOT, slot).put("state", state));
+        return content(slot, state, result.save());
+    }
+
+    private static CommandResult content(String slot, String state, GameSave save) {
+        JSONObject json = save.toJson();
+        return CommandResult.ok(slot + " (" + state.toLowerCase(Locale.ROOT) + ")\n" + json.toString(2),
+                new JSONObject().put(SLOT, slot).put("state", state).put("save", json));
+    }
+
+    private CommandResult write() {
+        GameSaves current = saves.get();
+        if (!current.hasCurrent())
+            return CommandResult.error("No save is played: nothing to write");
+        String slot = current.currentSlot();
+        return after(current.write(), slot, "Save played written in the slot " + slot,
+                "The save played is not written in the slot " + slot);
+    }
+
+    private CommandResult delete(String slot) {
+        GameSaves current = saves.get();
+        CompletableFuture<Void> deleted;
+        boolean played = current.hasCurrent() && current.currentSlot().equals(slot);
+        try {
+            if (!current.exists(slot) && !played)
+                return CommandResult.error("The slot " + slot + " is empty");
+            deleted = current.delete(slot);
+        } catch (IllegalArgumentException e) {
+            return CommandResult.error(e.getMessage());
+        }
+        String closed = played ? ", its save is played no more" : "";
+        return after(deleted, slot, "Slot " + slot + " deleted" + closed,
+                "The slot " + slot + " can't be deleted" + closed);
+    }
+
+    // The answer once the disk is done
+    private static CommandResult after(CompletableFuture<Void> operation, String slot, String message, String problem) {
+        JSONObject data = new JSONObject().put(SLOT, slot);
+        return CommandResult.later(operation.handle((ignored, failure) -> failure == null
+                ? CommandResult.ok(message, data)
+                : CommandResult.error(problem + ": " + failure, data)));
+    }
+}

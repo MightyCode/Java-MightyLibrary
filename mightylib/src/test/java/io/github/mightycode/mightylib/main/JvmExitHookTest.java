@@ -1,10 +1,12 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -30,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class JvmExitHookTest {
     private static final String SAVE = "saves/slot1.json";
     private static final String CONTENT = "{\"count\": 1}";
+    // The slot of the save played, never written by the game itself
+    private static final String PLAYED = "played";
     private static final int EXIT_CODE = 3;
 
     // ---- The hook, in this JVM ----
@@ -165,7 +169,8 @@ class JvmExitHookTest {
 
     /**
      * A game without window whose only worker is busy when it asks a save, then whose JVM exits: by "other-thread",
-     * by "loop-thread" (System.exit), or by the test ("signal", once the file ready exists).
+     * by "loop-thread" (System.exit), or by the test ("signal", once the file ready exists). Its save played is
+     * written on exit.
      */
     static final class Game {
         public static void main(String[] args) {
@@ -208,6 +213,7 @@ class JvmExitHookTest {
                 }
             });
             engine.playerData().write(SAVE, CONTENT);
+            engine.saves().setWriteOnExit(true).create(PLAYED).section("game").values().setInt("coins", 7);
 
             if ("loop-thread".equals(mode))
                 System.exit(EXIT_CODE);
@@ -261,11 +267,18 @@ class JvmExitHookTest {
         assertEquals(CONTENT, Files.readString(folder.resolve(SAVE)));
     }
 
+    // By the stop of the engine alone
+    private static void assertPlayedSaved(Path folder) throws IOException {
+        JSONObject json = new JSONObject(Files.readString(folder.resolve("saves/" + PLAYED + ".json")));
+        assertEquals(7, GameSave.FromJson(json).section("game").values().getInt("coins", 0));
+    }
+
     @Test
     void anExitOfAnotherThreadStopsTheEngineAndKeepsTheSave(@TempDir Path folder) throws Exception {
         assertEquals(EXIT_CODE, exitCodeOf(start("other-thread", folder)));
 
         assertSaved(folder);
+        assertPlayedSaved(folder);
         assertEquals(String.valueOf(ListError.INTERRUPTED), Files.readString(folder.resolve("stopped")));
     }
 
@@ -276,6 +289,7 @@ class JvmExitHookTest {
         assertSaved(folder);
         // Its thread never leaves System.exit: no engine to stop
         assertFalse(Files.exists(folder.resolve("stopped")));
+        assertFalse(Files.exists(folder.resolve("saves/" + PLAYED + ".json")));
         String output = Files.readString(folder.resolve("output.txt"));
         assertTrue(output.contains("a game exits by its scene manager"), output);
     }
@@ -295,6 +309,7 @@ class JvmExitHookTest {
 
         assertEquals(128 + 15, exitCodeOf(process));
         assertSaved(folder);
+        assertPlayedSaved(folder);
         assertEquals(String.valueOf(ListError.INTERRUPTED), Files.readString(folder.resolve("stopped")));
     }
 }

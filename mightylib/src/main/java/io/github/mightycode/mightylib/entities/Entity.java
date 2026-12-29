@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
 import org.joml.Vector2f;
 
@@ -203,22 +204,26 @@ public class Entity {
      *
      * @throws IllegalStateException for an entity without identifier (made by the code) or in no world
      */
-    public final EntityState state() {
+    public final SavedValues state() {
+        return storeOfStates().of(id);
+    }
+
+    private EntityStates storeOfStates() {
         if (id == null)
             throw new IllegalStateException(this + " has no identifier (made by the code): no persistent state");
         if (world == null)
             throw new IllegalStateException(this + " is in no world: no store of states");
-        return world.states().of(id);
+        return world.states();
     }
 
     /**
-     * Removes the entity from its world for good: its state says so ({@link EntityState#setRemovedForGood}), its map
-     * no longer makes it.
+     * Removes the entity from its world for good: the store of its world says so
+     * ({@link EntityStates#setRemovedForGood}), its map no longer makes it.
      *
      * @throws IllegalStateException as {@link #state()}
      */
     public final void removeForGood() {
-        state().setRemovedForGood(true);
+        storeOfStates().setRemovedForGood(id, true);
         removeFromWorld();
     }
 

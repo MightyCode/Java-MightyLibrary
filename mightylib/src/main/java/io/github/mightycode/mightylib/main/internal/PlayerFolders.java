@@ -92,8 +92,8 @@ public final class PlayerFolders {
         return character == '.' || character == ' ';
     }
 
-    // The devices of Windows, whatever follows a dot (NUL.txt)
-    private static boolean isReserved(String name) {
+    /** The name of a device of Windows, which can be neither a file nor a folder, whatever follows a dot (NUL.txt). */
+    public static boolean isReserved(String name) {
         int dot = name.indexOf('.');
         String base = (dot < 0 ? name : name.substring(0, dot)).trim().toUpperCase(Locale.ROOT);
         return base.matches("CON|PRN|AUX|NUL|(COM|LPT)[0-9]");

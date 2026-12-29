@@ -126,6 +126,19 @@ final class PlayerFiles {
         });
     }
 
+    /**
+     * Writes a content that is not the next version of the file, but something else in its place: the files kept next
+     * to it are deleted first, and what it held is not kept. The file is there at each instant.
+     * @throws IOException if a step fails; the next ones are not done
+     */
+    void replaceSafe(Path file, byte[] content) throws IOException {
+        run(tries -> {
+            delete(tries, Backup(file));
+            delete(tries, Invalid(file));
+            writeAtomically(tries, file, content);
+        });
+    }
+
     // The file last: a stop in the middle leaves it, never an older version alone
     void deleteSafe(Path file) throws IOException {
         run(tries -> {

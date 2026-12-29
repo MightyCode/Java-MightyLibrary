@@ -300,6 +300,7 @@ public final class MainLoop {
         // Before the shutdown, which closes the log file
         @Override
         public void failed(int status, Throwable error) {
+            engine.setFailed();
             LogFile logFile = engine.logFile();
             failure = new EngineFailure(name(), status, error, logFile == null ? null : logFile.path());
         }

@@ -26,6 +26,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.IDrawSortKey;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
@@ -75,6 +76,15 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             public Scheduler existingScheduler(Scene scene) {
                 return scene.scheduler;
             }
+
+            @Override
+            public void saving(Scene scene, GameSave save) {
+                if (!scene.savable)
+                    return;
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    scene.onSaving(save);
+                }
+            }
         });
     }
 
@@ -109,6 +119,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private boolean isWaitingForLoading = false;
     // launch() was called, the loading waits for the GL elements
     private boolean launched = false;
+    // From the end of launch() to the end of unload(): what onSaving reads exists
+    private boolean savable;
     // What the window shows until this scene or its loading scene is displayed; null for a loading scene
     private LastImage lastImage;
     // The real time at which the scene was set, and its loading scene displayed (negative: not displayed)
@@ -446,6 +458,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             this.args = args;
             isWaitingForLoading = true;
             launched = false;
+            savable = false;
             this.lastImage = lastImage;
             waitingSince = engine.time().realTime();
             loadingShownSince = -1;
@@ -474,6 +487,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             surfaceGiven = false;
 
             launch(args);
+            savable = true;
         }
     }
 
@@ -932,6 +946,13 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     }
 
     /**
+     * Hook called before each writing of the save played ({@code engine().saves()}), at the exit of the game too: put
+     * in it what lives only in the scene (the position of the player). From the end of launch() to the end of unload(),
+     * whose own writes call it too. If it throws, nothing is written. No need to call super.
+     */
+    public void onSaving(GameSave save) {}
+
+    /**
      * Hook called when the scene is left, only if launch() was called: release what launch() created. Call
      * super.unload() (it unloads the virtual scene and the added objects). The scene can be left while it is still
      * loading: then only release() is called.
@@ -997,6 +1018,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
             if (launched)
                 unload();
+            savable = false;
 
             release();
         }

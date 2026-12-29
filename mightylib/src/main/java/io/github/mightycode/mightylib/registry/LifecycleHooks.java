@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.registry;
 
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -14,7 +15,8 @@ import java.util.function.Consumer;
  * thread, in the order of the plugins. A hook that throws is reported (Logger.LogException) and the next ones are
  * called; in strict mode (EngineConfig.setStrictResources) the exception is thrown again, except for the hooks of the
  * teardown (shutdown, windowClosed): the engine must still release everything, so they are only reported and marked
- * (hasTeardownFailed: the exit status becomes an error).
+ * (hasTeardownFailed: the exit status becomes an error). A hook of saving always throws: a save without its values is
+ * not written.
  */
 public final class LifecycleHooks {
     private static final class Hook<T> {
@@ -30,6 +32,7 @@ public final class LifecycleHooks {
     private final List<Hook<Runnable>> started = new ArrayList<>();
     private final List<Hook<ISceneChanged>> sceneChanged = new ArrayList<>();
     private final List<Hook<Runnable>> shutdown = new ArrayList<>();
+    private final List<Hook<Consumer<GameSave>>> saving = new ArrayList<>();
     private final List<Hook<Consumer<WindowContext>>> windowOpened = new ArrayList<>();
     private final List<Hook<Consumer<WindowContext>>> windowClosed = new ArrayList<>();
     private boolean strict;
@@ -41,6 +44,7 @@ public final class LifecycleHooks {
     void addStarted(String plugin, Runnable hook) { started.add(new Hook<>(plugin, hook)); }
     void addSceneChanged(String plugin, ISceneChanged hook) { sceneChanged.add(new Hook<>(plugin, hook)); }
     void addShutdown(String plugin, Runnable hook) { shutdown.add(new Hook<>(plugin, hook)); }
+    void addSaving(String plugin, Consumer<GameSave> hook) { saving.add(new Hook<>(plugin, hook)); }
     void addWindowOpened(String plugin, Consumer<WindowContext> hook) { windowOpened.add(new Hook<>(plugin, hook)); }
     void addWindowClosed(String plugin, Consumer<WindowContext> hook) { windowClosed.add(new Hook<>(plugin, hook)); }
 
@@ -64,6 +68,17 @@ public final class LifecycleHooks {
     // The engine stops, nothing is released yet. Never throws: the release goes on.
     public void shutdown() {
         call("shutdown", shutdown, Runnable::run, true);
+    }
+
+    // The save played is about to be written: throws, naming the plugin, at the first hook that does
+    public void saving(GameSave save) {
+        for (Hook<Consumer<GameSave>> hook : saving) {
+            try {
+                hook.callback.accept(save);
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("The hook saving of the plugin " + hook.plugin + " failed", e);
+            }
+        }
     }
 
     // A window was opened: the main window of a context or a window of a view

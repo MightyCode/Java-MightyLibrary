@@ -82,13 +82,22 @@ which subscribes to it, does not know the plate.
 of the object (map and number), not by the life of the entity object: the room left is taken out of the world, the room
 entered is made again from its map, and the lever finds its position in `onAwake`.
 [[api:Entity#removeForGood|removeForGood]] marks an object that must not come back (a gem taken): `spawnMap` skips it.
-An enemy that keeps nothing is made again at each entry. The `global()` part holds what belongs to the whole game, such
-as a gem counter.
+An enemy that keeps nothing is made again at each entry.
+
+These states are part of a [[api:GameSave]], the whole of what one game keeps: `setStates(save.states())` gives them to
+the world before its first room. What belongs to the whole game, such as a gem counter, goes in the section of your
+game, `save.section("mygame").values()`: the same typed values, under the namespace of your plugin.
 
 [[example:LeverRoom#save]]
 
-The states are JSON, written on a worker with the data of the player, so they sit next to the saves of the game.
-`resetMap(name)` forgets what one room remembers: the key that makes a room new again.
+[[api:GameSaves]], given by `engine().saves()`, keeps the slots of the player and the save played. A write is made on a
+worker, and the version before stays next to it: a file damaged by a crash gives back that version instead of an empty
+game. A slot the engine can't read is never written over: `create` refuses it until you call `delete`, because only the
+player can decide to lose a save. What lives only in your scene, such as the position of the player, goes in the save
+from [[api:Scene#onSaving|onSaving]], called before each write. With `setWriteOnExit(true)` the save played is also
+written when the game stops, but not after a failure of the game, nor when your code calls `System.exit`.
+
+[[api:EntityStates#resetMap|resetMap(name)]] forgets what one room remembers: the key that makes a room new again.
 
 ## Carry, collide, draw
 

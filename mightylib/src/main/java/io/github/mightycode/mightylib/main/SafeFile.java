@@ -44,20 +44,31 @@ public final class SafeFile {
      */
     public CompletableFuture<Void> write(String content) {
         Objects.requireNonNull(content, "content");
-        return writeOwned(content.getBytes(StandardCharsets.UTF_8));
+        return writeOwned(content.getBytes(StandardCharsets.UTF_8), false);
     }
 
     /** The same with bytes, copied at the call. */
     public CompletableFuture<Void> write(byte[] content) {
         Objects.requireNonNull(content, "content");
-        return writeOwned(content.clone());
+        return writeOwned(content.clone(), false);
     }
 
-    private CompletableFuture<Void> writeOwned(byte[] content) {
+    /**
+     * Writes this text (UTF-8) in the place of something else, not as its next version (another game in the same slot):
+     * the copy is deleted, and what the file held does not become the new one. Checked and failing as {@link #write},
+     * the file then still holds what it had.
+     */
+    public CompletableFuture<Void> replace(String content) {
+        Objects.requireNonNull(content, "content");
+        return writeOwned(content.getBytes(StandardCharsets.UTF_8), true);
+    }
+
+    private CompletableFuture<Void> writeOwned(byte[] content, boolean replaces) {
         // Here, not on the worker: a refused content must not replace the write that waits
         Optional<String> damage = PlayerFiles.Damage(check, content);
         if (damage.isEmpty())
-            return playerData.request(file, content, check);
+            return replaces ? playerData.requestReplacement(file, content, check)
+                    : playerData.request(file, content, check);
 
         IllegalArgumentException refusal = new IllegalArgumentException("Player data: the content to write in " + path
                 + " is not valid (" + damage.get() + ")");
