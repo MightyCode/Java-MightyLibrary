@@ -62,7 +62,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * of the subtitles of the demo (DemoOptions), kept by the engine in options/ of the same folder (OptionsZone).
  * ground: a small map whose tiles a click digs and fills again (GroundZone); the tiles changed are in the save of the
  * slot.
- * Check: "?saves", "?saves list", "?saves show slot1", "option list demo", "map changes dugGround", "?zone"; close the window with the write at
+ * Check: "?saves", "?saves list", "?saves show slot1", "option list demo", "?saves show" (the tiles of the ground), "?zone"; close the window with the write at
  * the exit on, start again, C. The time played stops while the clock of the game is paused ("time pause").
  */
 public class SaveSlots2D extends Scene {
@@ -220,7 +220,7 @@ public class SaveSlots2D extends Scene {
                 demoHelp.key(CONTINUE) + " goes on with the last save written, the one of the exit in its own slot",
                 "The mouse changes the options, or the keys of the menus once their zone is gone to")
                 .commands("option list demo", "option set demo:subtitles.color yellow", "saves", "saves list",
-                        "saves show slot1", "saves restore slot1", "map changes " + GroundZone.MAP);
+                        "saves show slot1", "saves restore slot1");
 
         zones = DemoZones.screen(this);
         zones.place("slots", SLOTS_ZONE[0], SLOTS_ZONE[1], SLOTS_ZONE[2], SLOTS_ZONE[3]);

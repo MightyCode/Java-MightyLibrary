@@ -184,7 +184,10 @@ final class SmokeCases {
                         assertEquals("slot2", saves.currentSlot());
                         // Two tiles dug, one filled again: the ground is in the save as the counter
                         GroundZone ground = ((SaveSlots2D) runner.scene()).ground();
+                        // Drawn where it is clicked: the first two tiles of the row are alike until one is dug
+                        assertEquals(GroundColor(runner, ground, 4), GroundColor(runner, ground, 5));
                         ClickGround(runner, ground, 4);
+                        assertNotEquals(GroundColor(runner, ground, 4), GroundColor(runner, ground, 5));
                         ClickGround(runner, ground, 5);
                         assertEquals(2, ground.dug());
                         ClickGround(runner, ground, 5);
@@ -377,6 +380,11 @@ final class SmokeCases {
     }
 
     // The workers read the slots again after each operation
+    private static int GroundColor(SceneRunner runner, GroundZone ground, int column) {
+        float[] center = ground.centerOf(column, 1);
+        return runner.capture().rgb(Math.round(center[0]), Math.round(center[1]));
+    }
+
     private static void ClickGround(SceneRunner runner, GroundZone ground, int column) {
         float[] center = ground.centerOf(column, 1);
         runner.click(GLFW.GLFW_MOUSE_BUTTON_LEFT, center[0], center[1]).frames(2);

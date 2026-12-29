@@ -46,7 +46,9 @@ public final class GroundZone {
         mapTop = top + (height - map.mapHeight() * tileSize()) / 2;
         renderer = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
         renderer.setReferenceCamera(scene.screenCamera2D());
-        renderer.setScale(new Vector3f(SCALE, SCALE, 1));
+        // On the screen a unit is a pixel, the map has several pixels per unit
+        float scale = SCALE * map.pixelsPerUnit();
+        renderer.setScale(new Vector3f(scale, scale, 1));
         renderer.setPosition(new Vector3f(mapLeft, mapTop, 0));
     }
 

@@ -21,7 +21,7 @@
   {
    "name": "pixelsPerUnit",
    "type": "int",
-   "value": 1
+   "value": 16
   }
  ],
  "tilesets": [
