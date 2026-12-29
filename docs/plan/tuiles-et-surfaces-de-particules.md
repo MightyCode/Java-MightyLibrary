@@ -184,3 +184,23 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/tile-patterns-and-particle-areas`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les huit étapes, un commit chacune, puis `origin/dev` fusionnée (PR #284, sans conflit). Documents, manuel anglais et notes pour Historia à jour (`docs/notes-moteur.md` et `docs/manques-moteur.md` du jeu, non commités).
+
+### Écarts au plan
+- **Réserve qui grandit à la demande** (étape 4), au lieu d'un besoin estimé à chaque pas (débit × vie de tous les flux) : une naissance sur une surface qui trouve la réserve pleine la double, jusqu'à 16 384. Plus simple, et juste aussi pour les suites (`then`) et les vies tirées au hasard. Ses tableaux agrandis ne sont pas recyclés, elle ne rétrécit pas tant qu'elle vit.
+- **Corps d'un mécanisme** : le plan finissait par une vitesse `reste / dt` lue sur `self:y()`. Dans `update`, `self:y()` a un tick de retard sur le corps : l'arrivée se fait par `self.body:box()`, `setVelocity(0, 0)` et `self.body:move(0, reste)`. Écrit dans le manuel et dans les notes d'Historia, dont le plan du pilier reprend l'ancienne forme.
+- `MapObjectProperties` (package-private) extrait de `MapSoundFactory` pour ne pas recopier la lecture des propriétés ; ses tests n'ont pas changé.
+
+### Vérifié
+- Suite complète, OpenGL compris, sur `e23313e1f` (dernier commit de code ; après lui, seulement des documents) par `python tools/coverage.py --check` : 6 929 tests, aucun échec, 28 ignorés ; lignes 92,48 %, plancher de 92 % inchangé.
+- `python tools/manual.py build` : les deux langues, sans erreur.
+- `scenario.py` sur `LuaScripts2D`, zone `factory` : aucune ERROR ni WARNING, `leakcheck` sans fuite, 210 particules en un groupe. Une capture, levier tiré : tapis, grille et vapeur en place, les deux battants entièrement cachés dans les murs.
+- Particules sans surface inchangées : un test compare l'état d'un effet à une valeur relevée sur l'ancien code (mêmes tirages). Banc `ParticlesBenchTest` : 25,6 et 25,2 ns par particule avant, 25,4 après.
+
+### À vérifier à la main
+- `LuaScripts2D`, zone `factory` (`zone factory`), touche K : pendant la course, chaque battant disparaît au bord de son mur au pixel près, sans que ce bord tremble.
+- Même zone : caméra libre jusqu'à la salle de droite, puis retour ; chaque zone de vapeur est déjà pleine quand elle entre dans la vue. K tiré depuis la salle de droite : la porte est ouverte au retour.
+- `Particles2D` : les zones sont comme avant.
