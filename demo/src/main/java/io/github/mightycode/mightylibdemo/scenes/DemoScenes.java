@@ -356,7 +356,8 @@ public final class DemoScenes {
                     "What the player keeps, in its folder: the saves of a game in slots, written on a worker "
                             + "atomically, read again even damaged; options found again at the next run.")
                     .zone("slots", "Save slots: written, damaged, of an old version converted, of a later one refused")
-                    .zone("options", "Options: one of each type, kept at each change, given back their default"),
+                    .zone("options", "Options: one of each type, kept at each change, given back their default")
+                    .zone("ground", "Ground: tiles dug and filled again, those changed kept in the save of the slot"),
             scene(Vector2D.class, Vector2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The vector drawing of the engine in one world: shapes with smooth edges, strokes, points, "
                             + "lines, filled paths, curves and dashes, then SVG files with their gradients, clips and "

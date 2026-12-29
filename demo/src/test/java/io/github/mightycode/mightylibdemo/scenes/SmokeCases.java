@@ -14,6 +14,7 @@ import io.github.mightycode.mightylibdemo.main.DemoInventory;
 import io.github.mightycode.mightylibdemo.main.DemoOptions;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelTank;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
+import io.github.mightycode.mightylibdemo.scenes.saves.GroundZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.TravellingMusic;
 import io.github.mightycode.mightylibdemo.scenes.windows.WindowsZone;
@@ -181,6 +182,13 @@ final class SmokeCases {
                         GameSaves saves = runner.engine().engine().saves();
                         runner.key(GLFW.GLFW_KEY_2, 1).frames(2);
                         assertEquals("slot2", saves.currentSlot());
+                        // Two tiles dug, one filled again: the ground is in the save as the counter
+                        GroundZone ground = ((SaveSlots2D) runner.scene()).ground();
+                        ClickGround(runner, ground, 4);
+                        ClickGround(runner, ground, 5);
+                        assertEquals(2, ground.dug());
+                        ClickGround(runner, ground, 5);
+                        assertEquals(1, ground.dug(), ground::state);
                         for (int i = 0; i < 2; ++i) {
                             runner.key(GLFW.GLFW_KEY_KP_ADD, 1).frames(2).key(GLFW.GLFW_KEY_F5, 1).frames(2);
                             // One still waiting would be replaced by the next, without a copy
@@ -188,6 +196,11 @@ final class SmokeCases {
                         }
                         runner.key(GLFW.GLFW_KEY_F8, 1).frames(2).key(GLFW.GLFW_KEY_F9, 1).frames(2);
                         assertEquals(1, saves.current().section("demo").values().getInt("count", 0), "the copy");
+                        assertEquals(1, ground.dug(), "dug in the file");
+                        runner.key(GLFW.GLFW_KEY_1, 1).frames(2);
+                        assertEquals(0, ground.dug(), "the ground of another slot");
+                        runner.key(GLFW.GLFW_KEY_2, 1).frames(2);
+                        assertEquals(1, ground.dug());
                         // The square is in the save: put in it by the scene at each write
                         assertTrue(saves.current().section("demo").values().has("x"));
                         runner.key(GLFW.GLFW_KEY_F5, 1).frames(2).key(GLFW.GLFW_KEY_F4, 1).frames(2)
@@ -364,6 +377,11 @@ final class SmokeCases {
     }
 
     // The workers read the slots again after each operation
+    private static void ClickGround(SceneRunner runner, GroundZone ground, int column) {
+        float[] center = ground.centerOf(column, 1);
+        runner.click(GLFW.GLFW_MOUSE_BUTTON_LEFT, center[0], center[1]).frames(2);
+    }
+
     private static void WaitForSlots(SceneRunner runner, SaveSlots2D scene) {
         long end = System.nanoTime() + LOADING_TIMEOUT_NANOS;
         while (scene.isReadingSlots() && System.nanoTime() - end < 0)
