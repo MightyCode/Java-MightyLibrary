@@ -18,7 +18,7 @@ import java.util.Objects;
  * The user data of the body is the entity.
  * <p>
  * While the body is out of the physics world (an object picked up: {@link ArcadeWorld2D#remove}), nothing is copied:
- * the entity can be carried ({@link Entity#attachTo}).
+ * the entity can be carried ({@link Entity#attachTo}). An entity that leaves its world then comes back where it is.
  * <p>
  * By default the body is the box of the entity: its position and its size are copied. With an offset
  * ({@link #setOffset}), the body is a box of its own at that offset from the top left corner of the entity, which keeps
@@ -33,6 +33,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
     private ArcadeBody body;
     // In the physics world while the entity is in its world
     private boolean solid = true;
+    // Entering its world, the entity takes the place of the body; not if it came out without it: it may have moved since
+    private boolean bodyPlaces = true;
     // The body is a box of its own at this offset from the entity (units), or the box of the entity
     private boolean offset;
     private float offsetX;
@@ -138,6 +140,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
                     ? physics.createActor(x, y, entity.width(), entity.height())
                     : physics.createKinematic(x, y, entity.width(), entity.height());
         } else if (!body.isInWorld() && solid) {
+            if (!bodyPlaces)
+                placeBody(entity);
             physics.add(body);
         }
         if (!solid && body.isInWorld())
@@ -145,7 +149,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
         body.setUserData(entity);
         for (ArcadeBody part : parts)
             joinPart(part, entity);
-        copyBox();
+        if (solid || bodyPlaces)
+            copyBox();
     }
 
     @Override
@@ -165,7 +170,7 @@ public final class ArcadeBodyComponent extends EntityComponent {
         if (body == null || entity() == null || entity().world() == null)
             return this;
         if (solid && !body.isInWorld()) {
-            body.setPosition(entity().x() + offsetX, entity().y() + offsetY);
+            placeBody(entity());
             physics.add(body);
         } else if (!solid && body.isInWorld()) {
             // The body may have moved since the last update of the entity, which follows it no more
@@ -204,6 +209,10 @@ public final class ArcadeBodyComponent extends EntityComponent {
             body.resetInterpolation();
     }
 
+    private void placeBody(Entity entity) {
+        body.setPosition(entity.x() + offsetX, entity.y() + offsetY);
+    }
+
     private void copyBox() {
         if (offset)
             entity().setPosition(body.x() - offsetX, body.y() - offsetY);
@@ -213,6 +222,7 @@ public final class ArcadeBodyComponent extends EntityComponent {
 
     @Override
     protected void onRemoved() {
+        bodyPlaces = body.isInWorld();
         physics.remove(body);
         for (ArcadeBody part : parts)
             physics.remove(part);

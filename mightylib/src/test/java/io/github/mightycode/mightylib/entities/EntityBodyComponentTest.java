@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static io.github.mightycode.mightylib.entities.EntityWorldTest.TICK;
@@ -128,7 +127,6 @@ class EntityBodyComponentTest {
     }
 
     @Test
-    @Disabled("Known bug: ArcadeBodyComponent.onAdded copies the box of a body out of the physics world too")
     void anEntityWithItsBodyTakenOutComesBackWhereItWas() {
         ArcadeWorld2D physics = new ArcadeWorld2D();
         EntityWorld world = new EntityWorld();
@@ -142,6 +140,48 @@ class EntityBodyComponentTest {
         world.add(door);
         assertEquals(50, door.x());
         assertEquals(10, door.y());
+        assertTrue(physics.bodies().isEmpty());
+
+        // Solid again while it is out of its world: the body comes where the entity is
+        world.remove(door);
+        door.setPosition(80, 20);
+        component.setSolid(true);
+        world.add(door);
+        assertEquals(80, door.x());
+        assertEquals(80, component.body().x());
+        assertEquals(20, component.body().y());
+        assertTrue(component.body().isInWorld());
+    }
+
+    @Test
+    void anEntityWhoseBodyTheGameTookOutComesBackWhereItWas() {
+        ArcadeWorld2D physics = new ArcadeWorld2D();
+        EntityWorld world = new EntityWorld();
+        ArcadeBodyComponent component = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR).setOffset(1, 2);
+        Entity crate = new Entity("crate").setBox(10, 0, 8, 8);
+        crate.add(component);
+        world.add(crate);
+        physics.remove(component.body());
+        crate.setPosition(50, 10);
+        world.remove(crate);
+        world.add(crate);
+        assertEquals(50, crate.x());
+        assertEquals(10, crate.y());
+        assertEquals(51, component.body().x());
+        assertEquals(12, component.body().y());
+    }
+
+    @Test
+    void anEntityFirstTakesThePlaceOfABodyGivenEvenNotSolid() {
+        ArcadeWorld2D physics = new ArcadeWorld2D();
+        EntityWorld world = new EntityWorld();
+        Entity door = new Entity("door").setBox(0, 0, 1, 1);
+        door.add(new ArcadeBodyComponent(physics.createKinematic(10, 5, 8, 24)).setSolid(false));
+        world.add(door);
+        assertEquals(10, door.x());
+        assertEquals(5, door.y());
+        assertEquals(24, door.height());
+        assertTrue(physics.bodies().isEmpty());
     }
 
     @Test
