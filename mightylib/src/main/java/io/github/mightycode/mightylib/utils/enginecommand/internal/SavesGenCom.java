@@ -123,8 +123,10 @@ public final class SavesGenCom extends BaseCommand {
         SaveResult result;
         try {
             result = saves.get().read(slot);
-        } catch (IOException | IllegalArgumentException e) {
-            return CommandResult.error("Can't read the slot " + slot + ": " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return CommandResult.error(e.getMessage());
+        } catch (IOException e) {
+            return CommandResult.error("Can't read the slot " + slot + ": " + e);
         }
         String state = result.state().name();
         if (!result.hasSave())
@@ -144,7 +146,8 @@ public final class SavesGenCom extends BaseCommand {
         if (!current.hasCurrent())
             return CommandResult.error("No save is played: nothing to write");
         String slot = current.currentSlot();
-        return after(current.write(), slot, "Save played written in the slot " + slot);
+        return after(current.write(), slot, "Save played written in the slot " + slot,
+                "The save played is not written in the slot " + slot);
     }
 
     private CommandResult delete(String slot) {
@@ -158,14 +161,16 @@ public final class SavesGenCom extends BaseCommand {
         } catch (IllegalArgumentException e) {
             return CommandResult.error(e.getMessage());
         }
-        return after(deleted, slot, "Slot " + slot + " deleted" + (played ? ", its save is played no more" : ""));
+        String closed = played ? ", its save is played no more" : "";
+        return after(deleted, slot, "Slot " + slot + " deleted" + closed,
+                "The slot " + slot + " can't be deleted" + closed);
     }
 
     // The answer once the disk is done
-    private static CommandResult after(CompletableFuture<Void> operation, String slot, String message) {
+    private static CommandResult after(CompletableFuture<Void> operation, String slot, String message, String problem) {
         JSONObject data = new JSONObject().put(SLOT, slot);
         return CommandResult.later(operation.handle((ignored, failure) -> failure == null
                 ? CommandResult.ok(message, data)
-                : CommandResult.error("The slot " + slot + " is not changed: " + failure.getMessage(), data)));
+                : CommandResult.error(problem + ": " + failure, data)));
     }
 }
