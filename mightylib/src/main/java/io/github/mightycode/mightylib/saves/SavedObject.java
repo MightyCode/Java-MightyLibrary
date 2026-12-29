@@ -52,13 +52,17 @@ public final class SavedObject<T> {
     // Each failure names the object: the exception of the game alone would not say which one
 
     T create() {
-        return given(creation.get(), "creation");
+        try {
+            return given(creation.get(), "creation");
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("The object " + identifier + " of a save can't be made: " + e, e);
+        }
     }
 
     T read(JSONObject json) {
         try {
             return given(reading.apply(json), "reading");
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
             throw new IllegalStateException("The object " + identifier + " of a save can't be read: " + e, e);
         }
     }

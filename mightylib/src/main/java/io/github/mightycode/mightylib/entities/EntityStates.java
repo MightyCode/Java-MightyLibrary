@@ -93,7 +93,7 @@ public final class EntityStates {
      */
     public void move(EntityId from, EntityId to) {
         Objects.requireNonNull(to, "to");
-        if (!has(from) || from.equals(to))
+        if (!isWritten(from) || from.equals(to))
             return;
         if (isWritten(to))
             throw new IllegalStateException("The state of " + from + " can't be moved to " + to + ", which has one");
@@ -109,10 +109,9 @@ public final class EntityStates {
     public void renameMap(String from, String to) {
         EntityId.CheckMap(to);
         Set<EntityId> moved = ofMap(from);
-        if (from.equals(to) || (moved.isEmpty() && !maps.containsKey(from)))
+        if (from.equals(to) || !isWritten(from))
             return;
-        SavedValues values = maps.get(to);
-        if ((values != null && !values.isEmpty()) || ofMap(to).stream().anyMatch(this::isWritten))
+        if (isWritten(to))
             throw new IllegalStateException("The map " + from + " can't be renamed " + to + ", which has states");
 
         SavedValues renamed = maps.remove(from);
@@ -126,6 +125,11 @@ public final class EntityStates {
     private boolean isWritten(EntityId id) {
         SavedValues values = entities.get(id);
         return removedForGood.contains(id) || (values != null && !values.isEmpty());
+    }
+
+    private boolean isWritten(String map) {
+        SavedValues values = maps.get(map);
+        return (values != null && !values.isEmpty()) || ofMap(map).stream().anyMatch(this::isWritten);
     }
 
     private void moveState(EntityId from, EntityId to) {

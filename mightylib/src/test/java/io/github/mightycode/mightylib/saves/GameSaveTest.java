@@ -182,6 +182,27 @@ class GameSaveTest {
         full.get(BAG);
         assertNames(() -> reread(full).get(nothing));
         assertNames(() -> new GameSave().set(nothing, new Bag()).toJson());
+
+        SavedObject<Bag> broken = SavedObject.of("mygame:bag", () -> {
+            throw new IllegalArgumentException("broken on purpose (test)");
+        }, json -> {
+            throw new StackOverflowError("broken on purpose (test)");
+        }, Bag::toJson);
+        assertNames(() -> new GameSave().get(broken));
+        assertNames(() -> reread(full).get(broken));
+    }
+
+    // An inventory that counts its quests, never asked before
+    @Test
+    void theWritingOfAnObjectMayAskForAnotherOne() {
+        GameSave save = new GameSave();
+        SavedObject<Bag> first = SavedObject.of("mygame:first", Bag::new, Bag::FromJson, bag -> {
+            save.get(BAG);
+            return bag.toJson();
+        });
+        save.get(first).items.add("key");
+        save.get(SavedObject.of("mygame:last", Bag::new, Bag::FromJson, Bag::toJson));
+        assertEquals(List.of("key"), reread(save).get(first).items);
     }
 
     private static void assertNames(Executable call) {

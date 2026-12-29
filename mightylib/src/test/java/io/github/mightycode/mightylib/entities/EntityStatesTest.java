@@ -104,6 +104,19 @@ class EntityStatesTest {
         assertTrue(states.of(new EntityId("cave", 1)).getBool("open", false));
     }
 
+    // Looking at a state makes empty values: a file has nothing of them
+    @Test
+    void valuesNeverWrittenAreNothingToMove() {
+        EntityStates states = new EntityStates();
+        EntityId old = new EntityId("room", 1), kept = new EntityId("hall", 1);
+        states.of(kept).setInt("hits", 3);
+        assertFalse(states.of(old).getBool("on", false));
+        assertTrue(states.map("room").isEmpty());
+        states.move(old, kept);
+        states.renameMap("room", "hall");
+        assertEquals(3, states.of(kept).getInt("hits", 0));
+    }
+
     @Test
     void anEntityWithoutIdentifierHasNoState() {
         EntityWorld world = new EntityWorld();

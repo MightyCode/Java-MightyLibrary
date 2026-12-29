@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.saves;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -104,8 +105,9 @@ public final class SaveSection {
         JSONObject json = new JSONObject();
         for (Map.Entry<String, JSONObject> entry : unread.entrySet())
             json.put(entry.getKey(), entry.getValue());
-        for (Map.Entry<String, Held<?>> entry : held.entrySet())
-            json.put(entry.getKey(), entry.getValue().toJson());
+        // A copy: the writing of an object may ask the save for another one, made then
+        for (Held<?> each : new ArrayList<>(held.values()))
+            json.put(each.object.identifier().path(), each.toJson());
         return json;
     }
 
