@@ -54,7 +54,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT;
 /**
  * A greenhouse to plant and to harvest in time, the acceptance test of the menus: the game is played in them. Its ground
  * is a grid of six hundred elements in the group of the scene ({@link BedGrid}), over the rules of
- * {@link GreenhouseLevel}, without GL, and its panels let the time go by. A fixed interface: no free camera.
+ * {@link GreenhouseLevel}, without GL, and its panels let the time go by. The greenhouse of the player it is opened with
+ * ({@link GreenhouseMenu2D}) is written at the end of a season, when it is left and when the game stops; alone, it plays
+ * a game that is not saved. A fixed interface: no free camera.
  * Check: python tools/scenario.py "scene Greenhouse2D" wait-loaded "input key ENTER" "greenhouse" "?gl text"
  */
 public class Greenhouse2D extends Scene {
@@ -98,7 +100,7 @@ public class Greenhouse2D extends Scene {
                         "changed in the pause, Options, \"" + GreenhousePlugin.KEYS_PAGE + "\"",
                         demoHelp.key(GLFW_KEY_ESCAPE) + " or EAST closes a panel, " + demoHelp.key(GLFW_KEY_ESCAPE)
                                 + " or START pauses")
-                .commands("greenhouse (the state of the game)", "option greenhouse:bed_size large",
+                .commands("greenhouse (the state of the game)", "saves show", "option greenhouse:bed_size large",
                         "option greenhouse:marker cyan");
 
         options = engine().options();
@@ -309,7 +311,13 @@ public class Greenhouse2D extends Scene {
                 .add("Leave", this::leave));
     }
 
-    private void leave() { DemoScenes.OpenMenu(sceneManager()); }
+    // Back to where the game comes from
+    private void leave() {
+        if (game == null)
+            DemoScenes.OpenMenu(sceneManager());
+        else
+            sceneManager().setNewScene(new GreenhouseMenu2D(), new String[]{});
+    }
 
     // The panels close with the season
     private void end() {

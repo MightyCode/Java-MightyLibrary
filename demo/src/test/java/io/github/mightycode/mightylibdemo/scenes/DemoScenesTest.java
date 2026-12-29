@@ -48,6 +48,8 @@ class DemoScenesTest {
                 + "other sample games are played at the same time in rooms or in halves of the screen.");
         separate.put("Greenhouse2D", "Played in its menus, the only sample game without a character: a grid of six "
                 + "hundred elements, and panels over a game that goes on.");
+        separate.put("GreenhouseMenu2D", "The menu of the saves of Greenhouse2D, a scene of its own as in a real game: the "
+                + "save played goes from a scene to the other, and a list filled by the workers is not in its replays.");
         separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
                 + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("Particles2D", "Five zones of particles that move all the time and a lighting: with the zones of "
