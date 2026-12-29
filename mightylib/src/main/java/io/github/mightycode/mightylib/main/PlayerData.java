@@ -21,6 +21,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,6 +43,8 @@ import java.util.stream.Collectors;
  * it is never half written; one that another program holds open is tried again, for one second at most. For each file
  * the operations keep their order and only the latest one requested is done: the futures of the operations it replaced complete with it. Two files are independent. read and exists
  * answer at once and see an operation still waiting (its content, or no file for a delete). Any thread.
+ *
+ * <p>A file whose loss matters (a save) is better kept by {@link #safeFile}: its last valid version stays next to it.
  *
  * <p>The futures complete on a worker: what the game chains to them (thenRun, whenComplete…) runs there, or at once
  * on the calling thread if the future is already done. To touch the scene or OpenGL, go back to the main thread
@@ -132,25 +135,48 @@ public final class PlayerData {
      */
     public CompletableFuture<Void> write(String path, String content) {
         Objects.requireNonNull(content, "content");
-        return request(path, content.getBytes(StandardCharsets.UTF_8));
+        return requestWrite(path, content.getBytes(StandardCharsets.UTF_8));
     }
 
     // The same with bytes, copied at the call
     public CompletableFuture<Void> write(String path, byte[] content) {
         Objects.requireNonNull(content, "content");
-        return request(path, content.clone());
+        return requestWrite(path, content.clone());
     }
 
     // Deletes the file (nothing to delete: completes normally); fails and completes on a worker like write
     public CompletableFuture<Void> delete(String path) {
-        return request(path, null);
+        return request(resolve(path), null, null);
     }
 
-    private CompletableFuture<Void> request(String path, byte[] content) {
+    /**
+     * This file with its last valid version kept next to it ("slot1.json.bak"), the check saying what is valid
+     * ({@link IContentCheck#JSON}). Nothing is read nor written here. For a same file, always the same check.
+     * @throws IllegalArgumentException for a path that {@link #resolve} or write refuses, or that ends with ".bak" or
+     *                                  ".invalid", the files kept next to another one
+     */
+    public SafeFile safeFile(String path, IContentCheck check) {
+        Objects.requireNonNull(check, "check");
         Path file = resolve(path);
-        if (content != null)
-            refuseTemporary(file);
-        Operation operation = new Operation(logical(file), content);
+        refuseTemporary(file);
+        // Windows ignores the case
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (name.endsWith(PlayerFiles.BACKUP) || name.endsWith(PlayerFiles.INVALID))
+            throw new IllegalArgumentException("The path of a safe file can't end with " + PlayerFiles.BACKUP + " or "
+                    + PlayerFiles.INVALID + " ->" + path + "<-");
+
+        return new SafeFile(this, file, logical(file), check);
+    }
+
+    private CompletableFuture<Void> requestWrite(String path, byte[] content) {
+        Path file = resolve(path);
+        refuseTemporary(file);
+        return request(file, content, null);
+    }
+
+    // A null content: a delete. The check: of a SafeFile, whose copies follow the file; null for the file alone
+    CompletableFuture<Void> request(Path file, byte[] content, IContentCheck check) {
+        Operation operation = new Operation(logical(file), content, check);
         CompletableFuture<Void> future = new CompletableFuture<>();
 
         // The log of the engine is written there (LogFile): a write of the game would mix with it or be rotated away
@@ -168,8 +194,11 @@ public final class PlayerData {
             if (!closed) {
                 queue = files.computeIfAbsent(file, key -> new FileQueue());
                 // The replaced operation is never done: its futures complete with this one
-                if (queue.next != null)
+                if (queue.next != null) {
                     operation.futures.addAll(queue.next.futures);
+                    // Except the copies of a deleted SafeFile: they would become the ones of the new file
+                    operation.copiesFirst = queue.next.deletesCopies();
+                }
                 operation.futures.add(future);
                 queue.next = operation;
 
@@ -239,10 +268,7 @@ public final class PlayerData {
 
             Exception failure = null;
             try {
-                if (operation.content == null)
-                    disk.delete(file);
-                else
-                    disk.write(file, operation.content);
+                execute(file, operation);
             } catch (IOException | RuntimeException e) {
                 failure = e;
             }
@@ -260,6 +286,22 @@ public final class PlayerData {
                         + operation.path + ": " + Describe(failure));
                 operation.fail(failure);
             }
+        }
+    }
+
+    private void execute(Path file, Operation operation) throws IOException {
+        if (operation.copiesFirst)
+            disk.deleteSafe(file);
+
+        if (operation.check == null) {
+            if (operation.content == null)
+                disk.delete(file);
+            else
+                disk.write(file, operation.content);
+        } else if (operation.content == null) {
+            disk.deleteSafe(file);
+        } else {
+            disk.writeSafe(file, operation.content, operation.check);
         }
     }
 
@@ -295,6 +337,11 @@ public final class PlayerData {
                 return waiting.content == null ? Optional.empty() : Optional.of(waiting.content.clone());
         }
 
+        return ReadFile(file);
+    }
+
+    // The disk alone; empty if there is no file
+    static Optional<byte[]> ReadFile(Path file) throws IOException {
         try {
             return Optional.of(Files.readAllBytes(file));
         } catch (NoSuchFileException e) {
@@ -334,10 +381,18 @@ public final class PlayerData {
         Set<Path> written = new HashSet<>();
         Set<Path> deleted = new HashSet<>();
         synchronized (lock) {
-            for (Path file : files.keySet()) {
-                Operation waiting = listed.equals(file.getParent()) ? latest(file) : null;
+            for (Map.Entry<Path, FileQueue> entry : files.entrySet()) {
+                Path file = entry.getKey();
+                if (!listed.equals(file.getParent()))
+                    continue;
+
+                Operation waiting = latest(file);
                 if (waiting != null)
                     (waiting.content == null ? deleted : written).add(file);
+                if (entry.getValue().deletesCopies()) {
+                    deleted.add(PlayerFiles.Backup(file));
+                    deleted.add(PlayerFiles.Invalid(file));
+                }
             }
         }
 
@@ -358,6 +413,14 @@ public final class PlayerData {
         found.addAll(written);
 
         return found.stream().map(this::logical).sorted().collect(Collectors.toList());
+    }
+
+    // Of SafeFile: what is asked on this file and not finished
+    Waiting waiting(Path file) {
+        synchronized (lock) {
+            FileQueue queue = files.get(file);
+            return new Waiting(latest(file), queue != null && queue.deletesCopies());
+        }
     }
 
     // Under lock: the latest operation requested on the file and not finished, null if none
@@ -449,6 +512,24 @@ public final class PlayerData {
         return folder.relativize(file).toString().replace(File.separatorChar, '/');
     }
 
+    static final class Waiting {
+        // An operation waits or runs: the file will hold the content, or be deleted if it is null
+        final boolean asked;
+        // Never changed: not copied
+        final byte[] content;
+        // The one that accepted the content, null for a write without check
+        final IContentCheck check;
+        // The files kept next to it are deleted, even if they are still on the disk
+        final boolean deletesCopies;
+
+        private Waiting(Operation latest, boolean deletesCopies) {
+            asked = latest != null;
+            content = latest == null ? null : latest.content;
+            check = latest == null ? null : latest.check;
+            this.deletesCopies = deletesCopies;
+        }
+    }
+
     private static final class FileQueue {
         // The latest operation requested, not started; null if none
         Operation next;
@@ -456,18 +537,31 @@ public final class PlayerData {
         Operation running;
         // A task of a worker does the operations of the file, or will
         boolean draining;
+
+        boolean deletesCopies() {
+            return (next != null && next.deletesCopies()) || (running != null && running.deletesCopies());
+        }
     }
 
     private static final class Operation {
         final String path;
         // Null: delete
         final byte[] content;
+        // Of the SafeFile that asked it, null for PlayerData
+        final IContentCheck check;
+        // It replaced the delete of a SafeFile, done just before it
+        boolean copiesFirst;
         // Of this operation and of the ones it replaced
         final List<CompletableFuture<Void>> futures = new ArrayList<>(1);
 
-        Operation(String path, byte[] content) {
+        Operation(String path, byte[] content, IContentCheck check) {
             this.path = path;
             this.content = content;
+            this.check = check;
+        }
+
+        boolean deletesCopies() {
+            return copiesFirst || (check != null && content == null);
         }
 
         String name() {

@@ -12,11 +12,14 @@ import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -32,6 +35,10 @@ final class PlayerFiles {
     static final long FIRST_PAUSE = 10;
     static final long MAX_WAIT = 1000;
 
+    // The files that SafeFile keeps next to the one it writes: the last valid version, the last damaged content
+    static final String BACKUP = ".bak";
+    static final String INVALID = ".invalid";
+
     // <file>.<digits>.tmp, the digits at random: two engines may share the folder
     private static final String TEMPORARY_SUFFIX = ".tmp";
     private static final Pattern TEMPORARY = Pattern.compile(".+\\.[0-9]+\\.tmp", Pattern.DOTALL);
@@ -46,6 +53,10 @@ final class PlayerFiles {
 
         void delete(Path file) throws IOException {
             Files.deleteIfExists(file);
+        }
+
+        byte[] read(Path file) throws IOException {
+            return Files.readAllBytes(file);
         }
 
         void pause(long milliseconds) throws InterruptedException {
@@ -84,6 +95,58 @@ final class PlayerFiles {
         run(tries -> delete(tries, file));
     }
 
+    /**
+     * Writes a content already checked. The version it replaces goes to the backup if it is valid, aside if it is
+     * damaged: the backup is always a valid version. The file is there at each instant: a stop between two steps
+     * leaves the version before or the new one. The same content as the file: nothing is written, the backup stays.
+     * @throws IOException if a step fails; the next ones are not done
+     */
+    void writeSafe(Path file, byte[] content, IContentCheck check) throws IOException {
+        run(tries -> {
+            Optional<byte[]> before = read(tries, file);
+            if (before.isPresent()) {
+                if (Arrays.equals(before.get(), content))
+                    return;
+
+                Optional<String> damage = Damage(check, before.get());
+                writeAtomically(tries, damage.isEmpty() ? Backup(file) : Invalid(file), before.get());
+                if (damage.isPresent()) {
+                    Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "Player data: " + file.getFileName() + " was damaged ("
+                            + damage.get() + "), put aside in " + Invalid(file));
+                }
+            }
+            writeAtomically(tries, file, content);
+        });
+    }
+
+    // The file last: a stop in the middle leaves it, never an older version alone
+    void deleteSafe(Path file) throws IOException {
+        run(tries -> {
+            delete(tries, Backup(file));
+            delete(tries, Invalid(file));
+            delete(tries, file);
+        });
+    }
+
+    static Path Backup(Path file) {
+        return file.resolveSibling(file.getFileName() + BACKUP);
+    }
+
+    static Path Invalid(Path file) {
+        return file.resolveSibling(file.getFileName() + INVALID);
+    }
+
+    // Why this content is damaged, empty if it is valid
+    static Optional<String> Damage(IContentCheck check, byte[] content) {
+        try {
+            check.check(content);
+            return Optional.empty();
+        } catch (RuntimeException | StackOverflowError e) {
+            // The error: a parser of the game in a content nested too deep; it would stop the worker
+            return Optional.of(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+    }
+
     private void run(IOperation operation) throws IOException {
         Tries tries = new Tries();
         try {
@@ -95,6 +158,18 @@ final class PlayerFiles {
 
     private void delete(Tries tries, Path file) throws IOException {
         tries.run(file, () -> disk.delete(file));
+    }
+
+    // Empty if there is no file
+    private Optional<byte[]> read(Tries tries, Path file) throws IOException {
+        byte[][] content = new byte[1][];
+        try {
+            tries.run(file, () -> content[0] = disk.read(file));
+        } catch (NoSuchFileException e) {
+            return Optional.empty();
+        }
+
+        return Optional.of(content[0]);
     }
 
     private void writeAtomically(Tries tries, Path file, byte[] content) throws IOException {
@@ -202,7 +277,8 @@ final class PlayerFiles {
     // What Windows answers for a file held open: access denied, or a sharing violation, which has no class of its own
     private static boolean MayBeHeld(FileSystemException failure, Path file) {
         return (failure instanceof AccessDeniedException || failure.getClass() == FileSystemException.class)
-                // The same answer, which no wait changes
-                && !Files.isDirectory(file);
+                // The same answer for a folder in the place of the file or a file in the place of its folder: no wait
+                // changes it
+                && !Files.isDirectory(file) && Files.isDirectory(file.toAbsolutePath().getParent());
     }
 }
