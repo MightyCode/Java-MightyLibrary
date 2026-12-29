@@ -251,6 +251,11 @@ public final class TilesComponent extends EntityComponent {
 
     @Override
     protected void onRemoved() {
+        discard();
+    }
+
+    @Override
+    void discard() {
         if (renderer != null)
             renderer.unload();
     }

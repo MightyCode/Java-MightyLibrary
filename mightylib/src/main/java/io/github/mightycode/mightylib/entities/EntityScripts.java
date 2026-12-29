@@ -875,6 +875,10 @@ final class EntityScripts {
                 entity.add(declared.get(i));
                 components.add(declared.get(i));
             }
+        } else {
+            // Those made before the one that is refused
+            for (int i = 0; i < declared.size(); ++i)
+                declared.get(i).discard();
         }
         declared.clear();
         return made;

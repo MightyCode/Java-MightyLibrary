@@ -270,4 +270,18 @@ class TilesComponentGLTest {
             runner.assertNoLeak(before);
         });
     }
+
+    // Its component is made, but never added to the entity: another one of the script is refused
+    @Test
+    void nothingIsLeftOfItsRendererWhenAnotherComponentIsRefused(SceneRunner runner) {
+        inWorld(runner, List.of("script"), world -> {
+            Map<String, Integer> before = runner.leakSnapshot();
+            runner.engine().expectProblem(ELogLevel.ERROR, "noSuchClip");
+            Entity entity = scripted(world, "tiles/refused", 2, 2, 2, 3);
+            assertTrue(entity.component(ScriptComponent.class).isDisabled());
+            assertNull(entity.component(TilesComponent.class));
+            world.clear();
+            runner.assertNoLeak(before);
+        });
+    }
 }
