@@ -49,6 +49,9 @@ public final class GameSaves {
     private String currentSlot;
     // beforeWrite runs
     private boolean preparing;
+    private boolean writeOnExit;
+    // Null: the slot of the save played
+    private String exitSlot;
 
     // The engine: its scenes and plugins complete the save
     GameSaves(PlayerData data, Consumer<GameSave> beforeWrite) {
@@ -57,7 +60,17 @@ public final class GameSaves {
     }
 
     static {
-        SavesAccess.setSaves(GameSaves::new);
+        SavesAccess.setSaves(new Access());
+    }
+
+    private static final class Access implements SavesAccess.ISavesAccess {
+        @Override
+        public GameSaves create(PlayerData data, Consumer<GameSave> beforeWrite) {
+            return new GameSaves(data, beforeWrite);
+        }
+
+        @Override
+        public void writeOnExit(GameSaves saves) { saves.exit(); }
     }
 
     // ---- Slots ----
@@ -250,6 +263,65 @@ public final class GameSaves {
         if (slot.equals(currentSlot))
             close();
         return file.delete();
+    }
+
+    // ---- Exit of the game ----
+
+    /**
+     * Whether the save played is also written when the game stops (window closed, exit asked, Ctrl+C, end of the
+     * session), false by default. It is written first, the scene still whole; not after a failure of the game, whose
+     * state may be half changed. It may change at any time: false during a fight that must not be saved.
+     */
+    public GameSaves setWriteOnExit(boolean writeOnExit) {
+        this.writeOnExit = writeOnExit;
+        return this;
+    }
+
+    /** See {@link #setWriteOnExit}. */
+    public boolean isWriteOnExit() {
+        return writeOnExit;
+    }
+
+    /**
+     * The slot written when the game stops, for a save apart from those of the player ("auto"): what it holds is
+     * replaced without a question, except a save of a later version of the game, which stays (WARNING). {@code null},
+     * the default: the slot of the save played.
+     */
+    public GameSaves setExitSlot(String slot) {
+        exitSlot = slot == null ? null : checked(slot);
+        return this;
+    }
+
+    /** See {@link #setExitSlot}; {@code null} for the slot of the save played. */
+    public String exitSlot() {
+        return exitSlot;
+    }
+
+    // The engine stops without failure, nothing is unloaded yet. The engine waits for the write at the end of its stop
+    private void exit() {
+        if (!writeOnExit || current == null)
+            return;
+
+        String slot = exitSlot == null ? currentSlot : exitSlot;
+        if (!slot.equals(currentSlot) && isKeptAtExit(slot))
+            return;
+        // A failure is already in the log
+        CompletableFuture<Void> ignored = write(slot, false, false);
+    }
+
+    // The slot given by the game holds what must not be written over
+    private boolean isKeptAtExit(String slot) {
+        String problem;
+        try {
+            if (read(slot).state() != ESaveState.TOO_RECENT)
+                return false;
+            problem = "it holds a save of a later version of the game";
+        } catch (IOException e) {
+            problem = "it can't be read (" + e + ")";
+        }
+        Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The save played is not written in the slot " + slot
+                + " at the exit: " + problem);
+        return true;
     }
 
     private void requireCurrent() {

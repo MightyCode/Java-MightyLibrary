@@ -1,0 +1,167 @@
+package io.github.mightycode.mightylib.main;
+
+import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import org.json.JSONObject;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The save played written by the stop of the engine, without window; with a scene: SaveOnExitGLTest of the kit
+class SaveOnExitTest {
+    private static final String LATER = "{\"format\": 2}";
+
+    @TempDir
+    Path folder;
+
+    private final List<String> events = new ArrayList<>();
+    private RuntimeException thrownBySaving;
+
+    private final IPlugin plugin = new IPlugin() {
+        @Override
+        public String namespace() { return "test"; }
+
+        @Override
+        public void register(EngineRegistry registry) {
+            registry.lifecycle().onSaving(save -> {
+                events.add("saving");
+                if (thrownBySaving != null)
+                    throw thrownBySaving;
+            }).onShutdown(() -> events.add("shutdown"));
+        }
+    };
+
+    // Runs an engine: the save played has 5 coins; returns the messages from WARNING
+    private List<LogEntry> run(Consumer<Engine> game) {
+        System.setProperty(EngineConfig.SOUND_PROPERTY, "silent");
+        Engine engine;
+        try {
+            engine = new Engine(new EngineConfig().setResourcesFolder(folder.resolve("resources").toString())
+                    .setPlayerDataFolder(folder.toString()).setLogFile(false).setMaxThreads(1).addPlugin(plugin));
+            assertEquals(ListError.NO_ERROR, engine.setupHeadless(new HeadlessEngineTest.RecordingSink()));
+        } finally {
+            System.clearProperty(EngineConfig.SOUND_PROPERTY);
+        }
+        OutputCapture.errorsOf(() -> {
+            game.accept(engine);
+            assertEquals(ListError.NO_ERROR, engine.shutdown(ListError.NO_ERROR));
+        });
+        return Stream.of(ELogLevel.WARNING, ELogLevel.ERROR)
+                .flatMap(level -> engine.problems().last(level, 10).stream())
+                .filter(entry -> "playerData".equals(entry.category())).collect(Collectors.toList());
+    }
+
+    private static GameSaves play(Engine engine) {
+        engine.saves().create("slot1").section("game").values().setInt("coins", 5);
+        return engine.saves();
+    }
+
+    private String disk(String slot) throws IOException {
+        Path file = folder.resolve("saves").resolve(slot + ".json");
+        return Files.exists(file) ? Files.readString(file) : null;
+    }
+
+    private void put(String slot, String content) throws IOException {
+        Files.createDirectories(folder.resolve("saves"));
+        Files.writeString(folder.resolve("saves").resolve(slot + ".json"), content);
+    }
+
+    private int coins(String slot) throws IOException {
+        String content = disk(slot);
+        assertNotNull(content, slot);
+        return GameSave.FromJson(new JSONObject(content)).section("game").values().getInt("coins", -1);
+    }
+
+    @Test
+    void offByDefault() throws IOException {
+        assertEquals(List.of(), run(engine -> assertFalse(play(engine).isWriteOnExit())));
+        assertNull(disk("slot1"));
+        assertEquals(List.of("shutdown"), events);
+    }
+
+    @Test
+    void writtenBeforeTheHooksOfTheShutdown() throws IOException {
+        assertEquals(List.of(), run(engine -> play(engine).setWriteOnExit(true)));
+        assertEquals(5, coins("slot1"));
+        assertEquals(List.of("saving", "shutdown"), events);
+    }
+
+    @Test
+    void nothingToWriteWithoutSavePlayed() {
+        assertEquals(List.of(), run(engine -> play(engine).setWriteOnExit(true).close()));
+        assertEquals(List.of("shutdown"), events);
+        assertFalse(Files.exists(folder.resolve("saves")));
+    }
+
+    @Test
+    void neverAfterAFailureOfTheEngine() throws IOException {
+        run(engine -> {
+            play(engine).setWriteOnExit(true);
+            engine.setFailed();
+        });
+        assertNull(disk("slot1"));
+        assertEquals(List.of("shutdown"), events);
+    }
+
+    @Test
+    void anotherSlotGivenByTheGame() throws IOException {
+        for (String occupant : new String[]{null, "{", new GameSave().toJson().toString()}) {
+            Files.deleteIfExists(folder.resolve("saves/auto.json"));
+            if (occupant != null)
+                put("auto", occupant);
+            run(engine -> assertEquals("auto", play(engine).setWriteOnExit(true).setExitSlot("auto").exitSlot()));
+            assertEquals(5, coins("auto"), occupant);
+            assertNull(disk("slot1"));
+        }
+        // Back to the slot played
+        run(engine -> play(engine).setWriteOnExit(true).setExitSlot("auto").setExitSlot(null));
+        assertEquals(5, coins("slot1"));
+    }
+
+    @Test
+    void aLaterSaveInTheSlotOfTheExitStays() throws IOException {
+        put("auto", LATER);
+        List<LogEntry> problems = run(engine -> play(engine).setWriteOnExit(true).setExitSlot("auto"));
+        assertEquals(LATER, disk("auto"));
+        assertNull(disk("slot1"));
+        assertEquals(1, problems.size(), problems.toString());
+        assertEquals(ELogLevel.WARNING, problems.get(0).level());
+        assertEquals(List.of("shutdown"), events);
+    }
+
+    // Neither empty nor damaged: maybe a whole save
+    @Test
+    void aSlotOfTheExitThatCannotBeReadStays() throws IOException {
+        Files.createDirectories(folder.resolve("saves/auto.json"));
+        List<LogEntry> problems = run(engine -> play(engine).setWriteOnExit(true).setExitSlot("auto"));
+        assertEquals(1, problems.size(), problems.toString());
+        assertEquals(ELogLevel.WARNING, problems.get(0).level());
+    }
+
+    @Test
+    void aSaveThatCannotBeCompletedKeepsThePreviousOneAndTheStopGoesOn() throws IOException {
+        String previous = new GameSave().toJson().toString();
+        put("auto", previous);
+        thrownBySaving = new IllegalStateException("broken on purpose (test)");
+        List<LogEntry> problems = run(engine -> play(engine).setWriteOnExit(true).setExitSlot("auto"));
+        assertEquals(previous, disk("auto"));
+        assertEquals(1, problems.size(), problems.toString());
+        assertEquals(ELogLevel.ERROR, problems.get(0).level());
+        assertEquals(List.of("saving", "shutdown"), events);
+    }
+}

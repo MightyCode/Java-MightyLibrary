@@ -420,6 +420,12 @@ public final class Engine implements IView {
     /** The slots of the saves of the player and the save played, kept from a scene to the next (null before the start). */
     public GameSaves saves() { return saves; }
 
+    // It failed (setup, uncaught exception of a step): what the game holds may be half changed, it is not saved
+    private boolean failed;
+
+    // By the loop, before the shutdown
+    void setFailed() { failed = true; }
+
     // Before each write of the save played: the scenes, then the plugins, which see what the scenes put in it
     private void completeSave(GameSave save) {
         for (Context context : contexts.getContexts()) {
@@ -1511,9 +1517,23 @@ public final class Engine implements IView {
         }
     }
 
+    // First: the scenes, their worlds and the plugins are still whole. A write that the unload of a scene asks later on
+    // the same slot takes the place of this one
+    private void writeSaveOnExit() {
+        if (saves == null || failed)
+            return;
+        try {
+            SavesAccess.saves().writeOnExit(saves);
+        } catch (RuntimeException e) {
+            // The release goes on
+            Logger.LogException("The write of the save played at the exit failed", e);
+        }
+    }
+
     private int release(int status) {
         // The GL objects of this engine are freed in its own share group, whichever engine ran before on the thread
         bindMainWindow();
+        writeSaveOnExit();
         lifecycle().shutdown();
 
         if (debugServer != null) {
