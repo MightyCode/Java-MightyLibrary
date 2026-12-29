@@ -16,6 +16,7 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -81,7 +82,7 @@ final class ReplayGenCom extends BaseCommand {
                 .then(literal("stop").executes("Stop the replay: the game goes on from there", context -> stop()));
     }
 
-    private static String stamp() { return LocalDateTime.now().format(STAMP); }
+    private static String stamp() { return LocalDateTime.now(ZoneId.systemDefault()).format(STAMP); }
 
     // For the completion: nothing to propose when they can't be read
     private List<String> names() {

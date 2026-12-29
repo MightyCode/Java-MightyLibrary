@@ -43,8 +43,11 @@ public final class ReplaysAccess {
 
         // ---- The engine ----
 
-        // The focus of the main window in the tick replayed, null when nothing is
-        Boolean focus(Replays replays);
+        // The ticks are those of a replay
+        boolean isReplaying(Replays replays);
+
+        // The focus of the main window in the tick replayed, while isReplaying
+        boolean isReplayFocused(Replays replays);
 
         // The engine stops on this exception (null without one): the run written in the folder of the player; null
         // when nothing was recorded or it can't be written

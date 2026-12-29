@@ -85,8 +85,11 @@ public final class Replay {
     /** Writes it in this file, its folder created, at once: never half written. */
     public void write(Path file) throws IOException {
         Path target = file.toAbsolutePath();
-        Files.createDirectories(target.getParent());
-        Path temporary = Files.createTempFile(target.getParent(), "replay", ".tmp");
+        Path folder = target.getParent();
+        if (folder == null)
+            throw new IOException("Not a file: " + file);
+        Files.createDirectories(folder);
+        Path temporary = Files.createTempFile(folder, "replay", ".tmp");
         try {
             try (DataOutputStream out = new DataOutputStream(
                     new BufferedOutputStream(Files.newOutputStream(temporary)))) {

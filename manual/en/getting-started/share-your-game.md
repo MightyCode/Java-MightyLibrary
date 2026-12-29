@@ -125,6 +125,9 @@ the path of the log to send you. To write this message yourself, in the language
 handler to [[api:EngineConfig#setFailureHandler|setFailureHandler]]: it receives an [[api:EngineFailure]] once the
 windows are closed.
 
+If you turned on the recording of the scenes for your testers, the message also gives the file of the run that failed:
+play it again on your computer to see the same error ([Replays](../guides/replays.md)).
+
 During the development there is no box and no call. Start the game with `-Dmightylib.errorDialog=true` to see it.
 
 ### Try it as a player
