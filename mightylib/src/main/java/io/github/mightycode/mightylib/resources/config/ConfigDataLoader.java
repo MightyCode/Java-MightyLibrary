@@ -1,6 +1,10 @@
 package io.github.mightycode.mightylib.resources.config;
 
+import io.github.mightycode.mightylib.main.ESafeState;
+import io.github.mightycode.mightylib.main.IContentCheck;
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.SafeContent;
+import io.github.mightycode.mightylib.main.SafeFile;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.ResourceException;
@@ -88,13 +92,16 @@ public final class ConfigDataLoader extends ResourceLoader {
         JSONObject player = new JSONObject();
         List<String> layers = new ArrayList<>();
         List<String> invalid = new ArrayList<>();
-        boolean invalidPlayer = false;
+
+        IResourceSource playerSource = playerSource(sources);
+        Path playerFile = playerSource == null ? null : playerSource.localFile(path).orElse(null);
+        SafeFile writer = writer(config, playerFile);
 
         for (IResourceSource source : sources.layers(path)) {
-            if (source.size(path) < 0)
+            // Read below, with its copy
+            if ((writer != null && source == playerSource) || source.size(path) < 0)
                 continue;
 
-            boolean isPlayer = ResourceSources.PLAYER_OWNER.equals(sources.owner(source));
             JSONObject layer;
             try {
                 layer = read(source, path);
@@ -102,23 +109,52 @@ public final class ConfigDataLoader extends ResourceLoader {
                 // The other layers keep their values
                 Logger.Warn(Logger.CATEGORY_CONFIG, "Config " + config.getDataName() + ": " + e.getMessage() + ", layer ignored");
                 invalid.add(path + " (" + source.name() + ")");
-                invalidPlayer |= isPlayer;
                 continue;
             }
 
             layers.add(source.name());
-            if (isPlayer)
+            if (source == playerSource)
                 ConfigData.MergeInto(player, layer);
             else
                 ConfigData.MergeInto(defaults, layer);
         }
 
-        Path playerFile = playerFile(sources, path);
-        config.setRead(defaults, player, layers, invalid, invalidPlayer, playerFile, writer(config, playerFile));
+        boolean refused = writer != null && !readPlayer(config, writer, playerSource.name(), player, layers, invalid);
+        config.setRead(defaults, player, layers, invalid, refused, playerFile, writer);
     }
 
-    // The data of the player that writes this file, null if it is not in its folder (read, never written)
-    private PlayerData writer(ConfigData config, Path playerFile) {
+    // The layer of the player or, if it is damaged or missing, its copy. False if the system refuses to read it
+    private static boolean readPlayer(ConfigData config, SafeFile file, String source, JSONObject player,
+                                      List<String> layers, List<String> invalid) {
+        String where = file.path() + " (" + source + ")";
+        SafeContent content;
+        try {
+            content = file.read();
+        } catch (IOException e) {
+            Logger.Warn(Logger.CATEGORY_CONFIG, "Config " + config.getDataName() + ": can't read the file " + where + ": "
+                    + e.getMessage() + ", layer ignored and not written");
+            invalid.add(where);
+            return false;
+        }
+
+        if (content.state() == ESafeState.BACKUP) {
+            Logger.Warn(Logger.CATEGORY_CONFIG, "Config " + config.getDataName() + ": " + where + " is damaged or missing,"
+                    + " the layer before its last change is used");
+        } else if (content.state() == ESafeState.DAMAGED) {
+            Logger.Warn(Logger.CATEGORY_CONFIG, "Config " + config.getDataName() + ": " + where + " is damaged and has no"
+                    + " valid copy, layer ignored");
+            invalid.add(where);
+        }
+        // Checked: it is a JSON object
+        content.text().ifPresent(text -> {
+            layers.add(source);
+            ConfigData.MergeInto(player, new JSONObject(text));
+        });
+        return true;
+    }
+
+    // The file of the data of the player, null if the layer is not in its folder (read, never written)
+    private SafeFile writer(ConfigData config, Path playerFile) {
         if (playerFile == null)
             return null;
 
@@ -134,7 +170,7 @@ public final class ConfigDataLoader extends ResourceLoader {
             return null;
         }
 
-        return playerData;
+        return playerData.safeFile(config.path(), IContentCheck.JSON);
     }
 
     private static JSONObject read(IResourceSource source, String path) {
@@ -148,11 +184,11 @@ public final class ConfigDataLoader extends ResourceLoader {
         }
     }
 
-    // The file of the player's layer, existing or not; null without layer of the player
-    private static Path playerFile(ResourceSources sources, String path) {
+    // Null without layer of the player
+    private static IResourceSource playerSource(ResourceSources sources) {
         for (IResourceSource source : sources.sources()) {
             if (ResourceSources.PLAYER_OWNER.equals(sources.owner(source)))
-                return source.localFile(path).orElse(null);
+                return source;
         }
 
         return null;

@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -160,7 +161,9 @@ class ConfigDataLayersTest {
         assertEquals(config.playerValues().toString(), written.toString());
         assertFalse(written.getJSONObject("video").has("width"));
         try (Stream<Path> files = Files.list(player.resolve("configs/test"))) {
-            assertEquals(1, files.count(), "no temporary file left");
+            assertEquals(List.of("display.json", "display.json.bak"),
+                    files.map(file -> file.getFileName().toString()).sorted().collect(Collectors.toList()),
+                    "no temporary file left");
         }
 
         // The default of the sources comes back
@@ -242,15 +245,60 @@ class ConfigDataLayersTest {
         assertEquals(1.5f, config.getFloat("gamma", 0f));
     }
 
-    // The player's file is kept as it is: nothing is written over it
+    // Cut in the middle by a crash of the system, or deleted: the changes of the player before the last one are kept
     @Test
-    void anInvalidPlayersLayerIsNotOverwritten() throws Exception {
+    void aDamagedOrMissingPlayersLayerIsReadFromItsCopy() throws Exception {
+        ConfigData config = load();
+        config.set("video.width", 640).get(5, TimeUnit.SECONDS);
+        config.set("gamma", 3).get(5, TimeUnit.SECONDS);
+        Path file = player.resolve(ConfigData.PathOf(NAME));
+
+        Files.writeString(file, "{\"gamma\": 3, \"vid");
+        config = load();
+        assertEquals(1.5f, config.getFloat("gamma", 0f));
+        assertEquals(640, config.getInt("video.width", 0));
+        assertEquals(List.of(), config.invalidLayers());
+        assertEquals(3, config.layers().size());
+
+        // Written again: the damaged content is put aside, the copy stays the valid one
+        config.set("gamma", 4).get(5, TimeUnit.SECONDS);
+        assertEquals(4, playerFile().getInt("gamma"));
+        assertEquals(640, playerFile().getJSONObject("video").getInt("width"));
+        assertEquals("{\"gamma\": 3, \"vid", Files.readString(file.resolveSibling("display.json.invalid")));
+
+        Files.delete(file);
+        config = load();
+        assertEquals(1.5f, config.getFloat("gamma", 0f));
+        assertEquals(640, config.getInt("video.width", 0));
+    }
+
+    // Without copy, the changes are lost but the next ones are saved, what the file held put aside
+    @Test
+    void aDamagedPlayersLayerWithoutCopyIsPutAsideByTheNextChange() throws Exception {
         write(player, "{ broken", 2_000_000);
         ConfigData config = load();
+        assertEquals(1f, config.getFloat("gamma", 0f));
+        assertEquals(1, config.invalidLayers().size());
+
+        config.set("gamma", 2).get(5, TimeUnit.SECONDS);
+        assertEquals(2f, config.getFloat("gamma", 0f));
+        assertEquals(2, playerFile().getInt("gamma"));
+        assertEquals("{ broken", Files.readString(player.resolve(ConfigData.PathOf(NAME) + ".invalid")));
+    }
+
+    // What the file holds is unknown: nothing is written over it
+    @Test
+    void aPlayersLayerTheSystemRefusesToReadIsNotWritten() throws Exception {
+        write(player, "{ broken", 2_000_000);
+        // Its copy, needed here: a folder is not readable as a file, on every system
+        Files.createDirectory(player.resolve(ConfigData.PathOf(NAME) + ".bak"));
+        ConfigData config = load();
+        assertEquals(1, config.invalidLayers().size());
 
         config.set("gamma", 2).get(5, TimeUnit.SECONDS);
         assertEquals(2f, config.getFloat("gamma", 0f));
         assertEquals("{ broken", Files.readString(player.resolve(ConfigData.PathOf(NAME))));
+        assertFalse(Files.exists(player.resolve(ConfigData.PathOf(NAME) + ".invalid")));
     }
 
     @Test
