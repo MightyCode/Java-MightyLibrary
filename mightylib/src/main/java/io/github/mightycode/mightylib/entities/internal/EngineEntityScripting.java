@@ -58,6 +58,14 @@ public final class EngineEntityScripting {
                 .entityMethod(Entity.class, "moveBy", ScriptSignature.of("Moves the entity, units")
                                 .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER),
                         (entity, call) -> entity.moveBy((float) call.number(0), (float) call.number(1)))
+                .entityMethod(Entity.class, "isAlwaysActive", ScriptSignature.of("The entity is updated even out of the "
+                                + "active area of its world").returns("always", EScriptType.BOOLEAN),
+                        (entity, call) -> call.result(entity.isAlwaysActive()))
+                .entityMethod(Entity.class, "setAlwaysActive", ScriptSignature.of("Updates the entity even out of the "
+                                + "active area of its world, from the next update. An entity out of this area is no "
+                                + "longer updated, but its body keeps its velocity")
+                                .argument("always", EScriptType.BOOLEAN),
+                        (entity, call) -> entity.setAlwaysActive(call.bool(0)))
                 .entityMethod(Entity.class, "name", ScriptSignature.of("The name, nil for none")
                         .returnsOptional("name", EScriptType.STRING), (entity, call) -> call.result(entity.name()))
                 .entityMethod(Entity.class, "id", ScriptSignature.of("The identifier map#object, nil for an "
