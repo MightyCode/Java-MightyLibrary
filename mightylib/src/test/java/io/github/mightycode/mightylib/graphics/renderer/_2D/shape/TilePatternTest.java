@@ -10,12 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // A pattern of tiles made from the clips of a set, and what it refuses
 class TilePatternTest {
-    // Three tiles of 16 x 16 on a row, the last one of two frames, then one of 8 x 16
+    // Three tiles of 16 x 16 on a row, the last one of two frames, then one of 8 x 16 and one without width
     private static final AnimationSetData SET = new AnimationSetData("tiles", null).setContent("sheet", List.of(
             AnimationClip.builder("tile0").frame(0, 0, 16, 16, 1).build(),
             AnimationClip.builder("tile1").frame(16, 0, 16, 16, 1).build(),
             AnimationClip.builder("tile2").frame(32, 0, 16, 16, 1).frame(0, 16, 16, 16, 1).build(),
-            AnimationClip.builder("half").frame(48, 0, 8, 16, 1).build()));
+            AnimationClip.builder("half").frame(48, 0, 8, 16, 1).build(),
+            AnimationClip.builder("flat").frame(56, 0, 0, 16, 1).build()));
 
     private static void refused(String message, Runnable action) {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, action::run);
@@ -56,9 +57,10 @@ class TilePatternTest {
         refused("at least one tile", () -> TilePattern.of(SET, 2, TilePattern.EMPTY, TilePattern.EMPTY));
         refused("at least 1 column", () -> TilePattern.of(SET, 0, 1));
         refused("3 tiles do not fill rows of 2", () -> TilePattern.of(SET, 2, 0, 1, 2));
-        refused("no tile 4 in the set tiles, of 4 tiles", () -> TilePattern.of(SET, 1, 4));
+        refused("no tile 5 in the set tiles, of 5 tiles", () -> TilePattern.of(SET, 1, 5));
         refused("no tile -2", () -> TilePattern.of(SET, 1, -2));
         refused("same size: half is 8 x 16, the first one 16 x 16", () -> TilePattern.of(SET, 2, 0, 3));
+        refused("a tile has a size: flat is 0 x 16", () -> TilePattern.of(SET, 2, 4, 0));
 
         TilePattern square = TilePattern.of(SET, 2, 0, 1, 1, 0);
         refused("at least 0", () -> square.withBorders(0, -1, 0, 0));

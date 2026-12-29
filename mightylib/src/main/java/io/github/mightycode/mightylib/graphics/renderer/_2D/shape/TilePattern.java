@@ -49,7 +49,7 @@ public final class TilePattern {
      * @param clips   the index of each clip in the set from 0 (the id of a tile of Tiled), {@link #EMPTY} for a cell
      *                that stays empty
      * @throws IllegalArgumentException without any tile, for a number of tiles that is not a multiple of the columns,
-     *                                  an index the set does not have, or tiles of different sizes
+     *                                  an index the set does not have, or tiles of different sizes or without size
      */
     public static TilePattern of(AnimationSetData set, int columns, int... clips) {
         Objects.requireNonNull(set, "set");
@@ -67,6 +67,9 @@ public final class TilePattern {
                         + set.clipCount() + " tiles");
             AnimationClip clip = set.clip(clips[i]);
             Vector4i frame = clip.frame(0).getFramePositionReference();
+            if (frame.z <= 0 || frame.w <= 0)
+                throw new IllegalArgumentException("a tile has a size: " + clip.name() + " is " + frame.z + " x "
+                        + frame.w);
             if (width == 0) {
                 width = frame.z;
                 height = frame.w;
