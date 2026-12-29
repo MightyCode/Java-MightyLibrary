@@ -147,8 +147,9 @@ class MapWorldPreloaderTest {
     void aMapOutOfTheWorldIsHeldAlone() throws Exception {
         MapWorldPreloader preloader = loaded("hall");
         List<LogEntry> warnings = new CopyOnWriteArrayList<>();
+        // Those of the preloader only: the workers may still read the maps around hall, and warn about their tile sets
         ILogListener listener = entry -> {
-            if (entry.level() == ELogLevel.WARNING)
+            if (entry.level() == ELogLevel.WARNING && entry.message().contains("neighbours"))
                 warnings.add(entry);
         };
         Logger.AddListener(listener);
