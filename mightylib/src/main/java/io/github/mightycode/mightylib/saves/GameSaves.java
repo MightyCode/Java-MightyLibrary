@@ -47,6 +47,8 @@ public final class GameSaves {
     // Both null when no save is played
     private GameSave current;
     private String currentSlot;
+    // The write that put it in the place of another save in its slot; null when there was none, or once it is done
+    private CompletableFuture<Void> replacement;
     // beforeWrite runs
     private boolean preparing;
     private boolean writeOnExit;
@@ -167,6 +169,7 @@ public final class GameSaves {
     private void play(String slot, GameSave save) {
         currentSlot = slot;
         current = save;
+        replacement = null;
     }
 
     /** True when a save is played. */
@@ -205,7 +208,8 @@ public final class GameSaves {
      * Writes the save played in another slot, which becomes its own: the next writes go there, the slot it leaves
      * keeps its last version. In its own slot, the same as {@link #write()}.
      *
-     * @param replace true to erase first the save of a slot that is not empty, its copy included
+     * @param replace true to write over the save of a slot that is not empty: its copy is deleted, and it is lost once
+     *                the new one is written
      * @throws IllegalStateException when no save is played, or if the slot is not empty and replace is false
      */
     public CompletableFuture<Void> writeAs(String slot, boolean replace) {
@@ -229,7 +233,7 @@ public final class GameSaves {
         return write(slot, replace && exists(slot), move);
     }
 
-    private CompletableFuture<Void> write(String slot, boolean erase, boolean move) {
+    private CompletableFuture<Void> write(String slot, boolean replace, boolean move) {
         String content;
         preparing = true;
         try {
@@ -243,13 +247,19 @@ public final class GameSaves {
             preparing = false;
         }
 
-        SafeFile file = file(slot);
-        // Deleted, not only replaced: its version would become the copy of another game
-        CompletableFuture<Void> erased = erase ? file.delete() : null;
-        CompletableFuture<Void> written = file.write(content);
+        // The save replaced must not become the copy of another game: neither now, nor at the next write if this one fails
+        boolean replaces = replace || (slot.equals(currentSlot) && isReplacementToDo());
+        CompletableFuture<Void> written = replaces ? file(slot).replace(content) : file(slot).write(content);
         if (move)
             currentSlot = slot;
-        return erased == null ? written : CompletableFuture.allOf(erased, written);
+        if (slot.equals(currentSlot))
+            replacement = replaces ? written : null;
+        return written;
+    }
+
+    // Not done yet, or failed: the slot may still hold the other save
+    private boolean isReplacementToDo() {
+        return replacement != null && (!replacement.isDone() || replacement.isCompletedExceptionally());
     }
 
     /**
@@ -270,7 +280,8 @@ public final class GameSaves {
     /**
      * Whether the save played is also written when the game stops (window closed, exit asked, Ctrl+C, end of the
      * session), false by default. It is written first, the scene still whole; not after a failure of the game, whose
-     * state may be half changed. It may change at any time: false during a fight that must not be saved.
+     * state may be half changed, nor when the game calls System.exit itself instead of asking the exit to its scene
+     * manager. It may change at any time: false during a fight that must not be saved.
      */
     public GameSaves setWriteOnExit(boolean writeOnExit) {
         this.writeOnExit = writeOnExit;

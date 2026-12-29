@@ -177,7 +177,17 @@ public final class PlayerData {
 
     // A null content: a delete. The check: of a SafeFile, whose copies follow the file; null for the file alone
     CompletableFuture<Void> request(Path file, byte[] content, IContentCheck check) {
+        return request(file, new Operation(logical(file), content, check));
+    }
+
+    // Of a SafeFile: a content that is not the next version of the file, whose copies are deleted
+    CompletableFuture<Void> requestReplacement(Path file, byte[] content, IContentCheck check) {
         Operation operation = new Operation(logical(file), content, check);
+        operation.copiesFirst = true;
+        return request(file, operation);
+    }
+
+    private CompletableFuture<Void> request(Path file, Operation operation) {
         CompletableFuture<Void> future = new CompletableFuture<>();
 
         // The log of the engine is written there (LogFile): a write of the game would mix with it or be rotated away
@@ -198,7 +208,7 @@ public final class PlayerData {
                 if (queue.next != null) {
                     operation.futures.addAll(queue.next.futures);
                     // Except the copies of a deleted SafeFile: they would become the ones of the new file
-                    operation.copiesFirst = queue.next.deletesCopies();
+                    operation.copiesFirst |= queue.next.deletesCopies();
                 }
                 operation.futures.add(future);
                 queue.next = operation;
@@ -276,8 +286,12 @@ public final class PlayerData {
 
             synchronized (lock) {
                 queue.running = null;
-                if (failure != null)
+                if (failure != null) {
                     addFailure(operation, failure);
+                    // What it had to remove may still be there, and would become the copy of the next content
+                    if (operation.deletesCopies() && queue.next != null)
+                        queue.next.copiesFirst = true;
+                }
             }
 
             if (failure == null) {
@@ -291,16 +305,15 @@ public final class PlayerData {
     }
 
     private void execute(Path file, Operation operation) throws IOException {
-        if (operation.copiesFirst)
-            disk.deleteSafe(file);
-
-        if (operation.check == null) {
-            if (operation.content == null)
-                disk.delete(file);
+        if (operation.content == null) {
+            if (operation.deletesCopies())
+                disk.deleteSafe(file);
             else
-                disk.write(file, operation.content);
-        } else if (operation.content == null) {
-            disk.deleteSafe(file);
+                disk.delete(file);
+        } else if (operation.copiesFirst) {
+            disk.replaceSafe(file, operation.content);
+        } else if (operation.check == null) {
+            disk.write(file, operation.content);
         } else {
             disk.writeSafe(file, operation.content, operation.check);
         }
@@ -558,7 +571,8 @@ public final class PlayerData {
         final byte[] content;
         // Of the SafeFile that asked it, null for PlayerData
         final IContentCheck check;
-        // It replaced the delete of a SafeFile, done just before it
+        // The copies are deleted before it: it takes the place of another content (SafeFile.replace), or of a delete of
+        // a SafeFile that was not done
         boolean copiesFirst;
         // Of this operation and of the ones it replaced
         final List<CompletableFuture<Void>> futures = new ArrayList<>(1);

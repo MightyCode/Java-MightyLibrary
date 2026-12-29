@@ -35,10 +35,11 @@ class GameSavesTest {
     // What the scenes put in the save before each write
     private Consumer<GameSave> beforeWrite = save -> {};
     private GameSaves saves;
+    private boolean diskRefuses;
 
     private GameSaves saves() {
         if (saves == null) {
-            PlayerData data = PlayerDataTestAccess.withExecutor(folder, executor);
+            PlayerData data = PlayerDataTestAccess.withDisk(folder, executor, () -> diskRefuses);
             saves = new GameSaves(data, save -> beforeWrite.accept(save));
         }
         return saves;
@@ -295,6 +296,27 @@ class GameSavesTest {
         assertEquals(2, coinsOnDisk("b.json.bak"));
         done(saves().writeAs("c", false));
         assertEquals("c", saves().currentSlot());
+    }
+
+    @Test
+    void aReplacementThatFailsKeepsTheOtherSaveWhichNeverBecomesTheCopy() throws IOException {
+        put("b.json", save(100));
+        put("b.json.bak", save(99));
+        play("a", 1);
+        diskRefuses = true;
+        CompletableFuture<Void> moved = saves().writeAs("b", true);
+        logged(executor::runAll);
+        assertTrue(moved.isCompletedExceptionally());
+        assertEquals("b", saves().currentSlot());
+        assertEquals(100, coinsOnDisk("b.json"));
+
+        diskRefuses = false;
+        done(saves().write());
+        assertEquals(1, coinsOnDisk("b.json"));
+        assertNull(disk("b.json.bak"));
+        saves().current().section("game").values().setInt("coins", 2);
+        done(saves().write());
+        assertEquals(1, coinsOnDisk("b.json.bak"), "its own versions are kept again");
     }
 
     @Test

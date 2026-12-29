@@ -315,6 +315,48 @@ class SafeFileTest {
     }
 
     @Test
+    void aReplacementKeepsNothingOfWhatWasThere() throws IOException {
+        put(PATH, V2);
+        put(BACKUP, V1);
+        put(INVALID, DAMAGED);
+        PlayerData data = data();
+        SafeFile file = safe(data);
+        CompletableFuture<Void> replaced = file.replace(V3);
+        assertEquals(List.of(PATH), data.list("saves"));
+        assertRead(ESafeState.VALID, V3, 0, file);
+        executor.runAll();
+        replaced.join();
+        assertDisk(V3, null, null);
+        write(file, V1);
+        assertDisk(V1, V3, null);
+    }
+
+    // The old content is still there when the next one, already asked, is written
+    @Test
+    void aDeleteThatFailsLeavesNothingToTheNextFileEither() throws IOException {
+        put(PATH, V2);
+        SafeFile[] file = new SafeFile[1];
+        PlayerFiles.Disk disk = new PlayerFiles.Disk() {
+            private boolean failed;
+
+            @Override
+            void delete(Path deleted) throws IOException {
+                if (!failed) {
+                    failed = true;
+                    file[0].write(V3);
+                    throw new IOException("Refused on purpose (test)");
+                }
+                super.delete(deleted);
+            }
+        };
+        file[0] = safe(new PlayerData(folder, executor, new PlayerFiles(disk)));
+        CompletableFuture<Void> deleted = file[0].delete();
+        logged(executor::runAll);
+        assertTrue(deleted.isCompletedExceptionally());
+        assertDisk(V3, null, null);
+    }
+
+    @Test
     void theListFollowsTheDelete() throws IOException {
         put(PATH, DAMAGED);
         put(BACKUP, V1);
@@ -387,6 +429,20 @@ class SafeFileTest {
                 assertRead(ESafeState.VALID, V3, 0, safe(data()));
             assertEquals(V1, disk(BACKUP));
         }
+    }
+
+    @Test
+    void aReplacementStoppedLeavesTheWholeFile() throws IOException {
+        for (int changes = 0; changes <= 3; ++changes) {
+            put(PATH, V2);
+            put(BACKUP, V1);
+            put(INVALID, DAMAGED);
+            CompletableFuture<Void> replaced = stoppingAfter(changes).replace(V3);
+            logged(executor::runAll);
+            assertEquals(changes < 3, replaced.isCompletedExceptionally());
+            assertRead(ESafeState.VALID, changes < 3 ? V2 : V3, 0, safe(data()));
+        }
+        assertDisk(V3, null, null);
     }
 
     @Test
