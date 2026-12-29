@@ -456,6 +456,39 @@ public final class TileMap extends SingleSourceDataType {
         return Collections.unmodifiableList(oriented);
     }
 
+    /**
+     * The type of a tile by its names, for the layers of this map as it is now: it changes with the tile sets of the map.
+     *
+     * @param tileset     the name of a tile set that a tile layer of the map draws; {@code #name} for one written in the
+     *                    map
+     * @param tile        its place in the tile set, from 0, without orientation
+     * @param orientation flip * 4 + rotation, 0 as drawn ({@link TileSet#getOrientedId})
+     * @return -1 when the map has no such tile, or its tile set does not use this orientation
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public int tileType(String tileset, int tile, int orientation) {
+        for (int index = 0; index < tileSetAtlas.getNumberTileset(); ++index) {
+            TileSet tileSet = tileSetAtlas.getTileSet(index);
+            if (!tileSet.getDataName().equals(tileset) && !tilesetName(index).equals(tileset))
+                continue;
+
+            Vector2i tiles = tileSet.tilesNumberAxis();
+            boolean oriented = orientation >= 0 && orientation < 16
+                    && (orientation % 4 == 0 || tileSet.usesRotation()) && (orientation < 4 || tileSet.usesFlip());
+            if (tile < 0 || tile >= tiles.x * tiles.y || !oriented)
+                return -1;
+            return tileSetAtlas.getStartId(index) + tileSet.getOrientedId(tile, orientation);
+        }
+        return -1;
+    }
+
+    // The name of a tile set of the atlas for the changes of the map: one written in the map without the name of the
+    // map, which a save may rename
+    String tilesetName(int index) {
+        String name = tileSetAtlas.getTileSet(index).getDataName();
+        return name.startsWith(getDataName() + "#") ? name.substring(getDataName().length()) : name;
+    }
+
     public Vector2i getMapSize() { return new Vector2i(mapSize); }
 
     public int mapHeight() { return mapSize.y; }

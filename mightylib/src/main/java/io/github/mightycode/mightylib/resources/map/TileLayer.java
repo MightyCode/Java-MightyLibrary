@@ -36,6 +36,14 @@ public final class TileLayer extends MapLayer {
         return tiles[y][x];
     }
 
+    // For an instance of the map that changes them
+    int[][] copyTiles() {
+        int[][] copy = new int[tiles.length][];
+        for (int y = 0; y < tiles.length; ++y)
+            copy[y] = tiles[y].clone();
+        return copy;
+    }
+
     public Vector2i mapSize(){
         return new Vector2i(mapSize);
     }
