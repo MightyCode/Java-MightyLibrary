@@ -52,8 +52,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * in A and B a sky (an image layer, repeated) and hills (tinted tiles) in parallax, a wall in front of the player that
  * fades when the player is behind it, in C crates (a Tiled template) on half tiles and quarters, the grass of the
  * layer Front over them and the player.
- * What the rooms remember and the gems are in the save of the player, slot java-platformer (saves show). The sample game in Java, next to
- * LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}. Everything that moves
+ * What the rooms remember and the gems are in the save of the player, slot java-platformer (saves show). The sample
+ * game in Java, next to LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}. Everything that moves
  * is drawn between two ticks (the bodies, the entities, the camera); a slow motion at 0.25 and the switch of the
  * interpolation compare it with the state of the tick. The rooms are placed in a world of Tiled
  * (tiled/entitiesWorld.world): only the current room and its neighbours are loaded (a MapWorldPreloader), and an exit

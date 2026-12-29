@@ -95,7 +95,7 @@ worker, and the version before stays next to it: a file damaged by a crash gives
 game. A slot the engine can't read is never written over: `create` refuses it until you call `delete`, because only the
 player can decide to lose a save. What lives only in your scene, such as the position of the player, goes in the save
 from [[api:Scene#onSaving|onSaving]], called before each write. With `setWriteOnExit(true)` the save played is also
-written when the game stops.
+written when the game stops, but not after a failure of the game, nor when your code calls `System.exit`.
 
 [[api:EntityStates#resetMap|resetMap(name)]] forgets what one room remembers: the key that makes a room new again.
 
