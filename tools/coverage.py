@@ -23,6 +23,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ci_inputs  # noqa: E402
 import scenario  # noqa: E402
 
 ROOT = scenario.ROOT
@@ -66,8 +67,18 @@ def gh(*arguments):
     return result.stdout.strip()
 
 
+def run_of_same_code():
+    """The last run that measured the code of HEAD: the run of a commit whose code was already tested has no report."""
+    commits = ci_inputs.same_inputs()
+    found = gh("api", "repos/{owner}/{repo}/actions/artifacts?name=" + ARTIFACT + "&per_page=100", "--jq",
+               '.artifacts[] | select(.expired | not) | "\\(.workflow_run.id) \\(.workflow_run.head_sha)"')
+    return next((line.split()[0] for line in found.splitlines() if line.split()[1] in commits), None)
+
+
 def from_ci(run):
     """Downloads the artifact coverage of a run (by default the last completed run of the branch), returns its report."""
+    if not run:
+        run = run_of_same_code()
     if not run:
         branch = subprocess.run(["git", "branch", "--show-current"], cwd=ROOT, capture_output=True,
                                 text=True).stdout.strip()

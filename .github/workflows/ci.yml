@@ -3,22 +3,53 @@ name: CI
 # Every push (topic branches included): the checks of a pull request are those of its last commit
 on: push
 
+# A push on a topic branch stops the run of the push before it, that nobody waits for any more. On dev and master, each
+# run is in its own group: it goes to its end
+concurrency:
+  group: ci-${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/master') && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Whether a green run already tested the same code (a commit of docs, the merge of a green branch in a dev that did not
+  # move): the jobs test and coverage are then skipped, and the run is green (tools/ci_inputs.py)
+  inputs:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.inputs.outputs.tested }}
+    steps:
+      # The history without the files, and tools/ only
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: tools
+      - id: inputs
+        run: python3 tools/ci_inputs.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # The tests of the engine, in parts of about the same time that run at once, each on its runner: the slowest one is
-  # the time of the CI, and a class that draws a lot is worth moving to another part. Every test is in one part:
-  # - engine: the library and the test kit;
+  # the time of the CI, and a class that draws a lot is worth moving to another part (the summary of each part lists its
+  # slowest tests). Every test is in one part:
+  # - library: the library;
+  # - kit: the test kit;
   # - demo: the demo without Stress2DGLTest;
   # - examples: Stress2DGLTest (thousands of objects drawn by the processor), the examples of the manual, the lesson
   test:
+    needs: inputs
+    if: needs.inputs.outputs.tested == ''
     strategy:
       # The other parts tell what they found
       fail-fast: false
       matrix:
-        part: [engine, demo, examples]
+        part: [library, kit, demo, examples]
     # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
     # of runner generates that series again in the same commit (tools/references.py --from-ci)
     runs-on: ubuntu-24.04
-    # A part takes less than 10 minutes: a test engine that never ends its loading fails every next test after its
+    # A part takes about 5 minutes: a test engine that never ends its loading fails every next test after its
     # wait, without limit for hours
     timeout-minutes: 30
     env:
@@ -68,24 +99,30 @@ jobs:
         if: matrix.part == 'demo'
         run: python3 tools/demo_assets.py
 
-      # Profile coverage: JaCoCo records the tests of the library, of the kit and of the demo (job coverage)
-      - name: Library and test kit
-        if: matrix.part == 'engine'
-        run: xvfb-run -a mvn -B -P coverage verify -pl mightylib,mightylib-test -am $REQUIRED
+      # Profile coverage: JaCoCo records the tests of the library, of the kit and of the demo (job coverage).
+      # mightylib.test.forks: the JVMs that share the classes, on the 4 processors of the runner; one less where most
+      # of the tests draw (llvmpipe has its own threads)
+      - name: Library
+        if: matrix.part == 'library'
+        run: xvfb-run -a mvn -B -P coverage verify -pl mightylib -am -Dmightylib.test.forks=4 $REQUIRED
       # The library and the kit built without their tests, installed in the local Maven repository of the runner: the
-      # demo and the examples are compiled and tested against their jars, as another project would use them
+      # kit, the demo and the examples are compiled and tested against their jars, as another project would use them
       - name: Engine installed
-        if: matrix.part != 'engine'
+        if: matrix.part != 'library'
         run: mvn -B install -DskipTests
+      - name: Test kit
+        if: matrix.part == 'kit'
+        run: xvfb-run -a mvn -B -P coverage verify -pl mightylib-test -Dmightylib.test.forks=3 $REQUIRED
       - name: Demo
         if: matrix.part == 'demo'
-        run: xvfb-run -a mvn -B -P coverage verify -pl demo '-Dtest=*Test,!Stress2DGLTest' $REQUIRED
+        run: xvfb-run -a mvn -B -P coverage verify -pl demo '-Dtest=*Test,!Stress2DGLTest' -Dmightylib.test.forks=3 $REQUIRED
       - name: Stress scene of the demo
         if: matrix.part == 'examples'
         run: xvfb-run -a mvn -B -P coverage verify -pl demo -Dtest=Stress2DGLTest $REQUIRED
+      # A single JVM: the parallel execution of JUnit, that a game may ask for, stays used by a whole module
       - name: Examples of the manual
         if: matrix.part == 'examples'
-        run: xvfb-run -a mvn -B verify -pl manual/examples $REQUIRED
+        run: xvfb-run -a mvn -B verify -pl manual/examples -Dmightylib.test.forks=1 $REQUIRED
       # The game of the getting started lesson (manual/getting-started), built as its reader does: the engine
       # installed in the local Maven repository, then the game verified against it (its test with the kit, GL required)
       - name: Game of the getting started lesson
@@ -108,7 +145,7 @@ jobs:
             "scene ReferenceShapesText2D" wait-loaded "scene Sound2D" wait-loaded "scene LuaScripts2D" wait-loaded sleep:1 \
             "scene ReferenceSVG2D" wait-loaded screenshot
       - name: Archives of the game folders
-        if: matrix.part != 'engine'
+        if: matrix.part == 'demo' || matrix.part == 'examples'
         uses: actions/upload-artifact@v4
         with:
           name: game-folder-${{ matrix.part }}
@@ -120,6 +157,10 @@ jobs:
       - name: Log of a game folder that failed
         if: failure()
         run: cat target/scenario.log || true
+
+      - name: Slowest tests
+        if: always()
+        run: python3 tools/slowest_tests.py --markdown >> "$GITHUB_STEP_SUMMARY" || true
 
       # The images of the failed comparisons (actual, expected, diff) of the demo and of the kit, per module and key
       # (<module>/target/references/<key>/): read them, or take the actual ones as the new series with
