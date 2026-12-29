@@ -22,7 +22,7 @@ import java.util.Optional;
  */
 public final class SaveMenu {
     static final String GAME = "mygame";
-    static final String EXIT_SLOT = "auto";
+    static final String EXIT = "-exit";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
             .withZone(ZoneId.systemDefault());
 
@@ -30,10 +30,15 @@ public final class SaveMenu {
     private SlotList slots;
 
     // @start region=exit
-    // Once, at the start of the game: closing the window writes the game played in a slot apart, those of the player
-    // keep what they wrote themselves
-    static void writeAtTheExit(GameSaves saves) {
-        saves.setWriteOnExit(true).setExitSlot(EXIT_SLOT);
+    // At each game played: closing the window writes it in a slot apart, the one of the player keeps what they wrote
+    // themselves. One by game ("slot1-exit"): the exit of a game never writes over the one of another game
+    private void writeAtTheExit() {
+        saves.setWriteOnExit(true).setExitSlot(saves.currentSlot() + EXIT);
+    }
+
+    // The slot of the player: "slot1" for "slot1-exit"
+    private static String playedSlot(String slot) {
+        return slot.endsWith(EXIT) ? slot.substring(0, slot.length() - EXIT.length()) : slot;
     }
     // @end
 
@@ -54,10 +59,9 @@ public final class SaveMenu {
     // At each frame, nothing is read here
     List<String> lines() {
         List<String> lines = new ArrayList<>();
-        for (SlotEntry slot : slots.entries()) {
-            if (!slot.name().equals(EXIT_SLOT))
-                lines.add(slot.name() + ": " + describe(slot));
-        }
+        // The one of an exit has its line: it may be all there is of a game the player never wrote
+        for (SlotEntry slot : slots.entries())
+            lines.add(slot.name() + ": " + describe(slot));
         return lines;
     }
 
@@ -94,19 +98,17 @@ public final class SaveMenu {
         return slots.isDone() && slots.latest().isPresent();
     }
 
-    // The save written at the exit goes on in the slot of the player; any other, a copy too, in the slot that holds it.
-    // False when it can't be played: the menu stays
     boolean continueLatest() throws IOException {
-        SlotEntry latest = slots.latest().orElseThrow();
-        String slot = latest.name();
-        if (slot.equals(EXIT_SLOT) && latest.summary().slot() != null)
-            slot = latest.summary().slot();
-        return play(latest.name(), slot);
+        return play(slots.latest().orElseThrow().name());
     }
 
-    private boolean play(String read, String played) throws IOException {
+    // The button of a line too. The save written at the exit goes on in the slot of the player, any other in the slot
+    // that holds it. False when it can't be played: the menu stays
+    boolean play(String slot) throws IOException {
         try {
-            SaveResult result = saves.load(read, played);
+            SaveResult result = saves.load(slot, playedSlot(slot));
+            if (result.hasSave())
+                writeAtTheExit();
             return result.hasSave();
         } catch (IllegalStateException e) {
             // Another game took the slot since: it is not written over
@@ -115,33 +117,30 @@ public final class SaveMenu {
     }
     // @end
 
-    // The button of a line
-    boolean play(String slot) throws IOException {
-        return play(slot, slot);
-    }
-
     boolean isReading() {
         return !slots.isDone();
     }
 
     // @start region=new
-    // The first slot that is free; empty when the player must delete a game first
+    // The first slot that is free, for its exit too; empty when the player must delete a game first
     Optional<GameSave> newGame(int count) {
         for (int i = 1; i <= count; ++i) {
-            if (!saves.exists("slot" + i))
-                return Optional.of(saves.create("slot" + i));
+            String slot = "slot" + i;
+            if (!saves.exists(slot) && !saves.exists(slot + EXIT)) {
+                GameSave save = saves.create(slot);
+                writeAtTheExit();
+                return Optional.of(save);
+            }
         }
         return Optional.empty();
     }
     // @end
 
     // @start region=delete
-    // Once the player agreed. The save of the exit goes with the game it comes from, or "Continue" would bring it back
-    void delete(String slot) throws IOException {
-        SlotEntry exit = saves.readSummary(EXIT_SLOT);
-        if (exit.hasSummary() && slot.equals(exit.summary().slot()))
-            saves.delete(EXIT_SLOT);
-        saves.delete(slot);
+    // Once the player agreed. The save of its exit goes with a game, or "Continue" would bring it back
+    void delete(String slot) {
+        saves.delete(playedSlot(slot));
+        saves.delete(playedSlot(slot) + EXIT);
         // The deletions asked are seen, even if the disk has not done them yet
         slots = saves.readList();
     }

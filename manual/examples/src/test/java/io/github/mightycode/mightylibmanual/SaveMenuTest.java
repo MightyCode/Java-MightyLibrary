@@ -50,7 +50,7 @@ class SaveMenuTest {
     private void exit(String room) {
         engine.supply(() -> {
             SaveMenu.summarize(saves.current(), room);
-            return saves.writeCopy(SaveMenu.EXIT_SLOT, true);
+            return saves.writeCopy(saves.currentSlot() + SaveMenu.EXIT, true);
         }).join();
         engine.run(saves::close);
     }
@@ -59,7 +59,6 @@ class SaveMenuTest {
         return engine.playerDataFolder().resolve("saves").resolve(slot + ".json");
     }
 
-    // Two writes in a row may have the same date, to the millisecond
     private String makeOlder(String slot) throws IOException {
         String content = Files.readString(file(slot));
         String older = content.replaceFirst("\"date\": \"\\d+", "\"date\": \"2000");
@@ -94,11 +93,12 @@ class SaveMenuTest {
         exit("Sky");
 
         List<String> lines = open().lines();
-        assertEquals(4, lines.size(), lines::toString);
+        assertEquals(5, lines.size(), lines::toString);
         assertTrue(lines.get(0).matches("slot1: Cave, \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d, 1:02"), lines.get(0));
         assertTrue(lines.get(1).startsWith("slot2: Tower, "), lines.get(1));
-        assertEquals("slot3: damaged", lines.get(2));
-        assertEquals("slot4: unknown (update the game to play it)", lines.get(3));
+        assertTrue(lines.get(2).startsWith("slot2-exit: Sky, "), lines.get(2));
+        assertEquals("slot3: damaged", lines.get(3));
+        assertEquals("slot4: unknown (update the game to play it)", lines.get(4));
     }
 
     @Test
@@ -106,12 +106,12 @@ class SaveMenuTest {
         assertFalse(open().canContinue());
         write("slot1", "Cave", 10);
         exit("Tower");
-        makeOlder("slot1");
 
         SaveMenu menu = open();
         assertTrue(menu.canContinue());
         assertTrue(engine.supply(() -> continued(menu)));
         assertEquals("slot1", saves.currentSlot());
+        assertEquals("slot1-exit", saves.exitSlot());
         assertEquals("Tower", saves.current().summary().values(SaveMenu.GAME).getString("room", ""));
     }
 
@@ -121,7 +121,6 @@ class SaveMenuTest {
         write("slot1", "Cave", 10);
         engine.supply(() -> saves.writeCopy("slot2", false)).join();
         engine.run(saves::close);
-        makeOlder("slot1");
         SaveMenu menu = open();
         assertTrue(engine.supply(() -> continued(menu)));
         assertEquals("slot2", saves.currentSlot());
@@ -157,13 +156,7 @@ class SaveMenuTest {
         write("slot2", "Cave", 10);
         exit("Tower");
         SaveMenu menu = open();
-        engine.run(() -> {
-            try {
-                menu.delete("slot2");
-            } catch (IOException e) {
-                throw new AssertionError(e);
-            }
-        });
+        engine.run(() -> menu.delete("slot2"));
         waitFor(menu);
         assertEquals(List.of(), menu.lines());
         assertFalse(menu.canContinue());
@@ -180,10 +173,34 @@ class SaveMenuTest {
         assertTrue(engine.supply(() -> menu.newGame(2)).isEmpty());
     }
 
+    // Never written by the player: the exit is all there is of the first game
     @Test
-    void theExitIsWrittenApart() {
-        engine.run(() -> SaveMenu.writeAtTheExit(saves));
+    void anotherGameNeverTakesTheExitOfAGameNeverWritten() throws IOException {
+        SaveMenu first = open();
+        engine.run(() -> SaveMenu.summarize(first.newGame(3).orElseThrow(), "Cave"));
         assertTrue(saves.isWriteOnExit());
-        assertEquals(SaveMenu.EXIT_SLOT, saves.exitSlot());
+        exit("Cave");
+        String content = Files.readString(file("slot1-exit"));
+
+        SaveMenu second = open();
+        assertTrue(second.lines().get(0).startsWith("slot1-exit: Cave, "), second.lines()::toString);
+        assertTrue(engine.supply(() -> second.newGame(3)).isPresent());
+        assertEquals("slot2", saves.currentSlot());
+        assertEquals("slot2-exit", saves.exitSlot());
+        exit("Beach");
+        assertEquals(content, Files.readString(file("slot1-exit")));
+
+        SaveMenu third = open();
+        assertTrue(engine.supply(() -> played(third, "slot1-exit")));
+        assertEquals("slot1", saves.currentSlot());
+        assertEquals("Cave", saves.current().summary().values(SaveMenu.GAME).getString("room", ""));
+    }
+
+    private static boolean played(SaveMenu menu, String slot) {
+        try {
+            return menu.play(slot);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
     }
 }
