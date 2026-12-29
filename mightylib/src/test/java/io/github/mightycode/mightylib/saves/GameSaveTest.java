@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 // The content of a save, its JSON, and what is taken for a damaged file
 class GameSaveTest {
     private static final String EMPTY = "{\"format\": 1, \"summary\": {}, "
-            + "\"states\": {\"maps\": {}, \"entities\": {}}, \"sections\": {}}";
+            + "\"states\": {\"maps\": {}, \"tiles\": {}, \"entities\": {}}, \"sections\": {}}";
 
     private static final String SECTION = "{\"a\": {\"version\": 1, \"values\": {}, \"objects\": {}}}";
 
@@ -95,6 +95,7 @@ class GameSaveTest {
                 EMPTY.replace("\"summary\"", "\"resume\""),
                 EMPTY.replace("\"maps\": {}", "\"maps\": 1"), EMPTY.replace("\"maps\"", "\"map\""),
                 EMPTY.replace("\"entities\"", "\"entity\""),
+                EMPTY.replace("\"tiles\"", "\"tile\""), EMPTY.replace("\"tiles\": {}", "\"tiles\": {\"room\": {}}"),
                 withSection("{\"a\": 1}"), withSection(SECTION.replace("\"a\"", "\"A\"")),
                 withSection(SECTION.replace("\"version\": 1, ", "")), withSection(SECTION.replace("1", "0")),
                 withSection(SECTION.replace("\"values\": {}, ", "")),

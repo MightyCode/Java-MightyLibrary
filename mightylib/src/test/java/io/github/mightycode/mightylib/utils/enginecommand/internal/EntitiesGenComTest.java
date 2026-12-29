@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityId;
+import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
@@ -166,10 +167,17 @@ class EntitiesGenComTest {
         // No value: only its removal
         world.states().setRemovedForGood(new EntityId("room", 9), true).setRemovedForGood(new EntityId("cave", 4), true);
 
+        JSONObject written = world.states().toJson();
+        written.getJSONObject("tiles").put("cave", new JSONArray("[{\"layer\": 1, \"cells\": [0, 0]}]"));
+        world.setStates(EntityStates.FromJson(written));
+
         CommandResult all = run("entities state --world entities");
         assertTrue(all.getMessage().contains("room#1: {\"values\":{\"on\":true}}"), all.getMessage());
         assertTrue(all.getMessage().contains("map room: {\"completed\":true}"), all.getMessage());
         assertTrue(all.getData().getJSONObject("entities").getJSONObject("cave#4").getBoolean("removedForGood"));
+        assertTrue(all.getMessage().contains("tiles changed in cave: 1"), all.getMessage());
+        assertEquals(Set.of("cave"), all.getData().getJSONObject("tiles").keySet());
+        assertTrue(run("entities state room --world entities").getData().getJSONObject("tiles").isEmpty());
         JSONObject room = run("entities state room --world entities").getData().getJSONObject("entities");
         assertEquals(Set.of("room#1", "room#9"), room.keySet());
         assertFalse(commands.execute("entities state").isSuccess(), "two worlds: one must be named");

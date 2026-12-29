@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.resources.map.TileChanges;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.saves.internal.SavedJson;
@@ -18,15 +19,16 @@ import java.util.stream.Stream;
 /**
  * The persistent state of the entities of a game (one store per game played, the one of its save,
  * {@link GameSave#states}, given to its world by {@link EntityWorld#setStates}): the values of each entity of a map by
- * its identifier ({@link Entity#state()}), those of each map, and the entities removed for good. It survives the
- * removal of the entities (a map left then visited again finds its levers as they were). Everything else of an entity
- * is transient: an enemy without state is made again at each visit.
+ * its identifier ({@link Entity#state()}), those of each map and its tiles changed ({@link #tiles(String)}), and the
+ * entities removed for good. It survives the removal of the entities (a map left then visited again finds its levers as
+ * they were). Everything else of an entity is transient: an enemy without state is made again at each visit.
  * <p>
- * JSON: {@code {"maps": {"room": {...}}, "entities": {"room#3": {"removedForGood": true, "values": {...}}}}}. One
- * thread, the one of the world.
+ * JSON: {@code {"maps": {"room": {...}}, "tiles": {"room": [...]}, "entities": {"room#3": {"removedForGood": true,
+ * "values": {...}}}}}, the tiles as {@link TileChanges} writes them. One thread, the one of the world.
  */
 public final class EntityStates {
     private final Map<String, SavedValues> maps = new LinkedHashMap<>();
+    private final Map<String, TileChanges> tiles = new LinkedHashMap<>();
     private final Map<EntityId, SavedValues> entities = new LinkedHashMap<>();
     private final Set<EntityId> removedForGood = new LinkedHashSet<>();
 
@@ -36,6 +38,13 @@ public final class EntityStates {
     /** The values of a map (a room completed), made at the first call. */
     public SavedValues map(String name) {
         return maps.computeIfAbsent(EntityId.CheckMap(name), ignored -> new SavedValues());
+    }
+
+    /**
+     * The tiles changed in a map, made at the first call: held by the map in play, written as they are, nothing to copy.
+     */
+    public TileChanges tiles(String map) {
+        return tiles.computeIfAbsent(EntityId.CheckMap(map), ignored -> new TileChanges());
     }
 
     /** The values of an entity of a map, made at the first call. */
@@ -84,6 +93,11 @@ public final class EntityStates {
         return Collections.unmodifiableMap(maps);
     }
 
+    /** The tiles changed by map, in their order of creation (maybe none in a map), read-only. */
+    public Map<String, TileChanges> tiles() {
+        return Collections.unmodifiableMap(tiles);
+    }
+
     /**
      * Gives the state of an entity (its values, its removal for good) to another identifier: in the conversion of a save
      * (ISaveUpgrade), for an object made again in its map, or moved to another one. Nothing without state to move. Not
@@ -101,10 +115,10 @@ public final class EntityStates {
     }
 
     /**
-     * Gives the values of a map and the states of its entities to another name: in the conversion of a save, as
-     * {@link #move}. Nothing for a map without any.
+     * Gives the values of a map, its tiles changed and the states of its entities to another name: in the conversion of
+     * a save, as {@link #move}. Nothing for a map without any.
      *
-     * @throws IllegalStateException if the other map has values, or states of entities: nothing is renamed
+     * @throws IllegalStateException if the other map has values, tiles changed or states of entities: nothing is renamed
      */
     public void renameMap(String from, String to) {
         EntityId.CheckMap(to);
@@ -117,6 +131,9 @@ public final class EntityStates {
         SavedValues renamed = maps.remove(from);
         if (renamed != null)
             maps.put(to, renamed);
+        TileChanges renamedTiles = tiles.remove(from);
+        if (renamedTiles != null)
+            tiles.put(to, renamedTiles);
         for (EntityId id : moved)
             moveState(id, new EntityId(to, id.objectId()));
     }
@@ -129,7 +146,9 @@ public final class EntityStates {
 
     private boolean isWritten(String map) {
         SavedValues values = maps.get(map);
-        return (values != null && !values.isEmpty()) || ofMap(map).stream().anyMatch(this::isWritten);
+        TileChanges changes = tiles.get(map);
+        return (values != null && !values.isEmpty()) || (changes != null && !changes.isEmpty())
+                || ofMap(map).stream().anyMatch(this::isWritten);
     }
 
     private void moveState(EntityId from, EntityId to) {
@@ -146,9 +165,16 @@ public final class EntityStates {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /** Forgets the values of a map and the states of its entities (the room as new); the other maps keep theirs. */
+    /**
+     * Forgets the values of a map, its tiles changed and the states of its entities (the room as new); the other maps
+     * keep theirs. An instance of the map in use shows the tiles of its file again.
+     */
     public void resetMap(String name) {
         maps.remove(name);
+        // Emptied, not replaced: the instances in use hold it
+        TileChanges changes = tiles.get(name);
+        if (changes != null)
+            changes.clear();
         entities.keySet().removeIf(id -> id.map().equals(name));
         removedForGood.removeIf(id -> id.map().equals(name));
     }
@@ -156,6 +182,7 @@ public final class EntityStates {
     /** Forgets everything (a new game). */
     public void clear() {
         maps.clear();
+        tiles.values().forEach(TileChanges::clear);
         entities.clear();
         removedForGood.clear();
     }
@@ -168,6 +195,12 @@ public final class EntityStates {
         for (Map.Entry<String, SavedValues> entry : maps.entrySet()) {
             if (!entry.getValue().isEmpty())
                 mapsJson.put(entry.getKey(), SavedJson.ToJson(entry.getValue()));
+        }
+
+        JSONObject tilesJson = new JSONObject();
+        for (Map.Entry<String, TileChanges> entry : tiles.entrySet()) {
+            if (!entry.getValue().isEmpty())
+                tilesJson.put(entry.getKey(), entry.getValue().toJson());
         }
 
         JSONObject entitiesJson = new JSONObject();
@@ -184,7 +217,7 @@ public final class EntityStates {
             }
             entity.put("removedForGood", true);
         }
-        return new JSONObject().put("maps", mapsJson).put("entities", entitiesJson);
+        return new JSONObject().put("maps", mapsJson).put("tiles", tilesJson).put("entities", entitiesJson);
     }
 
     /**
@@ -200,6 +233,10 @@ public final class EntityStates {
             JSONObject mapsJson = json.getJSONObject("maps");
             for (String name : mapsJson.keySet())
                 SavedJson.Read(mapsJson.getJSONObject(name), states.map(name));
+
+            JSONObject tilesJson = json.getJSONObject("tiles");
+            for (String name : tilesJson.keySet())
+                states.tiles.put(EntityId.CheckMap(name), TileChanges.FromJson(tilesJson.getJSONArray(name)));
 
             JSONObject entitiesJson = json.getJSONObject("entities");
             for (String key : entitiesJson.keySet()) {
@@ -220,6 +257,7 @@ public final class EntityStates {
     @Override
     public String toString() {
         return "EntityStates (" + entities.size() + " entities, " + removedForGood.size() + " removed for good, "
-                + maps.size() + " maps)";
+                + maps.size() + " maps, " + tiles.values().stream().mapToInt(TileChanges::count).sum()
+                + " tiles changed)";
     }
 }
