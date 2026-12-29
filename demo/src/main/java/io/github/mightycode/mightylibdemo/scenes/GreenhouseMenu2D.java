@@ -61,7 +61,8 @@ public class GreenhouseMenu2D extends Scene {
                         demoHelp.key(GLFW_KEY_ENTER) + ", SOUTH or click on a greenhouse: chooses it, to play it or "
                                 + "to delete it",
                         demoHelp.key(GLFW_KEY_ESCAPE) + " or EAST: back to the menu of the demo")
-                .commands("saves list", "saves show greenhouse-1");
+                .commands("saves list", "saves show greenhouse-1",
+                        "-Ddemo.herbs=off at the launch: without the mod of the basil");
 
         look = new GreenhouseLook();
         title = text(LEFT, 24, GreenhouseLook.LARGE, ColorList.White()).setText("Greenhouses");
@@ -185,6 +186,19 @@ public class GreenhouseMenu2D extends Scene {
     }
 
     private void play(String slot) {
+        GreenhouseGames.Line line = line(slot);
+        List<String> missing = line == null ? List.of() : line.missingPlugins();
+        if (missing.isEmpty()) {
+            load(slot);
+            return;
+        }
+        screens().open(MenuSounds.On(new MenuScreen().setTitle("Play without " + String.join(", ", missing) + "?")
+                .setMessage("What it left in " + line.title() + " is kept, but the end of the season clears its plants.")
+                .add("Not now")
+                .add("Play", () -> load(slot))));
+    }
+
+    private void load(String slot) {
         String problem;
         try {
             SaveResult result = games.play(slot);

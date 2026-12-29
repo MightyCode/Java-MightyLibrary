@@ -20,10 +20,10 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.CatalogScreen;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedState;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EGreenhousePhase;
-import io.github.mightycode.mightylibdemo.scenes.greenhouse.ESeed;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScreen;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.OrdersScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.Seed;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -167,7 +167,7 @@ class Greenhouse2DGameTest {
         device.press(device.catalog);
         assertInstanceOf(CatalogScreen.class, screens.top());
         device.press(device.down, device.validate);
-        assertEquals(ESeed.CARROT, level.hand());
+        assertEquals(Seed.CARROT, level.hand());
         device.press(device.validate, device.right, device.validate, device.details);
         BedScreen sheet = assertInstanceOf(BedScreen.class, screens.top());
         assertEquals(LETTUCES + CARROTS - 1, sheet.bed());
@@ -179,7 +179,7 @@ class Greenhouse2DGameTest {
             device.press(device.left);
         for (int i = 0; i < LETTUCES; ++i)
             device.press(device.validate, device.left);
-        assertEquals(LETTUCES, level.stock(ESeed.LETTUCE));
+        assertEquals(LETTUCES, level.stock(Seed.LETTUCE));
         assertEquals(0, grid.selectedBed());
 
         device.press(device.orders);
@@ -187,9 +187,9 @@ class Greenhouse2DGameTest {
         downTo(device, element -> isLabelled(element, "Sell"));
         int coins = level.coins();
         device.press(device.validate);
-        assertEquals(coins + LETTUCES * ESeed.LETTUCE.sale(), level.coins());
+        assertEquals(coins + LETTUCES * Seed.LETTUCE.sale(), level.coins());
         device.press(device.back, device.catalog, device.up, device.validate, device.validate);
-        assertEquals(ESeed.LETTUCE, level.planted(0));
+        assertEquals(Seed.LETTUCE, level.planted(0));
 
         assertSeasonOver();
         choose(device, "Again");
@@ -275,8 +275,8 @@ class Greenhouse2DGameTest {
         for (int i = 0; i < LETTUCES; ++i)
             click(bed(i), GLFW_MOUSE_BUTTON_LEFT);
         click("Catalog");
-        click(((CatalogScreen) screens.top()).group().elements().get(ESeed.CARROT.ordinal()), GLFW_MOUSE_BUTTON_LEFT);
-        assertEquals(ESeed.CARROT, level.hand());
+        click(((CatalogScreen) screens.top()).group().elements().get(1), GLFW_MOUSE_BUTTON_LEFT);
+        assertEquals(Seed.CARROT, level.hand());
         for (int i = 0; i < CARROTS; ++i)
             click(bed(LETTUCES + i), GLFW_MOUSE_BUTTON_LEFT);
         click(bed(0), GLFW_MOUSE_BUTTON_RIGHT);
@@ -290,13 +290,13 @@ class Greenhouse2DGameTest {
         assertTrue(screens.isEmpty());
         for (int i = 1; i < LETTUCES; ++i)
             click(bed(i), GLFW_MOUSE_BUTTON_LEFT);
-        assertEquals(LETTUCES, level.stock(ESeed.LETTUCE));
+        assertEquals(LETTUCES, level.stock(Seed.LETTUCE));
 
         click("Orders (" + level.orders().size() + ")");
         assertInstanceOf(OrdersScreen.class, screens.top());
         int coins = level.coins();
         click("Sell the stock +" + level.stockValue());
-        assertEquals(coins + LETTUCES * ESeed.LETTUCE.sale(), level.coins());
+        assertEquals(coins + LETTUCES * Seed.LETTUCE.sale(), level.coins());
         click("Close");
 
         assertSeasonOver();

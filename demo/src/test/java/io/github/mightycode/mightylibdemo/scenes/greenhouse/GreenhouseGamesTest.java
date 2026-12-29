@@ -40,11 +40,11 @@ class GreenhouseGamesTest {
     private static JSONObject game(String title, String date) {
         GameSave save = new GameSave();
         GreenhouseGame.Name(save, title);
-        GreenhouseLevel level = GreenhouseGame.Open(save, new SeededRandom(3));
+        GreenhouseLevel level = GreenhouseGame.Open(save, SeedCatalog.OfTheGame(), new SeededRandom(3));
         level.start(60);
         GreenhouseGame.Keep(save, level);
         save.summary().setDate(date == null ? null : Instant.parse(date)).setPlayTime(3720);
-        return save.toJson();
+        return WrittenGame.Json(save);
     }
 
     private void put(String slot, String content) { data.write("saves/" + slot + ".json", content).join(); }
@@ -108,6 +108,10 @@ class GreenhouseGamesTest {
         put("greenhouse-3", ofVersion(game("Later", "2026-02-01T00:00:00Z"), "greenhouse", GreenhouseGame.VERSION + 1));
         put("greenhouse-4", ofVersion(game("Later mod", "2026-02-02T00:00:00Z"), "demo", 99));
         put("greenhouse-5", "{\"format\": 2}");
+        JSONObject modded = game("Modded", "2026-01-01T12:00:00Z");
+        ofVersion(modded, "some_mod", 1);
+        modded.getJSONObject("sections").getJSONObject("some_mod").getJSONObject("values").put("n", 1);
+        put("greenhouse-7", modded.toString());
         data.write("saves/greenhouse-6.json.bak", game("Copy", "2026-01-01T00:00:00Z").toString()).join();
         engine.expectProblem(ELogLevel.WARNING, "greenhouse-");
         open();
@@ -122,6 +126,9 @@ class GreenhouseGamesTest {
         assertFalse(line("greenhouse-5").isPlayable());
         assertTrue(line("greenhouse-6").isPlayable());
         assertEquals("the version before the last write", line("greenhouse-6").problem());
+        assertTrue(line("greenhouse-7").isPlayable());
+        assertTrue(line("greenhouse-7").text().endsWith("(without some_mod)"), line("greenhouse-7").text());
+        assertEquals(List.of("some_mod"), line("greenhouse-7").missingPlugins());
         assertEquals("greenhouse-1", games.latest(), "those too recent are not gone on with");
     }
 
@@ -182,6 +189,6 @@ class GreenhouseGamesTest {
             }
         }).hasSave());
         assertEquals("greenhouse-1", saves.currentSlot());
-        assertEquals(1, GreenhouseGame.Open(saves.current(), new SeededRandom(1)).season());
+        assertEquals(1, GreenhouseGame.Open(saves.current(), SeedCatalog.OfTheGame(), new SeededRandom(1)).season());
     }
 }

@@ -12,10 +12,10 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 final class BedDrawings {
     private static final String TEXTURE = "greenhouseBeds";
     private static final int TILE = 16;
-    // The columns of the image
-    private static final int SEEDS = ESeed.values().length;
-    private static final int EARTH = 0, SPROUT = 1, LEAVES = 2, RIPE = LEAVES + SEEDS, WITHERED = RIPE + SEEDS,
-            FRAME = WITHERED + 1, COLUMNS = FRAME + 1;
+    // The columns of the image; the plants are those a seed gives by its place (Seed.of)
+    static final int PLANTS = 5;
+    private static final int EARTH = 0, SPROUT = 1, LEAVES = 2, RIPE = LEAVES + PLANTS, WITHERED = RIPE + PLANTS,
+            UNKNOWN = WITHERED + 1, FRAME = UNKNOWN + 1, COLUMNS = FRAME + 1;
     // The part of its growth when a sprout has leaves, which tell the seeds apart
     private static final float SPROUTS = 0.35f;
 
@@ -48,7 +48,9 @@ final class BedDrawings {
     private static int plant(GreenhouseLevel level, int bed, EBedState state) {
         if (state == EBedState.WITHERED)
             return WITHERED;
-        int seed = level.planted(bed).ordinal();
+        if (state == EBedState.UNKNOWN)
+            return UNKNOWN;
+        int seed = level.planted(bed).drawing();
         if (state == EBedState.RIPE)
             return RIPE + seed;
         return level.progress(bed) < SPROUTS ? SPROUT : LEAVES + seed;

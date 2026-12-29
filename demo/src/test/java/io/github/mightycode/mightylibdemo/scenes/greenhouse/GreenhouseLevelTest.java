@@ -15,7 +15,7 @@ class GreenhouseLevelTest {
     // The orders a test chooses: this seed and count, the same draw for the rest (bonus, end, next one)
     private static final class FixedOrders extends Random {
         private static final long serialVersionUID = 1;
-        private int seed = ESeed.LETTUCE.ordinal(), count = 1;
+        private int seed = 0, count = 1;
         private float rest;
         private boolean countNext;
         // They last as long as they can, whatever the rest is
@@ -49,7 +49,7 @@ class GreenhouseLevelTest {
     }
 
     // Harvested at once: a crop of this seed, each from its own bed
-    private void grow(ESeed seed, int count) {
+    private void grow(Seed seed, int count) {
         level.hold(seed);
         for (int bed = 0; bed < count; ++bed)
             assertEquals(EBedAct.PLANTED, level.act(bed));
@@ -64,8 +64,8 @@ class GreenhouseLevelTest {
         assertNull(level.planted(7));
         assertEquals(EBedAct.PLANTED, level.act(7));
         assertEquals(EBedState.GROWING, level.state(7));
-        assertEquals(ESeed.LETTUCE, level.planted(7));
-        assertEquals(GreenhouseLevel.START_COINS - ESeed.LETTUCE.price(), level.coins());
+        assertEquals(Seed.LETTUCE, level.planted(7));
+        assertEquals(GreenhouseLevel.START_COINS - Seed.LETTUCE.price(), level.coins());
         assertEquals(EBedAct.NOTHING, level.act(7), "it grows");
 
         pass(4);
@@ -79,19 +79,19 @@ class GreenhouseLevelTest {
         assertEquals(EBedState.RIPE, level.state(7));
         assertEquals(version + 2, level.version());
         assertEquals(1, level.progress(7));
-        assertEquals(ESeed.LETTUCE.ripeness(), level.secondsLeft(7), 0.2f);
+        assertEquals(Seed.LETTUCE.ripeness(), level.secondsLeft(7), 0.2f);
 
         assertEquals(EBedAct.HARVESTED, level.act(7));
         assertEquals(EBedState.EMPTY, level.state(7));
-        assertEquals(1, level.stock(ESeed.LETTUCE));
-        assertEquals(0, level.stock(ESeed.CARROT));
+        assertEquals(1, level.stock(Seed.LETTUCE));
+        assertEquals(0, level.stock(Seed.CARROT));
         assertEquals(EBedState.EMPTY, level.state(8), "each bed its own");
     }
 
     @Test
     void whatIsNotHarvestedWithers() {
         level.act(0);
-        pass(ESeed.LETTUCE.growth() + ESeed.LETTUCE.ripeness() - 0.1f);
+        pass(Seed.LETTUCE.growth() + Seed.LETTUCE.ripeness() - 0.1f);
         assertEquals(EBedState.RIPE, level.state(0));
         int version = level.version();
         pass(0.2f);
@@ -100,12 +100,12 @@ class GreenhouseLevelTest {
         assertEquals(0, level.secondsLeft(0));
         assertEquals(EBedAct.CLEARED, level.act(0));
         assertEquals(EBedState.EMPTY, level.state(0));
-        assertEquals(0, level.stock(ESeed.LETTUCE), "lost");
+        assertEquals(0, level.stock(Seed.LETTUCE), "lost");
     }
 
     @Test
     void aSeedIsPaid() {
-        level.hold(ESeed.PUMPKIN);
+        level.hold(Seed.PUMPKIN);
         assertEquals(EBedAct.PLANTED, level.act(0));
         assertEquals(5, level.coins());
         int version = level.version();
@@ -113,9 +113,9 @@ class GreenhouseLevelTest {
         assertEquals(5, level.coins());
         assertEquals(EBedState.EMPTY, level.state(1));
         assertEquals(version, level.version());
-        level.hold(ESeed.CARROT);
+        level.hold(Seed.CARROT);
         assertEquals(EBedAct.PLANTED, level.act(1));
-        assertEquals(ESeed.PUMPKIN, level.planted(0), "the seed in hand is for the next ones");
+        assertEquals(Seed.PUMPKIN, level.planted(0), "the seed in hand is for the next ones");
     }
 
     @Test
@@ -132,14 +132,14 @@ class GreenhouseLevelTest {
 
         level.act(0);
         level.act(1);
-        pass(ESeed.LETTUCE.growth() + 0.1f);
+        pass(Seed.LETTUCE.growth() + 0.1f);
         level.act(0);
         assertFalse(level.canDeliver(order), "one of two");
         level.act(1);
         int coins = level.coins();
         assertTrue(level.deliver(order));
         assertEquals(coins + 10, level.coins());
-        assertEquals(0, level.stock(ESeed.LETTUCE));
+        assertEquals(0, level.stock(Seed.LETTUCE));
         assertEquals(1, level.delivered());
         assertFalse(level.orders().contains(order));
         assertFalse(level.deliver(order), "once");
@@ -147,7 +147,7 @@ class GreenhouseLevelTest {
 
     @Test
     void anOrderEnds() {
-        grow(ESeed.LETTUCE, 1);
+        grow(Seed.LETTUCE, 1);
         Order order = level.orders().get(0);
         assertTrue(level.canDeliver(order));
         pass(level.secondsLeft(order) - 0.1f);
@@ -157,7 +157,7 @@ class GreenhouseLevelTest {
         assertFalse(level.orders().contains(order));
         assertNotEquals(version, level.version());
         assertFalse(level.deliver(order));
-        assertEquals(1, level.stock(ESeed.LETTUCE));
+        assertEquals(1, level.stock(Seed.LETTUCE));
     }
 
     // One every 10 seconds, that lasts almost 70: from the fifth to the seventh, turned away
@@ -177,7 +177,7 @@ class GreenhouseLevelTest {
 
     @Test
     void twoOrdersShareTheStock() {
-        grow(ESeed.LETTUCE, 1);
+        grow(Seed.LETTUCE, 1);
         pass(7);
         List<Order> two = List.copyOf(level.orders());
         assertEquals(2, two.size());
@@ -190,12 +190,12 @@ class GreenhouseLevelTest {
 
     @Test
     void theRestIsSoldAtTheBasePrice() {
-        grow(ESeed.LETTUCE, 3);
+        grow(Seed.LETTUCE, 3);
         int coins = level.coins();
         assertEquals(12, level.stockValue());
         assertEquals(12, level.sellStock());
         assertEquals(coins + 12, level.coins());
-        assertEquals(0, level.stock(ESeed.LETTUCE));
+        assertEquals(0, level.stock(Seed.LETTUCE));
         int version = level.version();
         assertEquals(0, level.sellStock());
         assertEquals(version, level.version());
@@ -204,7 +204,7 @@ class GreenhouseLevelTest {
     @Test
     void theSeasonEndsAndSellsTheStock() {
         level.start(60);
-        grow(ESeed.LETTUCE, 2);
+        grow(Seed.LETTUCE, 2);
         level.act(5);
         int coins = level.coins();
         pass(60);
@@ -231,7 +231,7 @@ class GreenhouseLevelTest {
     @Test
     void theGoalCanBeReached() {
         for (int round = 0; round < 8 && !level.isGoalReached(); ++round) {
-            grow(ESeed.LETTUCE, Math.min(40, level.coins() / ESeed.LETTUCE.price()));
+            grow(Seed.LETTUCE, Math.min(40, level.coins() / Seed.LETTUCE.price()));
             level.sellStock();
         }
         assertEquals(EGreenhousePhase.SEASON, level.phase());
@@ -243,7 +243,7 @@ class GreenhouseLevelTest {
         GreenhouseLevel played = new GreenhouseLevel(new Random(seed));
         played.start(60);
         for (int second = 0; second < 60; ++second) {
-            played.hold(ESeed.values()[second % 3]);
+            played.hold(played.catalog().seeds().get(second % 3));
             for (int bed = 0; bed < 4; ++bed)
                 played.act(second * 7 % 11 + bed);
             for (Order order : List.copyOf(played.orders()))

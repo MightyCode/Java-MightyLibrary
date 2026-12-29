@@ -68,9 +68,12 @@ public final class GreenhouseGames {
                 case BACKUP:
                     return "the version before the last write";
                 default:
-                    return "";
+                    return missingPlugins().isEmpty() ? "" : "without " + String.join(", ", missingPlugins());
             }
         }
+
+        /** The mods taken out since, whose content the greenhouse keeps; empty for none. */
+        public List<String> missingPlugins() { return entry.missingPlugins(); }
 
         /** In a line: the name, how far it is, and what is wrong. */
         public String text() {

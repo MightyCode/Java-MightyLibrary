@@ -32,7 +32,6 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedAct;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedState;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EGreenhousePhase;
-import io.github.mightycode.mightylibdemo.scenes.greenhouse.ESeed;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseGame;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseHud;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
@@ -41,6 +40,8 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScr
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseStock;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.Order;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.OrdersScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.Seed;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.SeedCatalog;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -101,15 +102,16 @@ public class Greenhouse2D extends Scene {
                         demoHelp.key(GLFW_KEY_ESCAPE) + " or EAST closes a panel, " + demoHelp.key(GLFW_KEY_ESCAPE)
                                 + " or START pauses")
                 .commands("greenhouse (the state of the game)", "saves show", "option greenhouse:bed_size large",
-                        "option greenhouse:marker cyan");
+                        "option greenhouse:marker cyan", "-Ddemo.herbs=off at the launch: without the mod of the basil");
 
         options = engine().options();
         saves = engine().saves();
+        SeedCatalog seeds = engine().service(SeedCatalog.KEY);
         if (saves.hasCurrent() && GreenhouseGame.IsOne(saves.current())) {
             game = saves.current();
-            level = GreenhouseGame.Open(game, engine().random().game());
+            level = GreenhouseGame.Open(game, seeds, engine().random().game());
         } else {
-            level = new GreenhouseLevel(engine().random().game(), new GreenhouseStock());
+            level = new GreenhouseLevel(engine().random().game(), seeds, new GreenhouseStock());
         }
         look = new GreenhouseLook();
         hud = new GreenhouseHud(level, context().getInputManager(), screenCamera2D(), SIDE);
@@ -272,7 +274,24 @@ public class Greenhouse2D extends Scene {
     private void sell() { tell("greenhousedeliver", "Sold: +" + level.sellStock()); }
 
     private void act(int bed) {
-        ESeed seed = level.planted(bed);
+        // Lost for good, even if its mod comes back
+        if (level.state(bed) == EBedState.UNKNOWN)
+            askPullingOut(bed);
+        else
+            doAct(bed);
+    }
+
+    private void askPullingOut(int bed) {
+        Seed seed = level.planted(bed);
+        screens().open(MenuSounds.On(new MenuScreen().setTitle("Pull it out?")
+                .setMessage("This plant comes from " + seed.identifier().namespace() + ", which is not there: it is "
+                        + "found again once it is back. Pulled out, it is lost.")
+                .add("Keep it")
+                .add("Pull it out", () -> doAct(bed))));
+    }
+
+    private void doAct(int bed) {
+        Seed seed = level.planted(bed);
         EBedAct done = level.act(bed);
         switch (done) {
             case PLANTED:
@@ -349,14 +368,14 @@ public class Greenhouse2D extends Scene {
                 for (EBedState state : EBedState.values())
                     beds.put(state.name(), level.count(state));
                 JSONObject stock = new JSONObject();
-                for (ESeed seed : ESeed.values())
-                    stock.put(seed.name(), level.stock(seed));
+                for (Seed seed : level.catalog().seeds())
+                    stock.put(seed.toString(), level.stock(seed));
                 List<String> orders = new ArrayList<>();
                 level.orders().forEach(order -> orders.add(order.toString()));
                 return CommandResult.ok(level.trace(), new JSONObject().put("phase", level.phase().name())
                         .put("season", level.season()).put("saved", isSaved())
                         .put("secondsLeft", level.secondsLeft()).put("coins", level.coins())
-                        .put("hand", level.hand().name()).put("beds", beds).put("stock", stock).put("orders", orders)
+                        .put("hand", level.hand().toString()).put("beds", beds).put("stock", stock).put("unknownStock", level.unknownStock()).put("orders", orders)
                         .put("selectedBed", grid.selectedBed()));
             });
         }

@@ -18,6 +18,8 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseGame;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseGames;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.NewGameScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.SeedCatalog;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.WrittenGame;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -69,12 +71,12 @@ class GreenhouseMenu2DTest {
     private void put(int number, String title, Instant date) {
         GameSave save = new GameSave();
         GreenhouseGame.Name(save, title);
-        GreenhouseLevel level = GreenhouseGame.Open(save, new SeededRandom(number));
+        GreenhouseLevel level = GreenhouseGame.Open(save, SeedCatalog.OfTheGame(), new SeededRandom(number));
         level.start(180);
         level.act(number % GreenhouseLevel.BEDS);
         GreenhouseGame.Keep(save, level);
         save.summary().setDate(date);
-        runner.engine().engine().playerData().write("saves/greenhouse-" + number + ".json", save.toJson().toString())
+        runner.engine().engine().playerData().write("saves/greenhouse-" + number + ".json", WrittenGame.Json(save).toString())
                 .join();
     }
 

@@ -32,9 +32,10 @@ public final class GreenhouseLevel {
     // The same generator, whose state is kept; null for the draws of a test
     private final SeededRandom savedRandom;
     // Null for an empty bed
-    private final ESeed[] planted = new ESeed[BEDS];
+    private final Seed[] planted = new Seed[BEDS];
     // The time it was planted at
     private final double[] plantedAt = new double[BEDS];
+    private final SeedCatalog catalog;
     private final GreenhouseStock stock;
     private final List<Order> orders = new ArrayList<>();
     private final List<Order> ordersView = Collections.unmodifiableList(orders);
@@ -44,22 +45,27 @@ public final class GreenhouseLevel {
     // The first time a bed changes by itself; infinite when none does
     private double nextChange;
     private int season, coins, arrived, delivered, version;
-    private ESeed hand = ESeed.LETTUCE;
+    private Seed hand;
 
     /**
      * Starts nothing: see {@link #start} and {@link #restore}.
      *
-     * @param random the draws, that nothing else uses if the game is to be the same once restored
-     * @param stock  changed by the rules, and by nothing else
+     * @param random  the draws, that nothing else uses if the game is to be the same once restored
+     * @param catalog the seeds planted and ordered; it must not change any more
+     * @param stock   changed by the rules, and by nothing else
      */
-    public GreenhouseLevel(SeededRandom random, GreenhouseStock stock) { this(random, random, stock); }
+    public GreenhouseLevel(SeededRandom random, SeedCatalog catalog, GreenhouseStock stock) {
+        this(random, random, catalog, stock);
+    }
 
     // Draws chosen by a test: no state to take
-    GreenhouseLevel(Random random) { this(random, null, new GreenhouseStock()); }
+    GreenhouseLevel(Random random) { this(random, null, SeedCatalog.OfTheGame(), new GreenhouseStock()); }
 
-    private GreenhouseLevel(Random random, SeededRandom savedRandom, GreenhouseStock stock) {
+    private GreenhouseLevel(Random random, SeededRandom savedRandom, SeedCatalog catalog, GreenhouseStock stock) {
         this.random = Objects.requireNonNull(random, "random");
         this.savedRandom = savedRandom;
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
+        hand = catalog.seeds().get(0);
         this.stock = Objects.requireNonNull(stock, "stock");
     }
 
@@ -74,7 +80,7 @@ public final class GreenhouseLevel {
         arrived = 0;
         delivered = 0;
         Arrays.fill(planted, null);
-        stock.clear();
+        clearStock();
         orders.clear();
         ++version;
     }
@@ -86,13 +92,19 @@ public final class GreenhouseLevel {
         List<GreenhouseState.Plant> plants = new ArrayList<>();
         for (int bed = 0; bed < BEDS; ++bed) {
             if (planted[bed] != null)
-                plants.add(new GreenhouseState.Plant(bed, planted[bed], plantedAt[bed]));
+                plants.add(new GreenhouseState.Plant(bed, planted[bed].identifier(), plantedAt[bed]));
         }
-        return new GreenhouseState(season, seconds, time, nextOrder, coins, arrived, delivered, hand, plants, orders,
-                savedRandom.state());
+        List<GreenhouseState.Waiting> waiting = new ArrayList<>();
+        for (Order order : orders)
+            waiting.add(new GreenhouseState.Waiting(order.seed().identifier(), order.count(), order.bonus(), order.end()));
+        return new GreenhouseState(season, seconds, time, nextOrder, coins, arrived, delivered, hand.identifier(),
+                plants, waiting, savedRandom.state());
     }
 
-    /** Goes on with this season, the draws included; the stock stays. */
+    /**
+     * Goes on with this season, the draws included; the stock stays. What comes from a seed that the catalog does not
+     * know keeps its place, but the seed in hand, replaced by the first of the catalog.
+     */
     public void restore(GreenhouseState state) {
         if (savedRandom == null)
             throw new IllegalStateException("These draws can't be restored");
@@ -103,14 +115,16 @@ public final class GreenhouseLevel {
         coins = state.coins;
         arrived = state.arrived;
         delivered = state.delivered;
-        hand = state.hand;
+        Seed held = catalog.find(state.hand);
+        hand = held.isKnown() ? held : catalog.seeds().get(0);
         Arrays.fill(planted, null);
         for (GreenhouseState.Plant plant : state.plants) {
-            planted[plant.bed] = plant.seed;
+            planted[plant.bed] = catalog.find(plant.seed);
             plantedAt[plant.bed] = plant.at;
         }
         orders.clear();
-        orders.addAll(state.orders);
+        for (GreenhouseState.Waiting order : state.orders)
+            orders.add(new Order(catalog.find(order.seed), order.count, order.bonus, order.end));
         savedRandom.setState(state.random);
         findNextChange();
         ++version;
@@ -136,7 +150,7 @@ public final class GreenhouseLevel {
 
     // Drawn even when it is turned away: the orders of a season do not depend on what the player does
     private void receiveOrder() {
-        ESeed seed = ESeed.values()[random.nextInt(ESeed.values().length)];
+        Seed seed = catalog.seeds().get(random.nextInt(catalog.seeds().size()));
         int count = 1 + random.nextInt(ORDER_COUNT);
         int bonus = Math.round(count * seed.sale() * between(BONUS_FROM, BONUS_TO));
         double end = nextOrder + between(ORDER_LASTS_FROM, ORDER_LASTS_TO);
@@ -168,7 +182,7 @@ public final class GreenhouseLevel {
 
     // ---- The player ----
 
-    /** The obvious action on this bed: plants the seed in hand, harvests, or clears what withered. */
+    /** The obvious action on this bed: plants the seed in hand, harvests, or clears what withered or is not known. */
     public EBedAct act(int bed) {
         EBedState state = state(bed);
         if (phase() == EGreenhousePhase.RESULT || state == EBedState.GROWING)
@@ -184,15 +198,18 @@ public final class GreenhouseLevel {
             return EBedAct.PLANTED;
         }
 
-        if (state == EBedState.RIPE)
-            stock.add(planted[bed], 1);
+        Seed taken = planted[bed];
         planted[bed] = null;
+        if (state == EBedState.RIPE) {
+            stock.add(taken, 1);
+            catalog.harvested(taken);
+        }
         ++version;
         return state == EBedState.RIPE ? EBedAct.HARVESTED : EBedAct.CLEARED;
     }
 
     /** The seed the next beds are planted with. */
-    public void hold(ESeed seed) {
+    public void hold(Seed seed) {
         if (hand != Objects.requireNonNull(seed, "seed"))
             ++version;
         hand = seed;
@@ -200,7 +217,7 @@ public final class GreenhouseLevel {
 
     /** Whether the order still waits, and the stock holds what it asks for. */
     public boolean canDeliver(Order order) {
-        return phase() == EGreenhousePhase.SEASON && orders.contains(order)
+        return phase() == EGreenhousePhase.SEASON && orders.contains(order) && order.seed().isKnown()
                 && stock(order.seed()) >= order.count();
     }
 
@@ -216,15 +233,20 @@ public final class GreenhouseLevel {
         return true;
     }
 
-    /** Sells the whole stock at the base price, and gives what it brought. */
+    /** Sells the stock at the base price, and gives what it brought. What is not known is neither sold nor lost. */
     public int sellStock() {
         int value = stockValue();
         if (value == 0)
             return 0;
         coins += value;
-        stock.clear();
+        clearStock();
         ++version;
         return value;
+    }
+
+    private void clearStock() {
+        for (Seed seed : catalog.seeds())
+            stock.remove(seed);
     }
 
     // ---- State ----
@@ -238,20 +260,25 @@ public final class GreenhouseLevel {
     public int version() { return version; }
 
     public EBedState state(int bed) {
-        ESeed seed = planted[bed];
+        Seed seed = planted[bed];
         if (seed == null)
             return EBedState.EMPTY;
+        if (!seed.isKnown())
+            return EBedState.UNKNOWN;
         // As changesAt: the same sums, so that a change is never seen before its time nor after
         double ripe = plantedAt[bed] + seed.growth();
         return time < ripe ? EBedState.GROWING : time < ripe + seed.ripeness() ? EBedState.RIPE : EBedState.WITHERED;
     }
 
-    /** What is planted there, withered included; null for an empty bed. */
-    public ESeed planted(int bed) { return planted[bed]; }
+    /** The seeds of the greenhouse. */
+    public SeedCatalog catalog() { return catalog; }
 
-    /** From 0, just planted, to 1, ripe; 0 for an empty bed. */
+    /** What is planted there, withered or not known included; null for an empty bed. */
+    public Seed planted(int bed) { return planted[bed]; }
+
+    /** From 0, just planted, to 1, ripe; 0 for an empty bed, or one that is not known. */
     public float progress(int bed) {
-        return planted[bed] == null ? 0 : (float) Math.min(1, (time - plantedAt[bed]) / planted[bed].growth());
+        return planted[bed] == null || !planted[bed].isKnown() ? 0 : (float) Math.min(1, (time - plantedAt[bed]) / planted[bed].growth());
     }
 
     /** Seconds before it ripens or withers; 0 for a bed that waits for the player. */
@@ -264,21 +291,24 @@ public final class GreenhouseLevel {
 
     public float secondsLeft(Order order) { return (float) Math.max(0, order.end() - time); }
 
-    public ESeed hand() { return hand; }
+    public Seed hand() { return hand; }
 
     public int coins() { return coins; }
 
     public boolean isGoalReached() { return coins >= GOAL; }
 
     /** Harvested, neither delivered nor sold. */
-    public int stock(ESeed seed) { return stock.count(seed); }
+    public int stock(Seed seed) { return stock.count(seed); }
 
     GreenhouseStock stock() { return stock; }
+
+    /** Harvested from seeds that are not known any more, kept until their mod is back. */
+    public int unknownStock() { return stock.unknown(catalog); }
 
     /** What {@link #sellStock} would bring, in coins. */
     public int stockValue() {
         int value = 0;
-        for (ESeed seed : ESeed.values())
+        for (Seed seed : catalog.seeds())
             value += stock(seed) * seed.sale();
         return value;
     }
