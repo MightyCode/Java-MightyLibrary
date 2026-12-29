@@ -1524,8 +1524,8 @@ public final class Engine implements IView {
             return;
         try {
             SavesAccess.saves().writeOnExit(saves);
-        } catch (RuntimeException e) {
-            // The release goes on
+        } catch (RuntimeException | Error e) {
+            // The code of the game (onSaving) may throw both. The release goes on
             Logger.LogException("The write of the save played at the exit failed", e);
         }
     }

@@ -30,7 +30,7 @@ class SaveOnExitTest {
     Path folder;
 
     private final List<String> events = new ArrayList<>();
-    private RuntimeException thrownBySaving;
+    private Runnable onSaving = () -> {};
 
     private final IPlugin plugin = new IPlugin() {
         @Override
@@ -40,8 +40,7 @@ class SaveOnExitTest {
         public void register(EngineRegistry registry) {
             registry.lifecycle().onSaving(save -> {
                 events.add("saving");
-                if (thrownBySaving != null)
-                    throw thrownBySaving;
+                onSaving.run();
             }).onShutdown(() -> events.add("shutdown"));
         }
     };
@@ -157,11 +156,24 @@ class SaveOnExitTest {
     void aSaveThatCannotBeCompletedKeepsThePreviousOneAndTheStopGoesOn() throws IOException {
         String previous = new GameSave().toJson().toString();
         put("auto", previous);
-        thrownBySaving = new IllegalStateException("broken on purpose (test)");
+        onSaving = () -> {
+            throw new IllegalStateException("broken on purpose (test)");
+        };
         List<LogEntry> problems = run(engine -> play(engine).setWriteOnExit(true).setExitSlot("auto"));
         assertEquals(previous, disk("auto"));
         assertEquals(1, problems.size(), problems.toString());
         assertEquals(ELogLevel.ERROR, problems.get(0).level());
+        assertEquals(List.of("saving", "shutdown"), events);
+    }
+
+    // A class of a mod missing, an endless recursion: the engine is still released
+    @Test
+    void anErrorOfTheGameDoesNotCutTheStop() throws IOException {
+        onSaving = () -> {
+            throw new NoClassDefFoundError("broken on purpose (test)");
+        };
+        run(engine -> play(engine).setWriteOnExit(true));
+        assertNull(disk("slot1"));
         assertEquals(List.of("saving", "shutdown"), events);
     }
 }
