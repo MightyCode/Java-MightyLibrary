@@ -10,12 +10,14 @@ import io.github.mightycode.mightylib.main.internal.FrameEvent;
 import io.github.mightycode.mightylib.main.internal.TickEvent;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import io.github.mightycode.mightylib.replay.internal.ReplaysAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -135,7 +137,10 @@ public final class MainLoop {
     static long tick(Engine engine) {
         try (Engine.Activation ignored = engine.activate()) {
             engine.bindMainWindow();
-            return tickActivated(engine);
+            long work = tickActivated(engine);
+            while (ReplaysAccess.replays().isTickDue(engine.replays(), work) && !engine.isStopRequested())
+                work += tickActivated(engine);
+            return work;
         }
     }
 
@@ -143,8 +148,13 @@ public final class MainLoop {
         TickEvent tickEvent = new TickEvent();
         tickEvent.begin();
         long tickStart = System.nanoTime();
-        MainUtilsAccess.time().tick(engine.time());
+        long replayed = ReplaysAccess.replays().beginTick(engine.replays());
+        if (replayed < 0)
+            MainUtilsAccess.time().tick(engine.time());
+        else
+            MainUtilsAccess.time().tick(engine.time(), replayed);
         engine.update();
+        ReplaysAccess.replays().endTick(engine.replays());
         long tickWork = System.nanoTime() - tickStart;
         MainUtilsAccess.stats().endTick(engine.stats(), tickWork);
         tickEvent.commit();
@@ -291,9 +301,11 @@ public final class MainLoop {
 
             EngineConfig config = engine.config();
             if (config.getMode() == EEngineMode.DEBUG) {
+                String replay = ReplaysAccess.replays().title(engine.replays());
                 engine.contexts().requireMainWindow().getWindow().setTitle(String.format(
-                        "%s | FPS:%d; TPS:%d | Frame: %.2f ms; Tick: %.2f ms", config.getProjectName(),
-                        stats.getFps(), stats.getTps(), stats.getFrameMs(), stats.getTickMs()));
+                        "%s | FPS:%d; TPS:%d | Frame: %.2f ms; Tick: %.2f ms%s", config.getProjectName(),
+                        stats.getFps(), stats.getTps(), stats.getFrameMs(), stats.getTickMs(),
+                        replay.isEmpty() ? "" : " | " + replay));
             }
         }
 
@@ -302,7 +314,10 @@ public final class MainLoop {
         public void failed(int status, Throwable error) {
             engine.setFailed();
             LogFile logFile = engine.logFile();
-            failure = new EngineFailure(name(), status, error, logFile == null ? null : logFile.path());
+            // Null: the start failed before them
+            Path replay = engine.replays() == null ? null
+                    : ReplaysAccess.replays().failed(engine.replays(), error);
+            failure = new EngineFailure(name(), status, error, logFile == null ? null : logFile.path(), replay);
         }
 
         @Override

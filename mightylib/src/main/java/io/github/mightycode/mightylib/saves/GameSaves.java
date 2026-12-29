@@ -73,6 +73,38 @@ public final class GameSaves {
 
         @Override
         public void writeOnExit(GameSaves saves) { saves.exit(); }
+
+        @Override
+        public String playedText(GameSaves saves) {
+            return saves.current == null ? null : saves.current.toJson().toString();
+        }
+
+        @Override
+        public Object replace(GameSaves saves, String slot, String text) {
+            Played replaced = new Played(saves.currentSlot, saves.current, saves.replacement);
+            saves.play(text == null ? null : slot, text == null ? null : GameSave.FromJson(new JSONObject(text)));
+            return replaced;
+        }
+
+        @Override
+        public void restore(GameSaves saves, Object replaced) {
+            Played played = (Played) replaced;
+            saves.play(played.slot, played.save);
+            saves.replacement = played.replacement;
+        }
+    }
+
+    // The save played, put aside by a replay
+    private static final class Played {
+        private final String slot;
+        private final GameSave save;
+        private final CompletableFuture<Void> replacement;
+
+        private Played(String slot, GameSave save, CompletableFuture<Void> replacement) {
+            this.slot = slot;
+            this.save = save;
+            this.replacement = replacement;
+        }
     }
 
     // ---- Slots ----

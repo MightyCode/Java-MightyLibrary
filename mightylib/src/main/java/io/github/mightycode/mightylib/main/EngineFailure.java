@@ -11,12 +11,14 @@ public final class EngineFailure {
     private final int status;
     private final Throwable error;
     private final Path logFile;
+    private final Path replay;
 
-    EngineFailure(String projectName, int status, Throwable error, Path logFile) {
+    EngineFailure(String projectName, int status, Throwable error, Path logFile, Path replay) {
         this.projectName = projectName;
         this.status = status;
         this.error = error;
         this.logFile = logFile;
+        this.replay = replay;
     }
 
     /** The name of the game (EngineConfig.setProjectName). */
@@ -30,4 +32,10 @@ public final class EngineFailure {
 
     /** The log file of the session, closed; null without log file. */
     public Path logFile() { return logFile; }
+
+    /**
+     * The scene in progress written in a file, to play it again up to the failure ({@code Replay.Read}); null when it
+     * was not recorded ({@code EngineConfig.setReplayRecording}).
+     */
+    public Path replay() { return replay; }
 }

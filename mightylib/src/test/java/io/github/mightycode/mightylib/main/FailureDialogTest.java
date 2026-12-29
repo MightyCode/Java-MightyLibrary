@@ -16,7 +16,7 @@ class FailureDialogTest {
     private static final Path LOG = Path.of("logs", "latest.log");
 
     private static String message(int status, Path logFile) {
-        return FailureDialog.Message(new EngineFailure("Tanks", status, null, logFile));
+        return FailureDialog.Message(new EngineFailure("Tanks", status, null, logFile, null));
     }
 
     @Test
@@ -54,7 +54,7 @@ class FailureDialogTest {
         };
         Logger.AddListener(listener);
         try {
-            new FailureDialog(box).failed(new EngineFailure("Tanks", ListError.UNCAUGHT_EXCEPTION, null, LOG));
+            new FailureDialog(box).failed(new EngineFailure("Tanks", ListError.UNCAUGHT_EXCEPTION, null, LOG, null));
         } finally {
             Logger.RemoveListener(listener);
         }

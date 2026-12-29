@@ -18,6 +18,15 @@ public final class SavesAccess {
 
         // The engine stops without failure, nothing is unloaded yet: the save played written if the game asked for it
         void writeOnExit(GameSaves saves);
+
+        // The JSON text of the save played as it is, without completing it; null when none is played
+        String playedText(GameSaves saves);
+
+        // A save plays in place of the one played (null text: none), nothing written: the replay of a scene. Returns
+        // the one it replaced, for restore
+        Object replace(GameSaves saves, String slot, String text);
+
+        void restore(GameSaves saves, Object replaced);
     }
 
     private static final AccessSlot<ISavesAccess> SAVES = new AccessSlot<>(GameSaves.class);

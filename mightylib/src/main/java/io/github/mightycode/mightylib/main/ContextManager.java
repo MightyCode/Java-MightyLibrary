@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
+import io.github.mightycode.mightylib.replay.internal.ReplaysAccess;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 
 import io.github.mightycode.mightylib.utils.Logger;
@@ -326,7 +327,19 @@ public final class ContextManager {
         simulatedFocus = window;
     }
 
+    /** The main window has the focus of the keyboard: that of the recording during a replay. */
+    public boolean isFocusedMainWindow() {
+        WindowContext main = getMainWindow();
+        return main != null && isFocused(main);
+    }
+
     boolean isFocused(WindowContext window) {
+        if (engine.replays() != null && window == getMainWindow()) {
+            Boolean replayed = ReplaysAccess.replays().focus(engine.replays());
+            if (replayed != null)
+                return replayed;
+        }
+
         if (engine.isRealDevicesIgnored()) {
             boolean open = simulatedFocus != null && simulatedFocus.getContext().getWindows().contains(simulatedFocus);
             return !simulatedFocusLost && window == (open ? simulatedFocus : getMainWindow());

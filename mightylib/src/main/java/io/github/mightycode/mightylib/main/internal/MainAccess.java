@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.options.IOptionValues;
+import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.sounds.OpenALSoundDevice;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
@@ -47,6 +48,9 @@ public final class MainAccess {
         // The choices of a display option of the player, for the screens connected now; empty for an engine without
         // display options. Main thread
         List<String> displayChoices(Engine engine, EDisplayChoices choices, IOptionValues values);
+
+        // One of the options of the window (its mode, its screen, its size): they follow the machine, not the game
+        boolean isDisplayOption(Option<?> option);
 
         // The listener is told of the gamepads connected and disconnected (GLFW thread), with its engine activated
         // (none when null), until the returned Runnable is run. One GLFW callback serves every engine of the process
@@ -148,6 +152,10 @@ public final class MainAccess {
 
         // The latest failures (at most 20), the oldest first: path, operation, message, date
         List<JSONObject> failures(PlayerData data);
+
+        // Detached: the writes and the deletes asked from now on stay in memory, read back as if they were done (their
+        // futures complete too); attached again, they are forgotten. The replay of a scene writes nothing of the player
+        void setDetached(PlayerData data, boolean detached);
     }
 
     private static final AccessSlot<IEngineAccess> ENGINE = new AccessSlot<>(Engine.class);

@@ -120,6 +120,8 @@ public final class EngineConfig {
     // Unset: on, except in a test engine of the kit
     private boolean logFile = true;
     private boolean logFileSet;
+    private boolean replayRecording;
+    private boolean replayRecordingSet;
     private int logFileCount = LogFile.DEFAULT_COUNT;
     private long logFileMaxBytes = LogFile.DEFAULT_MAX_BYTES;
 
@@ -571,6 +573,8 @@ public final class EngineConfig {
     public static final String LOG_LEVEL_PROPERTY = "mightylib.logs.level";
     // true or false: the log file of the session (see setLogFile)
     public static final String LOG_FILE_PROPERTY = "mightylib.logs.file";
+    // true or false: the scenes are recorded to be replayed (see setReplayRecording)
+    public static final String REPLAYS_PROPERTY = "mightylib.replays";
     // off: the display options start from the display of the project, nothing of them is kept (see setPlayerDisplay)
     public static final String PLAYER_DISPLAY_PROPERTY = "mightylib.window.player_display";
     // silent: the silent sound service, whatever plugin provides the sound (see isSoundForcedSilent)
@@ -704,6 +708,18 @@ public final class EngineConfig {
     public EngineConfig setLogFile(boolean logFile) {
         this.logFile = logFile;
         this.logFileSet = true;
+        return this;
+    }
+
+    /**
+     * Records each scene of the main window as it is played ({@code Engine.replays()}), a few kilobytes per second in
+     * memory: to replay it, and to keep the run of a crash in the folder of the player. True by default in debug mode,
+     * false in release; false in a test engine of the kit unless set here. A replay holds what the player types in the
+     * game: tell them before you record a release. The option -Dmightylib.replays=true|false overrides it.
+     */
+    public EngineConfig setReplayRecording(boolean replayRecording) {
+        this.replayRecording = replayRecording;
+        this.replayRecordingSet = true;
         return this;
     }
 
@@ -1078,7 +1094,12 @@ public final class EngineConfig {
     // A test engine of the kit writes no log file unless the configuration asks for one
     boolean isLogFile(boolean underTest) {
         boolean configured = logFileSet ? logFile : !underTest;
-        String property = System.getProperty(LOG_FILE_PROPERTY);
+        return Switched(LOG_FILE_PROPERTY, configured);
+    }
+
+    // The launch option wins; an unknown value keeps the configuration, with a line in the log
+    private static boolean Switched(String option, boolean configured) {
+        String property = System.getProperty(option);
         if (property == null)
             return configured;
 
@@ -1088,10 +1109,18 @@ public final class EngineConfig {
             case "false":
                 return false;
             default:
-                Logger.Warn(Logger.CATEGORY_CONFIG, LOG_FILE_PROPERTY + " : unknown value ->" + property
+                Logger.Warn(Logger.CATEGORY_CONFIG, option + " : unknown value ->" + property
                         + "<-, expected true or false");
                 return configured;
         }
+    }
+
+    /** Whether the scenes are recorded from the start ({@link #setReplayRecording}, the launch option included). */
+    public boolean isReplayRecording() { return isReplayRecording(false); }
+
+    boolean isReplayRecording(boolean underTest) {
+        return Switched(REPLAYS_PROPERTY, replayRecordingSet ? replayRecording
+                : mode == EEngineMode.DEBUG && !underTest);
     }
 
     public int getLogFileCount() { return logFileCount; }

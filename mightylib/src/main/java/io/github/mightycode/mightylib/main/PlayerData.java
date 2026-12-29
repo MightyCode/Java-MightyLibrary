@@ -69,6 +69,8 @@ public final class PlayerData {
     private final Map<Path, FileQueue> files = new HashMap<>();
     // Guarded by lock: the latest failures, the oldest first
     private final Deque<JSONObject> failures = new ArrayDeque<>();
+    // Guarded by lock: what a replay asked, never done on the disk; null when attached (setDetached)
+    private Map<Path, FileQueue> detached;
     // Guarded by lock: the engine stops, no operation is accepted any more
     private boolean closed;
 
@@ -201,8 +203,12 @@ public final class PlayerData {
 
         FileQueue queue = null;
         boolean schedule = false;
+        boolean kept = false;
         synchronized (lock) {
-            if (!closed) {
+            if (detached != null) {
+                kept = true;
+                keep(file, operation);
+            } else if (!closed) {
                 queue = files.computeIfAbsent(file, key -> new FileQueue());
                 // The replaced operation is never done: its futures complete with this one
                 if (queue.next != null) {
@@ -216,6 +222,12 @@ public final class PlayerData {
                 schedule = !queue.draining;
                 queue.draining = true;
             }
+        }
+
+        if (kept) {
+            // On a worker, as after a write
+            executor.execute(() -> future.complete(null));
+            return future;
         }
 
         // A mistake of the game: everything that writes is released before the shutdown of the player data
@@ -237,6 +249,13 @@ public final class PlayerData {
         }
 
         return future;
+    }
+
+    // Under lock, detached: the latest operation of the file, that the reads find
+    private void keep(Path file, Operation operation) {
+        FileQueue queue = detached.computeIfAbsent(file, key -> new FileQueue());
+        operation.copiesFirst |= queue.next != null && queue.next.deletesCopies();
+        queue.next = operation;
     }
 
     // It would be hidden, then deleted with the abandoned ones
@@ -395,7 +414,10 @@ public final class PlayerData {
         Set<Path> written = new HashSet<>();
         Set<Path> deleted = new HashSet<>();
         synchronized (lock) {
-            for (Map.Entry<Path, FileQueue> entry : files.entrySet()) {
+            Map<Path, FileQueue> asked = new HashMap<>(files);
+            if (detached != null)
+                asked.putAll(detached);
+            for (Map.Entry<Path, FileQueue> entry : asked.entrySet()) {
                 Path file = entry.getKey();
                 if (!listed.equals(file.getParent()))
                     continue;
@@ -432,14 +454,20 @@ public final class PlayerData {
     // Of SafeFile: what is asked on this file and not finished
     Waiting waiting(Path file) {
         synchronized (lock) {
-            FileQueue queue = files.get(file);
+            FileQueue queue = queue(file);
             return new Waiting(latest(file), queue != null && queue.deletesCopies());
         }
     }
 
+    // Under lock: what a replay asked wins
+    private FileQueue queue(Path file) {
+        FileQueue kept = detached == null ? null : detached.get(file);
+        return kept != null ? kept : files.get(file);
+    }
+
     // Under lock: the latest operation requested on the file and not finished, null if none
     private Operation latest(Path file) {
-        FileQueue queue = files.get(file);
+        FileQueue queue = queue(file);
         if (queue == null)
             return null;
 
@@ -517,6 +545,14 @@ public final class PlayerData {
 
         @Override
         public List<JSONObject> failures(PlayerData data) { return data.failures(); }
+
+        @Override
+        public void setDetached(PlayerData data, boolean detached) {
+            synchronized (data.lock) {
+                if (detached != (data.detached != null))
+                    data.detached = detached ? new HashMap<>() : null;
+            }
+        }
     }
 
     // The latest failures (at most 20), the oldest first: path, operation, message, date

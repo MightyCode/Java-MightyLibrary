@@ -43,6 +43,7 @@
  * <li>{@link io.github.mightycode.mightylib.physics.cutout}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.route}</li>
  * <li>{@link io.github.mightycode.mightylib.random}</li>
+ * <li>{@link io.github.mightycode.mightylib.replay}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.animation.aseprite}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
@@ -155,6 +156,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.physics.tweenings.type;
     exports io.github.mightycode.mightylib.random;
     exports io.github.mightycode.mightylib.registry;
+    exports io.github.mightycode.mightylib.replay;
     exports io.github.mightycode.mightylib.resources;
     exports io.github.mightycode.mightylib.resources.animation;
     exports io.github.mightycode.mightylib.resources.animation.aseprite;
