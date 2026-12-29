@@ -664,6 +664,35 @@ class GameSavesTest {
         failure[0] = null;
         done(saves().write());
         assertEquals(2, coinsOnDisk("a.json"));
+    @Test
+    void aSummaryOfAnotherTypeNeverRefusesTheSaveButItsAbsenceDoes() throws IOException {
+        for (Object wrong : new Object[]{ JSONObject.NULL, new JSONArray(), "text", 3 }) {
+            put("a.json", new JSONObject(save(7)).put("summary", wrong).toString());
+            SaveResult[] result = new SaveResult[1];
+            List<LogEntry> entries = logged(() -> result[0] = assertDoesNotThrow(() -> saves().read("a")));
+            assertEquals(ESaveState.VALID, result[0].state(), wrong.toString());
+            assertEquals(7, coins(result[0].save()));
+            assertEquals(1, entries.size(), entries.toString());
+        }
+        JSONObject cut = new JSONObject(save(7));
+        cut.remove("summary");
+        put("a.json", cut.toString());
+        assertState(ESaveState.DAMAGED, "a");
+    }
+
+    // In the same millisecond, or once the clock went back: "Continue" takes the last one
+    @Test
+    void eachWriteIsDatedAfterTheOneBefore() throws IOException {
+        play("b", 1);
+        done(saves().write());
+        done(saves().writeCopy("a", false));
+        now = now.minusSeconds(60);
+        done(saves().writeCopy("c", false));
+        assertEquals(Instant.parse("2026-12-29T15:04:05.123Z"), summaryOnDisk("b.json").date());
+        assertEquals(Instant.parse("2026-12-29T15:04:05.124Z"), summaryOnDisk("a.json").date());
+        assertEquals(Instant.parse("2026-12-29T15:04:05.125Z"), summaryOnDisk("c.json").date());
+    }
+
         assertEquals(List.of("key"), GameSave.FromJson(new JSONObject(disk("a.json"))).get(bag).items);
     }
 
@@ -1052,12 +1081,12 @@ class GameSavesTest {
         assertEquals(old, disk("a.json"));
 
         diskRefuses = false;
-        done(saves().write());
         assertEquals(old, disk(KEPT));
     }
 
     @Test
     void anotherSlotHasNoOriginal() throws IOException {
+        done(saves().write());
         String old = loadConverted(1);
         done(saves().writeCopy("b", false));
         assertFalse(saves().hasOriginal("b"));

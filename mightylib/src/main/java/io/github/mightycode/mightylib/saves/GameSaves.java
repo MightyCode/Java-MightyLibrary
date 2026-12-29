@@ -80,6 +80,8 @@ public final class GameSaves {
     private String exitSlot;
     private boolean playTimeCounted = true;
     private Supplier<Instant> now = Instant::now;
+    // The one of the last write; null before
+    private Instant lastDate;
 
     // The engine: what its plugins declare; its workers read the list; its scenes and plugins complete the save
     GameSaves(PlayerData data, List<SaveDeclaration> declarations, ProjectVersion version, Executor workers,
@@ -442,7 +444,7 @@ public final class GameSaves {
         try {
             // Where it is played once written: the slot at the exit, or the one of a copy, is not its own
             summary.setSlot(move ? slot : currentSlot);
-            summary.setDate(now.get().truncatedTo(ChronoUnit.MILLIS));
+            summary.setDate(nextDate());
             if (version.isKnown())
                 summary.setGameVersion(version.full());
             beforeWrite.accept(current);
@@ -491,6 +493,16 @@ public final class GameSaves {
      * ({@link #setExitSlot}, {@link SaveSummary#slot}): delete it too, or "Continue" would bring the game back.
      */
     public CompletableFuture<Void> delete(String slot) {
+    // Later than the one of the write before, even in the same millisecond or if the clock went back: the last save
+    // written is the one a menu goes on with
+    private Instant nextDate() {
+        Instant date = now.get().truncatedTo(ChronoUnit.MILLIS);
+        if (lastDate != null && !date.isAfter(lastDate))
+            date = lastDate.plusMillis(1);
+        lastDate = date;
+        return date;
+    }
+
         refuseWhilePreparing("delete");
         SafeFile file = file(slot);
         // Else the next write would bring it back

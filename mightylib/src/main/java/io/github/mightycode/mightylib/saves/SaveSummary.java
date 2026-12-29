@@ -41,7 +41,7 @@ public final class SaveSummary {
     /**
      * The slot the save was played in when it was written: not always the one that holds it, for a copy
      * ({@link GameSaves#writeCopy}) or the write at the exit in a slot apart ({@link GameSaves#setExitSlot}).
-     * {@code null} before the first write.
+     * {@code null} when unknown: before the first write, or if the file does not tell it.
      */
     public String slot() {
         return slot;
@@ -131,8 +131,13 @@ public final class SaveSummary {
 
     // Never fails: a field of another type is left out, and told by problem. Called at each check of a file, so that it
     // logs nothing itself
-    static SaveSummary FromJson(JSONObject json) {
+    static SaveSummary FromJson(Object read) {
         SaveSummary summary = new SaveSummary();
+        if (!(read instanceof JSONObject)) {
+            summary.problem = "summary";
+            return summary;
+        }
+        JSONObject json = (JSONObject) read;
         List<String> wrong = new ArrayList<>();
         summary.readFields(json, wrong);
         summary.readValues(json.opt("values"), wrong);

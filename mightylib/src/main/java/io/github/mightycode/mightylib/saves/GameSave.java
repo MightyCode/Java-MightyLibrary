@@ -149,7 +149,7 @@ public final class GameSave {
                     + SaveFormat.CURRENT + ")");
         try {
             // Always written: without them, something else or a save cut by hand, never an empty game
-            SaveSummary summary = SaveSummary.FromJson(json.getJSONObject("summary"));
+            SaveSummary summary = SaveSummary.FromJson(json.get("summary"));
             GameSave save = new GameSave(EntityStates.FromJson(json.getJSONObject("states")), declarations, summary);
             JSONObject sectionsJson = json.getJSONObject("sections");
             for (String namespace : sectionsJson.keySet()) {
