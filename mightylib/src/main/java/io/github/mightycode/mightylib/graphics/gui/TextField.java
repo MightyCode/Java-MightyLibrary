@@ -115,6 +115,16 @@ public final class TextField extends GUI {
         return this;
     }
 
+    /**
+     * The most characters of the text ({@code String.length()}), no limit by default: what is typed or pasted beyond
+     * is lost, and a longer text, there already or given to {@link #setText}, is cut without isChanged().
+     * @throws IllegalArgumentException if the length is not positive
+     */
+    public TextField setMaxLength(int maxLength) {
+        model.setMaxLength(maxLength);
+        return this;
+    }
+
     /** Shown in gray while the text is empty. */
     public TextField setHint(String content) {
         hint.setText(content);

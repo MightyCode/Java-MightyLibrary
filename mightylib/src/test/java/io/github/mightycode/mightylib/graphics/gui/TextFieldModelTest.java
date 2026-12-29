@@ -295,6 +295,28 @@ class TextFieldModelTest {
     }
 
     @Test
+    void whatIsBeyondTheMaximumLengthIsNotAChange() {
+        focused();
+        model.setMaxLength(5);
+        clipboard.content = "abcdefgh";
+        model.update(focus, tick("", ctrl('v')));
+        assertEquals("abcde", model.getText());
+        assertTrue(model.isChanged());
+
+        model.update(focus, tick("f"));
+        assertEquals("abcde", model.getText());
+        assertFalse(model.isChanged());
+
+        // The part shown follows the text cut
+        model.setAvailableWidth(2 * CHARACTER);
+        model.update(focus, tick("", key(GLFW_KEY_END)));
+        assertEquals(3, model.visibleStart());
+        model.setMaxLength(2);
+        assertEquals("ab", model.getText());
+        assertEquals(2, model.visibleStart());
+    }
+
+    @Test
     void clickPlacesTheCursorAtTheNearestCharacter() {
         focused();
         model.update(focus, tick("abcd"));

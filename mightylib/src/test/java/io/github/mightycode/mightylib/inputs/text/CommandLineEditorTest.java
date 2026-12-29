@@ -249,6 +249,52 @@ class CommandLineEditorTest {
     }
 
     @Test
+    void theLineIsNeverLongerThanItsMaximum() {
+        CommandLineEditor editor = new CommandLineEditor(10);
+        editor.setText("abcdef");
+        editor.setMaxLength(4);
+        assertEquals("abcd", editor.getText());
+        assertEquals(4, editor.getCursor());
+
+        // Full: nothing more, but a selection leaves its room
+        editor.home();
+        editor.insert("x");
+        assertEquals("abcd", editor.getText());
+        assertEquals(0, editor.getCursor());
+        editor.select(1, 3);
+        editor.insert("12345");
+        assertEquals("a12d", editor.getText());
+        assertEquals(3, editor.getCursor());
+
+        editor.replaceBeforeCursor(1, "wxyz");
+        assertEquals("awxd", editor.getText());
+        assertEquals(3, editor.getCursor());
+
+        // Each line of a pasted text, and the lines of the history
+        editor.setText("ab");
+        editor.left();
+        assertEquals(List.of("a123"), editor.paste("12345\n6789"));
+        assertEquals("6789", editor.getText());
+        assertEquals(4, editor.getCursor());
+        editor.setHistory(List.of("history"));
+        editor.previous();
+        assertEquals("hist", editor.getText());
+
+        assertThrows(IllegalArgumentException.class, () -> editor.setMaxLength(0));
+    }
+
+    @Test
+    void aCharacterOfTwoCharsIsNotCutInTwo() {
+        String emoji = "\uD83D\uDE00";
+        CommandLineEditor editor = new CommandLineEditor(0);
+        editor.setMaxLength(3);
+        editor.insert("ab" + emoji);
+        assertEquals("ab", editor.getText());
+        editor.setText("a" + emoji + "b");
+        assertEquals("a" + emoji, editor.getText());
+    }
+
+    @Test
     void clearHistoryEmptiesIt() {
         CommandLineEditor editor = new CommandLineEditor(10);
         editor.setHistory(List.of("a", "b"));

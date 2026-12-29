@@ -72,6 +72,12 @@ public final class TextFieldModel {
         scroll = 0;
     }
 
+    /** The most characters of the text; a longer one is cut at once, not told as a change. */
+    public void setMaxLength(int maxLength) {
+        editor.setMaxLength(maxLength);
+        keepCursorVisible();
+    }
+
     /** True at the tick the text changed (typed, deleted, pasted). */
     public boolean isChanged() { return changed; }
 

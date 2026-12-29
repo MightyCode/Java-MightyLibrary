@@ -42,7 +42,7 @@ public final class NewGameScreen extends Screen {
                 .setText("New greenhouse");
         name = group().add(new TextField(context(), LEFT + MARGIN, TOP + 84, WIDTH - 2 * MARGIN, LINE,
                 EngineResources.PIXEL_FONT, GreenhouseLook.SMALL));
-        name.setHint(proposed);
+        name.setHint(proposed).setMaxLength(GreenhouseGames.MAX_TITLE);
         startButton = button("Start", 148);
         cancel = button("Cancel", 200);
         group().select(startButton);
@@ -54,8 +54,6 @@ public final class NewGameScreen extends Screen {
 
     @Override
     protected void update() {
-        if (name.isChanged() && name.getText().length() > GreenhouseGames.MAX_TITLE)
-            name.setText(name.getText().substring(0, GreenhouseGames.MAX_TITLE));
         GUI activated = group().activated();
         if (activated == startButton || name.isSubmitted()) {
             close();
