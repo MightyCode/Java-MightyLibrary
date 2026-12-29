@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoInventory;
 import io.github.mightycode.mightylibdemo.main.DemoOptions;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelTank;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
@@ -195,6 +196,33 @@ final class SmokeCases {
                         assertFalse(saves.hasCurrent(), "a later version: not played");
                         runner.key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
                         assertEquals(0, saves.current().section("demo").values().getInt("count", 0));
+                    }),
+            scene(SaveSlots2D.class, "A slot of the version 1 converted, its original kept then put back, and a save of "
+                    + "the next version refused")
+                    .variant("versions")
+                    .afterSteps(runner -> {
+                        GameSaves saves = runner.engine().engine().saves();
+                        runner.key(GLFW.GLFW_KEY_3, 1).frames(2);
+                        for (int i = 0; i < 2; ++i)
+                            runner.key(SaveSlots2D.ADD_ITEM, 1).frames(2);
+                        String items = saves.current().get(DemoInventory.SAVED).toString();
+                        runner.engine().supply(saves::write).join();
+
+                        runner.key(SaveSlots2D.OLD_VERSION, 1).frames(2).key(GLFW.GLFW_KEY_F9, 1).frames(2);
+                        assertEquals(items, saves.current().get(DemoInventory.SAVED).toString());
+                        assertFalse(saves.hasOriginal("slot3"), "nothing written yet");
+                        runner.key(GLFW.GLFW_KEY_F5, 1).frames(2);
+                        assertTrue(saves.hasOriginal("slot3"));
+                        runner.key(SaveSlots2D.RESTORE, 1).frames(2);
+                        assertFalse(saves.hasCurrent());
+                        runner.key(GLFW.GLFW_KEY_F9, 1).frames(2);
+                        assertEquals(items, saves.current().get(DemoInventory.SAVED).toString());
+
+                        runner.key(SaveSlots2D.LATER_VERSION, 1).frames(2).key(GLFW.GLFW_KEY_F9, 1).frames(2);
+                        assertFalse(saves.hasCurrent(), "the next version: not played");
+                        runner.key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
+                        assertEquals("empty", saves.current().get(DemoInventory.SAVED).toString());
+                        assertFalse(saves.hasOriginal("slot3"));
                     }),
             scene(SaveSlots2D.class, "The options changed by the keys once their zone is gone to, moved by the command, "
                     + "then given back their defaults")
