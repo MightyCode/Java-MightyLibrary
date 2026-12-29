@@ -175,6 +175,29 @@ class PlayerFilesTest {
         assertEquals("newer", Files.readString(file));
     }
 
+    // The bug: the stop of the workers between the copy and the file closed the channel, and the write was lost
+    @Test
+    void anInterruptionBetweenTwoStepsDoesNotLoseTheWrite() throws IOException {
+        Path file = folder.resolve("a.json");
+        Files.writeString(file, "{\"v\": 1}");
+        PlayerFiles.Disk disk = new PlayerFiles.Disk() {
+            @Override
+            void move(Path source, Path target, CopyOption... options) throws IOException {
+                super.move(source, target, options);
+                Thread.currentThread().interrupt();
+            }
+        };
+        try {
+            new PlayerFiles(disk).writeSafe(file, bytes("{\"v\": 2}"), IContentCheck.JSON);
+        } finally {
+            // Given back, and cleared for the next test
+            assertTrue(Thread.interrupted());
+        }
+        assertEquals("{\"v\": 2}", Files.readString(file));
+        assertEquals("{\"v\": 1}", Files.readString(PlayerFiles.Backup(file)));
+        assertEquals(List.of("a.json", "a.json.bak"), names());
+    }
+
     // The bug: a reader was enough to lose the write
     @Test
     @EnabledOnOs(OS.WINDOWS)

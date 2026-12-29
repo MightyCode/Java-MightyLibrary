@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.FileChannel;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -189,13 +190,7 @@ final class PlayerFiles {
             DeleteAbandoned(parent);
         Path temporary = Files.createTempFile(parent, name + ".", TEMPORARY_SUFFIX);
         try {
-            // The content on the disk before the renaming: else the system may keep the new name with no content
-            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                ByteBuffer buffer = ByteBuffer.wrap(content);
-                while (buffer.hasRemaining())
-                    channel.write(buffer);
-                channel.force(true);
-            }
+            tries.run(temporary, () -> Fill(temporary, content));
             tries.run(absolute, () -> replace(temporary, absolute));
         } catch (IOException | RuntimeException e) {
             try {
@@ -205,6 +200,16 @@ final class PlayerFiles {
                 e.addSuppressed(notDeleted);
             }
             throw e;
+        }
+    }
+
+    // The content on the disk before the renaming: else the system may keep the new name with no content
+    private static void Fill(Path temporary, byte[] content) throws IOException {
+        try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            ByteBuffer buffer = ByteBuffer.wrap(content);
+            while (buffer.hasRemaining())
+                channel.write(buffer);
+            channel.force(true);
         }
     }
 
@@ -252,6 +257,9 @@ final class PlayerFiles {
                 try {
                     call.run();
                     return;
+                } catch (ClosedByInterruptException e) {
+                    // A channel closes when its thread is interrupted (the stop of the workers): done again at once
+                    interrupted |= Thread.interrupted();
                 } catch (FileSystemException e) {
                     long pause = Math.min(next, MAX_WAIT - waited);
                     if (pause <= 0 || !MayBeHeld(e, file))
