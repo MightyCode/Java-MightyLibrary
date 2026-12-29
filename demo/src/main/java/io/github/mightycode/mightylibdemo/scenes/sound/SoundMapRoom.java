@@ -92,7 +92,7 @@ public final class SoundMapRoom implements AutoCloseable {
     public void update(int total) {
         boolean entered = total > 0 && group == null;
         if (entered) {
-            group = world.spawnMap(map, 0, 0);
+            group = world.spawnMap(world.instance(map), 0, 0);
             falloffs = new FalloffPair(sounds);
         } else if (total <= 0 && group != null) {
             world.removeGroup(group);

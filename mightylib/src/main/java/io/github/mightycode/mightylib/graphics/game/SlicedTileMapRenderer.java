@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReceptio
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.map.ImageLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -39,6 +40,8 @@ public final class SlicedTileMapRenderer {
     private int builtVersion;
     private final Vector3f position = new Vector3f();
     private final Vector3f scale = new Vector3f(1, 1, 1);
+    // The map in play, its tiles, and its map
+    private TileMapInstance tiles;
     private TileMap tileMap;
     // Reception of the 2D light of every slice, and those set for one slice (by index), kept when made again
     private ELightReception2D reception = ELightReception2D.INHERIT;
@@ -69,21 +72,22 @@ public final class SlicedTileMapRenderer {
     }
 
     // Draws this map from now on (main thread): one renderer per slice
-    public void setTileMap(TileMap tileMap) {
-        build(tileMap);
+    public void setTileMap(TileMapInstance tiles) {
+        build(tiles);
     }
 
-    public TileMap getTileMap() {
-        return tileMap;
+    public TileMapInstance getTileMap() {
+        return tiles;
     }
 
     // All or nothing: when a renderer cannot be made (a view without camera), the previous ones stay
-    private void build(TileMap map) {
+    private void build(TileMapInstance newTiles) {
+        TileMap map = newTiles.map();
         List<TileMapSlice> newSlices = map.slices();
         List<MeshRenderer> made = new ArrayList<>(newSlices.size());
         try {
             for (int slice = 0; slice < newSlices.size(); ++slice)
-                addRenderer(made, map, slice, newSlices.get(slice).imageLayer());
+                addRenderer(made, newTiles, slice, newSlices.get(slice).imageLayer());
         } catch (RuntimeException | Error e) {
             for (MeshRenderer renderer : made)
                 renderer.unload();
@@ -94,6 +98,7 @@ public final class SlicedTileMapRenderer {
         List<MeshRenderer> previous = new ArrayList<>(renderers);
         renderers.clear();
         renderers.addAll(made);
+        tiles = newTiles;
         tileMap = map;
         slices = newSlices;
         builtVersion = map.getVersion();
@@ -112,12 +117,12 @@ public final class SlicedTileMapRenderer {
     }
 
     // Added before it takes the map: freed with the others if that fails
-    private void addRenderer(List<MeshRenderer> made, TileMap map, int slice, ImageLayer image) {
+    private void addRenderer(List<MeshRenderer> made, TileMapInstance map, int slice, ImageLayer image) {
         if (image != null) {
             ImageLayerRenderer renderer = new ImageLayerRenderer(shader);
             made.add(renderer);
             renderer.setReferenceCamera(referenceCamera);
-            renderer.setLayer(map, image);
+            renderer.setLayer(map.map(), image);
         } else {
             TileMapRenderer renderer = TileMapRenderer.ofSlice(shader, frequentlyUpdate, slice);
             made.add(renderer);
@@ -301,7 +306,7 @@ public final class SlicedTileMapRenderer {
             return;
         if (tileMap.getVersion() != builtVersion && tileMap.isLoaded() && !isWaitingForAtlas()) {
             if (!matchesRenderers(tileMap.slices())) {
-                build(tileMap);
+                build(tiles);
                 return;
             }
             slices = tileMap.slices();

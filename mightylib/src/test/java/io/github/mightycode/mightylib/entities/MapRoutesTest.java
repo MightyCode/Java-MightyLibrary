@@ -84,7 +84,7 @@ class MapRoutesTest {
     private static Entity spawn(MapProperties platform) {
         EntityWorld world = new EntityWorld().setFactories(EntityFactories.builder()
                 .add("Platform", (object, context) -> context.place(new Entity("platform"))).build());
-        world.spawnMap(map(platform), 100, 50);
+        world.spawnMap(world.instance(map(platform)), 100, 50);
         return world.find("platform");
     }
 
@@ -152,7 +152,7 @@ class MapRoutesTest {
                     read.add(MapRoutes.read(context, "Path"));
                     return context.place(new Entity("platform"));
                 }).build());
-        world.spawnMap(map(MapProperties.builder().list("Path", objects(5, 7)).build()), 0, 0);
+        world.spawnMap(world.instance(map(MapProperties.builder().list("Path", objects(5, 7)).build())), 0, 0);
         assertEquals(1, read.size());
         assertEquals(2, read.get(0).pointCount());
         assertEquals(3, read.get(0).pointX(1), EPSILON);
@@ -198,7 +198,7 @@ class MapRoutesTest {
                         .build()))));
         EntityWorld world = new EntityWorld().setFactories(EntityFactories.builder()
                 .add("Platform", (object, context) -> context.place(new Entity("platform"))).build());
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         Route route = MapRoutes.read(world.find("platform"), "Route");
         assertTrue(Float.isNaN(route.pointWait(0)));
         assertTrue(Float.isNaN(route.pointSpeed(1)));

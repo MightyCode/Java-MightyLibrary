@@ -227,7 +227,7 @@ class EntityStatesTest {
     @Test
     void aMapLeftThenVisitedAgain() {
         EntityWorld world = new EntityWorld().setFactories(factories());
-        EntityGroup visit = world.spawnMap(room(), 0, 0);
+        EntityGroup visit = world.spawnMap(world.instance(room()), 0, 0);
         Lever lever = (Lever) world.find(new EntityId("room", 1));
         Enemy enemy = (Enemy) world.find(new EntityId("room", 2));
         lever.pull();
@@ -239,7 +239,7 @@ class EntityStatesTest {
         // Left, then visited again: the lever kept, the enemy made again, the key gone
         world.removeGroup(visit);
         assertEquals(0, world.size());
-        world.spawnMap(room(), 0, 0);
+        world.spawnMap(world.instance(room()), 0, 0);
         Lever again = (Lever) world.find(new EntityId("room", 1));
         assertNotSame(lever, again);
         assertTrue(again.on);
@@ -249,14 +249,14 @@ class EntityStatesTest {
         // A new world reads the saved store
         EntityStates saved = EntityStates.FromJson(world.states().toJson());
         EntityWorld next = new EntityWorld().setFactories(factories()).setStates(saved);
-        next.spawnMap(room(), 0, 0);
+        next.spawnMap(next.instance(room()), 0, 0);
         assertTrue(((Lever) next.find(new EntityId("room", 1))).on);
         assertNull(next.find(new EntityId("room", 3)));
 
         // The room reset: as new
         next.states().resetMap("room");
         next.clear();
-        next.spawnMap(room(), 0, 0);
+        next.spawnMap(next.instance(room()), 0, 0);
         assertFalse(((Lever) next.find(new EntityId("room", 1))).on);
         assertNotNull(next.find(new EntityId("room", 3)));
     }

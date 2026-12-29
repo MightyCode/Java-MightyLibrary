@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.resources.map.TileSet;
@@ -58,7 +59,7 @@ class TileMapSlicesGLTest {
     private static final int TILE_INDICES = 6;
 
     private interface Test3 {
-        void run(TileMap map, SlicedTileMapRenderer slices, Capture capture);
+        void run(TileMapInstance map, SlicedTileMapRenderer slices, Capture capture);
     }
 
     // The map loaded, its slices placed, its atlas texture sent by a few frames, then the test; unloaded after it
@@ -66,9 +67,9 @@ class TileMapSlicesGLTest {
         inScene(runner, scene -> {
             runner.engine().loadUntilDone();
             SlicedTileMapRenderer slices = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, true);
-            TileMap map;
+            TileMapInstance map;
             try (Views.Scope ignored = Views.enter(scene)) {
-                map = Views.engine().resources().getResource(TileMap.class, mapName);
+                map = new TileMapInstance(Views.engine().resources().getResource(TileMap.class, mapName));
                 slices.setTileMap(map);
                 slices.setScale(new Vector3f(SCALE, SCALE, 1));
                 slices.setPosition(new Vector3f(LEFT, TOP, 0));
@@ -102,7 +103,7 @@ class TileMapSlicesGLTest {
     @Test
     void slicesCutByTheObjectLayers(SceneRunner runner) {
         withSlices(runner, "slices", (map, slices, capture) -> {
-            List<TileMapSlice> cut = map.slices();
+            List<TileMapSlice> cut = map.map().slices();
             assertEquals(2, cut.size());
             assertEquals(0, cut.get(0).firstTileLayer());
             assertEquals(0, cut.get(0).lastLayerIndex());
@@ -128,7 +129,7 @@ class TileMapSlicesGLTest {
                 for (EBatch2DMode mode : EBatch2DMode.values()) {
                     Views.engine().setBatch2DMode(mode);
                     CapturedDrawing picture = capture.draw(() -> {
-                        slices.display(map.slices().get(0));
+                        slices.display(map.map().slices().get(0));
                         actor.display();
                         slices.display(1);
                     });
@@ -177,7 +178,7 @@ class TileMapSlicesGLTest {
     @Test
     void theAnimatedTilesBuiltAgainWithATileSetReloadedStayAnimated(SceneRunner runner) {
         withSlices(runner, "animatedTwoSets", (map, slices, capture) -> {
-            TileSet tileSet = map.tileSetAtlas().getTileSet(0);
+            TileSet tileSet = map.map().tileSetAtlas().getTileSet(0);
             TileSet.TileAnimation first = tileSet.getAnimation(0);
             TileSet.TileAnimation reloaded = new TileSet.TileAnimation(0, 2);
             for (int frame = 0; frame < 2; ++frame)

@@ -148,7 +148,7 @@ class ScriptComponentTest {
 
     @Test
     void aLeverTogglesItsDoor() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertFalse(isOpen(3));
         assertTrue(pull(1));
         world.update(TICK);
@@ -163,7 +163,7 @@ class ScriptComponentTest {
 
     @Test
     void aLeverOfTheKindOnceMovesOnce() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertTrue(pull(2));
         world.update(TICK);
         assertTrue(isOpen(4));
@@ -175,12 +175,12 @@ class ScriptComponentTest {
 
     @Test
     void theSavedStateIsReadAgainWithoutSignal() {
-        EntityGroup group = world.spawnMap(map, 0, 0);
+        EntityGroup group = world.spawnMap(world.instance(map), 0, 0);
         assertTrue(pull(2));
         world.update(TICK);
         world.removeGroup(group);
 
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertTrue(isOpen(4), "the door reads its saved state");
         assertEquals(0, signalCount(4), "without any signal");
         assertFalse(pull(2), "the lever is still on");
@@ -191,14 +191,14 @@ class ScriptComponentTest {
         // Reset: every state of the map forgotten
         world.removeGroup(world.find(new EntityId("levers", 2)).group());
         world.states().resetMap("levers");
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertFalse(isOpen(4));
         assertTrue(pull(2));
     }
 
     @Test
     void aLinkToAnEntityThatLeftIsNil() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertFalse(invoke(1, "target").isNone(0));
         world.remove(entity(3));
         assertTrue(invoke(1, "target").isNone(0), "read at each access");
@@ -208,7 +208,7 @@ class ScriptComponentTest {
 
     @Test
     void aBrokenScriptIsDisabledTheEntityStays() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         ScriptComponent syntax = script(5);
         assertTrue(syntax.isDisabled());
         assertTrue(syntax.failure().contains("scripts/broken/syntax.lua"), syntax.failure());
@@ -266,7 +266,7 @@ class ScriptComponentTest {
                     return door;
                 })
                 .build());
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertEquals(List.of("toggle", "once"), made);
         assertEquals("java toggle", entity(1).name());
         assertEquals("mechanisms/lever", script(1).script());
@@ -278,7 +278,7 @@ class ScriptComponentTest {
 
     @Test
     void thePropertiesOfTheObject() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertEquals("integer", invoke(10, "propType", "Power").string(0));
         assertEquals(3, invoke(10, "prop", "Power").integer(0));
         assertEquals("float", invoke(10, "propType", "Speed").string(0));
@@ -298,7 +298,7 @@ class ScriptComponentTest {
 
     @Test
     void theListsOfTheObject() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         assertEquals("2:doorA,doorB", invoke(10, "doorNames").string(0),
                 "a list of links: its entities in order, the light made none");
         assertTrue(invoke(10, "sameDoors").bool(0), "the same table at each access");
@@ -329,7 +329,7 @@ class ScriptComponentTest {
 
     @Test
     void theValuesOfTheSignalsForAScript() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         Entity values = entity(10);
         Entity door = entity(3);
         Object[] given = {3, 7L, 1.5f, 2.5, true, "text", door, null};
@@ -352,7 +352,7 @@ class ScriptComponentTest {
 
     @Test
     void theValuesAScriptGivesToJava() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         List<Object> received = new ArrayList<>();
         world.signals().subscribe("bus", (topic, value, sender) -> received.add(value));
         invoke(10, "publishAll");
@@ -374,7 +374,7 @@ class ScriptComponentTest {
 
     @Test
     void aSenderRemovedBeforeTheDeliveryIsNil() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         Entity values = entity(10);
         Entity door = entity(3);
         world.signals().send(values, "v", door, door);
@@ -393,7 +393,7 @@ class ScriptComponentTest {
 
     @Test
     void anEntityRemovedCannotBeGiven() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         Entity values = entity(10);
         Entity door = entity(3);
         world.signals().send(values, "v", door, null);
@@ -407,7 +407,7 @@ class ScriptComponentTest {
 
     @Test
     void theKeysOfTheEngineCannotBeReplaced() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         String[] functions = {"replaceProps", "replaceSaved", "rawsetMethod", "rawsetProps"};
         String[] expected = {"'props' is a field of the entities (self.props): it cannot be set",
                 "'saved' is a field of the entities (self.saved): it cannot be set",
@@ -425,7 +425,7 @@ class ScriptComponentTest {
 
     @Test
     void theSavedState() {
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         SavedValues state = world.states().of(new EntityId("levers", 10));
         invoke(10, "save", "count", 3);
         invoke(10, "save", "ratio", 0.5);
@@ -524,7 +524,7 @@ class ScriptComponentTest {
 
     @Test
     void theTablesAreReleasedWithTheEntities() {
-        EntityGroup group = world.spawnMap(map, 0, 0);
+        EntityGroup group = world.spawnMap(world.instance(map), 0, 0);
         assertTrue(scripts.liveTables() > 0);
         world.removeGroup(group);
         assertEquals(0, scripts.liveTables());

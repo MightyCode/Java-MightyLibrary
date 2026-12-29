@@ -316,7 +316,7 @@ class SoundComponentTest {
             made[0] = entity.add(loop().setFinishesAlone(true));
             return entity;
         }).build());
-        EntityGroup room = world.spawnMap(MapSoundFactoryTest.room(MapObject.builder(1).className("Drip").point(0, 0).build()), 0, 0);
+        EntityGroup room = world.spawnMap(world.instance(MapSoundFactoryTest.room(MapObject.builder(1).className("Drip").point(0, 0).build())), 0, 0);
         sounds.tick(TICK);
         ISound sound = made[0].sound();
         world.removeGroup(room);

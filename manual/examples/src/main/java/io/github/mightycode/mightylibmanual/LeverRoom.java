@@ -130,7 +130,7 @@ public final class LeverRoom {
     public static EntityWorld enter(TileMap map) {
         EntityWorld world = new EntityWorld("lever-room");
         // The objects of the map become entities by their class; the links of the map are resolved before onAwake
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         world.update(0);
         return world;
     }
@@ -159,7 +159,7 @@ public final class LeverRoom {
     /** The room of a game: its entities keep their state in the save, what belongs to the whole game is next to it. */
     public static EntityWorld enter(TileMap map, GameSave save) {
         EntityWorld world = new EntityWorld("lever-room").setStates(save.states());
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         world.update(0);
         SavedValues game = save.section("lever").values();
         game.setInt("visits", game.getInt("visits", 0) + 1);

@@ -22,6 +22,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
@@ -141,7 +142,7 @@ class TextureRegionsGLTest {
                 }
 
                 TileMapRenderer tiles = new TileMapRenderer(EngineResources.TEXTURE_2D, false, "Background");
-                tiles.setTilemap(Views.engine().resources().getResource(TileMap.class, name));
+                tiles.setTilemap(new TileMapInstance(Views.engine().resources().getResource(TileMap.class, name)));
                 tiles.setScale(new Vector3f(SCALE, SCALE, 1));
                 tiles.setPosition(new Vector3f(left(2), TOP, 0));
                 renderers.add(tiles);

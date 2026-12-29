@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,17 +15,17 @@ import java.util.List;
 public final class EntityGroup {
     private final EntityWorld world;
     private final String name;
-    private final TileMap map;
+    private final TileMapInstance tiles;
     private final float offsetX;
     private final float offsetY;
     private final List<Entity> entities = new ArrayList<>();
     private final List<Entity> entitiesView = Collections.unmodifiableList(entities);
     private boolean removed;
 
-    EntityGroup(EntityWorld world, String name, TileMap map, float offsetX, float offsetY) {
+    EntityGroup(EntityWorld world, String name, TileMapInstance tiles, float offsetX, float offsetY) {
         this.world = world;
         this.name = name;
-        this.map = map;
+        this.tiles = tiles;
         this.offsetX = offsetX;
         this.offsetY = offsetY;
     }
@@ -39,9 +40,14 @@ public final class EntityGroup {
         return name;
     }
 
-    /** The map. */
+    /** The map as its file gives it: its objects, its properties. */
     public TileMap map() {
-        return map;
+        return tiles.map();
+    }
+
+    /** The map in play: its tiles, read and changed by the game. */
+    public TileMapInstance tiles() {
+        return tiles;
     }
 
     /** The offset of the map in the world, units. */

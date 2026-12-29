@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
@@ -63,14 +64,16 @@ public class TiledRoom extends Scene {
     public void launch(String[] args) {
         // @start region=load
         map = resources().getResource(TileMap.class, "room");
+        // The map in play: the resource never changes, the tiles the game changes are here
+        TileMapInstance tiles = new TileMapInstance(map);
         slices = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
-        slices.setTileMap(map);
+        slices.setTileMap(tiles);
         // @end
 
         // @start region=grid
         // The tile layer 0 (Ground) blocks where the class of its tiles says so, by the zones of the tiles
         world = new ArcadeWorld2D().setGravity(0, 600)
-                .setGrid(TileMapArcadeGrid.ofTileRule(map, 16, TiledRoom::kind, 0));
+                .setGrid(TileMapArcadeGrid.ofTileRule(tiles, 16, TiledRoom::kind, 0));
         // @end
 
         // @start region=objects

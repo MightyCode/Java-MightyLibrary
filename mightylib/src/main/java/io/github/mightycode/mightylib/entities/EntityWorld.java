@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
@@ -876,11 +877,27 @@ public final class EntityWorld {
         return this;
     }
 
+    /** {@link #instance(String, TileMap)} under the name of the map resource. */
+    public TileMapInstance instance(TileMap map) {
+        return instance(map.getDataName(), map);
+    }
+
     /**
-     * {@link #spawnMap(String, TileMap, float, float)} under the name of the map resource.
+     * A map in play whose tiles changed are those of {@link #states()} ({@link EntityStates#tiles(String)}): written with
+     * the save, found again at the next visit. Given to the renderer of the map, to its grids and to {@link #spawnMap},
+     * under the same name; made after {@link #setStates}, whose states it holds.
+     *
+     * @param name name of the map in the states (not empty, without {@code #})
      */
-    public EntityGroup spawnMap(TileMap map, float offsetX, float offsetY) {
-        return spawnMap(map.getDataName(), map, offsetX, offsetY);
+    public TileMapInstance instance(String name, TileMap map) {
+        return new TileMapInstance(map, states.tiles(name));
+    }
+
+    /**
+     * {@link #spawnMap(String, TileMapInstance, float, float)} under the name of the map resource.
+     */
+    public EntityGroup spawnMap(TileMapInstance tiles, float offsetX, float offsetY) {
+        return spawnMap(tiles.map().getDataName(), tiles, offsetX, offsetY);
     }
 
     /**
@@ -896,14 +913,15 @@ public final class EntityWorld {
      * throws is an ERROR, its object is skipped.
      *
      * @param name    name of the map, the first part of the identifiers (not empty, without {@code #})
+     * @param tiles   the map in play: {@link #instance}, or {@code new TileMapInstance(map)} for tiles that no save keeps
      * @param offsetX where the left side of the map is in the world, units
      * @param offsetY where the top side of the map is in the world, units
      * @return the group of the entities made
      */
-    public EntityGroup spawnMap(String name, TileMap map, float offsetX, float offsetY) {
-        Objects.requireNonNull(map, "map");
+    public EntityGroup spawnMap(String name, TileMapInstance tiles, float offsetX, float offsetY) {
+        TileMap map = tiles.map();
         EntityId.CheckMap(name);
-        EntityGroup group = new EntityGroup(this, name, map, offsetX, offsetY);
+        EntityGroup group = new EntityGroup(this, name, tiles, offsetX, offsetY);
         EntitySpawnContext context = new EntitySpawnContext(this, group);
         Map<Integer, Entity> byObject = new HashMap<>();
         List<MapObject> objects = new ArrayList<>();

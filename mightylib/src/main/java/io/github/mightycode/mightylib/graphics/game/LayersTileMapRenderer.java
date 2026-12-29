@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.game;
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -30,13 +31,14 @@ public final class LayersTileMapRenderer {
         this.frequentlyUpdate = frequentlyUpdate;
     }
 
-    public void setTileMap(TileMap tilemap) {
+    public void setTileMap(TileMapInstance tiles) {
+        TileMap tilemap = tiles.map();
         unloadExistingRenderer();
         layerTileMapRenderer.clear();
 
         for (String category : tilemap.getLayersCategories()) {
             TileMapRenderer renderer = new TileMapRenderer(shader, frequentlyUpdate, category);
-            renderer.setTilemap(tilemap);
+            renderer.setTilemap(tiles);
             renderer.setCutout(cutouts.get(category));
             layerTileMapRenderer.put(category, renderer);
         }

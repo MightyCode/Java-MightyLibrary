@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -55,14 +56,15 @@ public class WaveFunctionCollapse2D extends Scene {
         map = new TileMap(DataType.TYPE_SET_UP.IMMEDIATELY_IN_CURRENT_CONTEXT, "waveCollapseTest", "none");
         map.addTileset(resources().getResource(TileSet.class, rule.getRecommendedTileset()), 0);
         map.addDependency(rule);
+        map.setInformation(mapSize, new TileLayer[]{emptyLayer(mapSize)}, null, null);
         map.setPreloaded();
-
-        waveFunctionCollapseGrid = new WaveFunctionCollapseGrid(rule, map, mapSize, engine().random().game());
         resources().addPreLoadedResource(map);
 
+        TileMapInstance tiles = new TileMapInstance(map);
+        waveFunctionCollapseGrid = new WaveFunctionCollapseGrid(rule, tiles, engine().random().game());
         waveFunctionCollapseGrid.waveFunctionAlgorithmStep(1);
         Logger.Debug(DemoPlugin.CATEGORY, "WaveFunctionCollapse2D: atlas loaded " + map.tileSetAtlas().getTextureAtlas().isLoaded());
-        mapRenderer.setTileMap(map);
+        mapRenderer.setTileMap(tiles);
 
         DemoCamera.free(this);
 
@@ -73,6 +75,16 @@ public class WaveFunctionCollapse2D extends Scene {
 
         immediateConstruction = false;
         scheduler().every(SECONDS_PER_STEP, this::step).named("wave-step");
+    }
+
+    // A new layer is filled with the tile 0
+    private static TileLayer emptyLayer(Vector2i size) {
+        TileLayer layer = new TileLayer(size);
+        for (int y = 0; y < size.y; ++y) {
+            for (int x = 0; x < size.x; ++x)
+                layer.setTileType(x, y, -1);
+        }
+        return layer;
     }
 
     private void step() {

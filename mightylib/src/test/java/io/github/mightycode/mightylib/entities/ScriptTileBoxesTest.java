@@ -111,7 +111,7 @@ class ScriptTileBoxesTest {
         TileMap map = new TileMap("room", "room.tmj");
         map.setProperties(MapProperties.builder().decimal("pixelsPerUnit", 16).build());
         map.setLayers(new Vector2i(8, 8), List.of(new ObjectLayer(new MapLayer.Attributes().id(1), List.of(object))));
-        world.spawnMap(map, 10, 0);
+        world.spawnMap(world.instance(map), 10, 0);
         Entity entity = world.find(new EntityId("room", object.id()));
         assertNotNull(entity, fixture.errors());
         return entity;

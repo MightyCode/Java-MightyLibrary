@@ -110,7 +110,7 @@ class EntitySignalsTest {
                 .add("Lever", (object, context) -> context.place(new Lever()))
                 .add("Door", (object, context) -> context.place(new Door()))
                 .build());
-        world.spawnMap(leverAndDoor(), 0, 0);
+        world.spawnMap(world.instance(leverAndDoor()), 0, 0);
         return world;
     }
 
@@ -170,7 +170,7 @@ class EntitySignalsTest {
                 .add("Lever", (object, context) -> context.place(new Journal("lever", journal)))
                 .add("Door", (object, context) -> context.place(new Journal(object.name(), journal)))
                 .build());
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         return world;
     }
 

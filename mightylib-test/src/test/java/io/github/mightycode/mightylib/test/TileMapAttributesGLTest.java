@@ -27,6 +27,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
@@ -159,7 +160,7 @@ class TileMapAttributesGLTest {
                 Camera2D camera = scene.camera2D();
                 Vector2f start = camera.getCamPosCopy();
                 try {
-                    slices.setTileMap(map);
+                    slices.setTileMap(new TileMapInstance(map));
                     slices.setScale(new Vector3f(SCALE, SCALE, 1));
                     slices.setPosition(new Vector3f(LEFT, TOP, 0));
                     for (int i = 0; i < 5; ++i)
@@ -477,7 +478,7 @@ class TileMapAttributesGLTest {
         Map<String, Integer> before = runner.leakSnapshot();
         withFar(runner, () -> new MapLayer.Attributes().opacity(0.5f), (map, slices, capture) -> {
             try (Views.Scope ignored = Views.enter(Views.engine())) {
-                assertThrows(IllegalStateException.class, () -> slices.setTileMap(map));
+                assertThrows(IllegalStateException.class, () -> slices.setTileMap(new TileMapInstance(map)));
             }
             assertEquals(2, slices.sliceCount());
             assertColor(over(RED, 0.5f), cell(capture.draw(slices::display), 0, 0), "still drawn");
@@ -499,7 +500,7 @@ class TileMapAttributesGLTest {
                     .setPosition(LEFT + SCALE / 2, TOP + SCALE / 2));
             enableCutout2D().setSet(set);
             slices = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, true);
-            slices.setTileMap(resources().getResource(TileMap.class, "attributes"));
+            slices.setTileMap(new TileMapInstance(resources().getResource(TileMap.class, "attributes")));
             slices.setScale(new Vector3f(SCALE, SCALE, 1));
             slices.setPosition(new Vector3f(LEFT, TOP, 0));
         }
@@ -543,7 +544,7 @@ class TileMapAttributesGLTest {
         runner.start(ShadedScene::new).untilLoaded();
         ShadedScene scene = (ShadedScene) runner.scene();
         try (Views.Scope ignored = Views.enter(scene)) {
-            TileMap map = scene.slices.getTileMap();
+            TileMap map = scene.slices.getTileMap().map();
             reload(runner, map, scene.slices, image -> imageAndNear(image, new MapLayer.Attributes(), false, false));
             assertTexels(runner, RED, GREEN, "lit");
 
@@ -603,7 +604,7 @@ class TileMapAttributesGLTest {
             LayersTileMapRenderer categories = new LayersTileMapRenderer(EngineResources.TEXTURE_2D, true);
             Logger.AddListener(listener);
             try {
-                categories.setTileMap(map);
+                categories.setTileMap(new TileMapInstance(map));
             } finally {
                 Logger.RemoveListener(listener);
                 categories.unload();

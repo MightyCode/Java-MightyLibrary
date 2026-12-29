@@ -43,7 +43,7 @@ public final class SoundRoom implements AutoCloseable {
     }
 
     private void enter() {
-        group = world.spawnMap(map, x, y);
+        group = world.spawnMap(world.instance(map), x, y);
         listen();
     }
 

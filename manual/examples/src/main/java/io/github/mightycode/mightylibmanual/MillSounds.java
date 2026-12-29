@@ -45,7 +45,7 @@ public final class MillSounds {
     /** The room: its waterfall is heard from its first update. */
     public static EntityWorld enter(TileMap map) {
         EntityWorld world = new EntityWorld("mill");
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         world.update(0);
         return world;
     }

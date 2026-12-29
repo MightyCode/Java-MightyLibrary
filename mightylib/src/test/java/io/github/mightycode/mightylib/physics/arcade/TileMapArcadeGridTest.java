@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
+import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -31,7 +33,10 @@ class TileMapArcadeGridTest {
 
     // A map of 10 x 8 tiles, three layers: "Back" (layer 0), "Front" (layers 1 and 2), every tile empty
     private static TileMap map() {
+        TileSet tileSet = new TileSet("set", "set.tileset");
+        tileSet.setTilesNumberAxis(100, 1);
         TileMap map = new TileMap("map", "map.tilemap");
+        map.addTileset(tileSet, 0);
         Vector2i size = new Vector2i(10, 8);
         TileLayer[] layers = new TileLayer[3];
         for (int i = 0; i < layers.length; ++i) {
@@ -91,10 +96,11 @@ class TileMapArcadeGridTest {
         TileLayer offset = new TileLayer(size, new MapLayer.Attributes().id(2).name("Ledges").offset(4, 0));
         TileLayer parallax = new TileLayer(size, new MapLayer.Attributes().id(3).name("Hills").parallax(0.5f, 1));
         TileMap map = new TileMap("room", "room.tmj");
+        TileMapInstance tiles = new TileMapInstance(map);
         String category = TileLayer.DEFAULT_CATEGORY_NAME;
 
         // A map not loaded yet: at the first cell read
-        TileMapArcadeGrid early = new TileMapArcadeGrid(map, category, 1, 16, TileMapArcadeGridTest::kind);
+        TileMapArcadeGrid early = new TileMapArcadeGrid(tiles, category, 1, 16, TileMapArcadeGridTest::kind);
         map.setLayers(size, List.of(plain, offset, parallax));
         List<String> late = warningsOf(() -> {
             early.cell(0, 0);
@@ -104,11 +110,11 @@ class TileMapArcadeGridTest {
         assertTrue(late.get(0).contains("tile layer 2 Ledges ignores its offset"), late.get(0));
 
         List<String> several = warningsOf(() ->
-                TileMapArcadeGrid.ofTileRule(map, 16, properties -> EArcadeCell.SOLID, 0, 1, 2, 9));
+                TileMapArcadeGrid.ofTileRule(tiles, 16, properties -> EArcadeCell.SOLID, 0, 1, 2, 9));
         assertEquals(2, several.size(), several.toString());
         assertTrue(several.get(1).contains("3 Hills"), several.get(1));
         assertEquals(List.of(), warningsOf(() ->
-                new TileMapArcadeGrid(map, category, 0, 16, TileMapArcadeGridTest::kind)));
+                new TileMapArcadeGrid(tiles, category, 0, 16, TileMapArcadeGridTest::kind)));
     }
 
     // A tile that is not a whole number of physics pixels: rounded, reported
@@ -126,7 +132,7 @@ class TileMapArcadeGridTest {
 
     @Test
     void readsItsLayerOnly() {
-        TileMap map = map();
+        TileMapInstance map = new TileMapInstance(map());
         TileMapArcadeGrid grid = new TileMapArcadeGrid(map, "Front", 1, 16, TileMapArcadeGridTest::kind);
         map.setTileType(2, 3, 4, SOLID_TILE);
         map.setTileType(1, 4, 4, SOLID_TILE);
@@ -147,7 +153,7 @@ class TileMapArcadeGridTest {
 
     @Test
     void outsideTheMap() {
-        TileMapArcadeGrid grid = new TileMapArcadeGrid(map(), "Back", 0, 16, TileMapArcadeGridTest::kind);
+        TileMapArcadeGrid grid = new TileMapArcadeGrid(new TileMapInstance(map()), "Back", 0, 16, TileMapArcadeGridTest::kind);
         assertEquals(EArcadeCell.EMPTY, grid.cell(-1, 0));
         assertEquals(EArcadeCell.EMPTY, grid.cell(10, 0));
         assertEquals(EArcadeCell.EMPTY, grid.cell(0, 8));
@@ -159,14 +165,14 @@ class TileMapArcadeGridTest {
     @Test
     void mapWithoutContentHasNoCell() {
         TileMap empty = new TileMap("empty", "empty.tilemap");
-        TileMapArcadeGrid grid = new TileMapArcadeGrid(empty, "Back", 0, 16, TileMapArcadeGridTest::kind);
+        TileMapArcadeGrid grid = new TileMapArcadeGrid(new TileMapInstance(empty), "Back", 0, 16, TileMapArcadeGridTest::kind);
         assertEquals(0, grid.columns());
         assertEquals(EArcadeCell.EMPTY, grid.cell(0, 0));
     }
 
     @Test
     void unknownCategoryOrLayer() {
-        TileMap map = map();
+        TileMapInstance map = new TileMapInstance(map());
         assertThrows(IllegalStateException.class,
                 () -> new TileMapArcadeGrid(map, "Middle", 0, 16, TileMapArcadeGridTest::kind).cell(0, 0));
         assertThrows(IllegalStateException.class,
@@ -179,7 +185,7 @@ class TileMapArcadeGridTest {
 
     @Test
     void tileChangedActsAtTheNextStep() {
-        TileMap map = map();
+        TileMapInstance map = new TileMapInstance(map());
         for (int x = 0; x < 10; ++x)
             map.setTileType(0, x, 7, SOLID_TILE);
         TileMapArcadeGrid grid = new TileMapArcadeGrid(map, "Back", 0, 16, TileMapArcadeGridTest::kind);
@@ -200,14 +206,14 @@ class TileMapArcadeGridTest {
 
     @Test
     void originAndCellSize() {
-        TileMap map = map();
+        TileMapInstance map = new TileMapInstance(map());
         for (int x = 0; x < 10; ++x)
             map.setTileType(0, x, 2, SOLID_TILE);
         TileMapArcadeGrid grid = new TileMapArcadeGrid(map, "Back", 0, 8, TileMapArcadeGridTest::kind)
                 .setOrigin(100, -4);
         assertEquals(100, grid.originX());
         assertEquals(-4, grid.originY());
-        assertSame(map, grid.map());
+        assertSame(map, grid.tiles());
 
         ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500).setGrid(grid);
         ArcadeBody body = world.createActor(110, -40, 4, 4);

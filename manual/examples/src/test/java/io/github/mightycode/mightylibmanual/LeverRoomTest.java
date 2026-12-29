@@ -74,7 +74,7 @@ class LeverRoomTest {
                 EntityStates states = world.states();
                 assertTrue(states.of(door.id()).getBool("open", false));
                 world.removeGroup(door.group());
-                world.spawnMap(map, 0, 0);
+                world.spawnMap(world.instance(map), 0, 0);
                 world.update(0);
                 assertTrue(((LeverRoom.Door) world.find("door")).isOpen());
 

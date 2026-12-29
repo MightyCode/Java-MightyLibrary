@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.resources.map.TileChanges;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.saves.internal.SavedJson;
@@ -41,7 +42,8 @@ public final class EntityStates {
     }
 
     /**
-     * The tiles changed in a map, made at the first call: held by the map in play, written as they are, nothing to copy.
+     * The tiles changed in a map, made at the first call: those of its {@link TileMapInstance}
+     * ({@link EntityWorld#instance}), written as they are, nothing to copy.
      */
     public TileChanges tiles(String map) {
         return tiles.computeIfAbsent(EntityId.CheckMap(map), ignored -> new TileChanges());

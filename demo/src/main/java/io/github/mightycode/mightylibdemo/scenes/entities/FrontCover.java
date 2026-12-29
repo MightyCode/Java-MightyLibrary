@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 
 /**
@@ -24,7 +25,8 @@ public final class FrontCover {
     private float opacity = 1f;
 
     /** Moves the fade by this time, in seconds, and gives it to the slice of the renderer of this map. */
-    public void update(TileMap room, Entity player, SlicedTileMapRenderer slices, float seconds) {
+    public void update(TileMapInstance tiles, Entity player, SlicedTileMapRenderer slices, float seconds) {
+        TileMap room = tiles.map();
         if (map != room || version != room.getVersion()) {
             // Another room or the same one read again: the setting of the renderer is by slice number
             if (slice >= 0)
@@ -34,7 +36,7 @@ public final class FrontCover {
         if (slice < 0)
             return;
 
-        float target = isBehind(room, layer, player) ? FADED : 1f;
+        float target = isBehind(tiles, layer, player) ? FADED : 1f;
         float step = SPEED * seconds;
         opacity += Math.max(-step, Math.min(step, target - opacity));
         slices.setOpacity(slice, opacity);
@@ -66,7 +68,8 @@ public final class FrontCover {
     }
 
     /** Whether a tile of the layer covers a part of the player (whose box is in units of the map). */
-    static boolean isBehind(TileMap map, TileLayer layer, Entity player) {
+    static boolean isBehind(TileMapInstance tiles, TileLayer layer, Entity player) {
+        TileMap map = tiles.map();
         float tilesPerUnit = map.pixelsPerUnit() / map.tileWidth();
         int left = Math.max(0, (int) Math.floor(player.x() * tilesPerUnit));
         int right = Math.min(map.mapWidth(), (int) Math.ceil((player.x() + player.width()) * tilesPerUnit));
@@ -74,7 +77,7 @@ public final class FrontCover {
         int bottom = Math.min(map.mapHeight(), (int) Math.ceil((player.y() + player.height()) * tilesPerUnit));
         for (int row = top; row < bottom; ++row) {
             for (int column = left; column < right; ++column) {
-                if (map.getTileType(layer.tileLayerNumber(), column, row) >= 0)
+                if (tiles.getTileType(layer.tileLayerNumber(), column, row) >= 0)
                     return true;
             }
         }

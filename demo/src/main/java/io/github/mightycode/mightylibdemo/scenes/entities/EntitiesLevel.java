@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
@@ -79,6 +80,8 @@ public final class EntitiesLevel {
     private IRoomTransition transition;
     private boolean changingRoom;
     private TileMap map;
+    // The map in play: its tiles changed are in the save
+    private TileMapInstance tiles;
     // The version of the map the room was made from: another one at a tick makes the room again
     private int mapVersion;
     private EntityGroup group;
@@ -136,6 +139,11 @@ public final class EntitiesLevel {
 
     public TileMap map() {
         return map;
+    }
+
+    /** The map of the room in play, another one at each room entered. */
+    public TileMapInstance tiles() {
+        return tiles;
     }
 
     public int gems() {
@@ -201,6 +209,7 @@ public final class EntitiesLevel {
         room = roomName;
         spawn = spawnName;
         map = maps.apply(roomName);
+        tiles = world.instance(roomName, map);
         makeRoom(true);
     }
 
@@ -239,14 +248,14 @@ public final class EntitiesLevel {
         // others (the grass in front of the room C)
         if (objects >= 0)
             player.setLayer(objects);
-        physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
+        physics.setGrid(TileMapArcadeGrid.ofTileRule(tiles, TileMapArcadeGrid.CellSizeOf(map, physics),
                 EntitiesLevel::kind, ground).setOutside(EArcadeCell.SOLID));
 
         // At its spawn before the entities of the room update (an exit where the player stood in the room left would
         // send it back at once), and again after (that update gave it the speed of the commands)
         if (atSpawn)
             placePlayer();
-        group = world.spawnMap(room, map, 0, 0);
+        group = world.spawnMap(room, tiles, 0, 0);
         world.update(0);
         if (atSpawn)
             placePlayer();

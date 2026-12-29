@@ -121,7 +121,7 @@ public class LuaPlatformer2D extends Scene {
         addUpdatable(follow);
 
         slices = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
-        slices.setTileMap(map);
+        slices.setTileMap(level.tiles());
 
         Color4f white = new Color4f(1f, 1f, 1f, 1f);
         status = text(new Vector2f(20, 20), 18, white);

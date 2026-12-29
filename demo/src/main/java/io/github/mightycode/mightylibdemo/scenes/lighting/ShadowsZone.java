@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.TileMapOcclude
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -35,6 +36,7 @@ public final class ShadowsZone {
     private final float x;
     private final float y;
     private final TileMap map;
+    private final TileMapInstance tiles;
     private final Torches torches;
     private final SlicedTileMapRenderer walls;
     private final Occluder2D door;
@@ -52,13 +54,14 @@ public final class ShadowsZone {
         this.x = x;
         this.y = y;
         this.map = map;
+        tiles = new TileMapInstance(map);
         this.torches = torches;
         shapes.rectangle(x, y, WIDTH, HEIGHT, new Color4f(0.55f, 0.5f, 0.45f, 1f));
         wallType = map.getTileType(0, 0, 0);
         walls = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
-        walls.setTileMap(map);
+        walls.setTileMap(tiles);
         walls.setPosition(new Vector3f(x, y, 0f));
-        lighting.addOccluderGrid(TileMapOccluderGrid.ofProperty(map, TILE, "Opaque", 0)
+        lighting.addOccluderGrid(TileMapOccluderGrid.ofProperty(tiles, TILE, "Opaque", 0)
                 .setOrigin((int) x, (int) y));
         lighting.setShadowDepth(TILE);
 
@@ -101,8 +104,8 @@ public final class ShadowsZone {
 
     /** Adds or removes the wall tile of the middle room. */
     public void switchTile() {
-        boolean wall = map.getTileType(0, CHANGED_COLUMN, CHANGED_ROW) >= 0;
-        map.setTileType(0, CHANGED_COLUMN, CHANGED_ROW, wall ? -1 : wallType);
+        boolean wall = tiles.getTileType(0, CHANGED_COLUMN, CHANGED_ROW) >= 0;
+        tiles.setTileType(0, CHANGED_COLUMN, CHANGED_ROW, wall ? -1 : wallType);
     }
 
     /** Ten torches more where the map has no wall (to measure the cost of the shadows). */
@@ -110,7 +113,7 @@ public final class ShadowsZone {
         for (int added = 0; added < 10; ) {
             int column = 1 + torchPlaces.nextInt(map.mapWidth() - 2);
             int row = 1 + torchPlaces.nextInt(map.mapHeight() - 2);
-            if (map.getTileType(0, column, row) >= 0)
+            if (tiles.getTileType(0, column, row) >= 0)
                 continue;
             torch(column, row);
             ++added;

@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.texture.Texture;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -185,7 +186,7 @@ class PixelsPerUnitGLTest {
 
         TileMapRenderer tiles = new TileMapRenderer(EngineResources.TEXTURE_2D, false, "Background");
         tiles.setReferenceCamera(camera);
-        tiles.setTilemap(Views.engine().resources().getResource(TileMap.class, texture));
+        tiles.setTilemap(new TileMapInstance(Views.engine().resources().getResource(TileMap.class, texture)));
         tiles.setScale(new Vector3f(SCALE, SCALE, 1));
         tiles.setPosition(new Vector3f(12, 1, 0));
         renderers.add(tiles);

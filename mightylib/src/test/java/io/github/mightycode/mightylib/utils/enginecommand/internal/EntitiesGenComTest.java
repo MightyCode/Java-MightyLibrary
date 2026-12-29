@@ -80,7 +80,7 @@ class EntitiesGenComTest {
                 .add("Lever", (object, context) -> context.place(new Lever()).setName(object.name()))
                 .add("Door", (object, context) -> context.place(new Door()).setName(object.name()))
                 .build());
-        world.spawnMap(room(), 0, 0);
+        world.spawnMap(world.instance(room()), 0, 0);
         lever = (Lever) world.find("lever");
         Entity player = new Entity("player").setBox(100, 100, 1, 2);
         world.add(player);

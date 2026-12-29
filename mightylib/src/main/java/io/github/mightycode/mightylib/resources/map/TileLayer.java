@@ -15,6 +15,8 @@ public final class TileLayer extends MapLayer {
     private final int[][] tiles;
     // The place among the tile layers of the map, set by the map (-1 before)
     private int tileLayerNumber = -1;
+    // Its map is loaded: its tiles no longer change
+    private boolean closed;
 
     public TileLayer(Vector2i mapSize){
         this(mapSize, new Attributes());
@@ -28,8 +30,19 @@ public final class TileLayer extends MapLayer {
         tiles = new int[mapSize.y][mapSize.x];
     }
 
+    /**
+     * Fills a layer made by a reader or by the code, before its map is loaded.
+     *
+     * @throws IllegalStateException once its map is loaded: a game changes the tiles of its {@link TileMapInstance}
+     */
     public void setTileType(int x, int y, int type){
+        if (closed)
+            throw new IllegalStateException("The tiles of a loaded map don't change: change those of a TileMapInstance");
         tiles[y][x] = type;
+    }
+
+    void close() {
+        closed = true;
     }
 
     public int getTile(int x, int y) {

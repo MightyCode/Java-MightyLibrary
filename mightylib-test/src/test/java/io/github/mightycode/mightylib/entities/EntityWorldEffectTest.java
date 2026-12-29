@@ -226,7 +226,7 @@ class EntityWorldEffectTest {
             EntityWorld world = new EntityWorld().setFactories(EntityFactories.builder()
                     .add("LastBreath", (object, context) -> context.place(new LastBreath(data))).build());
             try {
-                EntityGroup group = world.spawnMap(room(), 0, 0);
+                EntityGroup group = world.spawnMap(world.instance(room()), 0, 0);
                 LastBreath creator = (LastBreath) group.entities().get(0);
                 creator.setLayer(3).setDepth(2f);
 

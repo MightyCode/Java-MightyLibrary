@@ -43,7 +43,7 @@ public final class MarshCrossing {
     /** The crossing: its fog is already there at its first update. */
     public static EntityWorld enter(TileMap map) {
         EntityWorld world = new EntityWorld("marsh").setPhysics(new ArcadeWorld2D());
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         return world;
     }
 }

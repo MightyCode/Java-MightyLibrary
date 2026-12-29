@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileSetAtlas;
 import io.github.mightycode.mightylib.resources.map.TileShape;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -18,8 +19,8 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 
 /**
- * An {@link IArcadeGrid} that reads one layer of a {@link TileMap} at each step: a tile changed by
- * {@link TileMap#setTileType} acts at the next step, nothing to rebuild. The game says which tiles block with a
+ * An {@link IArcadeGrid} that reads one layer of a map in play at each step: a tile changed by
+ * {@link TileMapInstance#setTileType} acts at the next step, nothing to rebuild. The game says which tiles block with a
  * function from the tile number to its kind (a property of its tile set, an array).
  * <p>
  * The layer is found in its category once, again after each load or reload of the map. Until the map is loaded it has
@@ -31,6 +32,8 @@ import java.util.function.IntFunction;
  * the zones of the tiles as the boxes of their cells.
  */
 public final class TileMapArcadeGrid implements IArcadeGrid {
+    // The map in play, its tiles, and its map
+    private final TileMapInstance tiles;
     private final TileMap map;
     // A layer of a category, kinds by tile number (the constructor), or null and -1
     private final String category;
@@ -58,15 +61,17 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
     private boolean shiftedLayersChecked;
 
     /**
-     * @param map      the map read
+     * @param tiles    the map read, in play
      * @param category category of the layer ({@code TileLayer.DEFAULT_CATEGORY_NAME} for a map without categories)
      * @param layer    layer in its category, from 0
      * @param cellSize size of a tile in physics pixels (more than 0)
      * @param kinds    kind of a tile from its number (-1 for an empty tile); called for each cell read, many times
      *                 per step: fast and without allocation; {@code null} is {@link EArcadeCell#EMPTY}
      */
-    public TileMapArcadeGrid(TileMap map, String category, int layer, int cellSize, IntFunction<EArcadeCell> kinds) {
-        this.map = Objects.requireNonNull(map, "map");
+    public TileMapArcadeGrid(TileMapInstance tiles, String category, int layer, int cellSize,
+                             IntFunction<EArcadeCell> kinds) {
+        this.tiles = Objects.requireNonNull(tiles, "tiles");
+        this.map = tiles.map();
         this.category = Objects.requireNonNull(category, "category");
         this.kinds = Objects.requireNonNull(kinds, "kinds");
         if (layer < 0)
@@ -83,8 +88,10 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
         warnShiftedLayers();
     }
 
-    private TileMapArcadeGrid(TileMap map, int cellSize, Function<MapProperties, EArcadeCell> rule, int[] tileLayers) {
-        this.map = Objects.requireNonNull(map, "map");
+    private TileMapArcadeGrid(TileMapInstance tiles, int cellSize, Function<MapProperties, EArcadeCell> rule,
+                              int[] tileLayers) {
+        this.tiles = Objects.requireNonNull(tiles, "tiles");
+        this.map = tiles.map();
         this.rule = Objects.requireNonNull(rule, "rule");
         if (cellSize <= 0)
             throw new IllegalArgumentException("The size of a cell must be more than 0, got " + cellSize);
@@ -163,9 +170,9 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
      *                   one first
      */
     @API(status = API.Status.EXPERIMENTAL)
-    public static TileMapArcadeGrid ofTileRule(TileMap map, int cellSize, Function<MapProperties, EArcadeCell> rule,
-                                               int... tileLayers) {
-        return new TileMapArcadeGrid(map, cellSize, rule, tileLayers);
+    public static TileMapArcadeGrid ofTileRule(TileMapInstance tiles, int cellSize,
+                                               Function<MapProperties, EArcadeCell> rule, int... tileLayers) {
+        return new TileMapArcadeGrid(tiles, cellSize, rule, tileLayers);
     }
 
     /** Places the left side of the column 0 and the top side of the row 0, in physics pixels. */
@@ -181,8 +188,9 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
         return this;
     }
 
-    public TileMap map() {
-        return map;
+    /** The map in play whose tiles are read. */
+    public TileMapInstance tiles() {
+        return tiles;
     }
 
     @Override
@@ -228,7 +236,7 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
             return type < 0 ? EArcadeCell.EMPTY : typeKinds[type];
         }
 
-        EArcadeCell kind = kinds.apply(map.getTileType(layerNumber, column, row));
+        EArcadeCell kind = kinds.apply(tiles.getTileType(layerNumber, column, row));
         return kind == null ? EArcadeCell.EMPTY : kind;
     }
 
@@ -237,7 +245,7 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
         for (int tileLayer : tileLayers) {
             if (tileLayer >= map.tileLayerCount())
                 continue;
-            int type = map.getTileType(tileLayer, column, row);
+            int type = tiles.getTileType(tileLayer, column, row);
             if (type >= 0 && type < typeKinds.length && typeKinds[type] != EArcadeCell.EMPTY)
                 return type;
         }

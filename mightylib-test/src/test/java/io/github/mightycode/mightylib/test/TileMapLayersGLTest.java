@@ -3,9 +3,14 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.game.TileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderCell;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.TileMapOccluderGrid;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import org.joml.Vector3f;
@@ -39,9 +44,9 @@ class TileMapLayersGLTest {
         inScene(runner, scene -> {
             runner.engine().loadUntilDone();
             LayersTileMapRenderer layers = new LayersTileMapRenderer(EngineResources.TEXTURE_2D, true);
-            TileMap map;
+            TileMapInstance map;
             try (Views.Scope ignored = Views.enter(scene)) {
-                map = Views.engine().resources().getResource(TileMap.class, mapName);
+                map = new TileMapInstance(Views.engine().resources().getResource(TileMap.class, mapName));
                 layers.setTileMap(map);
                 for (String category : layers.getCategories()) {
                     TileMapRenderer renderer = layers.getTileMapRenderer(category);
@@ -65,11 +70,11 @@ class TileMapLayersGLTest {
 
     private static final class Fixture {
         final Scene scene;
-        final TileMap map;
+        final TileMapInstance map;
         final LayersTileMapRenderer layers;
         final Capture capture;
 
-        Fixture(Scene scene, TileMap map, LayersTileMapRenderer layers, Capture capture) {
+        Fixture(Scene scene, TileMapInstance map, LayersTileMapRenderer layers, Capture capture) {
             this.scene = scene;
             this.map = map;
             this.layers = layers;
@@ -136,7 +141,7 @@ class TileMapLayersGLTest {
     @Test
     void aChangedTileIsDrawnAfterTheUpdate(SceneRunner runner) {
         withLayers(runner, "layers", fixture -> {
-            TileMap map = fixture.map;
+            TileMapInstance map = fixture.map;
             try {
                 map.setTileType(0, 2, 1, 1);
                 map.setTileType(0, 0, 0, 2);
@@ -167,11 +172,40 @@ class TileMapLayersGLTest {
         });
     }
 
+    // One instance for what is drawn, what blocks and what stops the light; another game over the same map sees nothing
+    @Test
+    void aChangedTileIsSeenByTheDrawingTheCollisionsAndTheShadows(SceneRunner runner) {
+        withLayers(runner, "layers", fixture -> {
+            TileMapInstance map = fixture.map;
+            TileMapArcadeGrid collisions = new TileMapArcadeGrid(map, "Back", 0, SCALE,
+                    type -> type >= 0 ? EArcadeCell.SOLID : EArcadeCell.EMPTY);
+            TileMapOccluderGrid shadows = TileMapOccluderGrid.ofTileRule(map, SCALE, tile -> EOccluderCell.OPAQUE, 0);
+            assertEquals(EArcadeCell.EMPTY, collisions.cell(2, 1));
+            assertEquals(EOccluderCell.CLEAR, shadows.cell(2, 1));
+            assertEquals(EArcadeCell.SOLID, collisions.cell(0, 0));
+
+            map.setTileType(0, 2, 1, 1);
+            map.setTileType(0, 0, 0, -1);
+            fixture.layers.update();
+            assertEquals(EArcadeCell.SOLID, collisions.cell(2, 1));
+            assertEquals(EArcadeCell.EMPTY, collisions.cell(0, 0));
+            assertEquals(EOccluderCell.OPAQUE, shadows.cell(2, 1));
+            assertEquals(EOccluderCell.CLEAR, shadows.cell(0, 0));
+            CapturedDrawing changed = fixture.draw(fixture.layers::display);
+            assertColor(GREEN, fixture.tile(changed, 2, 1), "filled tile");
+            assertColor(CLEAR, fixture.tile(changed, 0, 0), "emptied tile");
+
+            fixture.layers.setTileMap(new TileMapInstance(map.map()));
+            assertEquals(5 * TILE_INDICES, fixture.indices("Back"));
+            assertEquals(-1, map.map().getTileType(0, 2, 1));
+        });
+    }
+
     // One change of the map is seen by the renderer of each category, whatever the order of their updates
     @Test
     void everyCategorySeesTheSameChange(SceneRunner runner) {
         withLayers(runner, "layers", fixture -> {
-            TileMap map = fixture.map;
+            TileMapInstance map = fixture.map;
             try {
                 map.setTileType(0, 2, 1, 1);
                 map.setTileType(1, 0, 1, 2);

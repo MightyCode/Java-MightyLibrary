@@ -116,6 +116,8 @@ public final class TileMapRenderer extends MeshRenderer {
     // Offset of the left top corner of the map from the position of the renderer, set by the reference
     private final Vector2f referenceOffset;
     private EDirection reference;
+    // The map in play, its tiles, and its map
+    private TileMapInstance tiles;
     private TileMap tilemap;
     // Version of the map content (load, reload) and of its tiles the tiles were built with
     private int tileMapVersion;
@@ -220,11 +222,12 @@ public final class TileMapRenderer extends MeshRenderer {
         return this.reference;
     }
 
-    public void setTilemap(TileMap tilemap) {
+    public void setTilemap(TileMapInstance tiles) {
         reset();
-        this.tilemap = tilemap;
+        this.tiles = tiles;
+        this.tilemap = tiles.map();
         this.tileMapVersion = tilemap.getVersion();
-        this.builtTilesVersion = tilemap.tilesVersion();
+        this.builtTilesVersion = tiles.tilesVersion();
         this.tileSetAtlas = tilemap.tileSetAtlas();
         // The same element as the one a batch listing the map sends during the loading
         atlasTexture = glResources().addElementOrReturnIfPresent(Texture.class, tilemap.createGLElement(), tilemap.glElementName());
@@ -263,8 +266,8 @@ public final class TileMapRenderer extends MeshRenderer {
         }
     }
 
-    public TileMap getTileMap(){
-        return tilemap;
+    public TileMapInstance getTileMap(){
+        return tiles;
     }
 
     private void loadGeneralInformation() {
@@ -309,7 +312,7 @@ public final class TileMapRenderer extends MeshRenderer {
                 continue;
             for (int y = 0; y < tilemap.mapHeight(); ++y)
                 for (int x = 0; x < tilemap.mapWidth(); ++x)
-                    if (tilemap.getTileType(layer, x, y) >= 0)
+                    if (tiles.getTileType(layer, x, y) >= 0)
                         ++tileNumber;
         }
         int tileCount = 0;
@@ -338,7 +341,7 @@ public final class TileMapRenderer extends MeshRenderer {
             for (int y = 0; y < tilemap.mapHeight(); ++y) {
                 rowStarts[(layer - layerIndexFrom) * builtRows + y] = tileCount;
                 for (int x = 0; visible && x < tilemap.mapWidth(); ++x) {
-                    rawTileType = tilemap.getTileType(layer, x, y);
+                    rawTileType = tiles.getTileType(layer, x, y);
 
                     if (rawTileType < 0)
                         continue;
@@ -494,7 +497,7 @@ public final class TileMapRenderer extends MeshRenderer {
                 return;
 
             tileMapVersion = tilemap.getVersion();
-            builtTilesVersion = tilemap.tilesVersion();
+            builtTilesVersion = tiles.tilesVersion();
             loadGeneralInformation();
             loadTileMapInformation();
         }
@@ -512,8 +515,8 @@ public final class TileMapRenderer extends MeshRenderer {
         }
 
         // A tile changed since the build needs a full rebuild, an animation only changes texture positions
-        if (tilemap.tilesVersion() != builtTilesVersion) {
-            builtTilesVersion = tilemap.tilesVersion();
+        if (tiles.tilesVersion() != builtTilesVersion) {
+            builtTilesVersion = tiles.tilesVersion();
             loadTileMapInformation();
         }
         else if (animationChanged) {

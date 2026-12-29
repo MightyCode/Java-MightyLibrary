@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.MapWorldPreloader;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.transition.ScreenFade2D;
@@ -183,7 +184,7 @@ public class JavaPlatformer2D extends Scene {
         private RectangleRenderer rectangle;
         private Text status;
         private String statusShown = "";
-        private TileMap shownMap;
+        private TileMapInstance shownTiles;
         private boolean drawing;
         // A jump pressed during a tick without step (slow motion) waits for the next step
         private boolean jumpWaiting;
@@ -304,12 +305,12 @@ public class JavaPlatformer2D extends Scene {
         public void postUpdate() {
             // The camera follows here, after the tick of the level
             super.postUpdate();
-            if (shownMap != level.map()) {
-                shownMap = level.map();
-                slices.setTileMap(shownMap);
+            if (shownTiles != level.tiles()) {
+                shownTiles = level.tiles();
+                slices.setTileMap(shownTiles);
             }
             slices.update();
-            cover.update(shownMap, level.player(), slices, GameTime.DeltaTime());
+            cover.update(shownTiles, level.player(), slices, GameTime.DeltaTime());
         }
 
         // In the units of the world; the sizes of the shapes in pixels

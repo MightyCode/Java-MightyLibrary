@@ -72,7 +72,7 @@ class MapLightFactoryTest {
                         .integer("ShadowDepth", 16).string("OccluderLight", "lit").string("ShadowEdge", "smooth")
                         .integer("SourceWidth", 6).decimal("SourceHeight", 8.5).build()).build();
         EntityWorld world = world();
-        world.spawnMap(room(torch), 0, 0);
+        world.spawnMap(world.instance(room(torch)), 0, 0);
 
         PointLight2D light = lightOf(world, 1);
         assertEquals(32f, light.getWidth());
@@ -102,7 +102,7 @@ class MapLightFactoryTest {
                         .integer("SourceHeight", 2).string("OccluderLight", "DARK")
                         .string("ShadowEdge", "HARD").build()).build();
         EntityWorld world = world();
-        world.spawnMap(room(plain, sized), 0, 0);
+        world.spawnMap(world.instance(room(plain, sized)), 0, 0);
 
         PointLight2D first = lightOf(world, 1);
         assertEquals(2f, first.getWidth());
@@ -137,7 +137,7 @@ class MapLightFactoryTest {
                         .decimal("SourceWidth", -1).string("OccluderLight", "bright")
                         .string("ShadowEdge", "soft").build()).build();
         EntityWorld world = world();
-        world.spawnMap(room(wrong), 0, 0);
+        world.spawnMap(world.instance(room(wrong)), 0, 0);
 
         PointLight2D light = lightOf(world, 1);
         assertEquals(1f, light.getIntensity());

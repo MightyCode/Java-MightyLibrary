@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
@@ -36,7 +37,7 @@ public final class PlatformerLevel implements AutoCloseable {
     // Units per second squared
     private static final float GRAVITY = 40;
 
-    private final TileMap map;
+    private final TileMapInstance tiles;
     private final EntityStates states;
     private final ArcadeWorld2D physics;
     private final EntityWorld world;
@@ -54,13 +55,14 @@ public final class PlatformerLevel implements AutoCloseable {
      * @throws IllegalArgumentException when the map has no tile layer {@link #GROUND}
      */
     public PlatformerLevel(TileMap map, GameSave save) {
-        this.map = map;
         states = save.states();
         int ground = GroundLayer(map);
         physics = new ArcadeWorld2D("platformer").setPixelsPerUnit(map.pixelsPerUnit()).setGravity(0, GRAVITY);
         world = new EntityWorld("platformer").setStates(states);
+        // Its tiles changed are in the save
+        tiles = world.instance(MAP, map);
         try {
-            physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
+            physics.setGrid(TileMapArcadeGrid.ofTileRule(tiles, TileMapArcadeGrid.CellSizeOf(map, physics),
                     PlatformerLevel::kind, ground).setOutside(EArcadeCell.SOLID));
             // The bodies the scripts declare go to this physics world
             world.setPhysics(physics);
@@ -71,6 +73,11 @@ public final class PlatformerLevel implements AutoCloseable {
             close();
             throw e;
         }
+    }
+
+    /** The map of the room in play: its tiles as the game has changed them. */
+    public TileMapInstance tiles() {
+        return tiles;
     }
 
     // The number of the tile layer of the ground, the grid of the physics
@@ -91,7 +98,7 @@ public final class PlatformerLevel implements AutoCloseable {
 
     // The room made from its map: init of each script runs at the update
     private void enter() {
-        group = world.spawnMap(MAP, map, 0, 0);
+        group = world.spawnMap(MAP, tiles, 0, 0);
         world.update(0);
     }
 
@@ -161,7 +168,7 @@ public final class PlatformerLevel implements AutoCloseable {
     }
 
     public TileMap map() {
-        return map;
+        return tiles.map();
     }
 
     /** Main thread: the entities leave (what they write in self.saved at their onRemoved is kept), the worlds close. */

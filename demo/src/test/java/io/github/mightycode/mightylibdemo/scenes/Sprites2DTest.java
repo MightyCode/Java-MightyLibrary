@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.SpriteFlash;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -45,13 +46,13 @@ class Sprites2DTest {
         assertInstanceOf(Menu2D.class, runner.scene());
     }
 
-    // T changes the first tile of the shared tile map, T again gives it back; leaving the scene gives it back too (to
-    // Stress2D, which keeps the tile map loaded)
+    // T changes the first tile of the map in play, T again gives it back; the map, shared with Stress2D, never changes
     @Test
     void tChangesTheFirstTileUntilTheSceneIsLeft(SceneRunner runner) {
         runner.start("Sprites2D").untilLoaded();
         runner.frames(2);
-        TileMap map = runner.engine().engine().resources().getResource(TileMap.class, "map");
+        TileMap shared = runner.engine().engine().resources().getResource(TileMap.class, "map");
+        TileMapInstance map = ((Sprites2D) runner.scene()).tilesZone().tiles();
         int first = map.getTileType(0, 0, 0);
 
         runner.key(GLFW_KEY_T, 1).frames(2);
@@ -62,9 +63,10 @@ class Sprites2DTest {
 
         runner.key(GLFW_KEY_T, 1).frames(2);
         assertEquals(changed, map.getTileType(0, 0, 0));
+        assertEquals(first, shared.getTileType(0, 0, 0));
         runner.start("Stress2D").untilLoaded();
-        assertSame(map, runner.engine().engine().resources().getResource(TileMap.class, "map"));
-        assertEquals(first, map.getTileType(0, 0, 0));
+        assertSame(shared, runner.engine().engine().resources().getResource(TileMap.class, "map"));
+        assertEquals(first, shared.getTileType(0, 0, 0));
     }
 
     // The knight of the zone aseprite: idle at the start facing the left border, walks right, stops and turns at the

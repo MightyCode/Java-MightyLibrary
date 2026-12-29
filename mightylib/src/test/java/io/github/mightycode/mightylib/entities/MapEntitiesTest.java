@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -98,7 +99,7 @@ class MapEntitiesTest {
         EntityWorld world = new EntityWorld().setFactories(factories());
         TileMap map = room();
         assertEquals(1, map.pixelsPerUnit(), 1e-6, "pixels per unit of a map built in Java");
-        EntityGroup group = world.spawnMap(map, 100, 50);
+        EntityGroup group = world.spawnMap(world.instance(map), 100, 50);
 
         assertEquals("room", group.name());
         assertEquals(4, group.entities().size(), "the light has no factory, the broken one threw");
@@ -127,7 +128,7 @@ class MapEntitiesTest {
     void anEntityOfTheMapKeepsItsObject() {
         EntityWorld world = new EntityWorld().setFactories(factories());
         TileMap map = room();
-        world.spawnMap(map, 0, 0);
+        world.spawnMap(world.instance(map), 0, 0);
         ObjectLayer logic = (ObjectLayer) map.layers().get(1);
 
         assertSame(logic.objects().get(0), world.find(new EntityId("room", 1)).mapObject());
@@ -141,7 +142,7 @@ class MapEntitiesTest {
     @Test
     void linksResolvedBeforeOnAwake() {
         EntityWorld world = new EntityWorld().setFactories(factories());
-        world.spawnMap(room(), 0, 0);
+        world.spawnMap(world.instance(room()), 0, 0);
         Lever lever = (Lever) world.find(new EntityId("room", 1));
         Door door = (Door) world.find(new EntityId("room", 2));
         assertSame(door, lever.link("target"));
@@ -174,7 +175,7 @@ class MapEntitiesTest {
                 })
                 .build();
         EntityWorld world = new EntityWorld().setFactories(journaling);
-        world.spawnMap(room(), 0, 0);
+        world.spawnMap(world.instance(room()), 0, 0);
         assertEquals(List.of("lever1.onAdded", "lever4.onAdded", "lever1.onAwake", "lever4.onAwake"), journal);
     }
 
@@ -183,8 +184,8 @@ class MapEntitiesTest {
         EntityWorld world = new EntityWorld().setFactories(factories());
         Entity player = new Entity("player");
         world.add(player);
-        EntityGroup first = world.spawnMap(room(), 0, 0);
-        EntityGroup second = world.spawnMap(room(), 64, 0);
+        EntityGroup first = world.spawnMap(world.instance(room()), 0, 0);
+        EntityGroup second = world.spawnMap(world.instance(room()), 64, 0);
         assertEquals(9, world.size());
         // Two groups of one map: the same identifiers, two places
         assertEquals(16, first.entities().get(0).x());
@@ -209,7 +210,7 @@ class MapEntitiesTest {
             @Override
             protected void update(float seconds) {
                 if (spawned[0] == null) {
-                    spawned[0] = world().spawnMap("next", room(), 0, 0);
+                    spawned[0] = world().spawnMap("next", world().instance("next", room()), 0, 0);
                     assertEquals(1, world().size(), "not yet in the world");
                 }
             }
@@ -223,8 +224,8 @@ class MapEntitiesTest {
     @Test
     void namesOfMapsChecked() {
         EntityWorld world = new EntityWorld().setFactories(factories());
-        assertThrows(IllegalArgumentException.class, () -> world.spawnMap("a#b", room(), 0, 0));
-        assertThrows(IllegalArgumentException.class, () -> world.spawnMap("", room(), 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> world.spawnMap("a#b", new TileMapInstance(room()), 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> world.spawnMap("", new TileMapInstance(room()), 0, 0));
         assertEquals(new EntityId("room", 12), EntityId.parse("room#12"));
         assertEquals("room#12", new EntityId("room", 12).toString());
         assertThrows(IllegalArgumentException.class, () -> EntityId.parse("room"));
