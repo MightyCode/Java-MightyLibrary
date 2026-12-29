@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -12,6 +13,7 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
+import io.github.mightycode.mightylib.scenes.screen.RollingScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -19,7 +21,8 @@ import org.joml.Vector2f;
 
 /**
  * The example of the guide Screens: a level with its pause in one line, a confirmation over it, the pause of a gamepad
- * unplugged, a bag written by the game that does not stop it, and a screen registered by the game and replaced by a mod.
+ * unplugged, a bag written by the game that does not stop it, a screen registered by the game and replaced by a mod, and two that roll: the credits and
+ * the best times.
  */
 public class PauseMenu extends Scene {
     // @start region=register
@@ -152,6 +155,38 @@ public class PauseMenu extends Scene {
         // @end
         return bag;
     }
+
+    // @start region=credits
+    void openCredits() {
+        screens().open(new RollingScreen()
+                .addTitle("The Lost Lever")
+                .add("A game by Ada")
+                .addSpace(40)
+                .addTitle("Music")
+                .add("\"Under the hill\", Grace\nCC BY 4.0"));
+    }
+    // @end
+
+    // @start region=times
+    /** The best times, a column of names and one of times under a title. */
+    static final class BestTimes extends RollingScreen {
+        private static final String[] NAMES = {"Ada", "Grace", "Alan"}, TIMES = {"1:02", "1:15", "2:40"};
+
+        @Override
+        protected void placeContent() {
+            float middle = screenCamera2D().getViewWidth() / 2;
+            place(newText().setText("Best times"), middle, 0);
+            // Read once: both columns are at the same height
+            float top = contentHeight() + 20;
+            place(column(NAMES, EDirection.RightUp), middle - 10, top);
+            place(column(TIMES, EDirection.LeftUp), middle + 10, top);
+        }
+
+        private Text column(String[] lines, EDirection reference) {
+            return newText().setReference(reference).setText(String.join("\n", lines));
+        }
+    }
+    // @end
 
     // @start region=unplugged
     private void pauseForALostGamepad() {

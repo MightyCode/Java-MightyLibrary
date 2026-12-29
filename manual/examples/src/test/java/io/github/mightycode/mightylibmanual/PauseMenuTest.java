@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
+import io.github.mightycode.mightylib.scenes.screen.RollingScreen;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 // The example of the guide Screens: the level stops under its pause and goes on behind the bag, the confirmation, the
-// options of the game then those of the mod
+// options of the game then those of the mod, the credits and the best times that roll
 @MightySceneTest(config = PauseMenuTest.Config.class)
 class PauseMenuTest {
     static final class Config implements Supplier<EngineConfig> {
@@ -58,6 +59,26 @@ class PauseMenuTest {
         key(runner, GLFW_KEY_ENTER);
         assertTrue(scene.isLeft());
         assertTrue(scene.screens().isEmpty());
+    }
+
+    @Test
+    void theCreditsAndTheBestTimesRoll(SceneRunner runner) {
+        PauseMenu scene = start(runner);
+        scene.openCredits();
+        runner.frames(2);
+        RollingScreen credits = (RollingScreen) scene.screens().top();
+        runner.frames(30);
+        assertTrue(credits.scrolled() > 0);
+        key(runner, GLFW_KEY_ENTER);
+        assertTrue(scene.screens().isEmpty());
+
+        PauseMenu.BestTimes times = scene.screens().open(new PauseMenu.BestTimes());
+        runner.frames(2);
+        // A title and three lines
+        assertTrue(times.contentHeight() > 60, "height " + times.contentHeight());
+        times.setSpeed(10_000);
+        runner.frames(20);
+        assertTrue(scene.screens().isEmpty(), "closed at its end");
     }
 
     @Test
