@@ -259,11 +259,41 @@ public final class GameSaves {
      * @throws IOException as {@link #read}
      */
     public SaveResult load(String slot) throws IOException {
+        return load(slot, slot);
+    }
+
+    /**
+     * Reads a slot and plays its save in another one: "Continue" from the slot of the exit ({@link #setExitSlot}),
+     * {@code load("auto", summary.slot())}, whose next writes go back to the slot of the player. The slot played may be
+     * empty, damaged or hold this same game: its last version becomes its copy at the first write, as at any write.
+     * Nothing is written before.
+     *
+     * @throws IllegalStateException if the slot played holds another game, or a save that this version of the game can't
+     *                               read (TOO_RECENT, FAILED): it would be lost. Nothing changes: the player agrees to
+     *                               {@link #delete} it, or the game plays the save in another slot
+     * @throws IOException           as {@link #read}, for one slot or the other; nothing changes
+     */
+    public SaveResult load(String slot, String playedSlot) throws IOException {
         refuseWhilePreparing("load");
+        checked(playedSlot);
         SaveResult result = read(slot);
         if (result.hasSave())
-            play(slot, result.save(), result.original());
+            play(playedSlot, result.save(), playedSlot.equals(slot) ? result.original()
+                    : originalToKeep(playedSlot, result.save()));
         return result;
+    }
+
+    // What the first write of this save in this slot must keep: the file of the slot, not the one the save was read
+    // from, which stays in its own slot. Null for nothing
+    private byte[] originalToKeep(String playedSlot, GameSave save) throws IOException {
+        SaveResult held = read(playedSlot);
+        if (held.state() == ESaveState.TOO_RECENT || held.state() == ESaveState.FAILED)
+            throw new IllegalStateException("The slot " + playedSlot + " holds a save that this version of the game "
+                    + "can't read (" + held.problem() + "): it would be lost");
+        // The slot of a game deleted, then taken by another one
+        if (held.hasSave() && !held.save().summary().id().equals(save.summary().id()))
+            throw new IllegalStateException("The slot " + playedSlot + " holds another game: it would be lost");
+        return held.original();
     }
 
     private void play(String slot, GameSave save, byte[] original) {
@@ -412,6 +442,9 @@ public final class GameSaves {
     /**
      * Deletes a slot, its copy and its original ({@link #hasOriginal}), whatever their state; an empty one completes
      * normally. The slot of the save played: it is played no more ({@link #close}).
+     *
+     * <p>A game deleted by the player is also in the slot of the exit when it was the last one played
+     * ({@link #setExitSlot}, {@link SaveSummary#slot}): delete it too, or "Continue" would bring the game back.
      */
     public CompletableFuture<Void> delete(String slot) {
         refuseWhilePreparing("delete");
@@ -525,7 +558,8 @@ public final class GameSaves {
     /**
      * The slot written when the game stops, for a save apart from those of the player ("auto"): what it holds is
      * replaced without a question, except a save that this version of the game can't read (TOO_RECENT, FAILED), which
-     * stays (WARNING). {@code null}, the default: the slot of the save played.
+     * stays (WARNING). {@code null}, the default: the slot of the save played. {@link #load(String, String)} plays it
+     * again in the slot of the player.
      */
     public GameSaves setExitSlot(String slot) {
         exitSlot = slot == null ? null : checked(slot);

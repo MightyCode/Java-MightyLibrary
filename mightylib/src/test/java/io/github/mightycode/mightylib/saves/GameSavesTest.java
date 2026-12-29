@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
 import io.github.mightycode.mightylib.main.ProjectVersion;
+import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -375,6 +376,141 @@ class GameSavesTest {
         assertFalse(saves().hasCurrent());
         assertNull(disk("a.json"));
         assertEquals(List.of(), saves().list());
+    }
+
+    // ---- Played in another slot than the one read ----
+
+    // The game of the slot "slot1" written in "auto" at the exit, 10 coins later
+    private void exitInAuto(int coins) {
+        play("slot1", coins);
+        done(saves().write());
+        saves().current().section("game").values().setInt("coins", coins + 10);
+        saves().setWriteOnExit(true).setExitSlot("auto");
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        saves().close();
+    }
+
+    @Test
+    void theSaveOfTheExitGoesOnInItsSlot() throws IOException {
+        exitInAuto(1);
+        String auto = disk("auto.json");
+        String slot = saves().read("auto").save().summary().slot();
+        assertEquals("slot1", slot);
+
+        assertEquals(ESaveState.VALID, saves().load("auto", slot).state());
+        assertEquals("slot1", saves().currentSlot());
+        assertEquals(11, coins(saves().current()));
+        assertEquals(1, coinsOnDisk("slot1.json"), "nothing written yet");
+        done(saves().write());
+        assertEquals(11, coinsOnDisk("slot1.json"));
+        assertEquals(1, coinsOnDisk("slot1.json.bak"));
+        assertEquals(auto, disk("auto.json"));
+
+        saves().current().section("game").values().setInt("coins", 20);
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        assertEquals(20, coinsOnDisk("auto.json"));
+        assertEquals("slot1", summaryOnDisk("auto.json").slot());
+        assertEquals(11, coinsOnDisk("slot1.json"));
+    }
+
+    @Test
+    void theSlotPlayedMayBeEmptyOrDamaged() throws IOException {
+        exitInAuto(1);
+        done(saves().delete("slot1"));
+        saves().load("auto", "slot1");
+        done(saves().write());
+        assertEquals(11, coinsOnDisk("slot1.json"));
+
+        put("slot1.json", "{");
+        put("slot1.json.bak", "[");
+        logged(() -> {
+            assertDoesNotThrow(() -> saves().load("auto", "slot1"));
+            done(saves().write());
+        });
+        assertEquals(11, coinsOnDisk("slot1.json"));
+        assertEquals("{", disk("slot1.json.invalid"));
+    }
+
+    // The save played before stays, and so do the files
+    private void assertPlayRefused(String content) throws IOException {
+        String auto = disk("auto.json");
+        put("slot1.json", content);
+        saves().create("before");
+        logged(() -> assertThrows(IllegalStateException.class, () -> saves().load("auto", "slot1")));
+        assertEquals("before", saves().currentSlot());
+        executor.runAll();
+        assertEquals(content, disk("slot1.json"));
+        assertEquals(auto, disk("auto.json"));
+        saves().close();
+    }
+
+    @Test
+    void anotherGameInTheSlotPlayedIsNeverLost() throws IOException {
+        exitInAuto(1);
+        done(saves().delete("slot1"));
+        assertPlayRefused(save(100));
+        assertPlayRefused(LATER);
+
+        // Only its copy is left: another game all the same
+        done(saves().delete("slot1"));
+        put("slot1.json.bak", save(100));
+        logged(() -> assertThrows(IllegalStateException.class, () -> saves().load("auto", "slot1")));
+        assertFalse(saves().hasCurrent());
+
+        done(saves().delete("slot1"));
+        assertEquals(ESaveState.VALID, saves().load("auto", "slot1").state());
+    }
+
+    @Test
+    void aSaveTheGameFailsToReadInTheSlotPlayedStays() throws IOException {
+        exitInAuto(1);
+        String broken = new JSONObject(disk("slot1.json")).toString();
+        // In the version 2, only the save of the exit is converted without failure
+        restart(converted("game", List.of(), save -> {
+            if (save.values().getInt("coins", 0) == 1)
+                throw new IllegalStateException("broken on purpose (test)");
+        }));
+        assertPlayRefused(broken);
+    }
+
+    @Test
+    void aSlotTheSystemRefusesOrANameThatIsNoneChangesNothing() throws IOException {
+        exitInAuto(1);
+        done(saves().delete("slot1"));
+        Files.createDirectories(folder.resolve("saves/slot1.json"));
+        play("before", 5);
+        logged(() -> assertThrows(IOException.class, () -> saves().load("auto", "slot1")));
+        for (String name : new String[]{ null, "", "con", "../a" })
+            assertThrows(IllegalArgumentException.class, () -> saves().load("auto", name));
+        assertEquals("before", saves().currentSlot());
+    }
+
+    @Test
+    void withoutSaveToReadNothingIsPlayed() throws IOException {
+        put("slot1.json", save(100));
+        assertEquals(ESaveState.ABSENT, saves().load("auto", "slot1").state());
+        assertFalse(saves().hasCurrent());
+    }
+
+    // The original is the file of the slot written over, not the one that was read
+    @Test
+    void theFileOfTheSlotPlayedIsTheOriginalKept() throws IOException {
+        exitInAuto(1);
+        String slot = disk("slot1.json");
+        restart(converted("game", List.of(), save -> {}));
+        saves().load("auto", "slot1");
+        done(saves().write());
+        assertEquals(slot, disk("slot1.before-update.json"));
+        assertNull(disk("auto.before-update.json"));
+        assertEquals(1, new JSONObject(disk("auto.json")).getJSONObject("sections").getJSONObject("game")
+                .getInt("version"));
+
+        // Already converted: its original stays the one of its conversion
+        saves().load("auto", "slot1");
+        done(saves().write());
+        assertEquals(slot, disk("slot1.before-update.json"));
     }
 
     // ---- Before each write ----
