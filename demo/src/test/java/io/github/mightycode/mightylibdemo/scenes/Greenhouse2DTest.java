@@ -20,10 +20,10 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.CatalogScreen;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedState;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EGreenhousePhase;
-import io.github.mightycode.mightylibdemo.scenes.greenhouse.ESeed;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.Order;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.OrdersScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.Seed;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -88,9 +88,9 @@ class Greenhouse2DTest {
         press(GLFW_KEY_RIGHT, GLFW_KEY_DOWN, GLFW_KEY_ENTER);
         assertEquals(COLUMNS + 1, grid.selectedBed());
         assertEquals(EBedState.GROWING, level.state(COLUMNS + 1));
-        pass(ESeed.LETTUCE.growth());
+        pass(Seed.LETTUCE.growth());
         press(GLFW_KEY_ENTER);
-        assertEquals(1, level.stock(ESeed.LETTUCE));
+        assertEquals(1, level.stock(Seed.LETTUCE));
 
         CommandResult state = runner.execute("greenhouse");
         assertTrue(state.isSuccess(), state.getMessage());
@@ -180,14 +180,14 @@ class Greenhouse2DTest {
         assertEquals(left - 1, level.secondsLeft(), 0.05f);
 
         press(GLFW_KEY_DOWN, GLFW_KEY_ENTER);
-        assertEquals(ESeed.CARROT, level.hand());
+        assertEquals(Seed.CARROT, level.hand());
         assertSame(sheet, screens.top());
         assertSame(sheet.seed(), sheet.group().selected(), "as the player left it");
         press(GLFW_KEY_ESCAPE);
         assertTrue(screens.isEmpty());
         assertEquals(2, grid.selectedBed());
         press(GLFW_KEY_ENTER);
-        assertEquals(ESeed.CARROT, level.planted(2));
+        assertEquals(Seed.CARROT, level.planted(2));
     }
 
     // The button goes and comes back as the plant grows, the selection with it
@@ -203,11 +203,11 @@ class Greenhouse2DTest {
         assertFalse(sheet.action().isEnabled());
         assertSame(sheet.seed(), sheet.group().selected(), "disabled under the selection: the next one");
 
-        pass(ESeed.LETTUCE.growth());
+        pass(Seed.LETTUCE.growth());
         assertEquals("Harvest", sheet.action().label());
         assertSame(sheet.seed(), sheet.group().selected());
         press(GLFW_KEY_UP, GLFW_KEY_ENTER);
-        assertEquals(1, level.stock(ESeed.LETTUCE));
+        assertEquals(1, level.stock(Seed.LETTUCE));
         assertEquals("Plant: Lettuce -2", sheet.action().label());
         // The action that opened it
         press(GLFW_KEY_E);
@@ -218,7 +218,7 @@ class Greenhouse2DTest {
     private OrdersScreen openWithADelivery() {
         for (int bed = 0; bed < 8; ++bed)
             level.act(bed);
-        pass(ESeed.LETTUCE.growth());
+        pass(Seed.LETTUCE.growth());
         for (int bed = 0; bed < 8; ++bed)
             level.act(bed);
         for (int second = 0; second < 150 && level.orders().stream().noneMatch(level::canDeliver); ++second)

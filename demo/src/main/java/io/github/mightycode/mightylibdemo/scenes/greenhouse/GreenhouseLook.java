@@ -20,13 +20,16 @@ public final class GreenhouseLook {
     public static final int SMALL = 16, LARGE = 32;
 
     static final Color4f PANEL = new Color4f(0.11f, 0.16f, 0.13f, 0.96f);
-    static final Color4f DIMMED = new Color4f(0.68f, 0.76f, 0.7f, 1f);
+    public static final Color4f DIMMED = new Color4f(0.68f, 0.76f, 0.7f, 1f);
 
     private final ButtonStyle buttons = new ButtonStyle()
             .setBackground(new ColorDrawable(new Color4f(0.2f, 0.3f, 0.23f, 1f))
                     .setColor(EGUIState.HOVERED, new Color4f(0.32f, 0.52f, 0.36f, 1f))
                     .setColor(EGUIState.PRESSED, new Color4f(0.26f, 0.42f, 0.3f, 1f)))
             .setTextColor(EGUIState.NORMAL, ColorList.White());
+
+    /** The style of the buttons, for the rows of a list; unloaded with the look. */
+    public ButtonStyle rows() { return buttons; }
 
     public Button button(WindowContext context, String label, float x, float y, float width, float height) {
         Button button = new Button(context, buttons).setText(label).setPosition(x, y).setSize(width, height);

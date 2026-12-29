@@ -7,7 +7,9 @@ import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseGame;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.SeedCatalog;
 
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.button;
@@ -20,10 +22,11 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT;
 
 /**
  * What Greenhouse2D adds, in its own namespace beside {@link DemoPlugin} as a mod or an extension would: its options,
- * its actions, that the player changes with two of the menus in a page of their own, and its screen of options.
+ * its actions, that the player changes with two of the menus in a page of their own, its screen of options, its
+ * seeds, and what the saves keep of a greenhouse.
  */
 public final class GreenhousePlugin implements IPlugin {
-    public static final String NAMESPACE = "greenhouse";
+    public static final String NAMESPACE = GreenhouseGame.NAMESPACE;
     /** The page of the options where the player changes the inputs of the game. */
     public static final String KEYS_PAGE = "Greenhouse keys";
 
@@ -51,6 +54,9 @@ public final class GreenhousePlugin implements IPlugin {
                 .remappable(MenuActions.PREVIOUS_PAGE, "Previous view", KEYS_PAGE)
                 .remappable(MenuActions.NEXT_PAGE, "Next view", KEYS_PAGE);
         GreenhouseOptions.Register(registry);
+        GreenhouseGame.Register(registry);
+        // Completed by the mods (HerbsPlugin)
+        registry.services().register(SeedCatalog.KEY, engine -> SeedCatalog.OfTheGame());
         registry.screens().register(GreenhouseOptionsScreen.IDENTIFIER, GreenhouseOptionsScreen.class,
                 () -> MenuSounds.On(new GreenhouseOptionsScreen()),
                 "Every option in one list, in the layout of Greenhouse2D");

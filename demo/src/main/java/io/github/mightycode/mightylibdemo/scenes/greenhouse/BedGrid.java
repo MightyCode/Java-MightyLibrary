@@ -15,6 +15,8 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.IntConsumer;
 
 /**
@@ -38,7 +40,7 @@ public final class BedGrid {
     private EBedSize size;
 
     // By seed: made once, the hint is asked at each frame
-    private final String[] plant, tooDear;
+    private final Map<Seed, String> plant = new HashMap<>(), tooDear = new HashMap<>();
     private final Text hint;
     private final ColorDrawable plate = new ColorDrawable(GreenhouseLook.PANEL);
     private final Camera2D screen;
@@ -55,12 +57,9 @@ public final class BedGrid {
         area = group.scrollArea().setBounds(X, Y, RIGHT - X, HEIGHT)
                 .setBar(BAR - 2, new Color4f(0, 0, 0, 0.3f), new Color4f(1, 1, 1, 0.5f));
 
-        ESeed[] seeds = ESeed.values();
-        plant = new String[seeds.length];
-        tooDear = new String[seeds.length];
-        for (ESeed seed : seeds) {
-            plant[seed.ordinal()] = "Plant: " + seed.label() + " -" + seed.price();
-            tooDear[seed.ordinal()] = seed.label() + " costs " + seed.price();
+        for (Seed seed : level.catalog().seeds()) {
+            plant.put(seed, "Plant: " + seed.label() + " -" + seed.price());
+            tooDear.put(seed, seed.label() + " costs " + seed.price());
         }
         hint = new Text();
         hint.setReferenceCamera(screen);
@@ -144,14 +143,16 @@ public final class BedGrid {
     }
 
     /** What a validation of this bed does, in a few words. */
-    String hint(int bed) {
+    public String hint(int bed) {
         switch (level.state(bed)) {
             case EMPTY:
-                return (level.coins() < level.hand().price() ? tooDear : plant)[level.hand().ordinal()];
+                return (level.coins() < level.hand().price() ? tooDear : plant).get(level.hand());
             case GROWING:
                 return "Growing";
             case RIPE:
                 return "Harvest";
+            case UNKNOWN:
+                return "Unknown plant";
             default:
                 return "Clear";
         }

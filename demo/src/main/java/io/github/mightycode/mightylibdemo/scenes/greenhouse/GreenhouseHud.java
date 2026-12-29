@@ -55,8 +55,11 @@ public final class GreenhouseHud {
         coins.setText("Coins " + level.coins() + "/" + GreenhouseLevel.GOAL);
         hand.setText("In hand: " + level.hand().label() + ", " + level.hand().price() + " coins");
         StringBuilder harvested = new StringBuilder("Stock");
-        for (ESeed seed : ESeed.values())
+        for (Seed seed : level.catalog().seeds())
             harvested.append('\n').append(seed.label()).append("  ").append(level.stock(seed));
+        int unknown = level.unknownStock();
+        if (unknown > 0)
+            harvested.append("\nUnknown  ").append(unknown);
         stock.setText(harvested.toString());
     }
 

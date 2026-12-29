@@ -33,8 +33,18 @@ public class Main {
     // Maximum access of the build (none, user, cheat, dev): DEV in debug mode by default; none: no console at all
     private static final String MAX_COMMAND_ACCESS_PROPERTY = "demo.commands.max";
 
+    // off: without the mod of Greenhouse2D, as a player who took it out (what it left in their saves is kept)
+    private static final String HERBS_PROPERTY = "demo.herbs";
+
     public static EngineConfig createConfig() {
+        return createConfig(!"off".equals(System.getProperty(HERBS_PROPERTY)));
+    }
+
+    static EngineConfig createConfig(boolean herbs) {
         EngineConfig config = createBaseConfig();
+        // After the plugin of the game, whose catalog it completes
+        if (herbs)
+            config.addPlugin(new HerbsPlugin());
 
         if (Boolean.getBoolean(RELEASE_PROPERTY)) {
             config.setMode(EEngineMode.RELEASE)

@@ -1,0 +1,160 @@
+{
+  "summary": {
+    "date": "2026-12-29T18:11:09.580Z",
+    "values": {"greenhouse": {
+      "coins": 138,
+      "season": 2,
+      "title": "Glass house"
+    }},
+    "playTime": 0,
+    "id": "3a136e1c-43a5-4376-9c99-473da54a7537",
+    "slot": "greenhouse-1",
+    "version": "1.1-SNAPSHOT"
+  },
+  "format": 1,
+  "sections": {
+    "mightylib": {
+      "values": {},
+      "objects": {},
+      "version": 1
+    },
+    "greenhouse": {
+      "values": {"title": "Glass house"},
+      "objects": {
+        "season": {
+          "nextOrder": 145.24816226959229,
+          "arrived": 9,
+          "random": -2922093655968326103,
+          "seconds": 180,
+          "coins": 138,
+          "season": 2,
+          "delivered": 4,
+          "orders": [
+            {
+              "seed": "PUMPKIN",
+              "bonus": 113,
+              "count": 4,
+              "end": 150.27572441101074
+            },
+            {
+              "seed": "PUMPKIN",
+              "bonus": 32,
+              "count": 3,
+              "end": 183.01962566375732
+            }
+          ],
+          "time": 131.00000073201954,
+          "beds": [
+            {
+              "bed": 0,
+              "at": 128.00000071525574,
+              "seed": "LETTUCE"
+            },
+            {
+              "bed": 1,
+              "at": 124.000000692904,
+              "seed": "LETTUCE"
+            },
+            {
+              "bed": 2,
+              "at": 118.00000065937638,
+              "seed": "TOMATO"
+            },
+            {
+              "bed": 3,
+              "at": 91.00000050850213,
+              "seed": "PUMPKIN"
+            },
+            {
+              "bed": 4,
+              "at": 99.00000055320561,
+              "seed": "PUMPKIN"
+            },
+            {
+              "bed": 5,
+              "at": 121.00000067614019,
+              "seed": "CARROT"
+            },
+            {
+              "bed": 6,
+              "at": 125.00000069849193,
+              "seed": "CARROT"
+            },
+            {
+              "bed": 7,
+              "at": 110.0000006146729,
+              "seed": "TOMATO"
+            },
+            {
+              "bed": 8,
+              "at": 119.00000066496432,
+              "seed": "PUMPKIN"
+            },
+            {
+              "bed": 9,
+              "at": 122.00000068172812,
+              "seed": "TOMATO"
+            },
+            {
+              "bed": 10,
+              "at": 95.00000053085387,
+              "seed": "PUMPKIN"
+            },
+            {
+              "bed": 11,
+              "at": 123.00000068731606,
+              "seed": "PUMPKIN"
+            },
+            {
+              "bed": 12,
+              "at": 126.00000070407987,
+              "seed": "TOMATO"
+            },
+            {
+              "bed": 13,
+              "at": 127.0000007096678,
+              "seed": "PUMPKIN"
+            },
+            {
+              "bed": 14,
+              "at": 129.00000072084367,
+              "seed": "CARROT"
+            },
+            {
+              "bed": 15,
+              "at": 103.00000057555735,
+              "seed": "PUMPKIN"
+            },
+            {
+              "bed": 16,
+              "at": 130.0000007264316,
+              "seed": "TOMATO"
+            }
+          ],
+          "hand": "CARROT"
+        },
+        "stock": {
+          "LETTUCE": 3,
+          "CARROT": 2,
+          "TOMATO": 2
+        }
+      },
+      "version": 1
+    },
+    "mightylib_discord": {
+      "values": {},
+      "objects": {},
+      "version": 1
+    },
+    "demo": {
+      "values": {},
+      "objects": {},
+      "version": 2
+    }
+  },
+  "states": {
+    "tiles": {},
+    "maps": {},
+    "entities": {}
+  }
+}

@@ -138,7 +138,7 @@ class SlotListTest {
                     throw new IOException("refused (test)");
                 if (name.equals("b"))
                     throw new IllegalStateException("broken on purpose (test)");
-                return SlotEntry.Of(name, SaveResult.Without(ESaveState.ABSENT, null, null), null);
+                return SlotEntry.Of(name, SaveResult.Without(ESaveState.ABSENT, null, null), null, List.of());
             }
         }, tasks::add);
         runAll();
@@ -172,6 +172,46 @@ class SlotListTest {
             assertNotNull(list.failure());
             assertEquals(List.of(), list.entries());
         }
+    }
+
+    // Several kinds of saves in the folder: those of the others are not even opened
+    @Test
+    void onlyTheSlotsAcceptedAreReadAndListed() throws IOException {
+        put("game-1.json", save("2026-01-01T00:00:00Z"));
+        put("game-2.json", save("2026-01-02T00:00:00Z"));
+        put("other.json", save("2026-02-01T00:00:00Z"));
+        put("other-damaged.json", "{");
+        List<String> asked = new ArrayList<>();
+        SlotList list = saves().readList(slot -> {
+            asked.add(slot);
+            return slot.startsWith("game-");
+        });
+        assertEquals(List.of(), asked, "on a worker");
+        tasks.remove(0).run();
+        assertEquals(4, asked.size());
+        assertEquals(List.of("game-1", "game-2"), names(list));
+        assertEquals(List.of(false, false), ready(list), "the filter comes before any reading");
+        assertEquals("", OutputCapture.errorsOf(() -> {
+            while (!tasks.isEmpty())
+                tasks.remove(0).run();
+        }), "the damaged one is not read");
+        assertTrue(list.isDone());
+        assertEquals("game-2", list.latest().orElseThrow().name());
+        assertEquals("other", readAll().latest().orElseThrow().name());
+
+        assertThrows(NullPointerException.class, () -> saves().readList(null));
+    }
+
+    @Test
+    void aFilterThatThrowsIsAFailure() throws IOException {
+        put("a.json", save(null));
+        SlotList list = saves().readList(slot -> {
+            throw new IllegalStateException("broken on purpose (test)");
+        });
+        runAll();
+        assertTrue(list.isDone());
+        assertTrue(list.failure().getMessage().contains("broken on purpose"), list.failure()::toString);
+        assertEquals(List.of(), list.entries());
     }
 
     // The engine stops while the menu is shown: no error, the list stays as it is
@@ -252,6 +292,33 @@ class SlotListTest {
         assertEquals(ESaveState.ABSENT, saves().readSummary("nothing").state());
         assertThrows(IOException.class, () -> saves().readSummary("refused"));
         assertThrows(IllegalArgumentException.class, () -> saves().readSummary("../a"));
+    }
+
+    // What a menu says before the save is played
+    @Test
+    void thePluginsTakenOutAreNamed() throws IOException {
+        declarations = List.of(new SaveDeclaration("game", 1, List.of(), Map.of()));
+        GameSave modded = save("2026-01-01T00:00:00Z");
+        modded.section("herbs").values().setInt("n", 1);
+        modded.section("empty");
+        put("modded.json", modded);
+        put("later.json", later(modded));
+        put("plain.json", save("2026-01-01T00:00:00Z"));
+        put("damaged.json", "{");
+        put("format.json", "{\"format\": 2}");
+        SlotList list = saves().readList();
+        tasks.remove(0).run();
+        assertEquals(List.of(), list.entries().get(0).missingPlugins(), "not read yet");
+        runAll();
+
+        Map<String, SlotEntry> entries = list.entries().stream()
+                .collect(Collectors.toMap(SlotEntry::name, entry -> entry));
+        assertEquals(List.of("herbs"), entries.get("modded").missingPlugins());
+        assertEquals(ESaveState.TOO_RECENT, entries.get("later").state());
+        assertEquals(List.of("herbs"), entries.get("later").missingPlugins());
+        for (String none : List.of("plain", "damaged", "format"))
+            assertEquals(List.of(), entries.get(none).missingPlugins(), none);
+        assertThrows(UnsupportedOperationException.class, () -> entries.get("modded").missingPlugins().clear());
     }
 
     @Test

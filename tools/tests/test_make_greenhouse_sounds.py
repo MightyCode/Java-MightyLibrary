@@ -24,7 +24,9 @@ class GreenhouseFilesTest(unittest.TestCase):
 
     def test_the_image_of_the_demo_is_the_one_of_the_tool(self):
         rows = images.image()
-        self.assertEqual((2 * images.TILE, 12 * images.TILE), (len(rows), len(rows[0])))
+        # The leaves and the ripe plant of each seed; the earth, the sprout, withered, not known and the frame
+        columns = 2 * len(images.RIPE) + 5
+        self.assertEqual((2 * images.TILE, columns * images.TILE), (len(rows), len(rows[0])))
         with open(images.FILE, "rb") as file:
             content = file.read()
         start = content.index(b"IDAT")

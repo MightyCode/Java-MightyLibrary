@@ -27,6 +27,11 @@ final class SaveDeclarations {
         return byNamespace == null ? List.of() : byNamespace.values();
     }
 
+    // Never with UNKNOWN
+    boolean has(String namespace) {
+        return byNamespace != null && byNamespace.containsKey(namespace);
+    }
+
     // Of a new section
     int version(String namespace) {
         SaveDeclaration declaration = byNamespace == null ? null : byNamespace.get(namespace);

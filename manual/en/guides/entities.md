@@ -88,18 +88,11 @@ An enemy that keeps nothing is made again at each entry.
 These states are part of a [[api:GameSave]], the whole of what one game keeps: `setStates(save.states())` gives them to
 the world before its first room. What belongs to the whole game, such as a gem counter, goes in the section of your
 game, `save.section("mygame").values()`: the same typed values, under the namespace of your plugin.
-A list or an inventory is a [[api:SavedObject]], a Java object declared with `registry.saves().object(...)` and read by
-`save.get(...)`; when a later version of your game changes what it keeps, `version(2)` and `upgrade(1, ...)` convert the
-saves of the players.
 
 [[example:LeverRoom#save]]
 
-[[api:GameSaves]], given by `engine().saves()`, keeps the slots of the player and the save played. A write is made on a
-worker, and the version before stays next to it: a file damaged by a crash gives back that version instead of an empty
-game. A slot the engine can't read is never written over: `create` refuses it until you call `delete`, because only the
-player can decide to lose a save. What lives only in your scene, such as the position of the player, goes in the save
-from [[api:Scene#onSaving|onSaving]], called before each write. With `setWriteOnExit(true)` the save played is also
-written when the game stops, but not after a failure of the game, nor when your code calls `System.exit`.
+[Saves of a game](saves.md) tells the rest: the slots and their menu, an inventory, when to write, and the saves of the
+players when a later version of your game changes what it keeps.
 
 [[api:EntityStates#resetMap|resetMap(name)]] forgets what one room remembers, its tiles changed included: the key that
 makes a room new again.
@@ -188,6 +181,7 @@ listed by the commands until it is [[api:EntityWorld#unregister|unregistered]]: 
 
 - [Later: actions, sequences and phases](scheduling.md#an-entity-that-acts-later): `scheduler()`, what an entity does
   later, cancelled when it is removed.
+- [Saves of a game](saves.md): the file that keeps the states of the entities.
 - [Tiled maps](tiled-maps.md): the rooms the entities come from.
 - [Entity scripts](entity-scripts.md): an entity written in Lua, with the same hooks and signals.
 - [Arcade physics](arcade-physics.md): the bodies they move with.

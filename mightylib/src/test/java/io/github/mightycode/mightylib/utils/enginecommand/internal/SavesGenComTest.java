@@ -151,6 +151,35 @@ class SavesGenComTest {
     }
 
     @Test
+    void thePluginsTakenOutAreNamed() throws IOException {
+        saves = GameSavesTestAccess.of(PlayerDataTestAccess.withExecutor(folder, executor),
+                List.of(new SaveDeclaration("game", 1, List.of(), Map.of())));
+        GameSave modded = new GameSave();
+        modded.section("game").values().setInt("n", 1);
+        put("plain.json", modded.toJson().toString());
+        modded.section("herbs").values().setInt("n", 1);
+        put("modded.json", modded.toJson().toString());
+        JSONObject later = modded.toJson();
+        later.getJSONObject("sections").getJSONObject("game").put("version", 9);
+        put("later.json", later.toString());
+        put("z.json", "{");
+
+        CommandResult list = ok(execute("saves list"));
+        JSONArray slots = list.getData().getJSONArray("slots");
+        for (int i = 0; i < slots.length(); ++i) {
+            JSONObject slot = slots.getJSONObject(i);
+            boolean mod = List.of("modded", "later").contains(slot.getString("slot"));
+            assertEquals(mod ? List.of("herbs") : List.of(), slot.getJSONArray("missingPlugins").toList(), slot::toString);
+        }
+        assertTrue(list.getMessage().contains("without its plugin(s) herbs"), list.getMessage());
+
+        CommandResult shown = ok(execute("saves show modded"));
+        assertEquals(List.of("herbs"), shown.getData().getJSONArray("missingPlugins").toList());
+        assertTrue(shown.getMessage().startsWith("modded (valid, without its plugin(s) herbs)"), shown.getMessage());
+        assertTrue(ok(execute("saves show plain")).getMessage().startsWith("plain (valid)"));
+    }
+
+    @Test
     void aWriteAndADeleteAreAnsweredOnceDone() {
         saves.create("slot1");
         assertEquals("slot1", ok(execute("saves write")).getData().getString("slot"));

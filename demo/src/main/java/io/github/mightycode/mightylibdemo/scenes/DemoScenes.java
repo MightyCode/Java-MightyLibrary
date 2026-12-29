@@ -116,6 +116,10 @@ public final class DemoScenes {
                     "A greenhouse played in its menus: six hundred beds that scroll, planted and harvested in time, "
                             + "panels that open while the plants grow, orders to fill before the end of a season, two "
                             + "screens of options."),
+            scene(GreenhouseMenu2D.class, GreenhouseMenu2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+                    "The greenhouses of the player: any number of saves in a list filled by the workers, the last one "
+                            + "gone on with, a new one under a name, one played or deleted. The save played goes to "
+                            + "the scene of the game."),
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Lua: a room of Tiled made of scripts (a lever drawn by its "
                             + "tile opens doors, a platform on a route), a sword striking four ways, a dummy, a script "

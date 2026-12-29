@@ -1,8 +1,9 @@
 """
 Generates the image of the beds of Greenhouse2D (resources/textures/world/greenhouseBeds.png), drawn by the code: no
 third-party licence. Tiles of 16 x 16 pixels, a row by palette (normal, then contrast), a column by drawing: the earth,
-a sprout, the leaves then the ripe plant of each seed, a withered plant, the frame of the selected bed (white: tinted by
-the game). The plants are drawn over the earth. The columns are those of BedDrawings.
+a sprout, the leaves then the ripe plant of each seed, a withered plant, one that is not known (its mod taken out), the
+frame of the selected bed (white: tinted by the game). The plants are drawn over the earth. The columns are those of
+BedDrawings.
 
     python tools/generate_greenhouse_images.py
 """
@@ -128,19 +129,54 @@ RIPE = {
                 "...ffffffffff...",
                 "................",
                 "................"),
+    "basil": ("................",
+              "................",
+              "......FffF......",
+              ".....FffffF.....",
+              "..FF..FLLF..FF..",
+              ".FfffF.LL.FfffF.",
+              ".FffffFLLFffffF.",
+              "..FFFLLLLLLFFF..",
+              "...FF..LL..FF...",
+              "..FfffFLLFfffF..",
+              "..FffffLLffffF..",
+              "...FFFLLLLFFF...",
+              ".......LL.......",
+              ".......LL.......",
+              "................",
+              "................"),
 }
+# A question mark: a plant whose mod is not there
+UNKNOWN = ("................",
+           "................",
+           ".....wwwwww.....",
+           "....wwWWWWww....",
+           "....wW....ww....",
+           "..........ww....",
+           ".........wwW....",
+           "........wwW.....",
+           ".......wwW......",
+           ".......ww.......",
+           ".......WW.......",
+           "................",
+           ".......ww.......",
+           ".......WW.......",
+           "................",
+           "................")
 FRUITS = {
     # The light color of the fruit, then the dark one
     "lettuce": ((168, 214, 96), (124, 178, 70)),
     "carrot": ((240, 140, 44), (204, 104, 30)),
     "tomato": ((224, 62, 52), (250, 120, 98)),
     "pumpkin": ((232, 128, 32), (188, 92, 22)),
+    "basil": ((58, 150, 92), (34, 104, 70)),
 }
 CONTRAST_FRUITS = {
     "lettuce": ((214, 255, 92), (150, 220, 40)),
     "carrot": ((255, 170, 30), (255, 214, 120)),
     "tomato": ((255, 70, 70), (255, 170, 170)),
     "pumpkin": ((255, 220, 60), (230, 160, 20)),
+    "basil": ((60, 230, 190), (20, 170, 150)),
 }
 NORMAL = {"earth": (94, 66, 46), "furrow": (78, 54, 38), "edge": (62, 44, 32), "l": (112, 176, 76),
           "L": (72, 132, 58), "w": (150, 128, 92), "W": (112, 92, 66)}
@@ -178,6 +214,7 @@ def tiles(colors, fruits):
     for name, rows in RIPE.items():
         yield plant(rows, colors, fruits[name])
     yield plant(WITHERED, colors)
+    yield plant(UNKNOWN, colors)
     yield frame()
 
 

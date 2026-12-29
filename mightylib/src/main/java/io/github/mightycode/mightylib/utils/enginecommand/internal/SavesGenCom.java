@@ -33,6 +33,7 @@ public final class SavesGenCom extends BaseCommand {
     private static final String SLOT = "slot";
     // Of a slot the system refuses to read: no ESaveState, neither empty nor damaged
     private static final String UNREADABLE = "UNREADABLE";
+    private static final String MISSING = "missingPlugins";
 
     private final Supplier<GameSaves> saves;
 
@@ -114,12 +115,18 @@ public final class SavesGenCom extends BaseCommand {
                 message.append("  ").append(result.state().name().toLowerCase(Locale.ROOT));
                 if (result.problem() != null)
                     message.append(": ").append(result.problem());
-                SaveSummary summary = summary(current, name, result);
-                slot.put("summary", summary == null ? JSONObject.NULL : json(summary));
+                SlotEntry refused = refused(current, name, result);
+                SaveSummary summary = result.hasSave() ? result.save().summary()
+                        : refused != null && refused.hasSummary() ? refused.summary() : null;
+                List<String> missing = refused == null ? result.missingPlugins() : refused.missingPlugins();
+                slot.put(MISSING, new JSONArray(missing))
+                        .put("summary", summary == null ? JSONObject.NULL : json(summary));
                 if (summary != null)
                     message.append(", ").append(text(summary));
+                message.append(text(missing));
             } catch (IOException e) {
-                slot.put("state", UNREADABLE).put("error", e.toString()).put("summary", JSONObject.NULL);
+                slot.put("state", UNREADABLE).put("error", e.toString()).put("summary", JSONObject.NULL)
+                        .put(MISSING, new JSONArray());
                 message.append("  ").append(UNREADABLE.toLowerCase(Locale.ROOT)).append(": ").append(e);
             }
             boolean original = current.hasOriginal(name);
@@ -133,14 +140,14 @@ public final class SavesGenCom extends BaseCommand {
         return CommandResult.ok(message.toString(), new JSONObject().put("slots", slots));
     }
 
-    // Null for none. The one of a save refused is read apart, as a menu shows it
-    private static SaveSummary summary(GameSaves saves, String slot, SaveResult result) throws IOException {
-        if (result.hasSave())
-            return result.save().summary();
-        if (result.state() != ESaveState.TOO_RECENT && result.state() != ESaveState.FAILED)
-            return null;
-        SlotEntry entry = saves.readSummary(slot);
-        return entry.hasSummary() ? entry.summary() : null;
+    // The slot of a save refused, read apart as a menu shows it; null for the other states
+    private static SlotEntry refused(GameSaves saves, String slot, SaveResult result) throws IOException {
+        return result.state() == ESaveState.TOO_RECENT || result.state() == ESaveState.FAILED
+                ? saves.readSummary(slot) : null;
+    }
+
+    private static String text(List<String> missingPlugins) {
+        return missingPlugins.isEmpty() ? "" : ", without its plugin(s) " + String.join(", ", missingPlugins);
     }
 
     private static String text(SaveSummary summary) {
@@ -170,7 +177,7 @@ public final class SavesGenCom extends BaseCommand {
         GameSaves current = saves.get();
         if (!current.hasCurrent())
             return CommandResult.error("No save is played (saves show <slot> for one on the disk)");
-        return content(current.currentSlot(), "PLAYED", current.current());
+        return content(current.currentSlot(), "PLAYED", current.current(), null);
     }
 
     private CommandResult show(String slot) {
@@ -189,13 +196,17 @@ public final class SavesGenCom extends BaseCommand {
             return CommandResult.error("No save to show in the slot " + slot + ": " + state.toLowerCase(Locale.ROOT)
                     + (result.problem() == null ? "" : " (" + result.problem() + ")"), data);
         }
-        return content(slot, state, result.save());
+        return content(slot, state, result.save(), result.missingPlugins());
     }
 
-    private static CommandResult content(String slot, String state, GameSave save) {
+    // Missing: null for the save played, whose plugins were looked for when it was read
+    private static CommandResult content(String slot, String state, GameSave save, List<String> missing) {
         JSONObject json = save.toJson();
-        return CommandResult.ok(slot + " (" + state.toLowerCase(Locale.ROOT) + ")\n" + json.toString(2),
-                new JSONObject().put(SLOT, slot).put("state", state).put("save", json));
+        JSONObject data = new JSONObject().put(SLOT, slot).put("state", state).put("save", json);
+        if (missing != null)
+            data.put(MISSING, new JSONArray(missing));
+        return CommandResult.ok(slot + " (" + state.toLowerCase(Locale.ROOT)
+                + (missing == null ? "" : text(missing)) + ")\n" + json.toString(2), data);
     }
 
     private CommandResult write() {

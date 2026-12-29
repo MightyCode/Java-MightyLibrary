@@ -17,7 +17,7 @@ public final class BedScreen extends GreenhousePanel {
     private final int bed;
     private final IntConsumer act;
     private final Runnable openCatalog;
-    private Text plant, time;
+    private Text plant, time, notes;
     private Button action, seed, close;
 
     /**
@@ -36,6 +36,7 @@ public final class BedScreen extends GreenhousePanel {
         text(MARGIN, 12, GreenhouseLook.LARGE, ColorList.White()).setText("Bed " + (bed + 1));
         plant = text(MARGIN, 64, GreenhouseLook.SMALL, ColorList.White());
         time = text(MARGIN, 92, GreenhouseLook.SMALL, GreenhouseLook.DIMMED);
+        notes = text(MARGIN, 114, GreenhouseLook.SMALL, GreenhouseLook.DIMMED);
         action = group().add(button("", 136));
         seed = group().add(button("Choose a seed", 184));
         close = group().add(button("Close", 232));
@@ -58,6 +59,10 @@ public final class BedScreen extends GreenhousePanel {
             case RIPE:
                 show(level.planted(bed).label() + ", ripe", "Withers in " + left + " s", "Harvest", true);
                 break;
+            case UNKNOWN:
+                show(level.planted(bed).label(), "From " + level.planted(bed).identifier().namespace()
+                        + ", which is not there", "Pull it out", true);
+                break;
             default:
                 show(level.planted(bed).label() + ", withered", "", "Clear", true);
                 break;
@@ -68,6 +73,9 @@ public final class BedScreen extends GreenhousePanel {
         plant.setText(planted);
         time.setText(left);
         action.setText(label).setEnabled(enabled);
+        // What the mods say of what is planted, or of what would be
+        Seed told = level.planted(bed) == null ? level.hand() : level.planted(bed);
+        notes.setText(told.isKnown() ? level.catalog().notes(told) : "");
     }
 
     @Override

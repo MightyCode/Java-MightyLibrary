@@ -101,6 +101,22 @@ class SaveMenuTest {
         assertEquals("slot4: unknown (update the game to play it)", lines.get(4));
     }
 
+    // Its plugin is not in this engine: a mod the player took out
+    @Test
+    void aLineNamesTheModsTakenOut() {
+        engine.supply(() -> {
+            GameSave save = saves.create("slot1");
+            SaveMenu.summarize(save, "Cave");
+            save.section("winter_mod").values().setInt("snow", 3);
+            return saves.write();
+        }).join();
+        engine.run(saves::close);
+        SaveMenu menu = open();
+        assertTrue(menu.lines().get(0).endsWith(" (without winter_mod)"), menu.lines()::toString);
+        assertTrue(engine.supply(() -> played(menu, "slot1")));
+        assertEquals(3, saves.current().section("winter_mod").values().getInt("snow", 0));
+    }
+
     @Test
     void continueGoesOnWithTheSaveOfTheExitInTheSlotOfThePlayer() throws IOException {
         assertFalse(open().canContinue());
