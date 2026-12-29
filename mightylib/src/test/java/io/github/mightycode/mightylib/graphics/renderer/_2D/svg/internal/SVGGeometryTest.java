@@ -468,7 +468,8 @@ class SVGGeometryTest {
             };
             Logger.AddListener(listener);
             try {
-                assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                // Stops a tessellation that would not end: several seconds on a busy machine
+                assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
                     assertEquals(disc, areaOfKind(build(circle + "/>", level), KIND_STROKE_FILL), disc * 0.01);
                     assertEquals(disc / 2, areaOfKind(build(clip + circle + " clip-path='url(#c)'/>", level),
                             KIND_STROKE_FILL), disc * 0.01);

@@ -450,7 +450,8 @@ class PathTessellatorTest {
             crowd.addPoint(1000, 1000, false);
             crowd.endSubpath(true);
             FillGeometry out = new FillGeometry();
-            boolean filled = assertTimeoutPreemptively(Duration.ofSeconds(10),
+            // Only stops a fill that would not end (all the pairs tested: refused): two seconds, more on a busy machine
+            boolean filled = assertTimeoutPreemptively(Duration.ofSeconds(60),
                     () -> tessellator.fill(crowd, EFillRule.NON_ZERO, 0, "the zigzag test path", out));
             assertTrue(filled, tessellator.lastRefusal());
             assertFalse(out.isEmpty());
