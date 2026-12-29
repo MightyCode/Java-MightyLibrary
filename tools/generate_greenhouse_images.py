@@ -2,7 +2,8 @@
 Generates the image of the beds of Greenhouse2D (resources/textures/world/greenhouseBeds.png), drawn by the code: no
 third-party licence. Tiles of 16 x 16 pixels, a row by palette (normal, then contrast), a column by drawing: the earth,
 a sprout, the leaves then the ripe plant of each seed, a withered plant, one that is not known (its mod taken out), the
-frame of the selected bed (white: tinted by the game). The plants are drawn over the earth. The columns are those of BedDrawings.
+frame of the selected bed (white: tinted by the game). The plants are drawn over the earth. The columns are those of
+BedDrawings.
 
     python tools/generate_greenhouse_images.py
 """
@@ -145,7 +146,7 @@ RIPE = {
               "................",
               "................"),
 }
-# A mark of interrogation: a plant whose mod is not there
+# A question mark: a plant whose mod is not there
 UNKNOWN = ("................",
            "................",
            ".....wwwwww.....",
