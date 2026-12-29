@@ -29,7 +29,7 @@ class ResourcesCancellationTest extends ResourcesTestBase {
     @Test
     void leavingDuringARunningReadStopsIt() throws Exception {
         FakeData slow = fake(THREAD_CONTEXT, "slow");
-        slow.preloadMilliseconds = 300;
+        slow.preloadMilliseconds = 2000;
         FakeData dependency = fake(THREAD_CONTEXT, "dependency");
         slow.dependencyToAdd = dependency;
         batch("level", "slow");
@@ -44,7 +44,7 @@ class ResourcesCancellationTest extends ResourcesTestBase {
         long unloadedAt = System.currentTimeMillis();
         pump();
 
-        assertTrue(System.currentTimeMillis() - unloadedAt < 290, "the read must not wait for its end");
+        assertTrue(System.currentTimeMillis() - unloadedAt < 1900, "the read must not wait for its end");
         assertFalse(slow.isPreLoaded());
         assertTrue(dependency.getDependencies().isEmpty() && !dependency.isLoaded());
         assertEquals(0, slow.getDependencies().size(), "stopped before it added its dependency");
@@ -94,8 +94,11 @@ class ResourcesCancellationTest extends ResourcesTestBase {
 
         resources.loadBatch("level");
         // A frame on a slow machine may queue one step only, and run it
-        while (waitingMainContextSteps() == 0 && sum(level, d -> d.preloads.get()) < names.length)
+        long end = System.currentTimeMillis() + PUMP_TIMEOUT_MILLISECONDS;
+        while (waitingMainContextSteps() == 0 && sum(level, d -> d.preloads.get()) < names.length) {
+            assertTrue(System.currentTimeMillis() < end, "no step of the main context queued");
             frame();
+        }
         resources.unloadBatch("level");
         pump();
 

@@ -33,7 +33,7 @@ class ResourcesPreloadTest extends ResourcesTestBase {
         FakeData[] slow = new FakeData[WORKERS + 2];
         for (int i = 0; i < slow.length; ++i) {
             slow[i] = fake(THREAD_CONTEXT, "slow" + i);
-            slow[i].preloadMilliseconds = 400;
+            slow[i].preloadMilliseconds = 1000;
             slowNames.add(slow[i].getDataName());
         }
         FakeData now = fake(THREAD_CONTEXT, "now");
@@ -52,8 +52,8 @@ class ResourcesPreloadTest extends ResourcesTestBase {
 
         pump();
         assertTrue(now.isLoaded());
-        // One worker stays free for it: it does not wait for the preloads (400 ms each, two rounds)
-        assertTrue(System.currentTimeMillis() - start < 300, "the data wanted now waited for the preloads");
+        // One worker stays free for it: it does not wait for the preloads (1000 ms each, two rounds)
+        assertTrue(System.currentTimeMillis() - start < 900, "the data wanted now waited for the preloads");
         assertTrue(resources.finishedCurrentLoading());
 
         // The preload goes on in the background, and ends

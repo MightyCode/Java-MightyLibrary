@@ -712,7 +712,9 @@ class SVGTextureGLTest {
                 }
                 // Drawn at each frame, as in a game: a request whose image is no longer drawn is forgotten, and a slow
                 // machine takes several frames to build a level
+                long end = System.nanoTime() + 30_000_000_000L;
                 do {
+                    assertTrue(System.nanoTime() < end, "levels still being built at the frame " + frame);
                     runner.frames(1);
                     try (Views.Scope ignored = Views.enter(scene)) {
                         new Capture(runner).draw(robot::display);
