@@ -9,6 +9,12 @@ concurrency:
   group: ci-${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/master') && github.run_id || github.ref }}
   cancel-in-progress: true
 
+# Maven Central answers HTTP 429 (too many requests) to a runner now and then, for longer than the 30 s Maven insists by
+# default: here 7 more attempts, 10 s then 20 s... apart, almost 5 minutes for a file. Read by every mvn of the jobs,
+# those of the tools included (Maven 3.9: Maven 4 names them aether.transport.http.retryHandler)
+env:
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=7 -Daether.connector.http.retryHandler.interval=10000
+
 jobs:
   # Whether a green run already tested the same code (a commit of docs, the merge of a green branch in a dev that did not
   # move): the jobs test and coverage are then skipped, and the run is green (tools/ci_inputs.py)
@@ -77,7 +83,8 @@ jobs:
           java-version: 21
       # A cache for each part: shared, the first part to end would save it without the plugins of the others, downloaded
       # again at each run (failed on an HTTP 429 of Maven Central). This file is in the key: the goals and profiles of
-      # the Maven commands are here
+      # the Maven commands are here. A branch only reads its own caches and those of the default branch (master), not
+      # those of dev: the first run of a topic branch downloads everything (MAVEN_ARGS above)
       - name: Cache of Maven
         uses: actions/cache@v4
         with:

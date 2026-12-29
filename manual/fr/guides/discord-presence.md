@@ -1,5 +1,5 @@
 ---
-translation_of: fde71fd989b2
+translation_of: b0a9f988699e
 ---
 
 # Montrer le jeu sur Discord
@@ -54,6 +54,9 @@ qui suivent, sinon le temps écoulé repart de zéro à chaque changement.
 Certains joueurs ne veulent pas montrer à quoi ils jouent. Lisez leur choix dans vos options et donnez-le à
 [[api:IDiscordService#setEnabled|setEnabled]] : `false` efface l'activité et se déconnecte de Discord, `true` se
 reconnecte et envoie l'activité en cours. Gardez ce choix dans les données du joueur : le moteur ne l'enregistre pas.
+
+Le jeu se connecte à Discord à son premier tick, une fois les effets des options appliqués : quand l'effet de votre
+option donne `false` au démarrage, rien n'est jamais envoyé, pas même l'activité de départ.
 
 ## Où elle en est
 
