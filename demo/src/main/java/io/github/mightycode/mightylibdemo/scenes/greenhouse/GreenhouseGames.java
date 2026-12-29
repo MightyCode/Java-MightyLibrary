@@ -66,11 +66,13 @@ public final class GreenhouseGames {
                     return entry.namespace() == null || entry.namespace().equals(GreenhouseGame.NAMESPACE)
                             ? "update the game to play it" : "update " + entry.namespace() + " to play it";
                 case BACKUP:
-                    return "the version before the last write";
+                    return "an earlier write" + (missingPlugins().isEmpty() ? "" : ", " + without());
                 default:
-                    return missingPlugins().isEmpty() ? "" : "without " + String.join(", ", missingPlugins());
+                    return missingPlugins().isEmpty() ? "" : without();
             }
         }
+
+        private String without() { return "without " + String.join(", ", missingPlugins()); }
 
         /** The mods taken out since, whose content the greenhouse keeps; empty for none. */
         public List<String> missingPlugins() { return entry.missingPlugins(); }
@@ -153,6 +155,8 @@ public final class GreenhouseGames {
         if (refused) {
             refused = false;
             read();
+            // Nothing to go on with until then
+            return true;
         }
         // Before the entries: they do not change after it
         boolean nowDone = list.isDone();
@@ -228,6 +232,9 @@ public final class GreenhouseGames {
         left.removeIf(line -> line.slot().equals(slot));
         lines = List.copyOf(left);
         read();
-        return deleted.whenComplete((nothing, failure) -> refused |= failure != null);
+        return deleted.whenComplete((nothing, failure) -> {
+            if (failure != null)
+                refused = true;
+        });
     }
 }

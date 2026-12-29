@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.saves.SlotList;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
@@ -25,11 +26,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -212,6 +216,60 @@ class GreenhouseMenu2DTest {
         click(button(PLAY));
         assertEquals(EBedState.GROWING, inGame().level().state(1));
         assertEquals("greenhouse-1", saves.currentSlot());
+    }
+
+    // The names are read again in the next ticks: the selection stays where the game was
+    @Test
+    void theSelectionStaysInItsPlaceAfterADeletion(SceneRunner runner) throws IOException {
+        with(runner);
+        for (int number = 1; number <= 30; ++number)
+            put(number, "House " + number, Instant.parse("2026-01-01T00:00:00Z").plusSeconds(number));
+        open();
+        press(GLFW_KEY_LEFT);
+        assertSame(menu.list(), menu.group().selected());
+        for (int i = 0; i < 20; ++i)
+            press(GLFW_KEY_DOWN);
+        assertEquals("greenhouse-10", rowSelected());
+        press(GLFW_KEY_ENTER, GLFW_KEY_DOWN, GLFW_KEY_ENTER);
+        assertTrue(assertInstanceOf(MenuScreen.class, menu.screens().top()).title().contains("House 10"));
+        press(GLFW_KEY_DOWN);
+        runner.key(GLFW_KEY_ENTER, 1);
+        for (int i = 0; i < 10 && !menu.screens().isEmpty(); ++i)
+            runner.ticks(1);
+        assertTrue(menu.screens().isEmpty());
+        // The time of a tick of a real game: the names are there at the next one, which asked for them before this list
+        SlotList after = saves.readList();
+        long end = System.nanoTime() + 10_000_000_000L;
+        while (!after.isDone() && System.nanoTime() - end < 0)
+            Thread.onSpinWait();
+        found();
+        assertEquals(29, menu.games().lines().size());
+        assertSame(menu.list(), menu.group().selected());
+        assertEquals("greenhouse-9", rowSelected());
+    }
+
+    // The list read again takes "Continue" away for a while: the player, who touched nothing, finds it selected again
+    @Test
+    void theObviousButtonIsFoundAgainWithoutThePlayer(SceneRunner runner) throws IOException {
+        with(runner);
+        for (int number = 1; number <= 60; ++number)
+            put(number, "House " + number, Instant.parse("2026-01-01T00:00:00Z").plusSeconds(number));
+        open();
+        assertSame(button(RESUME), menu.group().selected());
+        // Not empty, in the place of the copy: the system refuses to delete it
+        Path inside = runner.engine().engine().playerData().folder().resolve("saves/greenhouse-60.json.bak/inside");
+        Files.createDirectories(inside);
+        try {
+            CompletableFuture<Void> deleted = runner.engine().supply(() -> menu.games().delete("greenhouse-60"));
+            assertThrows(CompletionException.class, deleted::join);
+            found();
+            assertEquals(60, menu.games().lines().size());
+            assertEquals("Continue: House 60", button(RESUME).label());
+            assertSame(button(RESUME), menu.group().selected());
+        } finally {
+            Files.delete(inside);
+            Files.delete(inside.getParent());
+        }
     }
 
     // Nothing to type: the name proposed is the one of the button selected

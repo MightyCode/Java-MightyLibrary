@@ -14,8 +14,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -113,6 +116,7 @@ class GreenhouseGamesTest {
         modded.getJSONObject("sections").getJSONObject("some_mod").getJSONObject("values").put("n", 1);
         put("greenhouse-7", modded.toString());
         data.write("saves/greenhouse-6.json.bak", game("Copy", "2026-01-01T00:00:00Z").toString()).join();
+        data.write("saves/greenhouse-8.json.bak", modded.toString()).join();
         engine.expectProblem(ELogLevel.WARNING, "greenhouse-");
         open();
         assertTrue(line("greenhouse-1").isPlayable());
@@ -125,7 +129,8 @@ class GreenhouseGamesTest {
         assertEquals("update demo to play it", line("greenhouse-4").problem());
         assertFalse(line("greenhouse-5").isPlayable());
         assertTrue(line("greenhouse-6").isPlayable());
-        assertEquals("the version before the last write", line("greenhouse-6").problem());
+        assertEquals("an earlier write", line("greenhouse-6").problem());
+        assertEquals("an earlier write, without some_mod", line("greenhouse-8").problem());
         assertTrue(line("greenhouse-7").isPlayable());
         assertTrue(line("greenhouse-7").text().endsWith("(without some_mod)"), line("greenhouse-7").text());
         assertEquals(List.of("some_mod"), line("greenhouse-7").missingPlugins());
@@ -175,6 +180,25 @@ class GreenhouseGamesTest {
         readAll();
         assertEquals("greenhouse-1", games.latest());
         assertFalse(saves.exists("greenhouse-2"));
+    }
+
+    // Nothing can be gone on with until the folder is read again
+    @Test
+    void aGameTheDiskRefusesToDeleteComesBack() throws IOException {
+        put("greenhouse-1", "One", "2026-01-01T00:00:00Z");
+        put("greenhouse-2", "Two", "2026-01-02T00:00:00Z");
+        // Not empty, in the place of the copy: the system refuses to delete it
+        Files.createDirectories(data.folder().resolve("saves").resolve("greenhouse-2.json.bak").resolve("inside"));
+        open();
+        CompletableFuture<Void> deleted = engine.supply(() -> games.delete("greenhouse-2"));
+        assertEquals(List.of("greenhouse-1"), slots());
+        assertThrows(CompletionException.class, deleted::join);
+        assertTrue(games.update(), "what can be done changed");
+        assertTrue(games.isReading());
+        assertFalse(games.canContinue());
+        readAll();
+        assertEquals(List.of("greenhouse-2", "greenhouse-1"), slots());
+        assertEquals("greenhouse-2", games.latest());
     }
 
     @Test

@@ -49,6 +49,8 @@ public class GreenhouseMenu2D extends Scene {
     private String row, chosen;
     // The player has moved the selection themselves: it no longer goes to the obvious button by itself
     private boolean moved;
+    // The one selected for them, which is no move of theirs
+    private Button obvious;
 
     @Override
     protected String[] getInvolvedBatch() { return new String[]{"greenhouse"}; }
@@ -83,7 +85,7 @@ public class GreenhouseMenu2D extends Scene {
         back = button("Menu of the demo", TOP + LIST_HEIGHT - BUTTON_HEIGHT);
 
         games = new GreenhouseGames(engine().saves());
-        group.onSelectionChanged(selected -> moved = true);
+        group.onSelectionChanged(selected -> moved |= selected != obvious);
         moved = false;
         show();
     }
@@ -100,7 +102,6 @@ public class GreenhouseMenu2D extends Scene {
 
     // The rows as they are now, the selection on the same game
     private void show() {
-        boolean chosenByPlayer = moved;
         List<GreenhouseGames.Line> lines = games.lines();
         List<String> before = slots;
         slots = lines.stream().map(GreenhouseGames.Line::slot).collect(Collectors.toList());
@@ -115,10 +116,10 @@ public class GreenhouseMenu2D extends Scene {
         empty.setText(!lines.isEmpty() ? "" : games.failure() != null ? "The folder of the saves can't be read"
                 : games.isReading() ? "..." : "No greenhouse yet");
         showChoice();
-        if (!chosenByPlayer) {
-            // The obvious one now: neither can be pressed before the names of the slots are known
-            group.select(resume.isEnabled() ? resume : create);
-            moved = false;
+        if (!moved) {
+            // Neither can be pressed before the names of the slots are known
+            obvious = resume.isEnabled() ? resume : create;
+            group.select(obvious);
         }
     }
 
@@ -236,6 +237,8 @@ public class GreenhouseMenu2D extends Scene {
         games.delete(slot);
         chosen = null;
         show();
+        // The next one, for the lines read again, where the game deleted no longer is
+        row = slots.isEmpty() ? null : slots.get(list.getSelected());
         group.select(slots.isEmpty() ? create : list);
     }
 
