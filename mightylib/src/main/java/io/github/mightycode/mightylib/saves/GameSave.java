@@ -21,15 +21,28 @@ import java.util.Objects;
  */
 public final class GameSave {
     private final EntityStates states;
+    private final SaveDeclarations declarations;
     private final Map<String, SaveSection> sections = new LinkedHashMap<>();
 
-    /** A new game: nothing in it. */
+    /**
+     * A new game, nothing in it, for a test or a tool: it knows no plugin, and takes any object. The save of a game
+     * played is made by {@link GameSaves#create}.
+     */
     public GameSave() {
-        this(new EntityStates());
+        this(new EntityStates(), SaveDeclarations.UNKNOWN);
     }
 
-    private GameSave(EntityStates states) {
+    private GameSave(EntityStates states, SaveDeclarations declarations) {
         this.states = states;
+        this.declarations = declarations;
+    }
+
+    // A new game with these plugins, the section of each in its version
+    static GameSave Create(SaveDeclarations declarations) {
+        GameSave save = new GameSave(new EntityStates(), declarations);
+        for (SaveDeclaration declaration : declarations.all())
+            save.section(declaration.namespace());
+        return save;
     }
 
     /** The states of the entities, to give to the world of the scene ({@code EntityWorld.setStates}). */
@@ -38,12 +51,13 @@ public final class GameSave {
     }
 
     /**
-     * The section of a namespace, made at the first call.
+     * The section of a namespace, made at the first call; in the save of a game played, those of the plugins are always
+     * there.
      *
      * @throws IllegalArgumentException for a name that is not a namespace (a-z 0-9 _ . -)
      */
     public SaveSection section(String namespace) {
-        return sections.computeIfAbsent(checked(namespace), ignored -> new SaveSection(SaveSection.FIRST_VERSION));
+        return sections.computeIfAbsent(checked(namespace), name -> new SaveSection(declarations.version(name)));
     }
 
     /** The sections by namespace, in their order of creation, read-only. */
@@ -57,9 +71,12 @@ public final class GameSave {
      * The object of the game this save keeps, always the same one: made at the first call, or read from the file. The
      * game changes it as any object, each write of the save writes it as it is then.
      *
-     * @throws IllegalStateException if another {@link SavedObject} with this identifier was used, or if it can't be read
+     * @throws IllegalStateException if no plugin declared it (EngineRegistry.saves), if another {@link SavedObject} with
+     *                               this identifier was used, or if it can't be read; a save made by the constructor or
+     *                               by {@link #FromJson} takes any object
      */
     public <T> T get(SavedObject<T> object) {
+        declarations.checkDeclared(object);
         return section(object.identifier().namespace()).get(object);
     }
 
@@ -67,10 +84,11 @@ public final class GameSave {
      * Replaces the object by another one, that {@link #get} then gives; what kept the previous one no longer sees the
      * one of the save.
      *
-     * @throws IllegalStateException if another {@link SavedObject} with this identifier was used
+     * @throws IllegalStateException as {@link #get}
      */
     public <T> GameSave set(SavedObject<T> object, T value) {
         Objects.requireNonNull(value, "value");
+        declarations.checkDeclared(object);
         section(object.identifier().namespace()).set(object, value);
         return this;
     }
@@ -103,10 +121,16 @@ public final class GameSave {
 
     /**
      * The save written by {@link #toJson}, which keeps parts of this JSON: it must not change afterwards.
+     * For a test or a tool: nothing is converted, any object is accepted.
      *
      * @throws IllegalArgumentException when the JSON is not a save, or is one of a later format
      */
     public static GameSave FromJson(JSONObject json) {
+        return FromJson(json, SaveDeclarations.UNKNOWN);
+    }
+
+    // As the file holds it: neither converted nor its objects read (SaveReading)
+    static GameSave FromJson(JSONObject json, SaveDeclarations declarations) {
         long format = SaveFormat.Of(json);
         if (format > SaveFormat.CURRENT)
             throw new IllegalArgumentException("A save of the format " + format + ", later than the one of this engine ("
@@ -114,7 +138,7 @@ public final class GameSave {
         try {
             // Always written: without them, something else or a save cut by hand, never an empty game
             json.getJSONObject("summary");
-            GameSave save = new GameSave(EntityStates.FromJson(json.getJSONObject("states")));
+            GameSave save = new GameSave(EntityStates.FromJson(json.getJSONObject("states")), declarations);
             JSONObject sectionsJson = json.getJSONObject("sections");
             for (String namespace : sectionsJson.keySet()) {
                 JSONObject sectionJson = sectionsJson.getJSONObject(namespace);

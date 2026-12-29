@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.saves.SavedObject;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import org.json.JSONObject;
@@ -31,6 +32,7 @@ class SaveOnExitTest {
 
     private final List<String> events = new ArrayList<>();
     private Runnable onSaving = () -> {};
+    private Consumer<EngineRegistry> declare = registry -> {};
 
     private final IPlugin plugin = new IPlugin() {
         @Override
@@ -38,6 +40,7 @@ class SaveOnExitTest {
 
         @Override
         public void register(EngineRegistry registry) {
+            declare.accept(registry);
             registry.lifecycle().onSaving(save -> {
                 events.add("saving");
                 onSaving.run();
@@ -140,6 +143,24 @@ class SaveOnExitTest {
         assertNull(disk("slot1"));
         assertEquals(1, problems.size(), problems.toString());
         assertEquals(ELogLevel.WARNING, problems.get(0).level());
+        assertEquals(List.of("shutdown"), events);
+    }
+
+    // Whole: a corrected version of the game reads it
+    @Test
+    void aSaveTheGameFailsToReadStaysInTheSlotOfTheExit() throws IOException {
+        SavedObject<Object> broken = SavedObject.of("test:broken", Object::new, json -> {
+            throw new IllegalArgumentException("broken on purpose (test)");
+        }, value -> new JSONObject());
+        declare = registry -> registry.saves().object(broken);
+        GameSave save = new GameSave();
+        save.get(broken);
+        String previous = save.toJson().toString();
+        put("auto", previous);
+        List<LogEntry> problems = run(engine -> play(engine).setWriteOnExit(true).setExitSlot("auto"));
+        assertEquals(previous, disk("auto"));
+        assertEquals(List.of(ELogLevel.WARNING, ELogLevel.ERROR),
+                problems.stream().map(LogEntry::level).collect(Collectors.toList()));
         assertEquals(List.of("shutdown"), events);
     }
 

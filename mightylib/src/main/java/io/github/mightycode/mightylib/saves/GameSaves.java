@@ -7,7 +7,6 @@ import io.github.mightycode.mightylib.main.SafeFile;
 import io.github.mightycode.mightylib.main.internal.PlayerFolders;
 import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -43,6 +42,7 @@ public final class GameSaves {
     private static final Pattern SLOT = Pattern.compile("[a-z0-9_-]{1,32}");
 
     private final PlayerData data;
+    private final SaveDeclarations declarations;
     private final Consumer<GameSave> beforeWrite;
     // Both null when no save is played
     private GameSave current;
@@ -55,9 +55,10 @@ public final class GameSaves {
     // Null: the slot of the save played
     private String exitSlot;
 
-    // The engine: its scenes and plugins complete the save
-    GameSaves(PlayerData data, Consumer<GameSave> beforeWrite) {
+    // The engine: what its plugins declare; its scenes and plugins complete the save
+    GameSaves(PlayerData data, List<SaveDeclaration> declarations, Consumer<GameSave> beforeWrite) {
         this.data = Objects.requireNonNull(data, "data");
+        this.declarations = new SaveDeclarations(declarations);
         this.beforeWrite = Objects.requireNonNull(beforeWrite, "beforeWrite");
     }
 
@@ -67,8 +68,8 @@ public final class GameSaves {
 
     private static final class Access implements SavesAccess.ISavesAccess {
         @Override
-        public GameSaves create(PlayerData data, Consumer<GameSave> beforeWrite) {
-            return new GameSaves(data, beforeWrite);
+        public GameSaves create(PlayerData data, List<SaveDeclaration> declarations, Consumer<GameSave> beforeWrite) {
+            return new GameSaves(data, declarations, beforeWrite);
         }
 
         @Override
@@ -105,7 +106,8 @@ public final class GameSaves {
     }
 
     /**
-     * Reads a slot without playing its save; nothing changes on the disk. It blocks for the time of the reading.
+     * Reads a slot without playing its save; nothing changes on the disk. It blocks for the time of the reading, that of
+     * the objects the plugins declared included.
      *
      * @throws IOException if the system refuses to read the file: neither empty nor damaged, the save may be whole
      */
@@ -113,14 +115,10 @@ public final class GameSaves {
         SafeContent content = file(slot).read();
         Optional<byte[]> bytes = content.bytes();
         if (bytes.isEmpty())
-            return new SaveResult(content.state() == ESafeState.ABSENT ? ESaveState.ABSENT : ESaveState.DAMAGED, null);
+            return content.state() == ESafeState.ABSENT ? SaveResult.Without(ESaveState.ABSENT, null, null)
+                    : SaveResult.Without(ESaveState.DAMAGED, null, "Neither the file nor its copy is a save");
 
-        JSONObject json = SaveFormat.Parse(bytes.get());
-        // Also for the copy of a damaged file: an older save is never given in the place of a later one
-        if (SaveFormat.Of(json) > SaveFormat.CURRENT)
-            return new SaveResult(ESaveState.TOO_RECENT, null);
-        return new SaveResult(content.state() == ESafeState.BACKUP ? ESaveState.BACKUP : ESaveState.VALID,
-                GameSave.FromJson(json));
+        return SaveReading.Read(slot, bytes.get(), content.state() == ESafeState.BACKUP, declarations);
     }
 
     private SafeFile file(String slot) {
@@ -143,13 +141,13 @@ public final class GameSaves {
     /**
      * Plays a new game in an empty slot: nothing is on the disk before the first write.
      *
-     * @throws IllegalStateException if the slot is not empty, a damaged save or one of a later version included:
-     *                               {@link #delete} it first, once the player agreed
+     * @throws IllegalStateException if the slot is not empty, whatever the state of its save (damaged, of a later version
+     *                               ...): {@link #delete} it first, once the player agreed
      */
     public GameSave create(String slot) {
         refuseWhilePreparing("create");
         refuseOccupied(slot);
-        play(slot, new GameSave());
+        play(slot, GameSave.Create(declarations));
         return current;
     }
 
@@ -295,8 +293,8 @@ public final class GameSaves {
 
     /**
      * The slot written when the game stops, for a save apart from those of the player ("auto"): what it holds is
-     * replaced without a question, except a save of a later version of the game, which stays (WARNING). {@code null},
-     * the default: the slot of the save played.
+     * replaced without a question, except a save that this version of the game can't read (TOO_RECENT, FAILED), which
+     * stays (WARNING). {@code null}, the default: the slot of the save played.
      */
     public GameSaves setExitSlot(String slot) {
         exitSlot = slot == null ? null : checked(slot);
@@ -324,9 +322,11 @@ public final class GameSaves {
     private boolean isKeptAtExit(String slot) {
         String problem;
         try {
-            if (read(slot).state() != ESaveState.TOO_RECENT)
+            SaveResult held = read(slot);
+            // Whole saves, that another version of the game reads
+            if (held.state() != ESaveState.TOO_RECENT && held.state() != ESaveState.FAILED)
                 return false;
-            problem = "it holds a save of a later version of the game";
+            problem = "it holds a save that this version of the game can't read (" + held.problem() + ")";
         } catch (IOException e) {
             problem = "it can't be read (" + e + ")";
         }

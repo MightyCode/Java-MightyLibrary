@@ -1,0 +1,83 @@
+package io.github.mightycode.mightylib.saves;
+
+import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONObject;
+
+// From the content of a file, already checked (SaveFormat.CHECK), to the save of this version of the game and of its
+// mods, or to what refuses it. Any thread; nothing changes on the disk
+final class SaveReading {
+    // The code of a plugin refused its section
+    private static final class SectionException extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        final String namespace;
+
+        SectionException(String namespace, String message, Throwable cause) {
+            super(message, cause);
+            this.namespace = namespace;
+        }
+    }
+
+    private SaveReading() {}
+
+    // Name: of the save in the log. Copy: the content is the one of the copy of the file
+    static SaveResult Read(String name, byte[] content, boolean copy, SaveDeclarations declarations) {
+        JSONObject json = SaveFormat.Parse(content);
+        long format = SaveFormat.Of(json);
+        // Also for the copy of a damaged file: an older save is never given in the place of a later one
+        if (format > SaveFormat.CURRENT)
+            return SaveResult.Without(ESaveState.TOO_RECENT, null, "The format of the file is " + format
+                    + ", later than the one of this game (" + SaveFormat.CURRENT + ")");
+
+        GameSave save = GameSave.FromJson(json, declarations);
+        // All of them before any code of the plugins
+        for (SaveDeclaration declaration : declarations.all()) {
+            SaveSection section = save.sections().get(declaration.namespace());
+            if (section != null && section.version() > declaration.version())
+                return SaveResult.Without(ESaveState.TOO_RECENT, declaration.namespace(), "The section "
+                        + declaration.namespace() + " is of the version " + section.version()
+                        + ", later than the one of its plugin (" + declaration.version() + ")");
+        }
+
+        try {
+            for (SaveDeclaration declaration : declarations.all())
+                Upgrade(save, declaration);
+            for (SaveDeclaration declaration : declarations.all())
+                ReadObjects(save, declaration);
+        } catch (SectionException e) {
+            Logger.Error(Logger.CATEGORY_PLAYER_DATA, "The save " + name + " can't be read, its file stays as it is. "
+                    + e.getMessage(), e.getCause());
+            return SaveResult.Without(ESaveState.FAILED, e.namespace, e.getMessage());
+        }
+        return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save);
+    }
+
+    private static void Upgrade(GameSave save, SaveDeclaration declaration) throws SectionException {
+        String namespace = declaration.namespace();
+        // Absent, the one of a plugin added since: born in the version of the plugin. Written even if it stays empty, or
+        // the next version of the plugin would not know that the states of the save are older than it
+        SaveSection section = save.section(namespace);
+        if (section.version() < declaration.version())
+            throw new SectionException(namespace, "The section " + namespace + " is of the version " + section.version()
+                    + ", nothing converts it to the version " + declaration.version(), null);
+    }
+
+    // All of them now: an object that can't be read is known in the menu, not in the middle of the game
+    private static void ReadObjects(GameSave save, SaveDeclaration declaration) throws SectionException {
+        SaveSection section = save.section(declaration.namespace());
+        for (SavedObject<?> object : declaration.objects()) {
+            if (!section.unread().containsKey(object.identifier().path()))
+                continue;
+            try {
+                section.get(object);
+            } catch (RuntimeException | LinkageError | StackOverflowError e) {
+                throw new SectionException(declaration.namespace(), Describe(e), e);
+            }
+        }
+    }
+
+    private static String Describe(Throwable failure) {
+        return failure instanceof IllegalStateException && failure.getMessage() != null ? failure.getMessage()
+                : failure.toString();
+    }
+}

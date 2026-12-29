@@ -40,7 +40,10 @@ public final class SaveSection {
         this.version = version;
     }
 
-    /** The version of the layout of its values and objects, written in the file: 1 for a new section. */
+    /**
+     * The version of the layout of its values and objects, written in the file; a new section has the one its plugin
+     * declares (EngineRegistry.saves), 1 without.
+     */
     public int version() {
         return version;
     }

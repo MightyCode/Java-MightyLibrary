@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,15 +35,24 @@ class GameSavesTest {
     private final ManualExecutor executor = new ManualExecutor();
     // What the scenes put in the save before each write
     private Consumer<GameSave> beforeWrite = save -> {};
+    // What the plugins declare, and the version of the game that reads it (restart)
+    private List<SaveDeclaration> declarations = List.of();
     private GameSaves saves;
     private boolean diskRefuses;
 
     private GameSaves saves() {
         if (saves == null) {
             PlayerData data = PlayerDataTestAccess.withDisk(folder, executor, () -> diskRefuses);
-            saves = new GameSaves(data, save -> beforeWrite.accept(save));
+            saves = new GameSaves(data, declarations, save -> beforeWrite.accept(save));
         }
         return saves;
+    }
+
+    // Another version of the game, with these plugins, on the same disk
+    private GameSaves restart(SaveDeclaration... plugins) {
+        declarations = List.of(plugins);
+        saves = null;
+        return saves();
     }
 
     // On the disk, by another program
@@ -406,15 +416,17 @@ class GameSavesTest {
 
     @Test
     void nothingIsWrittenWhenAnObjectCannotBe() throws IOException {
-        put("b.json", save(100));
-        play("a", 1);
-        done(saves().write());
-        RuntimeException[] failure = {new IllegalArgumentException("broken on purpose (test)")};
+        RuntimeException[] failure = {null};
         SavedObject<Bag> bag = SavedObject.of("game:bag", Bag::new, Bag::FromJson, value -> {
             if (failure[0] != null)
                 throw failure[0];
             return value.toJson();
         });
+        put("b.json", save(100));
+        restart(plugin("game", 1, bag));
+        play("a", 1);
+        done(saves().write());
+        failure[0] = new IllegalArgumentException("broken on purpose (test)");
         saves().current().get(bag).items.add("key");
         saves().current().section("game").values().setInt("coins", 2);
         assertNothingWritten(() -> assertFailed(saves().write()));
@@ -450,5 +462,159 @@ class GameSavesTest {
         } catch (IOException e) {
             throw new AssertionError(e);
         }
+    }
+
+    // ---- Plugins ----
+
+    private static final SavedObject<Bag> BAG = SavedObject.of("game:bag", Bag::new, Bag::FromJson, Bag::toJson);
+
+    private static SaveDeclaration plugin(String namespace, int version, SavedObject<?>... objects) {
+        return new SaveDeclaration(namespace, version, List.of(objects));
+    }
+
+    // A save whose sections have these versions, "game", 1, "mod", 2
+    private static String sections(Object... versions) {
+        JSONObject json = new GameSave().toJson();
+        for (int i = 0; i < versions.length; i += 2)
+            json.getJSONObject("sections").put((String) versions[i], new JSONObject().put("version", versions[i + 1])
+                    .put("values", new JSONObject().put("from", versions[i + 1])).put("objects", new JSONObject()));
+        return json.toString(2);
+    }
+
+    // Reads a slot refused for this plugin, null for the file; its file and its copy do not change
+    private String refused(ESaveState state, String namespace, String slot) throws IOException {
+        String before = disk(slot + ".json");
+        GameSave played = saves().hasCurrent() ? saves().current() : null;
+        SaveResult[] result = new SaveResult[1];
+        List<LogEntry> entries = logged(() -> result[0] = assertDoesNotThrow(() -> saves().load(slot)));
+        assertEquals(state, result[0].state());
+        assertEquals(namespace, result[0].namespace());
+        assertFalse(result[0].hasSave());
+        assertSame(played, saves().hasCurrent() ? saves().current() : null);
+        assertEquals(state == ESaveState.FAILED ? List.of(ELogLevel.ERROR) : List.of(),
+                entries.stream().map(LogEntry::level).collect(Collectors.toList()));
+        assertThrows(IllegalStateException.class, () -> saves().create(slot));
+        executor.runAll();
+        assertEquals(before, disk(slot + ".json"));
+        return result[0].problem();
+    }
+
+    @Test
+    void theObjectsOfAPluginAreWrittenAndReadAgain() throws IOException {
+        restart(plugin("game", 1, BAG));
+        saves().create("a").get(BAG).items.add("key");
+        done(saves().write());
+        saves().current().get(BAG).items.add("lamp");
+        done(saves().write());
+
+        SaveResult result = restart(plugin("game", 1, BAG)).load("a");
+        assertEquals(ESaveState.VALID, result.state());
+        assertNull(result.namespace());
+        assertNull(result.problem());
+        assertEquals(List.of("key", "lamp"), saves().current().get(BAG).items);
+    }
+
+    // It would be read in the middle of the game
+    @Test
+    void anObjectNothingDeclaresIsRefused() {
+        SavedObject<Bag> same = SavedObject.of("game:bag", Bag::new, Bag::FromJson, Bag::toJson);
+        SavedObject<Bag> other = SavedObject.of("other:bag", Bag::new, Bag::FromJson, Bag::toJson);
+        GameSave save = restart(plugin("game", 1, BAG)).create("a");
+        assertNotNull(save.get(BAG));
+        for (SavedObject<Bag> object : List.of(same, other)) {
+            String message = assertThrows(IllegalStateException.class, () -> save.get(object)).getMessage();
+            assertTrue(message.contains("registry.saves()"), message);
+            assertThrows(IllegalStateException.class, () -> save.set(object, new Bag()));
+        }
+    }
+
+    // The states of the entities belong to no section: the version of each plugin that saw them is written
+    @Test
+    void theSectionsOfThePluginsAreAlwaysThere() throws IOException {
+        restart(plugin("game", 3), plugin("mod", 1));
+        saves().create("a");
+        done(saves().write());
+        JSONObject sections = new JSONObject(disk("a.json")).getJSONObject("sections");
+        assertEquals(Set.of("game", "mod"), sections.keySet());
+        assertEquals(3, sections.getJSONObject("game").getInt("version"));
+
+        // A mod added since is born in its version
+        restart(plugin("game", 3), plugin("mod", 1), plugin("new", 5)).load("a");
+        assertEquals(5, saves().current().section("new").version());
+        assertEquals(1, saves().current().section("nobody").version());
+    }
+
+    @Test
+    void aSectionOfALaterVersionRefusesTheSave() throws IOException {
+        put("a.json", sections("game", 3, "mod", 1));
+        put("a.json.bak", sections("game", 1));
+        put("b.json", sections("game", 2, "mod", 2));
+        put("c.json", LATER);
+        restart(plugin("game", 2), plugin("mod", 1));
+        String problem = refused(ESaveState.TOO_RECENT, "game", "a");
+        assertTrue(problem.contains("version 3") && problem.contains("(2)"), problem);
+        refused(ESaveState.TOO_RECENT, "mod", "b");
+        assertTrue(refused(ESaveState.TOO_RECENT, null, "c").contains("format"));
+
+        // A plugin that declares nothing is in version 1
+        restart(plugin("game", 1), plugin("mod", 1));
+        refused(ESaveState.TOO_RECENT, "game", "b");
+    }
+
+    @Test
+    void theSectionOfAPluginTakenOutIsKept() throws IOException {
+        SavedObject<Bag> modBag = SavedObject.of("mod:bag", Bag::new, Bag::FromJson, Bag::toJson);
+        GameSave save = restart(plugin("game", 1), plugin("mod", 4, modBag)).create("a");
+        save.get(modBag).items.add("key");
+        save.section("mod").values().setInt("n", 7);
+        done(saves().write());
+        JSONObject before = new JSONObject(disk("a.json")).getJSONObject("sections").getJSONObject("mod");
+
+        restart(plugin("game", 1)).load("a");
+        saves().current().section("game").values().setInt("coins", 1);
+        done(saves().write());
+        done(saves().write());
+        assertTrue(before.similar(new JSONObject(disk("a.json")).getJSONObject("sections").getJSONObject("mod")));
+
+        restart(plugin("game", 1), plugin("mod", 4, modBag)).load("a");
+        assertEquals(List.of("key"), saves().current().get(modBag).items);
+    }
+
+    // Known in the menu, not in the middle of the game; the copy is not read in its place
+    @Test
+    void anObjectThatCannotBeReadRefusesTheSave() throws IOException {
+        restart(plugin("game", 1, BAG)).create("a").get(BAG).items.add("key");
+        done(saves().write());
+        saves().current().get(BAG).items.add("lamp");
+        done(saves().write());
+
+        for (RuntimeException failure : new RuntimeException[]{null, new IllegalArgumentException("on purpose (test)")}) {
+            restart(plugin("game", 1, SavedObject.of("game:bag", Bag::new, json -> {
+                if (failure != null)
+                    throw failure;
+                return null;
+            }, Bag::toJson)));
+            String problem = refused(ESaveState.FAILED, "game", "a");
+            assertTrue(problem.contains("game:bag"), problem);
+        }
+        SavedObject<Bag> missing = SavedObject.of("game:bag", Bag::new, json -> {
+            throw new NoClassDefFoundError("on purpose (test)");
+        }, Bag::toJson);
+        restart(plugin("game", 1, missing));
+        refused(ESaveState.FAILED, "game", "a");
+        restart(plugin("game", 1, BAG)).load("a");
+        assertEquals(List.of("key", "lamp"), saves().current().get(BAG).items, "the corrected game");
+    }
+
+    @Test
+    void theOtherStatesSayWhatIsWrong() throws IOException {
+        put("copy.json", "{");
+        put("copy.json.bak", save(1));
+        put("damaged.json", "{");
+        assertNull(read("none").problem());
+        assertNotNull(read("copy").problem());
+        assertNotNull(read("damaged").problem());
+        for (String slot : List.of("none", "copy", "damaged"))
+            assertNull(read(slot).namespace());
     }
 }
