@@ -347,6 +347,10 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Écran d'options tout fait** (`OptionsScreen`) : dans une page où un bloc a des options avec et sans intertitre, il passe tout entier après les autres options sans intertitre, et un intertitre commun à un bloc et à des options ordinaires est répété avant et après lui ; un composant vaut pour un type, pas pour une seule option (il faut un type à elle) ; les titres des pages sont les noms des pages, sans texte à part ; changer une valeur (slider, liste) ne joue aucun son (il faudrait une accroche dans les composants, et une règle quand la touche reste tenue) ; si deux onglets voisins ne tiennent pas dans la largeur (police énorme), la souris seule ne change plus de page (« < » et « > » ne se cliquent pas). Une liste de la machine (écran branché pendant que le menu est ouvert) n'est relue qu'au prochain changement de valeur ou de page.
 - **Deux moteurs sur le même dossier** (deux lancements du jeu à la fois) : le dernier qui écrit gagne, pour tout le fichier.
 
+## Sauvegardes de partie (`architecture/sauvegardes.md`)
+- **Original d'avant une conversion raté** : son écriture refusée par le système (fichier tenu par un autre programme) n'est redemandée que tant que la partie est jouée. Après une fermeture, un nouveau chargement ou un arrêt brutal, seule la copie `.bak` le tient encore, jusqu'à la prochaine écriture qui la remplace. Cible si un jeu le rencontre : reprendre au chargement une copie `.bak` d'une version plus ancienne que le fichier.
+- **Emplacement de l'arrêt** (`setExitSlot`) : écrit à la place d'une autre partie, il garde l'original de celle-ci, que `restoreOriginal` remettrait.
+
 ## GUI (`architecture/gui.md`)
 
 - **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).

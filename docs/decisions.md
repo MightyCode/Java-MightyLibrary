@@ -75,7 +75,7 @@ Pourquoi tel choix a été fait, pour ne pas le rediscuter. Une section par syst
 - **Une étape reçoit des données, jamais les classes du jeu** (2026-12-29) : l'ancienne classe n'existe plus. Une étape par numéro, toutes gardées.
 - **La section de chaque plugin est toujours écrite** (2026-12-29) : c'est la seule version des états des entités ; absente, elle voudrait dire « mod ajouté » et la conversion des états serait sautée.
 - **`FAILED` à part de `DAMAGED`** (2026-12-29) : le fichier est sain, c'est le code qui échoue ; une version corrigée le relira. Ni copie lue à la place, ni écriture à l'arrêt par-dessus. Une section trop récente refuse toute la partie : la lire de travers puis l'écrire la détruirait.
-- **Original gardé à part avant une conversion** (2026-12-29) : le `.bak` est remplacé à la deuxième écriture, une conversion fausse se découvre bien après. Un seul par emplacement, écrit avec la première écriture : lire une partie n'écrit rien.
+- **Original gardé à part avant une conversion** (2026-12-29) : le `.bak` est remplacé à la deuxième écriture, une conversion fausse se découvre bien après. Un seul par emplacement, écrit avec la première écriture : lire une partie n'écrit rien. Jamais proposé quand le fichier attend lui-même une conversion : ce serait celui d'une version plus ancienne.
 - **Pas de protection contre la triche** (2026-12-29) : le fichier reste lisible et modifiable à la main.
 
 ## Options du joueur (`options.md`)
