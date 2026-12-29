@@ -138,3 +138,30 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/game-saves`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les sept étapes, un commit chacune, sur `feature/game-saves`. État décrit dans `docs/architecture/sauvegardes.md`.
+
+**Ajouts et précisions au-delà du plan**
+- `EntityStates.removedForGood()` et `GameSaves.exitSlot()` : nécessaires à `entities state` et à `saves`.
+- Lecture stricte : `states`, `summary` et `sections` sont exigés et une partie d'un autre type est refusée ; sinon un fichier amputé se lirait comme une partie vide.
+- `writeAs` et `writeCopy` vers l'emplacement en cours valent `write()` ; `create`, `load` et `close` sont refusés aussi depuis `onSaving`.
+- Emplacement d'arrêt donné par le jeu mais refusé par le système (`IOException`) : gardé, WARNING, comme une partie trop récente.
+- `onSaving` : de la fin de `launch()` à la fin de `unload()`, les scènes puis les plugins. Une fenêtre secondaire en cours de fermeture n'est plus parmi les contextes : son `onSaving` n'est pas appelé si son propre `unload` écrit.
+- Démo : `DemoSaves` (emplacement unique des deux plateformers) ; un emplacement illisible est gardé, la partie se joue sans être écrite (WARNING qui donne la commande d'effacement).
+- `SaveSlots2D` : F4 (version suivante) et F6 (écriture à l'arrêt), F7 étant prise par l'espace de couleur de la démo. Les deux réglages du moteur sont remis en quittant la scène.
+- Les anciens fichiers de la démo (`data/entities.json`, `data/luaPlatformer.json`) ne sont plus lus ; un ancien `data/saves/slot1.json` se montre abîmé, Suppr le vide.
+- Page du manuel touchée : `guides/entities.md` (anglais, sans traduction) ; `entity-scripts.md` relue, rien à y changer.
+- Couverture non relancée, plancher inchangé (la CI le vérifie).
+
+**Vérifié**, sur `c0285bce5` (seul ce bilan vient après)
+- Suite complète (`mvn -o -q test`) : 6983 tests, 0 échec, 27 ignorés, sous Windows.
+- `python tools/manual.py build` : les deux langues construites.
+- En jeu (`scenario.py`) : `saves` et `saves list` dans `SaveSlots2D`, `leakcheck SaveSlots2D` sans fuite, 0 ERROR ; écriture à l'arrêt allumée par F6 puis jeu quitté par la commande `exit` : `saves/slot3.json` écrit avec le compteur et la position du carré.
+- `manual.py affected` liste les pages qui citent `Scene`, `Engine` ou `Entity` : seules `entities.md` et `entity-scripts.md` ont été relues, à voir en discussion B pour `concepts/scene-life-cycle.md` (`onSaving` n'y est pas cité).
+- Non testé : arrêt par signal sous Linux (test ignoré sous Windows, la CI le lance).
+
+**À vérifier à la main**
+- `SaveSlots2D` : F5 deux fois avec un compteur différent, F8 puis F9 (état `backup`, version d'avant) ; F5, F4 puis F9 (`too recent`, plus de partie en cours), Suppr puis F5.
+- `SaveSlots2D` : F6, changer le compteur, fermer la fenêtre par sa croix, relancer : le compteur et le carré sont retrouvés.
+- `JavaPlatformer2D` : prendre une gemme, tirer le levier, quitter la scène, revenir : tous deux retrouvés. `LuaPlatformer2D` : pareil avec le levier de la grille.
