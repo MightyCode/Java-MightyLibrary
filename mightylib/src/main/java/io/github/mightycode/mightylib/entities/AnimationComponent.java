@@ -3,8 +3,6 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.main.Engine;
-import io.github.mightycode.mightylib.main.IView;
-import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
@@ -85,13 +83,7 @@ public final class AnimationComponent extends EntityComponent {
         if (Engine.current().isHeadless())
             return new AnimationComponent(animator);
 
-        IView view = Views.current();
-        try {
-            view.camera2D();
-        } catch (IllegalStateException e) {
-            throw new IllegalStateException("animation: an animated entity needs the 2D camera of a view: make it in "
-                    + "the code of a launched scene, not out of it (" + e.getMessage() + ")", e);
-        }
+        SpriteComponent.RequireCamera2D("animation: an animated entity");
         Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
         renderer.init(animator);
         return new AnimationComponent(renderer);

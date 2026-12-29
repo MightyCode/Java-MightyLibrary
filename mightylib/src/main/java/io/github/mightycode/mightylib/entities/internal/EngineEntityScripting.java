@@ -425,6 +425,9 @@ public final class EngineEntityScripting {
                                 + "a corner that stops its jump, units; 0 by default"),
                 EngineEntityScripting::ReadBody);
 
+        // Before the animation: the tiles of an entity are drawn under its animation
+        TilesDeclaration.Register(scripting);
+
         // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
         scripting.declarable("animation", AnimationDeclaration.FIELDS, AnimationDeclaration::Make);
 

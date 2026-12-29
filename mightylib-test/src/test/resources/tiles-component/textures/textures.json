@@ -1,0 +1,8 @@
+{
+	"textures" : {
+		"kitTilesSheet" : {
+			"file" : "kitTiles.png",
+			"qualityType" : "pixelart"
+		}
+	}
+}

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PatternShape;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import org.joml.Vector4i;
@@ -52,10 +53,7 @@ public final class TilePattern {
      */
     public static TilePattern of(AnimationSetData set, int columns, int... clips) {
         Objects.requireNonNull(set, "set");
-        if (columns < 1)
-            throw new IllegalArgumentException("a pattern has at least 1 column, got " + columns);
-        if (clips.length % columns != 0)
-            throw new IllegalArgumentException(clips.length + " tiles do not fill rows of " + columns + " columns");
+        PatternShape.Check(columns, clips, EMPTY);
 
         int[] places = new int[clips.length * 2];
         int width = 0, height = 0;
@@ -64,7 +62,7 @@ public final class TilePattern {
                 places[2 * i] = -1;
                 continue;
             }
-            if (clips[i] < 0 || clips[i] >= set.clipCount())
+            if (clips[i] >= set.clipCount())
                 throw new IllegalArgumentException("no tile " + clips[i] + " in the set " + set.getDataName() + ", of "
                         + set.clipCount() + " tiles");
             AnimationClip clip = set.clip(clips[i]);
@@ -79,8 +77,6 @@ public final class TilePattern {
             places[2 * i] = frame.x;
             places[2 * i + 1] = frame.y;
         }
-        if (width <= 0 || height <= 0)
-            throw new IllegalArgumentException("a pattern has at least one tile");
         return new TilePattern(columns, clips.length / columns, width, height, places, 0, 0, 0, 0);
     }
 
@@ -91,15 +87,7 @@ public final class TilePattern {
      * @throws IllegalArgumentException for a border below 0, or borders that leave no tile between them
      */
     public TilePattern withBorders(int left, int top, int right, int bottom) {
-        if (left < 0 || top < 0 || right < 0 || bottom < 0)
-            throw new IllegalArgumentException("borders of at least 0 tiles expected, got " + left + ", " + top + ", "
-                    + right + ", " + bottom);
-        if ((long) left + right >= columns)
-            throw new IllegalArgumentException("borders of " + left + " and " + right + " columns leave no tile to "
-                    + "repeat between them, of " + columns + " columns");
-        if ((long) top + bottom >= rows)
-            throw new IllegalArgumentException("borders of " + top + " and " + bottom + " rows leave no tile to repeat "
-                    + "between them, of " + rows + " rows");
+        PatternShape.CheckBorders(columns, rows, left, top, right, bottom);
         return new TilePattern(columns, rows, tileWidth, tileHeight, places, left, top, right, bottom);
     }
 
