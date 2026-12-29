@@ -25,6 +25,8 @@ final class DiscordPresenceService implements IDiscordService {
     // Null when the presence does not run
     private final DiscordClient client;
     private final Thread thread;
+    // By the first tick, on the main thread
+    private boolean threadStarted;
     // When the presence does not run: its state and why
     private final EDiscordState idleState;
     private final String reason;
@@ -65,8 +67,8 @@ final class DiscordPresenceService implements IDiscordService {
                 paths == null ? DiscordPaths::current : paths,
                 minIntervalMillis, DiscordClient::monotonicMillis, ProcessHandle.current().pid());
         client.setActivity(startActivity);
+        // Started by the first tick: nothing reaches Discord before the options of the player are applied
         Thread thread = EngineThreads.daemon(client::run, THREAD_NAME);
-        thread.start();
         return new DiscordPresenceService(applicationId, client, thread, null, null, null);
     }
 
@@ -138,10 +140,20 @@ final class DiscordPresenceService implements IDiscordService {
         return thread;
     }
 
-    // The activity cleared and the connection closed, the thread awaited
+    // The first tick comes after the effects of the options and the launch of the first scene: a player who switched the
+    // presence off is never connected, and the start activity never shows on the profile
+    @Override
+    public void update() {
+        if (thread == null || threadStarted)
+            return;
+        threadStarted = true;
+        thread.start();
+    }
+
+    // The activity cleared and the connection closed, the thread awaited. Nothing to do when no tick started it
     @Override
     public void unload() {
-        if (thread == null)
+        if (!threadStarted)
             return;
         client.requestStop();
         boolean interrupted = false;

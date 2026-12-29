@@ -50,6 +50,9 @@ Some players do not want to show what they play. Read their choice from your opt
 [[api:IDiscordService#setEnabled|setEnabled]]: `false` clears the activity and disconnects from Discord, `true`
 connects again and sends the current activity. Keep the choice in the player's data: the engine does not save it.
 
+The game connects to Discord at its first tick, once the effects of the options are applied: when the effect of your
+option gives `false` at the start, nothing is ever sent, not even the start activity.
+
 ## Where it stands
 
 [[api:IDiscordService#state|state]] gives an [[api:EDiscordState]]:

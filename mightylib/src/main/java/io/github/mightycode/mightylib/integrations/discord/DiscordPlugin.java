@@ -54,7 +54,10 @@ public final class DiscordPlugin implements IPlugin {
         return engine.hasService(DiscordServices.PRESENCE) ? engine.service(DiscordServices.PRESENCE) : null;
     }
 
-    /** The activity shown from the start, before any scene sets one; null for none. Before addPlugin. */
+    /**
+     * The activity shown from the first tick when no scene has set one; null for none. A player whose option switched
+     * the presence off at the start never shows it. Before addPlugin.
+     */
     public DiscordPlugin withStartActivity(DiscordActivity activity) {
         this.startActivity = activity;
         return this;
