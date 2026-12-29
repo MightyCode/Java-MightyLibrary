@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
+import io.github.mightycode.mightylib.scenes.screen.RollingScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -22,11 +23,12 @@ import java.util.function.Supplier;
 
 /**
  * Buttons that open screens over the scene: a menu with a confirmation and the options of the player (those of the
- * engine and of the demo, on the screen of the engine) over it, a screen that does not pause the game (the square of the zone widgets goes on), one that loads its own batch, one sliding from each edge.
+ * engine and of the demo, on the screen of the engine) over it, a screen that does not pause the game (the square of
+ * the zone widgets goes on), one that loads its own batch, texts that go up by themselves, one sliding from each edge.
  */
 public final class ScreensZone {
-    private static final float WIDTH = 137, HEIGHT = 40, GAP = 8, TRANSITION = 0.35f;
-    private static final int COLUMNS = 4;
+    private static final float WIDTH = 106, HEIGHT = 40, GAP = 8, TRANSITION = 0.35f;
+    private static final int COLUMNS = 5;
 
     private final Scene scene;
     private final float x, y;
@@ -50,6 +52,7 @@ public final class ScreensZone {
         button("No pause", () -> notice("The game goes on").setVeil(new Color4f(0, 0, 0, 0.3f)).setPausesGame(false));
         button("Its own batch", PictureScreen::new);
         button("Fade", () -> notice("A veil").setVeil(new Color4f(0.2f, 0, 0.1f, 0.8f), TRANSITION));
+        button("Rolling", ScreensZone::credits);
         for (EDirection edge : new EDirection[]{EDirection.Left, EDirection.Right, EDirection.Up, EDirection.Down})
             button("From " + edge.name().toLowerCase(Locale.ROOT), () -> notice("From an edge")
                     .setVeil(new Color4f(0, 0, 0, 0.6f), TRANSITION).setSlide(edge, TRANSITION));
@@ -60,12 +63,20 @@ public final class ScreensZone {
         int index = screens.size();
         Button button = group.add(new Button(scene.context(), style));
         button.setPosition(x + 8 + index % COLUMNS * (WIDTH + GAP), y + 8 + index / COLUMNS * (HEIGHT + GAP))
-                .setSize(WIDTH, HEIGHT).setText(label).text().setFontSize(18);
+                .setSize(WIDTH, HEIGHT).setText(label).text().setFontSize(15);
         screens.put(button, screen);
     }
 
     private static MenuScreen notice(String title) {
         return MenuSounds.On(new MenuScreen().setTitle(title).add("Close"));
+    }
+
+    // Longer than the screen: it goes out of it at both ends
+    private static Screen credits() {
+        RollingScreen screen = new RollingScreen().addTitle("MightyLibrary").add("The demo of the engine").addSpace(60);
+        for (String system : new String[]{"Rendering", "Texts", "Interface", "Sounds", "Physics", "Entities", "Scripts"})
+            screen.addTitle(system).add("Down: faster, up: back\nEscape, Enter or a click: close").addSpace(60);
+        return MenuSounds.On(screen);
     }
 
     private Screen menu() {

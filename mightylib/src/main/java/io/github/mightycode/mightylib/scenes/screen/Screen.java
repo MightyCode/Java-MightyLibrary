@@ -273,6 +273,9 @@ public abstract class Screen implements IView {
     // A move of the selection made by the code, on an action of the player
     final void playMoveSound() { play(moveSound()); }
 
+    // A validation that is not one of an element nor of an entry
+    final void playValidateSound() { play(validateSound()); }
+
     private void play(SoundData sound) {
         if (sound != null)
             host().playSound(sound);

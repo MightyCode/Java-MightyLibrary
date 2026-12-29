@@ -213,8 +213,8 @@ public final class DemoScenes {
                             + "a validation")
                     .zone("navigation", "Navigation: a group of every widget over two panels, by keys, gamepad or "
                             + "mouse")
-                    .zone("screens", "Screens: a menu, its options and a confirmation, a game that goes on, slides, a "
-                            + "batch"),
+                    .zone("screens", "Screens: a menu, its options and a confirmation, a game that goes on, rolling "
+                            + "texts, slides, a batch"),
             scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
                             + "held with their label in the layout of the system and the text typed. Real keys, "
