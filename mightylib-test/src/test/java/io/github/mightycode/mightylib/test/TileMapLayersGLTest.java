@@ -15,9 +15,13 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
 import java.util.function.Consumer;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
@@ -160,7 +164,7 @@ class TileMapLayersGLTest {
 
                 map.setTileType(1, 1, 0, -1);
                 fixture.layers.update();
-                assertEquals(0, fixture.indices("Front"));
+                assertEquals(TILE_INDICES, fixture.indices("Front"), "its place kept, nothing drawn there");
                 CapturedDrawing emptied = fixture.draw(fixture.layers::display);
                 assertColor(RED, fixture.tile(emptied, 1, 0), "Back under the emptied Front tile");
             } finally {
@@ -212,7 +216,7 @@ class TileMapLayersGLTest {
                 fixture.layers.getTileMapRenderer("Front").update();
                 fixture.layers.getTileMapRenderer("Back").update();
                 assertEquals(6 * TILE_INDICES, fixture.indices("Back"));
-                assertEquals(2 * TILE_INDICES, fixture.indices("Front"));
+                assertEquals(6 * TILE_INDICES, fixture.indices("Front"), "a place for each cell of a layer filled");
                 CapturedDrawing changed = fixture.draw(fixture.layers::display);
                 assertColor(GREEN, fixture.tile(changed, 2, 1), "Back tile");
                 assertColor(BLUE, fixture.tile(changed, 0, 1), "Front tile");
@@ -220,6 +224,64 @@ class TileMapLayersGLTest {
                 map.setTileType(0, 2, 1, -1);
                 map.setTileType(1, 0, 1, -1);
                 fixture.layers.update();
+            }
+        });
+    }
+
+    // Bytes of the texture position, the region and the position of the four corners of a tile
+    private static final long TILE_BYTES = (8 + 16 + 8) * Float.BYTES;
+
+    @Test
+    void aTileChangedSendsItselfAlone(SceneRunner runner) {
+        withLayers(runner, "layers", fixture -> {
+            TileMapInstance map = fixture.map;
+            Runnable update = fixture.layers::update;
+            map.setTileType(0, 0, 0, 1);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "a tile for another one");
+            map.setTileType(0, 0, 0, -1);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "a cell emptied");
+            map.setTileType(0, 0, 0, 2);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "filled again");
+            map.setTileType(0, 0, 0, 1);
+            map.setTileType(0, 0, 0, 0);
+            map.setTileType(0, 1, 0, 1);
+            assertEquals(2 * TILE_BYTES, fixture.capture.uploadedBy(update), "two cells side by side");
+
+            // A cell empty since the start: its whole layer once, then alone too
+            map.setTileType(1, 2, 0, 1);
+            assertTrue(fixture.capture.uploadedBy(update) > TILE_BYTES);
+            map.setTileType(1, 2, 1, 1);
+            assertEquals(TILE_BYTES, fixture.capture.uploadedBy(update), "the next one of the layer");
+        });
+    }
+
+    // Any run of changes: the picture is the one of renderers built from the tiles as they are, drawn alone or batched
+    @ParameterizedTest
+    @ValueSource(strings = { "layers", "animated" })
+    void tilesChangedOneByOneAreDrawnAsBuiltAgain(String name, SceneRunner runner) {
+        withLayers(runner, name, fixture -> {
+            Random random = new Random(11);
+            TileMapInstance map = fixture.map;
+            for (int step = 0; step < 40; ++step) {
+                for (int changes = random.nextInt(4); changes >= 0; --changes)
+                    map.setTileType(random.nextInt(map.map().tileLayerCount()), random.nextInt(map.map().mapWidth()),
+                            random.nextInt(map.map().mapHeight()), random.nextInt(4) - 1);
+                for (String category : fixture.layers.getCategories())
+                    fixture.layers.getTileMapRenderer(category).update(0f);
+
+                LayersTileMapRenderer built = new LayersTileMapRenderer(EngineResources.TEXTURE_2D, true);
+                built.setTileMap(map);
+                for (String category : built.getCategories()) {
+                    built.getTileMapRenderer(category).setScale(new Vector3f(SCALE, SCALE, 1));
+                    built.getTileMapRenderer(category).setPosition(new Vector3f(LEFT, TOP, 0));
+                }
+                for (EBatch2DMode mode : List.of(EBatch2DMode.OFF, EBatch2DMode.ORPHAN)) {
+                    Views.engine().setBatch2DMode(mode);
+                    ImageComparison comparison = ImageComparison.compare(fixture.draw(built::display).image(),
+                            fixture.draw(fixture.layers::display).image(), ImageTolerance.STRICT);
+                    assertEquals(0, comparison.differentPixels(), mode + ", step " + step + ": " + comparison);
+                }
+                built.unload();
             }
         });
     }

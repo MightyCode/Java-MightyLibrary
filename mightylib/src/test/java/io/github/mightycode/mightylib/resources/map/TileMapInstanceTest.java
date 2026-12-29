@@ -11,7 +11,9 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -269,6 +271,40 @@ class TileMapInstanceTest {
         assertNotEquals(version, instance.tilesVersion());
         instance.setTileType(0, 0, 0, 32);
         assertEquals(1, states.tiles("room").count());
+    }
+
+    private static List<String> changedSince(TileMapInstance instance, int version) {
+        List<String> cells = new ArrayList<>();
+        return instance.changedSince(version, (layer, x, y) -> cells.add(layer + " " + x + " " + y)) ? cells : null;
+    }
+
+    @Test
+    void theCellsChangedSinceAVersion() {
+        TileMap map = room();
+        TileMapInstance instance = new TileMapInstance(map);
+        int version = instance.tilesVersion();
+        assertEquals(List.of(), changedSince(instance, version));
+        instance.setTileType(0, 2, 1, 32);
+        int second = instance.tilesVersion();
+        instance.setTileType(1, 3, 2, -1);
+        instance.setTileType(1, 3, 2, -1);
+        instance.setTileType(1, 3, 2, 32);
+        instance.setTileType(0, 2, 1, -1);
+        assertEquals(List.of("0 2 1", "1 3 2", "0 2 1"), changedSince(instance, version), "nothing for no change");
+        assertEquals(List.of("1 3 2", "0 2 1"), changedSince(instance, second));
+
+        // Not known one by one
+        instance.setTileType(0, 2, 1, 32);
+        instance.changes().clear();
+        assertNull(changedSince(instance, version));
+        version = instance.tilesVersion();
+        assertEquals(List.of(), changedSince(instance, version));
+        for (int change = 0; change < 4096; ++change)
+            instance.setTileType(0, 1, 1, change % 2 == 0 ? 32 : -1);
+        assertEquals(4096, Objects.requireNonNull(changedSince(instance, version)).size());
+        instance.setTileType(0, 2, 2, 32);
+        assertNull(changedSince(instance, version), "too many");
+        assertEquals("0 2 2", Objects.requireNonNull(changedSince(instance, version + 1)).get(4095));
     }
 
     // The engine's format: layers without id, named by their number

@@ -29,6 +29,18 @@ public final class TileMapInstance {
     // The version of the map whose changes without place were reported
     private int reportedMapVersion = -1;
 
+    // The cells of the last changes, the one of a version (tilesVersion) at its number modulo the length, a power of
+    // two; made at the first change. Those before loggedFrom are not known one by one
+    private static final int LOGGED = 4096;
+    private long[] log;
+    private int loggedFrom;
+
+    /** What {@link #changedSince} gives the changed cells to. */
+    @FunctionalInterface
+    public interface IChangedTile {
+        void changed(int layerNumber, int x, int y);
+    }
+
     /** A map whose changes are forgotten with this instance (a menu, a level played again from its start). */
     public TileMapInstance(TileMap map) {
         this(map, new TileChanges());
@@ -85,6 +97,9 @@ public final class TileMapInstance {
             changedLayers[layerNumber] = map.tileLayer(layerNumber).copyTiles();
         changedLayers[layerNumber][y][x] = type;
         ++tilesVersion;
+        if (log == null)
+            log = new long[LOGGED];
+        log[tilesVersion & (LOGGED - 1)] = (long) layerNumber << 48 | (long) y << 24 | x;
     }
 
     private TileChanges.Tile tileOfType(int type) {
@@ -109,6 +124,25 @@ public final class TileMapInstance {
         return tilesVersion;
     }
 
+    /**
+     * Gives the cells whose tile changed since a version, in the order of their changes (twice for one changed twice):
+     * what was built from the tiles changes them alone.
+     *
+     * @param version a value {@link #tilesVersion} gave
+     * @return false, no cell given, when they are not known one by one (the map reloaded, its changes reset or made by
+     *         another instance, thousands of changes): the tiles are all read again
+     */
+    public boolean changedSince(int version, IChangedTile cells) {
+        follow();
+        if (version < loggedFrom || tilesVersion - version > LOGGED)
+            return false;
+        for (int change = version + 1; change <= tilesVersion; ++change) {
+            long cell = log[change & (LOGGED - 1)];
+            cells.changed((int) (cell >>> 48), (int) (cell & 0xFFFFFF), (int) (cell >>> 24 & 0xFFFFFF));
+        }
+        return true;
+    }
+
     /** The properties of a tile, as {@link TileMap#tileProperties}. */
     public MapProperties tileProperties(int layerNumber, int x, int y) {
         return map.tilePropertiesOfType(getTileType(layerNumber, x, y));
@@ -131,7 +165,7 @@ public final class TileMapInstance {
     private void build() {
         seenMapVersion = map.getVersion();
         seenChangesVersion = changes.version();
-        ++tilesVersion;
+        loggedFrom = ++tilesVersion;
 
         changedLayers = new int[map.tileLayerCount()][][];
         int unplaced = 0;
