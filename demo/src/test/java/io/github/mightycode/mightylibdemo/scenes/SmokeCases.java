@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
+import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
@@ -171,6 +172,29 @@ final class SmokeCases {
                         runner.key(MusicZone.NEXT, 1).untilLoaded().frames(5);
                         music = runner.execute("music").getData();
                         assertEquals(2, music.getJSONArray("musics").length(), music::toString);
+                    }),
+            scene(SaveSlots2D.class, "A slot written, damaged, found in its copy, then of a later version: refused until "
+                    + "it is emptied")
+                    .variant("slots")
+                    .afterSteps(runner -> {
+                        GameSaves saves = runner.engine().engine().saves();
+                        runner.key(GLFW.GLFW_KEY_2, 1).frames(2);
+                        assertEquals("slot2", saves.currentSlot());
+                        for (int i = 0; i < 2; ++i) {
+                            runner.key(GLFW.GLFW_KEY_KP_ADD, 1).frames(2).key(GLFW.GLFW_KEY_F5, 1).frames(2);
+                            // The same content again, to wait for the write of the key: one still waiting would be
+                            // replaced by the next, without a copy
+                            runner.engine().supply(saves::write).join();
+                        }
+                        runner.key(GLFW.GLFW_KEY_F8, 1).frames(2).key(GLFW.GLFW_KEY_F9, 1).frames(2);
+                        assertEquals(1, saves.current().section("demo").values().getInt("count", 0), "the copy");
+                        // The square is in the save: put in it by the scene at each write
+                        assertTrue(saves.current().section("demo").values().has("x"));
+                        runner.key(GLFW.GLFW_KEY_F5, 1).frames(2).key(GLFW.GLFW_KEY_F4, 1).frames(2)
+                                .key(GLFW.GLFW_KEY_F9, 1).frames(2);
+                        assertFalse(saves.hasCurrent(), "a later version: not played");
+                        runner.key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
+                        assertEquals(0, saves.current().section("demo").values().getInt("count", 0));
                     }),
             scene(SaveSlots2D.class, "The options changed by the keys once their zone is gone to, moved by the command, "
                     + "then given back their defaults")

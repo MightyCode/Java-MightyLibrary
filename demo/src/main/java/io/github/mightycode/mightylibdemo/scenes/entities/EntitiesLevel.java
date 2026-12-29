@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityGroup;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
-import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
@@ -16,7 +15,9 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.SavedValues;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Box;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.DemoEntity;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Door;
@@ -28,14 +29,13 @@ import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Player;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Walker;
 import org.joml.Vector4f;
 
-import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
  * The level of the scene of the entities, without GL: rooms made with Tiled (resources/tiled, classes of the project
  * of the demo) read as groups of entities of one world, one room at a time. The player goes from a room to the next by
  * an exit and comes back: what the entities remember (a lever, a door, a gem taken) is kept by the states of the world
- * and written in the data of the player, so a room found again is as it was left; a walker is made again at each
+ * in the save of the player, so a room found again is as it was left; a walker is made again at each
  * entry; a key throws away what a room remembers. A map read again (saved in Tiled, command reload) makes its room
  * again at the next tick, what it remembers kept, the player where it stood unless a block of the new map is on it.
  * <p>
@@ -46,8 +46,6 @@ public final class EntitiesLevel {
     public static final int PIXELS_PER_UNIT = 16;
     public static final String FIRST_ROOM = "entitiesRoomA";
     public static final String FIRST_SPAWN = "Start";
-    /** The file of the data of the player where the states are written. */
-    public static final String SAVE_PATH = "entities.json";
 
     static final float GRAVITY = 40f, RUN_SPEED = 8f, JUMP_SPEED = 16f;
 
@@ -68,8 +66,9 @@ public final class EntitiesLevel {
     private final ArcadeWorld2D physics;
     private final EntityWorld world;
     private final EntityStates states;
-    private final SavedValues values = new SavedValues();
-    private final PlayerData data;
+    // What belongs to the whole game, not to a room
+    private final SavedValues values;
+    private final Runnable write;
     private final Function<String, TileMap> maps;
     private final EntitiesInput input = new EntitiesInput();
     private final Vector4f box = new Vector4f();
@@ -92,13 +91,16 @@ public final class EntitiesLevel {
      * @param name        name of its worlds (commands {@code entities} and {@code physics})
      * @param tickSeconds duration of a step of the physics
      * @param maps        gives the map of a room by its name
-     * @param data        the data of the player where the states are read now and written, {@code null} for none
+     * @param save        the save of the game: what the rooms remember and the gems, changed as the level runs
+     * @param write       writes the save, called at each change of room
      */
-    public EntitiesLevel(String name, float tickSeconds, Function<String, TileMap> maps, PlayerData data) {
+    public EntitiesLevel(String name, float tickSeconds, Function<String, TileMap> maps, GameSave save,
+                         Runnable write) {
         this.tickSeconds = tickSeconds;
         this.maps = maps;
-        this.data = data;
-        states = data == null ? new EntityStates() : EntityStates.Load(data, SAVE_PATH);
+        this.write = write;
+        states = save.states();
+        values = save.section(DemoPlugin.NAMESPACE).values();
         physics = new ArcadeWorld2D(name).setPixelsPerUnit(PIXELS_PER_UNIT).setGravity(0, GRAVITY);
         world = new EntityWorld(name).setFactories(factories()).setStates(states);
         player = new Player(this);
@@ -299,13 +301,13 @@ public final class EntitiesLevel {
             nextSpawn = null;
             if (transition == null) {
                 enter(roomName, spawnName);
-                save();
+                write.run();
             } else if (!changingRoom) {
                 changingRoom = true;
                 transition.play(roomName, () -> {
                     changingRoom = false;
                     enter(roomName, spawnName);
-                    save();
+                    write.run();
                 });
             }
         }
@@ -315,15 +317,7 @@ public final class EntitiesLevel {
     public void resetRoom() {
         states.resetMap(room);
         enter(room, spawn);
-        save();
-    }
-
-    /** Writes the states in the data of the player (asynchronously); nothing without data. */
-    public void save() {
-        if (data == null)
-            return;
-        // A failure is reported by the data of the player (WARNING): nothing to wait for here
-        CompletableFuture<Void> ignored = states.save(data, SAVE_PATH);
+        write.run();
     }
 
     /** Takes the worlds out of the lists of the commands. */

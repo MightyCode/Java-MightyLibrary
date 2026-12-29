@@ -1,25 +1,21 @@
 package io.github.mightycode.mightylib.entities;
 
-import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.saves.internal.SavedJson;
-import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 
 /**
- * The persistent state of the entities of a game (one store per game played, given to its world by
- * {@link EntityWorld#setStates}): the values of each entity of a map by its identifier ({@link Entity#state()}), those
+ * The persistent state of the entities of a game (one store per game played, the one
+ * of its save, {@link GameSave#states}, given to its world by {@link EntityWorld#setStates}): the values of each entity of a map by its identifier ({@link Entity#state()}), those
  * of each map, and the entities removed for good. It survives the removal of the entities (a map left then visited
  * again finds its levers as they were). Everything else of an entity is transient: an enemy without state is made
  * again at each visit.
@@ -154,40 +150,6 @@ public final class EntityStates {
             throw new IllegalArgumentException("Not a store of entity states: " + e.getMessage(), e);
         }
         return states;
-    }
-
-    // Player data
-
-    /**
-     * Writes the store in the folder of the player (asynchronous, atomic: {@link PlayerData#write}).
-     *
-     * @param path path in the folder of the player, a save slot chosen by the game ({@code saves/slot1/entities.json})
-     */
-    public CompletableFuture<Void> save(PlayerData data, String path) {
-        return data.write(path, toJson().toString(2));
-    }
-
-    /**
-     * Reads a store written by {@link #save}: an empty store when the file is absent; an empty store and a WARNING
-     * when it can't be read or is not a store (the game goes on, its save lost).
-     */
-    public static EntityStates Load(PlayerData data, String path) {
-        Optional<String> text;
-        try {
-            text = data.readString(path);
-        } catch (IOException e) {
-            Logger.Warn(Logger.CATEGORY_ENTITIES, "Entity states " + path + " can't be read, empty states: " + e);
-            return new EntityStates();
-        }
-        if (text.isEmpty())
-            return new EntityStates();
-        try {
-            return FromJson(new JSONObject(text.get()));
-        } catch (JSONException | IllegalArgumentException e) {
-            Logger.Warn(Logger.CATEGORY_ENTITIES, "Entity states " + path + " are not valid, empty states: "
-                    + e.getMessage());
-            return new EntityStates();
-        }
     }
 
     @Override

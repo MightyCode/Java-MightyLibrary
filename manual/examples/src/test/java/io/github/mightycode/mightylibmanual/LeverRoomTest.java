@@ -5,8 +5,9 @@ import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.RouteComponent;
-import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,8 @@ import java.nio.file.Paths;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -83,20 +86,27 @@ class LeverRoomTest {
     }
 
     @Test
-    void theStatesGoToTheDataOfThePlayer() throws Exception {
+    void theRoomIsFoundAgainInTheSaveOfThePlayer() throws Exception {
         try (TestEngine engine = MightyTest.headless(LeverRoom.config()
                 .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
             TileMap map = engine.supply(() -> map(engine));
-            PlayerData data = engine.engine().playerData();
+            GameSaves saves = engine.engine().saves();
+            GameSave created = LeverRoom.play(saves, "slot1");
             engine.run(() -> {
-                EntityWorld world = LeverRoom.enter(map);
+                EntityWorld world = LeverRoom.enter(map, created);
                 LeverRoom.pull(world, 1f / 60f);
-                LeverRoom.save(world, data);
                 world.unregister();
             });
+            LeverRoom.write(saves).get();
 
-            EntityStates read = LeverRoom.load(data);
-            assertTrue(read.of(new EntityId("lever", 2)).getBool("open", false));
+            GameSave read = LeverRoom.play(saves, "slot1");
+            assertNotSame(created, read);
+            assertEquals(1, read.section("lever").values().getInt("visits", 0));
+            assertTrue(read.states().of(new EntityId("lever", 2)).getBool("open", false));
+
+            // A later version of the game wrote the slot: kept
+            engine.engine().playerData().write("saves/slot1.json", "{\"format\": 999}").get();
+            assertNull(LeverRoom.play(saves, "slot1"));
         }
     }
 }

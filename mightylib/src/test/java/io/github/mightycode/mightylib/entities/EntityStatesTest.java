@@ -1,57 +1,23 @@
 package io.github.mightycode.mightylib.entities;
 
-import io.github.mightycode.mightylib.main.BareEngineExtension;
-import io.github.mightycode.mightylib.main.Engine;
-import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.saves.SavedValues;
-import io.github.mightycode.mightylib.utils.ELogLevel;
-import io.github.mightycode.mightylib.utils.ILogListener;
-import io.github.mightycode.mightylib.utils.LogEntry;
 import org.joml.Vector2i;
 import org.json.JSONObject;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.entities.EntityWorldTest.TICK;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The persistent state: values by identifier and by map, removals for good, kept across visits, saved as JSON
-@ExtendWith(BareEngineExtension.class)
 class EntityStatesTest {
-    @TempDir
-    Path folder;
-
-    private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
-    private final ILogListener listener = logs::add;
-
-    @BeforeEach
-    void setUp() {
-        Engine.current().log().addListener(listener);
-    }
-
-    @AfterEach
-    void tearDown() {
-        Engine.current().log().removeListener(listener);
-    }
-
-    private long warnings() {
-        return logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING
-                && entry.category().equals("entities")).count();
-    }
-
     @Test
     void theStateOfAnEntity() {
         EntityStates states = new EntityStates();
@@ -119,31 +85,6 @@ class EntityStatesTest {
                 "{\"entities\": {\"room#1\": {\"values\": {\"a\": [1]}}}}"))
             assertThrows(IllegalArgumentException.class, () -> EntityStates.FromJson(new JSONObject(json)), json);
         assertTrue(EntityStates.FromJson(new JSONObject()).entities().isEmpty());
-    }
-
-    @Test
-    void invalidJsonIsAWarningAndAnEmptyStore() throws Exception {
-        PlayerData data = new PlayerData(folder);
-        assertTrue(EntityStates.Load(data, "saves/absent.json").entities().isEmpty());
-        assertEquals(0, warnings(), "an absent file is a new game");
-
-        data.write("saves/broken.json", "{not json").get();
-        assertTrue(EntityStates.Load(data, "saves/broken.json").entities().isEmpty());
-        data.write("saves/wrong.json", "{\"entities\": {\"room\": {}}}").get();
-        assertTrue(EntityStates.Load(data, "saves/wrong.json").entities().isEmpty());
-        data.write("saves/object.json", "{\"maps\": {\"a\": [1]}}").get();
-        assertTrue(EntityStates.Load(data, "saves/object.json").entities().isEmpty());
-        assertEquals(3, warnings());
-    }
-
-    @Test
-    void savedAndLoadedByThePlayerData() throws Exception {
-        PlayerData data = new PlayerData(folder);
-        EntityStates states = new EntityStates();
-        states.of(new EntityId("room", 1)).setBool("open", true);
-        states.save(data, "saves/slot1/entities.json").get();
-        EntityStates read = EntityStates.Load(data, "saves/slot1/entities.json");
-        assertTrue(read.of(new EntityId("room", 1)).getBool("open", false));
     }
 
     @Test

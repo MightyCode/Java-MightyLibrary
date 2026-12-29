@@ -3,7 +3,6 @@ package io.github.mightycode.mightylibdemo.scenes.platformer;
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
-import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.FlashComponent;
 import io.github.mightycode.mightylib.entities.IEntitySignalListener;
 import io.github.mightycode.mightylib.entities.RouteComponent;
@@ -13,6 +12,7 @@ import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
@@ -93,7 +93,7 @@ class LuaPlatformerTest {
     private PlatformerLevel newLevel() {
         return engine.supply(() -> {
             TileMap map = engine.resources().getResource(TileMap.class, PlatformerLevel.MAP);
-            PlatformerLevel made = new PlatformerLevel(map, new EntityStates());
+            PlatformerLevel made = new PlatformerLevel(map, new GameSave());
             made.world().signals().subscribe("gate", witness);
             return made;
         });

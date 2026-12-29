@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes.entities;
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
@@ -55,7 +56,7 @@ class EntitiesReloadTest {
         });
         engine.loadUntilDone();
         level = engine.supply(() -> new EntitiesLevel("entities-reload", TICK,
-                name -> engine.resources().getResource(TileMap.class, name), null));
+                name -> engine.resources().getResource(TileMap.class, name), new GameSave(), () -> {}));
     }
 
     @AfterEach

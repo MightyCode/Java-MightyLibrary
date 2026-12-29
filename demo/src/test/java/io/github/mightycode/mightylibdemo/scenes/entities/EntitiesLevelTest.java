@@ -3,13 +3,15 @@ package io.github.mightycode.mightylibdemo.scenes.entities;
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityId;
-import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
+import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.test.Allocations;
 import io.github.mightycode.mightylib.test.MightyEngineTest;
 import io.github.mightycode.mightylib.test.TestEngine;
+import io.github.mightycode.mightylibdemo.main.DemoSaves;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Box;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Player;
@@ -48,8 +50,12 @@ class EntitiesLevelTest {
     }
 
     private EntitiesLevel level(TestEngine engine) {
+        return level(engine, new GameSave(), () -> {});
+    }
+
+    private EntitiesLevel level(TestEngine engine, GameSave save, Runnable write) {
         EntitiesLevel level = new EntitiesLevel("entities-test", TICK,
-                name -> engine.resources().getResource(TileMap.class, name), engine.engine().playerData());
+                name -> engine.resources().getResource(TileMap.class, name), save, write);
         levels.add(level);
         return level;
     }
@@ -426,9 +432,9 @@ class EntitiesLevelTest {
 
     @Test
     void theStatesAreWrittenFoundAgainAndForgottenByTheKey(TestEngine engine) {
-        PlayerData data = engine.engine().playerData();
+        GameSaves saves = engine.engine().saves();
         engine.run(() -> {
-            EntitiesLevel level = level(engine);
+            EntitiesLevel level = level(engine, DemoSaves.play(saves, "level"), () -> DemoSaves.write(saves));
             standAt(level, 9.8f, 15);
             tick(level, 2);
             interact(level);
@@ -438,14 +444,15 @@ class EntitiesLevelTest {
             standAt(level, 10.5f, 12);
             tick(level, 3);
             assertEquals(1, level.gems());
-            level.save();
+            DemoSaves.write(saves);
+            saves.close();
             level.unload();
         });
-        assertTrue(engine.supply(() -> data.exists(EntitiesLevel.SAVE_PATH)));
+        assertTrue(engine.supply(() -> saves.exists("level")));
 
         engine.run(() -> {
             // A new level reads them: the lever and the door of A, the gem of B
-            EntitiesLevel level = level(engine);
+            EntitiesLevel level = level(engine, DemoSaves.play(saves, "level"), () -> DemoSaves.write(saves));
             assertEquals(A, level.room());
             assertEquals(1, level.gems());
             Entity door = level.world().find("door");

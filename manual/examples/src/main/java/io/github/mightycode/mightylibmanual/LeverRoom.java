@@ -2,11 +2,9 @@ package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntitySpawnContext;
-import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.MapRoutes;
 import io.github.mightycode.mightylib.entities.RouteComponent;
-import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.physics.route.Route;
@@ -15,7 +13,13 @@ import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
+import io.github.mightycode.mightylib.saves.ESaveState;
+import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.saves.SaveResult;
+import io.github.mightycode.mightylib.saves.SavedValues;
 
+import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -142,16 +146,32 @@ public final class LeverRoom {
 
     // @start region=save
     /**
-     * Writes what the entities remember in the data of the player (on a worker, next to the other data). The future
-     * completes once the file is written; a failure is already reported by a WARNING.
+     * Plays the save of a slot, a new game if the slot is empty. Null when the slot holds a save that can't be read,
+     * damaged or written by a later version: it is kept until the player agrees to delete it.
      */
-    public static CompletableFuture<Void> save(EntityWorld world, PlayerData data) {
-        return world.states().save(data, "room-states.json");
+    public static GameSave play(GameSaves saves, String slot) throws IOException {
+        SaveResult result = saves.load(slot);
+        if (result.hasSave())
+            return result.save();
+        return result.state() == ESaveState.ABSENT ? saves.create(slot) : null;
     }
 
-    /** What was written: nothing yet gives empty states; a world takes them with {@code setStates}. */
-    public static EntityStates load(PlayerData data) {
-        return EntityStates.Load(data, "room-states.json");
+    /** The room of a game: its entities keep their state in the save, what belongs to the whole game is next to it. */
+    public static EntityWorld enter(TileMap map, GameSave save) {
+        EntityWorld world = new EntityWorld("lever-room").setStates(save.states());
+        world.spawnMap(map, 0, 0);
+        world.update(0);
+        SavedValues game = save.section("lever").values();
+        game.setInt("visits", game.getInt("visits", 0) + 1);
+        return world;
+    }
+
+    /**
+     * Writes the save played, on a worker. The future completes once the file is written; a failure is already
+     * reported by a WARNING.
+     */
+    public static CompletableFuture<Void> write(GameSaves saves) {
+        return saves.write();
     }
     // @end
 }

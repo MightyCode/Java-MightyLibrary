@@ -1,13 +1,11 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.entities.Entity;
-import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -20,12 +18,12 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
+import io.github.mightycode.mightylibdemo.main.DemoSaves;
 import io.github.mightycode.mightylibdemo.scenes.platformer.CounterComponent;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerLevel;
 import org.joml.Vector2f;
 
 import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -38,7 +36,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * plays its transition, lets the player through once open and says so to the enemy behind it, which starts its
  * patrol. ESC or Start opens the pause, a screen over the scene (the music goes on, the sounds of the
  * scripts, node sfx, pause), 1 2 3 set its scale; the level takes at most one step per tick. The gate
- * lever and the gate keep their state (property Saved, written in luaPlatformer.json): the exit makes the room again,
+ * lever and the gate keep their state (property Saved, in the slot lua-platformer): the exit makes the room again,
  * they are found as they were left without any animation, sound or signal; the other lever and door start again. Edit
  * scripts/demo/platformer/lever.lua while the scene runs: the levers keep their state and run the new code (its
  * version shown). Also in the room: a turret whose shots end in a spark (self:spawn, self:effect; a monitor and a
@@ -49,7 +47,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * hears (sound.listen).
  */
 public class LuaPlatformer2D extends Scene {
-    static final String SAVE_PATH = "luaPlatformer.json";
+    static final String SLOT = "lua-platformer";
     private static final String LEVER = "demo/platformer/lever";
     // The room is 38 tiles wide: the camera shows about 27 of them and follows the player
     private static final float ZOOM = 3f;
@@ -105,8 +103,7 @@ public class LuaPlatformer2D extends Scene {
         setClearColor(24, 26, 36, 1f);
 
         TileMap map = resources().getResource(TileMap.class, PlatformerLevel.MAP);
-        PlayerData data = engine().playerData();
-        level = new PlatformerLevel(map, data == null ? new EntityStates() : EntityStates.Load(data, SAVE_PATH));
+        level = new PlatformerLevel(map, DemoSaves.play(engine().saves(), SLOT));
 
         float pixelsPerUnit = map.pixelsPerUnit();
         camera2D().setPixelsPerUnit(pixelsPerUnit);
@@ -157,7 +154,7 @@ public class LuaPlatformer2D extends Scene {
         }
         if (keyboard.keyPressed(GLFW_KEY_R)) {
             level.resetMap();
-            save();
+            DemoSaves.write(engine().saves());
         }
         if (keyboard.keyPressed(GLFW_KEY_G)) {
             drawing = !drawing;
@@ -172,7 +169,7 @@ public class LuaPlatformer2D extends Scene {
         // A room left and entered again: what it keeps is written
         if (level.visits() != savedVisits) {
             savedVisits = level.visits();
-            save();
+            DemoSaves.write(engine().saves());
         }
 
         String text = describe(game);
@@ -187,14 +184,6 @@ public class LuaPlatformer2D extends Scene {
         // The camera follows here, after the step of the level
         super.postUpdate();
         slices.update();
-    }
-
-    private void save() {
-        PlayerData data = engine().playerData();
-        if (data == null)
-            return;
-        // A failure is reported by the data of the player (WARNING): nothing to wait for here
-        CompletableFuture<Void> ignored = level.states().save(data, SAVE_PATH);
     }
 
     private String describe(Clock game) {
@@ -258,7 +247,8 @@ public class LuaPlatformer2D extends Scene {
         if (level != null) {
             // Closed first: what a script writes in self.saved at its onRemoved is saved too
             level.close();
-            save();
+            DemoSaves.write(engine().saves());
+            engine().saves().close();
         }
         if (slices != null)
             slices.unload();
