@@ -267,7 +267,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Locale remise par un natif après l'ouverture de l'état** : un natif qui appelle `setlocale(LC_ALL, "")` après la création du service (GTK au premier dialogue de `lwjgl-nfd`, par exemple) rend la virgule aux réels de Lua jusqu'au prochain état. Cible si un jeu le rencontre : remettre `LuaScriptService.NumericLocale("C")` après l'initialisation de ce natif (accroche du moteur).
 
 - **Objets de la carte en Lua** : `self.object` absent d'une table nue (entité sans script vue par un autre script) ; `self:objectOf`/`objectsOf` refont leurs tables à chaque appel (le script les garde) ; un trajet en `points` d'un script est une liste plate `{x0, y0, x1, y1, …}` (les champs déclarés n'ont pas de liste de tables) ; `self.route:state()` rend trois valeurs, pas une table (`self.saved` ne garde que des valeurs simples).
-- **Objets d'une partie en Lua** : un `SavedObject` n'est vu que de Java ; `save.get` et `save.set` ne gardent que des valeurs simples (ni liste, ni table). À reprendre si un jeu le demande.
+- **Objets d'une partie en Lua** : un `SavedObject` n'est vu que de Java ; `save.get` et `save.set` ne gardent que des valeurs simples (ni liste, ni table). Chaque identifiant nommé par un script reste en mémoire jusqu'à la fin du moteur (une centaine d'octets) : sans effet pour des milliers de clés, à borner si un jeu en forme sans fin. À reprendre si un jeu le demande.
 
 ## Éclairage 2D (`architecture/eclairage-2d.md`)
 - **Taille de l'image de lumière** : toujours la taille virtuelle de la vue, sans facteur de réduction ; une image à la moitié (lumière plus douce, moins de pixels) demanderait un facteur et une lecture filtrée au lieu de `texelFetch`.

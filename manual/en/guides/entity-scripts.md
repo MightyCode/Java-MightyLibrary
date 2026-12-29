@@ -541,7 +541,9 @@ end
 ```
 
 `save.get` gives a boolean, an integer, a number or a string, `nil` for a value never set; `save.set` with `nil`
-removes it. A table is refused: an inventory stays an object of Java ([[api:SavedObject]]). Without a save played (a
+removes it. An integer beyond 32 bits is an error, and a number keeps about seven digits (`0.1` comes back as
+`0.10000000149`): compare it with a margin, count in integers. A table is refused: an inventory stays an object of Java
+([[api:SavedObject]]). Without a save played (a
 menu, a test), `get` and `set` are errors: ask `save.exists()` first where that can happen. The namespace is
 always written, so the script of a mod names what it changes.
 
