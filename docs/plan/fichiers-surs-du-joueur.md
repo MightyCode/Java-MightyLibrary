@@ -176,3 +176,25 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/safe-player-files`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les six étapes, un commit chacune, sur `feature/safe-player-files`. Boîte de Dualz vidée de ses cinq lignes, notes écrites aux deux jeux (section « Données du joueur ») ; ces fichiers ne sont pas commités dans les dépôts des jeux.
+
+**Écarts et précisions**
+- **1 s au plus pour une opération entière**, pas pour chaque appel : `SafeFile.write` peut toucher trois fichiers, le worker n'attend pas trois secondes. Un effacement fondu dans l'écriture suivante compte à part.
+- **Pas d'essai quand un dossier est à la place du fichier, ou un fichier à la place de son dossier** : Windows ou Linux y répondent la même exception, qu'aucune attente ne change.
+- **Refus d'un nom de temporaire** : fait à l'étape 2 (avec le nettoyage qui le rend nécessaire), pas à l'étape 4.
+- **Opération de `PlayerData` (sans vérification) en attente sur le même fichier** : le tableau de lecture ne la prévoyait pas. `SafeFile.read` rend ce que l'opération laissera : contenu vérifié, et copie lue après un simple `PlayerData.delete`. C'est le cas de la démo, qui abîme par `PlayerData.write`.
+- **`IContentCheck.JSON`** refuse aussi un octet nul et du texte après l'objet, sans compter sur la sévérité d'org.json. Une vérification qui déborde la pile vaut « abîmé » : elle arrêterait le worker.
+- **Étapes 5 et 6** faites avec Opus 5.6, sans changer de modèle.
+- **Couverture** non mesurée : le plancher (92 %) n'est pas relevé, le CI le vérifie.
+
+**Vérifié**
+- Suite complète (`mvn -o -q test`) passée sur le code de l'étape 5 (`32f2ad095`) : 6 872 tests, 0 échec, 27 ignorés ; après lui, des docs, une phrase du manuel et une retouche de `PlayerFiles` (`431058253`), suivie des seuls tests des fichiers du joueur, des options et de l'API publique : verts.
+- En jeu (`scenario.py`, `SaveSlots2D`, emplacement 3, effacé à la fin) : deux F5, F8 → `backup`, F9 → compteur précédent, F5 → `.invalid` et `valid`, Suppr → plus aucun fichier ; `playerdata list saves` suit à chaque étape. Journal : 3 WARNING voulus, aucune erreur.
+- `python tools/manual.py build` : construit sans erreur (anglais et français).
+- `python tools/analyse.py` : trois `null` théoriques relevés dans le code ajouté, corrigés ; plus rien dans les fichiers de la branche.
+
+**À vérifier à la main**
+- `SaveSlots2D` : F5 deux fois avec des compteurs différents, F8, F9 : l'avant-dernier compteur revient et le texte dit `backup`.
+- Jeu fermé, tronquer `data/options/player/demo.json` dans un éditeur, relancer : les réglages d'avant le dernier changement reviennent, un WARNING `config` est au journal.
