@@ -29,6 +29,9 @@ public final class SavesAccess {
         // The engine stops without failure, nothing is unloaded yet: the save played written if the game asked for it
         void writeOnExit(GameSaves saves);
 
+        // The game failed, for good: the save played, maybe half changed, is written no more, whoever asks for it
+        void fail(GameSaves saves);
+
         // The JSON text of the save played as it is, without completing it; null when none is played
         String playedText(GameSaves saves);
 

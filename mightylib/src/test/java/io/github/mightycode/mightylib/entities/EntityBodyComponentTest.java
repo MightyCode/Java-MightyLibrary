@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static io.github.mightycode.mightylib.entities.EntityWorldTest.TICK;
@@ -96,6 +97,67 @@ class EntityBodyComponentTest {
         assertTrue(world.remove(door));
         assertFalse(low.isInWorld());
         assertFalse(top.isInWorld());
+    }
+
+    // A script takes the body out at the tick it arrives, before the body component copies it into the entity
+    @Test
+    void theEntityTakesTheLastPlaceOfABodyTakenOut() {
+        for (float offset : new float[]{0, 2}) {
+            ArcadeWorld2D physics = new ArcadeWorld2D();
+            EntityWorld world = new EntityWorld();
+            ArcadeBodyComponent component = new ArcadeBodyComponent(physics, EArcadeRole.KINEMATIC);
+            if (offset != 0)
+                component.setOffset(offset, offset);
+            Entity pillar = new Entity("pillar").setBox(10, 0, 8, 24);
+            pillar.add(component);
+            world.add(pillar);
+            component.body().moveBy(0, 3);
+            physics.step(TICK);
+            assertEquals(0, pillar.y(), "it follows at its next update");
+            component.setSolid(false);
+            assertEquals(3, pillar.y());
+            assertEquals(10, pillar.x());
+            world.update(TICK);
+            assertEquals(3, pillar.y());
+
+            // Already out: the place given to the entity stays
+            pillar.setPosition(10, 50);
+            component.setSolid(false);
+            assertEquals(50, pillar.y());
+        }
+    }
+
+    @Test
+    @Disabled("Known bug: ArcadeBodyComponent.onAdded copies the box of a body out of the physics world too")
+    void anEntityWithItsBodyTakenOutComesBackWhereItWas() {
+        ArcadeWorld2D physics = new ArcadeWorld2D();
+        EntityWorld world = new EntityWorld();
+        ArcadeBodyComponent component = new ArcadeBodyComponent(physics, EArcadeRole.KINEMATIC);
+        Entity door = new Entity("door").setBox(10, 0, 8, 24);
+        door.add(component);
+        world.add(door);
+        component.setSolid(false);
+        door.setPosition(50, 10);
+        world.remove(door);
+        world.add(door);
+        assertEquals(50, door.x());
+        assertEquals(10, door.y());
+    }
+
+    @Test
+    void anEntityAlreadyCarriedStaysOnItsCarrierWhenItsBodyIsTakenOut() {
+        ArcadeWorld2D physics = new ArcadeWorld2D();
+        EntityWorld world = new EntityWorld();
+        Entity player = new Entity("player").setBox(0, 0, 1, 2);
+        ArcadeBodyComponent component = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR);
+        Entity crate = new Entity("crate").setBox(5, 0, 1, 1);
+        crate.add(component);
+        world.add(crate);
+        world.add(player);
+        crate.attachTo(player, 0, -1);
+        component.setSolid(false);
+        assertEquals(0, crate.x());
+        assertEquals(-1, crate.y());
     }
 
     @Test

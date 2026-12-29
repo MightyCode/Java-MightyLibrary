@@ -149,8 +149,11 @@ class SaveOnExitGLTest {
 
     @Test
     void nothingIsWrittenAfterAnExceptionOfAStep() {
-        assertEquals(ListError.UNCAUGHT_EXCEPTION, run(scene -> scene.onUpdate = each -> {
-            throw new IllegalStateException("broken on purpose (test)");
+        assertEquals(ListError.UNCAUGHT_EXCEPTION, run(scene -> {
+            scene.onUpdate = each -> {
+                throw new IllegalStateException("broken on purpose (test)");
+            };
+            scene.onUnload = SavingScene::write;
         }));
         assertEquals(List.of("shutdown", "unload"), events);
         assertFalse(Files.exists(player.resolve("saves/slot1.json")));

@@ -355,8 +355,9 @@ public final class EngineEntityScripting {
                                 .returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER)
                                 .returns("width", EScriptType.NUMBER).returns("height", EScriptType.NUMBER),
                         EngineEntityScripting::BodyBox)
-                .function("setSolid", ScriptSignature.of("Out of the physics world (nothing hits it, the entity no "
-                                + "longer follows it) or back at the place of the entity")
+                .function("setSolid", ScriptSignature.of("Out of the physics world (nothing hits it, the entity "
+                                + "stays at its last place and no longer follows it) or back at the place of the "
+                                + "entity")
                                 .argument("solid", EScriptType.BOOLEAN),
                         (body, call) -> body.setSolid(call.bool(0)))
                 .function("move", ScriptSignature.of("Moves now an actor, units, stopped by what it collides with "
