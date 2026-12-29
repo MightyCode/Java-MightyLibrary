@@ -10,15 +10,22 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-// The folder of the player data, its operations waiting and its last failures
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.word;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
+
+// The folder of the player data, its files, its operations waiting and its last failures
 public final class PlayerDataGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "playerdata";
     // Failures in the message, the latest ones; all of them in the data
     private static final int SHOWN_FAILURES = 5;
+    private static final String FOLDER = "folder";
 
     private final Supplier<PlayerData> playerData;
 
@@ -35,7 +42,41 @@ public final class PlayerDataGenCom extends BaseCommand {
 
     @Override
     protected void syntax(CommandNode root) {
-        root.executes("The folder, the operations waiting and the last failures", context -> describe());
+        root.executes("The folder, the operations waiting and the last failures", context -> describe())
+                .then(literal("list").executes("The files of the folder of the player", context -> list(""))
+                        .then(argument(FOLDER, word(), "A folder in it, \"saves\"")
+                                .executes("The files of one of its folders", context -> list(context.get(FOLDER)))));
+    }
+
+    private CommandResult list(String folder) {
+        PlayerData data = playerData.get();
+        List<String> paths;
+        try {
+            paths = data.list(folder);
+        } catch (IOException | IllegalArgumentException e) {
+            return CommandResult.error("Can't list the folder \"" + folder + "\" of the player data: " + e);
+        }
+
+        Map<String, String> pending = MainAccess.playerData().pending(data);
+        StringBuilder message = new StringBuilder().append(paths.isEmpty() ? "No" : paths.size()).append(" file(s) in ")
+                .append(folder.isEmpty() ? data.folder() : folder);
+        JSONArray files = new JSONArray();
+        for (String path : paths) {
+            JSONObject file = new JSONObject().put("path", path);
+            message.append("\n  ").append(path);
+            try {
+                // One not written yet is only in memory
+                long size = pending.containsKey(path) ? data.read(path).map(content -> (long) content.length).orElse(0L)
+                        : Files.size(data.resolve(path));
+                file.put("size", size);
+                message.append("  ").append(size).append(" bytes");
+            } catch (IOException e) {
+                message.append("  size unknown: ").append(e);
+            }
+            files.put(file);
+        }
+
+        return CommandResult.ok(message.toString(), new JSONObject().put("folder", folder).put("files", files));
     }
 
     private CommandResult describe() {

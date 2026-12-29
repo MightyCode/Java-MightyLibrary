@@ -262,8 +262,8 @@ In the folder of the player, a JSON file by plugin, that holds only what differs
 A default is not written: change it in your next version, and the players who never touched the option get the new one.
 A value your game no longer allows is read as the default, with a line in the log. A choice that is absent when the game
 starts (a screen unplugged) gives the default for this run, stays in the file, and comes back at the next run that has
-it. A file that is not JSON is copied beside as
-`.invalid` before the next change replaces it.
+it. The values before the last change are kept beside, in a `.bak` file: they are used if the file is damaged, which the
+next change puts aside as `.invalid`.
 
 An option that changes its identifier loses the value of the players: choose the name with care.
 
