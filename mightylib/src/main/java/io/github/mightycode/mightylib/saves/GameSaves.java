@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.saves.internal.SavesAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -85,6 +86,9 @@ public final class GameSaves {
 
         @Override
         public void writeOnExit(GameSaves saves) { saves.exit(); }
+
+        @Override
+        public SaveResult read(GameSaves saves, String content) { return saves.readContent(content); }
     }
 
     // ---- Slots ----
@@ -130,6 +134,17 @@ public final class GameSaves {
                     : SaveResult.Without(ESaveState.DAMAGED, null, "Neither the file nor its copy is a save");
 
         return SaveReading.Read(slot, bytes.get(), content.state() == ESafeState.BACKUP, declarations);
+    }
+
+    // Without file: the test kit
+    private SaveResult readContent(String content) {
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        try {
+            SaveFormat.CHECK.check(bytes);
+        } catch (RuntimeException | StackOverflowError e) {
+            return SaveResult.Without(ESaveState.DAMAGED, null, "Not a save: " + e);
+        }
+        return SaveReading.Read("given as a text", bytes, false, declarations);
     }
 
     private SafeFile file(String slot) {

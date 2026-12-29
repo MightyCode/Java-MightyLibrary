@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.SaveDeclaration;
+import io.github.mightycode.mightylib.saves.SaveResult;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 import java.util.List;
@@ -20,6 +21,9 @@ public final class SavesAccess {
 
         // The engine stops without failure, nothing is unloaded yet: the save played written if the game asked for it
         void writeOnExit(GameSaves saves);
+
+        // The test kit: the content of the file of a save, read as a slot that holds it would be
+        SaveResult read(GameSaves saves, String content);
     }
 
     private static final AccessSlot<ISavesAccess> SAVES = new AccessSlot<>(GameSaves.class);
