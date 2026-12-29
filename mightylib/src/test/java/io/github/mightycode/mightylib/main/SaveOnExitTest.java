@@ -205,6 +205,7 @@ class SaveOnExitTest {
         GameSave old = new GameSave();
         old.section("test").values().setInt("n", 1);
         put("slot1", old.toJson().toString());
+        put("auto", old.toJson().toString());
         put("auto.before-update", "the original of auto");
         assertEquals(List.of(), run(engine -> {
             assertTrue(assertDoesNotThrow(() -> engine.saves().load("slot1")).hasSave());
@@ -217,7 +218,7 @@ class SaveOnExitTest {
             assertTrue(assertDoesNotThrow(() -> engine.saves().load("slot1")).hasSave());
             engine.saves().setWriteOnExit(true).setExitSlot("auto");
         });
-        assertNotNull(disk("auto"));
+        assertEquals(2, GameSave.FromJson(new JSONObject(disk("auto"))).section("test").version());
         assertEquals("the original of auto", disk("auto.before-update"));
     }
 }

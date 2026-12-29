@@ -275,8 +275,9 @@ public final class GameSaves {
 
         // The save replaced must not become the copy of another game: neither now, nor at the next write if this one fails
         boolean replaces = replace || (slot.equals(currentSlot) && isReplacementToDo());
-        if (replaces) {
-            // As its copy: it belongs to the save replaced. A failure is already in the log
+        boolean converted = slot.equals(currentSlot) && original != null;
+        if (replaces || (!converted && !exists(slot))) {
+            // As its copy: it belongs to the save replaced, or to one deleted before. A failure is already in the log
             CompletableFuture<Void> ignored = deleteOriginal(slot);
         } else if (slot.equals(currentSlot)) {
             keepOriginal();
@@ -307,7 +308,16 @@ public final class GameSaves {
         // Else the next write would bring it back
         if (slot.equals(currentSlot))
             close();
-        return CompletableFuture.allOf(file.delete(), deleteOriginal(slot));
+        // allOf wraps the failure in a CompletionException, the other futures give the IOException itself
+        CompletableFuture<Void> deleted = new CompletableFuture<>();
+        CompletableFuture<Void> ignored = CompletableFuture.allOf(file.delete(), deleteOriginal(slot))
+                .whenComplete((nothing, failure) -> {
+                    if (failure == null)
+                        deleted.complete(null);
+                    else
+                        deleted.completeExceptionally(failure.getCause() == null ? failure : failure.getCause());
+                });
+        return deleted;
     }
 
     // ---- Before a conversion ----
@@ -318,24 +328,43 @@ public final class GameSaves {
 
     /**
      * True when the slot has the file of its save as it was before its last conversion to a newer version of the game.
-     * It stays until the slot is deleted, written over by another save, or converted again.
+     * It stays until the slot is deleted, replaced ({@link #writeAs}, {@link #writeCopy}) or converted again; the write
+     * at the exit in another slot leaves it. False while the file of the slot still waits for a conversion, failed or
+     * not written yet: nothing older is to put back. It reads the file: not for each frame.
      */
     public boolean hasOriginal(String slot) {
-        return data.exists(original(slot));
+        if (!data.exists(original(slot)))
+            return false;
+        try {
+            return !isToConvert(slot);
+        } catch (IOException e) {
+            // Kept all the same: restoreOriginal gives the failure
+            return true;
+        }
+    }
+
+    // The original kept is then the one of a conversion before: put back, it would cost all that was played since
+    private boolean isToConvert(String slot) throws IOException {
+        Optional<byte[]> content = file(slot).read().bytes();
+        return content.isPresent() && SaveReading.IsToConvert(content.get(), declarations);
     }
 
     /**
      * Puts back the file of a slot as it was before its last conversion: for a player whose save was badly converted,
-     * once the game is corrected, or who comes back to the older version of the game. What was played since becomes the
-     * copy of the slot. If its save is played, it is played no more ({@link #close}): load it again. The original stays.
+     * once the game is corrected, or who comes back to the older version of the game. The last version written becomes
+     * the copy of the slot. If its save is played, it is played no more ({@link #close}), even if the future fails then:
+     * what was not written is lost, load it again. The original stays.
      *
-     * @throws IllegalStateException if the slot has no original ({@link #hasOriginal})
-     * @throws IOException           if the system refuses to read it; nothing changes
+     * @throws IllegalStateException if the slot has no original to put back ({@link #hasOriginal})
+     * @throws IOException           if the system refuses to read it, or the file of the slot; nothing changes
      */
     public CompletableFuture<Void> restoreOriginal(String slot) throws IOException {
         refuseWhilePreparing("restoreOriginal");
         byte[] content = data.read(original(slot))
                 .orElseThrow(() -> new IllegalStateException("The slot " + slot + " has no original to restore"));
+        if (isToConvert(slot))
+            throw new IllegalStateException("The file of the slot " + slot + " still waits for its conversion: its "
+                    + "original is the one of a conversion before");
         CompletableFuture<Void> restored = file(slot).write(content);
         // Else the next write would replace it. Refused at once (an original damaged since): nothing changes
         if (slot.equals(currentSlot) && !restored.isCompletedExceptionally())
@@ -355,12 +384,13 @@ public final class GameSaves {
         CompletableFuture<Void> ignored = originalWrite.whenComplete((nothing, failure) -> {
             if (failure != null)
                 Logger.Error(Logger.CATEGORY_PLAYER_DATA, "The save before its conversion is not kept in " + path
-                        + ": asked again at the next write", failure);
+                        + ": asked again at the next write, if the save is still played", failure);
         });
     }
 
     private CompletableFuture<Void> deleteOriginal(String slot) {
-        return hasOriginal(slot) ? data.delete(original(slot)) : CompletableFuture.completedFuture(null);
+        String path = original(slot);
+        return data.exists(path) ? data.delete(path) : CompletableFuture.completedFuture(null);
     }
 
     // ---- Exit of the game ----

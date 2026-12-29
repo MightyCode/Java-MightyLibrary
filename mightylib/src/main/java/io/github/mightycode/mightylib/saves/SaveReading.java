@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.saves;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 
+import java.util.Map;
+
 // From the content of a file, already checked (SaveFormat.CHECK), to the save of this version of the game and of its
 // mods, or to what refuses it. Any thread; nothing changes on the disk
 final class SaveReading {
@@ -51,6 +53,25 @@ final class SaveReading {
             return SaveResult.Without(ESaveState.FAILED, e.namespace, e.getMessage());
         }
         return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, converted ? content : null);
+    }
+
+    // True when Read would do steps on this content, a valid save
+    static boolean IsToConvert(byte[] content, SaveDeclarations declarations) {
+        JSONObject json = SaveFormat.Parse(content);
+        if (SaveFormat.Of(json) > SaveFormat.CURRENT)
+            return false;
+
+        Map<String, SaveSection> sections = GameSave.FromJson(json, declarations).sections();
+        boolean older = false;
+        for (SaveDeclaration declaration : declarations.all()) {
+            SaveSection section = sections.get(declaration.namespace());
+            if (section == null)
+                continue;
+            if (section.version() > declaration.version())
+                return false;
+            older |= section.version() < declaration.version();
+        }
+        return older;
     }
 
     // True when a step was done

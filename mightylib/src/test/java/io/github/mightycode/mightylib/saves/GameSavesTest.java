@@ -889,10 +889,73 @@ class GameSavesTest {
         assertEquals(old, disk(KEPT));
 
         // Another save played stays, and the corrected game converts the slot again
+        put("a.json", save(1500).replace("\"version\": 1", "\"version\": 2"));
         play("b", 5);
         done(saves().restoreOriginal("a"));
         assertEquals("b", saves().currentSlot());
         assertEquals(1001, coins(saves().load("a").save()));
+    }
+
+    // Put back, it would cost all that was played in the version between
+    @Test
+    void theOriginalOfAConversionBeforeIsNotRestored() throws IOException {
+        String first = loadConverted(1);
+        done(saves().write());
+        String second = disk("a.json");
+
+        restart(converted("game", List.of(), save -> {}, save -> {
+            throw new IllegalArgumentException("broken on purpose (test)");
+        }));
+        refused(ESaveState.FAILED, "game", "a");
+        assertFalse(saves().hasOriginal("a"));
+        assertThrows(IllegalStateException.class, () -> saves().restoreOriginal("a"));
+        executor.runAll();
+        assertEquals(second, disk("a.json"));
+        assertEquals(first, disk(KEPT));
+
+        // Corrected: the file it converts is the original, once written
+        restart(converted("game", List.of(), save -> {}, save -> {})).load("a");
+        assertFalse(saves().hasOriginal("a"));
+        done(saves().write());
+        assertTrue(saves().hasOriginal("a"));
+        done(saves().restoreOriginal("a"));
+        assertEquals(second, disk("a.json"));
+    }
+
+    // Back to the version before: the file is too recent, its original is for this game
+    @Test
+    void theOriginalIsRestoredByTheOlderGame() throws IOException {
+        String old = loadConverted(1);
+        done(saves().write());
+        restart(plugin("game", 1));
+        assertState(ESaveState.TOO_RECENT, "a");
+        assertTrue(saves().hasOriginal("a"));
+        done(saves().restoreOriginal("a"));
+        assertEquals(old, disk("a.json"));
+        assertState(ESaveState.VALID, "a");
+    }
+
+    // Its deletion failed, or another program took the slot out
+    @Test
+    void aNewGameDoesNotTakeTheOriginalOfAnotherSave() throws IOException {
+        put(KEPT, save(1));
+        play("a", 5);
+        done(saves().write());
+        assertNull(disk(KEPT));
+        assertEquals(5, coinsOnDisk("a.json"));
+    }
+
+    @Test
+    void aFailedDeletionGivesTheExceptionOfTheDisk() throws IOException {
+        play("a", 1);
+        done(saves().write());
+        // Not empty, in the place of the copy: the system refuses to delete it
+        Files.createDirectories(folder.resolve("saves").resolve("a.json.bak").resolve("inside"));
+        List<Throwable> failures = new ArrayList<>();
+        CompletableFuture<Void> ignored = saves().delete("a").whenComplete((nothing, failure) -> failures.add(failure));
+        logged(executor::runAll);
+        assertEquals(1, failures.size());
+        assertInstanceOf(IOException.class, failures.get(0));
     }
 
     @Test
