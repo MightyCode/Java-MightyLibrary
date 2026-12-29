@@ -257,6 +257,22 @@ class ScreenStackTest {
     }
 
     @Test
+    void theDriversOfAScreenAreTheInputsItWasGivenElseThoseOfTheWindow() {
+        Recorded everyone = new Recorded("everyone"), onePlayer = new Recorded("one player");
+        assertThrows(IllegalStateException.class, everyone::drivers, "not open yet");
+        stack.open(everyone);
+        stack.update();
+        assertSame(inputs, everyone.drivers());
+
+        InputManager player = TestInputs.Manager(TestInputs.Registry(JUMP));
+        onePlayer.setInputs(player);
+        assertSame(player, onePlayer.drivers());
+        stack.open(onePlayer);
+        stack.update();
+        assertSame(player, onePlayer.drivers());
+    }
+
+    @Test
     void aReaderIsGivenBackWhenAHookThrows() {
         Recorded a = opened("a");
         a.on("update", () -> { throw new IllegalArgumentException("hook"); });

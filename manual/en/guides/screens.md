@@ -82,7 +82,8 @@ that rests while another screen is over it. What you draw besides goes in `displ
 - The cursor of the mouse is shown while the screen is on top, even in a game that hides it, and hidden again after.
   Call [[api:Screen#setShowsCursor|setShowsCursor(false)]] for a dialog that only reads keys.
 - [[api:Screen#setInputs|setInputs]] gives the screen to [one player](local-multiplayer.md). Everyone drives it
-  otherwise.
+  otherwise. A screen that reads actions in `update` asks them to [[api:Screen#drivers|drivers()]], which follows this
+  choice; `inputs()` is always the whole window.
 - The screens still open when the scene is left are closed with it.
 
 ## Credits, a history: texts that roll

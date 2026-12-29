@@ -216,6 +216,13 @@ public abstract class Screen implements IView {
         return this;
     }
 
+    /**
+     * The inputs of who drives the screen, for the actions it reads itself in update: those given to {@link #setInputs},
+     * else those of its window, as {@link #inputs}, which are always the ones of everyone.
+     * @throws IllegalStateException without inputs given, before the screen is opened
+     */
+    public final IInputs drivers() { return inputs != null ? inputs : host().inputs(); }
+
     // ---- Sounds ----
 
     /**
@@ -286,9 +293,6 @@ public abstract class Screen implements IView {
         opened.setMoveSound(moveSound).setValidateSound(validateSound).setBackSound(backSound);
         return opened;
     }
-
-    // Those it was given, else those of the window
-    final IInputs drivers() { return inputs != null ? inputs : host().inputs(); }
 
     // ---- State ----
 

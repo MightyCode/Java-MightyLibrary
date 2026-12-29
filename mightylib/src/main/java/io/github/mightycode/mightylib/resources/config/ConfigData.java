@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.resources.config;
 
 import io.github.mightycode.mightylib.main.MainThread;
-import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.SafeFile;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -19,10 +19,10 @@ import java.util.concurrent.CompletableFuture;
  * ResourceSources.PLAYER_OWNER), the only one written: it holds only the keys the player changed.
  *
  * <p>Read with typed getters and a default ("gamma", or "a.b" for a key of an object). set and remove change the
- * player's layer at once and write it by the data of the player (PlayerData: on a worker, atomically, the latest
- * version only). Watched like the other resources:
- * a file changed on the disk reads the data again (getVersion changes). A layer that can't be read is ignored with a
- * line naming its file: the values of the other layers stay. Main thread.
+ * player's layer at once and write it by the data of the player ({@link SafeFile}: on a worker, atomically, the latest
+ * version only). Watched like the other resources: a file changed on the disk reads the data again (getVersion changes).
+ * A layer that can't be read is ignored with a line naming its file: the values of the other layers stay. Damaged or
+ * missing, the player's layer is the one before its last change, kept next to it ("display.json.bak"). Main thread.
  */
 public final class ConfigData extends SingleSourceDataType {
     // Filled by the loader while the data is read, before it is loaded
@@ -31,11 +31,12 @@ public final class ConfigData extends SingleSourceDataType {
     private JSONObject merged = new JSONObject();
     private List<String> layers = List.of();
     private List<String> invalidLayers = List.of();
-    private boolean invalidPlayerLayer;
+    // The system refuses to read the player's layer: what it holds is unknown, so it is not written
+    private boolean refusedPlayerLayer;
     // Null: no layer of the player (nothing is written)
     private Path playerFile;
-    // Writes the player's layer (the latest version only); null: never written
-    private PlayerData writer;
+    // Writes the player's layer; null: never written
+    private SafeFile writer;
 
     public ConfigData(String name) {
         super(TYPE_SET_UP.THREAD_CONTEXT, name, PathOf(name));
@@ -74,27 +75,27 @@ public final class ConfigData extends SingleSourceDataType {
         other.invalidLayers = invalidLayers;
         invalidLayers = otherInvalid;
 
-        boolean otherInvalidPlayer = other.invalidPlayerLayer;
-        other.invalidPlayerLayer = invalidPlayerLayer;
-        invalidPlayerLayer = otherInvalidPlayer;
+        boolean otherRefusedPlayer = other.refusedPlayerLayer;
+        other.refusedPlayerLayer = refusedPlayerLayer;
+        refusedPlayerLayer = otherRefusedPlayer;
 
         Path otherFile = other.playerFile;
         other.playerFile = playerFile;
         playerFile = otherFile;
 
-        PlayerData otherWriter = other.writer;
+        SafeFile otherWriter = other.writer;
         other.writer = writer;
         writer = otherWriter;
     }
 
     // Called by the loader (worker) with what it read
     void setRead(JSONObject defaults, JSONObject player, List<String> layers, List<String> invalidLayers,
-                 boolean invalidPlayerLayer, Path playerFile, PlayerData writer) {
+                 boolean refusedPlayerLayer, Path playerFile, SafeFile writer) {
         this.defaults = defaults;
         this.player = player;
         this.layers = List.copyOf(layers);
         this.invalidLayers = List.copyOf(invalidLayers);
-        this.invalidPlayerLayer = invalidPlayerLayer;
+        this.refusedPlayerLayer = refusedPlayerLayer;
         this.playerFile = playerFile;
         this.writer = writer;
     }
@@ -112,7 +113,7 @@ public final class ConfigData extends SingleSourceDataType {
         merged = new JSONObject();
         layers = List.of();
         invalidLayers = List.of();
-        invalidPlayerLayer = false;
+        refusedPlayerLayer = false;
     }
 
     // ---- Reading ----
@@ -221,14 +222,14 @@ public final class ConfigData extends SingleSourceDataType {
             Logger.Warn(Logger.CATEGORY_CONFIG, "Config " + getDataName() + ": no layer of the player, the change is not saved");
             return CompletableFuture.completedFuture(null);
         }
-        if (invalidPlayerLayer) {
+        if (refusedPlayerLayer) {
             Logger.Warn(Logger.CATEGORY_CONFIG, "Config " + getDataName() + ": " + playerFile + " can't be read, the change is not"
-                    + " saved (fix or delete the file)");
+                    + " saved");
             return CompletableFuture.completedFuture(null);
         }
 
-        // The data of the player writes only the latest version of the file
-        return writer.write(path(), player.toString(4));
+        // Only the latest version is written; a damaged file is put aside by the write
+        return writer.write(player.toString(4));
     }
 
     private void checkMainThread() {

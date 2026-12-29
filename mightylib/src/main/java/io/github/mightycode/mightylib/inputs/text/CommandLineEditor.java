@@ -19,6 +19,8 @@ public final class CommandLineEditor {
     // Other end of the selection, NO_SELECTION if none
     private int selectionAnchor = NO_SELECTION;
 
+    private int maxLength = Integer.MAX_VALUE;
+
     private final int historySize;
     private final ArrayList<String> history;
     // history.size() : the line being typed (the draft), otherwise an index in the history
@@ -47,11 +49,37 @@ public final class CommandLineEditor {
 
     public int getCursor() { return cursor; }
 
+    /** Replaces the text, cut at the most characters of the line; the cursor goes to the end. */
     public void setText(String newText) {
         text.setLength(0);
-        text.append(newText);
+        text.append(newText, 0, Fitting(newText, maxLength));
         cursor = text.length();
         clearSelection();
+    }
+
+    /** The most characters of the line ({@code String.length()}); no limit by default. */
+    public int getMaxLength() { return maxLength; }
+
+    /**
+     * What is typed or pasted beyond this length is lost, and a text already longer is cut at once. The lines of the
+     * history are cut when they are recalled.
+     * @throws IllegalArgumentException if the length is not positive
+     */
+    public void setMaxLength(int maxLength) {
+        if (maxLength <= 0)
+            throw new IllegalArgumentException("The most characters of a line must be positive: " + maxLength);
+
+        this.maxLength = maxLength;
+        if (text.length() > maxLength)
+            setText(getText());
+    }
+
+    // How many characters of the text fit in the room, without half of a character of two chars (an emoji)
+    private static int Fitting(String text, int room) {
+        if (text.length() <= room)
+            return text.length();
+
+        return room > 0 && Character.isHighSurrogate(text.charAt(room - 1)) ? room - 1 : room;
     }
 
     // ---- Selection ----
@@ -156,6 +184,7 @@ public final class CommandLineEditor {
         deleteSelection();
         // A pasted text keeps one line
         String clean = inserted.replace("\r", "").replace('\n', ' ').replace('\t', ' ');
+        clean = clean.substring(0, Fitting(clean, maxLength - text.length()));
         text.insert(cursor, clean);
         cursor += clean.length();
     }
@@ -183,14 +212,15 @@ public final class CommandLineEditor {
         String[] lines = whole.split("\n", -1);
         for (int i = 0; i < lines.length - 1; ++i) {
             text.setLength(0);
-            text.append(lines[i]);
+            text.append(lines[i], 0, Fitting(lines[i], maxLength));
             String line = submit();
             if (!line.trim().isEmpty())
                 validated.add(line);
         }
 
-        setText(lines[lines.length - 1]);
-        cursor = text.length() - after.length();
+        String last = lines[lines.length - 1];
+        setText(last);
+        cursor = clamp(last.length() - after.length());
         return validated;
     }
 
@@ -325,8 +355,9 @@ public final class CommandLineEditor {
             throw new IllegalArgumentException("Start " + start + " after the cursor " + cursor);
 
         clearSelection();
-        text.replace(start, cursor, replacement);
-        cursor = start + replacement.length();
+        String fitting = replacement.substring(0, Fitting(replacement, maxLength - (text.length() - (cursor - start))));
+        text.replace(start, cursor, fitting);
+        cursor = start + fitting.length();
     }
 
     // ---- History ----

@@ -49,6 +49,7 @@ through the elements in the order you added them.
 - [[api:CheckBox]]: on or off, changed by a validation.
 - [[api:ValueSelector]]: one value of a list, changed by Left and Right, by its arrows, or by a validation.
 - [[api:TextField]]: a validation starts the typing. Enter and Escape end it, Up, Down and Tab end it and move on.
+  [[api:TextField#setMaxLength|setMaxLength]] limits what is typed or pasted, for a name.
 - [[api:ScrollList]]: Up and Down go through its rows, then leave it by its ends;
   [[api:ScrollList#getActivated|getActivated]] is the row validated.
 
