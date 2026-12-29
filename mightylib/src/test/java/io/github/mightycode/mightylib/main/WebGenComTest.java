@@ -71,6 +71,17 @@ class WebGenComTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
+    // The server of this address, told by its token: another one may listen on its port since, and refuses it
+    private void assertStopped(String url) throws InterruptedException {
+        try {
+            assertEquals(403, get(url).statusCode());
+        } catch (ConnectException e) {
+            // Nobody took the port
+        } catch (IOException e) {
+            fail("Neither stopped nor of another engine: " + url, e);
+        }
+    }
+
     @Test
     void startedOnDemandWithThePagesOfTheSources(@TempDir Path resources, @TempDir Path player) throws Exception {
         Files.createDirectories(resources.resolve("web/game"));
@@ -108,17 +119,21 @@ class WebGenComTest {
         assertTrue(json.getBoolean("success"), json.toString());
 
         assertEquals("HTTP debug server stopped", run(engine, "web stop").getMessage());
-        assertThrows(ConnectException.class, () -> get(url));
+        assertStopped(url);
         assertEquals("The HTTP debug server is not running", run(engine, "web stop").getMessage());
     }
 
     @Test
-    void stoppedWithTheEngine(@TempDir Path resources, @TempDir Path player) {
+    void stoppedWithTheEngine(@TempDir Path resources, @TempDir Path player) throws Exception {
         Engine engine = start(resources, player, EEngineMode.DEBUG);
         String url = run(engine, "web").getData().getString("url");
         stopped.add(engine);
         engine.shutdown(ListError.NO_ERROR);
-        assertThrows(ConnectException.class, () -> get(url));
+        assertStopped(url);
+
+        // The next engine takes the port left, as one of another JVM of the tests may at any time
+        run(start(resources, player, EEngineMode.DEBUG), "web");
+        assertStopped(url);
     }
 
     @Test
