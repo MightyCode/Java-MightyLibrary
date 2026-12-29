@@ -17,6 +17,10 @@ class ResourcesCancellationTest extends ResourcesTestBase {
         return resources.describe().getJSONObject("pipeline").getInt("skippedSteps");
     }
 
+    private int waitingMainContextSteps() {
+        return resources.describe().getJSONObject("pipeline").getInt("mainContextSteps");
+    }
+
     private static int sum(List<FakeData> data, java.util.function.ToIntFunction<FakeData> count) {
         return data.stream().mapToInt(count).sum();
     }
@@ -64,7 +68,7 @@ class ResourcesCancellationTest extends ResourcesTestBase {
         start();
 
         resources.loadBatch("level");
-        frame();
+        queueAll();
         resources.unloadBatch("level");
         pump();
 
@@ -89,7 +93,9 @@ class ResourcesCancellationTest extends ResourcesTestBase {
         start();
 
         resources.loadBatch("level");
-        frame();
+        // A frame on a slow machine may queue one step only, and run it
+        while (waitingMainContextSteps() == 0 && sum(level, d -> d.preloads.get()) < names.length)
+            frame();
         resources.unloadBatch("level");
         pump();
 
