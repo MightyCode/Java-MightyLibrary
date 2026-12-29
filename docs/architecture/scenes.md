@@ -3,6 +3,7 @@
 `init(args)` → (scène de chargement pendant les batchs) → `launch(args)` → `update()`/`postUpdate()`/`display()` → `unload()` → `release()`.
 - Les entités d'une scène (`EntityWorld`) se créent dans `launch` et se retirent des commandes par `unregister()` dans `unload` (« Entités »).
 - Exemple commenté : `SceneLifeCycle` de `manual/examples` (lot `lifecycle` qui déclare un fichier JSON, texture créée dans `init`, supprimée dans `release` ; test `SceneLifeCycleTest`, dont la scène quittée pendant son chargement), page du manuel `concepts/scene-life-cycle.md`.
+- `onSaving(partie)` : avant chaque écriture de la partie en cours, de la fin de `launch()` à la fin de `unload()` ; y mettre ce qui ne vit que dans la scène (`sauvegardes.md`).
 - Paires : `launch` ↔ `unload` (seulement si `launch` a eu lieu, avec `super.unload()`) ; `init` ↔ `release` (toujours, même si quittée pendant le chargement).
 - **Ordre d'un tick** (scène chargée) : `scheduler()`, puis les `phases(…)` dans l'ordre de leur création, puis `update()` (`actions-differees.md`). Rien n'est appelé en pause, sauf `update()`. Scène quittée (scène de chargement comprise) : tout est annulé avant ses fenêtres et `unload()`, sans `onExit`, et plus aucune phase n'est entrée.
 - **Écrans posés sur la scène** (`screens()`, `ecrans.md`) : mis à jour entre `update()` et `postUpdate()`, dessinés après les effets plein écran, fermés avant `unload()`. La scène dessous tourne toujours, sans voir d'entrée.
