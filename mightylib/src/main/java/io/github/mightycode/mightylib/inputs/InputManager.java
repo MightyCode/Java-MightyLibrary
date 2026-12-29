@@ -78,6 +78,44 @@ public final class InputManager implements IInputManager {
         });
     }
 
+    static {
+        InputsAccess.setDevices(new Devices());
+    }
+
+    private static final class Devices implements InputsAccess.IDevicesAccess {
+        @Override
+        public boolean isRecordable(IInputManager inputs) { return inputs instanceof InputManager; }
+
+        @Override
+        public InputsAccess.IDeviceFrame newFrame() { return new DeviceFrame(); }
+
+        @Override
+        public void capture(IInputManager inputs, boolean focused, InputsAccess.IDeviceFrame into) {
+            DeviceFrame frame = (DeviceFrame) into;
+            frame.focused = focused;
+            ((InputManager) inputs).capture(frame);
+        }
+
+        @Override
+        public void start(IInputManager inputs, InputsAccess.IDeviceFrame before) {
+            ((InputManager) inputs).startReplay((DeviceFrame) before);
+        }
+
+        @Override
+        public void replay(IInputManager inputs, InputsAccess.IDeviceFrame frame) {
+            ((InputManager) inputs).replay((DeviceFrame) frame);
+        }
+
+        @Override
+        public boolean isFocused(InputsAccess.IDeviceFrame frame) { return ((DeviceFrame) frame).focused; }
+
+        @Override
+        public boolean isRealKeyDown(IInputManager inputs, int key) {
+            KeyboardManager keyboard = inputs.getKeyboardManager();
+            return keyboard != null && keyboard.isRealKeyDown(key);
+        }
+    }
+
     private final KeyboardManager keyManager;
 
     @Override
@@ -759,6 +797,114 @@ public final class InputManager implements IInputManager {
         return false;
     }
 
+    // ---- Replay: the ticks of a recording in place of the devices and of the simulations ----
+
+    // Null: the devices
+    private DeviceFrame replayed;
+
+    private void capture(DeviceFrame frame) {
+        if (keyManager != null) {
+            keyManager.capture(frame);
+            keyManager.heldBack().copyTo(frame.hiddenKeys);
+        }
+        if (mouseManager != null) {
+            mouseManager.capture(frame);
+            mouseManager.heldBack().copyTo(frame.hiddenButtons);
+        }
+        if (players.gamepads() != null)
+            players.gamepads().capture(frame);
+        frame.padsHidden = !heldGamepads.isEmpty();
+        frame.idleSeconds = idleSeconds;
+        captureSimulations(frame);
+    }
+
+    private void captureSimulations(DeviceFrame frame) {
+        List<DeviceFrame.Simulated> held = null;
+        for (int i = 0; i < playerInputs.size(); ++i) {
+            PlayerSimulation simulation = playerInputs.get(i).simulation();
+            if (!simulation.actions.isActive() && !simulation.axes.isActive())
+                continue;
+
+            DeviceFrame.Simulated ofPlayer = new DeviceFrame.Simulated();
+            ofPlayer.player = playerInputs.get(i).player();
+            // In the order of the registry: the same content gives the same frame
+            for (InputAction action : registry.getActions()) {
+                if (simulation.actions.getState(registry.index(action)))
+                    ofPlayer.actions.add(action.identifier().toString());
+            }
+            for (InputAxis axis : registry.getAxes()) {
+                if (simulation.axes.getState(registry.index(axis))) {
+                    ofPlayer.axes.add(axis.identifier().toString());
+                    ofPlayer.values.add(simulation.axisValue(registry.index(axis)));
+                }
+            }
+            if (held == null)
+                held = new ArrayList<>();
+            held.add(ofPlayer);
+        }
+        frame.simulated = held == null ? List.of() : held;
+    }
+
+    private void replay(DeviceFrame frame) {
+        replayed = frame;
+        if (keyManager != null)
+            keyManager.replay(frame);
+        if (mouseManager != null)
+            mouseManager.replay(frame);
+        if (players.gamepads() != null)
+            players.gamepads().replay(frame);
+    }
+
+    // The devices as they were at the tick before the take, and what was hidden then
+    private void startReplay(DeviceFrame before) {
+        replay(before);
+        if (keyManager != null) {
+            keyManager.updateInputs();
+            keyManager.heldBack().set(before.hiddenKeys);
+        }
+        if (mouseManager != null) {
+            mouseManager.updateInputs();
+            mouseManager.heldBack().set(before.hiddenButtons);
+        }
+        if (players.gamepads() != null) {
+            players.gamepads().updateInputs(0, false);
+            players.gamepads().startReplay();
+        }
+        replaySimulations();
+
+        if (before.padsHidden)
+            hideHeld();
+        forgetPresses();
+        everyone.forgetHolds();
+        for (PlayerInputs player : playerInputs)
+            player.forgetHolds();
+        idleSeconds = before.idleSeconds;
+    }
+
+    // Every player, those the recording does not know included: nothing is simulated for them
+    private void replaySimulations() {
+        for (DeviceFrame.Simulated recorded : replayed.simulated)
+            player(recorded.player);
+        for (int i = 0; i < playerInputs.size(); ++i) {
+            DeviceFrame.Simulated recorded = replayed.simulated(playerInputs.get(i).player());
+            Set<Integer> actions = new HashSet<>();
+            Map<Integer, Float> axes = new HashMap<>();
+            if (recorded != null) {
+                for (String name : recorded.actions) {
+                    InputAction action = InputAction.of(name);
+                    if (registry.declaredActions().contains(action))
+                        actions.add(registry.index(action));
+                }
+                for (int axis = 0; axis < recorded.axes.size(); ++axis) {
+                    InputAxis key = InputAxis.of(recorded.axes.get(axis));
+                    if (registry.declaredAxes().contains(key))
+                        axes.put(registry.index(key), recorded.values.get(axis));
+                }
+            }
+            playerInputs.get(i).simulation().replay(actions, axes);
+        }
+    }
+
     // ---- Simulation: that of the player 0 ----
 
     @Override
@@ -804,8 +950,12 @@ public final class InputManager implements IInputManager {
         // Those of the engine, updated before its windows
         if (players.gamepads() != null)
             heldGamepads.update(players.gamepads());
-        updateActionSimulation();
-        updateAxisSimulation();
+        if (replayed != null) {
+            replaySimulations();
+        } else {
+            updateActionSimulation();
+            updateAxisSimulation();
+        }
         GameTime time = time();
         // Without engine no time passes
         float realSeconds = time == null ? 0 : time.realDeltaTime();

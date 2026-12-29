@@ -66,7 +66,11 @@ public final class GamepadManager {
         }
     }
 
-    private final IGamepadSource source;
+    private final IGamepadSource devices;
+    // The devices, or none during a replay
+    private IGamepadSource source;
+    // Null: the devices
+    private DeviceFrame replayed;
     private final Gamepad[] gamepads;
     // Gamepad of each player, null if free
     private final List<Gamepad> players;
@@ -133,6 +137,7 @@ public final class GamepadManager {
     }
 
     GamepadManager(IGamepadSource source) {
+        devices = source;
         this.source = source;
 
         gamepads = new Gamepad[SLOTS];
@@ -182,8 +187,11 @@ public final class GamepadManager {
         for (Gamepad gamepad : gamepads)
             gamepad.clearConnectionFlags();
 
-        // Connections of the source told now (SDL), applied just below
-        source.poll();
+        if (replayed != null)
+            pollReplay();
+        else
+            // Connections of the source told now (SDL), applied just below
+            source.poll();
 
         ConnectionEvent event;
         while ((event = pendingEvents.poll()) != null) {
@@ -194,6 +202,11 @@ public final class GamepadManager {
         }
 
         for (Gamepad gamepad : gamepads) {
+            DeviceFrame.Pad recorded = replayed == null ? null : replayed.pad(gamepad.getId());
+            if (recorded != null) {
+                gamepad.replay(recorded);
+                continue;
+            }
             if (!gamepad.isConnected()) {
                 // Last update after a disconnection : everything is released
                 if (gamepad.disconnectedThisTick())
@@ -213,8 +226,77 @@ public final class GamepadManager {
         }
 
         updateRumble(deltaSeconds, focused);
+        // The recorded values are those of the end of its tick
+        if (replayed != null)
+            return;
         updateSensors(deltaSeconds);
         updateLightsAndTouchpads();
+    }
+
+    // ---- Replay: the gamepads of a recording in place of the devices ----
+
+    // Null: the devices again
+    void replay(DeviceFrame frame) {
+        boolean wasReplaying = replayed != null;
+        replayed = frame;
+        if (wasReplaying == (frame != null))
+            return;
+
+        pendingEvents.clear();
+        if (frame != null) {
+            // The rumble of the game stays silent on the pads plugged now, they may be others
+            silenceRumble();
+            source = new NoGamepadSource();
+            return;
+        }
+
+        source = devices;
+        for (Gamepad gamepad : gamepads) {
+            boolean present = !gamepad.isVirtual() && source.isPresent(gamepad.getId());
+            // Connected again even in the same slot: it is not the pad of the recording
+            if (gamepad.isConnected())
+                pendingEvents.add(new ConnectionEvent(gamepad.getId(), false));
+            if (present)
+                pendingEvents.add(new ConnectionEvent(gamepad.getId(), true));
+        }
+    }
+
+    private void pollReplay() {
+        pendingEvents.clear();
+        for (Gamepad gamepad : gamepads) {
+            boolean recorded = replayed.pad(gamepad.getId()) != null;
+            if (recorded != gamepad.isConnected())
+                pendingEvents.add(new ConnectionEvent(gamepad.getId(), recorded));
+        }
+    }
+
+    // The gamepads and their players before a take, once its frame is read (updateInputs)
+    void startReplay() {
+        for (Gamepad gamepad : connected)
+            unassignPlayer(gamepad);
+        for (Gamepad gamepad : connected) {
+            DeviceFrame.Pad pad = replayed.pad(gamepad.getId());
+            if (pad.player != Gamepad.NO_PLAYER)
+                assignPlayer(gamepad, pad.player);
+        }
+        lostPlayers.clear();
+    }
+
+    void capture(DeviceFrame frame) {
+        if (connected.isEmpty()) {
+            frame.pads = List.of();
+            return;
+        }
+
+        List<DeviceFrame.Pad> pads = new ArrayList<>(connected.size());
+        for (Gamepad gamepad : gamepads) {
+            if (!gamepad.isConnected())
+                continue;
+            DeviceFrame.Pad pad = new DeviceFrame.Pad();
+            gamepad.capture(pad);
+            pads.add(pad);
+        }
+        frame.pads = pads;
     }
 
     // The colors asked sent, the fingers read, then the simulated ones over them
@@ -479,7 +561,11 @@ public final class GamepadManager {
             return;
 
         int id = gamepad.getId();
-        if (gamepad.isVirtual()) {
+        if (replayed != null) {
+            DeviceFrame.Pad pad = replayed.pad(id);
+            gamepad.connect(pad.name, pad.guid, pad.mapped, pad.type);
+            gamepad.setTouchpads(pad.touchpads.length, Arrays.copyOf(pad.touchpads, Gamepad.MAX_TOUCHPADS));
+        } else if (gamepad.isVirtual()) {
             gamepad.connect("Virtual gamepad " + (id - REAL_SLOTS), "virtual", true, virtualType);
             gamepad.setTouchpads(1, VIRTUAL_TOUCHPAD);
         } else {

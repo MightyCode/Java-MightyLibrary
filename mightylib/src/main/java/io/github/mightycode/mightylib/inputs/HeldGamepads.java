@@ -50,6 +50,8 @@ final class HeldGamepads {
         return axes.hides(axisId(gamepad, axis)) ? 0 : value;
     }
 
+    boolean isEmpty() { return buttons.isEmpty() && axes.isEmpty(); }
+
     // ---- Notes ----
 
     void startNotes() {
@@ -85,7 +87,7 @@ final class HeldGamepads {
 
     // Once the gamepads of the tick are known
     void update(GamepadManager gamepads) {
-        if (buttons.isEmpty() && axes.isEmpty())
+        if (isEmpty())
             return;
 
         for (int slot = 0; slot < GamepadManager.SLOTS; ++slot) {

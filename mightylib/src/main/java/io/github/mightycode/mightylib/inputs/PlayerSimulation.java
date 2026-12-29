@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -33,6 +34,19 @@ final class PlayerSimulation {
 
     void updateActions() {
         actions.update();
+        showReleased();
+    }
+
+    // The tick of a replay, in place of updateActions and updateAxes
+    void replay(Collection<Integer> heldActions, Map<Integer, Float> heldAxes) {
+        actions.replay(heldActions);
+        showReleased();
+        axes.replay(heldAxes.keySet());
+        axisValues.putAll(heldAxes);
+        pendingAxisValues.clear();
+    }
+
+    private void showReleased() {
         // Released at the previous tick already: its release was hidden too
         if (!heldBack.isEmpty())
             heldBack.removeIf(action -> !actions.released(action)

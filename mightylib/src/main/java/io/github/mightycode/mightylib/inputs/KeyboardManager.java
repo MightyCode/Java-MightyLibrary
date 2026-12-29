@@ -41,7 +41,7 @@ public final class KeyboardManager {
     private final ArrayList<KeyEvent> incomingKeyEvents = new ArrayList<>();
     private List<KeyEvent> keyEvents = Collections.emptyList();
 
-    // Simulated keys and text (commands, scripts, later replays), applied at the next updateInputs like real inputs
+    // Simulated keys and text (commands, scripts), applied at the next updateInputs like real inputs
     private final InputSimulation keySimulation = new InputSimulation();
     private final StringBuilder pendingSimulatedText = new StringBuilder();
     private final boolean[] oldSimulated = new boolean[KEYS];
@@ -257,9 +257,52 @@ public final class KeyboardManager {
 
     public boolean isBlocked() { return blocked; }
 
+    // ---- Replay: the ticks of a recording in place of the keyboard ----
+
+    // Null: the real keyboard
+    private DeviceFrame replayed;
+
+    void replay(DeviceFrame frame) { replayed = frame; }
+
+    void capture(DeviceFrame frame) {
+        frame.keys.clear();
+        for (int key = BEGIN_KEYS; key < KEYS; ++key) {
+            if (state[key])
+                frame.keys.set(key);
+        }
+        frame.text = typedText;
+        frame.keyEvents = keyEvents;
+    }
+
+    // The real key now, a replay or not
+    boolean isRealKeyDown(int key) { return testState(key); }
+
+    private void updateReplayed() {
+        // What the player types meanwhile, and what was simulated, is for nobody
+        incomingText.setLength(0);
+        incomingKeyEvents.clear();
+        pendingSimulatedText.setLength(0);
+        keySimulation.releaseAll();
+        keySimulation.update();
+
+        typedText = blocked ? "" : replayed.text;
+        for (int key = BEGIN_KEYS; key < KEYS; ++key) {
+            oldState[key] = state[key];
+            state[key] = !blocked && replayed.keys.get(key);
+            oldSimulated[key] = false;
+        }
+        heldBack.update(oldState);
+        keyEvents = blocked ? Collections.emptyList() : replayed.keyEvents;
+        dropHeldBackEvents();
+    }
+
     // The keys of the tick that starts (InputManager.updateInputs)
     public void updateInputs(){
         edgesDropped = false;
+        if (replayed != null) {
+            updateReplayed();
+            return;
+        }
 
         // Text typed since the last updateInputs, then the simulated one
         incomingText.append(pendingSimulatedText);

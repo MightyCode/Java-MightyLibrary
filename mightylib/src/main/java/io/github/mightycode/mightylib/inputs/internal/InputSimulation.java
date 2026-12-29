@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.inputs.internal;
 
 import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -11,7 +13,7 @@ import java.util.Set;
 import static io.github.mightycode.mightylib.inputs.Simulation.UNTIL_RELEASE;
 
 /**
- * Simulated presses of ids (actions, keys or mouse buttons) from commands, scripts, later replays,
+ * Simulated presses of ids (actions, keys or mouse buttons) from commands, scripts, replays,
  * stored then applied when the inputs of the next tick are computed (at its start).
  * A simulated press is seen by the whole next tick, exactly like a real one.
  * Main thread only.
@@ -99,6 +101,21 @@ public final class InputSimulation {
         currentState.clear();
         if (!heldActions.isEmpty())
             currentState.addAll(heldActions.keySet());
+    }
+
+    // The tick of a replay, in place of update: these ids are held, what was asked is dropped
+    public void replay(Collection<Integer> held) {
+        pendingEvents.clear();
+        heldActions.clear();
+        oldState.clear();
+        oldState.addAll(currentState);
+        currentState.clear();
+        currentState.addAll(held);
+    }
+
+    // The ids held at this tick, in no order (read only view)
+    public Set<Integer> held() {
+        return Collections.unmodifiableSet(currentState);
     }
 
     public boolean getState(int actionId) {

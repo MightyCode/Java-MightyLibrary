@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.inputs;
 
 import java.util.Arrays;
+import java.util.BitSet;
 
 // The keys or the buttons of a device that read released until they are: those held to close a screen or to leave a
 // scene (InputManager.hideHeld). While notes are taken, the held ones a binding reads are kept, then hidden
@@ -53,6 +54,23 @@ final class HeldBack {
             }
         }
         return added;
+    }
+
+    // ---- Replay: what is hidden at the start of a take ----
+
+    void copyTo(BitSet ids) {
+        ids.clear();
+        for (int id = 0; count > 0 && id < hidden.length; ++id)
+            ids.set(id, hidden[id]);
+    }
+
+    void set(BitSet ids) {
+        count = 0;
+        for (int id = 0; id < hidden.length; ++id) {
+            hidden[id] = ids.get(id);
+            if (hidden[id])
+                ++count;
+        }
     }
 
     // ---- Seen again ----

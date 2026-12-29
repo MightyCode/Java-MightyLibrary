@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main.utils;
 
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
 
 import java.lang.ref.WeakReference;
@@ -230,6 +231,20 @@ public final class Clock implements IClock {
             else
                 child.advance(realNanos, maxSeconds, fixedSeconds);
         }
+    }
+
+    MainUtilsAccess.GameClockState state(float realDelta) {
+        return new MainUtilsAccess.GameClockState(now, delta, realDelta, scale, freezeLeft, stepsLeft, pauses);
+    }
+
+    void setState(MainUtilsAccess.GameClockState state) {
+        now = state.now;
+        delta = state.delta;
+        scale = state.scale;
+        freezeLeft = state.freezeNanos;
+        stepsLeft = state.steps;
+        pauses.clear();
+        pauses.addAll(state.pauses);
     }
 
     // Root only: the real seconds since the last tick of the frame drawn, capped; 0 outside of a frame

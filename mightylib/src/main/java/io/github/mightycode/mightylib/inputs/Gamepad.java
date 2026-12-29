@@ -428,6 +428,55 @@ public final class Gamepad implements IInputDevice {
         axes[AXIS_RIGHT_TRIGGER] = applyTriggerDeadZone(source[AXIS_RIGHT_TRIGGER]);
     }
 
+    // ---- Replay ----
+
+    void capture(DeviceFrame.Pad pad) {
+        pad.slot = id;
+        pad.type = type;
+        pad.mapped = mapped;
+        pad.name = name;
+        pad.guid = guid;
+        pad.player = player;
+        for (int button = 0; button < BUTTONS; ++button)
+            pad.buttons |= buttons[button] ? 1 << button : 0;
+        System.arraycopy(source, 0, pad.axes, 0, AXES);
+        System.arraycopy(gyro, 0, pad.sensors, 0, 3);
+        System.arraycopy(gyroDelta, 0, pad.sensors, 3, 3);
+        System.arraycopy(accel, 0, pad.sensors, 6, 3);
+
+        int count = 0;
+        for (int touchpad = 0; touchpad < touchpads; ++touchpad)
+            count += touchpadFingers[touchpad];
+        pad.touchpads = Arrays.copyOf(touchpadFingers, touchpads);
+        pad.fingers = new float[count * 4];
+        int at = 0;
+        for (int touchpad = 0; touchpad < touchpads; ++touchpad) {
+            for (int finger = 0; finger < touchpadFingers[touchpad]; ++finger, at += 4)
+                System.arraycopy(fingers[touchpad][finger], 0, pad.fingers, at, 4);
+        }
+    }
+
+    // The tick of a recording, simulations included: what is simulated meanwhile is dropped
+    void replay(DeviceFrame.Pad pad) {
+        buttonSimulation.releaseAll();
+        axisSimulation.releaseAll();
+        pendingAxisValues.clear();
+        boolean[] pressed = new boolean[BUTTONS];
+        for (int button = 0; button < BUTTONS; ++button)
+            pressed[button] = (pad.buttons & 1 << button) != 0;
+        update(pressed, pad.axes);
+
+        System.arraycopy(pad.sensors, 0, gyro, 0, 3);
+        System.arraycopy(pad.sensors, 3, gyroDelta, 0, 3);
+        System.arraycopy(pad.sensors, 6, accel, 0, 3);
+        clearFingers();
+        int at = 0;
+        for (int touchpad = 0; touchpad < Math.min(touchpads, pad.touchpads.length); ++touchpad) {
+            for (int finger = 0; finger < pad.touchpads[touchpad]; ++finger, at += 4)
+                System.arraycopy(pad.fingers, at, fingers[touchpad][finger], 0, 4);
+        }
+    }
+
     // Radial dead zone, the rest rescaled to start from 0 : no jump at the border, diagonals kept
     private void applyStickDeadZone(float[] source, int axisX, int axisY) {
         float x = source[axisX];
