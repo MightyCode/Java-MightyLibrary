@@ -24,6 +24,8 @@ public final class ParticleComponent extends EntityComponent {
     private float offsetX;
     private float offsetY;
     private boolean centered = true;
+    // Its particles are born all over the box of the entity
+    private boolean fills;
     private boolean emitting = true;
     private float rate = 1f;
     // The world it joined (onAdded), to leave it at onRemoved
@@ -84,6 +86,25 @@ public final class ParticleComponent extends EntityComponent {
     public ParticleComponent centerOnEntity() {
         centered = true;
         return this;
+    }
+
+    /**
+     * Fills the box of the entity, whatever its offset: the particles are born all over it, and the rates and the
+     * bursts of the effect count for one square unit ({@link ParticleOptions#fill}). Read again at each update: an
+     * entity that grows has more particles, at the same density.
+     *
+     * @param fills false (by default) for the shape of the emitters
+     */
+    public ParticleComponent setFill(boolean fills) {
+        if (this.fills && !fills && stream != null)
+            stream.noFill();
+        this.fills = fills;
+        return this;
+    }
+
+    /** Whether the particles are born all over the box of the entity. */
+    public boolean isFilling() {
+        return fills;
     }
 
     /** Emits again after a {@link #stop()}: the bursts of the effect are born again. Emits by default. */
@@ -152,8 +173,8 @@ public final class ParticleComponent extends EntityComponent {
         Entity entity = entity();
         if (entity == null || world == null)
             return;
-        float x = entity.x() + (centered ? entity.width() * 0.5f : offsetX);
-        float y = entity.y() + (centered ? entity.height() * 0.5f : offsetY);
+        float x = entity.x() + (centered || fills ? entity.width() * 0.5f : offsetX);
+        float y = entity.y() + (centered || fills ? entity.height() * 0.5f : offsetY);
         if (stream != null && stream.isClosed()) {
             stream = null;
             asleep = false;
@@ -166,7 +187,8 @@ public final class ParticleComponent extends EntityComponent {
             ParticleOptions played = options != null ? options
                     : new ParticleOptions().layer(entity.layer()).depth(entity.depth());
             try {
-                stream = ParticlesAccess.particles().stream(world.particles(), effect, x, y, played, rate);
+                stream = ParticlesAccess.particles().stream(world.particles(), effect, x, y, played, rate,
+                        fills ? entity.width() : -1, fills ? entity.height() : -1);
             } catch (IllegalArgumentException e) {
                 // The entity lives without them, until a new version of the effect
                 refusedVersion = effect.getVersion();
@@ -177,6 +199,8 @@ public final class ParticleComponent extends EntityComponent {
             restarts = false;
         }
         stream.setPosition(x, y);
+        if (fills)
+            stream.setFill(entity.width(), entity.height());
         if (options == null)
             stream.setLayer(entity.layer()).setDepth(entity.depth());
         // Out of the active area: nothing is born until it comes back

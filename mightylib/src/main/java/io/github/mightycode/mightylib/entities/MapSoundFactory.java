@@ -2,17 +2,13 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.SoundNodes;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
-import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapObject;
-import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.sounds.SoundSettings;
 import io.github.mightycode.mightylib.sounds.internal.SoundPriorities;
-import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.Set;
-import java.util.function.Consumer;
 
 /**
  * Makes the sound objects of a map, registered by the game under the class name of its choice
@@ -34,96 +30,52 @@ public final class MapSoundFactory implements IEntityFactory {
 
     @Override
     public Entity create(MapObject object, EntitySpawnContext context) {
-        for (String name : object.properties().names()) {
-            if (!KNOWN.contains(name))
-                warn(object, "unknown property " + name + ", ignored");
-        }
-
+        MapObjectProperties properties = new MapObjectProperties("Sound", object, KNOWN);
         Entity entity = context.place(new Entity(object.name()));
-        String sound = text(object, PROPERTY);
+        String sound = properties.text(PROPERTY);
         if (sound == null) {
-            warn(object, "no " + PROPERTY + " (a string: the name of a sound), nothing is played");
+            properties.warn("no " + PROPERTY + " (a string: the name of a sound), nothing is played");
             return entity;
         }
 
         SoundSettings settings = new SoundSettings(sound);
         if (object.shape() != EMapObjectShape.POINT) {
             if (object.shape() == EMapObjectShape.POLYGON || object.shape() == EMapObjectShape.POLYLINE)
-                warn(object, "a sound has the extent of a box: the one around its points is taken");
+                properties.warn("a sound has the extent of a box: the one around its points is taken");
             if (object.rotation() != 0)
-                warn(object, "the box of a sound is not turned: its rotation is ignored");
+                properties.warn("the box of a sound is not turned: its rotation is ignored");
             settings.size(Math.max(0, context.width()), Math.max(0, context.height()));
         }
-        number(object, "Volume", settings::volume);
-        number(object, "Pitch", settings::pitch);
-        number(object, "Range", settings::range);
-        number(object, "FullVolumeRadius", settings::fullVolumeRadius);
-        settings.loop(bool(object, "Loop", true));
-        node(object, settings);
-        priority(object, settings);
+        properties.number("Volume", settings::volume);
+        properties.number("Pitch", settings::pitch);
+        properties.number("Range", settings::range);
+        properties.number("FullVolumeRadius", settings::fullVolumeRadius);
+        settings.loop(properties.bool("Loop", true));
+        node(properties, settings);
+        priority(properties, settings);
 
-        entity.add(new SoundComponent(settings).setAutoPlay(bool(object, "AutoPlay", settings.isLooping())));
+        entity.add(new SoundComponent(settings).setAutoPlay(properties.bool("AutoPlay", settings.isLooping())));
         return entity;
     }
 
-    private static void node(MapObject object, SoundSettings settings) {
+    private static void node(MapObjectProperties properties, SoundSettings settings) {
         ISoundService service = SoundNodes.Service();
-        if (service == null || !object.properties().has("Node"))
+        if (service == null || !properties.has("Node"))
             return;
-        String node = text(object, "Node");
+        String node = properties.text("Node");
         if (node != null && SoundNodes.Has(service, node))
             settings.node(node);
         else
-            warn(object, "Node is not a node of the gain tree, its default kept");
+            properties.warn("Node is not a node of the gain tree, its default kept");
     }
 
-    private static void priority(MapObject object, SoundSettings settings) {
-        if (!object.properties().has("Priority"))
+    private static void priority(MapObjectProperties properties, SoundSettings settings) {
+        if (!properties.has("Priority"))
             return;
-        ESoundPriority priority = SoundPriorities.Of(text(object, "Priority"));
+        ESoundPriority priority = SoundPriorities.Of(properties.text("Priority"));
         if (priority != null)
             settings.priority(priority);
         else
-            warn(object, "Priority is not " + SoundPriorities.NAMES + ", its default kept");
-    }
-
-    // The text of a property, null when it is absent, empty or not a string (the sound of a file property would not be
-    // loaded with the map)
-    private static String text(MapObject object, String name) {
-        String text = object.properties().type(name) == EPropertyType.STRING
-                ? object.properties().getString(name, "") : "";
-        return text.isEmpty() ? null : text;
-    }
-
-    private static boolean bool(MapObject object, String name, boolean defaultValue) {
-        MapProperties properties = object.properties();
-        if (!properties.has(name))
-            return defaultValue;
-        if (properties.type(name) == EPropertyType.BOOL)
-            return properties.getBool(name, defaultValue);
-        warn(object, name + " is not a boolean, " + defaultValue + " kept");
-        return defaultValue;
-    }
-
-    // Given to the settings, which refuse the values that mean nothing
-    private static void number(MapObject object, String name, Consumer<Float> setting) {
-        MapProperties properties = object.properties();
-        if (!properties.has(name))
-            return;
-        EPropertyType type = properties.type(name);
-        if (type != EPropertyType.FLOAT && type != EPropertyType.INT) {
-            warn(object, name + " is not a number, its default kept");
-            return;
-        }
-        try {
-            setting.accept(properties.getFloat(name, Float.NaN));
-        } catch (IllegalArgumentException e) {
-            warn(object, name + ": " + e.getMessage() + "; its default kept");
-        }
-    }
-
-    private static void warn(MapObject object, String message) {
-        Logger.Warn(Logger.CATEGORY_ENTITIES, "Sound object " + object.id()
-                + (object.name().isEmpty() ? "" : " (" + object.name() + ")") + ": " + message);
+            properties.warn("Priority is not " + SoundPriorities.NAMES + ", its default kept");
     }
 }

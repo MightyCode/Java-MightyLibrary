@@ -30,8 +30,10 @@ public final class ParticlesDeclaration {
                     + "script")
             .field("offset", EScriptFieldType.NUMBERS, "{x, y}: its emitter at the top left corner of the entity "
                     + "plus this offset, units; the middle of the entity by default")
+            .field("fill", EScriptFieldType.BOOLEAN, "Its particles are born all over the box of the entity, the "
+                    + "rates and the bursts of the effect counting for one square unit, without offset; false by default")
             .field("rate", EScriptFieldType.NUMBER, "Multiplies the rates of the emitters of the effect (0 or more), "
-                    + "1 by default")
+                    + "1 by default: the density of an effect that fills")
             .field("emitting", EScriptFieldType.BOOLEAN, "It emits from the start, true by default");
 
     private ParticlesDeclaration() {}
@@ -63,8 +65,11 @@ public final class ParticlesDeclaration {
             double[] offset = fields.numbers("offset");
             if (offset.length != 2 || !Float.isFinite((float) offset[0]) || !Float.isFinite((float) offset[1]))
                 throw new ScriptException("offset: {x, y}, two finite numbers, expected");
+            if (fields.bool("fill", false))
+                throw new ScriptException("fill: the whole box of the entity, no offset with it");
             component.setOffset((float) offset[0], (float) offset[1]);
         }
+        component.setFill(fields.bool("fill", false));
         Check(() -> component.setRate((float) fields.number("rate", 1)), "rate");
         if (!fields.bool("emitting", true))
             component.stop();

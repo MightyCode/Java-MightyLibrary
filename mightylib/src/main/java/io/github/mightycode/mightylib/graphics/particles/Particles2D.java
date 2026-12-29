@@ -107,8 +107,8 @@ public final class Particles2D implements IUpdatableDisplayable {
 
             @Override
             public ParticleStream stream(Particles2D particles, ParticleEffectData effect, float x, float y,
-                                         ParticleOptions options, float rate) {
-                return particles.stream(effect, x, y, options, rate);
+                                         ParticleOptions options, float rate, float fillWidth, float fillHeight) {
+                return particles.stream(effect, x, y, options, rate, fillWidth, fillHeight);
             }
 
             @Override
@@ -285,16 +285,19 @@ public final class Particles2D implements IUpdatableDisplayable {
      *                                  emitter has the clip or the region of the options
      */
     public ParticleStream stream(ParticleEffectData effect, float x, float y, ParticleOptions options) {
-        return stream(effect, x, y, options, 1f);
+        return stream(effect, x, y, options, 1f, -1, -1);
     }
 
-    // At this scale of the rates from its warm-up on
-    private ParticleStream stream(ParticleEffectData effect, float x, float y, ParticleOptions options, float rate) {
+    // At this scale of the rates, and over this area unless its width is below 0, from its warm-up on
+    private ParticleStream stream(ParticleEffectData effect, float x, float y, ParticleOptions options, float rate,
+                                  float fillWidth, float fillHeight) {
         EffectState state = check(effect, x, y, options, true);
         ParticleStream stream = new ParticleStream(this);
         stream.setRate(rate);
         stream.effect = state;
         stream.options.copy(options);
+        if (fillWidth >= 0)
+            stream.setFill(fillWidth, fillHeight);
         stream.place(x, y);
         resolve(stream);
         streams.add(stream);

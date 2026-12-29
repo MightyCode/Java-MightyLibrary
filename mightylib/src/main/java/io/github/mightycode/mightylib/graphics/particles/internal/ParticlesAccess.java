@@ -28,9 +28,13 @@ public final class ParticlesAccess {
     public interface IParticlesAccess {
         void visitGroups(Particles2D particles, IGroupVisitor visitor);
 
-        /** {@link Particles2D#stream}, its rates multiplied from its warm-up on. */
+        /**
+         * {@link Particles2D#stream}, its rates multiplied and an area filled from its warm-up on.
+         *
+         * @param fillWidth below 0 for the area of the options, if they have one
+         */
         ParticleStream stream(Particles2D particles, ParticleEffectData effect, float x, float y,
-                              ParticleOptions options, float rate);
+                              ParticleOptions options, float rate, float fillWidth, float fillHeight);
 
         /**
          * Starts again a stream stopped while what carries it slept, as if it had gone on: the births of the last

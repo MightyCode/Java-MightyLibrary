@@ -375,6 +375,35 @@ class EntityParticlesTest {
     }
 
     @Test
+    void theParticlesFillTheBoxOfTheirEntity() {
+        Entity entity = entity(100, 50);
+        entity.setSize(20, 10);
+        ParticleComponent component = new ParticleComponent(effect("dust",
+                ParticleEmitter.builder().rate(0.5f).warmUp(2).lifetime(100))).setOffset(500, 500).setFill(true);
+        assertTrue(component.isFilling());
+        entity.add(component);
+        tick();
+        assertEquals(0.5f * 200 * 2, particles.aliveCount(), 3, "its warm-up over its area");
+        for (float x : Particles2DTestAccess.xs(particles, "dust"))
+            assertTrue(x >= 100 && x <= 120, "x " + x);
+
+        // It grows: more particles, at the same density
+        int before = particles.aliveCount();
+        entity.setSize(40, 20);
+        for (int i = 0; i < 60; ++i)
+            tick();
+        assertEquals(before + 0.5f * 800, particles.aliveCount(), 5);
+        // In the shape of the effect again, at its offset
+        component.setFill(false);
+        tick();
+        before = particles.aliveCount();
+        for (int i = 0; i < 120; ++i)
+            tick();
+        assertEquals(before + 1, particles.aliveCount(), 1);
+        assertEquals(600, component.stream().x());
+    }
+
+    @Test
     void aComponentGivesBirthToNothingBeforeItEmits() {
         ParticleEffectData fire = effect("fire",
                 ParticleEmitter.builder().burst(5).rate(10).warmUp(2).lifetime(100));
