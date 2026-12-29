@@ -8,6 +8,11 @@ import org.joml.Matrix4fc;
 
 import java.util.Arrays;
 
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.CornerX;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.CornerY;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.QUAD_INDICES;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.VERTICES;
+
 /**
  * The tiles of a TilePattern that fill a rectangle: found (find), limited (limit), then written in a batch or in the
  * mesh of a renderer drawn alone. Everything is computed along each axis in pixels of the texture from the left top
@@ -15,9 +20,6 @@ import java.util.Arrays;
  * renderer, nothing allocated by a draw in a batch once its arrays have grown.
  */
 public final class PatternCells {
-    private static final int VERTICES = 4;
-    private static final int[] QUAD_INDICES = {0, 1, 2, 2, 0, 3};
-
     /**
      * The tiles seen along one axis, in order: first those from the start (its border then the middle repeated, cut at
      * the end border), then the end border, cut at the start of the rectangle when it is larger than it.
@@ -136,11 +138,9 @@ public final class PatternCells {
     private int tileX, tileY;
 
     // The mesh of a renderer drawn alone, and what it was built for
-    private int positionIndex, textureIndex, regionIndex;
     private TilePattern builtPattern;
     private final double[] wanted = new double[2 * AXIS_VALUES + 4], built = new double[2 * AXIS_VALUES + 4];
-    private float[] positions = {}, textures = {}, regions = {};
-    private int[] indices = {};
+    private final QuadArrays quads = new QuadArrays();
 
     /** The texture of the tiles, its size in pixels, and the left top corner of the rectangle in the local space. */
     public void set(TilePattern pattern, int textureWidth, int textureHeight, float cornerX, float cornerY) {
@@ -206,15 +206,6 @@ public final class PatternCells {
         }
     }
 
-    // Corners in the order of the tiles: left top, left bottom, right bottom, right top
-    private static int CornerX(int corner) {
-        return corner < 2 ? 0 : 1;
-    }
-
-    private static int CornerY(int corner) {
-        return corner == 1 || corner == 2 ? 1 : 0;
-    }
-
     // The place of a side of a column (0, 1) and its part of the tile, pixels (2, 3)
     private void readColumn(int index) {
         horizontal.sides(index, sides);
@@ -256,23 +247,13 @@ public final class PatternCells {
 
     /** Adds what the tiles need to an empty mesh; once, before sendTo. */
     public void prepare(Mesh mesh) {
-        mesh.setEboStorage(Mesh.DYNAMIC_STORE);
-        mesh.setEbo(new int[0]);
-        positionIndex = mesh.addVboFloat(new float[0], 2, Mesh.DYNAMIC_STORE);
-        textureIndex = mesh.addVboFloat(new float[0], 2, Mesh.DYNAMIC_STORE);
-        regionIndex = mesh.addVboFloat(Mesh.COMMON_TEXTURE_REGION_CHANNEL, new float[0], 4, Mesh.DYNAMIC_STORE);
+        quads.prepare(mesh);
     }
 
     /** Sends the tiles found to the mesh, when they are not those it holds. */
     public void sendTo(Mesh mesh) {
-        int before = positions.length;
-        if (!build())
-            return;
-        if (positions.length != before)
-            mesh.setEbo(indices);
-        mesh.updateVbo(positions, positionIndex);
-        mesh.updateVbo(textures, textureIndex);
-        mesh.updateVbo(regions, regionIndex);
+        if (build())
+            quads.send(mesh);
     }
 
     // Computes the vertices of the tiles found, false when they are those computed last
@@ -297,9 +278,9 @@ public final class PatternCells {
                     ++tiles;
             }
         }
-        if (positions.length != tiles * VERTICES * 2)
-            resize(tiles);
+        quads.resize(tiles);
 
+        float[] positions = quads.positions, textures = quads.textures, regions = quads.regions;
         int vertex = 0;
         for (int y = 0; y < rows; ++y) {
             readRow(y);
@@ -322,27 +303,16 @@ public final class PatternCells {
         return true;
     }
 
-    private void resize(int tiles) {
-        positions = new float[tiles * VERTICES * 2];
-        textures = new float[tiles * VERTICES * 2];
-        regions = new float[tiles * VERTICES * 4];
-        indices = new int[tiles * QUAD_INDICES.length];
-        for (int tile = 0; tile < tiles; ++tile) {
-            for (int index = 0; index < QUAD_INDICES.length; ++index)
-                indices[tile * QUAD_INDICES.length + index] = tile * VERTICES + QUAD_INDICES[index];
-        }
-    }
-
     // The vertices of the last build, a pair for each corner of each tile
     float[] positions() {
-        return positions;
+        return quads.positions;
     }
 
     float[] textures() {
-        return textures;
+        return quads.textures;
     }
 
     float[] regions() {
-        return regions;
+        return quads.regions;
     }
 }
