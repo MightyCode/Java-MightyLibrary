@@ -41,8 +41,9 @@ import java.util.stream.Collectors;
  *
  * <p>write and delete run on a worker; a file is written atomically (a temporary file next to it, then renamed), so
  * it is never half written; one that another program holds open is tried again, for one second at most. For each file
- * the operations keep their order and only the latest one requested is done: the futures of the operations it replaced complete with it. Two files are independent. read and exists
- * answer at once and see an operation still waiting (its content, or no file for a delete). Any thread.
+ * the operations keep their order and only the latest one requested is done: the futures of the operations it replaced
+ * complete with it. Two files are independent. read and exists answer at once and see an operation still waiting (its
+ * content, or no file for a delete). Any thread.
  *
  * <p>A file whose loss matters (a save) is better kept by {@link #safeFile}: its last valid version stays next to it.
  *
