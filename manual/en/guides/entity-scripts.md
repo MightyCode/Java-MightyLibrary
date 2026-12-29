@@ -413,7 +413,8 @@ This gate has a body, and a body needs three precautions:
   it at its next update: in `update`, `self:y()` is where the body was one tick ago. `self.body:box()` is
   where it is now. Without a body, `self:y()` is right.
 - **End with `move`, not with a velocity.** `setVelocity(0, left / dt)` followed by a stop at the next tick depends on
-  the order of the two; `move` places the body exactly.
+  the order of the two; `move` places the body there. Test the arrival with a small distance, never with `== 0`: a
+  place in `float` may never be exactly the one asked.
 - **Stop it before it sleeps.** The body of a sleeping entity keeps its velocity: it would go on without its script.
 
 ## The sounds of an entity

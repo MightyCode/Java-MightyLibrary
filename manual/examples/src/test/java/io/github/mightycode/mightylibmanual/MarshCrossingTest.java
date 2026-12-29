@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Paths;
 
@@ -64,6 +66,33 @@ class MarshCrossingTest {
             run(engine, world, physics, 1);
             assertEquals(closed - 3, gate.y(), 1e-4f, "its body stays");
             engine.run(world::clear);
+            assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
+
+    // A pixel is not a round part of a unit in float: the last move leaves a tiny rest
+    @ParameterizedTest
+    @ValueSource(ints = {10, 12, 24})
+    void theGateArrivesAtAnyScale(int pixelsPerUnit) {
+        try (TestEngine engine = MightyTest.headless(MarshCrossing.config().setPixelsPerUnit(pixelsPerUnit)
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            engine.run(() -> engine.resources().preload(TileMap.class, "marsh", "test"));
+            engine.loadUntilDone();
+            TileMap map = engine.supply(() -> engine.resources().getResource(TileMap.class, "marsh"));
+            for (float shift : new float[]{0, 0.1f, 1 / 3f}) {
+                EntityWorld world = engine.supply(() -> {
+                    EntityWorld shifted = new EntityWorld("marsh").setPhysics(new ArcadeWorld2D());
+                    shifted.spawnMap(shifted.instance(map), 0, shift);
+                    return shifted;
+                });
+                Entity gate = world.find("gate");
+                float open = gate.y() - gate.height();
+                engine.run(() -> world.signals().send(gate, "open", null, null));
+                run(engine, world, world.physics(), 3);
+                assertEquals(open, gate.y(), 1e-3f, "shift " + shift);
+                assertFalse(gate.isAlwaysActive(), "arrived, shift " + shift);
+                engine.run(world::clear);
+            }
             assertTrue(engine.problems().isEmpty(), engine.problems().toString());
         }
     }

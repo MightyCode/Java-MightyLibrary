@@ -1,5 +1,7 @@
 -- A gate raised into the stone above it by the signal "open", lowered by "close"
 local SPEED = 3
+-- Arrived when this close: the place of a body, in float, may never be exactly the one asked
+local ARRIVED = 0.001
 
 local Gate = {}
 
@@ -30,7 +32,7 @@ function Gate:update(seconds)
         -- Stopped before it sleeps: the body of an inactive entity keeps its velocity
         self.body:setVelocity(0, 0)
         self.body:move(0, left)
-        if left == 0 then
+        if math.abs(left) < ARRIVED then
             self.target = nil
             self:setAlwaysActive(false)
         end
