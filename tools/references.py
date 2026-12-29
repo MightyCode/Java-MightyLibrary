@@ -36,7 +36,7 @@ MODULES = {
 }
 # The series of the CI: llvmpipe, one series for the Intel and AMD processors of the runners (RendererKey)
 CI_KEY = "linux-mesa-llvmpipe"
-# One artifact for each part of the tests of the CI that failed: references-engine, references-demo...
+# One artifact for each part of the tests of the CI that failed: references-kit, references-demo...
 ARTIFACTS = "references-*"
 ASSERT_CALL = "ReferenceImages.assertMatches"
 # The name of the engine before the message while two engines or more run in the JVM: "--[name] Reference ..."

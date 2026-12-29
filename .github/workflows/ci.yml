@@ -53,7 +53,7 @@ jobs:
     # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
     # of runner generates that series again in the same commit (tools/references.py --from-ci)
     runs-on: ubuntu-24.04
-    # A part takes 2 to 4 minutes: a test engine that never ends its loading fails every next test after its
+    # A part takes 2 to 6 minutes: a test engine that never ends its loading fails every next test after its
     # wait, without limit for hours
     timeout-minutes: 30
     env:
@@ -173,7 +173,11 @@ jobs:
       # What a JVM that crashed wrote (a native library), which Surefire keeps out of the log
       - name: Dumps of the JVMs that crashed
         if: failure()
-        run: tail -n 60 */target/surefire-reports/*.dump* */hs_err_*.log || true
+        # The signal and the frame of the crash are at the start of an hs_err
+        run: |
+          shopt -s globstar nullglob
+          for dump in **/target/surefire-reports/*.dump*; do echo "== $dump"; tail -n 60 "$dump"; done
+          for dump in **/hs_err_*.log; do echo "== $dump"; head -n 80 "$dump"; done
       - name: Log of a game folder that failed
         if: failure()
         run: cat target/scenario.log || true
