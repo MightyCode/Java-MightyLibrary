@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes.greenhouse;
 
+import io.github.mightycode.mightylib.random.SeededRandom;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,27 +29,44 @@ public final class GreenhouseLevel {
     private static final float BONUS_FROM = 0.25f, BONUS_TO = 0.75f;
 
     private final Random random;
+    // The same generator, whose state is kept; null for the draws of a test
+    private final SeededRandom savedRandom;
     // Null for an empty bed
     private final ESeed[] planted = new ESeed[BEDS];
     // The time it was planted at
     private final double[] plantedAt = new double[BEDS];
-    private final int[] stock = new int[ESeed.values().length];
+    private final GreenhouseStock stock;
     private final List<Order> orders = new ArrayList<>();
     private final List<Order> ordersView = Collections.unmodifiableList(orders);
 
-    private float season;
+    private float seconds;
     private double time, nextOrder;
     // The first time a bed changes by itself; infinite when none does
     private double nextChange;
-    private int coins, arrived, delivered, version;
+    private int season, coins, arrived, delivered, version;
     private ESeed hand = ESeed.LETTUCE;
 
-    /** Starts nothing: see {@link #start}. */
-    public GreenhouseLevel(Random random) { this.random = Objects.requireNonNull(random, "random"); }
+    /**
+     * Starts nothing: see {@link #start} and {@link #restore}.
+     *
+     * @param random the draws, that nothing else uses if the game is to be the same once restored
+     * @param stock  changed by the rules, and by nothing else
+     */
+    public GreenhouseLevel(SeededRandom random, GreenhouseStock stock) { this(random, random, stock); }
 
-    /** A new season of this many seconds, everything empty. The seed in hand stays. */
+    // Draws chosen by a test: no state to take
+    GreenhouseLevel(Random random) { this(random, null, new GreenhouseStock()); }
+
+    private GreenhouseLevel(Random random, SeededRandom savedRandom, GreenhouseStock stock) {
+        this.random = Objects.requireNonNull(random, "random");
+        this.savedRandom = savedRandom;
+        this.stock = Objects.requireNonNull(stock, "stock");
+    }
+
+    /** The next season, of this many seconds, everything empty. The seed in hand stays. */
     public void start(float seconds) {
-        season = seconds;
+        this.seconds = seconds;
+        ++season;
         time = 0;
         nextOrder = FIRST_ORDER;
         nextChange = Double.POSITIVE_INFINITY;
@@ -55,17 +74,54 @@ public final class GreenhouseLevel {
         arrived = 0;
         delivered = 0;
         Arrays.fill(planted, null);
-        Arrays.fill(stock, 0);
+        stock.clear();
         orders.clear();
         ++version;
     }
 
+    /** The season as it is now; the stock, which is not in it, is the one given to the constructor. */
+    public GreenhouseState state() {
+        if (savedRandom == null)
+            throw new IllegalStateException("These draws have no state to keep");
+        List<GreenhouseState.Plant> plants = new ArrayList<>();
+        for (int bed = 0; bed < BEDS; ++bed) {
+            if (planted[bed] != null)
+                plants.add(new GreenhouseState.Plant(bed, planted[bed], plantedAt[bed]));
+        }
+        return new GreenhouseState(season, seconds, time, nextOrder, coins, arrived, delivered, hand, plants, orders,
+                savedRandom.state());
+    }
+
+    /** Goes on with this season, the draws included; the stock stays. */
+    public void restore(GreenhouseState state) {
+        if (savedRandom == null)
+            throw new IllegalStateException("These draws can't be restored");
+        season = state.season;
+        seconds = state.seconds;
+        time = state.time;
+        nextOrder = state.nextOrder;
+        coins = state.coins;
+        arrived = state.arrived;
+        delivered = state.delivered;
+        hand = state.hand;
+        Arrays.fill(planted, null);
+        for (GreenhouseState.Plant plant : state.plants) {
+            planted[plant.bed] = plant.seed;
+            plantedAt[plant.bed] = plant.at;
+        }
+        orders.clear();
+        orders.addAll(state.orders);
+        savedRandom.setState(state.random);
+        findNextChange();
+        ++version;
+    }
+
     /** The time of the game goes by; at the end of the season, what is left in stock is sold. */
-    public void update(float seconds) {
-        if (phase() == EGreenhousePhase.RESULT || seconds <= 0)
+    public void update(float passed) {
+        if (phase() == EGreenhousePhase.RESULT || passed <= 0)
             return;
 
-        time = Math.min(time + seconds, season);
+        time = Math.min(time + passed, seconds);
         if (time >= nextChange) {
             ++version;
             findNextChange();
@@ -129,7 +185,7 @@ public final class GreenhouseLevel {
         }
 
         if (state == EBedState.RIPE)
-            ++stock[planted[bed].ordinal()];
+            stock.add(planted[bed], 1);
         planted[bed] = null;
         ++version;
         return state == EBedState.RIPE ? EBedAct.HARVESTED : EBedAct.CLEARED;
@@ -145,14 +201,14 @@ public final class GreenhouseLevel {
     /** Whether the order still waits, and the stock holds what it asks for. */
     public boolean canDeliver(Order order) {
         return phase() == EGreenhousePhase.SEASON && orders.contains(order)
-                && stock[order.seed().ordinal()] >= order.count();
+                && stock(order.seed()) >= order.count();
     }
 
     /** Gives what it asks for and takes its coins; false, and nothing moves, unless {@link #canDeliver}. */
     public boolean deliver(Order order) {
         if (!canDeliver(order))
             return false;
-        stock[order.seed().ordinal()] -= order.count();
+        stock.add(order.seed(), -order.count());
         coins += order.pays();
         orders.remove(order);
         ++delivered;
@@ -166,14 +222,17 @@ public final class GreenhouseLevel {
         if (value == 0)
             return 0;
         coins += value;
-        Arrays.fill(stock, 0);
+        stock.clear();
         ++version;
         return value;
     }
 
     // ---- State ----
 
-    public EGreenhousePhase phase() { return time < season ? EGreenhousePhase.SEASON : EGreenhousePhase.RESULT; }
+    public EGreenhousePhase phase() { return time < seconds ? EGreenhousePhase.SEASON : EGreenhousePhase.RESULT; }
+
+    /** Its number since the game began, from 1; 0 before the first one. */
+    public int season() { return season; }
 
     /** Moves when anything else than the time does: a bed, the orders, the coins, the stock, the seed in hand. */
     public int version() { return version; }
@@ -201,7 +260,7 @@ public final class GreenhouseLevel {
         return change == Double.POSITIVE_INFINITY ? 0 : (float) (change - time);
     }
 
-    public float secondsLeft() { return (float) (season - time); }
+    public float secondsLeft() { return (float) (seconds - time); }
 
     public float secondsLeft(Order order) { return (float) Math.max(0, order.end() - time); }
 
@@ -212,7 +271,9 @@ public final class GreenhouseLevel {
     public boolean isGoalReached() { return coins >= GOAL; }
 
     /** Harvested, neither delivered nor sold. */
-    public int stock(ESeed seed) { return stock[seed.ordinal()]; }
+    public int stock(ESeed seed) { return stock.count(seed); }
+
+    GreenhouseStock stock() { return stock; }
 
     /** What {@link #sellStock} would bring, in coins. */
     public int stockValue() {
@@ -246,8 +307,8 @@ public final class GreenhouseLevel {
             if (planted[bed] != null)
                 beds.append(' ').append(bed).append(planted[bed].label().charAt(0)).append(plantedAt[bed]);
         }
-        return phase() + " " + time + "/" + season + " coins " + coins + " hand " + hand + " stock "
-                + Arrays.toString(stock) + " orders " + orders + " next " + nextOrder + " beds"
+        return phase() + " " + time + "/" + seconds + " coins " + coins + " hand " + hand + " stock "
+                + stock + " orders " + orders + " next " + nextOrder + " beds"
                 + (beds.length() == 0 ? " none" : beds);
     }
 }

@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.saves.GameSave;
+import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
@@ -31,16 +33,19 @@ import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedState;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EGreenhousePhase;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.ESeed;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseGame;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseHud;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLevel;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseLook;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseOptionsScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.GreenhouseStock;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.Order;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.OrdersScreen;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
@@ -58,6 +63,14 @@ public class Greenhouse2D extends Scene {
     private static final int BUTTON_HEIGHT = 40, BUTTONS_TOP = 400;
 
     private EngineOptions options;
+    private GameSaves saves;
+    // The save played, when it is the one of a greenhouse; null for a game that is not saved
+    private GameSave game;
+    // What it was before the scene
+    private boolean wroteOnExit;
+    // False when it is left in the middle of its launch: nothing was played, nothing is written
+    private boolean writesOnExit;
+    private String exitSlot;
     private GreenhouseLevel level;
     private GreenhouseLook look;
     private GreenhouseHud hud;
@@ -69,6 +82,8 @@ public class Greenhouse2D extends Scene {
     // Those the grid was drawn with, and the orders already heard
     private int shownOptions, heardOrders, shownOrders;
     private boolean ended;
+    // The pause asked at the launch opens at the end of the first tick: this one does not count
+    private boolean resuming;
 
     @Override
     protected String[] getInvolvedBatch() { return new String[]{"greenhouse"}; }
@@ -87,7 +102,13 @@ public class Greenhouse2D extends Scene {
                         "option greenhouse:marker cyan");
 
         options = engine().options();
-        level = new GreenhouseLevel(engine().random().game());
+        saves = engine().saves();
+        if (saves.hasCurrent() && GreenhouseGame.IsOne(saves.current())) {
+            game = saves.current();
+            level = GreenhouseGame.Open(game, engine().random().game());
+        } else {
+            level = new GreenhouseLevel(engine().random().game(), new GreenhouseStock());
+        }
         look = new GreenhouseLook();
         hud = new GreenhouseHud(level, context().getInputManager(), screenCamera2D(), SIDE);
         group = new GUIGroup(context()).setMoveSound(resources().getResource(SoundData.class, "menumove"));
@@ -101,7 +122,24 @@ public class Greenhouse2D extends Scene {
 
         screens().setPauseScreen(this::pauseScreen).setPausesOnFocusLost(true);
         engine().commands().register(new StateCommand(), CommandOwner.Of(this, "scene"));
-        play();
+        boolean resumed = level.season() > 0;
+        if (resumed)
+            heardOrders = level.arrived();
+        else
+            play();
+        if (game != null)
+            writeOnExit();
+        // The player looks around before the time goes on. A season that was over shows its result
+        if (resumed && level.phase() == EGreenhousePhase.SEASON)
+            resuming = screens().openPause() != null;
+    }
+
+    // The window closed: in the slot of the game, the one it goes on in
+    private void writeOnExit() {
+        wroteOnExit = saves.isWriteOnExit();
+        exitSlot = saves.exitSlot();
+        writesOnExit = true;
+        saves.setWriteOnExit(true).setExitSlot(null);
     }
 
     private Button button(String label) {
@@ -142,6 +180,24 @@ public class Greenhouse2D extends Scene {
             group.select(selected);
     }
 
+    // ---- Save ----
+
+    @Override
+    public void onSaving(GameSave save) {
+        // Not in the save of another game, that another scene left played
+        if (save == game)
+            GreenhouseGame.Keep(save, level);
+    }
+
+    private boolean isSaved() { return game != null && saves.hasCurrent() && saves.current() == game; }
+
+    private void write() {
+        if (!isSaved())
+            return;
+        // A failure is reported by the data of the player (WARNING): nothing to wait for here
+        CompletableFuture<Void> ignored = saves.write();
+    }
+
     // ---- Tick ----
 
     @Override
@@ -151,7 +207,8 @@ public class Greenhouse2D extends Scene {
             followOptions();
 
         // The time of the game: it goes by under a panel, not in a pause
-        float seconds = engine().time().game().delta();
+        float seconds = resuming ? 0 : engine().time().game().delta();
+        resuming = false;
         level.update(seconds);
         if (heardOrders != level.arrived()) {
             heardOrders = level.arrived();
@@ -244,6 +301,8 @@ public class Greenhouse2D extends Scene {
 
     private Screen pauseScreen() {
         return MenuSounds.On(new MenuScreen().setTitle("Pause")
+                .setMessage(game == null ? "This game is not saved"
+                        : GreenhouseGame.Title(game) + ", season " + level.season())
                 .add("Resume")
                 .addKeepingOpen("Options", () -> screens().open(GreenhouseOptionsScreen.IDENTIFIER))
                 .addKeepingOpen("Engine options", () -> screens().open(OptionsScreen.IDENTIFIER))
@@ -255,6 +314,7 @@ public class Greenhouse2D extends Scene {
     // The panels close with the season
     private void end() {
         ended = true;
+        write();
         screens().closeAll();
         MenuScreen result = new MenuScreen().setTitle(level.isGoalReached() ? "Goal reached" : "The season is over")
                 .setMessage(level.coins() + " coins of " + GreenhouseLevel.GOAL + ", " + level.delivered() + " of "
@@ -286,6 +346,7 @@ public class Greenhouse2D extends Scene {
                 List<String> orders = new ArrayList<>();
                 level.orders().forEach(order -> orders.add(order.toString()));
                 return CommandResult.ok(level.trace(), new JSONObject().put("phase", level.phase().name())
+                        .put("season", level.season()).put("saved", isSaved())
                         .put("secondsLeft", level.secondsLeft()).put("coins", level.coins())
                         .put("hand", level.hand().name()).put("beds", beds).put("stock", stock).put("orders", orders)
                         .put("selectedBed", grid.selectedBed()));
@@ -309,6 +370,12 @@ public class Greenhouse2D extends Scene {
     @Override
     public void unload() {
         super.unload();
+        if (writesOnExit) {
+            write();
+            saves.setWriteOnExit(wroteOnExit).setExitSlot(exitSlot);
+        }
+        if (isSaved())
+            saves.close();
         // Left before its launch, or in the middle of it: only what was made. The group unloads its elements first
         if (group != null)
             group.unload();
