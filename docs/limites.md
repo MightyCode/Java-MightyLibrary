@@ -185,6 +185,8 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 - **Rendu entre deux pas : suites** : rotation et échelle des corps et des entités non interpolées (aucune n'en a aujourd'hui).
 
 - **Trajets** (`architecture/trajets.md`) : hors périmètre, si un jeu le demande : patrouille d'un `ACTOR` au sol (IA : aller vers un point, demi-tour au mur) ; retour au départ par téléportation ; courbes autres que `SMOOTH` (Bézier d'un éditeur) ; rampes autres que le trapèze ; un point traversé change la vitesse d'un coup (pas de rampe entre deux vitesses par point) ; trajet relatif à un porteur qui bouge (route attachée à une autre entité) ; suiveur pour les corps rigides (avec « Physique 2D : corps rigides », `later.md`) ; points atteints gardés par `ArcadeRouteMover` jusqu'à 256 entre deux lectures.
+- **`setSolid(false)` au tick de l'arrivée** *(bug relevé)* : un corps cinématique sorti du monde au tick où il arrive cesse d'être suivi avant que l'entité ait pris sa dernière place ; elle reste un tick en arrière (dessin une rangée de pixels trop haut, pilier d'Historia). Attendu : l'entité prend la place du corps au moment où il sort. Contournement : `self:setPosition` juste après.
+
 ## Caméra 2D (`architecture/camera-2d.md`)
 `FollowCamera2DComponent` suit une cible (décalage, zone morte, lissage exponentiel, bornes, arrondi de l'écart, tremblement). Restent, quand un jeu les demande :
 - anticipation (*lookahead*) : la caméra regarde devant la cible, selon sa vitesse ou sa direction ;
@@ -211,6 +213,8 @@ Le combat générique (`entities/combat` : `architecture/combat.md`) laisse :
 - **Physique nommée en dur** : `EntityWorld.setPhysics(ArcadeWorld2D)`, `ArcadeBodyComponent`, le recul du combat, le déclarable Lua `body` et le module `physics` nomment la physique arcade ; un jeu qui apporte sa physique n'a pas ces composants. L'interface commune se conçoit avec les corps rigides (`later.md`, « Physique 2D : corps rigides »).
 
 - **Trajets d'entité** (`RouteComponent`, `MapRoutes`) : pause en cours non sauvegardée (l'état est `running`, `direction`, `progress`) ; trajet lu une fois à l'arrivée de l'entité (une carte rechargée à chaud ne le relit pas) ; `Wait`/`Speed` par point d'une polyligne (seulement ceux d'une liste d'objets) ; événements de route sur le bus de signaux (`publish`) si un jeu le demande (aujourd'hui l'écouteur du composant, `onRoutePoint` en Lua).
+- **États d'un mod retiré** (`architecture/sauvegardes.md`) : les `EntityStates` sont rangés par carte et par objet, sans espace de noms ; ceux des cartes d'un mod retiré restent dans la partie, sans tri ni moyen de les reconnaître.
+
 ## Valeurs réglables et serveur HTTP de debug (`architecture/valeurs-reglables.md`, `serveur-http-debug.md`)
 - **Ordre des groupes de la section Objets** : celui de leur création, qui change d'un chargement de la scène à l'autre quand ses scripts créent leurs groupes (groupes `script.demo.platformer.*` de `Sprites2D` : `turret`, `lever`, `player` au premier, `lever`, `player`, `turret` après un aller-retour) ; si un outil ou un jeu demande un ordre stable : trier par nom, ou par ordre de déclaration dans la scène.
 - **Suites de l'inspecteur des valeurs réglables** : graphes des moniteurs (un nombre dans le temps) ; édition de plusieurs instances à la fois (toutes les `entities.enemy#n`) ; annuler/refaire des changements ; choisir un objet dans la scène pour choisir son nœud (avec les entités).
@@ -249,6 +253,8 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Locale remise par un natif après l'ouverture de l'état** : un natif qui appelle `setlocale(LC_ALL, "")` après la création du service (GTK au premier dialogue de `lwjgl-nfd`, par exemple) rend la virgule aux réels de Lua jusqu'au prochain état. Cible si un jeu le rencontre : remettre `LuaScriptService.NumericLocale("C")` après l'initialisation de ce natif (accroche du moteur).
 
 - **Objets de la carte en Lua** : `self.object` absent d'une table nue (entité sans script vue par un autre script) ; `self:objectOf`/`objectsOf` refont leurs tables à chaque appel (le script les garde) ; un trajet en `points` d'un script est une liste plate `{x0, y0, x1, y1, …}` (les champs déclarés n'ont pas de liste de tables) ; `self.route:state()` rend trois valeurs, pas une table (`self.saved` ne garde que des valeurs simples).
+- **Objets d'une partie en Lua** : un `SavedObject` n'est vu que de Java ; un script ne lira que les valeurs simples de sa section (`current.md`, « Cartes modifiées et Lua »). À reprendre si un jeu le demande.
+
 ## Éclairage 2D (`architecture/eclairage-2d.md`)
 - **Taille de l'image de lumière** : toujours la taille virtuelle de la vue, sans facteur de réduction ; une image à la moitié (lumière plus douce, moins de pixels) demanderait un facteur et une lecture filtrée au lieu de `texelFetch`.
 - **Lumière en paliers nets** (style pixel art : quelques niveaux au lieu d'un dégradé) : absente, à faire dans `utils/light2D.glsl` d'un jeu ou par une option si un jeu la demande.
@@ -413,6 +419,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **`{@snippet}` dans la Javadoc** depuis les fichiers de `manual/examples` (`--snippet-path` du plugin Javadoc, mêmes régions JEP 413 que le manuel) : un exemple de la Javadoc compilé et testé comme ceux du manuel.
 - **Descriptions des commandes traduisibles** (aujourd'hui en anglais seul, page Commands générée en anglais dans les deux langues) : clés de langue des descriptions et des syntaxes avec « Thème, tailles automatiques et langues » (`later.md`), puis page Commands rendue dans chaque langue.
 - **Balises `hreflang` de l'en-tête vers la même page** : Material les écrit depuis `extra.alternate` (un lien fixe par langue, l'accueil), donc chaque page annonce aux moteurs de recherche l'accueil de l'autre langue comme sa traduction. Les corriger demande de surcharger tout le bloc `site_meta` de `base.html` (contraire à « une surcharge de gabarit seulement ») : à revoir avec le passage à Zensical, ou quand le référencement du manuel comptera.
+- **Exemple `gate.lua`, arrivée testée par `left == 0`** *(bug relevé)* : une place hors de la grille des pixels peut laisser un reste infime en `float` ; l'entité n'arrive jamais (toujours active, `move` à chaque tick). Un seuil dans l'exemple, à corriger dans une petite branche à part.
 
 ## Poms et build (`architecture/structure.md`)
 - **Générateur de projet** (archetype Maven) : à partir du jeu de la leçon (`manual/getting-started/` : pom avec `mightylib-game-parent`, `mightylib` et `mightylib.mainClass`, `module-info`, `Main`, une scène 2D, un test avec le kit), et la page Getting started qui l'utilise.
