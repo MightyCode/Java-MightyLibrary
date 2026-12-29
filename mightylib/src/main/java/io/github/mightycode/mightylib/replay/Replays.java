@@ -103,9 +103,12 @@ public final class Replays {
 
     // Of the player, put aside while a replay takes its place
     private static final class Real {
+        private final Moment moment;
         private Object save;
         private final List<Runnable> options = new ArrayList<>();
         private final Map<InputScheme, Integer> schemes = new LinkedHashMap<>();
+
+        private Real(Moment moment) { this.moment = moment; }
     }
 
     private Replays(Engine engine, boolean recording) {
@@ -284,6 +287,14 @@ public final class Replays {
         public Path failed(Replays replays, Throwable error) { return replays.failed(error); }
 
         @Override
+        public boolean stopping(Replays replays) { return replays.stopping(); }
+
+        @Override
+        public boolean isLastTick(Replays replays) {
+            return replays.playing && replays.playback.played() + 1 >= replays.playback.until;
+        }
+
+        @Override
         public String title(Replays replays) { return replays.title(); }
 
         @Override
@@ -295,7 +306,6 @@ public final class Replays {
     private WindowContext mainWindow() { return engine.contexts().requireMainWindow(); }
 
     private long beginTick() {
-        ticksOfTurn = 0;
         if (!playing)
             return -1;
 
@@ -310,12 +320,12 @@ public final class Replays {
         TapeTick tick;
         try {
             tick = playback.read();
-        } catch (IOException e) {
+            InputsAccess.devices().replay(inputs(), playback.frame());
+        } catch (IOException | RuntimeException e) {
             Logger.Warn(Logger.CATEGORY_ENGINE, "Replays: damaged at the tick " + (playback.played() + 1) + ": " + e);
             finish("damaged");
             return -1;
         }
-        InputsAccess.devices().replay(inputs(), playback.frame());
         for (TapeTick.Command command : tick.commands)
             engine.commands().submit(command.line, SOURCES[command.level.ordinal()]);
         return tick.nanos;
@@ -347,7 +357,10 @@ public final class Replays {
     }
 
     private boolean isTickDue(long workNanos) {
-        return playing && ++ticksOfTurn < speed && workNanos < FAST_NANOS;
+        if (playing && ++ticksOfTurn < speed && workNanos < FAST_NANOS)
+            return true;
+        ticksOfTurn = 0;
+        return false;
     }
 
     private Boolean focus() {
@@ -475,7 +488,7 @@ public final class Replays {
         }
         try {
             InputsAccess.devices().start(inputs(), playback.readStart());
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             Logger.Warn(Logger.CATEGORY_ENGINE, "Replays: damaged before its first tick: " + e);
             finish("damaged");
             return;
@@ -499,7 +512,7 @@ public final class Replays {
         warnOfVersions(header);
 
         // From here on, nothing is written in the folder of the player until the next scene
-        real = new Real();
+        real = new Real(Moment.Of(engine));
         PlayerData playerData = engine.playerData();
         MainAccess.playerData().detach(playerData, header.files);
         try {
@@ -567,6 +580,9 @@ public final class Replays {
     }
 
     private void applyOptions(JSONObject recorded) {
+        // All of them: the scene may change any, the display too
+        for (Option<?> option : engine.options().list())
+            real.options.add(kept(option));
         for (Option<?> option : engine.options().list()) {
             Object value = recorded.opt(option.toString());
             // Its window stays the one of the player
@@ -581,32 +597,56 @@ public final class Replays {
         // The texts: a number may be read as another type than the one written
         if (JSONObject.valueToString(option.type().write(before)).equals(JSONObject.valueToString(recorded)))
             return;
-        T value;
         try {
-            value = option.type().read(recorded);
+            options.set(option, option.type().read(recorded));
         } catch (IllegalArgumentException e) {
             warn("the option " + option + " no longer takes the value " + recorded);
-            return;
         }
+    }
+
+    // Gives the option its value of now again
+    private <T> Runnable kept(Option<T> option) {
+        EngineOptions options = engine.options();
+        T value = options.get(option);
         boolean isDefault = options.isDefault(option);
-        real.options.add(() -> {
-            if (isDefault)
-                options.reset(option);
-            else
-                options.set(option, before);
-        });
-        options.set(option, value);
+        return () -> {
+            if (options.isDefault(option) == isDefault && options.get(option).equals(value))
+                return;
+            try {
+                if (isDefault)
+                    options.reset(option);
+                else
+                    options.set(option, value);
+            } catch (IllegalArgumentException e) {
+                Logger.Warn(Logger.CATEGORY_ENGINE, "Replays: the option " + option + " can't have its value "
+                        + value + " again: " + e.getMessage());
+            }
+        };
     }
 
     // Detached until the end: what the options write now is what their files already hold
     private void restoreReal() {
         for (Runnable option : real.options)
             option.run();
+        // Their values of before: nothing to ask the player
+        if (!engine.options().unconfirmed().isEmpty())
+            engine.options().confirm();
         for (Map.Entry<InputScheme, Integer> scheme : real.schemes.entrySet())
             assign(scheme.getKey(), scheme.getValue());
         SavesAccess.saves().restore(engine.saves(), real.save);
+        // Neither its pause, its scale nor its seed stay for the next scene
+        real.moment.restore(engine);
         MainAccess.playerData().detach(engine.playerData(), null);
         real = null;
+    }
+
+    private boolean stopping() {
+        if (playback != null)
+            finish("the engine stops");
+        if (real == null)
+            return false;
+        restoreReal();
+        return true;
     }
 
     // ---- The crashes ----
@@ -615,16 +655,18 @@ public final class Replays {
         if (playback != null)
             Logger.Info(Logger.CATEGORY_ENGINE, "Replays: failed in the tick " + (playback.played() + 1) + " of "
                     + playback.replay);
-        if (take == null)
+        // Too long, stopped before: the run it holds is not the one that failed
+        if (take == null || take.isEnded())
             return null;
 
-        take.fail(error);
         try {
+            take.fail(error);
             Path file = save(take.replay(), CRASH + LocalDateTime.now().format(STAMP));
             Logger.Info(Logger.CATEGORY_ENGINE, "Replays: the run that failed is in " + file);
             deleteOldCrashes();
             return file;
-        } catch (IOException | RuntimeException e) {
+        // An OutOfMemoryError too: the engine still has to stop properly
+        } catch (IOException | RuntimeException | Error e) {
             Logger.Warn(Logger.CATEGORY_ENGINE, "Replays: the run that failed can't be written: " + e);
             return null;
         }

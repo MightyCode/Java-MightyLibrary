@@ -37,6 +37,7 @@ final class DeviceFrame implements InputsAccess.IDeviceFrame {
 
     // Far above what a tick can hold: a damaged file must not fill the memory
     private static final int MAX_COUNT = 1 << 16;
+    private static final int MAX_TEXT = 16 * 1024 * 1024;
 
     // ---- Keyboard ----
     final BitSet keys = new BitSet(KeyboardManager.KEYS);
@@ -343,7 +344,7 @@ final class DeviceFrame implements InputsAccess.IDeviceFrame {
     }
 
     private void readTyped(DataInput in) throws IOException {
-        byte[] utf8 = new byte[Count(in.readInt())];
+        byte[] utf8 = new byte[TextLength(in.readInt())];
         in.readFully(utf8);
         text = new String(utf8, StandardCharsets.UTF_8);
         List<KeyEvent> read = new ArrayList<>();
@@ -407,6 +408,12 @@ final class DeviceFrame implements InputsAccess.IDeviceFrame {
                 return false;
         }
         return true;
+    }
+
+    private static int TextLength(int bytes) throws IOException {
+        if (bytes < 0 || bytes > MAX_TEXT)
+            throw new IOException("Text of " + bytes + " bytes");
+        return bytes;
     }
 
     private static int Count(int count) throws IOException {

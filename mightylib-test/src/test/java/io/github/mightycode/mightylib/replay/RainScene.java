@@ -35,6 +35,8 @@ final class RainScene extends Scene {
     private ArcadeWorld2D physics;
     private ArcadeBody cart;
     private SeededRandom random;
+    // The tick that asks for another scene; 0 for none
+    int leavesAt;
     int score;
     int ticks;
     float place;
@@ -71,6 +73,9 @@ final class RainScene extends Scene {
         ++ticks;
         if (ticks == failsAt)
             throw new IllegalStateException("the cart broke");
+
+        if (ticks == leavesAt)
+            sceneManager().setNewScene(new RainScene(), new String[0]);
 
         float way = (inputs().getKeyboardManager().getKeyState(GLFW_KEY_RIGHT) ? 1 : 0)
                 - (inputs().getKeyboardManager().getKeyState(GLFW_KEY_LEFT) ? 1 : 0);

@@ -81,7 +81,7 @@ public final class GameSaves {
 
         @Override
         public Object replace(GameSaves saves, String slot, String text) {
-            Played replaced = new Played(saves.currentSlot, saves.current, saves.replacement);
+            Played replaced = new Played(saves);
             saves.play(text == null ? null : slot, text == null ? null : GameSave.FromJson(new JSONObject(text)));
             return replaced;
         }
@@ -91,6 +91,8 @@ public final class GameSaves {
             Played played = (Played) replaced;
             saves.play(played.slot, played.save);
             saves.replacement = played.replacement;
+            saves.writeOnExit = played.writeOnExit;
+            saves.exitSlot = played.exitSlot;
         }
     }
 
@@ -99,11 +101,15 @@ public final class GameSaves {
         private final String slot;
         private final GameSave save;
         private final CompletableFuture<Void> replacement;
+        private final boolean writeOnExit;
+        private final String exitSlot;
 
-        private Played(String slot, GameSave save, CompletableFuture<Void> replacement) {
-            this.slot = slot;
-            this.save = save;
-            this.replacement = replacement;
+        private Played(GameSaves saves) {
+            slot = saves.currentSlot;
+            save = saves.current;
+            replacement = saves.replacement;
+            writeOnExit = saves.writeOnExit;
+            exitSlot = saves.exitSlot;
         }
     }
 

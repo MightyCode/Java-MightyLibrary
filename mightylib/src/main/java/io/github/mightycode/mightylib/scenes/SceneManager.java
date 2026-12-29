@@ -105,6 +105,11 @@ public final class SceneManager implements ISceneManager {
     @Override
     public void postUpdate() {
         currentScene.postUpdateByManager();
+        if (runsCommands && sceneInterface.isWantingChange() && ReplaysAccess.replays().isLastTick(engine.replays())) {
+            Logger.Info(Logger.CATEGORY_ENGINE, "Replays: the scene asks for " + sceneInterface.getNewScene().getClass()
+                    .getSimpleName() + " at the end of its replay, which stays there");
+            sceneInterface.setNewScene(null, new String[0]);
+        }
     }
 
     private void changeScene() {

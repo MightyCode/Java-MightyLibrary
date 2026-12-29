@@ -33,8 +33,8 @@ public final class Replay {
     private static final int MAGIC = 0x4D4C5250;
     // Changed when an older file can't be read any more
     private static final int FORMAT = 1;
-    // A damaged length would ask for all the memory
-    private static final int MAX_PART_BYTES = 512 * 1024 * 1024;
+    // A damaged length would ask for all the memory: more than the longest recording, or than the files it holds
+    private static final int MAX_PART_BYTES = 80 * 1024 * 1024;
 
     final ReplayHeader header;
     // The devices before the first tick; empty when the recording ended before

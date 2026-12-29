@@ -69,6 +69,21 @@ class PlayerDataTest {
         assertTrue(data.exists("saves/x.tmp"));
     }
 
+    // The file has no operation left, its queue is not removed yet
+    @Test
+    void aFileIsReadWhenItsWriteCompletes() {
+        PlayerData data = new PlayerData(folder, Runnable::run);
+        List<String> read = new ArrayList<>();
+        data.write("a.txt", "x").thenRun(() -> {
+            try {
+                read.add(data.readString("a.txt").orElse("nothing") + data.exists("a.txt"));
+            } catch (IOException e) {
+                read.add(e.toString());
+            }
+        }).join();
+        assertEquals(List.of("xtrue"), read);
+    }
+
     @Test
     void normalizedPathsAreAccepted() {
         PlayerData data = new PlayerData(folder, Runnable::run);

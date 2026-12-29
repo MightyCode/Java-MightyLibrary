@@ -45,6 +45,9 @@ final class Take {
         shown = true;
     }
 
+    // Cut before the end of its scene: too long
+    boolean isEnded() { return ended; }
+
     boolean isRunning() { return shown && !ended; }
 
     void beginTick(IInputManager inputs, boolean focused, long nanos) {
@@ -82,6 +85,8 @@ final class Take {
 
     // A tick cut by an exception: what it read is kept, that the replay fails in the same way
     void fail(Throwable error) {
+        if (ended)
+            return;
         if (inTick) {
             tick.checked = false;
             writeTick();

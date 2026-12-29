@@ -9,6 +9,7 @@ import org.lwjgl.glfw.GLFWCharCallback;
 import org.lwjgl.glfw.GLFWKeyCallback;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
 
@@ -261,8 +262,25 @@ public final class KeyboardManager {
 
     // Null: the real keyboard
     private DeviceFrame replayed;
+    // The real keys down when the replay ended, not heard until their release
+    private final BitSet heldAtEnd = new BitSet();
 
-    void replay(DeviceFrame frame) { replayed = frame; }
+    void replay(DeviceFrame frame) {
+        // What the player holds at the end (the Escape that stopped it) is not pressed for the game
+        if (frame == null && replayed != null) {
+            incomingKeyEvents.clear();
+            for (int key = BEGIN_KEYS; key < KEYS; ++key)
+                heldAtEnd.set(key, testState(key));
+        }
+        replayed = frame;
+    }
+
+    private boolean isHeldAtEnd(int key) {
+        if (heldAtEnd.isEmpty() || !heldAtEnd.get(key))
+            return false;
+        heldAtEnd.set(key, testState(key));
+        return heldAtEnd.get(key);
+    }
 
     void capture(DeviceFrame frame) {
         frame.keys.clear();
@@ -316,7 +334,7 @@ public final class KeyboardManager {
         for(int key = BEGIN_KEYS; key < state.length; ++key){
             oldState[key] = state[key];
             boolean simulated = keySimulation.getState(key);
-            state[key] = !blocked && (testState(key) || simulated);
+            state[key] = !blocked && ((testState(key) && !isHeldAtEnd(key)) || simulated);
 
             // A simulated key is typed like a real one
             if (simulated && !oldSimulated[key]) {
@@ -325,6 +343,9 @@ public final class KeyboardManager {
             }
             oldSimulated[key] = simulated;
         }
+        // Its repetitions
+        if (!heldAtEnd.isEmpty())
+            events.removeIf(event -> event.isRepeat() && heldAtEnd.get(event.key()));
         heldBack.update(oldState);
 
         keyEvents = blocked ? Collections.emptyList() : Collections.unmodifiableList(events);

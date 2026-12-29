@@ -66,15 +66,15 @@ public final class SeenFiles {
 
     // ---- Noted during the scene ----
 
-    /** Read by the scene; null for a file that does not exist. The array must not change afterwards. */
+    /** Read by the scene; null for a file that does not exist. */
     public synchronized void noteContent(String name, byte[] content) {
         if (written.contains(name) || contents.containsKey(name))
             return;
         bytes += content == null ? 0 : content.length;
         if (bytes <= MAX_BYTES)
-            contents.put(name, content);
+            contents.put(name, content == null ? null : content.clone());
         else
-            existing.put(name, true);
+            existing.put(name, content != null);
     }
 
     public synchronized void noteExists(String name, boolean exists) {

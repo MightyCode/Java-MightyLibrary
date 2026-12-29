@@ -50,6 +50,14 @@ public final class ReplaysAccess {
         // when nothing was recorded or it can't be written
         Path failed(Replays replays, Throwable error);
 
+        // The engine stops, nothing is unloaded yet: the replay ends, the player has their save and options again. True
+        // when the scene in progress is the one of a replay
+        boolean stopping(Replays replays);
+
+        // At the end of the last tick of a replay: the change of scene its scene asks is not done. The next scene would
+        // start with the save of the player, not the one the replay had
+        boolean isLastTick(Replays replays);
+
         // What the title of the window says of the replay in progress, empty without any
         String title(Replays replays);
 

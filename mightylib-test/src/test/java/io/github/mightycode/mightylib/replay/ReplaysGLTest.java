@@ -215,6 +215,66 @@ class ReplaysGLTest {
     }
 
     @Test
+    void atTheDoubleSpeedTwoTicksForOne() {
+        play(1, 100);
+        replays().setSpeed(2);
+        replays().play(replays().take());
+        runner.untilLoaded();
+        int before = replays().report().ticks();
+        runner.ticks(10);
+        assertEquals(before + 20, replays().report().ticks());
+        replays().stop();
+    }
+
+    // Its pause, its scale, its options: nothing of the replay in the next scene
+    @Test
+    void nothingOfTheReplayInTheNextScene() {
+        play(1, 100);
+        Replay replay = replays().take();
+        long seed = runner.engine().engine().random().seed();
+        runner.engine().engine().random().setSeed(seed + 1);
+        replays().play(replay, 40);
+        runner.untilLoaded();
+        while (replays().isPlaying())
+            runner.ticks(1);
+        runner.engine().engine().time().game().setScale(0.25f);
+        // As the page of the options of the scene, whose value was the same at the start
+        runner.engine().engine().options().set(RainScene.DROPS, 4);
+
+        runner.toEmptyScene();
+        assertFalse(runner.engine().engine().time().game().isPaused());
+        assertEquals(1, runner.engine().engine().time().game().scale());
+        assertEquals(seed + 1, runner.engine().engine().random().seed());
+        assertTrue(runner.engine().engine().options().isDefault(RainScene.DROPS));
+        runner.engine().resetRandom();
+    }
+
+    // The recorded scene left by itself: the replay stays there, with the save it had
+    @Test
+    void theReplayStaysInItsSceneAtItsEnd() {
+        rain().leavesAt = 50;
+        play(1, 49);
+        RainScene played = rain();
+        runner.ticks(1);
+        assertSame(played, rain());
+        runner.ticks(1);
+        assertNotSame(played, runner.scene());
+        runner.untilLoaded();
+        Replay replay = replays().previousTake();
+        assertEquals(50, replay.ticks());
+
+        replays().play(replay);
+        runner.untilLoaded();
+        rain().leavesAt = 50;
+        while (replays().isPlaying())
+            runner.ticks(1);
+        RainScene replayed = rain();
+        runner.ticks(3);
+        assertSame(replayed, runner.scene());
+        assertTrue(replays().report().isIdentical());
+    }
+
+    @Test
     void fasterItIsTheSame() {
         play(5, 300);
         replays().setSpeed(10);

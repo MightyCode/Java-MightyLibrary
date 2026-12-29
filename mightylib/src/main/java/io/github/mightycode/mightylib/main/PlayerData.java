@@ -543,13 +543,18 @@ public final class PlayerData {
         if (queue == null)
             return null;
 
+        Operation latest = queue.next != null ? queue.next : queue.running;
+        // Done, its future completes: the disk holds it
+        if (latest == null)
+            return null;
+
         // Asked before the scene: it finds it there
-        noteContent(file, (queue.next != null ? queue.next : queue.running).content);
+        noteContent(file, latest.content);
         if (queue.deletesCopies()) {
             noteContent(PlayerFiles.Backup(file), null);
             noteContent(PlayerFiles.Invalid(file), null);
         }
-        return queue.next != null ? queue.next : queue.running;
+        return latest;
     }
 
     // ---- Engine and commands ----
