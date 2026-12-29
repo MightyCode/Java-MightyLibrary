@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.resources.map.tiled.TiledMapReader;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
@@ -425,7 +426,7 @@ class ScriptComponentTest {
     @Test
     void theSavedState() {
         world.spawnMap(map, 0, 0);
-        EntityState state = world.states().of(new EntityId("levers", 10));
+        SavedValues state = world.states().of(new EntityId("levers", 10));
         invoke(10, "save", "count", 3);
         invoke(10, "save", "ratio", 0.5);
         invoke(10, "save", "seen", true);
@@ -436,6 +437,9 @@ class ScriptComponentTest {
         assertEquals("me", state.get("who"));
         assertEquals(3, invoke(10, "read", "count").integer(0));
         assertEquals("me", invoke(10, "read", "who").string(0));
+        // Written by the code of the game, beyond what a script may write
+        state.setLong("seed", 5_000_000_000L);
+        assertEquals(5_000_000_000L, invoke(10, "read", "seed").integer(0));
         invoke(10, "save", "who", null);
         assertFalse(state.has("who"), "nil removes");
         assertTrue(invoke(10, "read", "absent").isNone(0));

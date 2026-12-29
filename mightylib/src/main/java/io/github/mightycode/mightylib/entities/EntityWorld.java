@@ -892,7 +892,7 @@ public final class EntityWorld {
      * The links of each
      * entity (properties of type object of its object, {@link Entity#link}) are resolved among the entities of the
      * group, then they are added together: every {@code onAdded}, then every {@code onAwake}. An object whose entity
-     * was removed for good ({@link EntityState#isRemovedForGood()} in {@link #states()}) is skipped. A factory that
+     * was removed for good ({@link EntityStates#isRemovedForGood} of {@link #states()}) is skipped. A factory that
      * throws is an ERROR, its object is skipped.
      *
      * @param name    name of the map, the first part of the identifiers (not empty, without {@code #})

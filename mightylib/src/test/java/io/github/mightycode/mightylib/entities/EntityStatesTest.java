@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -21,12 +22,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.entities.EntityWorldTest.TICK;
 import static org.junit.jupiter.api.Assertions.*;
 
-// The persistent state: typed values by identifier, by map and of the game, kept across visits, saved as JSON
+// The persistent state: values by identifier and by map, removals for good, kept across visits, saved as JSON
 @ExtendWith(BareEngineExtension.class)
 class EntityStatesTest {
     @TempDir
@@ -51,51 +53,72 @@ class EntityStatesTest {
     }
 
     @Test
-    void typedValuesWithTheirDefaults() {
+    void theStateOfAnEntity() {
         EntityStates states = new EntityStates();
-        EntityState state = states.of(new EntityId("room", 1));
-        state.setBool("open", true).setInt("count", 3).setFloat("speed", 1.5f).setString("who", "Ana");
+        EntityId id = new EntityId("room", 1);
+        assertFalse(states.has(id), "asking does not make it");
+        assertFalse(states.isRemovedForGood(id));
+        assertFalse(states.has(id));
+        assertSame(states.of(id), states.of(id));
+        assertTrue(states.has(id));
+    }
 
-        assertTrue(state.getBool("open", false));
-        assertEquals(3, state.getInt("count", 0));
-        assertEquals(1.5f, state.getFloat("speed", 0));
-        assertEquals(3f, state.getFloat("count", 0), "an int read as a float");
-        assertEquals("Ana", state.getString("who", ""));
-        // Absent or of another type: the default
-        assertFalse(state.getBool("absent", false));
-        assertEquals(7, state.getInt("open", 7));
-        assertEquals(-1, state.getInt("speed", -1));
-        assertEquals("x", state.getString("count", "x"));
-        assertEquals(List.of("open", "count", "speed", "who"), List.copyOf(state.keys()));
-        assertThrows(IllegalArgumentException.class, () -> state.setFloat("nan", Float.NaN));
-        assertThrows(IllegalArgumentException.class, () -> state.setInt("", 1));
+    @Test
+    void removedForGoodWithoutAnyValue() {
+        EntityStates states = new EntityStates();
+        EntityId key = new EntityId("room", 1), boss = new EntityId("cave", 2);
+        states.setRemovedForGood(key, true).setRemovedForGood(boss, true);
+        states.of(boss).setInt("hits", 3);
+        assertTrue(states.has(key));
+        assertTrue(states.isRemovedForGood(key));
+        assertFalse(states.entities().containsKey(key), "no values made for it");
+        assertEquals(List.of(key, boss), List.copyOf(states.removedForGood()));
 
-        assertSame(state, states.of(new EntityId("room", 1)));
-        assertFalse(states.isRemovedForGood(new EntityId("room", 2)));
-        assertFalse(states.has(new EntityId("room", 2)), "asking does not make it");
+        EntityStates read = EntityStates.FromJson(new JSONObject(states.toJson().toString()));
+        assertEquals(Set.of(key, boss), read.removedForGood());
+        assertEquals(3, read.of(boss).getInt("hits", 0));
+
+        states.resetMap("room");
+        assertFalse(states.has(key));
+        assertTrue(states.isRemovedForGood(boss));
+        states.setRemovedForGood(boss, false);
+        assertFalse(states.isRemovedForGood(boss));
+        assertEquals(3, states.of(boss).getInt("hits", 0), "its values stay");
+        states.setRemovedForGood(boss, true).clear();
+        assertFalse(states.has(boss));
     }
 
     @Test
     void jsonRoundTrip() {
         EntityStates states = new EntityStates();
-        states.global().setInt("coins", 12);
         states.map("room").setBool("completed", true);
         states.of(new EntityId("room", 1)).setBool("open", true).setFloat("angle", 2.5f).setString("tag", "a");
-        states.of(new EntityId("cave", 4)).setRemovedForGood(true);
+        states.setRemovedForGood(new EntityId("cave", 4), true);
         // Empty: left out
         states.of(new EntityId("cave", 5));
 
         JSONObject json = states.toJson();
-        assertFalse(json.getJSONObject("entities").has("cave#5"));
+        assertEquals(Set.of("room#1", "cave#4"), json.getJSONObject("entities").keySet());
         EntityStates read = EntityStates.FromJson(new JSONObject(json.toString()));
-        assertEquals(12, read.global().getInt("coins", 0));
         assertTrue(read.map("room").getBool("completed", false));
-        EntityState lever = read.of(new EntityId("room", 1));
+        SavedValues lever = read.of(new EntityId("room", 1));
         assertTrue(lever.getBool("open", false));
         assertEquals(2.5f, lever.getFloat("angle", 0));
         assertEquals("a", lever.getString("tag", ""));
         assertTrue(read.isRemovedForGood(new EntityId("cave", 4)));
-        assertEquals(json.toString(), read.toJson().toString());
+        assertTrue(json.similar(read.toJson()));
+    }
+
+    // Read as absent, the wrong part would be lost at the next write
+    @Test
+    void whatIsNotAStoreIsRefused() {
+        for (String json : List.of("{\"maps\": 3}", "{\"maps\": {\"room\": []}}", "{\"maps\": {\"\": {}}}",
+                "{\"entities\": [1]}", "{\"entities\": {\"room\": {}}}", "{\"entities\": {\"room#1\": 1}}",
+                "{\"entities\": {\"room#1\": {\"values\": 1}}}",
+                "{\"entities\": {\"room#1\": {\"removedForGood\": 1}}}",
+                "{\"entities\": {\"room#1\": {\"values\": {\"a\": [1]}}}}"))
+            assertThrows(IllegalArgumentException.class, () -> EntityStates.FromJson(new JSONObject(json)), json);
+        assertTrue(EntityStates.FromJson(new JSONObject()).entities().isEmpty());
     }
 
     @Test
@@ -108,7 +131,7 @@ class EntityStatesTest {
         assertTrue(EntityStates.Load(data, "saves/broken.json").entities().isEmpty());
         data.write("saves/wrong.json", "{\"entities\": {\"room\": {}}}").get();
         assertTrue(EntityStates.Load(data, "saves/wrong.json").entities().isEmpty());
-        data.write("saves/object.json", "{\"global\": {\"a\": [1]}}").get();
+        data.write("saves/object.json", "{\"maps\": {\"a\": [1]}}").get();
         assertTrue(EntityStates.Load(data, "saves/object.json").entities().isEmpty());
         assertEquals(3, warnings());
     }
@@ -129,12 +152,10 @@ class EntityStatesTest {
         states.map("room").setBool("completed", true);
         states.of(new EntityId("room", 1)).setBool("open", true);
         states.of(new EntityId("cave", 1)).setBool("open", true);
-        states.global().setInt("coins", 3);
         states.resetMap("room");
         assertFalse(states.has(new EntityId("room", 1)));
         assertFalse(states.map("room").getBool("completed", false));
         assertTrue(states.of(new EntityId("cave", 1)).getBool("open", false));
-        assertEquals(3, states.global().getInt("coins", 0));
     }
 
     @Test

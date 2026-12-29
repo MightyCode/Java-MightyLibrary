@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
@@ -1254,7 +1255,7 @@ final class EntityScripts {
         boolean refusesSignals();
     }
 
-    private EntityState saved(IHostCall call) {
+    private SavedValues saved(IHostCall call) {
         Entity entity = entityOf(call);
         if (entity.id() == null)
             throw new ScriptException("self.saved: the entity has no map id (only an entity of a map has a saved "
@@ -1270,9 +1271,10 @@ final class EntityScripts {
             call.result(0L);
             call.result(0.0);
             call.result(null);
-        } else if (value instanceof Integer) {
+        } else if (value instanceof Integer || value instanceof Long) {
+            // A Long: written by the code of the game, beyond what a script writes
             call.result(INTEGER);
-            call.result(((Integer) value).longValue());
+            call.result(((Number) value).longValue());
             call.result(0.0);
             call.result(null);
         } else if (value instanceof Float) {
@@ -1293,7 +1295,7 @@ final class EntityScripts {
         }
     }
 
-    private static void savedSet(EntityState state, String key, IHostCall call) {
+    private static void savedSet(SavedValues state, String key, IHostCall call) {
         int kind = call.intValue(2);
         switch (kind) {
             case NIL:

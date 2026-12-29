@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Box;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.DemoEntity;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Door;
@@ -67,6 +68,7 @@ public final class EntitiesLevel {
     private final ArcadeWorld2D physics;
     private final EntityWorld world;
     private final EntityStates states;
+    private final SavedValues values = new SavedValues();
     private final PlayerData data;
     private final Function<String, TileMap> maps;
     private final EntitiesInput input = new EntitiesInput();
@@ -135,7 +137,7 @@ public final class EntitiesLevel {
     }
 
     public int gems() {
-        return states.global().getInt("gems", 0);
+        return values.getInt("gems", 0);
     }
 
     /** The painter of the entities, {@code null} to draw nothing (a test). */
@@ -275,7 +277,7 @@ public final class EntitiesLevel {
     }
 
     void collectGem(Gem gem) {
-        states.global().setInt("gems", gems() + 1);
+        values.setInt("gems", gems() + 1);
         gem.removeForGood();
     }
 

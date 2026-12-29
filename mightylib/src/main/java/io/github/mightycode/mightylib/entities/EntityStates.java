@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.saves.SavedValues;
+import io.github.mightycode.mightylib.saves.internal.SavedJson;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -8,62 +10,79 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The persistent state of a game (one store per game played, given to its world by {@link EntityWorld#setStates}):
- * the state of each entity of a map by its identifier ({@link Entity#state()}), of each map, and of the game. It
- * survives the removal of the entities (a map left then visited again finds its levers as they were) and is saved by
- * the game where and when it chooses ({@link #save}, {@link #Load}: its save slot). Everything else of an entity is
- * transient: an enemy without state is made again at each visit.
+ * The persistent state of the entities of a game (one store per game played, given to its world by
+ * {@link EntityWorld#setStates}): the values of each entity of a map by its identifier ({@link Entity#state()}), those
+ * of each map, and the entities removed for good. It survives the removal of the entities (a map left then visited
+ * again finds its levers as they were). Everything else of an entity is transient: an enemy without state is made
+ * again at each visit.
  * <p>
- * JSON: {@code {"global": {...}, "maps": {"room": {...}}, "entities": {"room#3": {"removedForGood": true, "values":
- * {...}}}}}. One thread, the one of the world.
+ * JSON: {@code {"maps": {"room": {...}}, "entities": {"room#3": {"removedForGood": true, "values": {...}}}}}. One
+ * thread, the one of the world.
  */
 public final class EntityStates {
-    private final EntityState global = new EntityState();
-    private final Map<String, EntityState> maps = new LinkedHashMap<>();
-    private final Map<EntityId, EntityState> entities = new LinkedHashMap<>();
+    private final Map<String, SavedValues> maps = new LinkedHashMap<>();
+    private final Map<EntityId, SavedValues> entities = new LinkedHashMap<>();
+    private final Set<EntityId> removedForGood = new LinkedHashSet<>();
 
     /** An empty store. */
     public EntityStates() {}
 
-    /** The values of the game. */
-    public EntityState global() {
-        return global;
-    }
-
     /** The values of a map (a room completed), made at the first call. */
-    public EntityState map(String name) {
-        return maps.computeIfAbsent(EntityId.CheckMap(name), ignored -> new EntityState());
+    public SavedValues map(String name) {
+        return maps.computeIfAbsent(EntityId.CheckMap(name), ignored -> new SavedValues());
     }
 
-    /** The state of an entity of a map, made at the first call. */
-    public EntityState of(EntityId id) {
-        return entities.computeIfAbsent(Objects.requireNonNull(id, "id"), ignored -> new EntityState());
+    /** The values of an entity of a map, made at the first call. */
+    public SavedValues of(EntityId id) {
+        return entities.computeIfAbsent(Objects.requireNonNull(id, "id"), ignored -> new SavedValues());
     }
 
-    /** True when the entity has a state (maybe empty). */
+    /** True when the entity has values (maybe none written yet) or was removed for good. */
     public boolean has(EntityId id) {
-        return entities.containsKey(id);
+        return entities.containsKey(id) || removedForGood.contains(id);
     }
 
-    /** True when the entity of this identifier was removed for good, without making its state. */
+    /**
+     * True when the entity was removed for good (a key picked up, an enemy beaten for ever):
+     * {@link EntityWorld#spawnMap} no longer makes it.
+     */
     public boolean isRemovedForGood(EntityId id) {
-        EntityState state = entities.get(id);
-        return state != null && state.isRemovedForGood();
+        return removedForGood.contains(id);
     }
 
-    /** The identifiers that have a state, in their order of creation, read-only. */
-    public Map<EntityId, EntityState> entities() {
+    /**
+     * See {@link #isRemovedForGood}; its values stay. An entity already in the world stays there:
+     * {@link Entity#removeForGood()} does both.
+     */
+    public EntityStates setRemovedForGood(EntityId id, boolean removed) {
+        Objects.requireNonNull(id, "id");
+        if (removed)
+            removedForGood.add(id);
+        else
+            removedForGood.remove(id);
+        return this;
+    }
+
+    /** The entities that have values, in their order of creation, read-only. */
+    public Map<EntityId, SavedValues> entities() {
         return Collections.unmodifiableMap(entities);
     }
 
+    /** The entities removed for good, in the order of their removal, read-only. */
+    public Set<EntityId> removedForGood() {
+        return Collections.unmodifiableSet(removedForGood);
+    }
+
     /** The maps that have values, in their order of creation, read-only. */
-    public Map<String, EntityState> maps() {
+    public Map<String, SavedValues> maps() {
         return Collections.unmodifiableMap(maps);
     }
 
@@ -71,47 +90,41 @@ public final class EntityStates {
     public void resetMap(String name) {
         maps.remove(name);
         entities.keySet().removeIf(id -> id.map().equals(name));
+        removedForGood.removeIf(id -> id.map().equals(name));
     }
 
     /** Forgets everything (a new game). */
     public void clear() {
-        global.clear();
         maps.clear();
         entities.clear();
+        removedForGood.clear();
     }
 
     // JSON
 
     /** The store in JSON (see the class), empty states left out. */
     public JSONObject toJson() {
-        JSONObject json = new JSONObject();
-        json.put("global", ValuesToJson(global));
         JSONObject mapsJson = new JSONObject();
-        for (Map.Entry<String, EntityState> entry : maps.entrySet()) {
+        for (Map.Entry<String, SavedValues> entry : maps.entrySet()) {
             if (!entry.getValue().isEmpty())
-                mapsJson.put(entry.getKey(), ValuesToJson(entry.getValue()));
+                mapsJson.put(entry.getKey(), SavedJson.ToJson(entry.getValue()));
         }
-        json.put("maps", mapsJson);
-        JSONObject entitiesJson = new JSONObject();
-        for (Map.Entry<EntityId, EntityState> entry : entities.entrySet()) {
-            EntityState state = entry.getValue();
-            if (state.isEmpty())
-                continue;
-            JSONObject entity = new JSONObject();
-            if (state.isRemovedForGood())
-                entity.put("removedForGood", true);
-            entity.put("values", ValuesToJson(state));
-            entitiesJson.put(entry.getKey().toString(), entity);
-        }
-        json.put("entities", entitiesJson);
-        return json;
-    }
 
-    private static JSONObject ValuesToJson(EntityState state) {
-        JSONObject json = new JSONObject();
-        for (Map.Entry<String, Object> entry : state.values().entrySet())
-            json.put(entry.getKey(), entry.getValue());
-        return json;
+        JSONObject entitiesJson = new JSONObject();
+        for (Map.Entry<EntityId, SavedValues> entry : entities.entrySet()) {
+            if (!entry.getValue().isEmpty())
+                entitiesJson.put(entry.getKey().toString(),
+                        new JSONObject().put("values", SavedJson.ToJson(entry.getValue())));
+        }
+        for (EntityId id : removedForGood) {
+            JSONObject entity = entitiesJson.optJSONObject(id.toString());
+            if (entity == null) {
+                entity = new JSONObject().put("values", new JSONObject());
+                entitiesJson.put(id.toString(), entity);
+            }
+            entity.put("removedForGood", true);
+        }
+        return new JSONObject().put("maps", mapsJson).put("entities", entitiesJson);
     }
 
     /**
@@ -123,44 +136,24 @@ public final class EntityStates {
     public static EntityStates FromJson(JSONObject json) {
         EntityStates states = new EntityStates();
         try {
-            ValuesFromJson(json.optJSONObject("global"), states.global);
-            JSONObject mapsJson = json.optJSONObject("maps");
-            if (mapsJson != null) {
-                for (String name : mapsJson.keySet())
-                    ValuesFromJson(mapsJson.getJSONObject(name), states.map(name));
-            }
-            JSONObject entitiesJson = json.optJSONObject("entities");
-            if (entitiesJson != null) {
-                for (String id : entitiesJson.keySet()) {
-                    JSONObject entity = entitiesJson.getJSONObject(id);
-                    EntityState state = states.of(EntityId.parse(id));
-                    state.setRemovedForGood(entity.optBoolean("removedForGood", false));
-                    ValuesFromJson(entity.optJSONObject("values"), state);
-                }
+            JSONObject mapsJson = SavedJson.Optional(json, "maps");
+            for (String name : mapsJson.keySet())
+                SavedJson.Read(mapsJson.getJSONObject(name), states.map(name));
+
+            JSONObject entitiesJson = SavedJson.Optional(json, "entities");
+            for (String key : entitiesJson.keySet()) {
+                JSONObject entity = entitiesJson.getJSONObject(key);
+                EntityId id = EntityId.parse(key);
+                if (entity.has("removedForGood") && entity.getBoolean("removedForGood"))
+                    states.setRemovedForGood(id, true);
+                JSONObject values = SavedJson.Optional(entity, "values");
+                if (!values.isEmpty())
+                    SavedJson.Read(values, states.of(id));
             }
         } catch (JSONException e) {
             throw new IllegalArgumentException("Not a store of entity states: " + e.getMessage(), e);
         }
         return states;
-    }
-
-    private static void ValuesFromJson(JSONObject json, EntityState state) {
-        if (json == null)
-            return;
-        for (String key : json.keySet()) {
-            Object value = json.get(key);
-            if (value instanceof Boolean)
-                state.setBool(key, (Boolean) value);
-            else if (value instanceof String)
-                state.setString(key, (String) value);
-            else if (value instanceof Integer)
-                state.setInt(key, (Integer) value);
-            else if (value instanceof Number)
-                state.setFloat(key, ((Number) value).floatValue());
-            else
-                throw new IllegalArgumentException("The value " + key + " is not a boolean, a number nor a string: "
-                        + value);
-        }
     }
 
     // Player data
@@ -199,6 +192,7 @@ public final class EntityStates {
 
     @Override
     public String toString() {
-        return "EntityStates (" + entities.size() + " entities, " + maps.size() + " maps)";
+        return "EntityStates (" + entities.size() + " entities, " + removedForGood.size() + " removed for good, "
+                + maps.size() + " maps)";
     }
 }

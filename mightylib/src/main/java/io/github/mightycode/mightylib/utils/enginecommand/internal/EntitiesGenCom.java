@@ -3,13 +3,14 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityId;
-import io.github.mightycode.mightylib.entities.EntityState;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.saves.SavedValues;
+import io.github.mightycode.mightylib.saves.internal.SavedJson;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandException;
@@ -25,7 +26,6 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -84,7 +84,7 @@ public final class EntitiesGenCom extends BaseCommand {
                                                 .executes("Send the signal with a value", this::signal)))))
                 .then(literal("state", "The persistent states of a world")
                         .option(worldOption())
-                        .executes("The global values, the maps and the entities that have a state", this::states)
+                        .executes("The maps and the entities that have a state", this::states)
                         .then(literal("reset", "Forget the values of a map and of its entities (the room as new)")
                                 .then(argument("map", suggest(this::mapNames), "Name of the map")
                                         .executes("Reset a map", this::reset)))
@@ -138,6 +138,8 @@ public final class EntitiesGenCom extends BaseCommand {
         for (EntityWorld world : worlds.get().worlds()) {
             names.addAll(world.states().maps().keySet());
             for (EntityId id : world.states().entities().keySet())
+                names.add(id.map());
+            for (EntityId id : world.states().removedForGood())
                 names.add(id.map());
         }
         return names;
@@ -275,7 +277,7 @@ public final class EntitiesGenCom extends BaseCommand {
         }
         data.put("links", links);
         if (entity.id() != null && entity.world().states().has(entity.id()))
-            data.put("state", StateJson(entity.world().states().of(entity.id())));
+            data.put("state", StateJson(entity.world().states(), entity.id()));
         Scheduler scheduler = EntitiesAccess.entityState().existingScheduler(entity);
         if (scheduler != null)
             data.put("scheduler", ScheduledText.Actions(scheduler));
@@ -316,7 +318,6 @@ public final class EntitiesGenCom extends BaseCommand {
         JSONObject json = states.toJson();
         StringBuilder message = new StringBuilder("States of ").append(world.name());
         if (map == null) {
-            message.append("\nglobal: ").append(json.getJSONObject("global"));
             for (String name : json.getJSONObject("maps").keySet())
                 message.append("\nmap ").append(name).append(": ").append(json.getJSONObject("maps").get(name));
         } else {
@@ -325,9 +326,11 @@ public final class EntitiesGenCom extends BaseCommand {
         }
         JSONObject entities = json.getJSONObject("entities");
         JSONObject kept = new JSONObject();
-        for (Map.Entry<EntityId, EntityState> entry : states.entities().entrySet()) {
-            String id = entry.getKey().toString();
-            if (!entities.has(id) || (map != null && !entry.getKey().map().equals(map)))
+        Set<EntityId> ids = new LinkedHashSet<>(states.entities().keySet());
+        ids.addAll(states.removedForGood());
+        for (EntityId entity : ids) {
+            String id = entity.toString();
+            if (!entities.has(id) || (map != null && !entity.map().equals(map)))
                 continue;
             kept.put(id, entities.get(id));
             message.append("\n").append(id).append(": ").append(entities.get(id));
@@ -417,12 +420,11 @@ public final class EntitiesGenCom extends BaseCommand {
                 .put("failure", script.failure() == null ? JSONObject.NULL : script.failure());
     }
 
-    private static JSONObject StateJson(EntityState state) {
-        JSONObject values = new JSONObject();
-        for (String key : state.keys())
-            values.put(key, state.get(key));
-        JSONObject json = new JSONObject().put("values", values);
-        if (state.isRemovedForGood())
+    private static JSONObject StateJson(EntityStates states, EntityId id) {
+        SavedValues values = states.entities().get(id);
+        JSONObject json = new JSONObject()
+                .put("values", values == null ? new JSONObject() : SavedJson.ToJson(values));
+        if (states.isRemovedForGood(id))
             json.put("removedForGood", true);
         return json;
     }
