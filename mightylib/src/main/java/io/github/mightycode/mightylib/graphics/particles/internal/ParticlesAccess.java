@@ -31,6 +31,14 @@ public final class ParticlesAccess {
         /** {@link Particles2D#stream}, its rates multiplied from its warm-up on. */
         ParticleStream stream(Particles2D particles, ParticleEffectData effect, float x, float y,
                               ParticleOptions options, float rate);
+
+        /**
+         * Starts again a stream stopped while what carries it slept, as if it had gone on: the births of the last
+         * seconds of its absence, up to the warm-up of each emitter, with their age; no burst, the durations go on.
+         *
+         * @param absence how long it slept, in seconds
+         */
+        void wake(ParticleStream stream, double absence);
     }
 
     private static final AccessSlot<IParticlesAccess> PARTICLES = new AccessSlot<>(Particles2D.class);

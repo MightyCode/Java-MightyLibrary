@@ -249,7 +249,129 @@ class EntityParticlesTest {
         world.clearActiveArea();
         for (int i = 0; i < 10; ++i)
             tick();
-        assertEquals(alive + 10, particles.aliveCount(), 1);
+        assertEquals(alive + 10, particles.aliveCount(), 1, "without warm-up, nothing is caught up");
+    }
+
+    private void sleep(int ticks) {
+        world.setActiveArea(1000, 1000, 10, 10);
+        for (int i = 0; i < ticks; ++i)
+            tick();
+        world.clearActiveArea();
+    }
+
+    // Seconds each particle of these emitters has lived, the oldest first
+    private float[] ages(String emitter) {
+        return Particles2DTestAccess.ages(particles, emitter);
+    }
+
+    @Test
+    void anEntityThatWakesHasTheParticlesItWouldHave() {
+        ParticleEffectData dust = effect("dust",
+                ParticleEmitter.builder().rate(60).warmUp(2).lifetime(1.5f).capacity(1000));
+        ParticleEffectData other = effect("other",
+                ParticleEmitter.builder().rate(60).warmUp(2).lifetime(1.5f).capacity(1000));
+        Entity awake = entity(0, 0);
+        awake.setAlwaysActive(true);
+        awake.add(new ParticleComponent(other));
+        entity(0, 0).add(new ParticleComponent(dust));
+        // Shorter than the warm-up, then much longer
+        for (int ticks : new int[]{1, 30, 1000}) {
+            tick();
+            sleep(ticks);
+            tick();
+            float[] expected = ages("other");
+            float[] found = ages("dust");
+            assertEquals(90, expected.length, 1);
+            assertEquals(expected.length, found.length, 1, "after " + ticks + " ticks");
+            for (int i = 0; i < Math.min(expected.length, found.length); ++i)
+                assertEquals(expected[expected.length - 1 - i], found[found.length - 1 - i], 1.5f * TICK, "particle " + i);
+        }
+    }
+
+    @Test
+    void anEffectWithoutWarmUpWakesWithoutParticles() {
+        entity(0, 0).add(new ParticleComponent(effect("trail",
+                ParticleEmitter.builder().rate(60).burst(5).lifetime(0.5f))));
+        tick();
+        assertEquals(6, particles.aliveCount(), 1);
+        sleep(100);
+        assertEquals(0, particles.aliveCount());
+        tick();
+        assertEquals(1, particles.aliveCount(), 1, "no burst again");
+        for (int i = 0; i < 9; ++i)
+            tick();
+        assertEquals(10, particles.aliveCount(), 1);
+    }
+
+    @Test
+    void aDurationGoesOnWhileItsEntitySleeps() {
+        ParticleEffectData puff = effect("puff",
+                ParticleEmitter.builder().rate(60).warmUp(1).duration(3).lifetime(1).capacity(1000));
+        entity(0, 0).add(new ParticleComponent(puff));
+        tick();
+        assertEquals(60, particles.aliveCount(), 1);
+        // A second of warm-up, then 2.5 seconds: it ended half a second ago
+        sleep(149);
+        tick();
+        assertEquals(30, particles.aliveCount(), 2);
+        for (int i = 0; i < 31; ++i)
+            tick();
+        assertEquals(0, particles.aliveCount());
+
+        // Ended for so long that nothing of it is left
+        entity(0, 0).add(new ParticleComponent(puff));
+        tick();
+        sleep(400);
+        tick();
+        assertEquals(0, particles.aliveCount());
+    }
+
+    @Test
+    void whatTheGameAsksWhileItsEntitySleepsIsKept() {
+        ParticleEffectData fire = effect("fire",
+                ParticleEmitter.builder().rate(60).burst(7).warmUp(1).lifetime(1).capacity(1000));
+        Entity entity = entity(0, 0);
+        ParticleComponent component = new ParticleComponent(fire);
+        entity.add(component);
+        tick();
+
+        // Stopped: nothing at its return
+        world.setActiveArea(1000, 1000, 10, 10);
+        tick();
+        component.stop();
+        sleep(100);
+        tick();
+        assertEquals(0, particles.aliveCount());
+        component.start();
+        tick();
+        assertEquals(8, particles.aliveCount(), 1, "started: its burst, without warm-up");
+
+        // Stopped then started: the same at its return
+        world.setActiveArea(1000, 1000, 10, 10);
+        tick();
+        component.stop();
+        component.start();
+        sleep(100);
+        tick();
+        assertEquals(8, particles.aliveCount(), 1);
+    }
+
+    @Test
+    void aPausedWorldCountsNoAbsence() {
+        entity(0, 0).add(new ParticleComponent(effect("dust",
+                ParticleEmitter.builder().rate(60).warmUp(5).lifetime(100).capacity(1000))));
+        tick();
+        int alive = particles.aliveCount();
+        world.setActiveArea(1000, 1000, 10, 10);
+        for (int i = 0; i < 6; ++i)
+            tick();
+        clock.setPaused(true);
+        for (int i = 0; i < 100; ++i)
+            tick();
+        clock.setPaused(false);
+        world.clearActiveArea();
+        tick();
+        assertEquals(alive + 7, particles.aliveCount(), 1);
     }
 
     @Test

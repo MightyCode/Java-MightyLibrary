@@ -110,6 +110,11 @@ public final class Particles2D implements IUpdatableDisplayable {
                                          ParticleOptions options, float rate) {
                 return particles.stream(effect, x, y, options, rate);
             }
+
+            @Override
+            public void wake(ParticleStream stream, double absence) {
+                stream.particles.wake(stream, absence);
+            }
         });
     }
 
@@ -1040,13 +1045,44 @@ public final class Particles2D implements IUpdatableDisplayable {
                 continue;
             // As if it had emitted for so long: each particle born then lives what it has lived since
             float warm = Math.min(emitter.warmUp(), emitter.duration());
-            float births = RateOf(emitter, stream) * warm;
-            int whole = (int) births;
-            for (int k = FirstOf(whole, options); k < whole; ++k)
-                born(poolOf(stream, run), stream.x(), stream.y(), options, warm - (k + 1) * warm / births, step);
-            run.pending = births - whole;
+            bornBefore(stream, run, warm, 0, step);
             run.elapsed = warm;
         }
+    }
+
+    // A stream stopped for these seconds goes on as if it had not been
+    private void wake(ParticleStream stream, double absence) {
+        refuseInCallback();
+        if (stream.closed || stream.emitting)
+            return;
+        resolve(stream);
+        stream.emitting = true;
+        float step = time != null ? time.fixedDeltaTime() : DEFAULT_STEP;
+        for (int i = 0; i < stream.runCount; ++i) {
+            ParticleStream.Run run = stream.runs[i];
+            ParticleEmitter emitter = run.state.emitter;
+            if (stream.effect.effect.isFollowUp(i) || emitter.rate() == 0 || run.isOver())
+                continue;
+            // Its duration may have ended meanwhile, so long ago
+            double ended = Math.max(0, absence - (emitter.duration() - run.elapsed));
+            run.elapsed += absence;
+            double seconds = Math.min(emitter.warmUp(), absence) - ended;
+            if (seconds > 0 && step > 0)
+                bornBefore(stream, run, (float) seconds, (float) ended, step);
+        }
+    }
+
+    // The births of an emitter during these seconds, that ended so long ago: each particle has lived what it has
+    // lived since
+    private void bornBefore(ParticleStream stream, ParticleStream.Run run, float seconds, float ended, float step) {
+        float births = RateOf(run.state.emitter, stream) * seconds;
+        float before = run.pending;
+        float total = before + births;
+        int whole = (int) total;
+        for (int k = FirstOf(whole, stream.options); k < whole; ++k)
+            born(poolOf(stream, run), stream.x(), stream.y(), stream.options,
+                    ended + (seconds - (k + 1 - before) * seconds / births), step);
+        run.pending = total - whole;
     }
 
     // The first of these births worth writing: over an area, those that a group cannot hold are left out

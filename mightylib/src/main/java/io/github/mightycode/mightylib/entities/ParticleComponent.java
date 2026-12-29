@@ -10,9 +10,11 @@ import java.util.Objects;
 
 /**
  * Carries a particle effect with its entity: a stream of the particles of its world ({@link EntityWorld#particles})
- * that follows the entity at each update, from its middle or an offset. An inactive entity no longer emits; a removed
- * one neither: its particles end their life where they are, but those placed from the emitter leave with it. The
- * stream starts once the effect is loaded, the entity active and the component not stopped.
+ * that follows the entity at each update, from its middle or an offset. An inactive entity no longer emits; active
+ * again, its effect goes on as if it had not stopped: the particles that would have been born in the last seconds, up
+ * to the warm-up of their emitter, are there. A removed one no longer emits: its particles end their life where they
+ * are, but those placed from the emitter leave with it. The stream starts once the effect is loaded, the entity active
+ * and the component not stopped.
  */
 public final class ParticleComponent extends EntityComponent {
     private final ParticleEffectData effect;
@@ -29,6 +31,10 @@ public final class ParticleComponent extends EntityComponent {
     private ParticleStream stream;
     // Stopped because its entity is inactive, not by the game
     private boolean asleep;
+    // Seconds of the world since then
+    private double absence;
+    // Stopped and started again by the game meanwhile: its effect starts at the beginning
+    private boolean restarts;
     // The version of the effect the particles refused, told once; -1 for none
     private int refusedVersion = -1;
 
@@ -82,9 +88,11 @@ public final class ParticleComponent extends EntityComponent {
 
     /** Emits again after a {@link #stop()}: the bursts of the effect are born again. Emits by default. */
     public ParticleComponent start() {
-        emitting = true;
         if (stream != null && !asleep)
             stream.start();
+        else if (!emitting)
+            restarts = true;
+        emitting = true;
         return this;
     }
 
@@ -136,10 +144,11 @@ public final class ParticleComponent extends EntityComponent {
             stream = null;
         }
         asleep = false;
+        restarts = false;
     }
 
     // Called by its world after each update of its entities, active or not: the stream goes where the entity is
-    void follow() {
+    void follow(float seconds) {
         Entity entity = entity();
         if (entity == null || world == null)
             return;
@@ -165,6 +174,7 @@ public final class ParticleComponent extends EntityComponent {
                         + e.getMessage());
                 return;
             }
+            restarts = false;
         }
         stream.setPosition(x, y);
         if (options == null)
@@ -173,10 +183,17 @@ public final class ParticleComponent extends EntityComponent {
         boolean sleeps = !entity.isActive();
         if (sleeps != asleep) {
             asleep = sleeps;
-            if (sleeps)
+            if (sleeps) {
                 stream.stop();
-            else if (emitting)
+                absence = 0;
+                restarts = false;
+            } else if (emitting && restarts) {
                 stream.start();
+            } else if (emitting) {
+                ParticlesAccess.particles().wake(stream, absence);
+            }
         }
+        if (sleeps)
+            absence += seconds;
     }
 }
