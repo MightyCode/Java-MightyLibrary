@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -40,6 +41,68 @@ public final class PointLight2D extends Light2D {
     /** A light brightening width x height world units around its position. */
     public PointLight2D(float width, float height) {
         setSize(width, height);
+    }
+
+    // The setters of Light2D with the type of this light: they chain with its own
+
+    @Override
+    public PointLight2D setPosition(float x, float y) {
+        super.setPosition(x, y);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setColor(Color4f color) {
+        super.setColor(color);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setIntensity(float intensity) {
+        super.setIntensity(intensity);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setAirIntensity(float airIntensity) {
+        super.setAirIntensity(airIntensity);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setShadows(boolean shadows) {
+        super.setShadows(shadows);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setShadowDepth(float depth) {
+        super.setShadowDepth(depth);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setOccluderLight(EOccluderLight2D occluderLight) {
+        super.setOccluderLight(occluderLight);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setShadowEdge(EShadowEdge2D shadowEdge) {
+        super.setShadowEdge(shadowEdge);
+        return this;
+    }
+
+    @Override
+    public PointLight2D setAnchor(ILightAnchor2D anchor) {
+        super.setAnchor(anchor);
+        return this;
     }
 
     /** The rectangle it brightens, in world units, centered on its position. */

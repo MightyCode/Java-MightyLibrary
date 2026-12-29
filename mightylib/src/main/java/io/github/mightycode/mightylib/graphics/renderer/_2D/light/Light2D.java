@@ -11,7 +11,8 @@ import org.joml.Vector4f;
  * A light of a 2D lighting (Lighting2D.add), drawn added into its light image at each frame: what is drawn after
  * with the camera of the lighting is brightened by it. Position in world units, color given in sRGB, intensity
  * multiplying it (above 1 allowed). Extensible: a subclass gives the box it lights (bounds, for the culling) and draws
- * itself (draw); PointLight2D is the one of the engine. Main thread.
+ * itself (draw); PointLight2D is the one of the engine. Its setters are redefined only to return the type of the
+ * subclass, so that they chain with its own (as PointLight2D does). Main thread.
  */
 public abstract class Light2D {
     private final Vector2f position = new Vector2f();
@@ -36,7 +37,7 @@ public abstract class Light2D {
     protected Light2D() {}
 
     /** Its position in world units, used when it has no anchor. */
-    public final Light2D setPosition(float x, float y) {
+    public Light2D setPosition(float x, float y) {
         position.set(x, y);
         return this;
     }
@@ -46,7 +47,7 @@ public abstract class Light2D {
     }
 
     /** Its color, given in sRGB (decoded to linear when drawn); the alpha is ignored. */
-    public final Light2D setColor(Color4f color) {
+    public Light2D setColor(Color4f color) {
         if (color == null)
             throw new IllegalArgumentException("The color of a light is not null");
         this.color.set(color.x, color.y, color.z, color.w);
@@ -59,7 +60,7 @@ public abstract class Light2D {
     }
 
     /** What its color is multiplied by: 0 or more, above 1 for a light brighter than its color. */
-    public final Light2D setIntensity(float intensity) {
+    public Light2D setIntensity(float intensity) {
         if (!(intensity >= 0f) || Float.isInfinite(intensity))
             throw new IllegalArgumentException("The intensity of a light is 0 or more: " + intensity);
         this.intensity = intensity;
@@ -74,7 +75,7 @@ public abstract class Light2D {
      * Its intensity in the air: drawn again, added over the view by Lighting2D.drawAir, with its color multiplied by
      * it (the glow of a light in a dusty room); 0 (the default) for none.
      */
-    public final Light2D setAirIntensity(float airIntensity) {
+    public Light2D setAirIntensity(float airIntensity) {
         if (!(airIntensity >= 0f) || Float.isInfinite(airIntensity))
             throw new IllegalArgumentException("The intensity of a light in the air is 0 or more: " + airIntensity);
         this.airIntensity = airIntensity;
@@ -86,7 +87,7 @@ public abstract class Light2D {
     }
 
     /** A light turned off is not drawn, and stays in its lighting. */
-    public final Light2D setEnabled(boolean enabled) {
+    public Light2D setEnabled(boolean enabled) {
         this.enabled = enabled;
         return this;
     }
@@ -100,7 +101,7 @@ public abstract class Light2D {
      * (a light without shadows costs no occlusion image). A light with shadows draws the occlusion image around its
      * box (bounds); without a box it is shadowed inside the view only.
      */
-    public final Light2D setShadows(boolean shadows) {
+    public Light2D setShadows(boolean shadows) {
         this.shadows = shadows;
         return this;
     }
@@ -116,7 +117,7 @@ public abstract class Light2D {
      * thinner occluder still has some light). 0 for walls whose face stays dark; negative (the default) for the depth
      * of its lighting (Lighting2D.setShadowDepth). Read by the look FADE only (setOccluderLight).
      */
-    public final Light2D setShadowDepth(float depth) {
+    public Light2D setShadowDepth(float depth) {
         if (Float.isNaN(depth) || Float.isInfinite(depth))
             throw new IllegalArgumentException("The shadow depth of a light is a number: " + depth);
         this.shadowDepth = depth;
@@ -129,7 +130,7 @@ public abstract class Light2D {
     }
 
     /** How its light looks in the occluders; null (the default): as its lighting says (Lighting2D.setOccluderLight). */
-    public final Light2D setOccluderLight(EOccluderLight2D occluderLight) {
+    public Light2D setOccluderLight(EOccluderLight2D occluderLight) {
         this.occluderLight = occluderLight;
         return this;
     }
@@ -140,7 +141,7 @@ public abstract class Light2D {
     }
 
     /** The edge of the shadows it casts; null (the default): as its lighting says (Lighting2D.setShadowEdge). */
-    public final Light2D setShadowEdge(EShadowEdge2D shadowEdge) {
+    public Light2D setShadowEdge(EShadowEdge2D shadowEdge) {
         this.shadowEdge = shadowEdge;
         return this;
     }
@@ -151,7 +152,7 @@ public abstract class Light2D {
     }
 
     /** What gives its position when the image is drawn (null: its own position). */
-    public final Light2D setAnchor(ILightAnchor2D anchor) {
+    public Light2D setAnchor(ILightAnchor2D anchor) {
         this.anchor = anchor;
         return this;
     }

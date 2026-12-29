@@ -7,6 +7,9 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 // The values of a light, its box, its anchor read when the image is drawn, the lights drawn while some are added or
@@ -57,6 +60,24 @@ class Light2DTest {
         assertEquals(0f, light.getAirIntensity());
         assertEquals(0.5f, light.setAirIntensity(0.5f).getAirIntensity());
         assertEquals(0.214f, Light2D.ToLinear(0.5f), 1e-3f);
+    }
+
+    @Test
+    void theCommonSettersChainWithItsOwn() {
+        PointLight2D light = new PointLight2D(8f, 8f).setColor(new Color4f(1f, 0.5f, 0f, 1f)).setIntensity(1.5f)
+                .setPosition(3f, 4f).setFalloff(1f);
+        assertEquals(1.5f, light.getIntensity());
+        assertEquals(4f, light.getPosition().y());
+        assertEquals(1f, light.getFalloff());
+
+        // One added to Light2D is redefined too
+        for (Method setter : Light2D.class.getDeclaredMethods()) {
+            if (!Modifier.isPublic(setter.getModifiers()) || setter.getReturnType() != Light2D.class)
+                continue;
+            Method own = assertDoesNotThrow(() -> PointLight2D.class.getMethod(setter.getName(),
+                    setter.getParameterTypes()));
+            assertEquals(PointLight2D.class, own.getReturnType(), setter.getName());
+        }
     }
 
     @Test
