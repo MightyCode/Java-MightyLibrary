@@ -166,17 +166,40 @@ class EngineOptionsTest {
     }
 
     @Test
-    void aFileOfInvalidJsonIsCopiedThenWrittenAgain() throws IOException {
+    void aFileOfInvalidJsonIsPutAsideAtTheNextChange() throws IOException {
         write(PLAYER_FILE, "{\"lives\": 5");
         EngineOptions options = start(ALL);
         assertEquals(3, options.get(LIVES));
+        // Nothing is written by the reading
         workers.runAll();
         assertEquals("{\"lives\": 5", Files.readString(folder.resolve(PLAYER_FILE)));
-        assertEquals("{\"lives\": 5", Files.readString(folder.resolve(PLAYER_FILE + ".invalid")));
+        assertFalse(Files.exists(folder.resolve(PLAYER_FILE + ".invalid")));
 
         options.set(LIVES, 4);
         assertEquals(4, read(PLAYER_FILE).getInt("lives"));
+        assertEquals("{\"lives\": 5", Files.readString(folder.resolve(PLAYER_FILE + ".invalid")));
         assertEquals(4, start(ALL).get(LIVES));
+    }
+
+    @Test
+    void aDamagedFileGivesTheValuesBeforeTheLastChange() throws IOException {
+        EngineOptions options = start(ALL);
+        options.set(LIVES, 5);
+        workers.runAll();
+        options.set(SUBTITLES, false);
+        workers.runAll();
+        write(PLAYER_FILE, "{\"lives\": ");
+
+        options = start(ALL);
+        assertEquals(5, options.get(LIVES));
+        assertEquals(true, options.get(SUBTITLES));
+        // The next change starts from them, the copy stays until a valid file replaces it
+        options.set(VOLUME, 0f);
+        assertEquals(5, read(PLAYER_FILE).getInt("lives"));
+        assertEquals(5, read(PLAYER_FILE + ".bak").getInt("lives"));
+        options = start(ALL);
+        assertEquals(5, options.get(LIVES));
+        assertEquals(0f, options.get(VOLUME));
     }
 
     // A folder in the place of the file: the system refuses to read it, as without the rights

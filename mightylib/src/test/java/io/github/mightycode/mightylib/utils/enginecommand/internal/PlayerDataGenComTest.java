@@ -27,9 +27,13 @@ class PlayerDataGenComTest {
     private final ManualExecutor executor = new ManualExecutor();
 
     private static CommandResult execute(PlayerData data) {
+        return execute(data, "playerdata");
+    }
+
+    private static CommandResult execute(PlayerData data, String line) {
         Commands commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
         commands.register(new PlayerDataGenCom(() -> data), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
-        return commands.execute("playerdata");
+        return commands.execute(line);
     }
 
     @Test
@@ -68,6 +72,30 @@ class PlayerDataGenComTest {
         JSONObject failure = resultData.getJSONArray("failures").getJSONObject(0);
         assertEquals("blocker/x.json", failure.getString("path"));
         assertTrue(failure.has("message") && failure.has("date"));
+    }
+
+    @Test
+    void theFilesOfAFolder() {
+        PlayerData data = PlayerDataTestAccess.withExecutor(folder, executor);
+        data.write("saves/slot1.json", "{}");
+        data.write("window.json", "12345");
+        executor.runAll();
+        // Not written yet: its size is the one to come
+        data.write("saves/slot2.json", "{  }");
+
+        CommandResult result = execute(data, "playerdata list saves");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertEquals("2 file(s) in saves\n  saves/slot1.json  2 bytes\n  saves/slot2.json  4 bytes", result.getMessage());
+        assertEquals("saves", result.getData().getString("folder"));
+        JSONObject file = result.getData().getJSONArray("files").getJSONObject(1);
+        assertEquals("saves/slot2.json", file.getString("path"));
+        assertEquals(4, file.getLong("size"));
+
+        result = execute(data, "playerdata list");
+        assertEquals("1 file(s) in " + data.folder() + "\n  window.json  5 bytes", result.getMessage());
+        assertEquals("No file(s) in nowhere", execute(data, "playerdata list nowhere").getMessage());
+        assertFalse(execute(data, "playerdata list ../x").isSuccess());
+        assertFalse(execute(data, "playerdata list window.json").isSuccess());
     }
 
     @Test
