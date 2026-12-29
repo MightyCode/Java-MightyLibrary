@@ -1,0 +1,335 @@
+{
+ "compressionlevel": -1,
+ "width": 88,
+ "height": 20,
+ "infinite": false,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "map",
+ "version": "1.10",
+ "nextlayerid": 4,
+ "nextobjectid": 14,
+ "properties": [
+  {
+   "name": "Title",
+   "type": "string",
+   "value": "The factory of LuaScripts2D: its machines are scripts, its steam fills objects without script"
+  },
+  {
+   "name": "pixelsPerUnit",
+   "type": "int",
+   "value": 1
+  }
+ ],
+ "tilesets": [],
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Ground",
+   "objects": [
+    {
+     "id": 8,
+     "name": "floor",
+     "type": "",
+     "x": 0,
+     "y": 0,
+     "width": 1408,
+     "height": 320,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/ground"
+      },
+      {
+       "name": "Tile",
+       "type": "int",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "left wall",
+     "type": "",
+     "x": 304,
+     "y": 128,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/ground"
+      },
+      {
+       "name": "Tile",
+       "type": "int",
+       "value": 11
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "right wall",
+     "type": "",
+     "x": 528,
+     "y": 128,
+     "width": 96,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/ground"
+      },
+      {
+       "name": "Tile",
+       "type": "int",
+       "value": 11
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 2,
+   "name": "Machines",
+   "objects": [
+    {
+     "id": 1,
+     "name": "left leaf",
+     "type": "",
+     "x": 400,
+     "y": 128,
+     "width": 64,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/door"
+      },
+      {
+       "name": "Travel",
+       "type": "int",
+       "value": -64
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "right leaf",
+     "type": "",
+     "x": 464,
+     "y": 128,
+     "width": 64,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/door"
+      },
+      {
+       "name": "Travel",
+       "type": "int",
+       "value": 64
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "lever",
+     "type": "",
+     "x": 456,
+     "y": 232,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/lever"
+      },
+      {
+       "name": "Left",
+       "type": "object",
+       "value": 1
+      },
+      {
+       "name": "Right",
+       "type": "object",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "short belt",
+     "type": "",
+     "x": 32,
+     "y": 32,
+     "width": 48,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/belt"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "belt",
+     "type": "",
+     "x": 32,
+     "y": 64,
+     "width": 120,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/belt"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "long belt",
+     "type": "",
+     "x": 32,
+     "y": 96,
+     "width": 224,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/belt"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "grating",
+     "type": "",
+     "x": 32,
+     "y": 144,
+     "width": 160,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "demo/factory/grating"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 3,
+   "name": "Steam",
+   "objects": [
+    {
+     "id": 11,
+     "name": "grating steam",
+     "type": "Steam",
+     "x": 32,
+     "y": 144,
+     "width": 160,
+     "height": 96,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Particles",
+       "type": "string",
+       "value": "demoSteam"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "vent",
+     "type": "Steam",
+     "x": 224,
+     "y": 208,
+     "width": 48,
+     "height": 48,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Particles",
+       "type": "string",
+       "value": "demoSteam"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "name": "far hall",
+     "type": "Steam",
+     "x": 848,
+     "y": 80,
+     "width": 512,
+     "height": 160,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Particles",
+       "type": "string",
+       "value": "demoSteam"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

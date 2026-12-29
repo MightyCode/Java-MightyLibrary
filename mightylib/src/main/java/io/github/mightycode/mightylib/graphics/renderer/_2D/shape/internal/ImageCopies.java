@@ -10,6 +10,11 @@ import org.joml.Vector4f;
 
 import java.util.Arrays;
 
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.CornerX;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.CornerY;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.QUAD_INDICES;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.QuadArrays.VERTICES;
+
 /**
  * The copies of a repeated image, a quad for each one in view: found (find), limited (limit), then written in a batch
  * or in the mesh of a renderer drawn alone. Not GL_REPEAT: the parameters of a texture are shared with its other
@@ -20,9 +25,6 @@ import java.util.Arrays;
 public final class ImageCopies {
     /** More copies than this are not drawn (a tiny image zoomed out). */
     public static final int MAX_COPIES = 1 << 16;
-
-    private static final int VERTICES = 4;
-    private static final int[] QUAD_INDICES = {0, 1, 2, 2, 0, 3};
 
     // The size of a copy, and the part of the texture it shows
     private float width, height;
@@ -44,10 +46,8 @@ public final class ImageCopies {
     private final float[] column = new float[4], row = new float[4];
 
     // The mesh of a renderer drawn alone, and what it was built for
-    private int positionIndex, textureIndex, regionIndex;
     private final float[] wanted = new float[14], built = new float[14];
-    private float[] positions = {}, textures = {}, regions = {};
-    private int[] indices = {};
+    private final QuadArrays quads = new QuadArrays();
 
     /** The size of a copy, in the local space of the renderer. */
     public void setSize(float width, float height) {
@@ -183,15 +183,6 @@ public final class ImageCopies {
         }
     }
 
-    // Corners in the order of the tiles: left top, left bottom, right bottom, right top
-    private static int CornerX(int corner) {
-        return corner < 2 ? 0 : 1;
-    }
-
-    private static int CornerY(int corner) {
-        return corner == 1 || corner == 2 ? 1 : 0;
-    }
-
     private void readColumn(int index) {
         Side(startX, index, width, cut, cutLeft, cutRight, left, right, column);
     }
@@ -229,23 +220,13 @@ public final class ImageCopies {
 
     /** Adds what the copies need to an empty mesh; once, before sendTo. */
     public void prepare(Mesh mesh) {
-        mesh.setEboStorage(Mesh.DYNAMIC_STORE);
-        mesh.setEbo(new int[0]);
-        positionIndex = mesh.addVboFloat(new float[0], 2, Mesh.DYNAMIC_STORE);
-        textureIndex = mesh.addVboFloat(new float[0], 2, Mesh.DYNAMIC_STORE);
-        regionIndex = mesh.addVboFloat(Mesh.COMMON_TEXTURE_REGION_CHANNEL, new float[0], 4, Mesh.DYNAMIC_STORE);
+        quads.prepare(mesh);
     }
 
     /** Sends the copies found to the mesh, when they are not those it holds. */
     public void sendTo(Mesh mesh) {
-        boolean resized = positions.length != count() * VERTICES * 2;
-        if (!build())
-            return;
-        if (resized)
-            mesh.setEbo(indices);
-        mesh.updateVbo(positions, positionIndex);
-        mesh.updateVbo(textures, textureIndex);
-        mesh.updateVbo(regions, regionIndex);
+        if (build())
+            quads.send(mesh);
     }
 
     // Computes the vertices of the copies found, false when they are those computed last
@@ -269,8 +250,8 @@ public final class ImageCopies {
         System.arraycopy(wanted, 0, built, 0, wanted.length);
 
         int copies = (int) count();
-        if (positions.length != copies * VERTICES * 2)
-            resize(copies);
+        quads.resize(copies);
+        float[] positions = quads.positions, textures = quads.textures, regions = quads.regions;
         for (int copy = 0; copy < copies; ++copy) {
             readColumn(copy % (int) columns);
             readRow(copy / (int) columns);
@@ -289,27 +270,16 @@ public final class ImageCopies {
         return true;
     }
 
-    private void resize(int copies) {
-        positions = new float[copies * VERTICES * 2];
-        textures = new float[copies * VERTICES * 2];
-        regions = new float[copies * VERTICES * 4];
-        indices = new int[copies * QUAD_INDICES.length];
-        for (int copy = 0; copy < copies; ++copy) {
-            for (int index = 0; index < QUAD_INDICES.length; ++index)
-                indices[copy * QUAD_INDICES.length + index] = copy * VERTICES + QUAD_INDICES[index];
-        }
-    }
-
     // The vertices of the last build, a pair for each corner of each copy
     float[] positions() {
-        return positions;
+        return quads.positions;
     }
 
     float[] textures() {
-        return textures;
+        return quads.textures;
     }
 
     float[] regions() {
-        return regions;
+        return quads.regions;
     }
 }

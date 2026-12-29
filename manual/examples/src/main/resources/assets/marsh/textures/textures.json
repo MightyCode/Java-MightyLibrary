@@ -1,0 +1,5 @@
+{
+    "textures": {
+        "marshTiles": { "file": "marshTiles.png", "qualityType": "pixelart", "pixelsPerUnit": 16 }
+    }
+}

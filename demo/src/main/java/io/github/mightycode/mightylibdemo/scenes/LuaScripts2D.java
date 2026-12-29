@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -13,28 +14,38 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.BounceCounterService;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.main.WorldView;
+import io.github.mightycode.mightylibdemo.scenes.luascripts.FactoryZone;
 import io.github.mightycode.mightylibdemo.scenes.luascripts.LuaOrbits;
 import org.joml.Vector2f;
 
 import java.util.Locale;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_K;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 
 /**
- * Scripts in Lua: the squares are placed at each tick by the function position(index, time) of the script
+ * Scripts in Lua, in two zones. Orbits: the squares are placed at each tick by the function position(index, time) of the script
  * scripts/demo/orbits.lua (two values returned), which requires scripts/demo/shapes.lua and calls demo.bounce(index),
  * a function of Java the plugin of the demo registers, each time a square starts a new turn. F calls a script that
  * fails, L one that never ends (stopped by the budget of instructions of a call): the error is shown and logged, the
  * scene goes on. The status shows the calls in each direction and the time spent in Lua per tick, and the memory of
- * the state. ESCAPE goes back to the menu.
- * Check: python tools/scenario.py "scene LuaScripts2D" wait-loaded "?lua info" "?lua eval 1 + 1"
- * "input key hold D" "?camera" "leakcheck LuaScripts2D"
+ * the state. Factory (FactoryZone): a workshop of Tiled whose machines are scripts drawn by repeated tiles and whose
+ * steam fills objects of the map; K pulls its lever, that opens a door even out of the view. ESCAPE goes back to the
+ * menu.
+ * Check: python tools/scenario.py "scene LuaScripts2D" wait-loaded "?lua info" "?lua eval 1 + 1" "zone factory"
+ * "input key K" "?particles" "?gl summary" "leakcheck LuaScripts2D"
  */
 public class LuaScripts2D extends Scene {
     private static final float SIDE = 26f;
     // Seconds between two writings of the status
     private static final float STATUS_PERIOD = 0.25f;
+
+    // The box of the largest orbit, its squares included
+    private static final float ORBITS_WIDTH = 2 * 340 + SIDE;
+    private static final float ORBITS_HEIGHT = 2 * 204 + SIDE;
 
     private static final String CAPTION = "Lua scripts: scripts/demo/orbits.lua gives the position of each square at "
             + "each tick";
@@ -46,6 +57,7 @@ public class LuaScripts2D extends Scene {
     private Text status;
     private String statusShown = "";
     private float statusAge = STATUS_PERIOD;
+    private final WorldView worldView = new WorldView();
 
     private final Color4f[] colors = new Color4f[LuaOrbits.COUNT];
     private final Vector2f center = new Vector2f();
@@ -57,24 +69,36 @@ public class LuaScripts2D extends Scene {
     }
 
     private DemoHelp demoHelp;
+    private DemoZones zones;
+    private FactoryZone factory;
 
     @Override
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this);
         demoHelp.keys(demoHelp.key(GLFW_KEY_F) + " calls a script that fails",
                         demoHelp.key(GLFW_KEY_L) + " calls a script that never ends, stopped by the budget of "
-                                + "instructions of a call (tweak scripting.budget)")
+                                + "instructions of a call (tweak scripting.budget)",
+                        demoHelp.key(GLFW_KEY_K) + " pulls the lever: the door slides into its walls (factory)")
                 .commands("lua info",
                         "lua eval",
                         "lua gc",
-                        "reload ScriptData demo/orbits");
+                        "reload ScriptData demo/orbits",
+                        "particles");
 
-        DemoCamera.free(this);
+        zones = DemoZones.of(this, DemoCamera.free(this)).titlesOnPlates();
         setClearColor(0.08f, 0.09f, 0.13f);
         center.set(context().getWindow().getInfo().getVirtualSizeRef()).mul(0.5f);
 
         orbits = new LuaOrbits(engine());
         bounces = engine().service(BounceCounterService.KEY);
+
+        zones.place("orbits", center.x - ORBITS_WIDTH / 2, center.y - ORBITS_HEIGHT / 2, ORBITS_WIDTH, ORBITS_HEIGHT);
+        float factoryX = center.x + ORBITS_WIDTH;
+        float factoryY = center.y - FactoryZone.HEIGHT / 2;
+        factory = new FactoryZone(resources().getResource(TileMap.class, FactoryZone.MAP), factoryX, factoryY);
+        factory.follow(camera2D());
+        zones.place("factory", factoryX, factoryY, FactoryZone.WIDTH, FactoryZone.HEIGHT)
+                .status("factory", factory::status);
 
         square = new RectangleRenderer("colorShape2D");
         for (int index = 0; index < colors.length; ++index) {
@@ -106,7 +130,10 @@ public class LuaScripts2D extends Scene {
             orbits.runFaulty();
         if (context().getKeyboardManager().keyPressed(GLFW_KEY_L))
             orbits.runForever();
+        if (context().getKeyboardManager().keyPressed(GLFW_KEY_K))
+            factory.pullLever();
 
+        factory.world().update();
         orbits.tick(GameTime.DeltaTime());
 
         statusAge += GameTime.DeltaTime();
@@ -148,8 +175,15 @@ public class LuaScripts2D extends Scene {
             square.display();
         }
 
-        caption.display();
-        status.display();
+        factory.world().draw();
+        zones.display();
+
+        // The texts of the orbits, only over them
+        worldView.read(camera2D());
+        if (worldView.center().x < center.x + ORBITS_WIDTH / 2) {
+            caption.display();
+            status.display();
+        }
 
         demoHelp.display();
         setAndDisplayRealScene();
@@ -163,6 +197,7 @@ public class LuaScripts2D extends Scene {
         if (orbits == null)
             return;
         orbits.close();
+        factory.close();
         square.unload();
         caption.unload();
         status.unload();

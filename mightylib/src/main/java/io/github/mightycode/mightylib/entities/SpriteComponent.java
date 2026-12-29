@@ -7,6 +7,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -160,6 +162,20 @@ public final class SpriteComponent extends EntityComponent {
         DrawnPlace(renderer, entity, offsetX, offsetY, drawn);
         PlaceRenderer(renderer, entity, drawn.x, drawn.y);
         renderer.display();
+    }
+
+    /*
+     * What a component that makes its renderer itself needs: the 2D camera of the current view.
+     * what: the component and what it draws, for the message of the IllegalStateException without one
+     */
+    static void RequireCamera2D(String what) {
+        IView view = Views.current();
+        try {
+            view.camera2D();
+        } catch (IllegalStateException e) {
+            throw new IllegalStateException(what + " needs the 2D camera of a view: make it in the code of a launched "
+                    + "scene, not out of it (" + e.getMessage() + ")", e);
+        }
     }
 
     // The drawn corner of the entity plus the offset and its shake, rounded to the pixel of the camera of the renderer

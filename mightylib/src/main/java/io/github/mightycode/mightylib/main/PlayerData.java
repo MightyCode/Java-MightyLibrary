@@ -7,30 +7,31 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 
 /**
@@ -39,9 +40,12 @@ import java.util.regex.Pattern;
  * A path that leaves the folder is refused: the game writes nowhere else.
  *
  * <p>write and delete run on a worker; a file is written atomically (a temporary file next to it, then renamed), so
- * it is never half written. For each file the operations keep their order and only the latest one requested is
- * done: the futures of the operations it replaced complete with it. Two files are independent. read and exists
- * answer at once and see an operation still waiting (its content, or no file for a delete). Any thread.
+ * it is never half written; one that another program holds open is tried again, for one second at most. For each file
+ * the operations keep their order and only the latest one requested is done: the futures of the operations it replaced
+ * complete with it. Two files are independent. read and exists answer at once and see an operation still waiting (its
+ * content, or no file for a delete). Any thread.
+ *
+ * <p>A file whose loss matters (a save) is better kept by {@link #safeFile}: its last valid version stays next to it.
  *
  * <p>The futures complete on a worker: what the game chains to them (thenRun, whenComplete…) runs there, or at once
  * on the calling thread if the future is already done. To touch the scene or OpenGL, go back to the main thread
@@ -58,6 +62,7 @@ public final class PlayerData {
 
     private final Path folder;
     private final Executor executor;
+    private final PlayerFiles disk;
 
     private final Object lock = new Object();
     // Guarded by lock: the files with an operation waiting or being done
@@ -77,8 +82,14 @@ public final class PlayerData {
 
     // The engine: its own workers. Tests: an executor that runs the operations when the test wants
     PlayerData(Path folder, Executor executor) {
+        this(folder, executor, new PlayerFiles());
+    }
+
+    // Tests: a disk that refuses what the test wants
+    PlayerData(Path folder, Executor executor, PlayerFiles disk) {
         this.folder = Objects.requireNonNull(folder, "folder").toAbsolutePath().normalize();
         this.executor = Objects.requireNonNull(executor, "executor");
+        this.disk = Objects.requireNonNull(disk, "disk");
     }
 
     // The folder, absolute and normalized (it may not exist yet)
@@ -118,29 +129,55 @@ public final class PlayerData {
     // ---- Writing ----
 
     /**
-     * Writes this text (UTF-8) in the file, its folders created. The future completes once the file holds this
+     * Writes this text (UTF-8) in the file, its folders created. A name like "x.12.tmp" (digits, then .tmp) is refused
+     * (IllegalArgumentException): the one of the temporary files. The future completes once the file holds this
      * content or a newer one; it fails with the IOException (and a WARNING) if the file can't be written. It
      * completes on a worker: go back to the main thread (MainThread.Execute) for the scene or OpenGL.
      */
     public CompletableFuture<Void> write(String path, String content) {
         Objects.requireNonNull(content, "content");
-        return request(path, content.getBytes(StandardCharsets.UTF_8));
+        return requestWrite(path, content.getBytes(StandardCharsets.UTF_8));
     }
 
     // The same with bytes, copied at the call
     public CompletableFuture<Void> write(String path, byte[] content) {
         Objects.requireNonNull(content, "content");
-        return request(path, content.clone());
+        return requestWrite(path, content.clone());
     }
 
     // Deletes the file (nothing to delete: completes normally); fails and completes on a worker like write
     public CompletableFuture<Void> delete(String path) {
-        return request(path, null);
+        return request(resolve(path), null, null);
     }
 
-    private CompletableFuture<Void> request(String path, byte[] content) {
+    /**
+     * This file with its last valid version kept next to it ("slot1.json.bak"), the check saying what is valid
+     * ({@link IContentCheck#JSON}). Nothing is read nor written here. For a same file, always the same check.
+     * @throws IllegalArgumentException for a path that {@link #resolve} or write refuses, or that ends with ".bak" or
+     *                                  ".invalid", the files kept next to another one
+     */
+    public SafeFile safeFile(String path, IContentCheck check) {
+        Objects.requireNonNull(check, "check");
         Path file = resolve(path);
-        Operation operation = new Operation(logical(file), content);
+        refuseTemporary(file);
+        // Windows ignores the case
+        String name = PlayerFiles.Name(file).toLowerCase(Locale.ROOT);
+        if (name.endsWith(PlayerFiles.BACKUP) || name.endsWith(PlayerFiles.INVALID))
+            throw new IllegalArgumentException("The path of a safe file can't end with " + PlayerFiles.BACKUP + " or "
+                    + PlayerFiles.INVALID + " ->" + path + "<-");
+
+        return new SafeFile(this, file, logical(file), check);
+    }
+
+    private CompletableFuture<Void> requestWrite(String path, byte[] content) {
+        Path file = resolve(path);
+        refuseTemporary(file);
+        return request(file, content, null);
+    }
+
+    // A null content: a delete. The check: of a SafeFile, whose copies follow the file; null for the file alone
+    CompletableFuture<Void> request(Path file, byte[] content, IContentCheck check) {
+        Operation operation = new Operation(logical(file), content, check);
         CompletableFuture<Void> future = new CompletableFuture<>();
 
         // The log of the engine is written there (LogFile): a write of the game would mix with it or be rotated away
@@ -158,8 +195,11 @@ public final class PlayerData {
             if (!closed) {
                 queue = files.computeIfAbsent(file, key -> new FileQueue());
                 // The replaced operation is never done: its futures complete with this one
-                if (queue.next != null)
+                if (queue.next != null) {
                     operation.futures.addAll(queue.next.futures);
+                    // Except the copies of a deleted SafeFile: they would become the ones of the new file
+                    operation.copiesFirst = queue.next.deletesCopies();
+                }
                 operation.futures.add(future);
                 queue.next = operation;
 
@@ -187,6 +227,13 @@ public final class PlayerData {
         }
 
         return future;
+    }
+
+    // It would be hidden, then deleted with the abandoned ones
+    private void refuseTemporary(Path file) {
+        if (PlayerFiles.IsTemporary(file))
+            throw new IllegalArgumentException("A path of the player data can't be the one of a temporary file "
+                    + "(<name>.<digits>.tmp) ->" + logical(file) + "<-");
     }
 
     // The executor refused the task: nothing will do the operations of the file
@@ -222,10 +269,7 @@ public final class PlayerData {
 
             Exception failure = null;
             try {
-                if (operation.content == null)
-                    Files.deleteIfExists(file);
-                else
-                    WriteAtomically(file, operation.content);
+                execute(file, operation);
             } catch (IOException | RuntimeException e) {
                 failure = e;
             }
@@ -246,6 +290,22 @@ public final class PlayerData {
         }
     }
 
+    private void execute(Path file, Operation operation) throws IOException {
+        if (operation.copiesFirst)
+            disk.deleteSafe(file);
+
+        if (operation.check == null) {
+            if (operation.content == null)
+                disk.delete(file);
+            else
+                disk.write(file, operation.content);
+        } else if (operation.content == null) {
+            disk.deleteSafe(file);
+        } else {
+            disk.writeSafe(file, operation.content, operation.check);
+        }
+    }
+
     // Under lock
     private void addFailure(Operation operation, Exception failure) {
         JSONObject entry = new JSONObject();
@@ -260,37 +320,6 @@ public final class PlayerData {
 
     private static String Describe(Exception failure) {
         return failure.getClass().getSimpleName() + (failure.getMessage() == null ? "" : ": " + failure.getMessage());
-    }
-
-    /**
-     * A temporary file next to it, forced to the disk, then renamed: the file is never half written, even when the
-     * system stops (a power cut) right after. Its folders are created.
-     * @throws IOException if it can't be written (a root, a file in the place of a folder, no right, disk full)
-     */
-    static void WriteAtomically(Path file, byte[] content) throws IOException {
-        Path absolute = file.toAbsolutePath();
-        Path parent = absolute.getParent();
-        Path name = absolute.getFileName();
-        if (parent == null || name == null)
-            throw new IOException("A root is not a file: " + file);
-        Files.createDirectories(parent);
-        Path temporary = Files.createTempFile(parent, name.toString(), ".tmp");
-        try {
-            // The content on the disk before the renaming: else the system may keep the new name with no content
-            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                ByteBuffer buffer = ByteBuffer.wrap(content);
-                while (buffer.hasRemaining())
-                    channel.write(buffer);
-                channel.force(true);
-            }
-            try {
-                Files.move(temporary, absolute, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
     }
 
     // ---- Reading ----
@@ -309,6 +338,11 @@ public final class PlayerData {
                 return waiting.content == null ? Optional.empty() : Optional.of(waiting.content.clone());
         }
 
+        return ReadFile(file);
+    }
+
+    // The disk alone; empty if there is no file
+    static Optional<byte[]> ReadFile(Path file) throws IOException {
         try {
             return Optional.of(Files.readAllBytes(file));
         } catch (NoSuchFileException e) {
@@ -331,6 +365,63 @@ public final class PlayerData {
         }
 
         return Files.isRegularFile(file);
+    }
+
+    /**
+     * The paths of the files directly in this folder ("saves", or "" for the folder of the player), sorted, for the
+     * other methods: the file an operation waiting will write is there, the one a delete waiting will remove is not.
+     * Neither the folders nor the temporary files of the writes. Empty if the folder does not exist.
+     * @throws IOException if it can't be read, or is a file
+     * @throws IllegalArgumentException for a path that {@link #resolve} refuses
+     */
+    public List<String> list(String folder) throws IOException {
+        Objects.requireNonNull(folder, "folder");
+        Path listed = folder.isEmpty() ? this.folder : resolve(folder);
+
+        // Before the disk: an operation finished between the two is then seen in both, never in none
+        Set<Path> written = new HashSet<>();
+        Set<Path> deleted = new HashSet<>();
+        synchronized (lock) {
+            for (Map.Entry<Path, FileQueue> entry : files.entrySet()) {
+                Path file = entry.getKey();
+                if (!listed.equals(file.getParent()))
+                    continue;
+
+                Operation waiting = latest(file);
+                if (waiting != null)
+                    (waiting.content == null ? deleted : written).add(file);
+                if (entry.getValue().deletesCopies()) {
+                    deleted.add(PlayerFiles.Backup(file));
+                    deleted.add(PlayerFiles.Invalid(file));
+                }
+            }
+        }
+
+        // Paths, not names: Windows ignores the case. The name on the disk is the one kept
+        Set<Path> found = new HashSet<>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(listed)) {
+            for (Path entry : entries) {
+                if (!PlayerFiles.IsTemporary(entry) && Files.isRegularFile(entry))
+                    found.add(entry);
+            }
+        } catch (NoSuchFileException e) {
+            // No folder yet: only what a write waiting will create
+            found.clear();
+        } catch (DirectoryIteratorException e) {
+            throw e.getCause();
+        }
+        found.removeAll(deleted);
+        found.addAll(written);
+
+        return found.stream().map(this::logical).sorted().collect(Collectors.toList());
+    }
+
+    // Of SafeFile: what is asked on this file and not finished
+    Waiting waiting(Path file) {
+        synchronized (lock) {
+            FileQueue queue = files.get(file);
+            return new Waiting(latest(file), queue != null && queue.deletesCopies());
+        }
     }
 
     // Under lock: the latest operation requested on the file and not finished, null if none
@@ -422,6 +513,24 @@ public final class PlayerData {
         return folder.relativize(file).toString().replace(File.separatorChar, '/');
     }
 
+    static final class Waiting {
+        // An operation waits or runs: the file will hold the content, or be deleted if it is null
+        final boolean asked;
+        // Never changed: not copied
+        final byte[] content;
+        // The one that accepted the content, null for a write without check
+        final IContentCheck check;
+        // The files kept next to it are deleted, even if they are still on the disk
+        final boolean deletesCopies;
+
+        private Waiting(Operation latest, boolean deletesCopies) {
+            asked = latest != null;
+            content = latest == null ? null : latest.content;
+            check = latest == null ? null : latest.check;
+            this.deletesCopies = deletesCopies;
+        }
+    }
+
     private static final class FileQueue {
         // The latest operation requested, not started; null if none
         Operation next;
@@ -429,18 +538,31 @@ public final class PlayerData {
         Operation running;
         // A task of a worker does the operations of the file, or will
         boolean draining;
+
+        boolean deletesCopies() {
+            return (next != null && next.deletesCopies()) || (running != null && running.deletesCopies());
+        }
     }
 
     private static final class Operation {
         final String path;
         // Null: delete
         final byte[] content;
+        // Of the SafeFile that asked it, null for PlayerData
+        final IContentCheck check;
+        // It replaced the delete of a SafeFile, done just before it
+        boolean copiesFirst;
         // Of this operation and of the ones it replaced
         final List<CompletableFuture<Void>> futures = new ArrayList<>(1);
 
-        Operation(String path, byte[] content) {
+        Operation(String path, byte[] content, IContentCheck check) {
             this.path = path;
             this.content = content;
+            this.check = check;
+        }
+
+        boolean deletesCopies() {
+            return copiesFirst || (check != null && content == null);
         }
 
         String name() {

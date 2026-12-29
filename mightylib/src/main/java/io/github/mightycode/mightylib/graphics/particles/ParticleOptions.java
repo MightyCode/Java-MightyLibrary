@@ -4,8 +4,8 @@ import org.joml.Vector4f;
 
 /**
  * The options of an effect played by {@link Particles2D#burst} or {@link Particles2D#stream}: its place in the
- * drawing order, its turn, its size, its tint, the image of its particles, the speed added to them and the frame that
- * carries them. Read at each call: one instance can serve many effects.
+ * drawing order, its turn, its size, its tint, the image of its particles, the area they fill, the speed added to them
+ * and the frame that carries them. Read at each call: one instance can serve many effects.
  */
 public final class ParticleOptions {
     // The options of an effect played without any
@@ -22,6 +22,9 @@ public final class ParticleOptions {
     private ParticleFrame2D frame;
     private String clip;
     private int region = -1;
+    // Below 0 for none
+    private float fillWidth = -1;
+    private float fillHeight = -1;
 
     /** The layer the layers of the emitters are added to; 0 by default. */
     public ParticleOptions layer(int layer) {
@@ -138,6 +141,31 @@ public final class ParticleOptions {
         return this;
     }
 
+    /**
+     * Fills a rectangle centered on the point of the effect, in units: the particles are born all over it instead of
+     * in the shape of their emitter, and the rates and the bursts of the emitters count for one square unit. Turned by
+     * {@link #rotation(float)}, not scaled; a follow-up keeps its shape and its burst. The groups of these particles
+     * grow beyond the capacity of their emitter, up to 16 384, unless they never end by themselves.
+     *
+     * @param width  0 for no birth
+     * @param height 0 for no birth
+     * @throws IllegalArgumentException when a size is negative or not finite
+     */
+    public ParticleOptions fill(float width, float height) {
+        if (!(width >= 0) || !(height >= 0) || Float.isInfinite(width) || Float.isInfinite(height))
+            throw new IllegalArgumentException("an area of 0 or more expected, got " + width + " by " + height);
+        fillWidth = width;
+        fillHeight = height;
+        return this;
+    }
+
+    /** The particles are born in the shape of their emitter again (the default), after a {@link #fill}. */
+    public ParticleOptions noFill() {
+        fillWidth = -1;
+        fillHeight = -1;
+        return this;
+    }
+
     int layer() { return layer; }
     float depth() { return depth; }
     float rotation() { return rotation; }
@@ -149,6 +177,11 @@ public final class ParticleOptions {
     ParticleFrame2D frame() { return frame; }
     String clip() { return clip; }
     int region() { return region; }
+    boolean fills() { return fillWidth >= 0; }
+    float fillWidth() { return fillWidth; }
+    float fillHeight() { return fillHeight; }
+    // In square units
+    float area() { return Math.min(fillWidth * fillHeight, Float.MAX_VALUE); }
 
     void copy(ParticleOptions other) {
         layer = other.layer;
@@ -162,5 +195,7 @@ public final class ParticleOptions {
         frame = other.frame;
         clip = other.clip;
         region = other.region;
+        fillWidth = other.fillWidth;
+        fillHeight = other.fillHeight;
     }
 }

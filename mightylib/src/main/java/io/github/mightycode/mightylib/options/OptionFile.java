@@ -1,35 +1,35 @@
 package io.github.mightycode.mightylib.options;
 
+import io.github.mightycode.mightylib.main.ESafeState;
+import io.github.mightycode.mightylib.main.IContentCheck;
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.SafeContent;
+import io.github.mightycode.mightylib.main.SafeFile;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 // The values of the options of a namespace and a scope that differ from their default, by the path of the identifier:
-// options/player/game.json. A key of no option (of an older version of the game) stays in it. Main thread
+// options/player/game.json. A key of no option (of an older version of the game) stays in it. Damaged, the values before
+// the last change are read again (SafeFile). Main thread
 final class OptionFile {
     private static final int INDENT = 4;
 
-    private final PlayerData playerData;
-    private final String path;
+    // Null: neither read nor written
+    private final SafeFile file;
     private JSONObject values = new JSONObject();
     // The system refuses to read the file: what it holds is unknown, so it is not written during this run
     private boolean refused;
 
     OptionFile(PlayerData playerData, EOptionScope scope, String namespace) {
-        this.playerData = playerData;
-        path = scope.folder + namespace + ".json";
+        file = playerData.safeFile(scope.folder + namespace + ".json", IContentCheck.JSON);
         read();
     }
 
     private OptionFile() {
-        playerData = null;
-        path = "";
+        file = null;
         refused = true;
     }
 
@@ -37,30 +37,28 @@ final class OptionFile {
     static OptionFile Forgotten() { return new OptionFile(); }
 
     private void read() {
-        Optional<byte[]> content;
+        SafeContent content;
         try {
-            content = playerData.read(path);
+            content = file.read();
         } catch (IOException e) {
             refused = true;
-            Logger.Warn(Logger.CATEGORY_CONFIG, "The options " + path + " can't be read (" + e + "): defaults used, the "
+            Logger.Warn(Logger.CATEGORY_CONFIG, "The options " + path() + " can't be read (" + e + "): defaults used, the "
                     + "changes of this run are not kept");
             return;
         }
-        if (content.isEmpty())
-            return;
 
-        try {
-            values = new JSONObject(new String(content.get(), StandardCharsets.UTF_8));
-        } catch (JSONException e) {
-            String copy = path + ".invalid";
-            Logger.Warn(Logger.CATEGORY_CONFIG, "The options " + path + " are not valid JSON (" + e.getMessage()
-                    + "): defaults used, the file is copied to " + copy + " and written again at the next change");
-            // A failure is reported by the data of the player
-            CompletableFuture<Void> ignored = playerData.write(copy, content.get());
+        if (content.state() == ESafeState.BACKUP) {
+            Logger.Warn(Logger.CATEGORY_CONFIG, "The options " + path() + " are damaged or missing: the ones before their "
+                    + "last change are used");
+        } else if (content.state() == ESafeState.DAMAGED) {
+            Logger.Warn(Logger.CATEGORY_CONFIG, "The options " + path() + " are damaged and have no valid copy: defaults "
+                    + "used");
         }
+        // Checked: it is a JSON object
+        content.text().ifPresent(text -> values = new JSONObject(text));
     }
 
-    String path() { return path; }
+    String path() { return file == null ? "" : file.path(); }
 
     // Null without value
     Object get(String key) {
@@ -76,6 +74,6 @@ final class OptionFile {
         if (refused)
             return;
         // Only the latest version is written (PlayerData), which reports a failure
-        CompletableFuture<Void> ignored = playerData.write(path, values.toString(INDENT));
+        CompletableFuture<Void> ignored = file.write(values.toString(INDENT));
     }
 }

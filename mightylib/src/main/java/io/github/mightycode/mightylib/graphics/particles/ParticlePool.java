@@ -2,8 +2,13 @@ package io.github.mightycode.mightylib.graphics.particles;
 
 // The particles of an emitter that share a layer, a depth and a frame: simulated together, one draw
 final class ParticlePool {
+    // The most particles of a pool that grew for those born over an area
+    static final int LARGEST = 16384;
+
     EmitterState state;
     ParticleBuffer buffer;
+    // The most particles alive together: that of its emitter, or more once it grew; never less while it lives
+    int capacity;
     int baseLayer;
     int layer;
     float depth;

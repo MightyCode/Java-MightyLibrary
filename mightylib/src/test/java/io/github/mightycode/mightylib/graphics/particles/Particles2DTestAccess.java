@@ -17,6 +17,32 @@ public final class Particles2DTestAccess {
                 .mapToInt(ParticlePool::alive).sum();
     }
 
+    // Seconds each particle of the first group of this emitter has lived, the oldest first
+    public static float[] ages(Particles2D particles, String emitter) {
+        for (ParticlePool pool : particles.pools()) {
+            if (!pool.state.name.equals(emitter))
+                continue;
+            float[] ages = new float[pool.alive()];
+            for (int i = 0; i < ages.length; ++i)
+                ages[i] = pool.buffer.age(i);
+            return ages;
+        }
+        return new float[0];
+    }
+
+    // The x of each particle of the first group of this emitter
+    public static float[] xs(Particles2D particles, String emitter) {
+        for (ParticlePool pool : particles.pools()) {
+            if (!pool.state.name.equals(emitter))
+                continue;
+            float[] xs = new float[pool.alive()];
+            for (int i = 0; i < xs.length; ++i)
+                xs[i] = pool.buffer.x(i) + pool.offsetX;
+            return xs;
+        }
+        return new float[0];
+    }
+
     // The x of the newest particle of the first group of this emitter, NaN without particle
     public static float newestX(Particles2D particles, String emitter) {
         for (ParticlePool pool : particles.pools()) {
