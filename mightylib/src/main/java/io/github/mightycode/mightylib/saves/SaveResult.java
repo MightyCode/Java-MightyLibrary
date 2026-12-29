@@ -11,22 +11,31 @@ public final class SaveResult {
     // Both may be null
     private final String namespace;
     private final String problem;
+    // The content of the file, when the save was converted from it; null otherwise. Never changed
+    private final byte[] original;
 
-    private SaveResult(ESaveState state, GameSave save, String namespace, String problem) {
+    private SaveResult(ESaveState state, GameSave save, String namespace, String problem, byte[] original) {
         this.state = state;
         this.save = save;
         this.namespace = namespace;
         this.problem = problem;
+        this.original = original;
     }
 
     static SaveResult Without(ESaveState state, String namespace, String problem) {
-        return new SaveResult(state, null, namespace, problem);
+        return new SaveResult(state, null, namespace, problem, null);
     }
 
-    static SaveResult With(ESaveState state, GameSave save) {
+    // Original: null for a save that was not converted
+    static SaveResult With(ESaveState state, GameSave save, byte[] original) {
         return new SaveResult(state, save, null, state == ESaveState.BACKUP
                 ? "The file is damaged or missing: the save is the one of its copy, the version before the last write"
-                : null);
+                : null, original);
+    }
+
+    // What the file held before the conversion of the save, to keep at its first write; null without conversion
+    byte[] original() {
+        return original;
     }
 
     public ESaveState state() {

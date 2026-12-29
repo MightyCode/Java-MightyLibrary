@@ -197,4 +197,27 @@ class SaveOnExitTest {
         assertNull(disk("slot1"));
         assertEquals(List.of("saving", "shutdown"), events);
     }
+
+    // The first write of a converted save may be the one of the exit; the slot of the exit keeps its own
+    @Test
+    void theOriginalOfAConvertedSaveIsKeptByTheWriteOfTheExit() throws IOException {
+        declare = registry -> registry.saves().version(2).upgrade(1, save -> {});
+        GameSave old = new GameSave();
+        old.section("test").values().setInt("n", 1);
+        put("slot1", old.toJson().toString());
+        put("auto.before-update", "the original of auto");
+        assertEquals(List.of(), run(engine -> {
+            assertTrue(assertDoesNotThrow(() -> engine.saves().load("slot1")).hasSave());
+            engine.saves().setWriteOnExit(true);
+        }));
+        assertEquals(old.toJson().toString(), disk("slot1.before-update"));
+        assertEquals(2, GameSave.FromJson(new JSONObject(disk("slot1"))).section("test").version());
+
+        run(engine -> {
+            assertTrue(assertDoesNotThrow(() -> engine.saves().load("slot1")).hasSave());
+            engine.saves().setWriteOnExit(true).setExitSlot("auto");
+        });
+        assertNotNull(disk("auto"));
+        assertEquals("the original of auto", disk("auto.before-update"));
+    }
 }

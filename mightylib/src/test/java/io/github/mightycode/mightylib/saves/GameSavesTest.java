@@ -450,7 +450,8 @@ class GameSavesTest {
         done(saves().write());
         List<Consumer<GameSaves>> calls = List.of(GameSaves::write, each -> each.writeAs("c", false),
                 each -> each.writeCopy("c", false), each -> each.delete("a"), each -> each.create("c"),
-                each -> unchecked(() -> each.load("b")), GameSaves::close);
+                each -> unchecked(() -> each.load("b")), GameSaves::close,
+                each -> unchecked(() -> each.restoreOriginal("a")));
         for (Consumer<GameSaves> call : calls) {
             beforeWrite = save -> call.accept(saves());
             assertNothingWritten(() -> assertFailed(saves().write()));
@@ -746,5 +747,165 @@ class GameSavesTest {
         ISaveUpgrade twice = save -> save.values().setInt("n", save.values().getInt("n", 0) * 2);
         restart(plugin("game", 1), converted("mod", List.of(), save -> fail("done"), twice, twice)).load("a");
         assertEquals(4, saves().current().section("mod").values().getInt("n", 0));
+    }
+
+    // ---- Original kept before a conversion ----
+
+    private static final String KEPT = "a.before-update.json";
+
+    // The slot "a" in version 1 with these coins, played by a game in version 2 that adds 1000 to them; returns its file
+    private String loadConverted(int coins) throws IOException {
+        String old = save(coins);
+        put("a.json", old);
+        restart(converted("game", List.of(), save ->
+                save.values().setInt("coins", save.values().getInt("coins", 0) + 1000)));
+        assertEquals(coins + 1000, coins(saves().load("a").save()));
+        return old;
+    }
+
+    @Test
+    void theFirstWriteOfAConvertedSaveKeepsItsFile() throws IOException {
+        String old = loadConverted(1);
+        executor.runAll();
+        assertNull(disk(KEPT));
+        assertFalse(saves().hasOriginal("a"));
+
+        CompletableFuture<Void> written = saves().write();
+        assertTrue(saves().hasOriginal("a"), "seen while it waits");
+        done(written);
+        assertEquals(old, disk(KEPT));
+        assertEquals(1001, coinsOnDisk("a.json"));
+        // The copy only keeps it until the next write
+        saves().current().section("game").values().setInt("coins", 1002);
+        done(saves().write());
+        done(saves().write());
+        assertEquals(1001, coinsOnDisk("a.json.bak"));
+        assertEquals(old, disk(KEPT));
+        assertEquals(List.of("a"), saves().list(), "not a slot");
+        assertThrows(IllegalArgumentException.class, () -> saves().read("a.before-update"));
+
+        // The next version of the game replaces it
+        String second = disk("a.json");
+        restart(converted("game", List.of(), save -> fail("done"), save -> {})).load("a");
+        done(saves().write());
+        assertEquals(second, disk(KEPT));
+    }
+
+    @Test
+    void aSaveThatWasNotConvertedKeepsNothing() throws IOException {
+        put("a.json", save(1));
+        saves().load("a");
+        done(saves().write());
+        play("b", 1);
+        done(saves().write());
+        assertFalse(saves().hasOriginal("a"));
+        assertFalse(saves().hasOriginal("b"));
+    }
+
+    // Its file is the copy of a damaged one
+    @Test
+    void theOriginalIsWhatWasRead() throws IOException {
+        put("a.json.bak", save(1));
+        put("a.json", "{");
+        restart(converted("game", List.of(), save -> {}));
+        OutputCapture.errorsOf(() -> {
+            assertEquals(ESaveState.BACKUP, assertDoesNotThrow(() -> saves().load("a")).state());
+            done(saves().write());
+        });
+        assertEquals(save(1), disk(KEPT));
+    }
+
+    @Test
+    void theOriginalIsAskedAgainWhenItFailed() throws IOException {
+        String old = loadConverted(1);
+        diskRefuses = true;
+        CompletableFuture<Void> failed = saves().write();
+        List<LogEntry> entries = logged(executor::runAll);
+        assertTrue(failed.isCompletedExceptionally());
+        assertTrue(entries.stream().anyMatch(entry -> entry.level() == ELogLevel.ERROR
+                && entry.message().contains(KEPT)), entries.toString());
+        assertEquals(old, disk("a.json"));
+
+        diskRefuses = false;
+        done(saves().write());
+        assertEquals(old, disk(KEPT));
+    }
+
+    @Test
+    void anotherSlotHasNoOriginal() throws IOException {
+        String old = loadConverted(1);
+        done(saves().writeCopy("b", false));
+        assertFalse(saves().hasOriginal("b"));
+        assertFalse(saves().hasOriginal("a"), "nothing written there yet");
+        done(saves().write());
+        assertEquals(old, disk(KEPT), "still the first write of its slot");
+
+        old = loadConverted(2);
+        Files.delete(folder.resolve("saves").resolve(KEPT));
+        done(saves().writeAs("c", false));
+        done(saves().write());
+        assertFalse(saves().hasOriginal("c"));
+        assertFalse(saves().hasOriginal("a"));
+        assertEquals(old, disk("a.json"), "the slot it left has its file");
+    }
+
+    @Test
+    void theOriginalGoesWithItsSave() throws IOException {
+        loadConverted(1);
+        done(saves().write());
+        done(saves().delete("a"));
+        assertNull(disk(KEPT));
+        assertFalse(saves().hasOriginal("a"));
+
+        loadConverted(1);
+        done(saves().write());
+        play("b", 5);
+        CompletableFuture<Void> replaced = saves().writeCopy("a", true);
+        assertFalse(saves().hasOriginal("a"));
+        done(replaced);
+        assertNull(disk(KEPT));
+
+        loadConverted(1);
+        done(saves().write());
+        play("b", 5);
+        done(saves().writeAs("a", true));
+        assertNull(disk(KEPT));
+        assertThrows(IllegalStateException.class, () -> saves().restoreOriginal("a"));
+    }
+
+    @Test
+    void theOriginalIsRestored() throws IOException {
+        String old = loadConverted(1);
+        assertThrows(IllegalStateException.class, () -> saves().restoreOriginal("a"), "nothing written yet");
+        done(saves().write());
+        saves().current().section("game").values().setInt("coins", 1500);
+        done(saves().write());
+
+        CompletableFuture<Void> restored = saves().restoreOriginal("a");
+        assertFalse(saves().hasCurrent(), "its next write would replace it");
+        done(restored);
+        assertEquals(old, disk("a.json"));
+        assertEquals(1500, coinsOnDisk("a.json.bak"));
+        assertEquals(old, disk(KEPT));
+
+        // Another save played stays, and the corrected game converts the slot again
+        play("b", 5);
+        done(saves().restoreOriginal("a"));
+        assertEquals("b", saves().currentSlot());
+        assertEquals(1001, coins(saves().load("a").save()));
+    }
+
+    @Test
+    void anOriginalDamagedSinceChangesNothing() throws IOException {
+        loadConverted(1);
+        done(saves().write());
+        String converted = disk("a.json");
+        put(KEPT, "{");
+        List<LogEntry> entries = logged(() -> assertTrue(assertDoesNotThrow(() -> saves().restoreOriginal("a"))
+                .isCompletedExceptionally()));
+        assertEquals(1, entries.size(), entries.toString());
+        assertEquals("a", saves().currentSlot());
+        executor.runAll();
+        assertEquals(converted, disk("a.json"));
     }
 }

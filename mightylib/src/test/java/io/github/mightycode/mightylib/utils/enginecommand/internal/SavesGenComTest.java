@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.GameSavesTestAccess;
+import io.github.mightycode.mightylib.saves.SaveDeclaration;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
@@ -21,6 +22,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -93,9 +95,14 @@ class SavesGenComTest {
         saves.load("a");
 
         CommandResult list = ok(execute("saves list"));
-        assertEquals("4 slot(s)\n  a  valid, played\n  b  backup\n  c  damaged\n  d  too_recent", list.getMessage());
+        assertTrue(list.getMessage().startsWith("4 slot(s)\n  a  valid, played\n  b  backup: "), list.getMessage());
         JSONArray slots = list.getData().getJSONArray("slots");
         assertEquals("BACKUP", slots.getJSONObject(1).getString("state"));
+        assertTrue(slots.getJSONObject(0).isNull("problem"));
+        String problem = slots.getJSONObject(3).getString("problem");
+        assertTrue(list.getMessage().endsWith("  d  too_recent: " + problem), list.getMessage());
+        assertTrue(slots.getJSONObject(3).isNull("namespace"), "the file itself");
+        assertFalse(slots.getJSONObject(0).getBoolean("original"));
         assertTrue(slots.getJSONObject(0).getBoolean("current"));
         assertFalse(slots.getJSONObject(1).getBoolean("current"));
 
@@ -142,5 +149,32 @@ class SavesGenComTest {
     @Test
     void reservedToTheDeveloper() {
         assertEquals(ECommandLevel.DEV, new SavesGenCom(() -> saves).getLevel());
+    }
+
+    @Test
+    void theOriginalOfAConvertedSaveIsRestored() throws IOException {
+        SaveDeclaration game = new SaveDeclaration("game", 2, List.of(), Map.of(1, save -> save.values().setInt("n", 2)));
+        SaveDeclaration mod = new SaveDeclaration("mod", 1, List.of(), Map.of());
+        saves = GameSavesTestAccess.of(PlayerDataTestAccess.withExecutor(folder, executor), List.of(game, mod));
+        GameSave old = new GameSave();
+        old.section("game").values().setInt("n", 1);
+        put("a.json", old.toJson().toString());
+        JSONObject later = old.toJson();
+        later.getJSONObject("sections").put("mod", new JSONObject("{\"version\": 5, \"values\": {}, \"objects\": {}}"));
+        put("b.json", later.toString());
+        saves.load("a");
+        assertFalse(execute("saves restore a").isSuccess(), "not written yet");
+        ok(execute("saves write"));
+
+        JSONArray slots = ok(execute("saves list")).getData().getJSONArray("slots");
+        assertTrue(slots.getJSONObject(0).getBoolean("original"));
+        assertEquals("mod", slots.getJSONObject(1).getString("namespace"));
+        assertEquals("mod", execute("saves show b").getData().getString("namespace"));
+
+        CommandResult restored = ok(execute("saves restore a"));
+        assertTrue(restored.getMessage().contains("played no more"), restored.getMessage());
+        assertEquals(old.toJson().toString(), Files.readString(folder.resolve("saves/a.json")));
+        assertFalse(execute("saves restore b").isSuccess());
+        assertFalse(execute("saves restore ../x").isSuccess());
     }
 }

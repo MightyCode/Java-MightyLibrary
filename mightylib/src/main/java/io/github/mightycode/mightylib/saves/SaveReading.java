@@ -39,9 +39,10 @@ final class SaveReading {
                         + ", later than the one of its plugin (" + declaration.version() + ")");
         }
 
+        boolean converted = false;
         try {
             for (SaveDeclaration declaration : declarations.all())
-                Upgrade(save, declaration);
+                converted |= Upgrade(save, declaration);
             for (SaveDeclaration declaration : declarations.all())
                 ReadObjects(save, declaration);
         } catch (SectionException e) {
@@ -49,15 +50,17 @@ final class SaveReading {
                     + e.getMessage(), e.getCause());
             return SaveResult.Without(ESaveState.FAILED, e.namespace, e.getMessage());
         }
-        return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save);
+        return SaveResult.With(copy ? ESaveState.BACKUP : ESaveState.VALID, save, converted ? content : null);
     }
 
-    private static void Upgrade(GameSave save, SaveDeclaration declaration) throws SectionException {
+    // True when a step was done
+    private static boolean Upgrade(GameSave save, SaveDeclaration declaration) throws SectionException {
         String namespace = declaration.namespace();
         // Absent, the one of a plugin added since: born in the version of the plugin. Written even if it stays empty, or
         // the next version of the plugin would not know that the states of the save are older than it
         SaveSection section = save.section(namespace);
-        for (int from = section.version(); from < declaration.version(); from++) {
+        int first = section.version();
+        for (int from = first; from < declaration.version(); from++) {
             try {
                 declaration.upgrade(from).upgrade(new SaveUpgrade(namespace, section, save.states()));
             } catch (RuntimeException | LinkageError | StackOverflowError e) {
@@ -66,6 +69,7 @@ final class SaveReading {
             }
             section.setVersion(from + 1);
         }
+        return first < declaration.version();
     }
 
     // All of them now: an object that can't be read is known in the menu, not in the middle of the game
