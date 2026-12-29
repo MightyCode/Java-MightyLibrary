@@ -55,7 +55,9 @@ class Lighting2DSkipGLTest {
     static final class Config implements Supplier<EngineConfig> {
         @Override
         public EngineConfig get() {
-            return new SceneRunnerTest.Config().get().addPlugin(new Plugin());
+            // A small view: the CI reads each path texel by texel on the processor
+            return new SceneRunnerTest.Config().get().setWindowSize(640, 360).setVirtualSize(640, 360)
+                    .addPlugin(new Plugin());
         }
     }
 

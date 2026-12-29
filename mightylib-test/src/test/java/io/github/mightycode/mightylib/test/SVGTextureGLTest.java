@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGAtlasPacker;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
+import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -709,11 +710,16 @@ class SVGTextureGLTest {
                 try (Views.Scope ignored = Views.enter(scene)) {
                     robot.element("arm").setRotation(0.1f * (frame + 1));
                 }
-                runner.engine().loadUntilDone();
-                runner.frames(1);
-                try (Views.Scope ignored = Views.enter(scene)) {
-                    new Capture(runner).draw(robot::display);
-                }
+                // Drawn at each frame, as in a game: a request whose image is no longer drawn is forgotten, and a slow
+                // machine takes several frames to build a level
+                long end = System.nanoTime() + 30_000_000_000L;
+                do {
+                    assertTrue(System.nanoTime() < end, "levels still being built at the frame " + frame);
+                    runner.frames(1);
+                    try (Views.Scope ignored = Views.enter(scene)) {
+                        new Capture(runner).draw(robot::display);
+                    }
+                } while (KitEngineAccess.pendingSVGBuilds(runner.engine().engine()) > 0);
                 if (frame > 1)
                     assertTrue(robot.getTextureWidth() > 0, "drawn in texture at the frame " + frame);
             }

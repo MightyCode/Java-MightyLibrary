@@ -3,22 +3,57 @@ name: CI
 # Every push (topic branches included): the checks of a pull request are those of its last commit
 on: push
 
+# A push on a topic branch stops the run of the push before it, that nobody waits for any more. On dev and master, each
+# run is in its own group: it goes to its end
+concurrency:
+  group: ci-${{ (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/master') && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Whether a green run already tested the same code (a commit of docs, the merge of a green branch in a dev that did not
+  # move): the jobs test and coverage are then skipped, and the run is green (tools/ci_inputs.py)
+  inputs:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.inputs.outputs.tested }}
+    steps:
+      # The history without the files, and tools/ only
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: tools
+      - id: inputs
+        run: python3 tools/ci_inputs.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # The tests of the engine, in parts of about the same time that run at once, each on its runner: the slowest one is
-  # the time of the CI, and a class that draws a lot is worth moving to another part. Every test is in one part:
-  # - engine: the library and the test kit;
-  # - demo: the demo without Stress2DGLTest;
-  # - examples: Stress2DGLTest (thousands of objects drawn by the processor), the examples of the manual, the lesson
+  # the time of the CI, and a class that draws a lot is worth moving to another part (the summary of each part lists its
+  # slowest tests). Every test is in one part:
+  # - library: the library, without window;
+  # - kit: the test kit without its lights and effects of a whole view, in kit-light;
+  # - demo: the demo without the smoke test of its scenes, in demo-scenes, and Stress2DGLTest (thousands of objects), in
+  #   demo-stress;
+  # - examples: the examples of the manual, the lesson
+  # More parts rather than more JVMs in one: the tests with a window draw on the processors of the runner (llvmpipe has
+  # its own threads), two JVMs that draw at once only wait for each other. They run in a single JVM
+  # (mightylib.test.forks=1), the tests without window in parallel in it (JUnit)
   test:
+    needs: inputs
+    if: needs.inputs.outputs.tested == ''
     strategy:
       # The other parts tell what they found
       fail-fast: false
       matrix:
-        part: [engine, demo, examples]
+        part: [library, kit, kit-light, demo, demo-scenes, demo-stress, examples]
     # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
     # of runner generates that series again in the same commit (tools/references.py --from-ci)
     runs-on: ubuntu-24.04
-    # A part takes less than 10 minutes: a test engine that never ends its loading fails every next test after its
+    # A part takes 2 to 6 minutes: a test engine that never ends its loading fails every next test after its
     # wait, without limit for hours
     timeout-minutes: 30
     env:
@@ -59,33 +94,51 @@ jobs:
       # The demonstration pack (out of git, models/backpack of Scene3D): downloaded from its release, checked against
       # the sha256 of its manifest, kept in the cache while the manifest does not change
       - name: Cache of the demonstration pack
-        if: matrix.part == 'demo'
+        if: matrix.part == 'demo' || matrix.part == 'demo-scenes'
         uses: actions/cache@v4
         with:
           path: resources/models/backpack
           key: demo-assets-${{ hashFiles('tools/demo_assets.json') }}
       - name: Demonstration pack
-        if: matrix.part == 'demo'
+        if: matrix.part == 'demo' || matrix.part == 'demo-scenes'
         run: python3 tools/demo_assets.py
 
-      # Profile coverage: JaCoCo records the tests of the library, of the kit and of the demo (job coverage)
-      - name: Library and test kit
-        if: matrix.part == 'engine'
-        run: xvfb-run -a mvn -B -P coverage verify -pl mightylib,mightylib-test -am $REQUIRED
+      # Profile coverage: JaCoCo records the tests of the library, of the kit and of the demo (job coverage).
+      # The library: a JVM for each of the 4 processors of the runner
+      - name: Library
+        if: matrix.part == 'library'
+        run: xvfb-run -a mvn -B -P coverage verify -pl mightylib -am -Dmightylib.test.forks=4 $REQUIRED
       # The library and the kit built without their tests, installed in the local Maven repository of the runner: the
-      # demo and the examples are compiled and tested against their jars, as another project would use them
+      # kit, the demo and the examples are compiled and tested against their jars, as another project would use them
       - name: Engine installed
-        if: matrix.part != 'engine'
-        run: mvn -B install -DskipTests
+        if: matrix.part != 'library'
+        run: mvn -B install -Dmaven.test.skip=true -pl mightylib-test,game-parent -am
+      - name: Test kit
+        if: matrix.part == 'kit'
+        run: >-
+          xvfb-run -a mvn -B -P coverage verify -pl mightylib-test -Dmightylib.test.forks=1
+          '-Dtest=*Test,!Lighting2D*Test,!Glow*Test,!BloomEffect2D*Test,!ScreenEffects2D*Test' $REQUIRED
+      - name: Lights and effects of the test kit
+        if: matrix.part == 'kit-light'
+        run: >-
+          xvfb-run -a mvn -B -P coverage verify -pl mightylib-test -Dmightylib.test.forks=1
+          '-Dtest=Lighting2D*Test,Glow*Test,BloomEffect2D*Test,ScreenEffects2D*Test' $REQUIRED
       - name: Demo
         if: matrix.part == 'demo'
-        run: xvfb-run -a mvn -B -P coverage verify -pl demo '-Dtest=*Test,!Stress2DGLTest' $REQUIRED
+        run: >-
+          xvfb-run -a mvn -B -P coverage verify -pl demo -Dmightylib.test.forks=1
+          '-Dtest=*Test,!DemoScenes*SmokeGLTest,!Stress2DGLTest' $REQUIRED
+      - name: Smoke test of the scenes of the demo
+        if: matrix.part == 'demo-scenes'
+        run: >-
+          xvfb-run -a mvn -B -P coverage verify -pl demo -Dmightylib.test.forks=1
+          '-Dtest=DemoScenes*SmokeGLTest' $REQUIRED
       - name: Stress scene of the demo
-        if: matrix.part == 'examples'
-        run: xvfb-run -a mvn -B -P coverage verify -pl demo -Dtest=Stress2DGLTest $REQUIRED
+        if: matrix.part == 'demo-stress'
+        run: xvfb-run -a mvn -B -P coverage verify -pl demo -Dmightylib.test.forks=1 -Dtest=Stress2DGLTest $REQUIRED
       - name: Examples of the manual
         if: matrix.part == 'examples'
-        run: xvfb-run -a mvn -B verify -pl manual/examples $REQUIRED
+        run: xvfb-run -a mvn -B verify -pl manual/examples -Dmightylib.test.forks=1 $REQUIRED
       # The game of the getting started lesson (manual/getting-started), built as its reader does: the engine
       # installed in the local Maven repository, then the game verified against it (its test with the kit, GL required)
       - name: Game of the getting started lesson
@@ -108,7 +161,7 @@ jobs:
             "scene ReferenceShapesText2D" wait-loaded "scene Sound2D" wait-loaded "scene LuaScripts2D" wait-loaded sleep:1 \
             "scene ReferenceSVG2D" wait-loaded screenshot
       - name: Archives of the game folders
-        if: matrix.part != 'engine'
+        if: matrix.part == 'demo' || matrix.part == 'examples'
         uses: actions/upload-artifact@v4
         with:
           name: game-folder-${{ matrix.part }}
@@ -117,9 +170,21 @@ jobs:
             manual/getting-started/target/*-linux-*.tar.gz
           if-no-files-found: error
           retention-days: 7
+      # What a JVM that crashed wrote (a native library), which Surefire keeps out of the log
+      - name: Dumps of the JVMs that crashed
+        if: failure()
+        # The signal and the frame of the crash are at the start of an hs_err
+        run: |
+          shopt -s globstar nullglob
+          for dump in **/target/surefire-reports/*.dump*; do echo "== $dump"; tail -n 60 "$dump"; done
+          for dump in **/hs_err_*.log; do echo "== $dump"; head -n 80 "$dump"; done
       - name: Log of a game folder that failed
         if: failure()
         run: cat target/scenario.log || true
+
+      - name: Slowest tests
+        if: always()
+        run: python3 tools/slowest_tests.py --markdown | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The images of the failed comparisons (actual, expected, diff) of the demo and of the kit, per module and key
       # (<module>/target/references/<key>/): read them, or take the actual ones as the new series with
@@ -131,10 +196,13 @@ jobs:
           name: references-${{ matrix.part }}
           path: '*/target/references/'
           if-no-files-found: ignore
-      # What the tests of this part ran, under a name of its own: two parts test the demo
+      # What the tests of this part ran, under a name of its own: two parts test the kit, three the demo (the examples of
+      # the manual are not measured)
       - name: Execution data named after the part
+        if: matrix.part != 'examples'
         run: for data in */target/jacoco.exec; do mv "$data" "${data%.exec}-${{ matrix.part }}.exec"; done
       - name: Execution data
+        if: matrix.part != 'examples'
         uses: actions/upload-artifact@v4
         with:
           name: execution-${{ matrix.part }}

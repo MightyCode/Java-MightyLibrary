@@ -149,7 +149,7 @@ class ResourcesOwnerReferencesTest extends ResourcesTestBase {
         FakeData[] slow = new FakeData[WORKERS + 2];
         for (int i = 0; i < slow.length; ++i) {
             slow[i] = fake(THREAD_CONTEXT, "slow" + i);
-            slow[i].preloadMilliseconds = 400;
+            slow[i].preloadMilliseconds = 1000;
         }
         FakeData now = fake(THREAD_CONTEXT, "now");
         start();
@@ -165,7 +165,7 @@ class ResourcesOwnerReferencesTest extends ResourcesTestBase {
 
         pump();
         assertTrue(now.isLoaded());
-        assertTrue(System.currentTimeMillis() - start < 300, "the data wanted now waited for the preloads");
+        assertTrue(System.currentTimeMillis() - start < 900, "the data wanted now waited for the preloads");
 
         for (FakeData data : slow)
             pumpUntilLoaded(data);

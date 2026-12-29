@@ -17,7 +17,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = "ci.yml"
-INTERVAL = 60
+INTERVAL = 20
 # The run is created some seconds after the push
 START_TIMEOUT = 5 * 60
 END_TIMEOUT = 90 * 60

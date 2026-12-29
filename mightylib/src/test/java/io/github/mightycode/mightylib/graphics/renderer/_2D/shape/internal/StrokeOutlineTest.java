@@ -239,7 +239,10 @@ class StrokeOutlineTest {
             double lengthSquared = dx * dx + dy * dy;
             double t = lengthSquared == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy)
                     / lengthSquared));
-            best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+            // Not Math.hypot, ten times slower: millions of calls
+            double toX = x - ax - dx * t;
+            double toY = y - ay - dy * t;
+            best = Math.min(best, Math.sqrt(toX * toX + toY * toY));
         }
         return best;
     }

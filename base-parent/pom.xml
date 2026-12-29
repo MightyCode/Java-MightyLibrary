@@ -31,6 +31,9 @@
              (the configuration of Surefire of the kit, the demo and the manual examples; a game sets its own): false
              on macOS (profile macos-first-thread), true elsewhere -->
         <mightylib.test.parallel>true</mightylib.test.parallel>
+        <!-- The JVMs that share the test classes of a module of the engine (forkCount of Surefire: 0.5C is one
+             for two processors, 1 a single JVM); a game sets its own -->
+        <mightylib.test.forks>0.5C</mightylib.test.forks>
         <!-- Replaced by the profile lwjgl-natives-* of this machine; left as is on a machine none of them recognizes,
              it keeps the poms readable and the rule mightylib-known-platform stops the build with the reason -->
         <lwjgl.natives>unrecognized-platform</lwjgl.natives>

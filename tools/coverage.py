@@ -9,7 +9,7 @@ Usage:
     python tools/coverage.py --no-run         # summarize the last run (with --quick: the last quick run)
     python tools/coverage.py --markdown       # the summary as a Markdown table (the summary of the CI job)
     python tools/coverage.py --check          # fails when the total of the lines is under tools/coverage_floor.json
-    python tools/coverage.py --from-ci [RUN]  # the report of the CI (artifact coverage, last run of the branch)
+    python tools/coverage.py --from-ci [RUN]  # the report of the CI (artifact coverage, last measure of the branch)
 Measured: the code of mightylib and of the test kit, by the tests of the three modules (the code of the demo is not).
 The default report is aggregated by the module coverage: coverage/target/site/jacoco-aggregate/index.html; the quick one
 is mightylib/target/site/jacoco/index.html. Machine specific paths: see tools/scenario.py.
@@ -23,6 +23,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ci_inputs  # noqa: E402
 import scenario  # noqa: E402
 
 ROOT = scenario.ROOT
@@ -66,15 +67,27 @@ def gh(*arguments):
     return result.stdout.strip()
 
 
+def run_of_same_code():
+    """The last run that measured the code of HEAD: the run of a commit whose code was already tested has no report."""
+    commits = ci_inputs.same_inputs()
+    found = gh("api", "repos/{owner}/{repo}/actions/artifacts?name=" + ARTIFACT + "&per_page=100", "--jq",
+               '.artifacts[] | select(.expired | not) | "\\(.workflow_run.id) \\(.workflow_run.head_sha)"')
+    return next((line.split()[0] for line in found.splitlines() if line.split()[1] in commits), None)
+
+
 def from_ci(run):
-    """Downloads the artifact coverage of a run (by default the last completed run of the branch), returns its report."""
+    """Downloads the artifact coverage of a run (by default the last measure of the branch), returns its report."""
+    if not run:
+        run = run_of_same_code()
     if not run:
         branch = subprocess.run(["git", "branch", "--show-current"], cwd=ROOT, capture_output=True,
                                 text=True).stdout.strip()
-        run = gh("run", "list", "--branch", branch, "--workflow", "ci.yml", "--status", "completed", "--limit", "1",
-                 "--json", "databaseId", "--jq", ".[0].databaseId")
+        # Not its last run: the one of a commit of docs has no report
+        found = gh("api", "repos/{owner}/{repo}/actions/artifacts?name=" + ARTIFACT + "&per_page=100", "--jq",
+                   '.artifacts[] | select(.expired | not) | "\\(.workflow_run.id) \\(.workflow_run.head_branch)"')
+        run = next((line.split()[0] for line in found.splitlines() if line.split()[1] == branch), None)
         if not run:
-            print("No completed run of the CI on the branch " + branch)
+            print("No run of the CI that measured the branch " + branch)
             sys.exit(1)
     shutil.rmtree(CI_FOLDER, ignore_errors=True)
     gh("run", "download", run, "--name", ARTIFACT, "--dir", CI_FOLDER)
@@ -138,7 +151,7 @@ def main():
     parser.add_argument("--quick", action="store_true", help="library tests without GL only, report of mightylib")
     parser.add_argument("--no-run", action="store_true", help="summarize the last run instead of running the tests")
     parser.add_argument("--from-ci", nargs="?", const="", metavar="RUN",
-                        help="summarize the report of the CI (artifact coverage, last completed run of the branch)")
+                        help="summarize the report of the CI (artifact coverage, last run that measured the branch)")
     parser.add_argument("--classes", metavar="PART", help="list the classes of the packages whose name contains PART")
     parser.add_argument("--lines", metavar="CLASS", help="list the uncovered lines of a class")
     parser.add_argument("--markdown", action="store_true", help="the summary per package as a Markdown table")

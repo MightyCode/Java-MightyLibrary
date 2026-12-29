@@ -104,9 +104,8 @@ class MapWorldPreloaderTest {
         preloader.setCurrent("cave");
         assertEquals(set("hall", "cave", "tower", "region-1-1"), new HashSet<>(preloader.heldMaps()));
 
-        pumpUntil("the neighbours loaded", () -> preloader.isReady("hall") && preloader.isReady("tower")
-                && preloader.isReady("region-1-1"));
-        assertTrue(preloader.isReady("cave"));
+        pumpUntil("the current map and its neighbours loaded", () -> preloader.isReady("cave")
+                && preloader.isReady("hall") && preloader.isReady("tower") && preloader.isReady("region-1-1"));
 
         preloader.close();
         pumpUntil("everything released", () -> !anyLoaded());

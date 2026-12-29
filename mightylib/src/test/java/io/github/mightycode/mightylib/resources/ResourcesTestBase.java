@@ -104,6 +104,13 @@ abstract class ResourcesTestBase {
         MainThreadTestAccess.processAll();
     }
 
+    // Every step asked is queued and the first reads are started, whatever the speed of the machine: a frame may stop
+    // before, at its time. The steps of the main thread run too. The reads that end wait for the next frame
+    protected void queueAll() {
+        resources.process(-1);
+        MainThreadTestAccess.processAll();
+    }
+
     // One frame: a little main thread work while the workers go on
     protected void frame() {
         resources.process(1);
