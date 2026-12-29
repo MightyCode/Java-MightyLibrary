@@ -95,7 +95,15 @@ public final class TextFieldModel {
 
     public boolean hasFocus(InputFocus focus) { return focus.isCurrent(owner); }
 
-    public void setAvailableWidth(float available) { this.available = Math.max(1, available); }
+    /** The width of the text area; another one shows the line from its start, as setText does. */
+    public void setAvailableWidth(float available) {
+        float wanted = Math.max(1, available);
+        if (wanted == this.available)
+            return;
+
+        this.available = wanted;
+        scroll = 0;
+    }
 
     // No longer updated: neither what the last tick told, nor a drag, stays
     void stop() {
@@ -240,7 +248,7 @@ public final class TextFieldModel {
     }
 
     // The line scrolls so that the cursor stays in the text area
-    private void keepCursorVisible() {
+    void keepCursorVisible() {
         String text = editor.getText();
         int cursor = editor.getCursor();
         scroll = Math.min(scroll, Math.min(cursor, text.length()));

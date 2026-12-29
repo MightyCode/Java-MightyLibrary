@@ -455,6 +455,29 @@ class TextFieldModelTest {
     }
 
     @Test
+    void anotherWidthShowsTheLineFromItsStart() {
+        model.setText("abcdefgh");
+        model.setAvailableWidth(50);
+        assertEquals(0, model.visibleStart(), "as a text given to a field of this width");
+        assertEquals(5, model.visibleEnd());
+        model.keepCursorVisible();
+        assertEquals(3, model.visibleStart(), "typed in: the cursor is shown");
+
+        model.setAvailableWidth(100);
+        assertEquals(0, model.visibleStart(), "the whole line fits");
+        assertEquals(8, model.visibleEnd());
+
+        // The same width again, as a layout gives at each tick: the line stays where it was scrolled
+        model.setAvailableWidth(50);
+        focused();
+        model.update(focus, tick("", key(GLFW_KEY_END)));
+        model.update(focus, tick("", key(GLFW_KEY_LEFT), key(GLFW_KEY_LEFT)));
+        assertEquals(3, model.visibleStart());
+        model.setAvailableWidth(50);
+        assertEquals(3, model.visibleStart());
+    }
+
+    @Test
     void setTextPutsTheCursorAtTheEnd() {
         model.setText("abc");
 

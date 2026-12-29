@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.graphics.gui.ScrollArea;
 import io.github.mightycode.mightylib.graphics.gui.TextField;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.InputFocus;
@@ -189,6 +190,97 @@ class TextFieldGLTest {
             // Clicked after the end of the text: the whole text was selected, replaced by what is typed
             fixture.type("X");
             assertEquals("X", field.getText());
+        });
+    }
+
+    @Test
+    void aFieldMovedAndResizedIsTheOneMadeThere(SceneRunner runner) {
+        CapturedDrawing[] madeThere = new CapturedDrawing[1];
+        withField(runner, fixture -> {
+            fixture.field.setText("a text longer than the small field");
+            fixture.field.setPosition(X + 50f, Y + 100f).setSize(WIDTH / 4f, HEIGHT + 10f);
+            madeThere[0] = runner.captureDrawing(fixture.field::display);
+
+            fixture.click(X + 20f, MIDDLE_Y);
+            assertFalse(fixture.field.hasFocus(), "no more where it was");
+            fixture.click(X + 60f, Y + 145f);
+            assertTrue(fixture.field.hasFocus(), "clicked where it is");
+
+            // The typing goes on in the field that moves
+            fixture.field.setPosition(X, Y).setSize(WIDTH, HEIGHT);
+            fixture.key(GLFW_KEY_END);
+            fixture.type("!");
+            assertEquals("a text longer than the small field!", fixture.field.getText());
+        });
+        inScene(runner, scene -> {
+            // Under the mouse, its background would be another one
+            runner.mouse(20f, 460f).frames(2);
+            TextField field;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                field = new TextField(scene.context(), X + 50f, Y + 100f, WIDTH / 4f, HEIGHT + 10f,
+                        EngineResources.DEFAULT_FONT, 20f).setText("a text longer than the small field");
+            }
+            try {
+                CapturedDrawing drawn = runner.captureDrawing(field::display);
+                ImageComparison comparison = ImageComparison.compare(madeThere[0].image(), drawn.image());
+                assertTrue(comparison.matches(), "the same picture: " + comparison.describe());
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    field.unload();
+                }
+            }
+        });
+    }
+
+    // Scrolled out while it is typed in, it lies under the area, where another element may be
+    @Test
+    void aFieldScrolledOutOfItsAreaIsNotUnderTheMouse(SceneRunner runner) {
+        inScene(runner, scene -> {
+            runner.mouse(20f, 460f).frames(2);
+            GUIGroup group;
+            ScrollArea area;
+            TextField[] fields = new TextField[3];
+            try (Views.Scope ignored = Views.enter(scene)) {
+                group = new GUIGroup(scene.context());
+                // Two lines of the three fit
+                area = group.scrollArea().setBounds(X, Y, WIDTH, 2 * HEIGHT);
+                for (int i = 0; i < fields.length; ++i) {
+                    TextField field = new TextField(scene.context(), X, Y, WIDTH, HEIGHT,
+                            EngineResources.DEFAULT_FONT, 20f);
+                    fields[i] = area.add(field, i * HEIGHT, HEIGHT, top -> field.setPosition(X, top));
+                }
+            }
+            Runnable update = () -> {
+                runner.frames(1);
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    group.update(0);
+                    group.display();
+                }
+            };
+            try {
+                update.run();
+                runner.click(GLFW_MOUSE_BUTTON_1, X + 20f, Y + HEIGHT * 1.5f);
+                update.run();
+                update.run();
+                assertTrue(fields[1].hasFocus(), "the second line clicked where it was placed");
+
+                fields[2].requestFocus();
+                update.run();
+                assertTrue(fields[2].hasFocus());
+                assertTrue(area.isShown(fields[2]), "the area follows the typing");
+                area.setFirst(0);
+                update.run();
+                assertFalse(area.isShown(fields[2]));
+
+                runner.click(GLFW_MOUSE_BUTTON_1, X + 20f, Y + HEIGHT * 2.5f);
+                update.run();
+                update.run();
+                assertFalse(fields[2].hasFocus(), "a click below the area is outside");
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    group.unload();
+                }
+            }
         });
     }
 

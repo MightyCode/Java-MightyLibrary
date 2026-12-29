@@ -564,6 +564,34 @@ class GameSavesTest {
         assertNull(disk("slot2.before-update.json"));
     }
 
+    // Put back, the original of the other game would be played in the place of this one
+    @Test
+    void nothingOfAnotherGameStaysInTheSlotOfTheExit() throws IOException {
+        exitInAuto(1);
+        restart(converted("game", List.of(), save -> {}));
+        saves().setWriteOnExit(true).setExitSlot("auto");
+        saves().load("auto", "slot1");
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        assertNotNull(disk("auto.before-update.json"));
+        assertNotNull(disk("auto.json.bak"));
+
+        play("slot2", 5);
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        assertEquals(5, coinsOnDisk("auto.json"));
+        assertNull(disk("auto.json.bak"));
+        assertNull(disk("auto.before-update.json"));
+        assertFalse(saves().hasOriginal("auto"));
+
+        // The same game again: its last version is its copy
+        saves().current().section("game").values().setInt("coins", 6);
+        SavesAccess.saves().writeOnExit(saves());
+        executor.runAll();
+        assertEquals(6, coinsOnDisk("auto.json"));
+        assertEquals(5, coinsOnDisk("auto.json.bak"));
+    }
+
     // The same game written in "auto" by the version before
     private void exitAgain() throws IOException {
         JSONObject old = new JSONObject(disk("auto.json"));

@@ -372,7 +372,7 @@ public final class GameSaves {
             throw new IllegalStateException("The slot " + playedSlot + " holds a save that this version of the game "
                     + "can't read (" + held.problem() + "): it would be lost");
         // The slot of a game deleted, then taken by another one
-        if (held.hasSave() && !held.save().summary().id().equals(save.summary().id()))
+        if (held.hasSave() && IsAnotherGame(held.save(), save))
             throw new IllegalStateException("The slot " + playedSlot + " holds another game: it would be lost");
         return held.original();
     }
@@ -575,8 +575,8 @@ public final class GameSaves {
     /**
      * True when the slot has the file of its save as it was before its last conversion to a newer version of the game.
      * It stays until the slot is deleted, replaced ({@link #writeAs}, {@link #writeCopy}) or converted again; the write
-     * at the exit does not delete it. False while the file of the slot still waits for a conversion, failed or
-     * not written yet: nothing older is to put back. It reads the file: not for each frame.
+     * at the exit deletes it only over another game. False while the file of the slot still waits for a conversion,
+     * failed or not written yet: nothing older is to put back. It reads the file: not for each frame.
      */
     public boolean hasOriginal(String slot) {
         if (!data.exists(original(slot)))
@@ -665,9 +665,10 @@ public final class GameSaves {
 
     /**
      * The slot written when the game stops, for a save apart from those of the player ("auto"): what it holds is
-     * replaced without a question, another game too (one slot by game, "slot1-exit", loses none), except a save that
-     * this version of the game can't read (TOO_RECENT, FAILED), which stays (WARNING). {@code null}, the default: the
-     * slot of the save played. {@link #load(String, String)} plays it again in the slot of the player.
+     * replaced without a question, another game too, with its copy and its original (one slot by game, "slot1-exit",
+     * loses none), except a save that this version of the game can't read (TOO_RECENT, FAILED), which stays (WARNING).
+     * {@code null}, the default: the slot of the save played. {@link #load(String, String)} plays it again in the slot
+     * of the player.
      */
     public GameSaves setExitSlot(String slot) {
         exitSlot = slot == null ? null : checked(slot);
@@ -685,27 +686,37 @@ public final class GameSaves {
             return;
 
         String slot = exitSlot == null ? currentSlot : exitSlot;
-        if (!slot.equals(currentSlot) && isKeptAtExit(slot))
-            return;
+        boolean replace = false;
+        if (!slot.equals(currentSlot)) {
+            SaveResult held = replacedAtExit(slot);
+            if (held == null)
+                return;
+            // Neither the copy nor the original of another game stays with this one
+            replace = held.hasSave() && IsAnotherGame(held.save(), current);
+        }
         // A failure is already in the log
-        CompletableFuture<Void> ignored = write(slot, false, false);
+        CompletableFuture<Void> ignored = write(slot, replace, false);
     }
 
-    // The slot given by the game holds what must not be written over
-    private boolean isKeptAtExit(String slot) {
+    // What the slot given by the game holds, null if it must not be written over
+    private SaveResult replacedAtExit(String slot) {
         String problem;
         try {
             SaveResult held = read(slot);
             // Whole saves, that another version of the game reads
             if (held.state() != ESaveState.TOO_RECENT && held.state() != ESaveState.FAILED)
-                return false;
+                return held;
             problem = "it holds a save that this version of the game can't read (" + held.problem() + ")";
         } catch (IOException e) {
             problem = "it can't be read (" + e + ")";
         }
         Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The save played is not written in the slot " + slot
                 + " at the exit: " + problem);
-        return true;
+        return null;
+    }
+
+    private static boolean IsAnotherGame(GameSave save, GameSave other) {
+        return !save.summary().id().equals(other.summary().id());
     }
 
     private void requireCurrent() {
