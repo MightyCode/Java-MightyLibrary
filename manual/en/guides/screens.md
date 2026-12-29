@@ -85,6 +85,30 @@ that rests while another screen is over it. What you draw besides goes in `displ
   otherwise.
 - The screens still open when the scene is left are closed with it.
 
+## Credits, a history: texts that roll
+
+A [[api:RollingScreen]] goes up by itself over a dark veil, from the middle of the screen, and closes when all of it is
+out:
+
+[[example:PauseMenu#credits]]
+
+Down held makes it six times faster, Up held brings it back; Escape, Enter or a click closes it. It follows the real
+time, so it rolls while the game is paused. [[api:RollingScreen#setSpeed|setSpeed]],
+[[api:RollingScreen#setHeldFactor|setHeldFactor]] and [[api:RollingScreen#setStart|setStart]] change its movement,
+[[api:RollingScreen#setFont|setFont]], [[api:RollingScreen#setFontSize|setFontSize]] and
+[[api:RollingScreen#setTextColor|setTextColor]] its look. With
+[[api:Screen#setClosesOnBack|setClosesOnBack(false)]], only its end closes it.
+
+For another layout, extend it and place the content yourself, from its top at 0:
+
+[[example:PauseMenu#times]]
+
+- [[api:RollingScreen#newText|newText()]] gives a text in the look of the screen, which unloads it.
+- `place(top, height, drawing)` takes anything else, an image for instance: the drawing receives the place of its top on
+  the screen. Create the image in `launch()`, before `super.launch()`, and unload it in `unload()`.
+- What is out of the screen is not drawn, so a long history costs no more than a short one to draw.
+- Override [[api:RollingScreen#onEnd|onEnd()]] to do something else than closing at the end: go to the title scene.
+
 ## Its resources
 
 Override [[api:Screen#getInvolvedBatch|getInvolvedBatch()]] to name the batches the screen needs. They are held from its
