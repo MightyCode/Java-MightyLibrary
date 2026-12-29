@@ -49,6 +49,10 @@ public final class Particles2D implements IUpdatableDisplayable {
     private static final int MAX_CELLS_PER_STEP = 256;
     // A particle that touches the grid is placed at 1/64 of its last move from what it touched
     private static final int CONTACT_HALVES = 6;
+    private static final float TURN = (float) (2 * Math.PI);
+    // Over an area: births per second and at once above which no group is large enough, whatever the lifetime
+    private static final float MOST_PER_SECOND = 1e6f;
+    private static final int MOST_AT_ONCE = ParticlePool.LARGEST + 1;
 
     private final GameTime time;
     // Those of the engine, null without engine or out of its main thread
@@ -232,7 +236,7 @@ public final class Particles2D implements IUpdatableDisplayable {
             if (state.effect.isFollowUp(i))
                 continue;
             EmitterState emitter = emitters[i];
-            int count = Math.round(emitter.emitter.burst().pick(random));
+            int count = burstOf(emitter.emitter, options);
             if (count == 0)
                 continue;
             ParticlePool pool = sharedPool(emitter, options.layer(), options.depth(), Frame(emitter, options));
@@ -373,6 +377,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         state.hasFrameSpace = false;
         state.endless = null;
         state.hasTimedEmitter = false;
+        state.overflowTold = false;
         for (int i = 0; i < emitters.length; ++i) {
             String name = effect.name(i);
             ParticleEmitter emitter = effect.emitter(i);
@@ -388,9 +393,10 @@ public final class Particles2D implements IUpdatableDisplayable {
                 kept.describe(name, i, emitter, effect.imageOf(i));
             } else {
                 int places = kept.places();
+                int capacity = kept.emitter.capacity();
                 kept.describe(name, i, emitter, effect.imageOf(i));
-                if (kept.places() != places)
-                    resize(kept);
+                if (kept.places() != places || emitter.capacity() != capacity)
+                    resize(kept, capacity);
                 for (int j = 0; j < pools.size(); ++j) {
                     ParticlePool pool = pools.get(j);
                     if (pool.state != kept)
@@ -422,25 +428,68 @@ public final class Particles2D implements IUpdatableDisplayable {
             emitter.readImages();
     }
 
-    // The capacity of an emitter changed: its particles move to arrays of the new size, the oldest left out
-    private void resize(EmitterState emitter) {
+    // The capacity of an emitter changed: its groups take the new one, but those that grew beyond the old one
+    private void resize(EmitterState emitter, int oldCapacity) {
         emitter.free.clear();
-        int places = emitter.places();
         int capacity = emitter.emitter.capacity();
         for (int i = 0; i < pools.size(); ++i) {
             ParticlePool pool = pools.get(i);
-            if (pool.state != emitter)
-                continue;
-            ParticleBuffer from = pool.buffer;
-            ParticleBuffer to = new ParticleBuffer(places);
-            int kept = Math.min(from.end - from.first, capacity);
-            int start = from.end - kept;
-            System.arraycopy(from.data, start * FLOATS, to.data, 0, kept * FLOATS);
-            System.arraycopy(from.meta, start * INTS, to.meta, 0, kept * INTS);
-            System.arraycopy(from.instances, start * INSTANCE_WORDS, to.instances, 0, kept * INSTANCE_WORDS);
-            to.end = kept;
-            pool.buffer = to;
+            if (pool.state == emitter)
+                resize(pool, pool.capacity > oldCapacity ? Math.max(capacity, pool.capacity) : capacity);
         }
+    }
+
+    // The particles of a group move to arrays for this many, the oldest left out
+    private static void resize(ParticlePool pool, int capacity) {
+        ParticleBuffer from = pool.buffer;
+        ParticleBuffer to = new ParticleBuffer(pool.state.places(capacity));
+        int kept = Math.min(from.end - from.first, capacity);
+        int start = from.end - kept;
+        System.arraycopy(from.data, start * FLOATS, to.data, 0, kept * FLOATS);
+        System.arraycopy(from.meta, start * INTS, to.meta, 0, kept * INTS);
+        System.arraycopy(from.instances, start * INSTANCE_WORDS, to.instances, 0, kept * INSTANCE_WORDS);
+        to.end = kept;
+        to.tinted = from.tinted;
+        pool.buffer = to;
+        pool.capacity = capacity;
+    }
+
+    // A full group takes a larger capacity for a particle born over an area; false when it cannot: at the largest, or
+    // its particles never end and would fill any
+    private boolean grow(ParticlePool pool) {
+        if (pool.state.emitter.lifetime() == null)
+            return false;
+        if (pool.capacity >= ParticlePool.LARGEST) {
+            tellOverflow(pool);
+            return false;
+        }
+        resize(pool, Math.min(ParticlePool.LARGEST, Integer.highestOneBit(pool.capacity) << 1));
+        return true;
+    }
+
+    // Once per version of an effect: its areas need more particles than a group can hold
+    private void tellOverflow(ParticlePool pool) {
+        EmitterState state = pool.state;
+        if (state.effect.overflowTold)
+            return;
+        state.effect.overflowTold = true;
+        double needed = 0;
+        for (int i = 0; i < streams.size(); ++i) {
+            ParticleStream stream = streams.get(i);
+            ParticleOptions options = stream.options;
+            if (stream.effect != state.effect || !options.fills() || state.effect.effect.isFollowUp(state.index)
+                    || (pool.owner != null ? stream != pool.owner : options.layer() != pool.baseLayer
+                    || options.depth() != pool.depth || Frame(state, options) != pool.frame))
+                continue;
+            ParticleEmitter emitter = state.emitter;
+            needed += ((double) emitter.rate() * stream.rate() * Math.min(emitter.lifetime().max(), emitter.duration())
+                    + emitter.burst().max()) * options.area();
+        }
+        Logger.Warn(Logger.CATEGORY_RESOURCES, "The emitter " + state.name + " of the particle effect '"
+                + state.effect.data.getDataName() + "' fills areas that need "
+                + (needed > pool.capacity ? "about " + Math.round(needed) + " particles at once, more than the "
+                : "more particles at once than the ") + pool.capacity + " of a group: they are less dense than asked; "
+                + "a lower rate, burst or lifetime, or smaller areas");
     }
 
     // An emitter left its effect: its particles leave with it
@@ -528,6 +577,7 @@ public final class Particles2D implements IUpdatableDisplayable {
                                  ParticleStream owner) {
         ParticlePool pool = freePools.isEmpty() ? new ParticlePool() : freePools.remove(freePools.size() - 1);
         pool.state = emitter;
+        pool.capacity = emitter.emitter.capacity();
         pool.buffer = emitter.free.isEmpty() ? new ParticleBuffer(emitter.places())
                 : emitter.free.remove(emitter.free.size() - 1);
         pool.baseLayer = baseLayer;
@@ -613,17 +663,37 @@ public final class Particles2D implements IUpdatableDisplayable {
 
     // ---- Births ----
 
+    // How many particles the burst of an emitter gives birth to
+    private int burstOf(ParticleEmitter emitter, ParticleOptions options) {
+        if (!options.fills())
+            return Math.round(emitter.burst().pick(random));
+        if (emitter.burst().max() == 0)
+            return 0;
+        float count = Math.min(emitter.burst().pick(random) * options.area(), MOST_AT_ONCE);
+        // The part of a particle left is a chance: small areas would never have any
+        int whole = (int) count;
+        return random.nextFloat() < count - whole ? whole + 1 : whole;
+    }
+
+    // Particles born per second
+    private static float RateOf(ParticleEmitter emitter, ParticleStream stream) {
+        float rate = emitter.rate() * stream.rate();
+        return stream.options.fills() ? Math.min(rate * stream.options.area(), MOST_PER_SECOND) : rate;
+    }
+
     // A place for one more particle, -1 when the emitter is full and refuses
-    private int place(ParticlePool pool) {
-        ParticleBuffer buffer = pool.buffer;
+    private int place(ParticlePool pool, boolean fills) {
         EmitterState state = pool.state;
-        ParticleEmitter emitter = state.emitter;
         if (state.failed) {
             refuse(pool);
             return -1;
         }
-        if (buffer.end - buffer.first >= emitter.capacity()) {
-            if (emitter.whenFull() == EWhenFull.REFUSE) {
+        boolean full = pool.alive() >= pool.capacity;
+        if (full && fills)
+            full = !grow(pool);
+        ParticleBuffer buffer = pool.buffer;
+        if (full) {
+            if (state.emitter.whenFull() == EWhenFull.REFUSE) {
                 refuse(pool);
                 return -1;
             }
@@ -650,7 +720,7 @@ public final class Particles2D implements IUpdatableDisplayable {
     // A particle of a root emitter, born at a point of the world
     private void born(ParticlePool pool, float worldX, float worldY, ParticleOptions options, float age,
                       float step) {
-        int index = place(pool);
+        int index = place(pool, options.fills());
         if (index < 0)
             return;
         float x = worldX;
@@ -665,7 +735,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         EmitterState state = pool.state;
         int region = options.region() < state.image.regionCount() ? options.region() : -1;
         if (!init(pool, index, x, y, options.rotation(), options.scaleX(), options.scaleY(), options.tint(),
-                options.velocityX(), options.velocityY(), age, step, -1, -1, region, state.clipIndex(options.clip())))
+                options.velocityX(), options.velocityY(), age, step, -1, -1, region, state.clipIndex(options.clip()),
+                options.fillWidth(), options.fillHeight(), options.fills()))
             giveBack(pool.buffer);
     }
 
@@ -675,26 +746,35 @@ public final class Particles2D implements IUpdatableDisplayable {
             --buffer.end;
     }
 
-    // Fills a new particle; false when it has already ended (born long enough ago during a warm-up) or when the shape
-    // of its emitter threw
+    // Fills a new particle, born over an area unless the width of that is below 0; false when it has already ended
+    // (born long enough ago during a warm-up) or when the shape of its emitter threw
     private boolean init(ParticlePool pool, int index, float x, float y, float turn, float scaleX, float scaleY,
                          int tint, float addedX, float addedY, float age, float step, float width, float height,
-                         int image, int clip) {
+                         int image, int clip, float fillWidth, float fillHeight, boolean fills) {
         EmitterState state = pool.state;
         ParticleEmitter emitter = state.emitter;
         Random random = this.random;
-        inCallback = true;
-        try {
-            emitter.shape().emit(random, point);
-        } catch (RuntimeException e) {
-            fail(state, "shape " + emitter.shape(), e);
-            return false;
-        } finally {
-            inCallback = false;
+        float offsetX;
+        float offsetY;
+        float direction;
+        if (fillWidth >= 0) {
+            offsetX = (random.nextFloat() - 0.5f) * fillWidth;
+            offsetY = (random.nextFloat() - 0.5f) * fillHeight;
+            direction = emitter.direction() != null ? emitter.direction().pick(random) : random.nextFloat() * TURN;
+        } else {
+            inCallback = true;
+            try {
+                emitter.shape().emit(random, point);
+            } catch (RuntimeException e) {
+                fail(state, "shape " + emitter.shape(), e);
+                return false;
+            } finally {
+                inCallback = false;
+            }
+            offsetX = point.x() * scaleX;
+            offsetY = point.y() * scaleY;
+            direction = emitter.direction() != null ? emitter.direction().pick(random) : point.direction();
         }
-        float offsetX = point.x() * scaleX;
-        float offsetY = point.y() * scaleY;
-        float direction = emitter.direction() != null ? emitter.direction().pick(random) : point.direction();
         direction += turn;
         if (turn != 0) {
             float cos = (float) Math.cos(turn);
@@ -738,7 +818,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         data[at + SPIN] = spin;
         buffer.meta[index * INTS + TINT] = tint;
         buffer.meta[index * INTS + IMAGE] = image;
-        buffer.meta[index * INTS + FLAGS] = clip << CLIP_SHIFT;
+        buffer.meta[index * INTS + FLAGS] = clip << CLIP_SHIFT | (fills ? FILLS : 0);
 
         // Born during the step, or during a warm-up: it has already lived a little
         while (age > 0) {
@@ -952,7 +1032,7 @@ public final class Particles2D implements IUpdatableDisplayable {
             if (stream.effect.effect.isFollowUp(i))
                 continue;
             ParticleEmitter emitter = run.state.emitter;
-            int count = Math.round(emitter.burst().pick(random));
+            int count = burstOf(emitter, options);
             for (int k = 0; k < count; ++k)
                 born(poolOf(stream, run), stream.x(), stream.y(), options, 0, 0);
 
@@ -960,13 +1040,18 @@ public final class Particles2D implements IUpdatableDisplayable {
                 continue;
             // As if it had emitted for so long: each particle born then lives what it has lived since
             float warm = Math.min(emitter.warmUp(), emitter.duration());
-            float births = emitter.rate() * stream.rate() * warm;
+            float births = RateOf(emitter, stream) * warm;
             int whole = (int) births;
-            for (int k = 0; k < whole; ++k)
+            for (int k = FirstOf(whole, options); k < whole; ++k)
                 born(poolOf(stream, run), stream.x(), stream.y(), options, warm - (k + 1) * warm / births, step);
             run.pending = births - whole;
             run.elapsed = warm;
         }
+    }
+
+    // The first of these births worth writing: over an area, those that a group cannot hold are left out
+    private static int FirstOf(int births, ParticleOptions options) {
+        return options.fills() ? Math.max(0, births - MOST_AT_ONCE) : 0;
     }
 
     private ParticlePool poolOf(ParticleStream stream, ParticleStream.Run run) {
@@ -1010,12 +1095,15 @@ public final class Particles2D implements IUpdatableDisplayable {
             // Its last step goes to its end: every particle of its duration is born
             boolean ends = run.isOver();
             float span = ends ? (float) left : seconds;
-            float added = emitter.rate() * stream.rate() * span;
+            float added = RateOf(emitter, stream) * span;
             float before = run.pending;
             float total = before + added;
             int count = (int) (ends ? total + BIRTH_ROUNDING : total);
+            // An empty area gives nothing, not even the particle its emitter ends on
+            if (added == 0 && stream.options.fills())
+                count = 0;
             run.pending = Math.max(0, total - count);
-            for (int k = 0; k < count; ++k) {
+            for (int k = FirstOf(count, stream.options); k < count; ++k) {
                 // When, in the step, the births so far reach one more particle
                 float moment = Math.min(1, (k + 1 - before) / added * span / seconds);
                 float age = seconds * (1 - moment);
@@ -1247,12 +1335,14 @@ public final class Particles2D implements IUpdatableDisplayable {
         // The clip chosen by the options goes on in a follow-up that draws the same image
         int clip = next.image == state.image
                 ? next.clipIndex(state.clips[buffer.meta[index * INTS + FLAGS] >>> CLIP_SHIFT].name) : 0;
+        boolean fills = (buffer.meta[index * INTS + FLAGS] & FILLS) != 0;
         int count = Math.round(next.emitter.burst().pick(random));
         for (int k = 0; k < count; ++k) {
-            int place = place(target);
+            int place = place(target, fills);
             if (place < 0)
                 return;
-            if (!init(target, place, x, y, rotation, 1, 1, tint, 0, 0, 0, 0, width, height, image, clip))
+            if (!init(target, place, x, y, rotation, 1, 1, tint, 0, 0, 0, 0, width, height, image, clip,
+                    -1, -1, fills))
                 giveBack(target.buffer);
         }
     }
@@ -1523,7 +1613,7 @@ public final class Particles2D implements IUpdatableDisplayable {
             EmitterState state = pool.state;
             visitor.group(state.effect.data.getDataName(), state.name, pool.layer, pool.depth,
                     pool.owner != null ? "local" : pool.frame != null ? "frame" : "world", pool.alive(),
-                    state.emitter.capacity(), pool.peak, pool.refused);
+                    pool.capacity, pool.peak, pool.refused);
         }
     }
 

@@ -734,6 +734,198 @@ class Particles2DTest {
         assertEquals(0xFF0000, buffer.instances[ParticleBuffer.INSTANCE_COLOR] & 0xFFFFFF);
     }
 
+    // ---- Areas ----
+
+    private static ParticleOptions fill(float width, float height) {
+        return new ParticleOptions().fill(width, height);
+    }
+
+    // The particles born in 20 seconds over an area, at 0.5 per second and per square unit
+    private long bornOver(float width, float height) {
+        Particles2D own = new Particles2D().setRandom(new Random(3));
+        own.stream(one(ParticleEmitter.builder().rate(0.5f).lifetime(100)), 0, 0, fill(width, height));
+        for (int i = 0; i < 1200; ++i)
+            own.update(TICK);
+        assertEquals(0, own.refusedCount());
+        return own.aliveCount();
+    }
+
+    @Test
+    void theBirthsFollowTheArea() {
+        assertEquals(0.5f * 24 * 20, bornOver(6, 4), 1);
+        assertEquals(0.5f * 48 * 20, bornOver(12, 4), 1, "twice the area, twice the births");
+        assertEquals(0.5f * 0.25f * 20, bornOver(0.5f, 0.5f), 1);
+        assertEquals(0, bornOver(0, 100));
+        // Four times the capacity of the emitter, none refused
+        assertEquals(0.5f * 100 * 20, bornOver(10, 10), 1);
+    }
+
+    @Test
+    void theParticlesAreBornAllOverTheArea() {
+        // Instead of the shape of the emitter, turned by the options and not scaled
+        particles.burst(one(ParticleEmitter.builder().burst(10).lifetime(9).shape(EmissionShapes.circle(500))),
+                100, 50, fill(20, 4).rotation((float) Math.PI / 2).scale(3));
+        ParticleBuffer buffer = buffer("main");
+        assertEquals(800, buffer.count());
+        int[] quarters = new int[4];
+        for (int i = 0; i < buffer.count(); ++i) {
+            float x = buffer.x(i) - 100;
+            float y = buffer.y(i) - 50;
+            assertTrue(Math.abs(x) <= 2.001f && Math.abs(y) <= 10.001f, x + ", " + y);
+            ++quarters[(x < 0 ? 0 : 1) + (y < 0 ? 0 : 2)];
+        }
+        for (int quarter : quarters)
+            assertEquals(200, quarter, 50);
+    }
+
+    @Test
+    void thePartOfAParticleOfABurstIsAChance() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(1).lifetime(9));
+        for (int i = 0; i < 1000; ++i)
+            particles.burst(effect, 0, 0, fill(0.5f, 0.5f));
+        assertEquals(250, particles.aliveCount(), 45);
+        particles.clear();
+        particles.burst(effect, 0, 0, fill(0, 5));
+        assertEquals(0, particles.aliveCount());
+    }
+
+    @Test
+    void theAreaOfAStreamChangesOnTheWay() {
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).lifetime(100)), 0, 0);
+        run(1, TICK);
+        assertEquals(10, particles.aliveCount(), 1);
+        stream.setFill(2, 5);
+        run(1, TICK);
+        assertEquals(110, particles.aliveCount(), 1);
+        stream.setFill(0, 5);
+        run(1, TICK);
+        assertEquals(110, particles.aliveCount(), 1);
+        stream.noFill();
+        run(1, TICK);
+        assertEquals(120, particles.aliveCount(), 1);
+        for (float bad : new float[]{-1, Float.NaN, Float.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> stream.setFill(bad, 1));
+            assertThrows(IllegalArgumentException.class, () -> stream.setFill(1, bad));
+        }
+    }
+
+    @Test
+    void theAreasOfAnEmitterShareAGroupThatGrows() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(1).warmUp(4).lifetime(4));
+        ParticleStream[] streams = new ParticleStream[5];
+        for (int i = 0; i < streams.length; ++i)
+            streams[i] = particles.stream(effect, i * 10, 0, fill(10, 10));
+        // Dense from the start: 5 areas of 100 square units, 4 seconds of births each
+        assertEquals(2000, particles.aliveCount(), 10);
+        ParticlePool pool = pool("main");
+        assertEquals(2048, pool.capacity);
+        run(8, TICK);
+        assertEquals(2000, particles.aliveCount(), 10);
+        assertEquals(0, particles.refusedCount());
+        assertSame(pool, pool("main"));
+
+        // The others keep their density when one closes; the arrays stay
+        streams[0].close();
+        run(5, TICK);
+        assertEquals(1600, particles.aliveCount(), 10);
+        assertEquals(2048, pool.capacity);
+
+        // Emptied, its arrays are not kept for the next group
+        for (ParticleStream stream : streams)
+            stream.close();
+        run(6, TICK);
+        assertEquals(0, particles.poolCount());
+        particles.burst(one(ParticleEmitter.builder().burst(1)), 0, 0);
+        particles.stream(effect, 0, 0, fill(0, 0));
+        assertEquals(256, pool("main").capacity);
+    }
+
+    @Test
+    void theRestOfAnEffectKeepsItsCapacity() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().burst(50).lifetime(9).capacity(100));
+        particles.burst(effect, 0, 0, fill(1, 4));
+        assertEquals(200, particles.aliveCount());
+        assertEquals(256, pool("main").capacity);
+        // Another group: what fills no area is refused as before
+        for (int i = 0; i < 3; ++i)
+            particles.burst(effect, 0, 0, new ParticleOptions().layer(1));
+        assertEquals(300, particles.aliveCount());
+        assertEquals(50, particles.refusedCount());
+        // Particles that never end would fill any group
+        particles.clear();
+        particles.burst(one(ParticleEmitter.builder().burst(50).infiniteLifetime().capacity(100)), 0, 0, fill(1, 4));
+        assertEquals(100, particles.aliveCount());
+    }
+
+    @Test
+    void aGroupHasALargestSizeToldOnce() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(10).lifetime(2, 4).warmUp(4));
+        particles.stream(effect, 0, 0, fill(100, 100));
+        particles.stream(effect, 0, 0, fill(100, 100));
+        run(1, TICK);
+        assertEquals(ParticlePool.LARGEST, particles.aliveCount(), 3500);
+        assertEquals(ParticlePool.LARGEST, pool("main").capacity);
+        assertTrue(particles.refusedCount() > 0);
+        assertEquals(1, warnings().size(), warnings()::toString);
+        assertTrue(warnings().get(0).contains("The emitter main of the particle effect 'test' fills areas that need "
+                + "about 400000 particles at once, more than the 16384 of a group"), warnings().get(0));
+        // Areas no computer could fill: refused at once, not counted one by one
+        particles.burst(one(ParticleEmitter.builder().burst(100)), 0, 0, fill(Float.MAX_VALUE, Float.MAX_VALUE));
+        particles.stream(effect, 0, 0, fill(Float.MAX_VALUE, Float.MAX_VALUE)).setRate(0);
+        run(0.1f, TICK);
+        assertEquals(0, errors().size());
+    }
+
+    private List<String> warnings() {
+        return logs.stream().filter(entry -> entry.level() == ELogLevel.WARNING).map(LogEntry::message)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void theFollowUpsOfAnAreaGrowTheirGroupToo() {
+        ParticleEffectData rain = new ParticleEffectData("rain", ParticleEffect.builder()
+                .emitter("drop", ParticleEmitter.builder().burst(1).lifetime(0.1f).then("splash"))
+                .emitter("splash", ParticleEmitter.builder().burst(3).lifetime(5)
+                        .shape(EmissionShapes.line(0, 0, 0, 0)))
+                .build());
+        particles.burst(rain, 0, 0, fill(20, 20));
+        run(0.2f, TICK);
+        // Its own burst and its own shape: where the drop ended
+        assertEquals(1200, buffer("splash").count());
+        assertEquals(0, particles.refusedCount());
+        assertEquals(buffer("splash").x(0), buffer("splash").x(1));
+        assertEquals(2048, pool("splash").capacity);
+    }
+
+    @Test
+    void aNewVersionOfAnEffectKeepsTheGroupsThatGrew() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(1).warmUp(4).lifetime(4));
+        particles.stream(effect, 0, 0, fill(20, 20));
+        assertEquals(1600, particles.aliveCount(), 2);
+        assertEquals(2048, pool("main").capacity);
+        DataTypeTestAccess.takeReloadedContent(effect, one(ParticleEmitter.builder().rate(1).lifetime(4)
+                .capacity(300)));
+        particles.update(TICK);
+        assertEquals(2048, pool("main").capacity);
+        run(1, TICK);
+        assertEquals(1600, particles.aliveCount(), 5);
+        assertEquals(0, particles.refusedCount());
+    }
+
+    @Test
+    void nothingChangesForAnEffectWithoutArea() {
+        // The draws of every kind of birth, as they were before the areas: the same seed gives the same particles
+        Random random = new Random(42);
+        particles.setRandom(random);
+        ParticleEffectData effect = new ParticleEffectData("all", ParticleEffect.builder()
+                .emitter("a", ParticleEmitter.builder().rate(37).burst(2, 9).warmUp(1).lifetime(0.2f, 0.7f)
+                        .shape(EmissionShapes.rectangle(4, 4)).speed(1, 2).size(1, 3).then("b"))
+                .emitter("b", ParticleEmitter.builder().burst(1, 3).lifetime(0.1f, 0.3f).spin(-1, 1)).build());
+        particles.stream(effect, 0, 0);
+        run(3, TICK);
+        assertEquals(-9207401066549300047L, random.nextLong());
+    }
+
     // ---- Memory ----
 
     @Test
@@ -749,12 +941,16 @@ class Particles2DTest {
                 .whenFull(EWhenFull.REPLACE_OLDEST));
         ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(100).lifetime(0.5f, 1)
                 .space(EParticleSpace.LOCAL)), 0, 0);
+        // An area that grew its group, resized as its entity
+        ParticleStream area = particles.stream(one(ParticleEmitter.builder().rate(1).lifetime(0.5f, 1).warmUp(2)),
+                0, 0, fill(30, 30));
         ParticleOptions options = new ParticleOptions();
         int[] tick = {0};
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int i = 0; i < count; ++i) {
                 int step = tick[0]++;
                 stream.setPosition(step % 50, 0);
+                area.setFill(30, 20 + step % 10);
                 // A new depth at each call, as a game that sorts its effects by their place
                 particles.burst(rain, step % 7, 0, options.depth(step % 100));
                 particles.burst(marks, step, 0);

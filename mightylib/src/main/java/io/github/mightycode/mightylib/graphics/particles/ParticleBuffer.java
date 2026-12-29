@@ -30,6 +30,8 @@ public final class ParticleBuffer {
     static final int INTS = 3;
     // Stopped where it touched the grid: it no longer moves
     static final int STOPPED = 1;
+    // Born over an area (ParticleOptions.fill), or from one that was: its group grows for it
+    static final int FILLS = 2;
     // The clip it plays, among those of its emitter (EmitterState.clips): the flags above this bit
     static final int CLIP_SHIFT = 8;
 
