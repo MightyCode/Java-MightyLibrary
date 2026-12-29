@@ -78,7 +78,13 @@ final class PlayerFiles {
 
     // The name of a file that a write renames at its end; a game gives none like it
     static boolean IsTemporary(Path file) {
-        return file.getFileName() != null && TEMPORARY.matcher(file.getFileName().toString()).matches();
+        return TEMPORARY.matcher(Name(file)).matches();
+    }
+
+    // Empty for a root
+    static String Name(Path file) {
+        Path name = file.getFileName();
+        return name == null ? "" : name.toString();
     }
 
     /**
@@ -111,7 +117,7 @@ final class PlayerFiles {
                 Optional<String> damage = Damage(check, before.get());
                 writeAtomically(tries, damage.isEmpty() ? Backup(file) : Invalid(file), before.get());
                 if (damage.isPresent()) {
-                    Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "Player data: " + file.getFileName() + " was damaged ("
+                    Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "Player data: " + Name(file) + " was damaged ("
                             + damage.get() + "), put aside in " + Invalid(file));
                 }
             }
@@ -129,11 +135,11 @@ final class PlayerFiles {
     }
 
     static Path Backup(Path file) {
-        return file.resolveSibling(file.getFileName() + BACKUP);
+        return file.resolveSibling(Name(file) + BACKUP);
     }
 
     static Path Invalid(Path file) {
-        return file.resolveSibling(file.getFileName() + INVALID);
+        return file.resolveSibling(Name(file) + INVALID);
     }
 
     // Why this content is damaged, empty if it is valid
@@ -276,9 +282,10 @@ final class PlayerFiles {
 
     // What Windows answers for a file held open: access denied, or a sharing violation, which has no class of its own
     private static boolean MayBeHeld(FileSystemException failure, Path file) {
+        Path parent = file.toAbsolutePath().getParent();
         return (failure instanceof AccessDeniedException || failure.getClass() == FileSystemException.class)
                 // The same answer for a folder in the place of the file or a file in the place of its folder: no wait
                 // changes it
-                && !Files.isDirectory(file) && Files.isDirectory(file.toAbsolutePath().getParent());
+                && !Files.isDirectory(file) && parent != null && Files.isDirectory(parent);
     }
 }

@@ -160,7 +160,7 @@ public final class PlayerData {
         Path file = resolve(path);
         refuseTemporary(file);
         // Windows ignores the case
-        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        String name = PlayerFiles.Name(file).toLowerCase(Locale.ROOT);
         if (name.endsWith(PlayerFiles.BACKUP) || name.endsWith(PlayerFiles.INVALID))
             throw new IllegalArgumentException("The path of a safe file can't end with " + PlayerFiles.BACKUP + " or "
                     + PlayerFiles.INVALID + " ->" + path + "<-");
