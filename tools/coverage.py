@@ -9,7 +9,7 @@ Usage:
     python tools/coverage.py --no-run         # summarize the last run (with --quick: the last quick run)
     python tools/coverage.py --markdown       # the summary as a Markdown table (the summary of the CI job)
     python tools/coverage.py --check          # fails when the total of the lines is under tools/coverage_floor.json
-    python tools/coverage.py --from-ci [RUN]  # the report of the CI (artifact coverage, last run that measured the branch)
+    python tools/coverage.py --from-ci [RUN]  # the report of the CI (artifact coverage, last measure of the branch)
 Measured: the code of mightylib and of the test kit, by the tests of the three modules (the code of the demo is not).
 The default report is aggregated by the module coverage: coverage/target/site/jacoco-aggregate/index.html; the quick one
 is mightylib/target/site/jacoco/index.html. Machine specific paths: see tools/scenario.py.
@@ -76,7 +76,7 @@ def run_of_same_code():
 
 
 def from_ci(run):
-    """Downloads the artifact coverage of a run (by default the last one that measured the branch), returns its report."""
+    """Downloads the artifact coverage of a run (by default the last measure of the branch), returns its report."""
     if not run:
         run = run_of_same_code()
     if not run:
