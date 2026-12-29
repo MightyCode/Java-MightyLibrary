@@ -183,9 +183,8 @@ final class SmokeCases {
                         assertEquals("slot2", saves.currentSlot());
                         for (int i = 0; i < 2; ++i) {
                             runner.key(GLFW.GLFW_KEY_KP_ADD, 1).frames(2).key(GLFW.GLFW_KEY_F5, 1).frames(2);
-                            // The same content again, to wait for the write of the key: one still waiting would be
-                            // replaced by the next, without a copy
-                            runner.engine().supply(saves::write).join();
+                            // One still waiting would be replaced by the next, without a copy
+                            WaitForSlots(runner, (SaveSlots2D) runner.scene());
                         }
                         runner.key(GLFW.GLFW_KEY_F8, 1).frames(2).key(GLFW.GLFW_KEY_F9, 1).frames(2);
                         assertEquals(1, saves.current().section("demo").values().getInt("count", 0), "the copy");
@@ -196,6 +195,35 @@ final class SmokeCases {
                         assertFalse(saves.hasCurrent(), "a later version: not played");
                         runner.key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
                         assertEquals(0, saves.current().section("demo").values().getInt("count", 0));
+                    }),
+            scene(SaveSlots2D.class, "The summaries of the slots, then the save of the exit, the last one written, "
+                    + "played again in its slot and deleted with it")
+                    .variant("continue")
+                    .afterSteps(runner -> {
+                        GameSaves saves = runner.engine().engine().saves();
+                        runner.key(GLFW.GLFW_KEY_1, 1).frames(2).key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
+                        runner.key(GLFW.GLFW_KEY_KP_ADD, 1).frames(2);
+                        runner.engine().supply(saves::write).join();
+                        runner.key(GLFW.GLFW_KEY_KP_ADD, 1).frames(2).key(GLFW.GLFW_KEY_F6, 1).frames(2);
+                        assertEquals(SaveSlots2D.EXIT_SLOT, saves.exitSlot());
+                        // What the exit of the game writes
+                        runner.engine().supply(() -> saves.writeCopy(SaveSlots2D.EXIT_SLOT, true)).join();
+
+                        runner.key(GLFW.GLFW_KEY_2, 1).frames(2);
+                        assertEquals("slot2", saves.currentSlot());
+                        SaveSlots2D scene = (SaveSlots2D) runner.scene();
+                        WaitForSlots(runner, scene);
+                        assertTrue(scene.shown().contains("auto : ") && scene.shown().contains(", counter 2"),
+                                scene::shown);
+                        assertTrue(scene.shown().contains(", counter 1"), scene::shown);
+
+                        runner.key(SaveSlots2D.CONTINUE, 1).frames(2);
+                        assertEquals("slot1", saves.currentSlot(), scene::shown);
+                        assertEquals(2, saves.current().section("demo").values().getInt("count", 0));
+                        assertTrue(saves.current().summary().playTime() > 0);
+                        WaitForSlots(runner, scene);
+                        runner.key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
+                        assertFalse(saves.exists(SaveSlots2D.EXIT_SLOT));
                     }),
             scene(SaveSlots2D.class, "A slot of the version 1 converted, its original kept then put back, and a save of "
                     + "the next version refused")
@@ -326,6 +354,15 @@ final class SmokeCases {
 
     private static int LoadedTextures(SceneRunner runner) {
         return ((Resources2D) runner.scene()).loadedTextures();
+    }
+
+    // The workers read the slots again after each operation
+    private static void WaitForSlots(SceneRunner runner, SaveSlots2D scene) {
+        long end = System.nanoTime() + LOADING_TIMEOUT_NANOS;
+        while (scene.isReadingSlots() && System.nanoTime() - end < 0)
+            runner.frames(1);
+        assertFalse(scene.isReadingSlots(), "the slots are never read");
+        runner.frames(1);
     }
 
     // The place of the music in layers, whose mix is this one
