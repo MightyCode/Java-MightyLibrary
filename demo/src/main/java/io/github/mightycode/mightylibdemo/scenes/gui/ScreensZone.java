@@ -23,8 +23,8 @@ import java.util.function.Supplier;
 
 /**
  * Buttons that open screens over the scene: a menu with a confirmation and the options of the player (those of the
- * engine and of the demo, on the screen of the engine) over it, a screen that does not pause the game (the square of the zone widgets goes on), one that loads its own
- * batch, texts that go up by themselves, one sliding from each edge.
+ * engine and of the demo, on the screen of the engine) over it, a screen that does not pause the game (the square of
+ * the zone widgets goes on), one that loads its own batch, texts that go up by themselves, one sliding from each edge.
  */
 public final class ScreensZone {
     private static final float WIDTH = 106, HEIGHT = 40, GAP = 8, TRANSITION = 0.35f;
