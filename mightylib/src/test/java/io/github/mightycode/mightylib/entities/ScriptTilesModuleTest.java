@@ -78,15 +78,21 @@ class ScriptTilesModuleTest {
         return layer;
     }
 
+    private static TileSet tileSet(String name) {
+        TileSet tileSet = new TileSet(name, name + ".tsj");
+        tileSet.setTilesNumberAxis(TILES, 1);
+        tileSet.setTileParameters(true, true);
+        return tileSet;
+    }
+
     // Read again at each visit: walls everywhere but in the first column, at (10, 4) units
     private void enterRoom() {
-        TileSet walls = new TileSet("walls", "walls.tsj");
-        walls.setTilesNumberAxis(TILES, 1);
-        walls.setTileParameters(true, true);
+        TileSet walls = tileSet("walls");
         TileMap map = new TileMap("room", "room.tmj");
         map.setTileSize(16, 16);
         map.setProperties(MapProperties.builder().decimal("pixelsPerUnit", 16).build());
         map.addTileset(walls, 0);
+        map.addTileset(tileSet("room#inside"), TILES * 16);
         MapObject object = MapObject.builder(1).name("hammer").rectangle(40, 24, 16, 16)
                 .properties(MapProperties.builder().string("LuaScript", "hammer").build()).build();
         map.setLayers(new Vector2i(WIDTH, HEIGHT), List.of(layer(1, "Walls", 3 * 16 + 5), layer(2, "Front", -1),
@@ -186,7 +192,8 @@ class ScriptTilesModuleTest {
         assertRefused("scripts/hammer.lua:6: tiles.clear: the cell 6, 0 is outside of the map room of 6 x 4", "clear",
                 "Walls", WIDTH, 0);
         assertRefused("tiles.get: the cell 0, -1 is outside", "get", "Walls", 0, -1);
-        assertRefused("scripts/hammer.lua:4: tiles.set: no layer of the map room draws the tile set grass (walls)",
+        assertRefused("scripts/hammer.lua:4: tiles.set: no layer of the map room draws the tile set grass (walls, "
+                + "#inside)",
                 "set", "Walls", 0, 0, "grass", 1);
         assertRefused("tiles.set: the tile set walls has no tile 8 of orientation 0", "set", "Walls", 0, 0, "walls",
                 TILES);
@@ -203,6 +210,14 @@ class ScriptTilesModuleTest {
 
     @Test
     void aReadAllocatesNothing() {
+        assertReadsAllocateNothing();
+        // A tile set written in the map, whose name is cut
+        invoke("set", 0, "Walls", 2, 1, "#inside", 3, 0);
+        assertTile("#inside", 3, 0, 2, 1);
+        assertReadsAllocateNothing();
+    }
+
+    private void assertReadsAllocateNothing() {
         long[] sum = new long[1];
         Allocations.assertNoAllocationPerOperation(count -> {
             IScriptCall call = fixture.call(hammer, "reads").arg(count);

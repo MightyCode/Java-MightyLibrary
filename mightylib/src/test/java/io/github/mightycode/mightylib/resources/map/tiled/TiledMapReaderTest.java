@@ -18,10 +18,14 @@ import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +33,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -215,6 +220,32 @@ class TiledMapReaderTest {
         assertTrue(map.tileProperties(0, 3, 2).getBool("Collision", false));
         assertTrue(DataTypeTestAccess.dependencies(map).contains(files.resources.getResource(TextureData.class,
                 "icons")), "its texture: a dependency of the map");
+    }
+
+    // Tiled lets two tile sets have one name: the tile of each is found again by its own
+    @Test
+    void twoTileSetsOfOneNameWrittenInTheMapAreToldApart() {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING && entry.message().contains("several tile sets"))
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        TileMap map;
+        try {
+            map = read("twins");
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals("#inline", map.tilesetName(0));
+        assertEquals("#inline~2", map.tilesetName(1));
+        assertEquals(1, warnings.size(), warnings.toString());
+
+        int second = map.getTileType(0, 0, 1);
+        assertEquals(second, map.tileType("#inline~2", 1, 0));
+        TileMapInstance instance = new TileMapInstance(map);
+        instance.setTileType(0, 2, 2, second);
+        assertEquals(second, new TileMapInstance(map, instance.changes()).getTileType(0, 2, 2), "found in the save");
     }
 
     @Test

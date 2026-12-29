@@ -17,11 +17,16 @@ public final class TileSetAtlas {
     private final TextureDataAtlas textureAtlas;
     private List<TileSet> tilesets;
     private List<Integer> startIds;
+    // The name of each tile set in the saves and the scripts: #name for one written in the map
+    private List<String> names;
+    private final String mapName;
 
     TileSetAtlas(String mapName) {
+        this.mapName = mapName;
         textureAtlas = new TextureDataAtlas(DataType.TYPE_SET_UP.IMMEDIATELY_IN_CURRENT_CONTEXT, "tilemap:" + mapName, null);
         tilesets = new ArrayList<>();
         startIds = new ArrayList<>();
+        names = new ArrayList<>();
     }
 
     // Reload of the map: takes the content of the new atlas, the same objects stay in use (renderers, GL texture)
@@ -34,6 +39,10 @@ public final class TileSetAtlas {
         newer.startIds = startIds;
         startIds = newerStartIds;
 
+        List<String> newerNames = newer.names;
+        newer.names = names;
+        names = newerNames;
+
         textureAtlas.replaceContentWith(newer.textureAtlas);
         textureAtlas.setPixelsPerUnit(newer.textureAtlas.getPixelsPerUnit());
     }
@@ -41,6 +50,15 @@ public final class TileSetAtlas {
     void addTileSet(TileSet tileset, int startId) {
         tilesets.add(tileset);
         startIds.add(startId);
+
+        String name = tileset.getDataName();
+        int length = mapName.length();
+        boolean written = name.length() > length && name.charAt(length) == '#' && name.startsWith(mapName);
+        names.add(written ? name.substring(length) : name);
+    }
+
+    String nameOf(int index) {
+        return names.get(index);
     }
 
     // The tilesets are loaded (dependencies of the map), so are their textures or their fallback
@@ -131,6 +149,7 @@ public final class TileSetAtlas {
     public void clear() {
         tilesets.clear();
         startIds.clear();
+        names.clear();
 
         textureAtlas.clear();
     }

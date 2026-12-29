@@ -146,10 +146,23 @@ public final class TileMap extends SingleSourceDataType {
         layersCategoriesTo = otherTo;
     }
 
+    /**
+     * Adds a tile set its tile layers draw, whose first tile has this type.
+     *
+     * @throws IllegalStateException once the map is loaded
+     */
     public void addTileset(TileSet tileset, int startId) {
+        checkNotLoaded();
         addDependency(tileset);
         keepImage(tileset);
         tileSetAtlas.addTileSet(tileset, startId);
+    }
+
+    // Shared by those who read it: its content is given before its load, or by its reload
+    private void checkNotLoaded() {
+        if (isLoaded())
+            throw new IllegalStateException("The map " + getDataName() + " is loaded: its layers and its tile sets don't"
+                    + " change (its tiles: TileMapInstance)");
     }
 
     // An external tile set has its image as its own dependency
@@ -173,9 +186,12 @@ public final class TileMap extends SingleSourceDataType {
 
     /**
      * A tile set whose tiles the map does not draw (objects of tiles only): a dependency of the map, not in its atlas.
+     *
+     * @throws IllegalStateException once the map is loaded
      */
     @API(status = API.Status.EXPERIMENTAL)
     public void addObjectTileset(TileSet tileset) {
+        checkNotLoaded();
         addDependency(tileset);
         keepImage(tileset);
     }
@@ -184,8 +200,10 @@ public final class TileMap extends SingleSourceDataType {
      * The tile layers of the engine's format, every one a layer of the map in this order, grouped by category: each
      * category from its first layer to the first layer of the next one.
      * @param layersCategories null or empty: one category, TileLayer.DEFAULT_CATEGORY_NAME
+     * @throws IllegalStateException once the map is loaded
      */
     public void setInformation(Vector2i mapSize, TileLayer[] layers, String[] layersCategories, int[] layersCategoriesBeginIndex) {
+        checkNotLoaded();
         this.mapSize.set(mapSize);
         this.layers = layers.clone();
         placeLayers(Arrays.asList(this.layers));
@@ -215,6 +233,7 @@ public final class TileMap extends SingleSourceDataType {
      * Every layer of the map in drawing order, tiles, objects and images; the tile layers in one category,
      * TileLayer.DEFAULT_CATEGORY_NAME. The object ids must be unique in the map.
      * @throws IllegalArgumentException if two objects have the same id
+     * @throws IllegalStateException    once the map is loaded
      */
     @API(status = API.Status.EXPERIMENTAL)
     public void setLayers(Vector2i mapSize, List<? extends MapLayer> ordered) {
@@ -477,10 +496,7 @@ public final class TileMap extends SingleSourceDataType {
      */
     @API(status = API.Status.EXPERIMENTAL)
     public String tilesetName(int index) {
-        String name = tileSetAtlas.getTileSet(index).getDataName();
-        int length = getDataName().length();
-        boolean written = name.length() > length && name.charAt(length) == '#' && name.startsWith(getDataName());
-        return written ? name.substring(length) : name;
+        return tileSetAtlas.nameOf(index);
     }
 
     public Vector2i getMapSize() { return new Vector2i(mapSize); }

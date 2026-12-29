@@ -1,13 +1,17 @@
 package io.github.mightycode.mightylib.resources.map;
 
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
+import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.texture.Texture;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -175,12 +179,22 @@ class TileMapTest {
 
     // Shared by all its users: a game changes an instance of it
     @Test
-    void theTilesOfALoadedMapDontChange() {
+    void theTilesOfALoadedMapDontChange(@TempDir Path folder) {
         TileLayer layer = emptyLayers(1, 2, 2)[0];
         layer.setTileType(0, 0, 3);
-        layer.close();
+        map.setLayers(new Vector2i(2, 2), List.of(layer));
+        LoaderTestAccess.attached(map, folder);
+        assertTrue(map.internLoad());
+        DataTypeTestAccess.markLoaded(map);
+
         assertThrows(IllegalStateException.class, () -> layer.setTileType(0, 0, 4));
-        assertEquals(3, layer.getTile(0, 0));
+        assertEquals(3, map.getTileType(0, 0, 0));
+        assertThrows(IllegalStateException.class, () -> map.setLayers(new Vector2i(2, 2), List.of()));
+        assertThrows(IllegalStateException.class,
+                () -> map.setInformation(new Vector2i(2, 2), emptyLayers(1, 2, 2), null, null));
+        assertThrows(IllegalStateException.class, () -> map.addTileset(new TileSet("set", "set.tileset"), 0));
+        assertThrows(IllegalStateException.class, () -> map.addObjectTileset(new TileSet("set", "set.tileset")));
+        assertEquals(1, map.tileLayerCount());
     }
 
     @Test
