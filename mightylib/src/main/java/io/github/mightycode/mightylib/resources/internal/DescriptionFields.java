@@ -47,6 +47,12 @@ public final class DescriptionFields {
         return (String) value;
     }
 
+    public static boolean flag(Object value, String file, String place) {
+        if (!(value instanceof Boolean))
+            throw error(file, place, "expected true or false, got " + value);
+        return (Boolean) value;
+    }
+
     // The refusal of the builder, with its place
     public static void set(Runnable setter, String file, String place) {
         try {

@@ -137,7 +137,8 @@ class ParticleEffectDataTest {
                 + " \"direction\": [-180, -90], \"alpha\": [[0, 1], [1, 0]], \"scale\": 2, \"drag\": 0.5,"
                 + " \"rotation\": 90, \"spin\": [-180, 180], \"bounce\": 0.25, \"layer\": -1, \"space\": \"frame\","
                 + " \"whenFull\": \"replaceOldest\", \"animation\": \"spark\", \"clip\": \"burn\"},"
-                + "\"ember\": {\"rate\": 12, \"duration\": 2, \"warmUp\": 3, \"lifetime\": \"infinite\","
+                + "\"ember\": {\"rate\": 12, \"regular\": true, "
+                + "\"duration\": 2, \"warmUp\": 3, \"lifetime\": \"infinite\","
                 + " \"shape\": {\"type\": \"rectangle\", \"width\": 480, \"height\": 10}, \"texture\": \"effects\","
                 + " \"regions\": [[0, 0, 4, 4], [4, 0, 4, 4]], \"color\": [[0, \"#FF0000\"], [1, \"#0000FF80\"]],"
                 + " \"blend\": \"additive\", \"light\": \"none\"}}}");
@@ -147,7 +148,7 @@ class ParticleEffectDataTest {
                 .emitter("drop", ParticleEmitter.builder().burst(1).lifetime(3).gravity(0, 400).size(1, 2)
                         .color(new Vector4f(0x8F / 255f, 0xB8 / 255f, 0xE0 / 255f, 1))
                         .collision(EParticleCollision.DIE).then("splash").capacity(64))
-                .emitter("ember", ParticleEmitter.builder().rate(12).duration(2).warmUp(3).infiniteLifetime()
+                .emitter("ember", ParticleEmitter.builder().rate(12).regular().duration(2).warmUp(3).infiniteLifetime()
                         .shape(EmissionShapes.rectangle(480, 10)).texture("effects").region(0, 0, 4, 4)
                         .region(4, 0, 4, 4)
                         .color(ColorGradient.linear(new Vector4f(1, 0, 0, 1), new Vector4f(0, 0, 1, 0x80 / 255f)))
@@ -186,6 +187,7 @@ class ParticleEffectDataTest {
         refused("emitters.a.lifetime", one("\"burst\": 1, \"lifetime\": [2, 1]"));
         refused("emitters.a.lifetime", one("\"burst\": 1, \"lifetime\": 0"));
         refused("emitters.a.rate", one("\"rate\": -1"));
+        refused("emitters.a.regular", one("\"rate\": 1, \"regular\": \"yes\""));
         refused("emitters.a.warmUp", one("\"rate\": 1, \"warmUp\": 60"));
         refused("emitters.a.gravity", one("\"burst\": 1, \"gravity\": [0, 1]"));
         refused("emitters.a.gravity.y", one("\"burst\": 1, \"gravity\": {\"x\": 0, \"y\": \"down\"}"));

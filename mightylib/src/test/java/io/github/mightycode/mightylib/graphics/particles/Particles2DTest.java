@@ -20,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -90,16 +91,111 @@ class Particles2DTest {
     void theRateIsTheSameWhateverTheTick() {
         for (float tick : new float[]{1 / 30f, 1 / 60f, 1 / 144f}) {
             Particles2D own = new Particles2D().setRandom(new Random(1));
-            own.stream(one(ParticleEmitter.builder().rate(50).lifetime(100).capacity(1000)), 0, 0);
+            own.stream(one(ParticleEmitter.builder().rate(50).regular().lifetime(100).capacity(1000)), 0, 0);
             for (int i = 0, ticks = Math.round(2 / tick); i < ticks; ++i)
                 own.update(tick);
             assertEquals(100, own.aliveCount(), 1, "at " + Math.round(1 / tick) + " ticks per second");
         }
     }
 
+    // The moments of the births of a stream, in seconds, during so long
+    private static List<Double> moments(ParticleEmitter.Builder emitter, Random random, float tick, int seconds) {
+        Particles2D own = new Particles2D().setRandom(random);
+        own.stream(one(emitter.lifetime(10000).capacity(20000)), 0, 0);
+        for (int i = 0, ticks = Math.round(seconds / tick); i < ticks; ++i)
+            own.update(tick);
+        assertEquals(0, own.refusedCount());
+        ParticleBuffer buffer = own.pools().get(0).buffer;
+        List<Double> moments = new ArrayList<>();
+        for (int i = 0; i < buffer.count(); ++i)
+            moments.add((double) seconds - buffer.age(i));
+        return moments;
+    }
+
+    @Test
+    void aBirthHasTheSameChanceAtEachMoment() {
+        List<Double> moments = moments(ParticleEmitter.builder().rate(5), new Random(11), 1 / 10f, 1000);
+        int count = moments.size();
+        // The rate is their average: 5 000 expected, 70 more or less by chance
+        assertEquals(5000, count, 280);
+        // The intervals between two births: 0.2 second on average, one in e longer than that, one in e squared
+        // longer than twice that, as events that ignore each other
+        int[] longer = new int[3];
+        for (int i = 1; i < count; ++i) {
+            double interval = moments.get(i) - moments.get(i - 1);
+            for (int k = 0; k < longer.length; ++k) {
+                if (interval > 0.2 * (k + 0.5))
+                    ++longer[k];
+            }
+        }
+        for (int k = 0; k < longer.length; ++k)
+            assertEquals(Math.exp(-(k + 0.5)), longer[k] / (double) count, 0.03, "longer than " + (k + 0.5));
+    }
+
+    @Test
+    void theBirthsAreTheSameWhateverTheTick() {
+        List<Double> expected = moments(ParticleEmitter.builder().rate(5), new Random(4), 1 / 30f, 20);
+        assertTrue(expected.size() > 50);
+        List<Double> found = moments(ParticleEmitter.builder().rate(5), new Random(4), 1 / 144f, 20);
+        assertEquals(expected.size(), found.size());
+        for (int i = 0; i < expected.size(); ++i)
+            assertEquals(expected.get(i), found.get(i), 0.01, "birth " + i);
+    }
+
+    @Test
+    void twoStreamsOfTheSameRateGiveBirthEachAtItsMoments() {
+        ParticleEffectData dust = one(ParticleEmitter.builder().rate(1).lifetime(10000).capacity(1000));
+        particles.stream(dust, 0, 0);
+        particles.stream(dust, 500, 0);
+        int together = 0;
+        int alone = 0;
+        int[] before = new int[2];
+        for (int tick = 0; tick < 6000; ++tick) {
+            particles.update(TICK);
+            if (particles.poolCount() == 0)
+                continue;
+            ParticleBuffer buffer = buffer("main");
+            int[] count = new int[2];
+            for (int i = 0; i < buffer.count(); ++i)
+                ++count[buffer.x(i) == 0 ? 0 : 1];
+            boolean first = count[0] > before[0];
+            boolean second = count[1] > before[1];
+            if (first && second)
+                ++together;
+            else if (first || second)
+                ++alone;
+            before = count;
+        }
+        assertTrue(alone > 150, alone + " births");
+        assertTrue(together < 10, together + " births at the same tick");
+    }
+
+    @Test
+    void aWarmUpShorterThanAnIntervalSometimesShowsAParticle() {
+        // One every ten seconds, for five: a room out of e to the half has none, the others one or more
+        ParticleEffectData dust = one(ParticleEmitter.builder().rate(0.1f).warmUp(5).lifetime(5));
+        int empty = 0;
+        int rooms = 1000;
+        for (int i = 0; i < rooms; ++i) {
+            particles.clear();
+            particles.stream(dust, 0, 0);
+            if (particles.aliveCount() == 0)
+                ++empty;
+        }
+        assertEquals(rooms * Math.exp(-0.5), empty, 60);
+    }
+
+    @Test
+    void regularBirthsAreAtEqualIntervals() {
+        List<Double> moments = moments(ParticleEmitter.builder().rate(5).regular(), new Random(11), TICK, 10);
+        assertEquals(50, moments.size(), 1);
+        for (int i = 0; i < moments.size(); ++i)
+            assertEquals(0.2 * (i + 1), moments.get(i), 1e-3, "birth " + i);
+    }
+
     @Test
     void theBirthsOfAStepAreSpreadOverTheWayOfTheStream() {
-        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).lifetime(100)), 0, 0);
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).regular().lifetime(100)), 0, 0);
         stream.setPosition(100, 50);
         particles.update(1);
         ParticleBuffer buffer = buffer("main");
@@ -121,7 +217,8 @@ class Particles2DTest {
 
     @Test
     void aParticleBornDuringAStepHasAlreadyMoved() {
-        particles.stream(one(ParticleEmitter.builder().rate(1).lifetime(100).speed(10).direction(0, 0)), 0, 0);
+        particles.stream(one(ParticleEmitter.builder().rate(1).regular().lifetime(100).speed(10).direction(0, 0)),
+                0, 0);
         particles.update(0.5f);
         assertEquals(0, particles.aliveCount());
         particles.update(1);
@@ -136,7 +233,7 @@ class Particles2DTest {
         ManualClock clock = new ManualClock();
         particles.setClock(clock);
         assertSame(clock, particles.clock());
-        particles.stream(one(ParticleEmitter.builder().rate(60).lifetime(100).speed(10)), 0, 0);
+        particles.stream(one(ParticleEmitter.builder().rate(60).regular().lifetime(100).speed(10)), 0, 0);
         clock.tick(0.5f);
         particles.update();
         // The same tick again: nothing more
@@ -163,7 +260,8 @@ class Particles2DTest {
 
     @Test
     void aWarmUpGivesAStreamThatAlreadyRuns() {
-        particles.stream(one(ParticleEmitter.builder().rate(10).warmUp(2).lifetime(100).gravity(0, 10)), 0, 0);
+        particles.stream(one(ParticleEmitter.builder().rate(10).regular().warmUp(2).lifetime(100).gravity(0, 10)),
+                0, 0);
         ParticleBuffer buffer = buffer("main");
         assertEquals(20, buffer.count());
         assertEquals(1.9f, buffer.age(0), 1e-3f);
@@ -177,10 +275,11 @@ class Particles2DTest {
 
     @Test
     void aWarmUpLeavesOutTheParticlesThatWouldHaveEnded() {
-        particles.stream(one(ParticleEmitter.builder().rate(10).warmUp(2).lifetime(0.45f)), 0, 0);
+        particles.stream(one(ParticleEmitter.builder().rate(10).regular().warmUp(2).lifetime(0.45f)), 0, 0);
         assertEquals(5, particles.aliveCount());
         // A burst has no warm-up, a start after a stop neither
-        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).warmUp(2).lifetime(50)), 0, 0);
+        ParticleStream stream = particles.stream(
+                one(ParticleEmitter.builder().rate(10).regular().warmUp(2).lifetime(50)), 0, 0);
         stream.stop();
         assertFalse(stream.isEmitting());
         stream.start();
@@ -490,7 +589,7 @@ class Particles2DTest {
     void aBurstPlaysTheEmittersThatLastThenForgetsThem() {
         ParticleEffectData effect = new ParticleEffectData("blast", ParticleEffect.builder()
                 .emitter("spark", ParticleEmitter.builder().burst(3).lifetime(100))
-                .emitter("smoke", ParticleEmitter.builder().burst(2).rate(10).duration(0.5f).lifetime(100)
+                .emitter("smoke", ParticleEmitter.builder().burst(2).rate(10).regular().duration(0.5f).lifetime(100)
                         .space(EParticleSpace.LOCAL))
                 .build());
         particles.burst(effect, 0, 0);
@@ -546,7 +645,7 @@ class Particles2DTest {
     @Test
     void aNewVersionOfAnEffectKeepsTheParticlesAlive() {
         ParticleEffectData data = new ParticleEffectData("fire", ParticleEffect.builder()
-                .emitter("flame", ParticleEmitter.builder().rate(10).lifetime(100).size(2).capacity(64))
+                .emitter("flame", ParticleEmitter.builder().rate(10).regular().lifetime(100).size(2).capacity(64))
                 .emitter("ash", ParticleEmitter.builder().burst(5).lifetime(100)).build());
         ParticleStream stream = particles.stream(data, 0, 0);
         run(2, 0.1f);
@@ -554,9 +653,9 @@ class Particles2DTest {
         assertEquals(5, buffer("ash").count());
 
         ParticleEffect next = ParticleEffect.builder()
-                .emitter("flame", ParticleEmitter.builder().rate(20).lifetime(100).size(9).capacity(8)
+                .emitter("flame", ParticleEmitter.builder().rate(20).regular().lifetime(100).size(9).capacity(8)
                         .whenFull(EWhenFull.REPLACE_OLDEST))
-                .emitter("smoke", ParticleEmitter.builder().rate(10).lifetime(100)).build();
+                .emitter("smoke", ParticleEmitter.builder().rate(10).regular().lifetime(100)).build();
         DataTypeTestAccess.takeReloadedContent(data, new ParticleEffectData("fire", next));
         particles.update(0.1f);
 
@@ -618,11 +717,11 @@ class Particles2DTest {
 
     @Test
     void aBurstEndsEvenWhenItsEmitterLosesItsDuration() {
-        ParticleEffectData data = one(ParticleEmitter.builder().rate(10).duration(1).lifetime(0.1f));
+        ParticleEffectData data = one(ParticleEmitter.builder().rate(10).regular().duration(1).lifetime(0.1f));
         particles.burst(data, 0, 0);
         particles.update(0.1f);
         assertEquals(1, particles.streamCount());
-        DataTypeTestAccess.takeReloadedContent(data, one(ParticleEmitter.builder().rate(10).lifetime(0.1f)));
+        DataTypeTestAccess.takeReloadedContent(data, one(ParticleEmitter.builder().rate(10).regular().lifetime(0.1f)));
         run(0.3f, 0.1f);
         assertEquals(0, particles.streamCount());
         assertEquals(0, particles.aliveCount());
@@ -674,7 +773,7 @@ class Particles2DTest {
             }
         };
         particles.stream(new ParticleEffectData("leaves", ParticleEffect.builder()
-                .emitter("leaf", ParticleEmitter.builder().rate(10).lifetime(10).behavior(wind).then("dust"))
+                .emitter("leaf", ParticleEmitter.builder().rate(10).regular().lifetime(10).behavior(wind).then("dust"))
                 .emitter("dust", ParticleEmitter.builder().burst(1).lifetime(100)).build()), 0, 0);
         run(1, 0.1f);
         ParticleBuffer leaf = buffer("leaf");
@@ -697,8 +796,8 @@ class Particles2DTest {
                 throw new IllegalStateException("too many");
         };
         ParticleEffectData data = new ParticleEffectData("mixed", ParticleEffect.builder()
-                .emitter("bad", ParticleEmitter.builder().rate(10).lifetime(100).behavior(broken))
-                .emitter("good", ParticleEmitter.builder().rate(10).lifetime(100)).build());
+                .emitter("bad", ParticleEmitter.builder().rate(10).regular().lifetime(100).behavior(broken))
+                .emitter("good", ParticleEmitter.builder().rate(10).regular().lifetime(100)).build());
         particles.stream(data, 0, 0);
         run(2, 0.1f);
         assertEquals(1, errors().size(), errors().toString());
@@ -709,8 +808,8 @@ class Particles2DTest {
 
         // The next version of the effect gives it another chance
         DataTypeTestAccess.takeReloadedContent(data, new ParticleEffectData("mixed", ParticleEffect.builder()
-                .emitter("bad", ParticleEmitter.builder().rate(10).lifetime(100))
-                .emitter("good", ParticleEmitter.builder().rate(10).lifetime(100)).build()));
+                .emitter("bad", ParticleEmitter.builder().rate(10).regular().lifetime(100))
+                .emitter("good", ParticleEmitter.builder().rate(10).regular().lifetime(100)).build()));
         run(1, 0.1f);
         assertEquals(10, buffer("bad").count());
     }
@@ -744,7 +843,7 @@ class Particles2DTest {
     // The particles born in 20 seconds over an area, at 0.5 per second and per square unit
     private long bornOver(float width, float height) {
         Particles2D own = new Particles2D().setRandom(new Random(3));
-        own.stream(one(ParticleEmitter.builder().rate(0.5f).lifetime(100)), 0, 0, fill(width, height));
+        own.stream(one(ParticleEmitter.builder().rate(0.5f).regular().lifetime(100)), 0, 0, fill(width, height));
         for (int i = 0; i < 1200; ++i)
             own.update(TICK);
         assertEquals(0, own.refusedCount());
@@ -792,7 +891,7 @@ class Particles2DTest {
 
     @Test
     void theAreaOfAStreamChangesOnTheWay() {
-        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).lifetime(100)), 0, 0);
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(10).regular().lifetime(100)), 0, 0);
         run(1, TICK);
         assertEquals(10, particles.aliveCount(), 1);
         stream.setFill(2, 5);
@@ -812,7 +911,7 @@ class Particles2DTest {
 
     @Test
     void theAreasOfAnEmitterShareAGroupThatGrows() {
-        ParticleEffectData effect = one(ParticleEmitter.builder().rate(1).warmUp(4).lifetime(4));
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(1).regular().warmUp(4).lifetime(4));
         ParticleStream[] streams = new ParticleStream[5];
         for (int i = 0; i < streams.length; ++i)
             streams[i] = particles.stream(effect, i * 10, 0, fill(10, 10));
@@ -879,7 +978,7 @@ class Particles2DTest {
 
     @Test
     void anEffectOfALargerCapacityIsNotCutToTheLargestGrowth() {
-        ParticleEffectData mist = one(ParticleEmitter.builder().burst(1).rate(1).warmUp(1).lifetime(9)
+        ParticleEffectData mist = one(ParticleEmitter.builder().burst(1).rate(1).regular().warmUp(1).lifetime(9)
                 .capacity(50000));
         particles.burst(one(ParticleEmitter.builder().burst(1).lifetime(9).capacity(50000)), 0, 0, fill(200, 100));
         assertEquals(20000, particles.aliveCount());
@@ -923,11 +1022,11 @@ class Particles2DTest {
 
     @Test
     void aNewVersionOfAnEffectKeepsTheGroupsThatGrew() {
-        ParticleEffectData effect = one(ParticleEmitter.builder().rate(1).warmUp(4).lifetime(4));
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(1).regular().warmUp(4).lifetime(4));
         particles.stream(effect, 0, 0, fill(20, 20));
         assertEquals(1600, particles.aliveCount(), 2);
         assertEquals(2048, pool("main").capacity);
-        DataTypeTestAccess.takeReloadedContent(effect, one(ParticleEmitter.builder().rate(1).lifetime(4)
+        DataTypeTestAccess.takeReloadedContent(effect, one(ParticleEmitter.builder().rate(1).regular().lifetime(4)
                 .capacity(300)));
         particles.update(TICK);
         assertEquals(2048, pool("main").capacity);
@@ -937,13 +1036,13 @@ class Particles2DTest {
     }
 
     @Test
-    void nothingChangesForAnEffectWithoutArea() {
+    void regularBirthsDrawNothingForTheirMoments() {
         // Every kind of birth, as it was before the areas (values of the code of then): the same draws, and the same
         // particles
         Random random = new Random(42);
         particles.setRandom(random);
         ParticleEffectData effect = new ParticleEffectData("all", ParticleEffect.builder()
-                .emitter("a", ParticleEmitter.builder().rate(37).burst(2, 9).warmUp(1).lifetime(0.2f, 0.7f)
+                .emitter("a", ParticleEmitter.builder().rate(37).regular().burst(2, 9).warmUp(1).lifetime(0.2f, 0.7f)
                         .shape(EmissionShapes.rectangle(4, 4)).speed(1, 2).size(1, 3).then("b"))
                 .emitter("b", ParticleEmitter.builder().burst(1, 3).lifetime(0.1f, 0.3f).spin(-1, 1)).build());
         ParticleEffectData puff = one(ParticleEmitter.builder().burst(3, 8).lifetime(0.5f, 1)
@@ -1031,7 +1130,7 @@ class Particles2DTest {
     @ParameterizedTest
     @ValueSource(ints = {10, 20, 30, 50, 60, 90, 100, 120, 240, 1000})
     void anEmitterEndsAtTheLastTickOfItsDurationAllItsParticlesBorn(int tps) {
-        ParticleEffectData effect = one(ParticleEmitter.builder().rate(30).duration(1).lifetime(100));
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(30).regular().duration(1).lifetime(100));
         particles.burst(effect, 0, 0);
         ParticleStream stream = particles.stream(effect, 0, 0);
         for (int i = 1; i < tps; ++i)

@@ -50,7 +50,7 @@ public final class Particles2D implements IUpdatableDisplayable {
     // A particle that touches the grid is placed at 1/64 of its last move from what it touched
     private static final int CONTACT_HALVES = 6;
     private static final float TURN = (float) (2 * Math.PI);
-    // Over an area: births per second above which no group is large enough, whatever the lifetime
+    // Births per second above which no group is large enough, whatever the lifetime
     private static final float MOST_PER_SECOND = 1e6f;
 
     private final GameTime time;
@@ -261,7 +261,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         stream.generation = -1;
         resolve(stream);
         for (int i = 0; i < stream.runCount; ++i) {
-            stream.runs[i].pending = 0;
+            stream.runs[i].untilBirth = 0;
             stream.runs[i].elapsed = 0;
             stream.runs[i].local = null;
         }
@@ -689,10 +689,33 @@ public final class Particles2D implements IUpdatableDisplayable {
         return Math.min(Math.max(ParticlePool.LARGEST, emitter.capacity()), Integer.MAX_VALUE - 1) + 1;
     }
 
-    // Particles born per second
+    // Particles born per second, on average
     private static float RateOf(ParticleEmitter emitter, ParticleStream stream) {
         float rate = emitter.rate() * stream.rate();
-        return stream.options.fills() ? Math.min(rate * stream.options.area(), MOST_PER_SECOND) : rate;
+        return Math.min(stream.options.fills() ? rate * stream.options.area() : rate, MOST_PER_SECOND);
+    }
+
+    // How much is emitted between two births, in particles born on average. At each moment a birth has the same
+    // chance, whatever came before (a Poisson process): the draw is exponential, of mean 1. Counted in particles and
+    // not in seconds, it holds when the rate or the area changes, and gives the same births whatever the tick
+    private double untilBirth(ParticleEmitter emitter) {
+        return emitter.isRegular() ? 1 : -Math.log(1 - random.nextDouble());
+    }
+
+    // What an emitter leaves out of this much to emit: over an area, the births that a group cannot hold are not
+    // worth drawing (the margin is well above what chance adds or removes)
+    private static double LeftOut(double emitted, ParticleEmitter emitter, ParticleOptions options) {
+        if (!options.fills())
+            return 0;
+        double most = MostAtOnce(emitter);
+        return Math.max(0, emitted - most - 8 * Math.sqrt(most));
+    }
+
+    // The place of the first birth in what is emitted now
+    private double firstBirth(ParticleStream.Run run, double leftOut) {
+        if (leftOut > 0 || run.untilBirth <= 0)
+            run.untilBirth = untilBirth(run.state.emitter);
+        return leftOut + run.untilBirth;
     }
 
     // A place for one more particle, -1 when the emitter is full and refuses
@@ -1041,7 +1064,7 @@ public final class Particles2D implements IUpdatableDisplayable {
         float step = time != null ? time.fixedDeltaTime() : DEFAULT_STEP;
         for (int i = 0; i < stream.runCount; ++i) {
             ParticleStream.Run run = stream.runs[i];
-            run.pending = 0;
+            run.untilBirth = 0;
             run.elapsed = 0;
             if (stream.effect.effect.isFollowUp(i))
                 continue;
@@ -1084,19 +1107,15 @@ public final class Particles2D implements IUpdatableDisplayable {
     // The births of an emitter during these seconds, that ended so long ago: each particle has lived what it has
     // lived since
     private void bornBefore(ParticleStream stream, ParticleStream.Run run, float seconds, float ended, float step) {
-        float births = RateOf(run.state.emitter, stream) * seconds;
-        float before = run.pending;
-        float total = before + births;
-        int whole = (int) total;
-        for (int k = FirstOf(whole, run.state.emitter, stream.options); k < whole; ++k)
+        ParticleEmitter emitter = run.state.emitter;
+        double emitted = (double) RateOf(emitter, stream) * seconds;
+        if (emitted <= 0)
+            return;
+        double birth = firstBirth(run, LeftOut(emitted, emitter, stream.options));
+        for (; birth <= emitted; birth += untilBirth(emitter))
             born(poolOf(stream, run), stream.x(), stream.y(), stream.options,
-                    ended + (seconds - (k + 1 - before) * seconds / births), step);
-        run.pending = total - whole;
-    }
-
-    // The first of these births worth writing: over an area, those that a group cannot hold are left out
-    private static int FirstOf(int births, ParticleEmitter emitter, ParticleOptions options) {
-        return options.fills() ? Math.max(0, births - MostAtOnce(emitter)) : 0;
+                    ended + (float) (1 - birth / emitted) * seconds, step);
+        run.untilBirth = birth - emitted;
     }
 
     private ParticlePool poolOf(ParticleStream stream, ParticleStream.Run run) {
@@ -1137,25 +1156,23 @@ public final class Particles2D implements IUpdatableDisplayable {
                 continue;
             double left = emitter.duration() - run.elapsed;
             run.elapsed += seconds;
-            // Its last step goes to its end: every particle of its duration is born
+            // Its last step goes to its end: every particle of its duration is born when they are regular
             boolean ends = run.isOver();
             float span = ends ? (float) left : seconds;
-            float added = RateOf(emitter, stream) * span;
-            float before = run.pending;
-            float total = before + added;
-            int count = (int) (ends ? total + BIRTH_ROUNDING : total);
-            // An empty area gives nothing, not even the particle its emitter ends on
-            if (added == 0 && stream.options.fills())
-                count = 0;
-            run.pending = Math.max(0, total - count);
-            for (int k = FirstOf(count, emitter, stream.options); k < count; ++k) {
-                // When, in the step, the births so far reach one more particle
-                float moment = Math.min(1, (k + 1 - before) / added * span / seconds);
+            lasts |= !ends;
+            double emitted = (double) RateOf(emitter, stream) * span;
+            if (emitted <= 0)
+                continue;
+            double birth = firstBirth(run, LeftOut(emitted, emitter, stream.options));
+            double end = ends && emitter.isRegular() ? emitted + BIRTH_ROUNDING : emitted;
+            for (; birth <= end; birth += untilBirth(emitter)) {
+                // When, in the step, this particle is born
+                float moment = Math.min(1, (float) (birth / emitted) * span / seconds);
                 float age = seconds * (1 - moment);
                 born(poolOf(stream, run), fromX + (toX - fromX) * moment, fromY + (toY - fromY) * moment,
                         stream.options, age, age);
             }
-            lasts |= !ends;
+            run.untilBirth = birth - emitted;
         }
         stream.previousX = toX;
         stream.previousY = toY;

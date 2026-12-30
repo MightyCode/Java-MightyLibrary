@@ -175,7 +175,7 @@ class EntityParticlesTest {
         entity.setLayer(3);
         entity.setDepth(2);
         ParticleComponent component = new ParticleComponent(effect("trail",
-                ParticleEmitter.builder().rate(60).lifetime(100)));
+                ParticleEmitter.builder().rate(60).regular().lifetime(100)));
         entity.add(component);
         assertNull(component.stream(), "started by the first update");
         tick();
@@ -210,7 +210,7 @@ class EntityParticlesTest {
     @Test
     void aComponentStopsStartsAndChangesItsRate() {
         Entity entity = entity(0, 0);
-        ParticleEffectData trail = effect("trail", ParticleEmitter.builder().rate(60).lifetime(100));
+        ParticleEffectData trail = effect("trail", ParticleEmitter.builder().rate(60).regular().lifetime(100));
         ParticleComponent component = new ParticleComponent(trail, new ParticleOptions().layer(7)).stop().setRate(2);
         entity.add(component);
         assertSame(trail, component.effect());
@@ -235,7 +235,7 @@ class EntityParticlesTest {
     @Test
     void anInactiveEntityNoLongerEmits() {
         Entity entity = entity(0, 0);
-        entity.add(new ParticleComponent(effect("trail", ParticleEmitter.builder().rate(60).lifetime(100))));
+        entity.add(new ParticleComponent(effect("trail", ParticleEmitter.builder().rate(60).regular().lifetime(100))));
         for (int i = 0; i < 10; ++i)
             tick();
         int alive = particles.aliveCount();
@@ -267,9 +267,9 @@ class EntityParticlesTest {
     @Test
     void anEntityThatWakesHasTheParticlesItWouldHave() {
         ParticleEffectData dust = effect("dust",
-                ParticleEmitter.builder().rate(60).warmUp(2).lifetime(1.5f).capacity(1000));
+                ParticleEmitter.builder().rate(60).regular().warmUp(2).lifetime(1.5f).capacity(1000));
         ParticleEffectData other = effect("other",
-                ParticleEmitter.builder().rate(60).warmUp(2).lifetime(1.5f).capacity(1000));
+                ParticleEmitter.builder().rate(60).regular().warmUp(2).lifetime(1.5f).capacity(1000));
         Entity awake = entity(0, 0);
         awake.setAlwaysActive(true);
         awake.add(new ParticleComponent(other));
@@ -291,7 +291,7 @@ class EntityParticlesTest {
     @Test
     void anEffectWithoutWarmUpWakesWithoutParticles() {
         entity(0, 0).add(new ParticleComponent(effect("trail",
-                ParticleEmitter.builder().rate(60).burst(5).lifetime(0.5f))));
+                ParticleEmitter.builder().rate(60).regular().burst(5).lifetime(0.5f))));
         tick();
         assertEquals(6, particles.aliveCount(), 1);
         sleep(100);
@@ -306,7 +306,7 @@ class EntityParticlesTest {
     @Test
     void aDurationGoesOnWhileItsEntitySleeps() {
         ParticleEffectData puff = effect("puff",
-                ParticleEmitter.builder().rate(60).warmUp(1).duration(3).lifetime(1).capacity(1000));
+                ParticleEmitter.builder().rate(60).regular().warmUp(1).duration(3).lifetime(1).capacity(1000));
         entity(0, 0).add(new ParticleComponent(puff));
         tick();
         assertEquals(60, particles.aliveCount(), 1);
@@ -329,7 +329,7 @@ class EntityParticlesTest {
     @Test
     void whatTheGameAsksWhileItsEntitySleepsIsKept() {
         ParticleEffectData fire = effect("fire",
-                ParticleEmitter.builder().rate(60).burst(7).warmUp(1).lifetime(1).capacity(1000));
+                ParticleEmitter.builder().rate(60).regular().burst(7).warmUp(1).lifetime(1).capacity(1000));
         Entity entity = entity(0, 0);
         ParticleComponent component = new ParticleComponent(fire);
         entity.add(component);
@@ -359,7 +359,7 @@ class EntityParticlesTest {
     @Test
     void aPausedWorldCountsNoAbsence() {
         entity(0, 0).add(new ParticleComponent(effect("dust",
-                ParticleEmitter.builder().rate(60).warmUp(5).lifetime(100).capacity(1000))));
+                ParticleEmitter.builder().rate(60).regular().warmUp(5).lifetime(100).capacity(1000))));
         tick();
         int alive = particles.aliveCount();
         world.setActiveArea(1000, 1000, 10, 10);
@@ -379,7 +379,8 @@ class EntityParticlesTest {
         Entity entity = entity(100, 50);
         entity.setSize(20, 10);
         ParticleComponent component = new ParticleComponent(effect("dust",
-                ParticleEmitter.builder().rate(0.5f).warmUp(2).lifetime(100))).setOffset(500, 500).setFill(true);
+                ParticleEmitter.builder().rate(0.5f).regular().warmUp(2).lifetime(100)))
+                .setOffset(500, 500).setFill(true);
         assertTrue(component.isFilling());
         entity.add(component);
         tick();
@@ -406,7 +407,7 @@ class EntityParticlesTest {
     @Test
     void aComponentGivesBirthToNothingBeforeItEmits() {
         ParticleEffectData fire = effect("fire",
-                ParticleEmitter.builder().burst(5).rate(10).warmUp(2).lifetime(100));
+                ParticleEmitter.builder().burst(5).rate(10).regular().warmUp(2).lifetime(100));
         Entity entity = entity(0, 0);
         ParticleComponent component = new ParticleComponent(fire).stop().setRate(2);
         entity.add(component);
@@ -425,7 +426,7 @@ class EntityParticlesTest {
     @Test
     void aComponentEmitsAgainOnceTheParticlesAreCleared() {
         Entity entity = entity(0, 0);
-        entity.add(new ParticleComponent(effect("trail", ParticleEmitter.builder().rate(60).lifetime(100))));
+        entity.add(new ParticleComponent(effect("trail", ParticleEmitter.builder().rate(60).regular().lifetime(100))));
         tick();
         particles.clear();
         for (int i = 0; i < 10; ++i)
@@ -436,7 +437,7 @@ class EntityParticlesTest {
     @Test
     void anEffectRefusedLeavesTheEntityInTheWorld() {
         ParticleEffectData tracks = effect("tracks",
-                ParticleEmitter.builder().rate(60).lifetime(100).space(EParticleSpace.FRAME));
+                ParticleEmitter.builder().rate(60).regular().lifetime(100).space(EParticleSpace.FRAME));
         Entity entity = entity(0, 0);
         ParticleComponent component = new ParticleComponent(tracks);
         entity.add(component);
@@ -455,7 +456,7 @@ class EntityParticlesTest {
 
         // Corrected in its file
         DataTypeTestAccess.takeReloadedContent(tracks, effect("tracks",
-                ParticleEmitter.builder().rate(60).lifetime(100)));
+                ParticleEmitter.builder().rate(60).regular().lifetime(100)));
         tick();
         assertNotNull(component.stream());
     }
@@ -464,8 +465,8 @@ class EntityParticlesTest {
     void aRemovedEntityLeavesItsParticlesButThoseThatFollowIt() {
         Entity entity = entity(0, 0);
         ParticleComponent component = new ParticleComponent(new ParticleEffectData("aura", ParticleEffect.builder()
-                .emitter("smoke", ParticleEmitter.builder().rate(60).lifetime(0.5f))
-                .emitter("glow", ParticleEmitter.builder().rate(60).lifetime(100).space(EParticleSpace.LOCAL))
+                .emitter("smoke", ParticleEmitter.builder().rate(60).regular().lifetime(0.5f))
+                .emitter("glow", ParticleEmitter.builder().rate(60).regular().lifetime(100).space(EParticleSpace.LOCAL))
                 .build()));
         entity.add(component);
         for (int i = 0; i < 10; ++i)
@@ -499,7 +500,7 @@ class EntityParticlesTest {
         assertSame(world, entity.world(), "not removed for an effect that loads");
 
         DataTypeTestAccess.takeReloadedContent(later, effect("later",
-                ParticleEmitter.builder().rate(60).lifetime(100)));
+                ParticleEmitter.builder().rate(60).regular().lifetime(100)));
         tick();
         tick();
         assertNotNull(component.stream());
@@ -509,8 +510,9 @@ class EntityParticlesTest {
     @Test
     void clearRemovesTheParticlesAndTheStreams() {
         Entity entity = entity(0, 0);
-        entity.add(new ParticleComponent(effect("trail", ParticleEmitter.builder().rate(60).lifetime(100))));
-        ParticleStream own = particles.stream(effect("rain", ParticleEmitter.builder().rate(60).lifetime(100)), 0, 0);
+        entity.add(new ParticleComponent(effect("trail", ParticleEmitter.builder().rate(60).regular().lifetime(100))));
+        ParticleStream own = particles.stream(
+                effect("rain", ParticleEmitter.builder().rate(60).regular().lifetime(100)), 0, 0);
         for (int i = 0; i < 10; ++i)
             tick();
         assertTrue(particles.aliveCount() >= 18);

@@ -40,7 +40,8 @@ class ScriptParticlesTest {
     @BeforeEach
     void setUp() throws IOException, InterruptedException {
         write("particles/spark.particles", "{\"emitters\": {\"spark\": {\"burst\": 3, \"lifetime\": 100}}}");
-        write("particles/smoke.particles", "{\"emitters\": {\"smoke\": {\"rate\": 10, \"lifetime\": 100}}}");
+        write("particles/smoke.particles", "{\"emitters\": {\"smoke\": {\"rate\": 10, \"regular\": true, "
+                + "\"lifetime\": 100}}}");
         write("particles/mark.particles",
                 "{\"emitters\": {\"mark\": {\"burst\": 1, \"space\": \"frame\"}}}");
         write("scripts/bomb.lua", "local Bomb = {}\n"

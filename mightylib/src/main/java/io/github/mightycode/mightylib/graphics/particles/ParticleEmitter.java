@@ -26,6 +26,7 @@ public final class ParticleEmitter {
 
     private final FloatRange burst;
     private final float rate;
+    private final boolean regular;
     private final float duration;
     private final float warmUp;
     private final IEmissionShape shape;
@@ -59,6 +60,7 @@ public final class ParticleEmitter {
     private ParticleEmitter(Builder builder) {
         burst = builder.burst;
         rate = builder.rate;
+        regular = builder.regular;
         duration = builder.duration;
         warmUp = builder.warmUp;
         shape = builder.shape;
@@ -101,9 +103,14 @@ public final class ParticleEmitter {
         return burst;
     }
 
-    /** Particles born per second while the emitter emits; 0 for none. */
+    /** Particles born per second on average while the emitter emits; 0 for none. */
     public float rate() {
         return rate;
+    }
+
+    /** Whether its particles are born at equal intervals instead of by chance. */
+    public boolean isRegular() {
+        return regular;
     }
 
     /** How long the emitter emits at its {@link #rate()}, in seconds; infinite by default. */
@@ -268,9 +275,9 @@ public final class ParticleEmitter {
 
     // What tells two emitters apart, in the order of the fields
     private Object[] fields() {
-        return new Object[]{burst, rate, duration, warmUp, shape, lifetime, speed, direction, gravityX, gravityY,
-                drag, size, scale, color, alpha, rotation, spin, texture, animation, clip, blend, light, layer,
-                space, capacity, whenFull, collision, bounce, then, behaviors};
+        return new Object[]{burst, rate, regular, duration, warmUp, shape, lifetime, speed, direction, gravityX,
+                gravityY, drag, size, scale, color, alpha, rotation, spin, texture, animation, clip, blend, light,
+                layer, space, capacity, whenFull, collision, bounce, then, behaviors};
     }
 
     @Override
@@ -300,6 +307,7 @@ public final class ParticleEmitter {
     public static final class Builder {
         private FloatRange burst = FloatRange.of(0);
         private float rate;
+        private boolean regular;
         private float duration = Float.POSITIVE_INFINITY;
         private float warmUp;
         private IEmissionShape shape = EmissionShapes.point();
@@ -345,9 +353,18 @@ public final class ParticleEmitter {
             return this;
         }
 
-        /** Particles born per second while the emitter emits; 0 (by default) for none. */
+        /**
+         * How likely a birth is at each moment while the emitter emits: the particles born per second on average, at
+         * irregular intervals drawn at random; 0 (by default) for none.
+         */
         public Builder rate(float perSecond) {
             rate = AtLeastZero(perSecond, "a rate of 0 or more");
+            return this;
+        }
+
+        /** Its particles are born at equal intervals, exactly at its rate: tracks left on the way, a beat. */
+        public Builder regular() {
+            regular = true;
             return this;
         }
 

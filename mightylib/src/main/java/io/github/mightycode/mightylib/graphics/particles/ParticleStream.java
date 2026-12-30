@@ -10,8 +10,8 @@ public final class ParticleStream {
     // What an emitter of the effect keeps from one step to the next
     static final class Run {
         EmitterState state;
-        // The part of a particle not born yet
-        float pending;
+        // What is left to emit before its next birth, in particles born on average; 0 when not drawn yet
+        double untilBirth;
         // Seconds it has emitted for since its start
         double elapsed;
         // The particles that follow this stream (local space)

@@ -12,10 +12,10 @@ import java.util.Set;
  * Makes the particle objects of a map, registered by the game under the class name of its choice
  * ({@code registry.entities().register("Particles", new MapParticlesFactory())}): an entity at the box of the object
  * carrying a {@link ParticleComponent}. Properties: {@code Particles} (the name of the effect, required, loaded with
- * the map), {@code Rate} (multiplies the rates of the effect, 1), {@code Fill} (the particles are born all over the
- * box, the rates and the bursts of the effect counting for one square unit, {@link ParticleComponent#setFill}; true,
- * but for a point, where the effect plays in its own shape). An unknown or invalid property: a WARNING, its default
- * kept.
+ * the map), {@code Rate} (how likely a birth is at each moment: multiplies the rates of the effect, 1), {@code Fill}
+ * (the particles are born all over the box, the rates and the bursts of the effect counting for one square unit,
+ * {@link ParticleComponent#setFill}; true, but for a point, where the effect plays in its own shape). An unknown or
+ * invalid property: a WARNING, its default kept.
  */
 public final class MapParticlesFactory implements IEntityFactory {
     /** The property of the object that names its effect: the effect is loaded with the map, whatever the class. */
