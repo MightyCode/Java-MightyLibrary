@@ -9,7 +9,8 @@ import java.util.Objects;
 /**
  * Occluder grids over the grids of the arcade physics, for a game whose walls stop the light where they block the
  * bodies: a {@link EArcadeCell#SOLID} cell is opaque (by its solid boxes when it has some),
- * {@link EArcadeCell#ONE_WAY} cells and boxes and {@link EArcadeCell#EMPTY} cells are clear. Read live, like the grid they adapt.
+ * {@link EArcadeCell#ONE_WAY} cells and boxes and {@link EArcadeCell#EMPTY} cells are clear.
+ * Read live, like the grid they adapt.
  */
 public final class OccluderGrids {
     private OccluderGrids() {}
