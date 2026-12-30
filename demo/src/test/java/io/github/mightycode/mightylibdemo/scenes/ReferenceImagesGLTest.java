@@ -66,16 +66,14 @@ class ReferenceImagesGLTest {
         GUI.args = new String[]{"gui"};
     }
     /*
-     * The picture settings of the player: llvmpipe rounds gamma, brightness and contrast otherwise on an Intel and on
-     * an AMD processor (48 pixels up to 5 levels apart between an Intel Xeon 6975P-C and an AMD EPYC 9V74 or 9V45, the
-     * only view that differs beyond STRICT): one series of the CI for both, whatever the processor of its runner
-     * (RendererKey)
+     * The picture settings of the player, chosen so that the curve they give is never steep: its slope stays under 1.2
+     * (0.63 * 0.88 * c^-0.29, c at least 0.11). llvmpipe filters a texture one level apart on an Intel and on an AMD
+     * processor, in every view; a gamma above 1 with a contrast above 1 turned this level into 5 (the curve starts
+     * inside the range, at the level 21, with an infinite slope), beyond STRICT on one of the two processors
      */
-    private static final View PICTURE = new View("picture", ImageTolerance.STRICT.withDifferentPixels(48)
-            .withReason("llvmpipe rounds the picture settings otherwise on Intel and AMD processors (48 pixels up to 5"
-                    + " levels apart)"),
+    private static final View PICTURE = new View("picture",
             "option set mightylib:picture.gamma 1.4", "option set mightylib:picture.brightness 1.1",
-            "option set mightylib:picture.contrast 1.2");
+            "option set mightylib:picture.contrast 0.8");
 
     // Every view of the scene compared, the failures together; a machine without series skips the test
     private static void assertViews(SceneRunner runner, String scene, View... views) {
