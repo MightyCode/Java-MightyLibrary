@@ -8,6 +8,14 @@
                 "container"
             ],
             "regex": []
+        },
+        {
+            "type": "ScreenEffectPresetData",
+            "files": [
+                "demoDay",
+                "demoDanger"
+            ],
+            "regex": []
         }
     ]
 }

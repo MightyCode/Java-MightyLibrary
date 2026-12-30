@@ -7,7 +7,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorGr
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ColorVeilEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.InvertEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
-import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPreset;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ShakeEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.VignetteEffect2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.CircleRenderer;
@@ -23,6 +22,7 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.screeneffect.ScreenEffectPresetData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -40,9 +40,9 @@ import java.util.Random;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * The full screen effects over a small landscape, and the bloom in the dark (zone bloom): two presets (day and danger)
- * faded from one to the other, each effect turned on or off by its digit, a flash, a shake of the image, and an
- * interface drawn over the result.
+ * The full screen effects over a small landscape, and the bloom in the dark (zone bloom): two presets (the files
+ * demoDay and demoDanger) faded from one to the other, each effect turned on or off by its digit, a flash, a shake of
+ * the image, and an interface drawn over the result.
  * Check: python tools/scenario.py "scene ScreenEffects2D" wait-loaded "?effects" "input key E" sleep:2 "?effects"
  */
 public class ScreenEffects2D extends Scene {
@@ -56,20 +56,9 @@ public class ScreenEffects2D extends Scene {
     private static final float[] LANDSCAPE = {0, 60, 1280, 660};
     private static final float[] BLOOM = {1760, 90, 900, 620};
 
-    private static final ScreenEffectPreset DAY = new ScreenEffectPreset("day")
-            .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 0.6f)
-            .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, "demoCold")
-            .set(ColorGradingEffect2D.NAME, ScreenEffect2D.INTENSITY, 0.6f)
-            .set(VignetteEffect2D.NAME, VignetteEffect2D.RADIUS, 0.9f)
-            .set(VignetteEffect2D.NAME, VignetteEffect2D.SOFTNESS, 0.8f)
-            .setColor(VignetteEffect2D.NAME, VignetteEffect2D.COLOR, new Color4f(0f, 0f, 0.05f, 0.6f));
-    private static final ScreenEffectPreset DANGER = new ScreenEffectPreset("danger")
-            .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 1.2f)
-            .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, "demoEmber")
-            .set(ColorGradingEffect2D.NAME, ScreenEffect2D.INTENSITY, 1f)
-            .set(VignetteEffect2D.NAME, VignetteEffect2D.RADIUS, 0.35f)
-            .set(VignetteEffect2D.NAME, VignetteEffect2D.SOFTNESS, 0.9f)
-            .setColor(VignetteEffect2D.NAME, VignetteEffect2D.COLOR, new Color4f(0.15f, 0f, 0f, 1f));
+    // resources/screeneffects: saved while the scene runs, the one shown changes at once
+    private ScreenEffectPresetData day;
+    private ScreenEffectPresetData dangerous;
 
     private io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D effects;
     private final ShakeEffect2D shake = new ShakeEffect2D();
@@ -104,7 +93,9 @@ public class ScreenEffects2D extends Scene {
         effects.setCurve(ETweeningType.Sinusoidal, ETweeningBehaviour.InOut);
         effects.add(shake).add(new BlurEffect2D().setRadius(6f).setEnabled(false)).add(bloom)
                 .add(new ColorGradingEffect2D()).add(vignette).add(new InvertEffect2D().setEnabled(false)).add(veil);
-        effects.transitionTo(DAY, 0f);
+        day = resources().getResource(ScreenEffectPresetData.class, "demoDay");
+        dangerous = resources().getResource(ScreenEffectPresetData.class, "demoDanger");
+        effects.transitionTo(day, 0f);
 
         createLandscape();
         // The landscape as it is drawn: only the lamp of the bloom adds light
@@ -136,7 +127,7 @@ public class ScreenEffects2D extends Scene {
         for (int i = 0; i < effects.effects().size(); ++i)
             keys[i + 8] = demoHelp.key(GLFW_KEY_1 + i) + " turns the effect " + effects.effects().get(i).name()
                     + " on or off";
-        demoHelp.keys(keys).commands("effects", "effects intensity grading 0.5", "effects preset day 3", "stats",
+        demoHelp.keys(keys).commands("effects", "effects intensity grading 0.5", "effects preset demoDay 3", "stats",
                 "tweak list screen_effects");
     }
 
@@ -206,7 +197,7 @@ public class ScreenEffects2D extends Scene {
         KeyboardManager keyboard = context().getKeyboardManager();
         if (keyboard.keyPressed(FADE)) {
             danger = !danger;
-            effects.transitionTo(danger ? DANGER : DAY, FADE_SECONDS);
+            effects.transitionTo(danger ? dangerous : day, FADE_SECONDS);
         }
         if (keyboard.keyPressed(FLASH))
             veil.flash(new Color4f(1f, 1f, 1f, 0.9f), 0.4f);
