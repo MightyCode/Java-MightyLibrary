@@ -83,8 +83,9 @@ which subscribes to it, does not know the plate.
 of the object (map and number), not by the life of the entity object: the room left is taken out of the world, the room
 entered is made again from its map, and the lever finds its position in `onAwake`.
 [[api:Entity#removeForGood|removeForGood]] marks an object that must not come back (a gem taken): `spawnMap` skips it.
-An enemy that keeps nothing is made again at each entry. A wait of a script can be kept too
-([Entity scripts](entity-scripts.md): `self:after(3, "shut", true)`).
+An enemy that keeps nothing is made again at each entry. A wait can be kept too: the one of a script
+([Entity scripts](entity-scripts.md): `self:after(3, "shut", true)`), or an
+[action of the scheduler](scheduling.md#an-action-that-a-save-keeps) in Java.
 
 These states are part of a [[api:GameSave]], the whole of what one game keeps: `setStates(save.states())` gives them to
 the world before its first room. What belongs to the whole game, such as a gem counter, goes in the section of your

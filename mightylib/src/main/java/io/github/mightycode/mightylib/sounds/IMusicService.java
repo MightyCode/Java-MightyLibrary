@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.services.IEngineService;
 
 /**
@@ -72,6 +73,14 @@ public interface IMusicService extends IEngineService {
     void resume();
 
     boolean isPaused();
+
+    /**
+     * The clock whose pause and speed the musics follow, the one that plays included, under a node that follows those
+     * of the game ({@link ISoundService#setNodeFollowsGameTime}, {@link ISoundService#setNodePitchFollowsGameTime}): the
+     * one of a world paused or slowed down alone. It stays from a scene to the next: {@code null}, the default, gives
+     * back the time of the game. Does nothing for a service of the game that does not know it.
+     */
+    default void setClock(IClock clock) {}
 
     /** Stops the music in a fade of its own duration. */
     void stop();

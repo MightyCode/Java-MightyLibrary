@@ -246,8 +246,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      * Makes the sounds under this node of the gain tree (its descendants included) follow the pause of the time of the
      * game ({@code GameTime.game()}): they stop at their position when it pauses and go on when it resumes, the delay
      * of those waiting for it too; a freeze changes nothing; a sound launched during the pause plays. For the sounds of
-     * the world, not the music nor the menus. A sound that has its own clock ({@link SoundSettings#clock}) follows the
-     * pause of this one instead, and is held while its time stands still ({@link ISound#setTimeScale} at 0).
+     * the world, not the music nor the menus. A sound, a group or a music that has its own clock ({@link SoundSettings#clock},
+     * {@link SoundGroupSettings#clock}, {@link IMusicService#setClock}) follows the pause of this one instead, and a sound
+     * is held while its time stands still ({@link ISound#setTimeScale} at 0).
      *
      * @return false for an unknown node
      */
@@ -261,8 +262,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      * game ({@code GameTime.game().setScale}), from the next tick: lower and longer in a slow motion, those already
      * launched too. Their own pitch ({@link ISound#pitch()}) stays as given and multiplies it. The groups
      * ({@link ISoundGroup}) and the music under this node too: give it a node without the one of the music to spare it.
-     * A sound that has its own clock ({@link SoundSettings#clock}) follows the speed of this one instead, times its
-     * {@link ISound#timeScale()}. A speed near 0 is heard as a twentieth.
+     * Those that have their own clock (as for {@link #setNodeFollowsGameTime}) follow the speed of this one instead, and
+     * a sound has its {@link ISound#timeScale()} over it. A speed near 0 is heard as a twentieth.
      *
      * @return false for an unknown node
      */

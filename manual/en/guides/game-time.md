@@ -73,7 +73,8 @@ played together follow too when their node is under this one: put the music unde
 The sounds an entity carries ([[api:SoundComponent]], `self.sound`) follow the clock of their world by themselves, when
 it has one of its own (below). For a sound the game starts,
 [[api:SoundSettings#clock(IClock)|clock]] makes its pause and its pitch follow it instead of the time of the game, under
-the same nodes.
+the same nodes. For the music, `engine.music().setClock(world.clock())`, and `setClock(null)` when that world is left: the
+music goes from a scene to the next.
 
 ## Hit stop
 

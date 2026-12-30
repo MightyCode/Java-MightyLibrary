@@ -7,6 +7,8 @@ public final class ManualClock implements IClock {
     private boolean paused;
     // Seconds since the last tick at the frame drawn (sinceAdvance)
     private float since;
+    // Told only: the ticks are given as they pass
+    private float scale = 1;
 
     // One tick of so many seconds (0 while paused)
     public ManualClock tick(float seconds) {
@@ -43,7 +45,12 @@ public final class ManualClock implements IClock {
 
     @Override
     public float scale() {
-        return 1;
+        return scale;
+    }
+
+    public ManualClock setScale(float scale) {
+        this.scale = scale;
+        return this;
     }
 
     @Override

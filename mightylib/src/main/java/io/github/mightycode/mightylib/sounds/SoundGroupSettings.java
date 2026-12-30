@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ public final class SoundGroupSettings {
     private boolean loop;
     private float startAt;
     private boolean acrossScenes;
+    private IClock clock;
 
     /** Adds a sound at its recorded volume, as {@link #sound(SoundData, float)}. */
     public SoundGroupSettings sound(SoundData sound) {
@@ -74,6 +76,18 @@ public final class SoundGroupSettings {
     }
 
     public float startAt() { return startAt; }
+
+    /**
+     * The clock whose pause and speed they follow together, as {@link SoundSettings#clock(IClock)}; changed while they
+     * play by {@link ISoundGroup#setClock}. {@code null}, the default: the time of the game.
+     */
+    public SoundGroupSettings clock(IClock clock) {
+        this.clock = clock;
+        return this;
+    }
+
+    /** {@code null} for the time of the game. */
+    public IClock clock() { return clock; }
 
     /** They go on when the current scene ends, and keep their files loaded: to be stopped by the game. */
     public SoundGroupSettings acrossScenes() {

@@ -15,7 +15,7 @@ final class ParticlePool {
     ParticleFrame2D frame;
     // The continuous emitter whose particles follow it (local space), null for a pool shared by every effect
     ParticleStream owner;
-    // The stream whose speed its particles go at, born while it was not 1; null at the speed of the others
+    // The stream whose speed its particles go at, taken from the others while it is not 1; null at the speed of those
     ParticleStream paced;
 
     // What its positions are counted from, at the last step and at the one before
@@ -40,10 +40,10 @@ final class ParticlePool {
     // Seconds it has been empty for
     float emptyFor;
 
-    // The speed of its time: one that is closed no longer holds its particles
+    // The speed of its time: a closed stream keeps the one it had, but one of 0 would hold its particles for ever
     float timeScale() {
         ParticleStream stream = owner != null ? owner : paced;
-        return stream == null || stream.closed ? 1f : stream.timeScale();
+        return stream == null || (stream.closed && stream.timeScale() == 0) ? 1f : stream.timeScale();
     }
 
     int alive() {

@@ -96,6 +96,40 @@ It is moved by the updates of the entity, before its components, and cancelled a
 the active area of its world the entity is not updated, so its actions wait with it. A `Cooldown` follows its clock and
 goes on.
 
+## An action that a save keeps
+
+An action asked by `after` or `every` is lost with its entity, its scene and the game. One that must survive (a door that
+shuts, a shop that fills again) is declared under a name by [[api:Scheduler#saved(String,Runnable)|saved]], each time
+its owner starts:
+
+```java
+final class Door extends Entity {
+    private SavedAction shut;
+
+    @Override
+    protected void onAwake() {
+        shut = scheduler().saved("shut", this::shut);
+        if (shut.isPending())
+            showOpen();
+    }
+
+    void open() {
+        showOpen();
+        shut.after(3);
+    }
+}
+```
+
+The declaration is enough to go on: when the room is entered again, or a saved game loaded, the action waits for the time
+it had left. A [[api:SavedAction]] waits once at a time: a new `after` or `every` replaces the old one.
+
+- For an entity of a map, the world keeps it with [the state of the entity](entities.md#what-the-world-remembers). An
+  entity made by the code has no identifier: `saved` is refused.
+- For a scene or a scheduler of your own, say where: `scheduler().keepIn(save.get(TIMERS))` in `launch`, before the
+  declarations, where `TIMERS` is an [object of your save](saves.md#what-a-save-holds) that holds a
+  [[api:SavedActions]].
+- `cancel()` and `cancelAll()` take it out of the save. Tweenings and sequences are never saved.
+
 ## In a pause
 
 The scheduler and the phases of a scene follow [the time of the game](game-time.md): in a pause or a hit stop nothing is
@@ -127,4 +161,4 @@ world with an ERROR, the scene stops its engine, as for an exception in `update(
 - [Several players on one screen](local-multiplayer.md): who plays the duel, and the pause of a pad unplugged.
 - [Entities](entities.md): their updates and their removal.
 - [Scene life cycle](../concepts/scene-life-cycle.md): when a scene starts and ends.
-- [Entity scripts](entity-scripts.md): `self:after` and `self:every`, the same idea in Lua, which a save can keep.
+- [Entity scripts](entity-scripts.md): `self:after` and `self:every`, the same idea in Lua, saved or not.

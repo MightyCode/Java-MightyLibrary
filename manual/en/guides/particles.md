@@ -185,4 +185,5 @@ loaded effect without code. `stats` gives the time of the simulation in `particl
 - [Animations](animations.md#with-entities): one clip played once, as an entity.
 - [2D lighting and shadows](lighting-2d.md): what lights the smoke and not the sparks.
 - [Entity scripts](entity-scripts.md): the scripts that play the effects.
-- [The time of the game](game-time.md): pause or slow down a world and its particles.
+- [The time of the game](game-time.md): pause or slow down a world and its particles;
+  [[api:ParticleStream#setTimeScale(float)|setTimeScale]] slows down one stream alone, its particles already born too.

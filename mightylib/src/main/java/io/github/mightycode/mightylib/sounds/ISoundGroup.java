@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 
 import java.util.List;
@@ -36,8 +37,15 @@ public interface ISoundGroup {
     float finalVolume(int index);
 
     /**
-     * The speed they play at: the one of the time of the game at the last tick under a node whose pitch follows it
-     * ({@link ISoundService#setNodePitchFollowsGameTime}), 1 (as recorded) otherwise.
+     * The clock whose pause and speed they follow from the next tick, under a node that follows those of the game
+     * ({@link ISoundService#setNodeFollowsGameTime}, {@link ISoundService#setNodePitchFollowsGameTime}); {@code null}
+     * for the time of the game. Does nothing for a service of the game that does not know it.
+     */
+    default void setClock(IClock clock) {}
+
+    /**
+     * The speed they play at: the one of the time of the game, or of their clock, at the last tick, under a node whose
+     * pitch follows it ({@link ISoundService#setNodePitchFollowsGameTime}), 1 (as recorded) otherwise.
      */
     default float pitch() { return 1; }
 

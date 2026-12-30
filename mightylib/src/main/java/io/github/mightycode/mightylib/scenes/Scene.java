@@ -540,7 +540,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     /**
      * The scheduler of the scene, in the time of the game: what it holds is moved by the engine before each
-     * {@link #update()}, once the scene is loaded, waits in a pause and is cancelled when the scene is left.
+     * {@link #update()}, once the scene is loaded, waits in a pause and is cancelled when the scene is left; the actions
+     * to save ({@link Scheduler#saved}, after {@link Scheduler#keepIn}) wait in the save for its next declarations.
      */
     public final Scheduler scheduler() {
         if (scheduler == null)
@@ -625,18 +626,18 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             ScreensAccess.stack().close(screens);
         scheduledClosed = true;
         if (scheduler != null)
-            scheduler.cancelAll();
+            SchedulingAccess.owned().leave(scheduler);
         for (Phases<?> made : phases)
             SchedulingAccess.phases().close(made);
     }
 
-    // The same scene is set again after it was left: what its unload asked is forgotten
+    // The same scene is set again after it was left: what its unload asked is forgotten, unless it is to save
     private void openScheduled() {
         scheduledClosed = false;
         if (screens != null)
             ScreensAccess.stack().reopen(screens);
         if (scheduler != null)
-            scheduler.cancelAll();
+            SchedulingAccess.owned().leave(scheduler);
         for (Phases<?> made : phases)
             SchedulingAccess.phases().open(made);
     }

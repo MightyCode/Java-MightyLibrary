@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.resources.map.TileMapInstance;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.saves.internal.SavedJson;
+import io.github.mightycode.mightylib.scheduling.SavedActions;
+import io.github.mightycode.mightylib.scheduling.internal.SavedWaits;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -24,11 +26,12 @@ import java.util.stream.Stream;
  * entities removed for good. It survives the removal of the entities (a map left then visited again finds its levers as
  * they were). Everything else of an entity is transient: an enemy without state is made again at each visit.
  * <p>
- * The waits a script asks to save ({@link ScriptComponent#after(double, String, boolean)}) are kept with the entity.
+ * The waits a script asks to save ({@link ScriptComponent#after(double, String, boolean)}) and the actions to save of the
+ * scheduler of an entity ({@link io.github.mightycode.mightylib.scheduling.Scheduler#saved}) are kept with the entity.
  * <p>
  * JSON: {@code {"maps": {"room": {...}}, "tiles": {"room": [...]}, "entities": {"room#3": {"removedForGood": true,
- * "values": {...}, "waits": {"shut": {"left": 1.5}}}}}}, the tiles as {@link TileChanges} writes them. One thread, the
- * one of the world.
+ * "values": {...}, "waits": {"shut": {"left": 1.5}}, "actions": {"rain": {"left": 2, "period": 10}}}}}}, the tiles as
+ * {@link TileChanges} writes them. One thread, the one of the world.
  */
 public final class EntityStates {
     private final Map<String, SavedValues> maps = new LinkedHashMap<>();
@@ -37,6 +40,8 @@ public final class EntityStates {
     private final Set<EntityId> removedForGood = new LinkedHashSet<>();
     // The waits of the scripts to save, by the name of their function
     private final Map<EntityId, Map<String, SavedWait>> waits = new LinkedHashMap<>();
+    // Those of their schedulers to save
+    private final Map<EntityId, SavedActions> actions = new LinkedHashMap<>();
 
     /** An empty store. */
     public EntityStates() {}
@@ -73,9 +78,19 @@ public final class EntityStates {
         return waits.computeIfAbsent(Objects.requireNonNull(id, "id"), ignored -> new LinkedHashMap<>());
     }
 
-    /** True when the entity has values (maybe none written yet), waits to save or was removed for good. */
+    // The actions to save of the scheduler of an entity, made at the first call
+    SavedActions actionsOf(EntityId id) {
+        return actions.computeIfAbsent(Objects.requireNonNull(id, "id"), ignored -> new SavedActions());
+    }
+
+    private boolean hasActions(EntityId id) {
+        SavedActions kept = actions.get(id);
+        return kept != null && !kept.isEmpty();
+    }
+
+    /** True when the entity has values (maybe none written yet), waits or actions to save, or was removed for good. */
     public boolean has(EntityId id) {
-        return entities.containsKey(id) || removedForGood.contains(id) || hasWaits(id);
+        return entities.containsKey(id) || removedForGood.contains(id) || hasWaits(id) || hasActions(id);
     }
 
     boolean hasWaits(EntityId id) {
@@ -92,14 +107,15 @@ public final class EntityStates {
     }
 
     /**
-     * See {@link #isRemovedForGood}; its values stay, not its waits. An entity already in the world stays there:
-     * {@link Entity#removeForGood()} does both.
+     * See {@link #isRemovedForGood}; its values stay, not its waits nor its actions. An entity already in the world stays
+     * there: {@link Entity#removeForGood()} does both.
      */
     public EntityStates setRemovedForGood(EntityId id, boolean removed) {
         Objects.requireNonNull(id, "id");
         if (removed) {
             removedForGood.add(id);
             waits.remove(id);
+            actions.remove(id);
         } else {
             removedForGood.remove(id);
         }
@@ -170,7 +186,8 @@ public final class EntityStates {
     // What a file keeps of it: values made but never written are nothing
     private boolean isWritten(EntityId id) {
         SavedValues values = entities.get(id);
-        return removedForGood.contains(id) || (values != null && !values.isEmpty()) || hasWaits(id);
+        return removedForGood.contains(id) || (values != null && !values.isEmpty()) || hasWaits(id)
+                || hasActions(id);
     }
 
     private boolean isWritten(String map) {
@@ -187,13 +204,16 @@ public final class EntityStates {
         Map<String, SavedWait> kept = waits.remove(from);
         if (kept != null)
             waits.put(to, kept);
+        SavedActions keptActions = actions.remove(from);
+        if (keptActions != null)
+            actions.put(to, keptActions);
         if (removedForGood.remove(from))
             removedForGood.add(to);
     }
 
     // The entities of a map that have a state
     private Set<EntityId> ofMap(String name) {
-        return Stream.of(entities.keySet(), removedForGood, waits.keySet()).flatMap(Set::stream)
+        return Stream.of(entities.keySet(), removedForGood, waits.keySet(), actions.keySet()).flatMap(Set::stream)
                 .filter(id -> id.map().equals(name)).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -210,6 +230,7 @@ public final class EntityStates {
         entities.keySet().removeIf(id -> id.map().equals(name));
         removedForGood.removeIf(id -> id.map().equals(name));
         waits.keySet().removeIf(id -> id.map().equals(name));
+        actions.keySet().removeIf(id -> id.map().equals(name));
     }
 
     /** Forgets everything (a new game). */
@@ -219,6 +240,7 @@ public final class EntityStates {
         entities.clear();
         removedForGood.clear();
         waits.clear();
+        actions.clear();
     }
 
     // JSON
@@ -249,13 +271,12 @@ public final class EntityStates {
             if (entry.getValue().isEmpty())
                 continue;
             JSONObject waitsJson = new JSONObject();
-            entry.getValue().forEach((method, wait) -> {
-                JSONObject waitJson = new JSONObject().put("left", Math.max(0, wait.left));
-                if (wait.period > 0)
-                    waitJson.put("period", wait.period);
-                waitsJson.put(method, waitJson);
-            });
+            entry.getValue().forEach((method, wait) -> SavedWaits.Put(waitsJson, method, wait.left, wait.period));
             EntityJson(entitiesJson, entry.getKey()).put("waits", waitsJson);
+        }
+        for (Map.Entry<EntityId, SavedActions> entry : actions.entrySet()) {
+            if (!entry.getValue().isEmpty())
+                EntityJson(entitiesJson, entry.getKey()).put("actions", entry.getValue().toJson());
         }
         return new JSONObject().put("maps", mapsJson).put("tiles", tilesJson).put("entities", entitiesJson);
     }
@@ -270,16 +291,8 @@ public final class EntityStates {
     }
 
     private static void ReadWaits(JSONObject waitsJson, Map<String, SavedWait> waits) {
-        for (String method : waitsJson.keySet()) {
-            JSONObject wait = waitsJson.getJSONObject(method);
-            double left = wait.getDouble("left");
-            double period = wait.has("period") ? wait.getDouble("period") : 0;
-            if (!(left >= 0) || Double.isInfinite(left) || !(period == 0 || period >= ScriptComponent.MIN_PERIOD)
-                    || Double.isInfinite(period))
-                throw new IllegalArgumentException("Not a store of entity states: the wait " + method + " has " + left
-                        + " seconds left and a period of " + period);
-            new SavedWait(waits, method, left, period);
-        }
+        // It puts itself among them
+        SavedWaits.Read(waitsJson, (method, left, period) -> new SavedWait(waits, method, left, period));
     }
 
     /**
@@ -312,6 +325,8 @@ public final class EntityStates {
                 // Not there before the engine saved them
                 if (entity.has("waits"))
                     ReadWaits(entity.getJSONObject("waits"), states.waitsOf(id));
+                if (entity.has("actions"))
+                    states.actions.put(id, SavedActions.FromJson(entity.getJSONObject("actions")));
             }
         } catch (JSONException e) {
             throw new IllegalArgumentException("Not a store of entity states: " + e.getMessage(), e);
