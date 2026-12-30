@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.scheduling;
 
 import io.github.mightycode.mightylib.scheduling.internal.SchedulingAccess;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -49,6 +51,19 @@ public final class Phases<E extends Enum<E>> {
             public void open(Phases<?> phases) {
                 phases.closed = false;
             }
+
+            @Override
+            public boolean go(Phases<?> phases, String name) {
+                return phases.goTo(name);
+            }
+
+            @Override
+            public List<String> names(Phases<?> phases) {
+                List<String> names = new ArrayList<>();
+                for (Enum<?> phase : phases.type.getEnumConstants())
+                    names.add(phase.name());
+                return names;
+            }
         });
     }
 
@@ -87,6 +102,16 @@ public final class Phases<E extends Enum<E>> {
 
     Class<E> type() {
         return type;
+    }
+
+    private boolean goTo(String name) {
+        for (E phase : type.getEnumConstants()) {
+            if (phase.name().equalsIgnoreCase(name)) {
+                go(phase);
+                return true;
+            }
+        }
+        return false;
     }
 
     /** This phase, to say what it does. */
