@@ -41,12 +41,12 @@ import java.util.Random;
  * shake in a pause or a freeze (a smoothing of 0 still keeps it on its target). The component owns the
  * position of its camera; the rotation of the camera is ignored. Allocates nothing per tick.
  * <p>
- * Between two ticks, at each frame ({@link Camera2D#setFrameHook}): when the gap between the center shown and the point
- * of the target is the same at the last two ticks (stuck to its target, or pushed by the edge of its dead zone), the
- * drawn center is the point of the target as drawn ({@link ITarget2D#drawPosition}) plus that gap, the camera
- * follows exactly the target drawn; otherwise (smoothing, still in its dead zone, against a bound) it goes from the
- * center shown at the last tick to the one of this tick by the time of its clock ({@link #setClock}), held with it in
- * a pause or a freeze.
+ * Between two ticks, at each frame ({@link Camera2D#setFrameHook}), each axis on its own (a target that runs and jumps
+ * is still followed exactly in x): when the gap between the center shown and the point of the target is the same at the
+ * last two ticks (stuck to its target, or pushed by the edge of its dead zone), the drawn center is the point of the
+ * target as drawn ({@link ITarget2D#drawPosition}) plus that gap, the camera follows exactly the target drawn;
+ * otherwise (smoothing, still in its dead zone, against a bound) it goes from the center shown at the last tick to the
+ * one of this tick by the time of its clock ({@link #setClock}), held with it in a pause or a freeze.
  * Then the bounds and the shake. The position kept by the camera ({@code Camera2D.getCamPosRef}) stays that of the
  * tick. {@link #snapToTarget()} and a new target are drawn at once.
  * <p>
@@ -65,6 +65,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     // The time set covers 90 % of the gap: exp(-time / tau) = 0.1
     private static final float LN_10 = (float) Math.log(10.0);
+
+    // Two gaps to the target closer than this, in pixels of the screen, are the same one: with 10 pixels per unit, the
+    // rounding of the floats alone makes them differ
+    private static final float SAME_GAP_PIXELS = 0.01f;
 
     private final Camera2D camera;
 
@@ -393,23 +397,33 @@ public final class FollowCamera2DComponent implements IUpdatable {
         gapReset = false;
     }
 
-    // A frame drawn between two ticks: the target as drawn plus its gap when the gap did not change (stuck to it),
-    // else between the last two centers shown by the time of its clock (a target that gives no drawPosition stays still
-    // in the dead zone); bounded, then the shake; the view only, the position kept stays that of the tick
+    // A frame drawn between two ticks, on each axis: the target as drawn plus its gap when the gap did not change (stuck
+    // to it), else between the last two centers shown by the time of its clock (a target that gives no drawPosition
+    // stays still in the dead zone). One axis never decides for the other: with a target drawn on whole pixels, the way
+    // between two centers is rounded at other frames than the target, which would tremble by a pixel in x at each jump.
+    // Bounded, then the shake; the view only, the position kept stays that of the tick
     private void placeForFrame() {
         if (target == null || gapReset || time == null || !time.isInterpolating()) {
             camera.clearDrawnPosition();
             return;
         }
 
-        if (previousTargetGap.equals(targetGap)) {
+        drawnCenter.set(previousShown).lerp(tickShown, drawFraction.get(time, clock));
+        boolean keptX = isSameGap(previousTargetGap.x, targetGap.x, camera.getZoomLevelX());
+        boolean keptY = isSameGap(previousTargetGap.y, targetGap.y, camera.getZoomLevelY());
+        if (keptX || keptY) {
             target.drawPosition(drawnAim);
-            drawnCenter.set(drawnAim.x + offset.x() + targetGap.x, drawnAim.y + offset.y() + targetGap.y);
-        } else {
-            drawnCenter.set(previousShown).lerp(tickShown, drawFraction.get(time, clock));
+            if (keptX)
+                drawnCenter.x = drawnAim.x + offset.x() + targetGap.x;
+            if (keptY)
+                drawnCenter.y = drawnAim.y + offset.y() + targetGap.y;
         }
         bound(drawnCenter);
         camera.setDrawnViewCenter(drawnCenter.x + shakeOffset.x, drawnCenter.y + shakeOffset.y);
+    }
+
+    private boolean isSameGap(float previous, float gap, float zoom) {
+        return Math.abs(gap - previous) * camera.getPixelsPerUnit() * zoom <= SAME_GAP_PIXELS;
     }
 
     // Updates the shake; true when the view must be set for it (a shake now or in the last view set)
