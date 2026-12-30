@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.particles;
 
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.utils.math.FloatCurve;
+import io.github.mightycode.mightylib.utils.math.FloatRange;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +44,8 @@ class ParticleEffectTest {
         assertEquals(2, emitter.warmUp());
         assertEquals(EmissionShapes.circle(4), emitter.shape());
         assertEquals(3, emitter.lifetime().max());
-        assertEquals(400, emitter.gravityY());
+        assertEquals(FloatRange.of(1), emitter.gravityX());
+        assertEquals(FloatRange.of(400), emitter.gravityY());
         assertEquals(2, emitter.regionCount());
         assertEquals(4, emitter.regionX(1));
         assertEquals(0, emitter.regionY(1));

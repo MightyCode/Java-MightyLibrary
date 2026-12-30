@@ -21,7 +21,9 @@ public final class ParticleBuffer {
     static final int ROTATION = 10;
     static final int PREVIOUS_ROTATION = 11;
     static final int SPIN = 12;
-    static final int FLOATS = 13;
+    static final int GRAVITY_X = 13;
+    static final int GRAVITY_Y = 14;
+    static final int FLOATS = 15;
 
     // Integers of a particle, in meta: tint (red in the low byte, then green, blue, alpha), image, flags
     static final int TINT = 0;

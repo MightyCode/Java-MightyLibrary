@@ -836,6 +836,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         }
         float rotation = emitter.rotation().pick(random) + turn;
         float spin = emitter.spin().pick(random);
+        float gravityX = emitter.gravityX().pick(random);
+        float gravityY = emitter.gravityY().pick(random);
 
         ParticleBuffer buffer = pool.buffer;
         float[] data = buffer.data;
@@ -853,6 +855,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         data[at + ROTATION] = rotation;
         data[at + PREVIOUS_ROTATION] = rotation;
         data[at + SPIN] = spin;
+        data[at + GRAVITY_X] = gravityX;
+        data[at + GRAVITY_Y] = gravityY;
         buffer.meta[index * INTS + TINT] = tint;
         buffer.meta[index * INTS + IMAGE] = image;
         buffer.meta[index * INTS + FLAGS] = clip << CLIP_SHIFT | (fills ? FILLS : 0);
@@ -883,8 +887,8 @@ public final class Particles2D implements IUpdatableDisplayable {
             return;
         ParticleEmitter emitter = pool.state.emitter;
         float[] data = pool.buffer.data;
-        float velocityX = (data[at + VELOCITY_X] + emitter.gravityX() * seconds) * drag;
-        float velocityY = (data[at + VELOCITY_Y] + emitter.gravityY() * seconds) * drag;
+        float velocityX = (data[at + VELOCITY_X] + data[at + GRAVITY_X] * seconds) * drag;
+        float velocityY = (data[at + VELOCITY_Y] + data[at + GRAVITY_Y] * seconds) * drag;
         data[at + VELOCITY_X] = velocityX;
         data[at + VELOCITY_Y] = velocityY;
         if (grid != null && emitter.collision() != EParticleCollision.NONE) {
@@ -1280,8 +1284,6 @@ public final class Particles2D implements IUpdatableDisplayable {
         ParticleEmitter emitter = state.emitter;
         ParticleBuffer buffer = pool.buffer;
         float[] data = buffer.data;
-        float gravityX = emitter.gravityX() * seconds;
-        float gravityY = emitter.gravityY() * seconds;
         float drag = DragFactor(emitter, seconds);
         int first = buffer.first;
         int end = buffer.end;
@@ -1300,8 +1302,8 @@ public final class Particles2D implements IUpdatableDisplayable {
                 advance(pool, at, seconds, drag);
                 continue;
             }
-            float velocityX = (data[at + VELOCITY_X] + gravityX) * drag;
-            float velocityY = (data[at + VELOCITY_Y] + gravityY) * drag;
+            float velocityX = (data[at + VELOCITY_X] + data[at + GRAVITY_X] * seconds) * drag;
+            float velocityY = (data[at + VELOCITY_Y] + data[at + GRAVITY_Y] * seconds) * drag;
             data[at + VELOCITY_X] = velocityX;
             data[at + VELOCITY_Y] = velocityY;
             float x = data[at + X];

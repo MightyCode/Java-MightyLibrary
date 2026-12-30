@@ -42,12 +42,12 @@ import static io.github.mightycode.mightylib.resources.internal.DescriptionField
  *                 "color": [[0, "#FFE08A"], [1, "#C03010"]], "blend": "additive", "light": "none" } } }
  * }</pre>
  * A number is a fixed value; {@code [min, max]} is always a value drawn at random for each particle ({@code burst},
- * {@code lifetime}, {@code speed}, {@code direction}, {@code size}, {@code rotation}, {@code spin}); a couple is
- * written {@code {"x": .., "y": ..}} ({@code gravity}); what changes over the life of a particle is a number or a
- * list of keys {@code [time, value]}, the time from 0 to 1 ({@code scale}, {@code alpha}, and {@code color}, whose
- * values are {@code "#RRGGBB"} or {@code "#RRGGBBAA"}). Angles in degrees, 0 to the right, 90 downwards;
- * {@code spin} in degrees per second. {@code "lifetime": "infinite"} for particles that never end. Other fields:
- * {@code rate} (particles born per second on average, by chance), {@code regular} (true: at equal intervals
+ * {@code lifetime}, {@code speed}, {@code direction}, {@code size}, {@code rotation}, {@code spin}); {@code gravity}
+ * is written {@code {"x": .., "y": ..}}, each a number or {@code [min, max]}; what changes over the life of a particle
+ * is a number or a list of keys {@code [time, value]}, the time from 0 to 1 ({@code scale}, {@code alpha}, and
+ * {@code color}, whose values are {@code "#RRGGBB"} or {@code "#RRGGBBAA"}). Angles in degrees, 0 to the right, 90
+ * downwards; {@code spin} in degrees per second. {@code "lifetime": "infinite"} for particles that never end. Other
+ * fields: {@code rate} (particles born per second on average, by chance), {@code regular} (true: at equal intervals
  * instead), {@code duration}, {@code warmUp}, {@code drag}, {@code bounce}, {@code layer}, {@code capacity};
  * {@code shape} ({@code point}, {@code circle} with {@code radius}, {@code rectangle} with {@code width} and
  * {@code height}, {@code line} with {@code from} and {@code to}); the image, {@code texture} and {@code regions}
@@ -140,8 +140,9 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
         float radians = (float) Math.toRadians(1);
         range(json, "direction", file, parent, radians, range -> builder.direction(range.min(), range.max()));
         if (json.has("gravity")) {
-            float[] gravity = couple(json.get("gravity"), file, parent + "gravity");
-            set(() -> builder.gravity(gravity[0], gravity[1]), file, parent + "gravity");
+            JSONObject gravity = axes(json.get("gravity"), file, parent + "gravity");
+            builder.gravity(range(gravity.get("x"), file, parent + "gravity.x", 1),
+                    range(gravity.get("y"), file, parent + "gravity.y", 1));
         }
         number(json, "drag", file, parent, builder::drag);
         range(json, "size", file, parent, 1, range -> builder.size(range.min(), range.max()));
@@ -195,12 +196,16 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
         void set(FloatRange range);
     }
 
-    // A number, or [min, max]; multiplied by unit (degrees to radians)
     private static void range(JSONObject json, String field, String file, String parent, float unit, IRange setter) {
         if (!json.has(field))
             return;
         String place = parent + field;
-        Object value = json.get(field);
+        FloatRange range = range(json.get(field), file, place, unit);
+        set(() -> setter.set(range), file, place);
+    }
+
+    // A number, or [min, max]; multiplied by unit (degrees to radians)
+    private static FloatRange range(Object value, String file, String place, float unit) {
         float min;
         float max;
         if (value instanceof Number) {
@@ -212,17 +217,27 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
         } else {
             throw error(file, place, "expected a number or [min, max], got " + value);
         }
-        set(() -> setter.set(FloatRange.of(min * unit, max * unit)), file, place);
+        try {
+            return FloatRange.of(min * unit, max * unit);
+        } catch (IllegalArgumentException e) {
+            throw error(file, place, e.getMessage());
+        }
     }
 
     private static float[] couple(Object value, String file, String place) {
+        JSONObject json = axes(value, file, place);
+        return new float[]{number(json.get("x"), file, place + ".x"), number(json.get("y"), file, place + ".y")};
+    }
+
+    // An object of an x and a y
+    private static JSONObject axes(Object value, String file, String place) {
         if (!(value instanceof JSONObject))
             throw error(file, place, "expected {\"x\": .., \"y\": ..}, got " + value);
         JSONObject json = (JSONObject) value;
         warnUnknown(json, COUPLE_FIELDS, file, place + ".");
         if (!json.has("x") || !json.has("y"))
             throw error(file, place, "expected {\"x\": .., \"y\": ..}, got " + value);
-        return new float[]{number(json.get("x"), file, place + ".x"), number(json.get("y"), file, place + ".y")};
+        return json;
     }
 
     private static int integer(Object value, String file, String place) {
