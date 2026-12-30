@@ -61,11 +61,8 @@ public final class MusicReader implements IResourceReader<MusicData> {
         number(json, "volume", file, "", builder::volume);
         if (json.has("node"))
             builder.node(text(json.get("node"), file, "node", "the name of a node of the gain tree"));
-        if (json.has("loop")) {
-            if (!(json.get("loop") instanceof Boolean))
-                throw error(file, "loop", "expected true or false, got " + json.get("loop"));
-            builder.loop(json.getBoolean("loop"));
-        }
+        if (json.has("loop"))
+            builder.loop(flag(json.get("loop"), file, "loop"));
         number(json, "fade", file, "", builder::fade);
         number(json, "mixFade", file, "", builder::mixFade);
         number(json, "bpm", file, "", builder::bpm);

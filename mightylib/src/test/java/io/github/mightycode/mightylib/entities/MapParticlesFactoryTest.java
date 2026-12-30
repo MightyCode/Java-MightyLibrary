@@ -41,7 +41,7 @@ class MapParticlesFactoryTest {
     @BeforeEach
     void setUp() throws IOException, InterruptedException {
         write("particles/dust.particles",
-                "{\"emitters\": {\"dust\": {\"rate\": 1, \"warmUp\": 2, \"lifetime\": 2}}}");
+                "{\"emitters\": {\"dust\": {\"rate\": 1, \"regular\": true, \"warmUp\": 2, \"lifetime\": 2}}}");
         write("scripts/quiet.lua", "return {}\n");
         fixture = new ScriptedWorldFixture(folder, registry -> {}, List.of(new ParticleEffectLoader()));
         fixture.world.setFactories(EntityFactories.builder().add("Dust", new MapParticlesFactory()).build());

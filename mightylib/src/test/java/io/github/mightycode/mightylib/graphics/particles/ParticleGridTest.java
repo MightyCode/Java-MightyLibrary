@@ -91,7 +91,7 @@ class ParticleGridTest {
     void theParticlesThatDiedDuringAWarmUpAreGone() {
         // 0.8 second to fall: those born sooner died during the warm-up, long before now
         particles.stream(new ParticleEffectData("rain", ParticleEffect.builder()
-                .emitter("drop", ParticleEmitter.builder().rate(10).warmUp(4).lifetime(100).speed(100)
+                .emitter("drop", ParticleEmitter.builder().rate(10).regular().warmUp(4).lifetime(100).speed(100)
                         .direction(DOWN, DOWN).collision(EParticleCollision.DIE).then("splash"))
                 .emitter("splash", ParticleEmitter.builder().burst(1).lifetime(100)).build()), 20, 0);
         assertEquals(8, particles.aliveCount(), 1);
@@ -169,7 +169,7 @@ class ParticleGridTest {
     @Test
     void aParticleBornDuringAStepCollidesToo() {
         ParticleStream stream = particles.stream(new ParticleEffectData("test", ParticleEffect.of(
-                ParticleEmitter.builder().rate(1).lifetime(100).speed(5000).direction(DOWN, DOWN)
+                ParticleEmitter.builder().rate(1).regular().lifetime(100).speed(5000).direction(DOWN, DOWN)
                         .collision(EParticleCollision.STOP).build())), 20, 0);
         particles.update(0.5f);
         particles.update(1);

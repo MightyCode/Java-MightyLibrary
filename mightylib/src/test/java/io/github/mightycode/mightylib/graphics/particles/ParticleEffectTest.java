@@ -29,8 +29,8 @@ class ParticleEffectTest {
 
     @Test
     void anEmitterKeepsWhatItsBuilderWasGiven() {
-        ParticleEmitter emitter = ParticleEmitter.builder().burst(3, 5).rate(12).duration(0.5f).warmUp(2)
-                .shape(EmissionShapes.circle(4)).lifetime(1, 3).speed(20, 60).direction(-2, -1).gravity(1, 400)
+        ParticleEmitter emitter = ParticleEmitter.builder().burst(3, 5).rate(12).regular().duration(0.5f)
+                .warmUp(2).shape(EmissionShapes.circle(4)).lifetime(1, 3).speed(20, 60).direction(-2, -1).gravity(1, 400)
                 .drag(0.5f).size(1, 2).scale(FloatCurve.linear(1, 0)).color(new Vector4f(1, 0, 0, 1))
                 .alpha(FloatCurve.linear(1, 0)).rotation(0, 1).spin(-1, 1).texture("effects").region(0, 0, 4, 4)
                 .region(4, 0, 4, 8).blend(EBlendMode.ADDITIVE).layer(1).space(EParticleSpace.FRAME).capacity(64)
@@ -38,6 +38,7 @@ class ParticleEffectTest {
                 .build();
         assertEquals(5, emitter.burst().max());
         assertEquals(12, emitter.rate());
+        assertTrue(emitter.isRegular());
         assertEquals(0.5f, emitter.duration());
         assertEquals(2, emitter.warmUp());
         assertEquals(EmissionShapes.circle(4), emitter.shape());
@@ -60,6 +61,7 @@ class ParticleEffectTest {
     void theDefaultsOfAnEmitter() {
         ParticleEmitter emitter = burst().build();
         assertEquals(Float.POSITIVE_INFINITY, emitter.duration());
+        assertFalse(emitter.isRegular());
         assertEquals(EmissionShapes.point(), emitter.shape());
         assertEquals(1, emitter.lifetime().min());
         assertNull(emitter.direction());

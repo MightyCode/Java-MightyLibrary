@@ -47,7 +47,8 @@ import static io.github.mightycode.mightylib.resources.internal.DescriptionField
  * list of keys {@code [time, value]}, the time from 0 to 1 ({@code scale}, {@code alpha}, and {@code color}, whose
  * values are {@code "#RRGGBB"} or {@code "#RRGGBBAA"}). Angles in degrees, 0 to the right, 90 downwards;
  * {@code spin} in degrees per second. {@code "lifetime": "infinite"} for particles that never end. Other fields:
- * {@code rate}, {@code duration}, {@code warmUp}, {@code drag}, {@code bounce}, {@code layer}, {@code capacity};
+ * {@code rate} (particles born per second on average, by chance), {@code regular} (true: at equal intervals
+ * instead), {@code duration}, {@code warmUp}, {@code drag}, {@code bounce}, {@code layer}, {@code capacity};
  * {@code shape} ({@code point}, {@code circle} with {@code radius}, {@code rectangle} with {@code width} and
  * {@code height}, {@code line} with {@code from} and {@code to}); the image, {@code texture} and {@code regions}
  * ({@code [x, y, width, height]} in pixels) or {@code animation} and {@code clip}; {@code blend} ({@code alpha},
@@ -59,10 +60,10 @@ import static io.github.mightycode.mightylib.resources.internal.DescriptionField
  */
 public final class ParticleEffectReader implements IResourceReader<ParticleEffectData> {
     private static final Set<String> FIELDS = Set.of("emitters");
-    private static final Set<String> EMITTER_FIELDS = Set.of("burst", "rate", "duration", "warmUp", "shape",
-            "lifetime", "speed", "direction", "gravity", "drag", "size", "scale", "color", "alpha", "rotation", "spin",
-            "texture", "regions", "animation", "clip", "blend", "light", "layer", "space", "capacity", "whenFull",
-            "collision", "bounce", "then");
+    private static final Set<String> EMITTER_FIELDS = Set.of("burst", "rate", "regular", "duration", "warmUp",
+            "shape", "lifetime", "speed", "direction", "gravity", "drag", "size", "scale", "color", "alpha",
+            "rotation", "spin", "texture", "regions", "animation", "clip", "blend", "light", "layer", "space",
+            "capacity", "whenFull", "collision", "bounce", "then");
     private static final Pattern HEX_COLOR = Pattern.compile("#(?:[0-9a-fA-F]{2}){3,4}");
     private static final Set<String> COUPLE_FIELDS = Set.of("x", "y");
     private static final Map<String, Set<String>> SHAPE_FIELDS = Map.of(
@@ -125,6 +126,8 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
 
         range(json, "burst", file, parent, 1, range -> builder.burst(range.min(), range.max()));
         number(json, "rate", file, parent, builder::rate);
+        if (json.has("regular") && flag(json.get("regular"), file, parent + "regular"))
+            builder.regular();
         number(json, "duration", file, parent, builder::duration);
         number(json, "warmUp", file, parent, builder::warmUp);
         if (json.has("shape"))

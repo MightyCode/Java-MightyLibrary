@@ -171,7 +171,7 @@ The particles are born all over the rectangle, as dense whatever its size: the e
 | Property | Type | What it sets |
 |---|---|---|
 | `Particles` | string | the name of the effect, required |
-| `Rate` | float | multiplies the rates of the effect, 1 by default: 0.5 for a mist half as dense, 0 for none |
+| `Rate` | float | how likely a birth is at each moment: multiplies the rates of the effect, 1 by default; 0.5 for a mist half as dense, 0 for none |
 | `Fill` | bool | `true` by default; `false` plays the effect in its own shape, at the middle of the object |
 
 A point plays the effect in its own shape. An ellipse or a polygon fills the box around it, and a rotation is ignored,

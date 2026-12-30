@@ -36,7 +36,8 @@ degrees, 0 to the right, 90 downwards.
 | Field | What it does |
 |---|---|
 | `burst` | particles born at once when the emitter starts |
-| `rate`, `duration` | particles per second, and for how long (without end by default) |
+| `rate`, `duration` | how likely a birth is: particles per second on average, and for how long (without end by default) |
+| `regular` | `true` for births at equal intervals instead of by chance |
 | `warmUp` | seconds already played when a stream starts, 10 at most: the rain already falls |
 | `shape` | where they are born: `point`, `circle` (`radius`), `rectangle` (`width`, `height`), `line` (`from`, `to`) |
 | `lifetime` | seconds, or `"infinite"` |
@@ -51,6 +52,12 @@ degrees, 0 to the right, 90 downwards.
 | `collision`, `bounce` | against the grid: `die`, `stop`, `bounce` |
 | `space` | what they are placed from: `world`, `local`, `frame` |
 | `then` | the emitter that starts where each particle ends |
+
+A `rate` is a chance, not a beat: at each moment a particle may be born, and the value says how likely it is. With a
+`rate` of 0.5, one is born every two seconds *on average*, sometimes two in a row, sometimes none for five seconds. Two
+emitters of the same `rate` therefore never beat together. The count of particles varies a little too: give the
+`capacity` some room above `rate` times `lifetime`. When the interval matters (tracks left by a wheel, drops that fall
+in rhythm), write `"regular": true`, and for an exact count, a `burst`.
 
 Every error names the file and the place (`emitters.drop.lifetime`). Save the file while the game runs and the effect
 changes at once: the particles alive keep what was drawn at their birth.
@@ -112,7 +119,7 @@ room as in a large hall. Write the effect for *one square unit*, then give it th
   [[api:ParticleStream#setFill|ParticleStream.setFill]] a rectangle around the place of the effect.
 
 The rectangle replaces the `shape` of the emitters. Their `rate` and their `burst` are multiplied by its area, in square units
-of the world: a `rate` of 1 over a room of 20 by 10 gives 200 births per second, and with a `lifetime` of 5 seconds, a
+of the world: a `rate` of 1 over a room of 20 by 10 gives about 200 births per second, and with a `lifetime` of 5 seconds, a
 thousand particles. If one unit of your world is one pixel, the same effect needs a much smaller `rate`.
 
 You do not have to count the `capacity`: a group grows for the particles of an area, up to 16 384. Above, births are refused
