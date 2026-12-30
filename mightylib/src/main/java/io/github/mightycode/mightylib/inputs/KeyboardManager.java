@@ -235,8 +235,8 @@ public final class KeyboardManager {
 
     /*
      * A number that changes when the player changes the layout of the system, which GLFW does not tell: the letters are
-     * compared when it is asked. The letters only: on Wayland, GLFW reports an error for a key without character (a dead
-     * key), and a layout that keeps all of them in place changes few labels. Main thread, allocates nothing.
+     * compared when it is asked. The letters only: on Wayland, GLFW reports an error for a key without character (a
+     * dead key), and a layout that keeps all of them in place changes few labels. Main thread, allocates nothing.
      */
     int layoutVersion() {
         if (layoutNames == null)

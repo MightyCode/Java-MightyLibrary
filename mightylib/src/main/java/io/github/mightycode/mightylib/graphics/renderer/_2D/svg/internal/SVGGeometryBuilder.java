@@ -621,8 +621,8 @@ public final class SVGGeometryBuilder {
         }
     }
 
-    // Widens clipBox by the box of the node in the space of m: the curves of its path for a shape, its drawn descendants for a group
-    // (depth: the one of the node in this walk, for the matrices of its children)
+    // Widens clipBox by the box of the node in the space of m: the curves of its path for a shape, its drawn
+    // descendants for a group (depth: the one of the node in this walk, for the matrices of its children)
     private void nodeBounds(SVGNode node, Matrix3x2fc m, int depth) {
         if (node instanceof SVGShape) {
             VectorPath path = ((SVGShape) node).path();
