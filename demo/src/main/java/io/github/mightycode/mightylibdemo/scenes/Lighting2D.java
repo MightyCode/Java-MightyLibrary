@@ -71,9 +71,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Z;
  * wall and a bridge cut by a circle carried by an actor (CutoutRoom), the same pixels drawn, shadowed and solid, a
  * foreground erased around the circle with a dithered edge, an actor caught by the stone moved away or shrunk moved out
  * to the nearest free place (or the change refused), planks that carry the actor where the circle opens a hollow floor,
- * a dark room of the map behind the hollow wall (a zone of ambient light), and a room whose entities are all in Lua, and what a game writes
- * on the hooks of the lighting (a cone of light, a turned occluder, a free drawing into the light image, an animated
- * pattern, a lit shader of the demo), and hundreds of torches with shadows over ten screens made by code (the cost at
+ * a dark room of the map behind the hollow wall (a zone of ambient light), and a room whose entities are all in Lua,
+ * and what a game writes on the hooks of the lighting (a cone of light, a turned occluder, a free drawing into the
+ * light image, an animated pattern, a lit shader of the demo), and hundreds of torches with shadows over ten screens made by code (the cost at
  * the scale of a game), and one shape turned by the mouse in front of one light, to look at the pixels where the light
  * stops (EdgesZone). The scene keeps the camera, the help, the keys and the text of the measures. ESCAPE goes back to
  * the menu.

@@ -65,6 +65,44 @@ and edge of the shadows (`ShadowEdge`) are properties of the object, their size 
 `Width` and `Height` of a point object (see [Entities](entities.md)). [[api:MapOccluderFactory]] does the same for what
 stops the light ([Shadows](#shadows)).
 
+## A dark room
+
+The ambient light is the one of the whole view. A room that stays dark by day, a cellar, a lit clearing in a night have
+their own: an [[api:AmbientLightZone2D]] replaces the ambient light in a rectangle of the world.
+
+[[example:DarkCellar#scene]]
+
+- **The lights are added** to the ambient light of the zone, as elsewhere: the lantern lights the black cellar. A draw
+  that receives the ambient light alone (`AMBIENT`, a background) is darkened too, and stays dark next to a torch.
+- **Edges**: sharp by default, on the pixels of the rectangle, so a zone drawn against a wall never spills over it.
+  [[api:AmbientLightZone2D#setEdgeFade(float,float,float,float)|setEdgeFade]] fades each edge on its own, inward: give
+  a width to the open side of a passage and 0 to the walls. The fade looks even to the eye, not a dark band with a
+  bright end.
+- **Overlaps**: only one zone is seen at a point, the one of the largest
+  [[api:AmbientLightZone2D#setOrder|order]], then the last added. A faded edge shows what is under it, another zone or
+  the ambient light of the view: this is why the kitchen of the example goes on under its corridor.
+- [[api:AmbientLightZone2D#setEnabled|setEnabled(false)]] turns it off (the lamp of the room is on), and
+  [[api:AmbientLightZone2D#setRotation|setRotation]] turns it around its center.
+
+**On an entity**, an [[api:AmbientLightZone2DComponent]] carries a zone of the size of the entity (or its own) in the
+lighting of its world. **In a Tiled map**, register [[api:MapAmbientLightZoneFactory]] for a class (`Darkness`, for
+example) and draw rectangles, turned or not:
+
+| Property | Value | Default |
+|---|---|---|
+| `Color` | the ambient light, a color | black |
+| `Level` | the same as a gray, from 0 to 1, instead of `Color` | |
+| `Order` | the largest wins where zones overlap | 0 |
+| `EdgeFade` | how wide the four edges fade, in units of the world | 0 (sharp) |
+| `EdgeFadeLeft`, `EdgeFadeTop`, `EdgeFadeRight`, `EdgeFadeBottom` | one edge, instead of `EdgeFade` | |
+| `Enabled` | on from the start | true |
+
+**In Lua**, an entity declares an `ambientLight` component ([Lua API](../reference/lua-api.md)): `components = {
+ambientLight = { color = "#101018", edgeFade = { 0, 0, 2, 0 } } }`, then `self.ambientLight:setEnabled(false)`.
+
+Without a zone in the view, nothing more is drawn. While one is seen, the zones are drawn into a second image too, as
+large as the light image and made at the first one: the ambient light alone, for the `AMBIENT` draws.
+
 ## Shadows
 
 A light stops at the walls when it has shadows ([[api:Light2D#setShadows|setShadows(true)]]). The occluders of the
@@ -194,8 +232,8 @@ Without the uniform `mlLightMode`, a shader is never lit, without an error.
 
 ## Look at it while it runs
 
-The command `light` shows the state of the lighting: its lights and those drawn, the lights with shadows, the time of
-the image on the CPU (and the part spent placing the lights) and on the GPU. `light shadows off` compares the cost
+The command `light` shows the state of the lighting: its lights and those drawn, the lights with shadows, the zones of
+ambient light, the time of the image on the CPU (and the part spent placing the lights) and on the GPU. `light shadows off` compares the cost
 without shadows, `light edge smooth` the two edges, `light show occlusion` draws the occlusion image in red over the
 view, `light off` the scene unlit. `stats` gives the same times averaged over a second. The page
 [Commands](../reference/commands.md) has them all.

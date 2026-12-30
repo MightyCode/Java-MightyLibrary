@@ -55,6 +55,10 @@ A 2D shader of your game is cut when it calls `cutout2D()` of `utils/cutout2D.gl
 A [[api:CutoutArcadeGrid]] cuts an arcade grid: a cell met by a zone blocks only the pixels of its matter left on the
 side kept. Stack it over the grid that is never cut with [[api:StackedArcadeGrid]].
 
+The grids of a stack keep the kind of their cells. Planks (one-way cells) under a hollow floor carry the bodies where a
+zone opens the floor: at the same height, nobody falls nor jumps at the edge of the hole. Where the floor is whole, it
+hides them. A body that stands on both, and asks to drop through, stays up while a pixel of the floor carries it.
+
 When a zone moves away from a body standing in a hollow wall, the wall closes on it: the body is caught, and your
 listener decides what to do (move it out to the nearest free place, or refuse the move of the zone). See
 [Arcade physics](arcade-physics.md#when-the-grid-changes-under-a-body).
@@ -69,8 +73,14 @@ collision grid, and both stop the same pixels.
 
 A [[api:Cutout2DComponent]] carries a zone with its entity, in the set of its world
 ([[api:EntityWorld#setCutouts|setCutouts]]): at the pixel corner of the body of the entity when it has one, so the zone
-is the one of the last step of the physics. Step the physics before you update the world. In Lua, the declarable
-`cutout` does the same (the page [Lua API](../reference/lua-api.md) lists its fields).
+is the one of the last step of the physics. Step the physics before you update the world.
+
+An object picked up keeps its zone: take its body out of the physics
+([[api:ArcadeBodyComponent#setSolid|setSolid(false)]]) and attach the entity to the one that holds it
+([[api:Entity#attachTo|attachTo]]). The zone follows it without a tick of delay. Put down, `detach()` then
+`setSolid(true)`: the body, and the zone, are back where the object was held.
+
+In Lua, the declarable `cutout` does the same (the page [Lua API](../reference/lua-api.md) lists its fields).
 
 ## Look at it while it runs
 
