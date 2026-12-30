@@ -115,9 +115,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * How far on their side the sounds go, placed or given a side, in the whole engine: from 0 (all in the middle, a
-     * stereo file without place as recorded: {@link #setMono} mixes it too) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by
-     * default. The option of the player EngineOptionKeys.PAN_STRENGTH sets it at the start and at each change, and is
-     * kept: a game changes the option rather than this value.
+     * stereo file without place as recorded: {@link #setMono} mixes it too) to 1 (a sound far on a side is in one ear
+     * only); {@link #DEFAULT_PAN_STRENGTH} by default. The option of the player EngineOptionKeys.PAN_STRENGTH sets it
+     * at the start and at each change, and is kept: a game changes the option rather than this value.
      *
      * @throws IllegalArgumentException outside 0 to 1, {@code NaN} included
      */

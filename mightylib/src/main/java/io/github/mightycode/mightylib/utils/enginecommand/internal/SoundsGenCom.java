@@ -155,7 +155,8 @@ public final class SoundsGenCom extends BaseCommand {
                 + (cpuMs < 0 ? "tick not measured" : String.format(Locale.ROOT, "%.3f ms of CPU per tick", cpuMs))
                 + "; listener at "
                 + text(point) + " (" + follows + "), pan strength "
-                + format(service.getPanStrength()) + (service.isMono() ? ", mono" : "") + ", master volume " + format(service.getMasterVolume())
+                + format(service.getPanStrength()) + (service.isMono() ? ", mono" : "")
+                + ", master volume " + format(service.getMasterVolume())
                 + (service.isMutedWithoutFocus() ? ", muted without focus" : "") + message, data);
     }
 

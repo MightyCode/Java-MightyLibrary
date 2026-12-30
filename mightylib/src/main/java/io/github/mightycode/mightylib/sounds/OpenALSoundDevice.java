@@ -371,8 +371,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
     // Without the extension, OpenAL plays a stereo file as recorded, wherever its source is
     private void reportStereo(int voice) {
         if (placed[voice] && stereo[voice] && !spatializes && reportedStereo.add(held[voice]))
-            Logger.Warn(Logger.CATEGORY_SOUND, "The stereo sound of the buffer " + held[voice] + " is placed, or heard in "
-                    + "mono: its volume follows the distance, its two sides stay as recorded without "
+            Logger.Warn(Logger.CATEGORY_SOUND, "The stereo sound of the buffer " + held[voice] + " is placed, or heard "
+                    + "in mono: its volume follows the distance, its two sides stay as recorded without "
                     + "AL_SOFT_source_spatialize (use a mono file)");
     }
 
