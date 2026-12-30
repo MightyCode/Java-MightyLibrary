@@ -41,6 +41,8 @@ BULLET = re.compile(r"^(?:[-*]|\d+\.) +(.*)$")
 # Bullets that only point to another file: nothing to do or to know by themselves
 REFERENCE = re.compile(r"^(Limites liées|Notes du moteur) \(`")
 ROADMAP = "Feuille de route"
+# The priority which opens a limit, from **[0]** (absolute urgency) to **[3]** (only if the need shows)
+PRIORITY = re.compile(r"^\*\*\[([0-3])\]\*\* *")
 
 
 def tags(text):
@@ -54,10 +56,18 @@ def tags(text):
     return found
 
 
+def point_of(text):
+    """A point without the priority which opens it: this one is given apart, None for a point which has none."""
+    priority = PRIORITY.match(text)
+    if priority:
+        text = text[priority.end():]
+    return {"text": text, "tags": tags(text), "priority": int(priority.group(1)) if priority else None}
+
+
 def parse(text, kind):
     """A file of docs/ as its title, its introduction and its sections, each with its points: the bullets of the first
     level. The bullets before the first section are the rules of the file, except in the point in progress, where they
-    are the points, in a section without a title."""
+    are the points, in a section without a title. Sections and points stay in the order of the file."""
     result = {"title": "", "intro": [], "sections": []}
     opening = section = {"title": "", "level": 2, "text": [], "points": [], "references": []}
     bullet = None
@@ -96,7 +106,7 @@ def parse(text, kind):
         if kind == "later" and section["level"] == 2 and not points and section["text"] \
                 and not section["title"].startswith(ROADMAP) and not has_children(result["sections"], section):
             points, section["text"] = [section["text"]], ""
-        section["points"] = [{"text": point, "tags": tags(point)} for point in points]
+        section["points"] = [point_of(point) for point in points]
     result["intro"] = "\n".join(result["intro"]).strip()
     return result
 
@@ -108,6 +118,13 @@ def has_children(sections, section):
 
 def count(parsed):
     return sum(len(section["points"]) for section in parsed["sections"])
+
+
+def priorities(parsed):
+    """The number of points of each priority a list uses, by priority: nothing for a list without priorities."""
+    found = [point["priority"] for section in parsed["sections"] for point in section["points"]
+             if point["priority"] is not None]
+    return {priority: found.count(priority) for priority in sorted(set(found))}
 
 
 def read(path):
@@ -349,7 +366,9 @@ def text(listed):
     for project in listed:
         data = project.data()
         lines.append("%s (%s)" % (data["name"], data["branch"]))
-        lines += ["  %4d  %s" % (one["count"], one["label"]) for one in data["lists"]]
+        for one in data["lists"]:
+            by_priority = ", ".join("[%d] %d" % pair for pair in priorities(one).items())
+            lines.append("  %4d  %s%s" % (one["count"], one["label"], "  (" + by_priority + ")" if by_priority else ""))
     return "\n".join(lines)
 
 

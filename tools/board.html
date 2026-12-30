@@ -9,12 +9,14 @@
   color-scheme: light;
   --page: #f3f5f7; --surface: #ffffff; --line: #dde2e8; --soft: #eaeef2;
   --ink: #191d22; --ink-2: #5a6470; --accent: #257de0; --accent-ink: #1757ac; --accent-soft: #e4effc; --mark: #ffe08a;
+  --urgent: #c62828; --soon: #c96f12; --soon-ink: #8a4a06; --soon-soft: #fdf0e0;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
     --page: #111417; --surface: #191d21; --line: #2e343b; --soft: #252b31;
     --ink: #eceff2; --ink-2: #9da7b2; --accent: #338ced; --accent-ink: #84b9f3; --accent-soft: #1b2f45; --mark: #6b5310;
+    --urgent: #c93a34; --soon: #c7762a; --soon-ink: #f0b872; --soon-soft: #3a2a14;
   }
 }
 * { box-sizing: border-box; }
@@ -94,6 +96,14 @@ main section { margin-bottom: 28px; }
 .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 14px 9px; font-size: 13px; color: var(--ink-2); }
 .foot:empty { display: none; }
 .tag { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+.priority { display: inline-block; min-width: 1.6em; margin-right: 6px; padding: 0 5px; border: 1px solid var(--line);
+  border-radius: 4px; color: var(--ink-2); font-size: 12px; font-weight: 700; line-height: 1.5; text-align: center;
+  font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.priority.p0 { background: var(--urgent); border-color: var(--urgent); color: #fff; }
+.priority.p1 { background: var(--soon-soft); border-color: var(--soon); color: var(--soon-ink); }
+.priority.p2 { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.head .share { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.head .share .priority { margin-right: 4px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent-ink); font-size: 13px; }
 .link:hover { text-decoration: underline; }
 code { font: .9em Consolas, ui-monospace, monospace; background: var(--soft); border-radius: 3px; padding: 0 3px; }
@@ -123,6 +133,7 @@ a { color: var(--accent-ink); }
   <div class="filters">
     <input id="search" type="search" placeholder="Chercher dans toutes les listes du projet (touche /)" aria-label="Chercher">
     <span id="tags" style="display:contents"></span>
+    <span id="priorities" style="display:contents"></span>
   </div>
   <div class="columns" id="columns">
     <aside>
@@ -136,6 +147,9 @@ a { color: var(--accent-ink); }
 "use strict";
 const TAGS = {urgent: "Urgent", bug: "Bugs relevés", decide: "À décider"};
 const TAG_OF_POINT = {urgent: "urgent", bug: "bug relevé", decide: "à décider"};
+// The priority which opens a limit in its file, from 0 to 3
+const PRIORITIES = ["Urgence absolue : avant toute autre chose", "Gêne dès aujourd'hui : prochaine branche de petites corrections",
+  "Avec le point ou la demande qui touche son sujet", "Seulement si le besoin se montre"];
 const ROADMAP = "Feuille de route";
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const DAY = 86400000;
@@ -143,7 +157,7 @@ const $ = id => document.getElementById(id);
 
 let data = null;
 const opened = new Set();
-const view = Object.assign({project: "", list: "current", section: "", tag: ""}, stored());
+const view = Object.assign({project: "", list: "current", section: "", tag: "", priority: ""}, stored());
 view.search = "";
 
 function stored() {
@@ -151,8 +165,8 @@ function stored() {
 }
 function go(change) {
   Object.assign(view, change);
-  const {project, list, section, tag} = view;
-  try { localStorage.setItem("board", JSON.stringify({project, list, section, tag})); } catch (error) { /* private */ }
+  const {project, list, section, tag, priority} = view;
+  try { localStorage.setItem("board", JSON.stringify({project, list, section, tag, priority})); } catch (error) { /* private */ }
   // The buttons are drawn again: the focus goes to the one which took the place of the pressed one
   const group = document.activeElement.closest("[id]");
   render();
@@ -178,6 +192,7 @@ const escape = text => text.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;",
 function inline(text) {
   const codes = [];
   return escape(text.replace(/`([^`]+)`/g, (all, code) => "\u0001" + (codes.push(code) - 1) + "\u0001"))
+    .replace(/\*\*\[([0-3])\]\*\*/g, '<span class="priority p$1">$1</span>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^\w*])\*([^*\s][^*]*)\*(?!\w)/g, "$1<em>$2</em>")
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, label, target) => /^https?:/.test(target)
@@ -215,6 +230,7 @@ const fold = text => text.replace(/[^\x00-\x7f]/g, c => c.normalize("NFD")[0]).t
 const words = () => fold(view.search).split(/\s+/).filter(Boolean);
 function matches(point, section, searched) {
   if (view.tag && !point.tags.includes(view.tag)) return false;
+  if (view.priority !== "" && String(point.priority) !== view.priority) return false;
   const folded = fold(section.title + "\n" + point.text);
   return searched.every(word => folded.includes(word));
 }
@@ -278,9 +294,10 @@ function render() {
   const project = data.projects.find(one => one.name === view.project) || data.projects[0];
   const list = project.lists.find(one => one.key === view.list) || project.lists[0];
   if (!list.sections.some(section => section.title === view.section)) view.section = "";
-  const searched = words(), filtering = searched.length > 0 || view.tag !== "";
-  const kept = new Map(project.lists.map(one =>
-    [one, one.sections.map(section => section.points.filter(point => matches(point, section, searched)))]));
+  const searched = words(), filtering = searched.length > 0 || view.tag !== "" || view.priority !== "";
+  // The sections stay those of the file, one by subject; in each one the most urgent points come first
+  const kept = new Map(project.lists.map(one => [one, one.sections.map(section => section.points
+    .filter(point => matches(point, section, searched)).sort((a, b) => rank(a) - rank(b)))]));
 
   $("projects").replaceChildren(...data.projects.map(one => el("button", {type: "button",
     "aria-pressed": String(one === project), onclick: () => go({project: one.name, section: ""})}, one.name)));
@@ -293,12 +310,25 @@ function render() {
     return number || view.tag === tag ? el("button", {type: "button", "aria-pressed": String(view.tag === tag),
       onclick: () => go({tag: view.tag === tag ? "" : tag})}, label + " (" + number + ")") : null;
   }).filter(Boolean));
+  // The absolute urgency is shown even at zero, as soon as the project gives priorities: nothing urgent is an answer
+  const given = everything.some(point => point.priority != null);
+  $("priorities").replaceChildren(...PRIORITIES.map((label, priority) => {
+    const number = everything.filter(point => point.priority === priority).length, chosen = view.priority === String(priority);
+    return number || chosen || given && !priority ? el("button", {type: "button", "aria-pressed": String(chosen), title: label,
+      onclick: () => go({priority: chosen ? "" : String(priority)})},
+      (priority ? "Priorité " + priority : "Urgence absolue") + " (" + number + ")") : null;
+  }).filter(Boolean));
 
   renderSections(list, kept.get(list), filtering);
   renderHistory(list);
   $("columns").classList.toggle("alone", !list.sections.length && !historyOf(list).length);
   renderMain(project, list, kept.get(list), filtering, searched);
 }
+
+/** The place of a point in its section: its priority, a point without one after the others. */
+const rank = point => point.priority == null ? PRIORITIES.length : point.priority;
+const badge = priority => el("span", {class: "priority p" + priority, title: PRIORITIES[priority]}, String(priority));
+const withPriority = (points, priority) => points.filter(point => point.priority === priority).length;
 
 function renderState(project) {
   const parts = [el("span", {title: project.folder}, "Branche " + project.branch)];
@@ -313,7 +343,10 @@ function renderState(project) {
 function tile(list, chosen, filtering, kept) {
   const found = kept.reduce((sum, points) => sum + points.length, 0);
   const large = list.sections.filter(section => section.level === 2 && !section.title.startsWith(ROADMAP)).length;
-  const notes = [list.key === "later" ? plural(large, "gros point", "gros points") : "", weekNote(list)].filter(Boolean);
+  const all = list.sections.flatMap(section => section.points), absolute = withPriority(all, 0), soon = withPriority(all, 1);
+  const notes = [list.key === "later" ? plural(large, "gros point", "gros points") : "",
+    absolute ? plural(absolute, "urgence absolue", "urgences absolues") : "", soon ? soon + " en priorité 1" : "",
+    weekNote(list)].filter(Boolean);
   return el("button", {class: "tile", type: "button", "aria-pressed": String(chosen),
     onclick: () => go({list: list.key, section: ""})},
     el("span", {class: "label"}, list.label),
@@ -324,16 +357,20 @@ function tile(list, chosen, filtering, kept) {
 
 function renderSections(list, kept, filtering) {
   const largest = Math.max(1, ...kept.map(points => points.length));
-  const row = (title, number, chosen, child, bar) => el("li", {}, el("button", {type: "button",
+  // A section which holds an absolute urgency or a priority 1 shows the most urgent of the two before its name
+  const row = (title, number, chosen, child, bar, urgent) => el("li", {}, el("button", {type: "button",
     class: (child ? "child" : "") + (number ? "" : " none"), "aria-pressed": String(chosen),
     onclick: () => { go({section: title === null ? "" : title}); scrollToMain(); }},
-    el("span", {}, title === null ? "Toutes les sections" : title), el("span", {class: "number"}, String(number)),
+    el("span", {}, urgent <= 1 ? badge(urgent) : null, title === null ? "Toutes les sections" : title),
+    el("span", {class: "number"}, String(number)),
     bar && number ? el("span", {class: "bar"}, el("i", {style: `width:${100 * number / largest}%`})) : null));
   const total = kept.reduce((sum, points) => sum + points.length, 0);
-  const rows = list.sections.map((section, index) => ({section, number: kept[index].length}))
+  const rows = list.sections.map((section, index) => ({section, number: kept[index].length,
+      urgent: Math.min(PRIORITIES.length, ...kept[index].map(rank))}))
     .filter(({section, number}) => section.title && (number || !filtering && (section.text || section.references.length)));
   $("sections").replaceChildren(...(rows.length > 1 ? [row(null, total, !view.section, false, false),
-    ...rows.map(({section, number}) => row(section.title, number, view.section === section.title, section.level > 2, true))] : []));
+    ...rows.map(({section, number, urgent}) =>
+      row(section.title, number, view.section === section.title, section.level > 2, true, urgent))] : []));
 }
 function scrollToMain() {
   if ($("main").getBoundingClientRect().top < 0 || innerWidth <= 860) $("main").scrollIntoView({block: "start"});
@@ -426,6 +463,8 @@ function sectionOf(project, list, section, points, searched) {
     section.title ? el("div", {class: "head"},
       el("h2", {class: section.level > 2 ? "child" : null}, section.title),
       points.length ? el("span", {class: "number"}, plural(points.length, "point", "points")) : null,
+      PRIORITIES.map((label, priority) => withPriority(points, priority)
+        ? el("span", {class: "share"}, badge(priority), String(withPriority(points, priority))) : null),
       large ? copyButton("Copier la commande de planification", planCommand(project, section.title)) : null) : null,
     rules ? el("details", {class: "text"}, el("summary", {}, "Voir les règles de l'ordre"), text) : null,
     rules || !section.text ? null : text.shift(),
@@ -440,6 +479,7 @@ function pointOf(list, section, point, searched) {
   // A word found further than the two lines of a closed point would not be seen
   const hidden = searched.some(word => fold(point.text).indexOf(word) > 160);
   const body = rich("div", {class: "body", tabindex: "0", role: "button"}, point.text);
+  if (point.priority != null) (body.firstElementChild || body).prepend(badge(point.priority));
   const foot = el("div", {class: "foot"});
   const element = el("div", {class: "point"}, body, foot);
   const update = open => {
