@@ -23,10 +23,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The room of the zone cutout of Lighting2D, without GL: three layers of cells of 16 pixels at 1 pixel per unit
- * (cutoutRoom.tmj, the same as LAYOUT), the floor and the real walls whole, a hollow wall that exists outside the
- * zones of the set, a bridge over a pit that exists only inside them; an actor that walks and jumps, with a step
- * height. The map has a fourth layer drawn only, in front of the actor (the foreground), neither solid nor opaque.
+ * The room of the zone cutout of Lighting2D, without GL: four layers of cells of 16 pixels at 1 pixel per unit
+ * (cutoutRoom.tmj, the same as LAYOUT), the floor and the real walls whole, a hollow wall and a hollow floor that exist
+ * outside the zones of the set, planks under the hollow floor, one way, that carry the actor over a pit where a zone
+ * opens it, a bridge over a pit that exists only inside the zones; an actor that walks and jumps, with a step height.
+ * The map has a fifth layer drawn only, in front of the actor (the foreground), neither solid nor opaque.
  * The two cut layers stop the light by the same pixels as they stop the actor (shadowGrids: the bridge makes a shadow
  * only where it exists). The zones come from the scene (an entity carries them). An actor caught in the grid
  * by a zone that moved away or shrank is moved out to the nearest free place (back to its start when there is none),
@@ -37,8 +38,8 @@ public final class CutoutRoom {
     public static final int TILE = 16;
     public static final int COLUMNS = 40;
     public static final int ROWS = 20;
-    // '#': floor and walls (Walls), 'H': the hollow wall (HollowWalls), 'B': the bridge (Bridge), 'F': the
-    // foreground (Foreground, drawn only)
+    // '#': floor and walls (Walls), 'H': the hollow wall (HollowWalls), 'P': the hollow floor (HollowWalls) over the
+    // planks (Planks) in the same cell, 'B': the bridge (Bridge), 'F': the foreground (Foreground, drawn only)
     public static final String[] LAYOUT = {
             "########################################",
             "#             HH                       #",
@@ -54,9 +55,9 @@ public final class CutoutRoom {
             "#     FFFFFF  HH                       #",
             "#     FFFFFF  HH                       #",
             "#     FFFFFF  HH                       #",
-            "##########################BBBBBB########",
-            "##########################      ########",
-            "##########################      ########",
+            "##################PPPP####BBBBBB########",
+            "##################    ####      ########",
+            "##################    ####      ########",
             "########################################",
             "########################################",
             "########################################",
@@ -102,18 +103,20 @@ public final class CutoutRoom {
 
     /**
      * @param walls  the floor and the real walls, whole
-     * @param hollow the hollow wall, kept outside the zones
+     * @param planks the planks under the hollow floor, one way, whole
+     * @param hollow the hollow wall and the hollow floor, kept outside the zones
      * @param bridge the bridge, kept inside the zones
      * @param world  the physics world of the room, at 1 pixel per unit, without body
      */
-    public CutoutRoom(IArcadeGrid walls, IArcadeGrid hollow, IArcadeGrid bridge, ArcadeWorld2D world) {
+    public CutoutRoom(IArcadeGrid walls, IArcadeGrid planks, IArcadeGrid hollow, IArcadeGrid bridge,
+                      ArcadeWorld2D world) {
         this.world = Objects.requireNonNull(world, "world");
         set = CutoutSet2D.of(world);
         originX = walls.originX();
         originY = walls.originY();
         hollowCut = new CutoutArcadeGrid(hollow, set, ECutoutSide.OUTSIDE);
         bridgeCut = new CutoutArcadeGrid(bridge, set, ECutoutSide.INSIDE);
-        world.setGravity(0, 900).setGrid(new StackedArcadeGrid(walls, hollowCut, bridgeCut));
+        world.setGravity(0, 900).setGrid(new StackedArcadeGrid(walls, planks, hollowCut, bridgeCut));
         // The same layers and the same sides for the light: what stops the actor stops the light
         float pixelsPerUnit = world.pixelsPerUnit();
         hollowShadows = new CutoutOccluderGrid(OccluderGrids.of(hollow, pixelsPerUnit), set, ECutoutSide.OUTSIDE);
@@ -179,13 +182,20 @@ public final class CutoutRoom {
         return embeds;
     }
 
-    /** A layer of LAYOUT as an array grid at this origin (the tests, without the map). */
-    public static ArrayArcadeGrid LayoutGrid(char kind, int originX, int originY) {
+    // Whether this layer has a tile there in LAYOUT: 'P' in the layer of the hollow wall and in the one of the planks
+    static boolean IsIn(char layer, int column, int row) {
+        char kind = LAYOUT[row].charAt(column);
+        return kind == layer || kind == 'P' && layer == 'H';
+    }
+
+    /** A layer of LAYOUT ('#', 'P', 'H', 'B') as an array grid at this origin (the tests, without the map). */
+    public static ArrayArcadeGrid LayoutGrid(char layer, int originX, int originY) {
+        EArcadeCell cell = layer == 'P' ? EArcadeCell.ONE_WAY : EArcadeCell.SOLID;
         ArrayArcadeGrid grid = new ArrayArcadeGrid(COLUMNS, ROWS, TILE).setOrigin(originX, originY);
         for (int row = 0; row < ROWS; ++row) {
             for (int column = 0; column < COLUMNS; ++column) {
-                if (LAYOUT[row].charAt(column) == kind)
-                    grid.set(column, row, EArcadeCell.SOLID);
+                if (IsIn(layer, column, row))
+                    grid.set(column, row, cell);
             }
         }
         return grid;

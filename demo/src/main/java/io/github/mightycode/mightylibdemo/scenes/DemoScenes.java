@@ -294,8 +294,8 @@ public final class DemoScenes {
                     .zone("map", "Map: light objects made by the factory, a lamp carried by a moving platform")
                     .zone("shadows", "Shadows: torches stopped by walls, a door, a moving platform; an oval lamp, its "
                             + "shadows soft")
-                    .zone("cutout", "Cutout: wall and bridge cut by a circle, drawn, shadowed, solid; "
-                            + "a dithered foreground; actor freed")
+                    .zone("cutout", "Cutout: wall, floor and bridge cut by a carried circle, solid, "
+                            + "shadowed; planks; a dark room")
                     .zone("scripts", "Scripts: Lua lever lighting a lamp, opening a door, lowering a flame torch; stone of a cutout")
                     .zone("custom", "Custom: a cone and a turned occluder of the game, a window shaft, animated "
                             + "patterns, a lit shader")

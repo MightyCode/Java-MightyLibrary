@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes.lighting;
 
+import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderCell;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOccluderGrid2D;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
@@ -26,14 +29,15 @@ import static io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom.TILE
 import static org.junit.jupiter.api.Assertions.*;
 
 // The room of the zone cutout of Lighting2D without GL: the actor crosses the hollow wall in the circle and is stopped
-// without it, walks on the bridge in the circle and falls without it, walks up and down the edge of a hole
+// without it, walks on the bridge in the circle and falls without it, on the planks where the circle opens the hollow
+// floor, walks up and down the edge of a hole; the stone picked up opens the wall in front of the actor
 class CutoutRoomTest {
     private static final float TICK = 1f / 60f;
     private static final int FLOOR = FLOOR_ROW * TILE;
 
     private static CutoutRoom room() {
-        return new CutoutRoom(CutoutRoom.LayoutGrid('#', 0, 0), CutoutRoom.LayoutGrid('H', 0, 0),
-                CutoutRoom.LayoutGrid('B', 0, 0), new ArcadeWorld2D());
+        return new CutoutRoom(CutoutRoom.LayoutGrid('#', 0, 0), CutoutRoom.LayoutGrid('P', 0, 0),
+                CutoutRoom.LayoutGrid('H', 0, 0), CutoutRoom.LayoutGrid('B', 0, 0), new ArcadeWorld2D());
     }
 
     // The circle carried by the actor: its middle, at the pixel of the step (as Cutout2DComponent places it)
@@ -65,8 +69,8 @@ class CutoutRoomTest {
         JSONObject map = new JSONObject(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
         assertEquals(CutoutRoom.COLUMNS, map.getInt("width"));
         assertEquals(CutoutRoom.ROWS, map.getInt("height"));
-        String[] names = {"Walls", "HollowWalls", "Bridge", "Foreground"};
-        char[] kinds = {'#', 'H', 'B', 'F'};
+        String[] names = {"Walls", "Planks", "HollowWalls", "Bridge", "Foreground"};
+        char[] kinds = {'#', 'P', 'H', 'B', 'F'};
         JSONArray layers = map.getJSONArray("layers");
         int found = 0;
         for (int i = 0; i < layers.length(); ++i) {
@@ -78,13 +82,109 @@ class CutoutRoomTest {
             for (int row = 0; row < CutoutRoom.ROWS; ++row) {
                 for (int column = 0; column < CutoutRoom.COLUMNS; ++column) {
                     boolean tile = data.getInt(row * CutoutRoom.COLUMNS + column) != 0;
-                    assertEquals(CutoutRoom.LAYOUT[row].charAt(column) == kinds[found], tile,
+                    assertEquals(CutoutRoom.IsIn(kinds[found], column, row), tile,
                             names[found] + " " + column + ", " + row);
                 }
             }
             ++found;
         }
-        assertEquals(4, found);
+        assertEquals(5, found);
+    }
+
+    // The dark room: from the hollow wall, where it is sharp, to the pit of the bridge, where it is faded
+    @Test
+    void theDarkRoomOfTheMap() throws IOException {
+        Path file = Path.of("..", "resources", "tiled", "cutoutRoom.tmj");
+        JSONArray layers = new JSONObject(new String(Files.readAllBytes(file), StandardCharsets.UTF_8))
+                .getJSONArray("layers");
+        JSONObject zones = layers.getJSONObject(layers.length() - 1);
+        assertEquals("Zones", zones.getString("name"));
+        assertEquals(1, zones.getJSONArray("objects").length());
+        JSONObject dark = zones.getJSONArray("objects").getJSONObject(0);
+        assertEquals("Darkness", dark.getString("type"));
+        assertEquals(CutoutRoom.LAYOUT[1].lastIndexOf('H') + 1, dark.getInt("x") / TILE, "against the wall");
+        assertEquals(CutoutRoom.LAYOUT[FLOOR_ROW].indexOf('B'), (dark.getInt("x") + dark.getInt("width")) / TILE);
+        JSONObject fade = dark.getJSONArray("properties").getJSONObject(0);
+        assertEquals("EdgeFadeRight", fade.getString("name"));
+        assertEquals(1, dark.getJSONArray("properties").length(), "sharp on its other edges");
+    }
+
+    @Test
+    void planksCarryWhereTheHollowFloorIsOpen() {
+        // On the hollow floor, whole: the same height as in the circle, that leaves the planks alone there
+        for (boolean open : new boolean[]{false, true}) {
+            CutoutRoom room = room();
+            CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40)).setPosition(20 * TILE, FLOOR + 8);
+            if (open)
+                room.set().add(circle);
+            room.actor().setPosition(17 * TILE, FLOOR - ACTOR_HEIGHT);
+            int inAir = runRight(room, null, 60);
+            assertTrue(room.actor().pixelX() > 22 * TILE, "over the pit: " + room.actor().pixelX());
+            assertEquals(0, inAir, "never off the ground, open " + open);
+            assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
+        }
+
+        // The planks only stop from above, the hollow floor stops from under too: a jump from the pit
+        for (boolean open : new boolean[]{false, true}) {
+            CutoutRoom room = room();
+            if (open)
+                room.set().add(new CutoutZone2D(CutoutShapes.circle(40)).setPosition(20 * TILE, FLOOR + 8));
+            room.actor().setPosition(20 * TILE - 5, 17 * TILE - ACTOR_HEIGHT);
+            room.world().step(TICK);
+            assertTrue(room.actor().isOnGround());
+            for (int i = 0; i < 90; ++i) {
+                room.input(false, false, i == 0, CutoutRoom.STEP_HEIGHT.defaultValue());
+                room.world().step(TICK);
+            }
+            assertEquals((open ? FLOOR : 17 * TILE) - ACTOR_HEIGHT, room.actor().pixelY(), "open " + open);
+        }
+    }
+
+    // The stone of the scene and the actor, their entities updated after the step as in the scene
+    @Test
+    void theStonePickedUpOpensTheWall() {
+        CutoutRoom room = room();
+        EntityWorld entities = new EntityWorld("cutout");
+        entities.setCutouts(room.set());
+        Entity actor = new Entity("actor");
+        actor.add(new ArcadeBodyComponent(room.actor()));
+        entities.add(actor);
+        CutoutStone stone = new CutoutStone(room, actor, 40);
+        entities.add(stone.entity());
+        assertEquals(1, room.world().bodies().size(), "held: its body is out of the physics");
+
+        // Put down at the start: it stays there, the wall is closed
+        stone.putDown();
+        assertEquals(2, room.world().bodies().size());
+        int left = stone.cutout().zone().x();
+        run(room, entities, 180);
+        assertFalse(stone.isHeld());
+        assertEquals(left, stone.cutout().zone().x(), "where it was put down");
+        assertEquals(14 * TILE - ACTOR_WIDTH, room.actor().pixelX(), "stopped by the hollow wall");
+
+        // Picked up: the wall opens at once around the actor
+        stone.pickUp();
+        assertEquals(1, room.world().bodies().size());
+        entities.update(TICK);
+        assertEquals(room.actor().pixelX() + ACTOR_WIDTH / 2, stone.cutout().zone().x(), "in the hands of the actor");
+        run(room, entities, 60);
+        assertTrue(room.actor().pixelX() > 16 * TILE, "through the hole: " + room.actor().pixelX());
+        assertEquals(0, room.embeds());
+        assertEquals(room.actor().pixelX() + ACTOR_WIDTH / 2, stone.cutout().zone().x(), "not a tick behind");
+
+        // Put down behind the wall, moved by the mouse
+        stone.putDown();
+        stone.moveTo(100, 100);
+        assertEquals(103, stone.cutout().zone().x());
+        entities.clear();
+    }
+
+    private static void run(CutoutRoom room, EntityWorld entities, int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            room.input(false, true, false, CutoutRoom.STEP_HEIGHT.defaultValue());
+            room.world().step(TICK);
+            entities.update(TICK);
+        }
     }
 
     @Test
@@ -234,8 +334,8 @@ class CutoutRoomTest {
         // The real walls everywhere but the start tile: nothing free within two tiles of a place far from it
         ArrayArcadeGrid walls = CutoutRoom.LayoutGrid('#', 0, 0).fill(0, 0, CutoutRoom.COLUMNS, CutoutRoom.ROWS,
                 EArcadeCell.SOLID).set(4, FLOOR_ROW - 1, EArcadeCell.EMPTY);
-        CutoutRoom room = new CutoutRoom(walls, CutoutRoom.LayoutGrid('H', 0, 0), CutoutRoom.LayoutGrid('B', 0, 0),
-                new ArcadeWorld2D());
+        CutoutRoom room = new CutoutRoom(walls, CutoutRoom.LayoutGrid('P', 0, 0), CutoutRoom.LayoutGrid('H', 0, 0),
+                CutoutRoom.LayoutGrid('B', 0, 0), new ArcadeWorld2D());
         room.actor().setPosition(20 * TILE, 5 * TILE);
         room.world().step(TICK);
         assertEquals(1, room.embeds());
