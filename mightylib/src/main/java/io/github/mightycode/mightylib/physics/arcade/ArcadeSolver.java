@@ -965,8 +965,10 @@ final class ArcadeSolver {
         int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
         int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
         for (int column = firstColumn; column <= lastColumn; ++column) {
-            if (cells.cell(column, row) == EArcadeCell.ONE_WAY
-                    && entersCell(cells, column, row, Y, 1, local, body.x, body.x + body.width - 1))
+            EArcadeCell kind = cells.cell(column, row);
+            // A one-way box may be in a solid cell, beside solid ones
+            if (kind != EArcadeCell.EMPTY && entersCell(cells, column, row, kind, false, true, Y, 1, local, body.x,
+                    body.x + body.width - 1))
                 return true;
         }
         return false;
@@ -995,7 +997,8 @@ final class ArcadeSolver {
             int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size);
             for (int row = firstRow; row <= lastRow; ++row) {
                 if (cells.cell(column, row) == EArcadeCell.SOLID
-                        && entersCell(cells, column, row, X, sign, local, body.y, body.y + body.height - 1))
+                        && entersCell(cells, column, row, EArcadeCell.SOLID, true, false, X, sign, local, body.y,
+                        body.y + body.height - 1))
                     return blockedBy(column, row);
             }
             return false;
@@ -1014,7 +1017,8 @@ final class ArcadeSolver {
         for (int column = firstColumn; column <= lastColumn; ++column) {
             EArcadeCell kind = cells.cell(column, row);
             if ((kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))
-                    && entersCell(cells, column, row, Y, sign, local, body.x, body.x + body.width - 1))
+                    && entersCell(cells, column, row, kind, true, oneWayBlocks, Y, sign, local, body.x,
+                    body.x + body.width - 1))
                 return blockedBy(column, row);
         }
         return false;
@@ -1023,14 +1027,15 @@ final class ArcadeSolver {
     /*
      * Whether the pixel line entered (local: its place in the cell along the axis) enters the cell or one of its boxes,
      * on its side for this direction, where it meets the body across the axis (from first to last, physics pixels).
-     * The whole cell: entered by its first pixel only.
+     * The whole cell: entered by its first pixel only. Only what is of a kind asked counts (solids, oneWays), kind
+     * being the one of the cell, not empty: a solid cell may have one-way boxes, a one-way cell no solid one.
      */
-    private boolean entersCell(IArcadeGrid cells, int column, int row, int axis, int sign, int local, int first,
-                               int last) {
+    private boolean entersCell(IArcadeGrid cells, int column, int row, EArcadeCell kind, boolean solids,
+                               boolean oneWays, int axis, int sign, int local, int first, int last) {
         int size = cells.cellSize();
         int count = cells.hasBoxes() ? cells.boxCount(column, row) : 0;
         if (count <= 0)
-            return local == (sign > 0 ? 0 : size - 1);
+            return (kind == EArcadeCell.SOLID ? solids : oneWays) && local == (sign > 0 ? 0 : size - 1);
 
         // Across the axis: the cell starts at this pixel
         int across = axis == X ? cells.originY() + row * size : cells.originX() + column * size;
@@ -1044,7 +1049,12 @@ final class ArcadeSolver {
 
             int acrossStart = across + (axis == X ? box[1] : box[0]);
             int acrossEnd = acrossStart + (axis == X ? box[3] : box[2]) - 1;
-            if (acrossStart <= last && acrossEnd >= first)
+            if (acrossStart > last || acrossEnd < first)
+                continue;
+            if (solids && oneWays)
+                return true;
+            EArcadeCell boxKind = kind == EArcadeCell.SOLID ? cells.boxKind(column, row, i) : kind;
+            if (boxKind == EArcadeCell.SOLID ? solids : oneWays)
                 return true;
         }
         return false;

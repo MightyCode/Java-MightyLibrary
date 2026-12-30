@@ -968,8 +968,8 @@ public final class Particles2D implements IUpdatableDisplayable {
         }
     }
 
-    // Whether this point of the grid, in its pixels, stops a particle; a one-way cell only one that falls onto its
-    // top from above
+    // Whether this point of the grid, in its pixels, stops a particle; a one-way cell (or box) only one that
+    // falls onto its top from above
     private boolean blocks(float x, float y, float fromY, boolean falls) {
         IArcadeGrid grid = this.grid;
         int size = grid.cellSize();
@@ -980,26 +980,25 @@ public final class Particles2D implements IUpdatableDisplayable {
         EArcadeCell cell = grid.cell(column, row);
         if (cell == EArcadeCell.EMPTY)
             return false;
-        float top = 0;
-        if (grid.hasBoxes()) {
-            int count = grid.boxCount(column, row);
-            if (count > 0) {
-                float inX = localX - column * size;
-                float inY = localY - row * size;
-                int[] box = this.box;
-                boolean inside = false;
-                for (int i = 0; i < count && !inside; ++i) {
-                    grid.box(column, row, i, box);
-                    inside = inX >= box[0] && inX < box[0] + box[2] && inY >= box[1] && inY < box[1] + box[3];
-                }
-                if (!inside)
-                    return false;
-                top = box[1];
-            }
+        float cellTop = grid.originY() + row * size;
+        int count = grid.hasBoxes() ? grid.boxCount(column, row) : 0;
+        if (count <= 0)
+            return cell == EArcadeCell.SOLID || (falls && fromY <= cellTop);
+
+        float inX = localX - column * size;
+        float inY = localY - row * size;
+        int[] box = this.box;
+        for (int i = 0; i < count; ++i) {
+            grid.box(column, row, i, box);
+            if (inX < box[0] || inX >= box[0] + box[2] || inY < box[1] || inY >= box[1] + box[3])
+                continue;
+            // A solid cell may have one-way boxes, a one-way cell no solid one
+            if (cell == EArcadeCell.SOLID && grid.boxKind(column, row, i) == EArcadeCell.SOLID)
+                return true;
+            if (falls && fromY <= cellTop + box[1])
+                return true;
         }
-        if (cell == EArcadeCell.SOLID)
-            return true;
-        return falls && fromY <= grid.originY() + row * size + top;
+        return false;
     }
 
     // What is drawn of a particle is made ready: its size, its color, its frame; its box is counted

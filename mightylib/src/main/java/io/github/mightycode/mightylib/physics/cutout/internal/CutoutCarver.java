@@ -138,7 +138,10 @@ public final class CutoutCarver {
         return topOnly ? carveTops(kept) : carveRows(kept);
     }
 
-    /** Number of boxes after {@link #carve} gave {@link #CARVED}. */
+    /**
+     * Number of boxes after {@link #carve} gave {@link #CARVED}, 0 after {@link #EMPTY}; after {@link #INTACT} with a
+     * zone meeting the cell, boxes of the same matter as the base.
+     */
     public int boxCount() {
         return boxCount;
     }

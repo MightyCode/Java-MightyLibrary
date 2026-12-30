@@ -305,8 +305,8 @@ public final class ArcadeWorld2D {
     }
 
     /**
-     * Whether a box would be free in the grid: it overlaps no {@link EArcadeCell#SOLID} cell, nor a box of such a
-     * cell; {@link EArcadeCell#ONE_WAY} cells and the bodies are ignored. True without a grid. Rounded to the pixels
+     * Whether a box would be free in the grid: it overlaps no {@link EArcadeCell#SOLID} cell, nor a solid box of such
+     * a cell; {@link EArcadeCell#ONE_WAY} cells and boxes and the bodies are ignored. True without a grid. Rounded to the pixels
      * like {@link ArcadeBody#setPosition} and {@link ArcadeBody#setSize}: a body placed there with that size touches
      * no solid cell. Each covered cell is read: at most {@link #MAX_FIT_CELLS} of them. Read on the thread of the
      * steps.
@@ -604,7 +604,7 @@ public final class ArcadeWorld2D {
         return FIT_FREE;
     }
 
-    // Whether one of the boxes of a cell overlaps the box (pixels from the origin of the grid, right and bottom
+    // Whether one of the solid boxes of a solid cell overlaps the box (pixels from the origin of the grid, right and bottom
     // excluded); out: the buffer of a box
     private static boolean boxOverlaps(IArcadeGrid cells, int column, int row, int count, int[] out, long left,
                                        long top, long right, long bottom) {
@@ -613,7 +613,8 @@ public final class ArcadeWorld2D {
             cells.box(column, row, i, out);
             long boxLeft = column * size + out[0];
             long boxTop = row * size + out[1];
-            if (boxLeft < right && boxLeft + out[2] > left && boxTop < bottom && boxTop + out[3] > top)
+            if (boxLeft < right && boxLeft + out[2] > left && boxTop < bottom && boxTop + out[3] > top
+                    && cells.boxKind(column, row, i) == EArcadeCell.SOLID)
                 return true;
         }
         return false;
@@ -1048,7 +1049,8 @@ public final class ArcadeWorld2D {
                     float boxLeft = left + debugBox[0] / pixelsPerUnit;
                     float boxTop = top + debugBox[1] / pixelsPerUnit;
                     float boxWidth = debugBox[2] / pixelsPerUnit;
-                    if (kind == EArcadeCell.SOLID)
+                    EArcadeCell boxKind = count > 0 ? cells.boxKind(column, row, i) : kind;
+                    if (boxKind == EArcadeCell.SOLID)
                         draw.rect(boxLeft, boxTop, boxWidth, debugBox[3] / pixelsPerUnit, SOLID_CELL_COLOR);
                     else
                         draw.line(boxLeft, boxTop, boxLeft + boxWidth, boxTop, ONE_WAY_CELL_COLOR);

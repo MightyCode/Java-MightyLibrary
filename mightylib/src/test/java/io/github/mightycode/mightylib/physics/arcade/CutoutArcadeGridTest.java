@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -242,6 +243,237 @@ class CutoutArcadeGridTest {
         int[] box = new int[4];
         cut.box(2, 5, 0, box);
         assertArrayEquals(new int[]{0, 0, 8, 16}, box, "the box keeps its height");
+    }
+
+    // A floor on the row 10 (top at 160) over planks of the same row, a hole of the floor from x 40 to 55: the cells 2
+    // and 3 are half open
+    private static final int HOLE_LEFT = 40;
+    private static final int HOLE_RIGHT = 56;
+
+    private static CutoutSet2D hole() {
+        CutoutSet2D set = new CutoutSet2D(1);
+        set.add(new CutoutZone2D(CutoutShapes.rectangle(16, 64)).setPosition(48, 168));
+        return set;
+    }
+
+    private static ArrayArcadeGrid planks() {
+        return new ArrayArcadeGrid(20, 12, 16).fill(0, 10, 20, 1, EArcadeCell.ONE_WAY);
+    }
+
+    private static ArcadeWorld2D hollowFloor() {
+        return new ArcadeWorld2D().setGrid(new StackedArcadeGrid(
+                new CutoutArcadeGrid(floor(), hole(), ECutoutSide.OUTSIDE), planks()));
+    }
+
+    @Test
+    void planksCarryInTheOpenPartOfACell() {
+        ArcadeWorld2D world = hollowFloor().setGravity(0, 1500);
+        ArcadeBody open = world.createActor(42, 100, 4, 4);
+        ArcadeBody closed = world.createActor(34, 100, 4, 4);
+        steps(world, 60, TICK);
+        assertEquals(156, open.pixelY(), "on the plank, in the open half of the cell");
+        assertTrue(open.isOnGround());
+        assertEquals(156, closed.pixelY(), "on the rest of the floor");
+
+        // From the planks onto the floor without a stop, and no edge to turn back at
+        open.setVelocityX(60);
+        for (int i = 0; i < 60; ++i) {
+            world.step(TICK);
+            assertTrue(open.isOnGround(), "step " + i);
+            assertTrue(open.hasGroundAhead(EArcadeSide.RIGHT), "step " + i);
+        }
+        assertTrue(open.pixelX() > 90, "walked over: " + open.pixelX());
+    }
+
+    @Test
+    void planksUnderAHollowFloorCrossedFromBelowAndDroppedThrough() {
+        ArcadeWorld2D world = hollowFloor().setGravity(0, 0);
+        ArcadeBody rising = world.createActor(42, 180, 4, 4).setVelocityY(-120);
+        steps(world, 30, TICK);
+        assertTrue(rising.pixelY() < 150, "crossed from below: " + rising.pixelY());
+
+        world.setGravity(0, 1500);
+        rising.setVelocity(0, 0);
+        steps(world, 30, TICK);
+        assertEquals(156, rising.pixelY());
+        assertTrue(rising.dropThrough());
+        steps(world, 6, TICK);
+        assertTrue(rising.pixelY() > 160, "dropped through: " + rising.pixelY());
+
+        // In the hole, stopped by the rest of the floor on both sides
+        world.setGravity(0, 0);
+        rising.setPosition(46, 170);
+        rising.setVelocity(120, 0);
+        steps(world, 20, TICK);
+        assertEquals(HOLE_RIGHT - 4, rising.pixelX());
+        assertTrue(rising.isOnWall(EArcadeSide.RIGHT));
+        rising.setVelocity(-120, 0);
+        steps(world, 20, TICK);
+        assertEquals(HOLE_LEFT, rising.pixelX());
+    }
+
+    @Test
+    void acrossTheFloorAndThePlankTheFloorHolds() {
+        ArcadeWorld2D world = hollowFloor().setGravity(0, 1500);
+        ArcadeBody body = world.createActor(54, 156, 4, 4);
+        steps(world, 5, TICK);
+        assertTrue(body.dropThrough());
+        steps(world, 10, TICK);
+        assertEquals(156, body.pixelY(), "held by the floor under its right half");
+        body.setVelocityX(-60);
+        steps(world, 10, TICK);
+        assertTrue(body.pixelY() > 156, "falls once over the plank only");
+    }
+
+    @Test
+    void planksIgnoredByTheRequests() {
+        ArcadeWorld2D world = hollowFloor().setGravity(0, 0);
+        assertTrue(world.fits(42, 162, 4, 4), "over the plank, in the hole");
+        assertFalse(world.fits(38, 162, 4, 4), "over the rest of the floor");
+        ArcadeBody inPlank = world.createActor(42, 162, 4, 4);
+        ArcadeBody inFloor = world.createActor(34, 162, 4, 4);
+        world.step(TICK);
+        assertFalse(inPlank.isEmbedded());
+        assertTrue(inFloor.isEmbedded());
+    }
+
+    @Test
+    void stackOfBothKindsCutAsAWhole() {
+        // The floor by a box of its left half, over planks: cut together
+        ArrayArcadeGrid halves = new ArrayArcadeGrid(4, 1, 16).setBoxes(0, 0, EArcadeCell.SOLID, 0, 0, 8, 16)
+                .setBoxes(2, 0, EArcadeCell.SOLID, 0, 0, 8, 16);
+        StackedArcadeGrid stack = new StackedArcadeGrid(halves,
+                new ArrayArcadeGrid(4, 1, 16).fill(0, 0, 4, 1, EArcadeCell.ONE_WAY));
+        CutoutSet2D set = new CutoutSet2D(1);
+        // The pixels 4 to 11, on every row
+        CutoutZone2D zone = new CutoutZone2D(CutoutShapes.rectangle(8, 32)).setPosition(8, 8);
+        set.add(zone);
+        int[] box = new int[4];
+
+        CutoutArcadeGrid outside = new CutoutArcadeGrid(stack, set, ECutoutSide.OUTSIDE);
+        assertEquals(EArcadeCell.SOLID, outside.cell(0, 0));
+        assertBoxes(outside, 0, "SOLID 0 0 4 16", "ONE_WAY 0 0 4 16", "ONE_WAY 12 0 4 16");
+        assertBoxes(outside, 2, "SOLID 0 0 8 16", "ONE_WAY 0 0 16 16");
+
+        CutoutArcadeGrid inside = new CutoutArcadeGrid(stack, set, ECutoutSide.INSIDE);
+        assertBoxes(inside, 0, "SOLID 4 0 4 16", "ONE_WAY 4 0 8 16");
+        assertEquals(EArcadeCell.EMPTY, inside.cell(2, 0), "far from the zone");
+
+        // Only the planks met: the solid box intact, still listed. The top row of the planks only counts
+        zone.setPosition(12, 8);
+        assertBoxes(outside, 0, "SOLID 0 0 8 16", "ONE_WAY 0 0 8 16");
+        zone.setShape(CutoutShapes.rectangle(8, 4));
+        assertBoxes(outside, 0, "SOLID 0 0 8 16", "ONE_WAY 0 0 16 16");
+
+        // The solid box cut away: one-way planks are left
+        zone.setPosition(4, 8).setShape(CutoutShapes.rectangle(8, 32));
+        assertEquals(EArcadeCell.ONE_WAY, outside.cell(0, 0));
+        assertBoxes(outside, 0, "ONE_WAY 8 0 8 16");
+        zone.setPosition(8, 8).setShape(CutoutShapes.rectangle(16, 32));
+        assertEquals(EArcadeCell.EMPTY, outside.cell(0, 0));
+        assertEquals(0, outside.boxCount(0, 0));
+
+        // Read by box alone, after another cell
+        zone.setShape(CutoutShapes.rectangle(8, 32));
+        outside.cell(2, 0);
+        outside.box(0, 0, 1, box);
+        assertArrayEquals(new int[]{0, 0, 4, 16}, box);
+        assertEquals(EArcadeCell.ONE_WAY, outside.boxKind(0, 0, 1));
+    }
+
+    // The boxes of a cell of the row 0, each "KIND left top width height"
+    private static void assertBoxes(IArcadeGrid grid, int column, String... boxes) {
+        grid.cell(column, 0);
+        List<String> read = new ArrayList<>();
+        int[] box = new int[4];
+        for (int i = 0, count = grid.boxCount(column, 0); i < count; ++i) {
+            grid.box(column, 0, i, box);
+            read.add(grid.boxKind(column, 0, i) + " " + box[0] + " " + box[1] + " " + box[2] + " " + box[3]);
+        }
+        assertEquals(List.of(boxes), read);
+    }
+
+    // A grid of a game without boxKind: its boxes are of the kind of their cell
+    private static final class GameGrid implements IArcadeGrid {
+        private final ArrayArcadeGrid cells = new ArrayArcadeGrid(4, 4, 16)
+                .setBoxes(1, 2, EArcadeCell.SOLID, 0, 8, 16, 8).setBoxes(2, 2, EArcadeCell.ONE_WAY, 0, 8, 16, 2);
+
+        @Override
+        public int cellSize() {
+            return 16;
+        }
+
+        @Override
+        public int columns() {
+            return 4;
+        }
+
+        @Override
+        public int rows() {
+            return 4;
+        }
+
+        @Override
+        public EArcadeCell cell(int column, int row) {
+            return cells.cell(column, row);
+        }
+
+        @Override
+        public boolean hasBoxes() {
+            return true;
+        }
+
+        @Override
+        public int boxCount(int column, int row) {
+            return cells.boxCount(column, row);
+        }
+
+        @Override
+        public void box(int column, int row, int index, int[] out) {
+            cells.box(column, row, index, out);
+        }
+    }
+
+    @Test
+    void gridOfAGameWithoutBoxKindUnchanged() {
+        GameGrid grid = new GameGrid();
+        assertEquals(EArcadeCell.SOLID, grid.boxKind(1, 2, 0));
+        assertEquals(EArcadeCell.ONE_WAY, grid.boxKind(2, 2, 0));
+
+        ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500).setGrid(grid);
+        ArcadeBody onSolid = world.createActor(20, 4, 4, 4);
+        ArcadeBody onOneWay = world.createActor(36, 4, 4, 4);
+        steps(world, 30, TICK);
+        assertEquals(36, onSolid.pixelY());
+        assertEquals(36, onOneWay.pixelY());
+        assertFalse(onSolid.dropThrough());
+        assertTrue(onOneWay.dropThrough());
+        assertFalse(world.fits(20, 42, 4, 4));
+        assertTrue(world.fits(36, 42, 4, 4));
+    }
+
+    @Test
+    void bothKindsAllocateNothing() {
+        CutoutSet2D set = hole();
+        CutoutZone2D zone = set.zones().get(0);
+        // Each layer cut apart, then the stack as a whole
+        ArcadeWorld2D apart = new ArcadeWorld2D().setGravity(0, 1500).setGrid(new StackedArcadeGrid(
+                new CutoutArcadeGrid(floor(), set, ECutoutSide.OUTSIDE), planks()));
+        ArcadeWorld2D whole = new ArcadeWorld2D().setGravity(0, 1500).setGrid(new CutoutArcadeGrid(
+                new StackedArcadeGrid(new ArrayArcadeGrid(20, 12, 16)
+                        .setBoxes(3, 10, EArcadeCell.SOLID, 0, 0, 8, 16), planks()), set, ECutoutSide.OUTSIDE));
+        for (int i = 0; i < 10; ++i) {
+            apart.createActor(20 + i * 6, 140, 4, 8).setVelocityX(i % 2 == 0 ? 60 : -60).setRestitution(1, 1);
+            whole.createActor(20 + i * 6, 140, 4, 8).setRestitution(1, 1);
+        }
+        int[] steps = new int[1];
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                zone.setPosition(40 + (steps[0]++ / 3) % 20, 168);
+                apart.step(TICK);
+                whole.step(TICK);
+            }
+        }, 240);
     }
 
     @Test

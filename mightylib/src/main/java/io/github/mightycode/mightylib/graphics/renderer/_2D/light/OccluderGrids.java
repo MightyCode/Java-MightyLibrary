@@ -8,8 +8,8 @@ import java.util.Objects;
 
 /**
  * Occluder grids over the grids of the arcade physics, for a game whose walls stop the light where they block the
- * bodies: a {@link EArcadeCell#SOLID} cell is opaque (by its boxes when it has some), {@link EArcadeCell#ONE_WAY} and
- * {@link EArcadeCell#EMPTY} cells are clear. Read live, like the grid they adapt.
+ * bodies: a {@link EArcadeCell#SOLID} cell is opaque (by its solid boxes when it has some),
+ * {@link EArcadeCell#ONE_WAY} cells and boxes and {@link EArcadeCell#EMPTY} cells are clear. Read live, like the grid they adapt.
  */
 public final class OccluderGrids {
     private OccluderGrids() {}
@@ -36,6 +36,11 @@ public final class OccluderGrids {
         private final IArcadeGrid fixed;
         private final ArcadeWorld2D world;
         private final float pixelsPerUnit;
+        // The solid boxes of the last cell counted, by their index in the arcade grid
+        private int[] solids = new int[8];
+        private int solidCount;
+        private int solidColumn;
+        private int solidRow;
 
         ArcadeOccluders(IArcadeGrid fixed, ArcadeWorld2D world, float pixelsPerUnit) {
             this.fixed = fixed;
@@ -93,16 +98,32 @@ public final class OccluderGrids {
         @Override
         public int boxCount(int column, int row) {
             IArcadeGrid grid = grid();
-            return grid == null || !grid.hasBoxes() ? 0 : grid.boxCount(column, row);
+            solidCount = 0;
+            solidColumn = column;
+            solidRow = row;
+            if (grid == null || !grid.hasBoxes() || grid.cell(column, row) != EArcadeCell.SOLID)
+                return 0;
+            int count = grid.boxCount(column, row);
+            if (count > solids.length)
+                solids = new int[Math.max(count, solids.length * 2)];
+            for (int i = 0; i < count; ++i) {
+                if (grid.boxKind(column, row, i) == EArcadeCell.SOLID)
+                    solids[solidCount++] = i;
+            }
+            return solidCount;
         }
 
         @Override
         public void box(int column, int row, int index, int[] out) {
             IArcadeGrid grid = grid();
-            if (grid == null)
+            if (grid == null) {
                 IOccluderGrid2D.super.box(column, row, index, out);
-            else
-                grid.box(column, row, index, out);
+                return;
+            }
+            if (column != solidColumn || row != solidRow || index >= solidCount)
+                boxCount(column, row);
+            // A cell without boxes: the whole cell
+            grid.box(column, row, index < solidCount ? solids[index] : index, out);
         }
     }
 }

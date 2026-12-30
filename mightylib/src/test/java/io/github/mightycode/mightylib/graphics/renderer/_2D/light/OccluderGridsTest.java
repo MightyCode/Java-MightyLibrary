@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.StackedArcadeGrid;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,6 +35,31 @@ class OccluderGridsTest {
         assertArrayEquals(new int[]{0, 8, 16, 8}, box);
 
         assertThrows(IllegalArgumentException.class, () -> OccluderGrids.of(arcade, 0f));
+    }
+
+    @Test
+    void planksBesideSolidBoxesAreClear() {
+        // A plank box before and after the solid ones: only the solid ones are counted and numbered
+        IOccluderGrid2D grid = OccluderGrids.of(new StackedArcadeGrid(
+                new ArrayArcadeGrid(3, 1, 16).fill(0, 0, 3, 1, EArcadeCell.ONE_WAY),
+                new ArrayArcadeGrid(3, 1, 16).setBoxes(1, 0, EArcadeCell.SOLID, 0, 0, 4, 16, 12, 0, 4, 16)
+                        .set(2, 0, EArcadeCell.SOLID),
+                new ArrayArcadeGrid(3, 1, 16).setBoxes(1, 0, EArcadeCell.ONE_WAY, 0, 8, 16, 2)), 16f);
+        assertEquals(EOccluderCell.CLEAR, grid.cell(0, 0));
+        assertEquals(0, grid.boxCount(0, 0));
+        assertEquals(EOccluderCell.BOXES, grid.cell(1, 0));
+        assertEquals(2, grid.boxCount(1, 0));
+        int[] box = new int[4];
+        grid.box(1, 0, 0, box);
+        assertArrayEquals(new int[]{0, 0, 4, 16}, box);
+        grid.box(1, 0, 1, box);
+        assertArrayEquals(new int[]{12, 0, 4, 16}, box);
+        assertEquals(EOccluderCell.OPAQUE, grid.cell(2, 0), "a whole solid cell hides the plank");
+
+        // Another cell counted in between
+        grid.boxCount(0, 0);
+        grid.box(1, 0, 1, box);
+        assertArrayEquals(new int[]{12, 0, 4, 16}, box);
     }
 
     @Test
