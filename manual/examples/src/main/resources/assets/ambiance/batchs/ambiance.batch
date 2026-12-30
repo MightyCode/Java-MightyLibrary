@@ -1,0 +1,5 @@
+{
+    "batchs": [
+        { "type": "ScreenEffectPresetData", "files": ["danger"], "regex": [] }
+    ]
+}
