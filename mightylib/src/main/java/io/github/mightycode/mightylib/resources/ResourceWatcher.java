@@ -25,9 +25,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Hot reload on file change: when a source file of a selected, loaded data changes, the data is read again
- * (Resources.reload); one that failed is read again too when a file of a dependency it had changes. Started with the engine in debug mode, off in release until the code or a command asks for it
- * (EngineConfig.setWatchResources, Resources.watcher(), command "watch", system property
- * mightylib.resources.watch): watching costs a thread and a stat per file (polling).
+ * (Resources.reload); one that failed is read again too when a file of a dependency it had changes. Started with the
+ * engine in debug mode, off in release until the code or a command asks for it (EngineConfig.setWatchResources,
+ * Resources.watcher(), command "watch", system property mightylib.resources.watch): watching costs a thread and a stat
+ * per file (polling).
  * <p>
  * Selections add up: a data is watched when any selection matches. Only data with a source file are watched
  * (not placeholders nor data created by the code). Modifications and creations reload; a deleted file is ignored.
@@ -244,7 +245,11 @@ public final class ResourceWatcher {
         }
 
         // A failed dependency before what failed with it, which has its files and more: asked first, it is waited for
-        changed.sort(Comparator.comparingInt(data -> data.failureSources.size()));
+        // (sizes read once: the main thread may replace a list during the sort)
+        Map<DataType, Integer> sizes = new HashMap<>();
+        for (DataType data : changed)
+            sizes.put(data, data.failureSources.size());
+        changed.sort(Comparator.comparingInt(sizes::get));
         for (DataType data : changed) {
             Logger.Info(Logger.CATEGORY_RESOURCES, "Watch: source of " + data.getClass().getSimpleName() + " " + data.getDataName()
                     + " changed, reloading");
