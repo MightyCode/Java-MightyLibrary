@@ -22,6 +22,8 @@ import static org.lwjgl.openal.AL11.AL_SEC_OFFSET;
 import static org.lwjgl.openal.ALC10.*;
 import static org.lwjgl.openal.EXTDisconnect.ALC_CONNECTED;
 import static org.lwjgl.openal.EXTThreadLocalContext.alcSetThreadContext;
+import static org.lwjgl.openal.SOFTDeferredUpdates.alDeferUpdatesSOFT;
+import static org.lwjgl.openal.SOFTDeferredUpdates.alProcessUpdatesSOFT;
 import static org.lwjgl.openal.SOFTHRTF.ALC_HRTF_SOFT;
 import static org.lwjgl.openal.SOFTLoopback.*;
 import static org.lwjgl.openal.SOFTReopenDevice.alcReopenDeviceSOFT;
@@ -97,6 +99,8 @@ public final class OpenALSoundDevice implements ISoundDevice {
     final OutputEvents.Flags outputEvents;
     private final OutputFollower output;
 
+    // Several voices can change at the same moment (AL_SOFT_deferred_updates)
+    private final boolean defersUpdates;
     // A stereo file can be mixed and placed (AL_SOFT_source_spatialize); changed by the tests
     boolean spatializes;
     private final boolean hasHrtf;
@@ -118,8 +122,9 @@ public final class OpenALSoundDevice implements ISoundDevice {
     final SoundStreamer streamer;
 
     private OpenALSoundDevice(long device, long context, ALCapabilities capabilities, ALCCapabilities deviceCaps,
-                              boolean spatializes) {
+                              boolean spatializes, boolean defersUpdates) {
         this.spatializes = spatializes;
+        this.defersUpdates = defersUpdates;
         hasHrtf = deviceCaps.ALC_SOFT_HRTF;
         this.device = device;
         this.context = context;
@@ -225,7 +230,7 @@ public final class OpenALSoundDevice implements ISoundDevice {
             alDistanceModel(AL_NONE);
 
             OpenALSoundDevice opened = new OpenALSoundDevice(device, context, threadLocal ? capabilities : null,
-                    deviceCaps, capabilities.AL_SOFT_source_spatialize);
+                    deviceCaps, capabilities.AL_SOFT_source_spatialize, capabilities.AL_SOFT_deferred_updates);
             if (threadLocal)
                 CURRENT.set(opened);
             opened.announce();
@@ -462,6 +467,18 @@ public final class OpenALSoundDevice implements ISoundDevice {
     @Override
     public void setPitch(int voice, float pitch) {
         alSourcef(sources[voice], AL_PITCH, pitch);
+    }
+
+    // Held back, then applied by the mixer in one go: one at a time, a mixing between two of them would shift them for
+    // good
+    @Override
+    public void setPitchTogether(int[] voices, float pitch) {
+        if (defersUpdates)
+            alDeferUpdatesSOFT();
+        for (int voice : voices)
+            setPitch(voice, pitch);
+        if (defersUpdates)
+            alProcessUpdatesSOFT();
     }
 
     @Override

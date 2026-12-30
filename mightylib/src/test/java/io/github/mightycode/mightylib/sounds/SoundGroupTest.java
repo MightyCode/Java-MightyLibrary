@@ -67,6 +67,43 @@ class SoundGroupTest {
         assertEquals(List.of(), bench.problems);
     }
 
+    // Under a node whose pitch follows the time of the game: all at once, from their launch and after a pause too
+    @Test
+    void inASlowMotionTheyAreLowerTogether() throws IOException {
+        open(4);
+        service.setNodePitchFollowsGameTime(PLAIN, true);
+        ISoundGroup group = played(settings().loop());
+        assertEquals(1, group.pitch());
+        service.setGameSpeed(0.5f);
+        bench.tick(TICK);
+        float at = group.playedSeconds();
+        bench.tick(1);
+        assertEquals(at + 0.5f, group.playedSeconds(), 1e-4f);
+        assertEquals(0.5f, group.pitch());
+        assertEquals(0.5f, bench.device.pitches[0]);
+        assertEquals(0.5f, bench.device.pitches[1]);
+
+        group.pause();
+        bench.tick(TICK);
+        group.play();
+        bench.tick(TICK);
+        assertEquals(0.5f, bench.device.pitches[0], "started again at this speed");
+        assertEquals(0.5f, bench.device.pitches[1]);
+        ISoundGroup silent = service.playTogether(settings().loop());
+        ISoundGroup more = service.playTogether(settings().loop());
+        bench.tick(TICK);
+        assertTrue(more.isVirtual() || silent.isVirtual());
+        ISoundGroup virtual = more.isVirtual() ? more : silent;
+        at = virtual.playedSeconds();
+        bench.tick(1);
+        assertEquals(at + 0.5f, virtual.playedSeconds(), 1e-4f, "without voice too");
+
+        service.setNodePitchFollowsGameTime(PLAIN, false);
+        bench.tick(TICK);
+        assertEquals(1, group.pitch());
+        assertEquals(1, bench.device.pitches[0]);
+    }
+
     @Test
     void inMonoTheyAreInTheMiddle() throws IOException {
         open(4);

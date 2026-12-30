@@ -128,6 +128,9 @@ public final class ArcadeWorld2D {
     private double movedBefore = Double.NaN;
     private float sampled;
     private double cutSpan;
+    // At an even speed, the part of the last steps the frames of the last tick of the clock move toward: 1 at the
+    // normal speed, less in a slow motion of one step every few ticks
+    private float steadyFraction = 1f;
     private boolean debugDrawEnabled;
 
     private final ArcadeSolver solver;
@@ -781,6 +784,7 @@ public final class ArcadeWorld2D {
         firstStepPending = false;
         uneven = false;
         movedBefore = Double.NaN;
+        steadyFraction = 1f;
         return this;
     }
 
@@ -834,7 +838,8 @@ public final class ArcadeWorld2D {
         }
         due = Math.max(0, count);
         boolean wasUneven = uneven;
-        placeUneven(time.ticksMoved(clock), now, fixed);
+        double moved = time.ticksMoved(clock);
+        placeUneven(moved, now, fixed);
         if (due > 0 && wasUneven && !uneven) {
             // Back to a steady speed: from where the bodies were shown, not from the state before the step
             steppedAt = now;
@@ -845,6 +850,8 @@ public final class ArcadeWorld2D {
             steppedSpan = due * (double) fixed;
             firstStepPending = true;
         }
+        // The end of the tick by its speed, not by its real duration, which trembles
+        steadyFraction = moved > 1 - 1e-3 ? 1f : fractionAt(now + moved * fixed);
         return due;
     }
 
@@ -891,6 +898,16 @@ public final class ArcadeWorld2D {
         return sampled;
     }
 
+    // The same as they are during a tick: whether the bodies go toward this part (sampled) of the last step, or toward
+    // the steady fraction of it
+    boolean isUneven() {
+        return uneven;
+    }
+
+    float steadyFraction() {
+        return steadyFraction;
+    }
+
     // Whether the step runs, its listener included: the bodies are not moved at once then
     boolean isStepping() {
         return stepping;
@@ -913,6 +930,7 @@ public final class ArcadeWorld2D {
             firstStepPending = false;
             uneven = false;
             movedBefore = Double.NaN;
+            steadyFraction = 1f;
         }
 
         stepping = true;

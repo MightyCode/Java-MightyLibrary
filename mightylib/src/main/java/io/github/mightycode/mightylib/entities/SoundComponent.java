@@ -15,13 +15,18 @@ import org.joml.Vector2f;
  * sound starts when the entity is awake; another one waits for {@link #play}. For a short sound that must be heard
  * after the entity is gone, {@link #setFinishesAlone}, or
  * {@link ISoundService#playOnce(io.github.mightycode.mightylib.resources.sound.SoundData, String, float, float, float,
- * float)}. Without a sound service, nothing is played. Main thread.
+ * float)}. Under a node of the gain tree that follows the time of the game
+ * ({@link ISoundService#setNodeFollowsGameTime}, {@link ISoundService#setNodePitchFollowsGameTime}), the sound follows
+ * the pause and the speed of the clock of the world (unless its settings have one, {@link SoundSettings#clock}), and the speed of the entity ({@link Entity#setTimeScale}).
+ * Without a sound service, nothing is played. Main thread.
  */
 public final class SoundComponent extends EntityComponent {
     /** The time a sound takes to fade out when it is stopped, in seconds, unless {@link #setFadeOut} changes it. */
     public static final float DEFAULT_FADE_OUT = 0.2f;
 
     private final SoundSettings settings;
+    // Given by the game, else that of the world
+    private final boolean clockGiven;
     // The one target of its sounds: nothing is allocated nor done at each tick
     private final ITarget2D place = this::place;
     // From the top left corner of the entity, units; centered: the middle of the entity
@@ -55,6 +60,7 @@ public final class SoundComponent extends EntityComponent {
             throw new IllegalArgumentException("The sound " + settings.name() + " of a component ends with its entity: "
                     + "it does not go on across the scenes");
         this.settings = settings.copy().follow(place);
+        clockGiven = settings.clock() != null;
         autoPlay = settings.isLooping();
     }
 
@@ -98,7 +104,8 @@ public final class SoundComponent extends EntityComponent {
     /**
      * Whether the sound is heard to its end (a looping one to the end of its pass), at its last place, when the entity
      * leaves its world, instead of being stopped; false by default. It is stopped all the same when its whole room
-     * leaves ({@link EntityWorld#removeGroup}, {@link EntityWorld#clear}), and ends if its file is unloaded meanwhile.
+     * leaves ({@link EntityWorld#removeGroup}, {@link EntityWorld#clear}) or when it is paused then (an entity of speed
+     * 0 included), and ends if its file is unloaded meanwhile.
      */
     public SoundComponent setFinishesAlone(boolean finishesAlone) {
         this.finishesAlone = finishesAlone;
@@ -248,7 +255,8 @@ public final class SoundComponent extends EntityComponent {
         if (finishes) {
             Vector2f last = leaving.position(new Vector2f());
             place(last);
-            leaving.setLoop(false).setPosition(last.x, last.y);
+            // Its entity no longer slows it down
+            leaving.setTimeScale(1).setLoop(false).setPosition(last.x, last.y);
             SoundAccess.played().leaveAlone(leaving);
         } else {
             leaving.stop(fadeOut);
@@ -273,10 +281,19 @@ public final class SoundComponent extends EntityComponent {
         if (service == null)
             return;
         stopped = false;
+        if (!clockGiven)
+            settings.clock(entity().world().soundClock());
         sound = service.play(settings);
+        scaleTime(entity().totalTimeScale());
         if (sought >= 0)
             sound.seek(sought);
         sought = -1;
+    }
+
+    // The speed of the entity
+    void scaleTime(float scale) {
+        if (sound != null)
+            sound.setTimeScale(scale);
     }
 
     // The end of its scene, or the game, may have taken its target from the sound

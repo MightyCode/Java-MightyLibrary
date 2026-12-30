@@ -372,10 +372,25 @@ that says so.
 **A wait.** `self:after(seconds, "method")` calls a method of the script once the time has passed, before the update
 of the entity; `self:cancel("method")` stops it. One wait per method: a new `after` replaces the old one, so starting
 a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
-lost when the entity leaves its world.
+lost when the entity leaves its world, unless it is saved (below).
 
 `self:every(seconds, "method")` calls it again and again, each time this period has passed, until
 `self:cancel("method")`: the rhythm does not drift, whatever the duration of the ticks.
+
+**A wait that is saved.** With `true` as a last argument, `self:after(3, "shut", true)` (or `self:every`) is kept with
+the state of the entity: it stops when the entity leaves its world, and goes on with the time it had left when the
+room is entered again, or when a saved game is loaded. It waits again before `init` runs, and `self:waitLeft("shut")`
+gives the seconds left, `nil` when nothing waits:
+
+```lua
+function Door:init()
+    if self:waitLeft("shut") then
+        self.animation:show("open")
+    end
+end
+```
+
+Only an entity of a map can save a wait: the ones made by the code have no identifier.
 
 ## An entity filled with tiles
 

@@ -51,7 +51,7 @@ public final class SoundService implements ISoundService {
     static final float RETURN_MARGIN = 1.25f;
     // A voice silent this long before the end of its sound, in seconds, was cut (the output lost), it did not end
     private static final double CUT_MARGIN = 0.25;
-    // The slowest speed of the time of the game heard in the pitch
+    // The slowest speed of the time heard in the pitch
     private static final float MIN_GAME_SPEED = 0.05f;
     private static final double NANOSECONDS = 1e9;
     // The nodes whose fades wait while the game runs
@@ -139,7 +139,7 @@ public final class SoundService implements ISoundService {
     // The nodes whose sounds follow the pause of the time of the game
     private final Set<String> gameNodes = new HashSet<>();
     private boolean gamePaused;
-    // The nodes whose sounds are lower in a slow motion, and the speed of the time of the game at this tick
+    // The nodes whose sounds are lower in a slow motion, and the speed of the time of the game at this tick, 0 or more
     private final Set<String> pitchNodes = new HashSet<>();
     private float gameSpeed = 1;
     // The nodes whose fades wait during the pause of the game
@@ -415,7 +415,7 @@ public final class SoundService implements ISoundService {
         sound.started = false;
         sound.paused = false;
         sound.gamePaused = false;
-        sound.launchedInPause = gamePausedNow.getAsBoolean();
+        sound.launchedInPause = sound.clock != null ? sound.clock.isPaused() : gamePausedNow.getAsBoolean();
         sound.resumed = false;
         sound.dropped = false;
         sound.leftAlone = false;
@@ -705,9 +705,18 @@ public final class SoundService implements ISoundService {
                     getUsedVoices());
     }
 
-    // Before a tick: the scale of the time of the game (a pitch of 0 does not exist)
+    // Before a tick: the scale of the time of the game
     void setGameSpeed(float scale) {
-        gameSpeed = Math.max(scale, MIN_GAME_SPEED);
+        gameSpeed = scale;
+    }
+
+    // What a speed of the time does to the pitch: one of 0 does not exist
+    private float timePitch(String node, float speed) {
+        return nodePitchFollowsGameTime(node) ? Math.max(speed, MIN_GAME_SPEED) : 1;
+    }
+
+    private float speedOf(PlayedSound sound) {
+        return (sound.clock != null ? sound.clock.speed() : gameSpeed) * sound.timeScale();
     }
 
     /**
@@ -747,14 +756,15 @@ public final class SoundService implements ISoundService {
         for (int i = 0; i < list.size(); ++i) {
             PlayedSound sound = list.get(i);
             // The next pause holds it as the others
-            if (!gamePaused)
+            if (!isTimePaused(sound))
                 sound.launchedInPause = false;
             if (sound.ended)
                 continue;
-            // Its node may no longer be the one it had when the time of the game paused
-            if (describe(sound) && gamePaused)
+            // Its node may no longer be the one it had when the time of the game paused; a time of its own may stop or
+            // start again at any tick
+            if ((describe(sound) && gamePaused) || sound.ownTime)
                 followGame(sound);
-            sound.timePitch = nodePitchFollowsGameTime(sound.node) ? gameSpeed : 1;
+            sound.timePitch = timePitch(sound.node, speedOf(sound));
             if (sound.ended || sound.isHeld())
                 continue;
             if (!sound.started && sound.delay > 0) {
@@ -915,8 +925,15 @@ public final class SoundService implements ISoundService {
         }
     }
 
+    private boolean isTimePaused(PlayedSound sound) {
+        return sound.clock != null ? sound.clock.isPaused() : gamePaused;
+    }
+
     private void followGame(PlayedSound sound) {
-        if (gamePaused && !sound.launchedInPause && nodeFollowsGameTime(sound.node)) {
+        boolean stops = (isTimePaused(sound) && !sound.launchedInPause) || sound.timeScale() == 0;
+        if (stops && nodeFollowsGameTime(sound.node)) {
+            if (sound.gamePaused)
+                return;
             // It was ending: nothing of it is left for the end of the pause
             if (sound.fading) {
                 end(sound);
@@ -1423,6 +1440,7 @@ public final class SoundService implements ISoundService {
             // The next pause holds it as the others
             if (!gamePaused)
                 group.launchedInPause = false;
+            group.timePitch = timePitch(group.node, gameSpeed);
             if (group.ended || group.isHeld())
                 continue;
             boolean resumed = group.resumed;
@@ -1500,12 +1518,12 @@ public final class SoundService implements ISoundService {
                 group.played = device.playedSeconds(group.voices[0]);
                 return;
             }
-            boolean cut = group.loop || group.played + elapsed + CUT_MARGIN < group.duration;
+            boolean cut = group.loop || group.played + elapsed * group.sentPitch + CUT_MARGIN < group.duration;
             takeVoices(group);
             if (!cut)
                 group.played = group.duration;
         }
-        group.played += seconds;
+        group.played += (double) seconds * group.timePitch;
         stayInside(group);
     }
 
@@ -1546,7 +1564,18 @@ public final class SoundService implements ISoundService {
     private boolean startVoices(PlayedGroup group) {
         System.arraycopy(group.heard, 0, group.sent, 0, group.heard.length);
         sendMono(group);
-        return device.playTogether(group.voices, group.buffers, (float) group.played, group.loop, group.sent);
+        if (!device.playTogether(group.voices, group.buffers, (float) group.played, group.loop, group.sent))
+            return false;
+        group.sentPitch = 1;
+        sendPitch(group);
+        return true;
+    }
+
+    private void sendPitch(PlayedGroup group) {
+        if (group.timePitch == group.sentPitch)
+            return;
+        device.setPitchTogether(group.voices, group.timePitch);
+        group.sentPitch = group.timePitch;
     }
 
     // Free at once; the group keeps its position
@@ -1572,6 +1601,7 @@ public final class SoundService implements ISoundService {
     private void sendChanges(PlayedGroup group) {
         if (group.sentMono != mono)
             sendMono(group);
+        sendPitch(group);
         for (int i = 0; i < group.voices.length; ++i) {
             if (group.heard[i] != group.sent[i]) {
                 device.setVolume(group.voices[i], group.heard[i]);

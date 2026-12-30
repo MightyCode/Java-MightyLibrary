@@ -67,8 +67,13 @@ In a slow motion, the same sounds may slow down too, lower and longer, those alr
 
 [[example:GameClock#pitch]]
 
-The pitch the game gave to a sound stays and multiplies the speed of the time. The music, and the sounds of a group
-played together, keep theirs.
+The pitch the game gave to a sound stays and multiplies the speed of the time. The music and the sounds of a group
+played together follow too when their node is under this one: put the music under another node to keep its pitch.
+
+The sounds an entity carries ([[api:SoundComponent]], `self.sound`) follow the clock of their world by themselves, when
+it has one of its own (below). For a sound the game starts,
+[[api:SoundSettings#clock(IClock)|clock]] makes its pause and its pitch follow it instead of the time of the game, under
+the same nodes.
 
 ## Hit stop
 
@@ -132,7 +137,8 @@ route and its body.
 [[example:GameClock#enemy]]
 
 At 0 it stands still and nothing of it is called, but it is still drawn, hit, and carried by a platform. What it
-carries, its particles and its sounds keep the time of the world. In its script: `self:setTimeScale(0.33)`.
+carries and its particles slow down with it, and its sounds too under a node that follows the time of the game. In its
+script: `self:setTimeScale(0.33)`. This speed is not saved: a script that needs it back writes it in `self.saved`.
 
 ## From a script
 

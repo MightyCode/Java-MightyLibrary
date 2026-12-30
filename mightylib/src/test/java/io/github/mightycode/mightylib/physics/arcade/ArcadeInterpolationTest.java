@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * The bodies drawn between the state before the steps of a tick and the current one, by the fraction of their world
  * (the time of the clock since that tick): halfway, in slow motion, paused, teleported, a passenger with its platform,
  * the setting off, a step taken early, even with time not stepped, two steps of a tick, a scale without a steady
- * count of steps, without allocation.
+ * count of steps, without allocation; the position a camera follows tick after tick, even in a slow motion.
  */
 @ExtendWith(BareEngineExtension.class)
 class ArcadeInterpolationTest {
@@ -343,6 +344,63 @@ class ArcadeInterpolationTest {
             time.game().setScale(1f);
             GameTimeTestAccess.setClock(time, System::nanoTime);
         }
+    }
+
+    // What a camera follows at each tick: the position at the normal speed, an even move in a slow motion where the
+    // steps come every two ticks or without rhythm, held in a pause
+    @ParameterizedTest
+    @ValueSource(floats = {1f, 0.5f, 0.25f, 0.8f, 0.3f})
+    void theSteadyPositionMovesOnEvenlyAtEachTick(float scale) {
+        AtomicLong now = new AtomicLong();
+        followTheGame(now);
+        time.game().setScale(scale);
+        long tickNanos = Math.round(fixed * 1e9);
+        ArcadeBody body = mover();
+        Vector2f steady = new Vector2f();
+        float last = Float.NaN;
+        for (int t = 1; t <= 60; ++t) {
+            now.addAndGet(tickNanos);
+            MainUtilsAccess.time().tick(time);
+            world.step();
+            float x = body.steadyPosition(steady).x;
+            if (scale == 1f)
+                assertEquals(body.x(), x, 0f, "the position at the normal speed");
+            if (t > 20)
+                assertEquals(10f * scale, x - last, 0.02f, "move at tick " + t);
+            last = x;
+        }
+        // Where the last frame of the tick shows it
+        now.addAndGet(tickNanos - 1000);
+        MainUtilsAccess.time().beginFrame(time, true);
+        assertEquals(last, drawnX(body), 0.02f);
+        MainUtilsAccess.time().endFrame(time);
+
+        time.game().pause();
+        now.addAndGet(1000);
+        MainUtilsAccess.time().tick(time);
+        world.step();
+        assertEquals(last, body.steadyPosition(steady).x, 0f, "held in a pause");
+        world.setClock(time.game());
+        assertEquals(body.x(), body.steadyPosition(steady).x, 0f, "another clock: nothing left of the time before");
+        body.setPosition(500, 0);
+        assertEquals(500f, body.steadyPosition(steady).x, 1e-3f, "a teleport at once");
+    }
+
+    // Its center, read three ways
+    @Test
+    void theCenterTargetIsTheMiddleOfTheBody() {
+        ArcadeBody body = mover();
+        ITarget2D target = body.centerTarget();
+        Vector2f out = new Vector2f();
+        tick(1);
+        target.position(out);
+        assertEquals(12f, out.x, 1e-4f);
+        assertEquals(2f, out.y, 1e-4f);
+        target.steadyPosition(out);
+        assertEquals(12f, out.x, 1e-4f);
+        frame(fixed / 2);
+        target.drawPosition(out);
+        assertEquals(7f, out.x, 1e-3f);
     }
 
     @Test

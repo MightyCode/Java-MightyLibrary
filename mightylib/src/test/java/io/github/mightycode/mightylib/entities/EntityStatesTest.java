@@ -86,7 +86,10 @@ class EntityStatesTest {
                 store("{}", "{\"room\": {\"values\": {}}}"), store("{}", "{\"room#1\": 1}"),
                 store("{}", "{\"room#1\": {}}"), store("{}", "{\"room#1\": {\"values\": 1}}"),
                 store("{}", "{\"room#1\": {\"removedForGood\": 1, \"values\": {}}}"),
-                store("{}", "{\"room#1\": {\"values\": {\"a\": [1]}}}")))
+                store("{}", "{\"room#1\": {\"values\": {\"a\": [1]}}}"),
+                store("{}", "{\"room#1\": {\"values\": {}, \"waits\": {\"shut\": {}}}}"),
+                store("{}", "{\"room#1\": {\"values\": {}, \"waits\": {\"shut\": {\"left\": -1}}}}"),
+                store("{}", "{\"room#1\": {\"values\": {}, \"waits\": {\"shut\": {\"left\": 1, \"period\": -1}}}}")))
             assertThrows(IllegalArgumentException.class, () -> EntityStates.FromJson(new JSONObject(json)), json);
         assertTrue(EntityStates.FromJson(new JSONObject(store("{}", "{}"))).entities().isEmpty());
     }

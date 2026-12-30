@@ -126,7 +126,7 @@ public final class MusicService implements IMusicService {
             if (loops && Math.abs(gap) > (end - start) / 2)
                 gap -= Math.signum(gap) * (end - start);
             position = Math.abs(gap) > MAX_GAP ? heard : position + gap * CORRECTION;
-            position += seconds;
+            position += seconds * group.pitch();
             if (loops)
                 position = SoundLoop.Inside(Math.max(0, position), start, end);
             else

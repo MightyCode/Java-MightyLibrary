@@ -43,8 +43,8 @@ public interface ISoundDevice extends ISoundBuffers {
     /**
      * Plays several streams of the same sample rate as one, together to the sample until they stop: at their start,
      * after each loop and after a decoding too slow. The first one gives the length and the loop points; a shorter one
-     * is completed by silence, a longer one is cut. They are heard at their own pitch, each voice as its last
-     * {@link #setPan} says. A stream whose decoding fails is silent, the others go on.
+     * is completed by silence, a longer one is cut. They are heard at their own pitch until {@link #setPitchTogether},
+     * each voice as its last {@link #setPan} says. A stream whose decoding fails is silent, the others go on.
      * The voices leave what they played, and are stopped together: once one is, all of them are silent, each still to be
      * stopped.
      *
@@ -57,6 +57,15 @@ public interface ISoundDevice extends ISoundBuffers {
     void setVolume(int voice, float volume);
 
     void setPitch(int voice, float pitch);
+
+    /**
+     * Changes the pitch of the voices of a {@link #playTogether}, all at the same moment: they stay together to the
+     * sample. By default one after the other, for a device whose voices do not move between two calls.
+     */
+    default void setPitchTogether(int[] voices, float pitch) {
+        for (int voice : voices)
+            setPitch(voice, pitch);
+    }
 
     void setLoop(int voice, boolean loop);
 

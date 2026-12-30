@@ -148,8 +148,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
             physics.remove(body);
         body.setUserData(entity);
         // A scale the game gave to the body alone is kept
-        if (entity.timeScale() != 1)
-            scaleTime(entity.timeScale());
+        if (entity.totalTimeScale() != 1)
+            scaleTime(entity.totalTimeScale());
         for (ArcadeBody part : parts)
             joinPart(part, entity);
         if (solid || bodyPlaces)
@@ -208,6 +208,16 @@ public final class ArcadeBodyComponent extends EntityComponent {
         if (body == null || !body.isInWorld())
             return false;
         body.drawPosition(out);
+        if (offset)
+            out.sub(offsetX, offsetY);
+        return true;
+    }
+
+    // The same for its steady position
+    boolean steadyPosition(Vector2f out) {
+        if (body == null || !body.isInWorld())
+            return false;
+        body.steadyPosition(out);
         if (offset)
             out.sub(offsetX, offsetY);
         return true;

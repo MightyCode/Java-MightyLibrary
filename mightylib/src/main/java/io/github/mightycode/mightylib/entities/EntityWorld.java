@@ -144,6 +144,8 @@ public final class EntityWorld {
 
     // Read by update(): the time of the game of the engine of its creation by default, null without engine
     private IClock clock;
+    // Made at the first sound of an entity
+    private IClock soundClock;
     // The time of the engine of its creation (frame drawn, interpolation), null without engine
     private final GameTime time;
     // The time of the clock at the last update(): a second call in the same tick does nothing
@@ -1239,6 +1241,47 @@ public final class EntityWorld {
         return this;
     }
 
+    // For the sounds of its entities, those already launched included: its clock of the moment; null without clock
+    IClock soundClock() {
+        if (clock == null)
+            return null;
+        if (soundClock == null)
+            soundClock = new CurrentClock();
+        return soundClock;
+    }
+
+    private final class CurrentClock implements IClock {
+        @Override
+        public float delta() {
+            return clock.delta();
+        }
+
+        @Override
+        public double now() {
+            return clock.now();
+        }
+
+        @Override
+        public float scale() {
+            return clock.scale();
+        }
+
+        @Override
+        public float speed() {
+            return clock.speed();
+        }
+
+        @Override
+        public boolean isPaused() {
+            return clock.isPaused();
+        }
+
+        @Override
+        public boolean isFrozen() {
+            return clock.isFrozen();
+        }
+    }
+
     /**
      * Where the frame drawn now is between the start of the last update (0) and its end (1), for the entities drawn
      * by their own position (neither a body nor a carrier): the time of its clock since that update plus the time it
@@ -1353,12 +1396,12 @@ public final class EntityWorld {
     }
 
     private void updateEntity(Entity entity, float worldSeconds) {
-        if (entity.timeScale() == 0) {
+        if (entity.totalTimeScale() == 0) {
             entity.followBodies();
             entity.placeCarried();
             return;
         }
-        float seconds = worldSeconds * entity.timeScale();
+        float seconds = worldSeconds * entity.totalTimeScale();
         Scheduler scheduler = entity.existingScheduler();
         if (scheduler != null) {
             try {

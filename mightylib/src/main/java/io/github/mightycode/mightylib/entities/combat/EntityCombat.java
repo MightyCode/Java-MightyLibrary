@@ -395,7 +395,7 @@ public final class EntityCombat {
             if (hurtbox.combat() != this)
                 continue;
             if (hurtbox.entity().isActive())
-                hurtbox.countDown(seconds * hurtbox.entity().timeScale());
+                hurtbox.countDown(seconds * hurtbox.entity().totalTimeScale());
             int handle = hurtbox.spatialHandle();
             if (hurtbox.box(hurtBox)) {
                 if (handle < 0)

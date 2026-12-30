@@ -20,6 +20,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * The particles of a world of entities: drawn with its entities by layer then depth (after them when equal), by
  * pieces without a group drawn twice or forgotten, simulated by the updates of the world (by hand too), against the
- * grid of its physics; the component that carries a stream with its entity; clear.
+ * grid of its physics; the component that carries a stream with its entity, at the speed of its time; clear.
  */
 @ExtendWith(BareEngineExtension.class)
 class EntityParticlesTest {
@@ -73,6 +75,37 @@ class EntityParticlesTest {
         entity.setPosition(x, y);
         world.add(entity);
         return entity;
+    }
+
+    // ---- The speed of the entity ----
+
+    // Two births per tick, each particle lives a second, a unit per second to the right. World or local space
+    @ParameterizedTest
+    @EnumSource(value = EParticleSpace.class, names = {"WORLD", "LOCAL"})
+    void theParticlesGoAtTheSpeedOfTheirEntity(EParticleSpace space) {
+        ParticleEmitter.Builder emitter = ParticleEmitter.builder().rate(120).regular().lifetime(1).capacity(500).speed(1)
+                .direction(0, 0).space(space);
+        Entity slow = entity(0, 0);
+        slow.setTimeScale(0.5f);
+        slow.add(new ParticleComponent(effect("slow", emitter)));
+        Entity other = entity(0, 0);
+        other.add(new ParticleComponent(effect("other", emitter)));
+        for (int i = 0; i < 90; ++i)
+            tick();
+        assertEquals(90, Particles2DTestAccess.alive(particles, "slow"), 2, "90 ticks: 0.75 s of its time");
+        assertEquals(120, Particles2DTestAccess.alive(particles, "other"), 2, "a second of births");
+
+        slow.setTimeScale(0);
+        int alive = Particles2DTestAccess.alive(particles, "slow");
+        for (int i = 0; i < 200; ++i)
+            tick();
+        assertEquals(alive, Particles2DTestAccess.alive(particles, "slow"), "stopped: neither birth nor end");
+
+        // Its entity gone, a stopped stream no longer holds its particles
+        world.remove(slow);
+        for (int i = 0; i < 61; ++i)
+            tick();
+        assertEquals(0, Particles2DTestAccess.alive(particles, "slow"));
     }
 
     // ---- Drawing order ----

@@ -17,6 +17,14 @@ public interface IClock {
     /** Speed of this clock relative to the one it follows (1 = same speed, 0.5 = half), its own setting. */
     float scale();
 
+    /**
+     * Speed of this clock relative to the real time: its scale times those of the clocks it follows, as they are set
+     * now, whatever the pauses and the freezes. By default its own scale, for a clock that follows none.
+     */
+    default float speed() {
+        return scale();
+    }
+
     /** Whether this clock, or one it follows, is paused. */
     boolean isPaused();
 

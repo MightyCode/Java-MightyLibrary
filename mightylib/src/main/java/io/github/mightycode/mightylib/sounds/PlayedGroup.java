@@ -22,6 +22,9 @@ final class PlayedGroup implements ISoundGroup {
     final float[] heard;
     final float[] sent;
     boolean sentMono;
+    // The speed of the time of the game heard now, and what the voices were told
+    float timePitch = 1;
+    float sentPitch;
 
     // Of the first sound
     float duration;
@@ -110,6 +113,9 @@ final class PlayedGroup implements ISoundGroup {
 
     @Override
     public float playedSeconds() { return (float) played; }
+
+    @Override
+    public float pitch() { return timePitch; }
 
     @Override
     public PlayedGroup setVolume(int index, float volume) {

@@ -88,6 +88,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // Of those of every, in seconds; 0 for one of after
     private double[] waitPeriods = new double[0];
     private long[] waitArmed = new long[0];
+    // What the store of the states keeps of those to save, null for the others
+    private SavedWait[] waitSaved = new SavedWait[0];
     private int waitCount;
 
     // The calls of the game, which make the entity the calling one while they run (made at the first one)
@@ -112,7 +114,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     private static final int LOG_NONE = 0;
     // Below, a period added to the time of a long game would be rounded to nothing (as Scheduler.every)
-    private static final double MIN_PERIOD = 1e-6;
+    static final double MIN_PERIOD = 1e-6;
     private static final int LOG_WARN = 1;
     private static final int LOG_ERROR = 2;
 
@@ -426,6 +428,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     protected void onAwake() {
         current(true);
         awoken = true;
+        takeSavedWaits();
         runInit();
     }
 
@@ -459,8 +462,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             return;
         ++ticks;
         clock += seconds;
-        if (waitCount > 0)
+        if (waitCount > 0) {
+            keepTimeLeft();
             runWaits();
+        }
         if (disabled || type.update == null)
             return;
         service.setErrorContext(failureContext);
@@ -579,15 +584,29 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
      * Calls the function of this name of the script (with {@code self}, no other argument) once this time has passed
      * in the world of the entity (the sum of its updates, at least one update), before its update: what
      * {@code self:after(seconds, "method")} does. One wait per function: a new one replaces the old. Lost when the
-     * entity leaves its world, never saved. Nothing when the script does not run.
+     * entity leaves its world. Nothing when the script does not run.
      *
      * @throws IllegalArgumentException for seconds that are not 0 or more, or a function the script does not define
      */
     public void after(double seconds, String method) {
+        after(seconds, method, false);
+    }
+
+    /**
+     * As {@link #after(double, String)}; saved, the wait is kept with the state of the entity
+     * ({@link EntityWorld#states()}): it stops when the entity leaves its world and goes on, with the time it had left,
+     * when its map makes it again, in this game or one loaded from its save. It waits again before {@code init} runs,
+     * where the script reads it ({@link #waitLeft}) before asking for a new one. What
+     * {@code self:after(seconds, "method", true)} does.
+     *
+     * @throws IllegalStateException for a wait to save of an entity without identifier (made by the code) or in no
+     *                               world
+     */
+    public void after(double seconds, String method, boolean saved) {
         Objects.requireNonNull(method, "method");
         if (!(seconds >= 0) || Double.isInfinite(seconds))
             throw new IllegalArgumentException("0 seconds or more, got " + seconds);
-        wait(seconds, 0, method);
+        wait(seconds, 0, method, saved);
     }
 
     /**
@@ -598,18 +617,68 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
      * @throws IllegalArgumentException for a period under a microsecond, or a function the script does not define
      */
     public void every(double seconds, String method) {
+        every(seconds, method, false);
+    }
+
+    /**
+     * As {@link #every(double, String)}; saved, it goes on from where it was in its period, as
+     * {@link #after(double, String, boolean)}.
+     *
+     * @throws IllegalStateException as {@link #after(double, String, boolean)}
+     */
+    public void every(double seconds, String method, boolean saved) {
         Objects.requireNonNull(method, "method");
         if (!(seconds >= MIN_PERIOD) || Double.isInfinite(seconds))
             throw new IllegalArgumentException("a period of a microsecond or more, got " + seconds + " seconds");
-        wait(seconds, seconds, method);
+        wait(seconds, seconds, method, saved);
     }
 
-    private void wait(double seconds, double period, String method) {
+    /**
+     * The seconds left, in the time of the entity, before the function of this name is called ({@link #after},
+     * {@link #every}); -1 when it does not wait.
+     */
+    public double waitLeft(String method) {
+        int index = waitIndex(Objects.requireNonNull(method, "method"));
+        return index < 0 ? -1 : Math.max(0, waitDeadlines[index] - clock);
+    }
+
+    private void wait(double seconds, double period, String method, boolean saved) {
         newestVersion();
         if (disabled || self == null)
             return;
         if (type.function(method) == null)
             throw new IllegalArgumentException("the script defines no function '" + method + "'");
+        // Asked while it leaves for good: never made again
+        SavedWait kept = saved && !entity().isRemovedForGood()
+                ? new SavedWait(entity().savedWaits(), method, seconds, period) : null;
+        arm(seconds, period, method, kept);
+    }
+
+    // Those its last visit or the game loaded left, but a function its creator already made wait
+    private void takeSavedWaits() {
+        if (disabled || self == null || !entity().hasSavedWaits())
+            return;
+        for (Map.Entry<String, SavedWait> entry : List.copyOf(entity().savedWaits().entrySet())) {
+            SavedWait saved = entry.getValue();
+            int armed = waitIndex(entry.getKey());
+            if (armed >= 0) {
+                // Replaced by one that is not saved
+                if (waitSaved[armed] != saved)
+                    saved.remove();
+                continue;
+            }
+            if (type.function(entry.getKey()) == null) {
+                Logger.Warn(Logger.CATEGORY_ENTITIES, context + ": the wait saved for the function '" + entry.getKey()
+                        + "', which the script no longer defines, is forgotten");
+                saved.remove();
+                continue;
+            }
+            arm(saved.left, saved.period, entry.getKey(), saved);
+        }
+    }
+
+    // Replaces the one of the same function
+    private void arm(double seconds, double period, String method, SavedWait saved) {
         int index = waitIndex(method);
         if (index < 0) {
             if (waitCount == waitNames.length) {
@@ -618,10 +687,14 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 waitDeadlines = Arrays.copyOf(waitDeadlines, size);
                 waitPeriods = Arrays.copyOf(waitPeriods, size);
                 waitArmed = Arrays.copyOf(waitArmed, size);
+                waitSaved = Arrays.copyOf(waitSaved, size);
             }
             index = waitCount++;
             waitNames[index] = method;
+        } else if (waitSaved[index] != null) {
+            waitSaved[index].remove();
         }
+        waitSaved[index] = saved;
         waitDeadlines[index] = clock + seconds;
         waitPeriods[index] = period;
         waitArmed[index] = ticks;
@@ -652,7 +725,11 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     private void removeWait(int index) {
+        if (waitSaved[index] != null)
+            waitSaved[index].remove();
         --waitCount;
+        System.arraycopy(waitSaved, index + 1, waitSaved, index, waitCount - index);
+        waitSaved[waitCount] = null;
         System.arraycopy(waitNames, index + 1, waitNames, index, waitCount - index);
         System.arraycopy(waitDeadlines, index + 1, waitDeadlines, index, waitCount - index);
         System.arraycopy(waitPeriods, index + 1, waitPeriods, index, waitCount - index);
@@ -673,10 +750,13 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             String method = waitNames[index];
             IScriptFunction function = type.function(method);
             // A period goes on, unless a new version of the script has no such function any more
-            if (waitPeriods[index] > 0 && function != null)
+            if (waitPeriods[index] > 0 && function != null) {
                 waitDeadlines[index] += waitPeriods[index];
-            else
+                // The function may save the game
+                keepTimeLeft();
+            } else {
                 removeWait(index);
+            }
             if (function == null)
                 continue;
             service.setErrorContext(failureContext);
@@ -692,8 +772,18 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         }
     }
 
+    // For the store of the states, which the game may write at any time
+    private void keepTimeLeft() {
+        for (int i = 0; i < waitCount; ++i) {
+            if (waitSaved[i] != null)
+                waitSaved[i].left = waitDeadlines[i] - clock;
+        }
+    }
+
+    // Those to save stay in their store
     private void clearWaits() {
         Arrays.fill(waitNames, 0, waitCount, null);
+        Arrays.fill(waitSaved, 0, waitCount, null);
         waitCount = 0;
     }
 
@@ -960,6 +1050,9 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         if (!awoken)
             return;
         if (restart || !initDone) {
+            // Left in their store by a version that did not run
+            if (!initDone)
+                takeSavedWaits();
             runInit();
             return;
         }
