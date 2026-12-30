@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /*
  * The waits of a script by the name of a method (declared/scripts/wait/waiter.lua): due in the time of the world, run
  * before the update of the entity, one per method (a new one replaces the old), cancelled, at least one tick, lost
- * when the entity leaves its world, a method not defined refused at the line, no allocation per tick.
+ * when the entity leaves its world unless saved with its state, a method not defined refused at the line, no allocation
+ * per tick.
  */
 @ExtendWith(BareEngineExtension.class)
 class ScriptWaitsTest {
@@ -104,6 +106,112 @@ class ScriptWaitsTest {
         assertThrows(IllegalArgumentException.class, () -> script.every(1, "nothing"));
     }
 
+    private double left(Entity entity, String method) {
+        IScriptCall call = fixture.call(entity, "left").arg(method);
+        assertTrue(call.invoke(1), fixture.errors());
+        return call.number(0);
+    }
+
+    private static Entity ofTheMap() {
+        Entity entity = new Entity("waiter").setBox(0, 0, 8, 8);
+        entity.setId(new EntityId("room", 1), null);
+        entity.add(new ScriptComponent("wait/waiter", MapProperties.EMPTY));
+        return entity;
+    }
+
+    // Written then read, as a game saved then loaded
+    private void saveAndLoad() {
+        world.setStates(EntityStates.FromJson(new JSONObject(world.states().toJson().toString())));
+    }
+
+    @Test
+    void aSavedWaitGoesOnInTheNextVisitAndInTheGameLoaded() {
+        Entity waiter = ofTheMap();
+        world.add(waiter);
+        call(waiter, "waitSaved", 1.0);
+        world.update(TICK);
+        assertEquals(0.75, left(waiter, "ring"));
+        assertTrue(world.states().has(waiter.id()));
+
+        // Its room left, the time stops; visited again, it goes on
+        world.remove(waiter);
+        world.update(5);
+        waiter = ofTheMap();
+        world.add(waiter);
+        assertEquals(0.75, left(waiter, "ring"));
+        world.update(TICK);
+
+        world.remove(waiter);
+        saveAndLoad();
+        waiter = ofTheMap();
+        world.add(waiter);
+        world.update(TICK);
+        assertEquals(0, count(waiter));
+        world.update(TICK);
+        assertEquals(1, count(waiter), "a second in all");
+        assertEquals(-1, left(waiter, "ring"));
+        assertFalse(world.states().has(waiter.id()), "over: nothing left to save");
+    }
+
+    @Test
+    void aSavedPeriodGoesOnFromWhereItWas() {
+        Entity waiter = ofTheMap();
+        world.add(waiter);
+        ScriptComponent script = waiter.component(ScriptComponent.class);
+        script.every(0.5, "ring", true);
+        for (int i = 0; i < 3; ++i)
+            world.update(TICK);
+        assertEquals(1, count(waiter));
+        world.remove(waiter);
+        saveAndLoad();
+        waiter = ofTheMap();
+        world.add(waiter);
+        world.update(TICK);
+        assertEquals(1, count(waiter), "half of its period was passed");
+        world.update(TICK);
+        world.update(TICK);
+        assertEquals(2, count(waiter));
+    }
+
+    @Test
+    void aWaitNoLongerSavedLeavesTheStore() {
+        Entity waiter = ofTheMap();
+        world.add(waiter);
+        call(waiter, "waitSaved", 1.0);
+        call(waiter, "wait", 1.0);
+        assertFalse(world.states().has(waiter.id()), "replaced by a wait that is not saved");
+        call(waiter, "waitSaved", 1.0);
+        call(waiter, "cancelRing");
+        assertFalse(world.states().has(waiter.id()), "cancelled");
+
+        call(waiter, "waitSaved", 1.0);
+        EntityId other = new EntityId("other", 1);
+        world.states().renameMap("room", "other");
+        assertTrue(world.states().has(other));
+        world.states().move(other, waiter.id());
+        assertTrue(world.states().has(waiter.id()));
+        world.states().resetMap("room");
+        assertFalse(world.states().has(waiter.id()));
+        call(waiter, "waitSaved", 1.0);
+        world.states().setRemovedForGood(waiter.id(), true);
+        assertFalse(world.states().toJson().toString().contains("ring"));
+    }
+
+    // A game saved before its script changed; an entity made by the code, whose state nothing keeps
+    @Test
+    void aFunctionGoneIsForgottenAndAnEntityWithoutIdentifierIsRefused() {
+        world.setStates(EntityStates.FromJson(new JSONObject("{\"maps\": {}, \"tiles\": {}, \"entities\": "
+                + "{\"room#1\": {\"values\": {}, \"waits\": {\"gone\": {\"left\": 1}}}}}")));
+        Entity waiter = ofTheMap();
+        world.add(waiter);
+        assertTrue(fixture.messages(ELogLevel.WARNING).stream().anyMatch(line -> line.contains("'gone'")));
+        assertFalse(world.states().has(waiter.id()));
+
+        ScriptComponent script = waiter().component(ScriptComponent.class);
+        assertThrows(IllegalStateException.class, () -> script.after(1, "ring", true));
+        assertEquals(-1, script.waitLeft("ring"));
+    }
+
     @Test
     void aNewWaitReplacesTheOldAndCancelStopsIt() {
         Entity waiter = waiter();
@@ -184,9 +292,9 @@ class ScriptWaitsTest {
         assertFalse(fixture.call(waiter, "waitUnknown").invoke());
         assertFalse(fixture.call(waiter, "waitNegative").invoke());
         List<String> errors = fixture.messages(ELogLevel.ERROR);
-        assertTrue(errors.stream().anyMatch(line -> line.contains("waiter.lua:32: self:after: the script defines "
+        assertTrue(errors.stream().anyMatch(line -> line.contains("waiter.lua:44: self:after: the script defines "
                 + "no function 'nothing'")), errors.toString());
-        assertTrue(errors.stream().anyMatch(line -> line.contains("waiter.lua:36: self:after: 0 seconds or more")),
+        assertTrue(errors.stream().anyMatch(line -> line.contains("waiter.lua:48: self:after: 0 seconds or more")),
                 errors.toString());
         assertFalse(waiter.component(ScriptComponent.class).isDisabled(), "an error of a function of the game");
     }

@@ -132,25 +132,39 @@ public final class EngineEntityScripting {
                 .entityMethod(Entity.class, "after", ScriptSignature.of("Calls a method of the script of the entity "
                                 + "(self only) once this time has passed in its world (at least one update), before "
                                 + "its update; one wait per method, a new one replaces the old; lost when the entity "
-                                + "leaves its world, never saved").argument("seconds", EScriptType.NUMBER)
-                                .argument("method", EScriptType.SYMBOL),
+                                + "leaves its world, unless saved is true: it goes on then with the time it had left "
+                                + "when the entity comes back, in a game loaded too (it waits again before init: "
+                                + "waitLeft)").argument("seconds", EScriptType.NUMBER)
+                                .argument("method", EScriptType.SYMBOL).optional("saved", EScriptType.BOOLEAN),
                         (entity, call) -> {
                             try {
-                                Script(entity, "after").after(call.number(0), Name(call, 1));
-                            } catch (IllegalArgumentException e) {
+                                Script(entity, "after").after(call.number(0), Name(call, 1), call.bool(2, false));
+                            } catch (IllegalArgumentException | IllegalStateException e) {
                                 throw new ScriptException("self:after: " + e.getMessage());
                             }
                         })
                 .entityMethod(Entity.class, "every", ScriptSignature.of("Calls a method of the script of the entity "
                                 + "(self only) each time this period has passed in its world, until cancel; replaces "
-                                + "the wait (after) of the same method, lost as it").argument("seconds",
-                                EScriptType.NUMBER).argument("method", EScriptType.SYMBOL),
+                                + "the wait (after) of the same method, lost or saved as it").argument("seconds",
+                                EScriptType.NUMBER).argument("method", EScriptType.SYMBOL)
+                                .optional("saved", EScriptType.BOOLEAN),
                         (entity, call) -> {
                             try {
-                                Script(entity, "every").every(call.number(0), Name(call, 1));
-                            } catch (IllegalArgumentException e) {
+                                Script(entity, "every").every(call.number(0), Name(call, 1), call.bool(2, false));
+                            } catch (IllegalArgumentException | IllegalStateException e) {
                                 throw new ScriptException("self:every: " + e.getMessage());
                             }
+                        })
+                .entityMethod(Entity.class, "waitLeft", ScriptSignature.of("The seconds left before the wait of a "
+                                + "method (after, every) ends, nil when it does not wait")
+                                .argument("method", EScriptType.SYMBOL)
+                                .returnsOptional("seconds", EScriptType.NUMBER),
+                        (entity, call) -> {
+                            double left = Script(entity, "waitLeft").waitLeft(Name(call, 0));
+                            if (left < 0)
+                                call.resultNone();
+                            else
+                                call.result(left);
                         })
                 .entityMethod(Entity.class, "cancel", ScriptSignature.of("Stops the wait of a method (after)")
                                 .argument("method", EScriptType.SYMBOL).returns("waiting", EScriptType.BOOLEAN),

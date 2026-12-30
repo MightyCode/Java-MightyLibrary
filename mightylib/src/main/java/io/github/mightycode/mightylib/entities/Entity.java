@@ -12,6 +12,7 @@ import org.joml.Vector2f;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -211,6 +212,15 @@ public class Entity {
      */
     public final SavedValues state() {
         return storeOfStates().of(id);
+    }
+
+    // The waits of its script to save, in the store of its world; as state()
+    final Map<String, SavedWait> savedWaits() {
+        return storeOfStates().waitsOf(id);
+    }
+
+    final boolean hasSavedWaits() {
+        return id != null && world != null && world.states().hasWaits(id);
     }
 
     private EntityStates storeOfStates() {

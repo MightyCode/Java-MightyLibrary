@@ -24,6 +24,18 @@ function Waiter:wait(seconds, method)
     self:after(seconds, method or "ring")
 end
 
+function Waiter:waitSaved(seconds)
+    self:after(seconds, "ring", true)
+end
+
+function Waiter:repeatSaved(seconds)
+    self:every(seconds, "again", true)
+end
+
+function Waiter:left(method)
+    return self:waitLeft(method) or -1
+end
+
 function Waiter:stop()
     return self:cancel("ring")
 end
