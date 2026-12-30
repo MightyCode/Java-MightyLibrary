@@ -162,11 +162,16 @@ public final class RouteComponent extends EntityComponent {
     }
 
     /**
-     * Distance from the first point along the route, in units: with {@link #isRunning()} and {@link #direction()}, the
-     * state to save.
+     * Distance from the first point along the route, in units: with {@link #isRunning()}, {@link #direction()} and
+     * {@link #waitLeft()}, the state to save.
      */
     public float progress() {
         return follower.progress();
+    }
+
+    /** The time left of the pause going on at a point, in seconds; 0 without pause. */
+    public float waitLeft() {
+        return follower.waitLeft();
     }
 
     /** The last point reached or passed, from 0. */
@@ -179,7 +184,15 @@ public final class RouteComponent extends EntityComponent {
      * {@link #setAutoStart} does not override it. Without a pause going on.
      */
     public void restore(boolean running, int direction, float progress) {
-        follower.restore(running, direction, progress);
+        restore(running, direction, progress, 0);
+    }
+
+    /**
+     * As {@link #restore(boolean, int, float)}, with the pause going on ({@link #waitLeft()}, seconds): the entity
+     * leaves its point after the time it had left.
+     */
+    public void restore(boolean running, int direction, float progress, float waitLeft) {
+        follower.restore(running, direction, progress, waitLeft);
         restored = true;
         place();
     }
