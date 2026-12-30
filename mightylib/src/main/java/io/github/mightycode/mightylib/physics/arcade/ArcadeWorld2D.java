@@ -307,9 +307,9 @@ public final class ArcadeWorld2D {
     /**
      * Whether a box would be free in the grid: it overlaps no {@link EArcadeCell#SOLID} cell, nor a solid box of such
      * a cell; {@link EArcadeCell#ONE_WAY} cells and boxes and the bodies are ignored. True without a grid.
-     * Rounded to the pixels like {@link ArcadeBody#setPosition} and {@link ArcadeBody#setSize}: a body placed there with that size touches
-     * no solid cell. Each covered cell is read: at most {@link #MAX_FIT_CELLS} of them. Read on the thread of the
-     * steps.
+     * Rounded to the pixels like {@link ArcadeBody#setPosition} and {@link ArcadeBody#setSize}: a body placed there
+     * with that size touches no solid cell. Each covered cell is read: at most {@link #MAX_FIT_CELLS} of them. Read on
+     * the thread of the steps.
      * @param x      left side, in units
      * @param y      top side, in units
      * @param width  width in units (at least one pixel)
