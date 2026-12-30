@@ -24,6 +24,14 @@ final class MapObjectPoints {
                     offsetY, out);
     }
 
+    // The editor turns a box around the point it is placed at, an occluder or a zone turns around its center:
+    // the offset from the corner of the entity to the corner of its box not turned, moved to that center, out = {x, y}
+    static void turnedOffset(MapObject object, EntitySpawnContext context, float[] out) {
+        anchor(object, context.map().pixelsPerUnit(), context.group().offsetX(), context.group().offsetY(), out);
+        out[0] -= context.width() / 2 + context.x();
+        out[1] -= context.height() / 2 + context.y();
+    }
+
     // A point given in pixels of the map, turned around the pivot of the object, in units of the world
     static void turned(MapObject object, float pixelX, float pixelY, float pixelsPerUnit, float offsetX,
                        float offsetY, float[] out) {

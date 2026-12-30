@@ -574,7 +574,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
         Lighting2D lighting = Views.current().lighting2D();
         if (lighting != null)
-            LightAccess.lighting().viewLight(lighting).send(getShader());
+            LightAccess.lighting().viewLight(lighting).send(getShader(), drawnLightMode);
     }
 
     // A cut draw alone (applyRenderState resolved its cutout mode): the cutout image bound and its sampler sent
@@ -602,7 +602,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         drawn().renderState().apply(linear);
         linearColors.setObject(linear ? 1 : 0);
         drawnLightMode = resolveLightMode();
-        lightModeValue.setObject(drawnLightMode);
+        lightModeValue.setObject(shaderLightMode(drawnLightMode));
         drawnCutoutMode = resolveCutoutMode();
         cutoutModeValue.setObject(drawnCutoutMode);
 
@@ -641,6 +641,12 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         if (overrides.version() != checkedOverridesVersion)
             checkOverrides();
         return LightAccess.lighting().viewLight(lighting).mode(lightReception, projectionValue, viewValue);
+    }
+
+    // What the program of a draw of this mode reads (IViewLight.shaderMode)
+    private static int shaderLightMode(int mode) {
+        Lighting2D lighting = mode == LightModes.NONE ? null : Views.current().lighting2D();
+        return lighting == null ? mode : LightAccess.lighting().viewLight(lighting).shaderMode(mode);
     }
 
     // INHERIT (the default) takes the mode of the view; LINEAR or GAMMA fixes the mode (of the material: shared)

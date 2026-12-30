@@ -7,10 +7,10 @@ import java.util.Objects;
 
 /**
  * Several {@link IArcadeGrid} read as one, of the same cell size and origin: a cell is {@link EArcadeCell#SOLID}
- * as a whole when a layer is, otherwise {@link EArcadeCell#SOLID} by the boxes of all its solid layers, otherwise
- * {@link EArcadeCell#ONE_WAY} by the boxes of its first one-way layer, otherwise {@link EArcadeCell#EMPTY}. For a
- * layer cut by zones ({@link CutoutArcadeGrid}) over a layer that is not. A one-way cell of a layer is hidden by a
- * solid cell made of boxes of another one.
+ * as a whole when a layer is, which hides the other layers; otherwise it has the boxes of all its layers, each of its
+ * own kind ({@link #boxKind}), a whole {@link EArcadeCell#ONE_WAY} cell being a box of the size of the cell. For a
+ * layer cut by zones ({@link CutoutArcadeGrid}) over a layer that is not: planks behind a hollow floor carry the
+ * bodies where the floor is open.
  */
 public final class StackedArcadeGrid implements IArcadeGrid {
     private final IArcadeGrid[] layers;
@@ -21,18 +21,19 @@ public final class StackedArcadeGrid implements IArcadeGrid {
     private final int columns;
     private final int rows;
 
-    // The last cell read by cell or boxCount: its kind and the layers that give its boxes (those of the kind)
+    // The last cell read by cell or boxCount: its kind, the layers that give its boxes and the count of each one (0: a
+    // whole one-way cell, one box)
     private int memoColumn;
     private int memoRow;
     private boolean memoValid;
     private EArcadeCell memoKind;
     private boolean memoWhole;
     private final int[] memoLayers;
+    private final int[] memoCounts;
     private int memoLayerCount;
 
     /**
-     * @param layers the grids, one at least, read in this order (the first one-way layer gives the boxes of a
-     *               one-way cell)
+     * @param layers the grids, one at least; the boxes of a cell are those of the first layer, then of the next ones
      * @throws IllegalArgumentException without layer, or for layers of different cell sizes or origins
      */
     public StackedArcadeGrid(IArcadeGrid... layers) {
@@ -61,6 +62,7 @@ public final class StackedArcadeGrid implements IArcadeGrid {
         rows = maxRows;
         readOnly = Collections.unmodifiableList(Arrays.asList(this.layers));
         memoLayers = new int[this.layers.length];
+        memoCounts = new int[this.layers.length];
     }
 
     /** The layers, in their order (read only). */
@@ -118,7 +120,7 @@ public final class StackedArcadeGrid implements IArcadeGrid {
 
         int count = 0;
         for (int i = 0; i < memoLayerCount; ++i)
-            count += layers[memoLayers[i]].boxCount(column, row);
+            count += Math.max(1, memoCounts[i]);
         return count;
     }
 
@@ -128,15 +130,38 @@ public final class StackedArcadeGrid implements IArcadeGrid {
             read(column, row);
         int left = index;
         for (int i = 0; i < memoLayerCount; ++i) {
-            IArcadeGrid layer = layers[memoLayers[i]];
-            int count = layer.boxCount(column, row);
-            if (left < count) {
-                layer.box(column, row, left, out);
+            int count = memoCounts[i];
+            if (left < Math.max(1, count)) {
+                if (count > 0)
+                    layers[memoLayers[i]].box(column, row, left, out);
+                else
+                    IArcadeGrid.super.box(column, row, left, out);
                 return;
             }
-            left -= count;
+            left -= Math.max(1, count);
         }
-        throw new IndexOutOfBoundsException("Box " + index + " of the cell (" + column + ", " + row + ")");
+        throw noBox(column, row, index);
+    }
+
+    @Override
+    public EArcadeCell boxKind(int column, int row, int index) {
+        if (!memoValid || column != memoColumn || row != memoRow)
+            read(column, row);
+        // A one-way cell has one-way boxes only
+        if (memoWhole || memoKind == EArcadeCell.ONE_WAY)
+            return memoKind;
+        int left = index;
+        for (int i = 0; i < memoLayerCount; ++i) {
+            int count = memoCounts[i];
+            if (left < Math.max(1, count))
+                return count > 0 ? layers[memoLayers[i]].boxKind(column, row, left) : EArcadeCell.ONE_WAY;
+            left -= Math.max(1, count);
+        }
+        throw noBox(column, row, index);
+    }
+
+    private static IndexOutOfBoundsException noBox(int column, int row, int index) {
+        return new IndexOutOfBoundsException("Box " + index + " of the cell (" + column + ", " + row + ")");
     }
 
     private void read(int column, int row) {
@@ -145,34 +170,33 @@ public final class StackedArcadeGrid implements IArcadeGrid {
         memoValid = true;
         memoWhole = false;
         memoLayerCount = 0;
-        int oneWay = -1;
+        memoKind = EArcadeCell.EMPTY;
+        boolean wholeOneWay = false;
         for (int i = 0; i < layers.length; ++i) {
             IArcadeGrid layer = layers[i];
             EArcadeCell kind = layer.cell(column, row);
-            if (kind == EArcadeCell.SOLID) {
-                if (!layer.hasBoxes() || layer.boxCount(column, row) <= 0) {
+            if (kind == EArcadeCell.EMPTY)
+                continue;
+            int count = layer.hasBoxes() ? Math.max(0, layer.boxCount(column, row)) : 0;
+            if (count == 0) {
+                if (kind == EArcadeCell.SOLID) {
                     memoKind = EArcadeCell.SOLID;
                     memoWhole = true;
                     memoLayerCount = 0;
                     return;
                 }
-                memoLayers[memoLayerCount++] = i;
-            } else if (kind == EArcadeCell.ONE_WAY && oneWay < 0) {
-                oneWay = i;
+                // The same box as the one of a layer before
+                if (wholeOneWay)
+                    continue;
+                wholeOneWay = true;
             }
+            if (memoKind != EArcadeCell.SOLID)
+                memoKind = kind;
+            memoLayers[memoLayerCount] = i;
+            memoCounts[memoLayerCount++] = count;
         }
-
-        if (memoLayerCount > 0) {
-            memoKind = EArcadeCell.SOLID;
-        } else if (oneWay >= 0) {
-            memoKind = EArcadeCell.ONE_WAY;
-            if (layers[oneWay].hasBoxes() && layers[oneWay].boxCount(column, row) > 0)
-                memoLayers[memoLayerCount++] = oneWay;
-            else
-                memoWhole = true;
-        } else {
-            memoKind = EArcadeCell.EMPTY;
-        }
+        // Alone, a whole one-way cell stays whole
+        memoWhole = wholeOneWay && memoLayerCount == 1;
     }
 
     @Override

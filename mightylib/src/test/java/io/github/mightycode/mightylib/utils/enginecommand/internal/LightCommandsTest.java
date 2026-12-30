@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.AmbientLightZone2D;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -7,6 +8,9 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +48,19 @@ class LightCommandsTest {
         assertEquals("0.167 ms GPU", LightGenCom.GpuTime(0.1669));
         assertEquals("0.000 ms GPU", LightGenCom.GpuTime(0));
         assertEquals("GPU time not measured yet", LightGenCom.GpuTime(-1));
+    }
+
+    @Test
+    void theZonesOfAmbientLightAreDescribed() {
+        AmbientLightZone2D placed = new AmbientLightZone2D(4f, 2f).setPosition(3f, 5f).setOrder(-2).setEnabled(false)
+                .setColor(new Color4f(0f, 0.5f, 1f, 1f)).setEdgeFade(1f, 2f, 3f, 4f).setRotation(0.5f);
+        AmbientLightZone2D anchored = new AmbientLightZone2D(1f, 1f).setPosition(9f, 9f)
+                .setAnchor((zone, out) -> out.set(1f, 1f));
+        JSONArray zones = LightGenCom.ambientZones(List.of(placed, anchored));
+        JSONObject expected = new JSONObject("{x: 3, y: 5, width: 4, height: 2, rotation: 0.5, color: [0, 0.5, 1], "
+                + "order: -2, edgeFade: [1, 2, 3, 4], enabled: false}");
+        assertTrue(expected.similar(new JSONObject(zones.getJSONObject(0).toString())), zones.toString());
+        assertEquals(0, zones.getJSONObject(1).getDouble("x"), "where its anchor placed it: not drawn yet");
     }
 
     @Test

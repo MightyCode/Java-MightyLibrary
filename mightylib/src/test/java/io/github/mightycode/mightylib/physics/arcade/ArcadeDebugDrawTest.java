@@ -15,6 +15,9 @@ import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 // The debug drawing of a world, counted without GL
@@ -80,6 +83,34 @@ class ArcadeDebugDrawTest {
         world.setDebugDrawEnabled(true).debugDraw(draw);
         // The body, two solid boxes, the top of the one-way box
         assertEquals(4, draw.size());
+    }
+
+    // A cell of both kinds: the solid box as a rectangle, the one-way one by its top, each in the color of its kind
+    @Test
+    void boxesOfBothKindsInACell() throws ReflectiveOperationException {
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGrid(new StackedArcadeGrid(
+                new ArrayArcadeGrid(5, 5, 16).setBoxes(1, 2, EArcadeCell.SOLID, 0, 0, 8, 16),
+                new ArrayArcadeGrid(5, 5, 16).set(1, 2, EArcadeCell.ONE_WAY).set(2, 2, EArcadeCell.ONE_WAY)
+                        .set(0, 2, EArcadeCell.SOLID)));
+        world.createActor(1, 1, 1, 1);
+        DebugDraw2D draw = draw(true);
+        world.setDebugDrawEnabled(true).debugDraw(draw);
+        // The cells of the row under the body, in their order, then the body
+        assertEquals(5, draw.size());
+        int solidCell = color(draw, 0);
+        int oneWayCell = color(draw, 3);
+        assertNotEquals(solidCell, oneWayCell);
+        assertEquals(solidCell, color(draw, 1), "the solid box");
+        assertEquals(oneWayCell, color(draw, 2), "the plank of the same cell");
+    }
+
+    private static int color(DebugDraw2D draw, int index) throws ReflectiveOperationException {
+        Field field = DebugDraw2D.class.getDeclaredField("queue");
+        field.setAccessible(true);
+        Object queue = field.get(draw);
+        Method color = queue.getClass().getDeclaredMethod("color", int.class);
+        color.setAccessible(true);
+        return (Integer) color.invoke(queue, index);
     }
 
     @Test

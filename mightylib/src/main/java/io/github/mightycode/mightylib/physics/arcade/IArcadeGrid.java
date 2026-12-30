@@ -26,8 +26,9 @@ public interface IArcadeGrid {
     int rows();
 
     /**
-     * Kind of the cell at this column and row, any of them, outside the grid included; never {@code null}. Called on
-     * the thread of the step, many times per step: no allocation.
+     * Kind of the cell at this column and row, any of them, outside the grid included; never {@code null}. A cell of
+     * boxes of both kinds ({@link #boxKind}) is {@link EArcadeCell#SOLID}. Called on the thread of the step, many times
+     * per step: no allocation.
      */
     EArcadeCell cell(int column, int row);
 
@@ -41,10 +42,23 @@ public interface IArcadeGrid {
 
     /**
      * Number of boxes of a cell: 0 (the default) for the whole cell; otherwise only its boxes block, each like a cell
-     * of its kind (a {@link EArcadeCell#ONE_WAY} box by its top). Same calls as {@link #cell}: no allocation.
+     * of its kind ({@link #boxKind}; a {@link EArcadeCell#ONE_WAY} box by its top). Same calls as {@link #cell}: no
+     * allocation.
      */
     default int boxCount(int column, int row) {
         return 0;
+    }
+
+    /**
+     * Kind of a box of a cell that is not {@link EArcadeCell#EMPTY}: {@link EArcadeCell#SOLID} or
+     * {@link EArcadeCell#ONE_WAY}, the kind of the cell by default. A grid that mixes both in a cell (a plank behind
+     * a wall with a hole) gives the kind of each box here, and {@link EArcadeCell#SOLID} by {@link #cell} as soon as
+     * one box is; the boxes of a {@link EArcadeCell#ONE_WAY} cell are all one-way. Same calls as {@link #cell}: no
+     * allocation.
+     * @param index from 0 to {@link #boxCount} - 1; 0 for a cell without boxes: the cell itself
+     */
+    default EArcadeCell boxKind(int column, int row, int index) {
+        return cell(column, row);
     }
 
     /**

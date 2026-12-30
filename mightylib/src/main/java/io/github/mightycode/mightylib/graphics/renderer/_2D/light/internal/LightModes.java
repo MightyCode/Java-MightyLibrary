@@ -11,7 +11,7 @@ public final class LightModes {
     public static final int NONE = 0;
     /** Multiplied by the light image at the fragment. */
     public static final int FULL = 1;
-    /** Multiplied by the ambient light. */
+    /** Multiplied by the ambient light; with zones of ambient light, their image is read as FULL (IViewLight). */
     public static final int AMBIENT = 2;
 
     /**

@@ -116,15 +116,6 @@ public final class Occluder2D {
     // Its four corners where it is drawn, x then y, from its top left one and clockwise when it is not turned; without
     // a turn, the sides of its box exactly
     void drawnCorners(float[] out) {
-        float halfWidth = width * 0.5f;
-        float halfHeight = height * 0.5f;
-        float cos = rotation == 0f ? 1f : (float) Math.cos(rotation);
-        float sin = rotation == 0f ? 0f : (float) Math.sin(rotation);
-        for (int i = 0; i < 4; ++i) {
-            float x = i == 0 || i == 3 ? -halfWidth : halfWidth;
-            float y = i < 2 ? -halfHeight : halfHeight;
-            out[i * 2] = drawnPosition.x + (x * cos - y * sin);
-            out[i * 2 + 1] = drawnPosition.y + (x * sin + y * cos);
-        }
+        TurnedBox.Corners(drawnPosition, width, height, rotation, out);
     }
 }

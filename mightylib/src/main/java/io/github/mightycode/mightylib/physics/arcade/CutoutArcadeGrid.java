@@ -18,7 +18,10 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
     private final CutoutSet2D set;
     private final ECutoutSide kept;
     private final CutoutCarver carver = new CutoutCarver();
+    // The one-way boxes of a cell of both kinds, carved apart (made at the first one)
+    private CutoutCarver oneWayCarver;
     private final CutoutCarver.IBaseBoxes baseBoxes;
+    private final int[] scratch = new int[4];
 
     // The last cell read: its place, the version of the set then, its kind and whether its boxes are carved
     private int memoColumn;
@@ -27,6 +30,8 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
     private boolean memoValid;
     private EArcadeCell memoKind;
     private boolean memoCarved;
+    // Carved from boxes of both kinds: those of carver, solid, then those of oneWayCarver
+    private boolean memoMixed;
     // Whether the set had an enabled zone at its version enabledVersion (hasBoxes is read for each box tested: the
     // count of the set goes through all its zones)
     private boolean enabledValid;
@@ -108,6 +113,8 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
             read(column, row);
         if (memoKind == EArcadeCell.EMPTY)
             return 0;
+        if (memoMixed)
+            return carver.boxCount() + oneWayCarver.boxCount();
         if (memoCarved)
             return carver.boxCount();
         return base.hasBoxes() ? base.boxCount(column, row) : 0;
@@ -117,10 +124,22 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
     public void box(int column, int row, int index, int[] out) {
         if (!memoValid || column != memoColumn || row != memoRow || memoVersion != set.version())
             read(column, row);
-        if (memoCarved)
+        if (memoMixed && index >= carver.boxCount())
+            oneWayCarver.box(index - carver.boxCount(), out);
+        else if (memoCarved)
             carver.box(index, out);
         else
             base.box(column, row, index, out);
+    }
+
+    @Override
+    public EArcadeCell boxKind(int column, int row, int index) {
+        if (!memoValid || column != memoColumn || row != memoRow || memoVersion != set.version())
+            read(column, row);
+        if (memoMixed)
+            return index < carver.boxCount() ? EArcadeCell.SOLID : EArcadeCell.ONE_WAY;
+        // Not carved, a solid cell of the base may have boxes of both kinds
+        return memoCarved || memoKind != EArcadeCell.SOLID ? memoKind : base.boxKind(column, row, index);
     }
 
     // Reads and carves a cell: always again (a tile changed under the zone is seen at once)
@@ -130,6 +149,7 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
         memoVersion = set.version();
         memoValid = true;
         memoCarved = false;
+        memoMixed = false;
         EArcadeCell kind = base.cell(column, row);
         memoKind = kind;
         if (kind == EArcadeCell.EMPTY)
@@ -143,6 +163,11 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
         }
 
         int count = base.hasBoxes() ? base.boxCount(column, row) : 0;
+        int solids = kind == EArcadeCell.SOLID ? countSolids(column, row, count) : 0;
+        if (solids > 0 && solids < count) {
+            carveBothKinds(column, row, count, solids);
+            return;
+        }
         carver.copyBaseBoxes(baseBoxes, column, row, count);
 
         int state = carver.carve(kept, kind == EArcadeCell.ONE_WAY);
@@ -150,6 +175,47 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
             memoKind = EArcadeCell.EMPTY;
         else if (state == CutoutCarver.CARVED)
             memoCarved = true;
+    }
+
+    private int countSolids(int column, int row, int count) {
+        int solids = 0;
+        for (int i = 0; i < count; ++i) {
+            if (base.boxKind(column, row, i) == EArcadeCell.SOLID)
+                ++solids;
+        }
+        return solids;
+    }
+
+    // The solid boxes carved by all their pixels, the one-way ones along their top, then put end to end
+    private void carveBothKinds(int column, int row, int count, int solids) {
+        if (oneWayCarver == null)
+            oneWayCarver = new CutoutCarver();
+        oneWayCarver.beginCell(set, base.originX(), base.originY(), column, row, base.cellSize());
+        copyBoxes(carver, EArcadeCell.SOLID, column, row, count, solids);
+        copyBoxes(oneWayCarver, EArcadeCell.ONE_WAY, column, row, count, count - solids);
+        int solidState = carver.carve(kept, false);
+        int oneWayState = oneWayCarver.carve(kept, true);
+        if (solidState == CutoutCarver.INTACT && oneWayState == CutoutCarver.INTACT)
+            return;
+
+        // An intact kind has its boxes in its carver too
+        memoCarved = true;
+        memoMixed = true;
+        if (carver.boxCount() == 0)
+            memoKind = oneWayCarver.boxCount() == 0 ? EArcadeCell.EMPTY : EArcadeCell.ONE_WAY;
+    }
+
+    // The boxes of this kind of the cell of the base, as the matter of a carver
+    private void copyBoxes(CutoutCarver target, EArcadeCell kind, int column, int row, int count, int ofKind) {
+        int[] filled = target.baseBoxes(ofKind);
+        int copied = 0;
+        for (int i = 0; i < count && copied < ofKind; ++i) {
+            if (base.boxKind(column, row, i) != kind)
+                continue;
+            base.box(column, row, i, scratch);
+            System.arraycopy(scratch, 0, filled, copied * 4, 4);
+            ++copied;
+        }
     }
 
     @Override

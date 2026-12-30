@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.MapAmbientLightZoneFactory;
 import io.github.mightycode.mightylib.entities.MapLightFactory;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
@@ -69,12 +70,13 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_Z;
  * and the shadows of torches stopped by the walls of a map (a door, a moving platform, a tile changed), and a hollow
  * wall and a bridge cut by a circle carried by an actor (CutoutRoom), the same pixels drawn, shadowed and solid, a
  * foreground erased around the circle with a dithered edge, an actor caught by the stone moved away or shrunk moved out
- * to the nearest free place (or the change refused), and a room whose entities are all in Lua, and what a game writes
- * on the hooks of the lighting (a cone of light, a turned occluder, a free drawing into the light image, an animated
- * pattern, a lit shader of the demo), and hundreds of torches with shadows over ten screens made by code (the cost at
- * the scale of a game), and one shape turned by the mouse in front of one light, to look at the pixels where the light
- * stops (EdgesZone). The scene keeps the camera, the help, the keys and the text of the measures. ESCAPE goes back to
- * the menu.
+ * to the nearest free place (or the change refused), planks that carry the actor where the circle opens a hollow floor,
+ * a dark room of the map behind the hollow wall (a zone of ambient light), and a room whose entities are all in Lua,
+ * and what a game writes on the hooks of the lighting (a cone of light, a turned occluder, a free drawing into the
+ * light image, an animated pattern, a lit shader of the demo), and hundreds of torches with shadows over ten screens
+ * made by code (the cost at the scale of a game), and one shape turned by the mouse in front of one light,
+ * to look at the pixels where the light stops (EdgesZone). The scene keeps the camera, the help, the keys and the text
+ * of the measures. ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
  */
 public class Lighting2D extends Scene {
@@ -122,9 +124,10 @@ public class Lighting2D extends Scene {
     private static final float[] SCALE_FRAME = {SCALE[0], SCALE[1], 2560, 1440};
 
     private static final Color4f AMBIENT = new Color4f(0.32f, 0.32f, 0.4f, 1f);
-    // In the zones of the shadows, the cutout, the scripts, the custom lights and the edges: a dark room lit by its
-    // lights
+    // In the zones of the shadows, the scripts, the custom lights and the edges: a dark room lit by its lights
     private static final Color4f DARK = new Color4f(0.04f, 0.04f, 0.07f, 1f);
+    // In the zone cutout: dim, its dark room is darker
+    private static final Color4f DIM = new Color4f(0.2f, 0.2f, 0.28f, 1f);
 
     private io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D lighting;
     private ZoneShapes shapes;
@@ -138,7 +141,7 @@ public class Lighting2D extends Scene {
     private EdgesZone edges;
     private ScaleZone scale;
     private boolean airDrawn = true;
-    private boolean dark;
+    private Color4f ambient = AMBIENT;
     private float time;
     private final WorldView worldView = new WorldView();
 
@@ -172,7 +175,7 @@ public class Lighting2D extends Scene {
                         demoHelp.key(MORE_TORCHES) + " adds 10 torches with shadows (shadows)",
                         demoHelp.key(ACTOR_LEFT) + " " + demoHelp.key(ACTOR_RIGHT) + " walk, " + demoHelp.key(ACTOR_JUMP)
                                 + " jumps (cutout)",
-                        demoHelp.key(STONE) + " drops or takes the stone, the left click moves it (cutout)",
+                        demoHelp.key(STONE) + " puts the stone down or picks it up, the left click moves it (cutout)",
                         demoHelp.key(RADIUS) + " radius, " + demoHelp.key(SHAPE) + " circle or rectangle, "
                                 + demoHelp.key(EDGE) + " dithered edge, seen on the foreground (cutout)",
                         demoHelp.key(REACTION) + " moves the actor caught in the wall out, or refuses to move the "
@@ -197,7 +200,8 @@ public class Lighting2D extends Scene {
         shapes = new ZoneShapes();
         torches = new Torches(lighting, shapes);
         world = new EntityWorld("lights")
-                .setFactories(EntityFactories.builder().add("Light", new MapLightFactory()).build());
+                .setFactories(EntityFactories.builder().add("Light", new MapLightFactory())
+                        .add("Darkness", new MapAmbientLightZoneFactory()).build());
         world.setLighting2D(lighting);
 
         PointsZone.create(lighting, shapes, POINTS[0], POINTS[1]);
@@ -324,14 +328,15 @@ public class Lighting2D extends Scene {
         cutoutKeys(keyboard, inCutout);
         scale.step();
 
-        // A dark ambient in the rooms of the shadows, the cutout, the scripts, the custom lights, the edges and the
-        // scale
+        // A dark ambient in the rooms of the shadows, the scripts, the custom lights, the edges and the scale, a dim
+        // one in the cutout
         boolean inEdges = inside(EDGES, viewCenter);
-        boolean inShadows = inEdges || inside(SHADOWS, viewCenter) || inCutout
+        boolean inShadows = inEdges || inside(SHADOWS, viewCenter)
                 || inside(SCRIPTS, viewCenter) || inside(CUSTOM, viewCenter) || inside(SCALE, viewCenter);
-        if (inShadows != dark) {
-            dark = inShadows;
-            lighting.setAmbient(dark ? DARK : AMBIENT);
+        Color4f asked = inShadows ? DARK : inCutout ? DIM : AMBIENT;
+        if (asked != ambient) {
+            ambient = asked;
+            lighting.setAmbient(ambient);
         }
 
         time += GameTime.DeltaTime();

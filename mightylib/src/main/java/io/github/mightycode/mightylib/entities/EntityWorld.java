@@ -117,6 +117,7 @@ public final class EntityWorld {
     private Lighting2D lighting2D;
     private final List<Light2DComponent> lightComponents = new ArrayList<>();
     private final List<Occluder2DComponent> occluderComponents = new ArrayList<>();
+    private final List<AmbientLightZone2DComponent> ambientZoneComponents = new ArrayList<>();
     // The cutout zones of the scene, and the zones carried by the entities of the world (Cutout2DComponent)
     private CutoutSet2D cutouts;
     private final List<Cutout2DComponent> cutoutComponents = new ArrayList<>();
@@ -786,9 +787,10 @@ public final class EntityWorld {
     }
 
     /**
-     * Gives the 2D lighting of the scene to the lights and the occluders of the entities ({@link Light2DComponent},
-     * {@link Occluder2DComponent}): those already in the world move to it, those added later join it; {@code null}:
-     * none (they wait, nothing is drawn). The world does not know its view: the scene gives it.
+     * Gives the 2D lighting of the scene to the lights, the occluders and the zones of ambient light of the entities
+     * ({@link Light2DComponent}, {@link Occluder2DComponent}, {@link AmbientLightZone2DComponent}): those already in
+     * the world move to it, those added later join it; {@code null}: none (they wait, nothing is drawn). The world
+     * does not know its view: the scene gives it.
      */
     public EntityWorld setLighting2D(Lighting2D lighting) {
         if (lighting == lighting2D)
@@ -805,6 +807,12 @@ public final class EntityWorld {
                 component.leave(lighting2D);
             if (lighting != null)
                 component.join(lighting);
+        }
+        for (AmbientLightZone2DComponent component : ambientZoneComponents) {
+            if (lighting2D != null)
+                lighting2D.removeAmbientZone(component.zone());
+            if (lighting != null)
+                lighting.addAmbientZone(component.zone());
         }
         lighting2D = lighting;
         return this;
@@ -868,6 +876,20 @@ public final class EntityWorld {
         occluderComponents.remove(component);
         if (lighting2D != null)
             component.leave(lighting2D);
+    }
+
+    // A zone of ambient light carried by an entity joins the world (AmbientLightZone2DComponent.onAdded), and its
+    // lighting
+    void addAmbientZone(AmbientLightZone2DComponent component) {
+        ambientZoneComponents.add(component);
+        if (lighting2D != null)
+            lighting2D.addAmbientZone(component.zone());
+    }
+
+    void removeAmbientZone(AmbientLightZone2DComponent component) {
+        ambientZoneComponents.remove(component);
+        if (lighting2D != null)
+            lighting2D.removeAmbientZone(component.zone());
     }
 
     // Maps
@@ -1292,6 +1314,7 @@ public final class EntityWorld {
                     fail(component.entity(), component + ".update", e);
                 }
             }
+            placeCutouts();
         } finally {
             passing = false;
         }
@@ -1302,6 +1325,8 @@ public final class EntityWorld {
             if (combat != null)
                 CombatAccess.combat().resolve(combat, seconds);
             signals.deliver();
+            // The signals may have moved entities
+            placeCutouts();
         } finally {
             passing = false;
         }
@@ -1312,6 +1337,18 @@ public final class EntityWorld {
                     || particles.pixelsPerUnit() != physics.pixelsPerUnit()))
                 particles.setGrid(physics.grid(), physics.pixelsPerUnit());
             particles.update(seconds);
+        }
+    }
+
+    // Every carried zone at the final place of its entity: its carrier may be updated after it, or it may be inactive
+    private void placeCutouts() {
+        for (int i = 0; i < cutoutComponents.size(); ++i) {
+            Cutout2DComponent component = cutoutComponents.get(i);
+            try {
+                component.place();
+            } catch (RuntimeException e) {
+                fail(component.entity(), component + ".place", e);
+            }
         }
     }
 

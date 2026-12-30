@@ -948,7 +948,8 @@ final class ArcadeSolver {
         body.dropBodyCount = kept;
     }
 
-    // Whether a one-way cell (or a one-way box) starts just under the bottom of the body
+    // Whether a one-way cell (or a one-way box) starts just under the bottom of the body, a pixel of it at least not
+    // held by a solid box of the same cell
     private boolean oneWayCellUnder(ArcadeBody body) {
         IArcadeGrid cells = grid;
         if (cells == null)
@@ -963,13 +964,50 @@ final class ArcadeSolver {
         int row = Math.floorDiv(entered, size);
         int local = Math.floorMod(entered, size);
         int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
-        int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
+        int last = body.x + body.width - 1;
+        int lastColumn = Math.floorDiv(last - cells.originX(), size);
         for (int column = firstColumn; column <= lastColumn; ++column) {
-            if (cells.cell(column, row) == EArcadeCell.ONE_WAY
-                    && entersCell(cells, column, row, Y, 1, local, body.x, body.x + body.width - 1))
+            EArcadeCell kind = cells.cell(column, row);
+            if (kind == EArcadeCell.ONE_WAY
+                    ? entersCell(cells, column, row, kind, false, true, Y, 1, local, body.x, last)
+                    : kind == EArcadeCell.SOLID && boxes && oneWayBoxCarries(cells, column, row, local, body.x, last))
                 return true;
         }
         return false;
+    }
+
+    // Whether a one-way box of a solid cell carries the body (from first to last, physics pixels) by a pixel that no
+    // solid box of the cell carries too: a plank goes on under what is left of a cut floor
+    private boolean oneWayBoxCarries(IArcadeGrid cells, int column, int row, int local, int first, int last) {
+        int count = cells.boxCount(column, row);
+        int across = cells.originX() + column * cells.cellSize();
+        for (int i = 0; i < count; ++i) {
+            cells.box(column, row, i, box);
+            if (box[1] != local || cells.boxKind(column, row, i) != EArcadeCell.ONE_WAY)
+                continue;
+
+            int pixel = Math.max(first - across, box[0]);
+            int end = Math.min(last - across, box[0] + box[2] - 1);
+            while (pixel <= end) {
+                int next = afterSolidBox(cells, column, row, count, local, pixel);
+                if (next == pixel)
+                    return true;
+                pixel = next;
+            }
+        }
+        return false;
+    }
+
+    // The first pixel after the solid box of the cell whose top is at this line and that holds this pixel (both in the
+    // cell); the pixel itself without one
+    private int afterSolidBox(IArcadeGrid cells, int column, int row, int count, int local, int pixel) {
+        for (int i = 0; i < count; ++i) {
+            cells.box(column, row, i, box);
+            if (box[1] == local && box[0] <= pixel && pixel < box[0] + box[2]
+                    && cells.boxKind(column, row, i) == EArcadeCell.SOLID)
+                return box[0] + box[2];
+        }
+        return pixel;
     }
 
     // ---- Grid ----
@@ -995,7 +1033,8 @@ final class ArcadeSolver {
             int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size);
             for (int row = firstRow; row <= lastRow; ++row) {
                 if (cells.cell(column, row) == EArcadeCell.SOLID
-                        && entersCell(cells, column, row, X, sign, local, body.y, body.y + body.height - 1))
+                        && entersCell(cells, column, row, EArcadeCell.SOLID, true, false, X, sign, local, body.y,
+                        body.y + body.height - 1))
                     return blockedBy(column, row);
             }
             return false;
@@ -1014,7 +1053,8 @@ final class ArcadeSolver {
         for (int column = firstColumn; column <= lastColumn; ++column) {
             EArcadeCell kind = cells.cell(column, row);
             if ((kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))
-                    && entersCell(cells, column, row, Y, sign, local, body.x, body.x + body.width - 1))
+                    && entersCell(cells, column, row, kind, true, oneWayBlocks, Y, sign, local, body.x,
+                    body.x + body.width - 1))
                 return blockedBy(column, row);
         }
         return false;
@@ -1023,14 +1063,15 @@ final class ArcadeSolver {
     /*
      * Whether the pixel line entered (local: its place in the cell along the axis) enters the cell or one of its boxes,
      * on its side for this direction, where it meets the body across the axis (from first to last, physics pixels).
-     * The whole cell: entered by its first pixel only.
+     * The whole cell: entered by its first pixel only. Only what is of a kind asked counts (solids, oneWays), kind
+     * being the one of the cell, not empty: a solid cell may have one-way boxes, a one-way cell no solid one.
      */
-    private boolean entersCell(IArcadeGrid cells, int column, int row, int axis, int sign, int local, int first,
-                               int last) {
+    private boolean entersCell(IArcadeGrid cells, int column, int row, EArcadeCell kind, boolean solids,
+                               boolean oneWays, int axis, int sign, int local, int first, int last) {
         int size = cells.cellSize();
         int count = cells.hasBoxes() ? cells.boxCount(column, row) : 0;
         if (count <= 0)
-            return local == (sign > 0 ? 0 : size - 1);
+            return (kind == EArcadeCell.SOLID ? solids : oneWays) && local == (sign > 0 ? 0 : size - 1);
 
         // Across the axis: the cell starts at this pixel
         int across = axis == X ? cells.originY() + row * size : cells.originX() + column * size;
@@ -1044,7 +1085,12 @@ final class ArcadeSolver {
 
             int acrossStart = across + (axis == X ? box[1] : box[0]);
             int acrossEnd = acrossStart + (axis == X ? box[3] : box[2]) - 1;
-            if (acrossStart <= last && acrossEnd >= first)
+            if (acrossStart > last || acrossEnd < first)
+                continue;
+            if (solids && oneWays)
+                return true;
+            EArcadeCell boxKind = kind == EArcadeCell.SOLID ? cells.boxKind(column, row, i) : kind;
+            if (boxKind == EArcadeCell.SOLID ? solids : oneWays)
                 return true;
         }
         return false;

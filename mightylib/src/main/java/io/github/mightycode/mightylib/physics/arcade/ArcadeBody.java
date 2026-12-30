@@ -757,7 +757,8 @@ public final class ArcadeBody {
      * Lets the body fall through the one-way cells and bodies it stands on now (a drop asked by the player): the cells
      * no longer block it until it left their top line, the bodies until it neither overlaps nor touches them. Does
      * nothing if it stands on nothing one-way (on a solid cell, in the air) or is not in its world.
-     * @return whether the body stands on something one-way and will drop through it
+     * @return whether the body stands on something one-way, by one pixel at least: held by a solid one too, it falls
+     * once it is over the one-way part alone
      */
     public boolean dropThrough() {
         return inWorld && world.solver().startDropThrough(this);

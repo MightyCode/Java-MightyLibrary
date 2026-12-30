@@ -5,8 +5,8 @@ import io.github.mightycode.mightylib.scenes.camera.internal.ViewBox;
 import org.joml.Vector4f;
 
 /*
- * The lights out of the view of the camera of a lighting are not drawn, without GL: the box of the view drawn now
- * (ViewBox), one pixel larger (the rounding of the view).
+ * The lights and the zones of ambient light out of the view of the camera of a lighting are not drawn, without GL: the
+ * box of the view drawn now (ViewBox), one pixel larger (the rounding of the view).
  */
 final class LightCulling {
     private final ViewBox view = new ViewBox();
@@ -24,5 +24,14 @@ final class LightCulling {
         if (!light.bounds(x, y, bounds))
             return true;
         return view.touches(bounds.x, bounds.y, bounds.z, bounds.w, pixel);
+    }
+
+    // The box of these four corners (x then y) touches the view
+    boolean visible(float[] corners) {
+        float minX = Math.min(Math.min(corners[0], corners[2]), Math.min(corners[4], corners[6]));
+        float minY = Math.min(Math.min(corners[1], corners[3]), Math.min(corners[5], corners[7]));
+        float maxX = Math.max(Math.max(corners[0], corners[2]), Math.max(corners[4], corners[6]));
+        float maxY = Math.max(Math.max(corners[1], corners[3]), Math.max(corners[5], corners[7]));
+        return view.touches(minX, minY, maxX, maxY, pixel);
     }
 }

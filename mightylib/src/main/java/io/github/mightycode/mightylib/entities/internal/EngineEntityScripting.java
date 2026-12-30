@@ -433,6 +433,7 @@ public final class EngineEntityScripting {
         scripting.declarable("animation", AnimationDeclaration.FIELDS, AnimationDeclaration::Make);
 
         OccluderDeclaration.Register(scripting);
+        AmbientLightDeclaration.Register(scripting);
 
         scripting.component(Cutout2DComponent.class, "cutout")
                 .function("setEnabled", ScriptSignature.of("Whether it cuts the layers").argument("enabled",

@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.particles;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.StackedArcadeGrid;
 import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -151,6 +152,24 @@ class ParticleGridTest {
         particles.clear();
         buffer = play(falling(EParticleCollision.STOP).direction(0, 0), 0, 44, 1);
         assertEquals(100, buffer.x(0), 0.5f);
+    }
+
+    @Test
+    void aPlankBesideASolidBoxInACell() {
+        // The column 2 (16 to 24 units): solid on its left half from 40 units, a plank over the whole cell
+        ArrayArcadeGrid planks = new ArrayArcadeGrid(20, 20, 16).fill(0, 5, 20, 1, EArcadeCell.ONE_WAY);
+        grid.setBoxes(2, 5, EArcadeCell.SOLID, 0, 0, 8, 16);
+        particles.setGrid(new StackedArcadeGrid(grid, planks), 2);
+        ParticleBuffer buffer = play(falling(EParticleCollision.STOP), 22, 0, 2);
+        assertTrue(buffer.y(0) < 40 && buffer.y(0) > 39.5f, "on the plank: " + buffer.y(0));
+
+        // From below: the plank crossed, the solid half not
+        particles.clear();
+        buffer = play(falling(EParticleCollision.STOP).direction(-DOWN, -DOWN), 22, 70, 0.5f);
+        assertEquals(20, buffer.y(0), 0.5f);
+        particles.clear();
+        buffer = play(falling(EParticleCollision.STOP).direction(-DOWN, -DOWN), 18, 70, 0.5f);
+        assertTrue(buffer.y(0) >= 48 && buffer.y(0) < 48.5f, "under the solid box: " + buffer.y(0));
     }
 
     @Test

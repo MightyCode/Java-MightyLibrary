@@ -166,10 +166,10 @@ final class MaterialBatchPart implements IBatchMaterial {
         SendIfPresent(program, linearColors);
         // A lit run without a lighting to read (dropped since it was asked) is drawn unlit
         int mode = light == null ? LightModes.NONE : lightMode;
-        lightModeValue.setObject(mode);
+        lightModeValue.setObject(mode == LightModes.NONE ? mode : light.shaderMode(mode));
         SendIfPresent(program, lightModeValue);
         if (mode != LightModes.NONE)
-            light.send(program);
+            light.send(program, mode);
         // Cut only with a cutout image read now (the surface of its view bound)
         int cut = CutoutModes.Resolve(cutoutMode, cutout != null && cutout.isReadable());
         cutoutModeValue.setObject(cut);
