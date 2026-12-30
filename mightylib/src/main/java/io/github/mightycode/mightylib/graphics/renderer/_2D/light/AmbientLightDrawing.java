@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import org.joml.Vector2fc;
 import org.joml.Vector3fc;
 
 /*
@@ -82,15 +83,27 @@ final class AmbientLightDrawing {
             // Null: removed since by the anchor of another one
             AmbientLightZone2D zone = zones.drawnAt(visible[i]);
             if (zone != null)
-                draw(zone, batch, state, ambient);
+                draw(zone, batch, state, zone.isFaded() ? under(i, zone, ambient) : ambient);
         }
         // The lights over every zone, in a sorted view too
         Lighting2D.KeepOrder(batch);
     }
 
-    private void draw(AmbientLightZone2D zone, DrawBatch2D batch, int state, Vector3fc ambient) {
+    // What the zone, the index-th visible one, fades to: the color of the last zone drawn before it at its center, or
+    // the ambient light of the view (one answer for the whole zone, its curve is the same everywhere)
+    private Vector3fc under(int index, AmbientLightZone2D zone, Vector3fc ambient) {
+        Vector2fc center = zone.getDrawnPosition();
+        for (int i = index - 1; i >= 0; --i) {
+            AmbientLightZone2D other = zones.drawnAt(visible[i]);
+            if (other != null && other.covers(center.x(), center.y()))
+                return other.linearColor();
+        }
+        return ambient;
+    }
+
+    private void draw(AmbientLightZone2D zone, DrawBatch2D batch, int state, Vector3fc under) {
         Vector3fc color = zone.linearColor();
-        float curve = Luminance(color) <= Luminance(ambient) ? 1f : 0f;
+        float curve = Luminance(color) <= Luminance(under) ? 1f : 0f;
         zone.drawnCorners(corners);
         batch.beginDraw(state);
         for (int i = 0; i < 4; ++i) {

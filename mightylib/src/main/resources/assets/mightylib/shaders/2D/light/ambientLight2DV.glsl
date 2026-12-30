@@ -11,7 +11,7 @@ layout(location = 1) in vec2 aPlace;
 layout(location = 2) in vec2 aSize;
 // How wide its left, top, right and bottom edges fade, in world units (0: sharp)
 layout(location = 3) in vec4 aFade;
-// Its linear color, and the curve of its fades: 1 for a zone darker than the ambient light, 0 for a brighter one
+// Its linear color, and the curve of its fades: 1 for a zone darker than what is under it, 0 for a brighter one
 layout(location = 4) in vec4 aColor;
 
 uniform mat4 projection;

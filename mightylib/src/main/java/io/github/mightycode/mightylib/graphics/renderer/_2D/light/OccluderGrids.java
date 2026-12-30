@@ -102,7 +102,7 @@ public final class OccluderGrids {
             solidCount = 0;
             solidColumn = column;
             solidRow = row;
-            if (grid == null || !grid.hasBoxes() || grid.cell(column, row) != EArcadeCell.SOLID)
+            if (grid == null || !grid.hasBoxes())
                 return 0;
             int count = grid.boxCount(column, row);
             if (count > solids.length)

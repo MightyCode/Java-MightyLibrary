@@ -145,7 +145,7 @@ public final class BatchFormats {
      * Program ambientLight2D (the zones of ambient light of a 2D lighting, drawn into its light image before its
      * lights): per vertex its position in world units; its place from the top left corner of the zone before its
      * rotation and the size of the zone, in world units; how wide the left, top, right and bottom edges fade; the
-     * linear color, then the curve of the fades (1: a zone darker than the ambient light of the view, 0: brighter).
+     * linear color, then the curve of the fades (1: a zone darker than what is under it, 0: brighter).
      */
     public static final BatchFormat AMBIENT_LIGHT = BatchFormat.builder("ambientLight")
             .vertex("aPos", 2, EBatchAttributeType.FLOAT)

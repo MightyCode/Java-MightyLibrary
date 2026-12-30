@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.AmbientLightZone2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -69,6 +70,11 @@ class Lighting2DAmbientZoneGLTest {
         // A quad drawn over the ground in black, unlit (four corners in world units), null for none
         float[] mark;
         Material black;
+        // The rectangle of the engine, drawn over the ground in black, unlit, when true
+        RectangleRenderer box;
+        boolean boxShown;
+        // Between the ground and the end of the frame
+        Runnable afterGround = () -> {};
 
         @Override
         public void launch(String[] args) {
@@ -86,6 +92,9 @@ class Lighting2DAmbientZoneGLTest {
             hud.setPosition(new Vector2f(0f, 0f));
             black = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.NONE);
             black.retain();
+            box = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            box.setColorMode(new Color4f(0f, 0f, 0f, 1f));
+            box.setLightReception(ELightReception2D.NONE);
             setup.accept(this);
         }
 
@@ -101,6 +110,9 @@ class Lighting2DAmbientZoneGLTest {
             setVirtualScene();
             clear();
             (onScreen ? hud : ground).display();
+            afterGround.run();
+            if (boxShown)
+                box.display();
             if (mark != null) {
                 DrawBatch2D batch = batch2D();
                 int state = batch.state(black, camera2D(), ELightReception2D.NONE);
@@ -116,6 +128,7 @@ class Lighting2DAmbientZoneGLTest {
             super.unload();
             ground.unload();
             hud.unload();
+            box.unload();
             black.release();
         }
     }
@@ -221,6 +234,57 @@ class Lighting2DAmbientZoneGLTest {
         }
     }
 
+    @Test
+    void theShadowsOfALightInTheZone(SceneRunner runner) {
+        // The light over the whole view, from the left of the zone; behind the occluder, the zone or the ambient alone
+        ZoneScene scene = start(runner, s -> {
+            s.lighting.setAmbient(grey(0.5f));
+            s.zone(2f, 1f, 8f, 8f).setColor(grey(0.2f));
+            s.lighting.addOccluder(new Occluder2D(1f, 4f).setPosition(6.5f, 5f));
+            s.lighting.add(new PointLight2D(40f, 40f).setFalloff(0f).setIntensity(0.3f).setShadows(true)
+                    .setPosition(4f, 5f));
+        });
+        LightPixels light = light(runner, scene);
+        assertEquals(1, scene.lighting.lastShadowLights());
+        assertEquals(toLinear(0.2f) + 0.3f, light.at(80, 80), 2e-3f, "lit in the zone");
+        assertEquals(toLinear(0.2f), light.at(140, 80), 2e-3f, "in the shadow, in the zone");
+        assertEquals(toLinear(0.5f), light.at(200, 80), 2e-3f, "in the shadow, out of the zone");
+        assertEquals(toLinear(0.5f) + 0.3f, light.at(16, 80), 2e-3f, "lit out of the zone");
+        runner.toEmptyScene();
+    }
+
+    // The image drawn again in the middle of a frame: what was asked before reads the ambient light it was asked with
+    @Test
+    void drawnAgainAfterADrawOfTheAmbientLight(SceneRunner runner) {
+        AmbientLightZone2D[] zone = new AmbientLightZone2D[1];
+        ZoneScene scene = start(runner, s -> {
+            s.lighting.setAmbient(grey(0.5f));
+            zone[0] = s.zone(2f, 1f, 4f, 3f).setColor(grey(0.2f));
+            s.ground.setLightReception(ELightReception2D.AMBIENT);
+            // Over the right half of the zone
+            s.box.setColorMode(new Color4f(1f, 1f, 1f, 1f));
+            s.box.setLightReception(ELightReception2D.AMBIENT);
+            s.box.setSizePix(32f, 48f);
+            s.box.setPosition(new Vector2f(4f, 1f));
+            s.boxShown = true;
+        });
+        for (boolean off : new boolean[]{false, true}) {
+            scene.afterGround = () -> {
+                zone[0].setColor(grey(0.8f)).setEnabled(!off);
+                scene.lighting.render();
+                zone[0].setColor(grey(0.2f)).setEnabled(true);
+            };
+            runner.frames(1);
+            CapturedImage image = runner.capture();
+            String where = off ? "the zone off: " : "another color: ";
+            assertEquals(51, red(image, 40, 30), 1, where + "the ground, asked before");
+            assertEquals(off ? 128 : 204, red(image, 80, 30), 1, where + "the rectangle, asked after");
+            assertEquals(128, red(image, 200, 30), 1, where + "out of the zone");
+        }
+        scene.afterGround = () -> {};
+        runner.toEmptyScene();
+    }
+
     // Each reception, batched and drawn alone, in both color modes: the zone, the zone with a light, the ambient
     @Test
     void theReceptions(SceneRunner runner) {
@@ -322,6 +386,22 @@ class Lighting2DAmbientZoneGLTest {
                     }
                     assertTrue(inside > 1500 * zoom, where + ": in the view, " + inside);
                     assertEquals(0, wrong, where);
+                    if (degrees != 0)
+                        continue;
+
+                    // The same box by a renderer of the engine
+                    scene.mark = null;
+                    scene.box.setSizePix(4.3f * PIXELS_PER_UNIT, 2.1f * PIXELS_PER_UNIT);
+                    scene.box.setPosition(new Vector2f(8.13f - 2.15f, 5.27f - 1.05f));
+                    scene.boxShown = true;
+                    runner.frames(1);
+                    CapturedImage rectangle = runner.capture();
+                    scene.boxShown = false;
+                    for (int py = 0; py < HEIGHT; ++py) {
+                        for (int px = 0; px < WIDTH; ++px)
+                            wrong += red(dark, px, py) != red(rectangle, px, py) ? 1 : 0;
+                    }
+                    assertEquals(0, wrong, where + ", a RectangleRenderer");
                 }
             }
         }
@@ -343,8 +423,15 @@ class Lighting2DAmbientZoneGLTest {
 
     @Test
     void theLargestOrderThenTheLastAddedIsSeen(SceneRunner runner) {
+        theLargestOrderThenTheLastAddedIsSeen(runner, false);
+        theLargestOrderThenTheLastAddedIsSeen(runner, true);
+    }
+
+    private static void theLargestOrderThenTheLastAddedIsSeen(SceneRunner runner, boolean sorted) {
         AmbientLightZone2D[] zones = new AmbientLightZone2D[3];
         ZoneScene scene = start(runner, s -> {
+            if (sorted)
+                s.setDrawSortKey(DrawSortKeys.layerThenState());
             zones[0] = s.zone(1f, 1f, 6f, 6f).setColor(grey(0.2f));
             zones[1] = s.zone(3f, 1f, 6f, 6f).setColor(grey(0.4f));
             zones[2] = s.zone(5f, 1f, 6f, 6f).setColor(grey(0.6f)).setOrder(-1);
@@ -469,6 +556,25 @@ class Lighting2DAmbientZoneGLTest {
         for (int x = 80; x < 144; ++x)
             assertEquals(mix(toLinear(0.4f), 0f, part((x + 0.5f - 80) / 64f, true)), light.at(x, 60), 2e-3f,
                     "at " + x);
+        runner.toEmptyScene();
+    }
+
+    // Brighter than the zone under it, darker than the ambient light of the view: even against what it fades to
+    @Test
+    void aZoneBrighterThanTheOneUnderItFadesEvenlyWhateverTheAmbient(SceneRunner runner) {
+        ZoneScene scene = start(runner, s -> {
+            s.zone(1f, 1f, 16f, 8f);
+            s.zone(5f, 1f, 8f, 8f).setColor(grey(0.5f)).setOrder(1).setEdgeFade(4f, 0f, 0f, 0f)
+                    .setRotation((float) Math.PI);
+        });
+        // Turned by a half: its left edge is on the right of the view, the fade over the pixels 144 to 207
+        for (float ambient : new float[]{1f, 0.7f, 0.1f}) {
+            scene.lighting.setAmbient(grey(ambient));
+            LightPixels light = light(runner, scene);
+            for (int x = 144; x < 207; ++x)
+                assertEquals(toLinear(0.5f) * part((208 - x - 0.5f) / 64f, false), light.at(x, 60), 2e-3f,
+                        "ambient " + ambient + ", at " + x);
+        }
         runner.toEmptyScene();
     }
 

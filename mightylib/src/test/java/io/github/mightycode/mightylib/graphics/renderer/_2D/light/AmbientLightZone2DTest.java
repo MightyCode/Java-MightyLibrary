@@ -81,6 +81,22 @@ class AmbientLightZone2DTest {
     }
 
     @Test
+    void coversThePointsOfItsBoxTurned() {
+        AmbientLightZone2D zone = new AmbientLightZone2D(4f, 2f).setPosition(10f, 5f);
+        zone.placeForDrawing();
+        assertTrue(zone.covers(10f, 5f));
+        assertTrue(zone.covers(12f, 6f), "its edges included");
+        assertFalse(zone.covers(12.1f, 5f));
+        assertFalse(zone.covers(10f, 6.1f));
+        zone.setRotation((float) Math.PI / 6);
+        // A corner of its box turned by 30 degrees, x going to y: (1.9, 0.9) from its center
+        float x = (float) (1.9 * Math.cos(Math.PI / 6) - 0.9 * Math.sin(Math.PI / 6));
+        float y = (float) (1.9 * Math.sin(Math.PI / 6) + 0.9 * Math.cos(Math.PI / 6));
+        assertTrue(zone.covers(10f + x, 5f + y));
+        assertFalse(zone.covers(10f + x, 5f - y), "turned the other way");
+    }
+
+    @Test
     void anchorReadOncePerDrawing() {
         int[] reads = {0};
         AmbientLightZone2D zone = new AmbientLightZone2D(1f, 1f).setPosition(9f, 9f)
