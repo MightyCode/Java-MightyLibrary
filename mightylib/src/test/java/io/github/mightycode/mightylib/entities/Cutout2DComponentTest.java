@@ -213,6 +213,69 @@ class Cutout2DComponentTest {
         assertEquals(bodyComponent.body().pixelX() + 8, cutout.zone().x());
     }
 
+    // The carrier places what it carries at its own update: moved after it, by its body or by hand, its stone still at
+    // its last place, the zone is with it
+    @Test
+    void followsACarrierMovedAfterItsUpdate() {
+        world.setCutouts(CutoutSet2D.of(physics));
+        ArcadeBodyComponent bodyComponent = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR);
+        Cutout2DComponent cutout = new Cutout2DComponent(3);
+        Entity stone = stone(bodyComponent, cutout, 2, 3);
+        Entity player = new Entity("player") {
+            @Override
+            protected void onSignal(String signal, Object value, Entity sender) {
+                setPosition(20, 6);
+            }
+        };
+        player.setBox(4, 6, 1, 2);
+        world.add(player);
+        Entity lift = new Entity("lift") {
+            @Override
+            protected void update(float seconds) {
+                player.moveBy(1, 0);
+            }
+        };
+        world.add(lift);
+        bodyComponent.setSolid(false);
+        stone.attachTo(player, 0, -1);
+        tick();
+        assertEquals(5 * 16 + 8, cutout.zone().x(), "moved by an entity updated after it");
+
+        world.signals().subscribe("home", player);
+        world.signals().publish("home", null);
+        tick();
+        assertEquals(20 * 16 + 8, cutout.zone().x(), "moved by a signal");
+        assertEquals(5 * 16 + 8, cutout.zone().y());
+    }
+
+    @Test
+    void keepsItsDistanceFromTheBodyOfItsCarrier() {
+        world.setCutouts(CutoutSet2D.of(physics));
+        ArcadeBodyComponent bodyComponent = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR);
+        Cutout2DComponent cutout = new Cutout2DComponent(3);
+        Entity stone = stone(bodyComponent, cutout, 2, 3);
+        Entity player = new Entity("player");
+        player.setBox(4, 6, 1, 2);
+        ArcadeBodyComponent walking = player.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
+        world.add(player);
+        walking.body().setGravityScale(0).setVelocity(37f / 3, 5f);
+        bodyComponent.setSolid(false);
+        // 2.5 pixels, and the remainder of a pixel of the body as it walks
+        stone.attachTo(player, 2.5f / 16, -1);
+        cutout.place();
+        int distance = cutout.zone().x() - walking.body().pixelX();
+        for (int i = 0; i < 30; ++i) {
+            tick();
+            assertEquals(distance, cutout.zone().x() - walking.body().pixelX(), "tick " + i);
+        }
+
+        // Placed in another room before any update
+        walking.body().setPosition(40, 6);
+        cutout.place();
+        assertEquals(40 * 16 + distance, cutout.zone().x());
+        assertEquals(5 * 16 + 8, cutout.zone().y());
+    }
+
     @Test
     void placedForTheScriptsOfItsEntityAndAfterTheSignals() {
         world.setCutouts(CutoutSet2D.of(physics));

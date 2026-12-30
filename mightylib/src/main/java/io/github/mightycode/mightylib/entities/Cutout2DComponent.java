@@ -14,7 +14,7 @@ import java.util.Objects;
  * nothing. At whole physics pixels: at the pixel corner of the body of the entity ({@link ArcadeBodyComponent}, the
  * position of the step, never the smoothed one of the drawing) plus an offset, otherwise at the position of the entity
  * rounded to the pixel. While the body is out of its physics world (an object picked up, then carried:
- * {@link Entity#attachTo}), the zone follows the entity, where its body would be put back.
+ * {@link Entity#attachTo}), the zone follows the entity, or the body of its carrier plus the offset it is carried at.
  * <p>
  * Placed at the update of its entity, by {@link #place}, and at the end of each {@link EntityWorld#update}, once every
  * entity moved, the inactive ones too: a zone carried is never a tick behind its carrier. Step the physics before
@@ -23,6 +23,7 @@ import java.util.Objects;
 public final class Cutout2DComponent extends EntityComponent {
     private final CutoutZone2D zone;
     private final int[] box = new int[4];
+    private final int[] corner = new int[2];
     // The shape asked in units: a circle of this radius, or a rectangle (width, height) when rectangle
     private float radius;
     private float width;
@@ -135,30 +136,36 @@ public final class Cutout2DComponent extends EntityComponent {
         float ppu = pixelsPerUnit();
         ArcadeBodyComponent bodyComponent = entity.component(ArcadeBodyComponent.class);
         ArcadeBody body = bodyComponent == null ? null : bodyComponent.body();
-        int cornerX;
-        int cornerY;
-        float boxWidth;
-        float boxHeight;
-        if (body != null) {
-            if (body.isInWorld()) {
-                cornerX = body.pixelX();
-                cornerY = body.pixelY();
-            } else {
-                // Where setSolid(true) would put the body back
-                cornerX = Math.round((entity.x() + bodyComponent.offsetX()) * ppu);
-                cornerY = Math.round((entity.y() + bodyComponent.offsetY()) * ppu);
+        placeCorner(entity, body == null ? 0 : bodyComponent.offsetX(), body == null ? 0 : bodyComponent.offsetY(), ppu);
+        float dx = offsetSet ? offsetX : (body == null ? entity.width() : body.width()) * 0.5f;
+        float dy = offsetSet ? offsetY : (body == null ? entity.height() : body.height()) * 0.5f;
+        zone.setPosition(corner[0] + Math.round(dx * ppu), corner[1] + Math.round(dy * ppu));
+    }
+
+    // The pixel corner of what is at this offset from the entity: from the body of the entity, else from its carrier.
+    // Read up to it, not at the position of the entity: a carrier places what it carries at its own update, it may
+    // have moved since. The offsets are rounded apart from the body: the zone keeps its distance from it.
+    private void placeCorner(Entity entity, float fromX, float fromY, float ppu) {
+        Entity holder = entity;
+        float dx = fromX;
+        float dy = fromY;
+        while (true) {
+            ArcadeBodyComponent component = holder.component(ArcadeBodyComponent.class);
+            ArcadeBody body = component == null ? null : component.body();
+            if (body != null && body.isInWorld()) {
+                corner[0] = body.pixelX() + Math.round((dx - component.offsetX()) * ppu);
+                corner[1] = body.pixelY() + Math.round((dy - component.offsetY()) * ppu);
+                return;
             }
-            boxWidth = body.width();
-            boxHeight = body.height();
-        } else {
-            cornerX = Math.round(entity.x() * ppu);
-            cornerY = Math.round(entity.y() * ppu);
-            boxWidth = entity.width();
-            boxHeight = entity.height();
+            if (holder.carrier() == null) {
+                corner[0] = Math.round((holder.x() + dx) * ppu);
+                corner[1] = Math.round((holder.y() + dy) * ppu);
+                return;
+            }
+            dx += holder.carryOffsetX();
+            dy += holder.carryOffsetY();
+            holder = holder.carrier();
         }
-        float dx = offsetSet ? offsetX : boxWidth * 0.5f;
-        float dy = offsetSet ? offsetY : boxHeight * 0.5f;
-        zone.setPosition(cornerX + Math.round(dx * ppu), cornerY + Math.round(dy * ppu));
     }
 
     // The pixels per unit of the set of its world, else of the world of its body, else 1
