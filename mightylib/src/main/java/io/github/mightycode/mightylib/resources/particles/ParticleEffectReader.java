@@ -15,7 +15,6 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.DescriptionFields;
 import io.github.mightycode.mightylib.utils.math.FloatCurve;
 import io.github.mightycode.mightylib.utils.math.FloatRange;
-import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorGradient;
 import org.joml.Vector4f;
 import org.json.JSONArray;
