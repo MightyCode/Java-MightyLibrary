@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.resources;
 import org.json.JSONArray;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Set;
+
 import static io.github.mightycode.mightylib.resources.DataType.TYPE_SET_UP.MAIN_CONTEXT;
 import static io.github.mightycode.mightylib.resources.DataType.TYPE_SET_UP.THREAD_CONTEXT;
 import static org.junit.jupiter.api.Assertions.*;
@@ -197,6 +200,75 @@ class ResourcesFailureTest extends ResourcesTestBase {
         resources.loadBatch("level");
         IllegalStateException error = assertThrows(IllegalStateException.class, this::pump);
         assertTrue(error.getMessage().contains("broken"));
+    }
+
+    // What failed because of others keeps their files, near or far, until it is read again: the watcher follows them
+    @Test
+    void aFailedDataKeepsTheFilesOfItsDependencies() throws Exception {
+        FakeData far = fake(THREAD_CONTEXT, "far");
+        far.sourcePath = "far.dat";
+        far.failLoad = true;
+        FakeData near = fake(THREAD_CONTEXT, "near");
+        near.sourcePath = "near.dat";
+        near.extraSourcePath = "near.more";
+        near.dependencyToAdd = far;
+        FakeData data = fake(MAIN_CONTEXT, "data");
+        data.sourcePath = "data.dat";
+        data.dependencyToAdd = near;
+        batch("level", "data");
+        start();
+
+        resources.loadBatch("level");
+        pump();
+        assertTrue(data.failed);
+        assertEquals(Set.of("near.dat", "near.more", "far.dat"), Set.copyOf(data.failureSources));
+        assertEquals(List.of(), near.failureSources, "no longer wanted: forgotten");
+
+        far.failLoad = false;
+        resources.reload(data);
+        pump();
+        assertTrue(data.isLoaded());
+        assertEquals(List.of(), data.failureSources);
+
+        // Its own fault, with dependencies that are loaded: they may be the ones to change
+        data.failLoad = true;
+        resources.unloadBatch("level");
+        pump();
+        resources.loadBatch("level");
+        pump();
+        assertTrue(data.failed);
+        assertEquals(Set.of("near.dat", "near.more", "far.dat"), Set.copyOf(data.failureSources));
+        resources.unloadBatch("level");
+        pump();
+        assertEquals(List.of(), data.failureSources);
+        assertConsistent();
+    }
+
+    // The previous version is used, but the new one waits for the repair of a dependency the previous one does not have
+    @Test
+    void aFailedReloadKeepsTheFilesOfTheNewDependencies() throws Exception {
+        FakeData added = fake(THREAD_CONTEXT, "added");
+        added.sourcePath = "added.dat";
+        added.failLoad = true;
+        FakeData data = fake(MAIN_CONTEXT, "data");
+        batch("level", "data");
+        start();
+        resources.loadBatch("level");
+        pump();
+
+        data.dependencyToAdd = added;
+        resources.reload(data);
+        pump();
+        assertTrue(data.isLoaded());
+        assertEquals(1, data.content());
+        assertEquals(List.of("added.dat"), data.failureSources);
+
+        added.failLoad = false;
+        resources.reload(data);
+        pump();
+        assertEquals(3, data.content());
+        assertEquals(List.of(), data.failureSources);
+        assertConsistent();
     }
 
     @Test

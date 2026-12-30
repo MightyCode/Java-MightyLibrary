@@ -582,6 +582,7 @@ public final class Resources {
                 return;
 
             data.failed = false;
+            data.failureSources = List.of();
             dependencies.stopWaiting(data);
             dependencies.release(data);
             data.discard();
@@ -629,6 +630,7 @@ public final class Resources {
         dependencies.stopWaiting(data);
         dependencies.release(data);
         data.failed = false;
+        data.failureSources = List.of();
         data.reloadWanted = false;
         data.urgent = false;
         data.discard();
@@ -677,6 +679,7 @@ public final class Resources {
         Logger.Warn(Logger.CATEGORY_RESOURCES, message + (replaced ? ", its fallback is used" : ""));
 
         data.failed = true;
+        data.failureSources = dependencies.failureSources(data);
         dependencies.stopWaiting(data);
         dependencies.release(data);
         data.discard();

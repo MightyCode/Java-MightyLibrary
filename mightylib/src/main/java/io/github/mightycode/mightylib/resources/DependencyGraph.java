@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.resources;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -299,6 +300,25 @@ class DependencyGraph {
         putOff.clear();
         for (DataType data : woken)
             resources.enqueueUpdate(data);
+    }
+
+    /**
+     * The files of the dependencies of a data that fails, near or far, before it releases them: those of a dependency
+     * that failed too are the ones it kept (its own dependencies are released already).
+     */
+    List<String> failureSources(DataType data) {
+        Set<String> paths = new LinkedHashSet<>();
+        ++walk;
+        data.walk = walk;
+        stack.clear();
+        data.getDependencies().forEach(this::visit);
+        while (!stack.isEmpty()) {
+            DataType dependency = stack.remove(stack.size() - 1);
+            paths.addAll(dependency.sourcePaths());
+            paths.addAll(dependency.failureSources);
+            dependency.getDependencies().forEach(this::visit);
+        }
+        return List.copyOf(paths);
     }
 
     /**

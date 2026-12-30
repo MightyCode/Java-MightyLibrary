@@ -313,6 +313,58 @@ class FileWatchTest {
         assertEquals(version + 1, a.getVersion());
     }
 
+    // "user" failed with "used", which nothing else holds in one case, and which a batch holds too in the other
+    private void repairedDependency(String files) throws Exception {
+        FakeLoader fakeLoader = new FakeLoader();
+        Resources resources = newResources(fakeLoader);
+        Path file = folder.resolve("used.dat").toAbsolutePath();
+        write(file, "wrong", 1_000_000);
+
+        FakeData used = new FakeData(THREAD_CONTEXT, "used");
+        used.sourcePath = "used.dat";
+        used.failLoad = true;
+        FakeData user = new FakeData(THREAD_CONTEXT, "user");
+        user.sourcePath = "user.dat";
+        user.dependencyToAdd = used;
+        fakeLoader.add(user);
+        fakeLoader.add(used);
+
+        Files.write(folder.resolve("batchs").resolve("level.batch"),
+                ("{\"batchs\":[{\"type\":\"Fake\",\"files\":[" + files + "],\"regex\":[]}]}")
+                        .getBytes(StandardCharsets.UTF_8));
+        resources.init();
+        resources.loadAllOfType(BatchResources.class);
+        resources.loadBatch("level");
+        pumpUntilIdle(resources);
+        assertTrue(user.hasFailed());
+
+        watcher = resources.watcher();
+        watcher.configure(ResourceWatcher.Mode.POLLING, 50);
+        watcher.watchType(FakeData.class);
+        pump(resources, 1500);
+
+        used.failLoad = false;
+        write(file, "repaired", 2_000_000);
+        long end = System.currentTimeMillis() + 10_000;
+        while (!user.isLoaded() && System.currentTimeMillis() < end)
+            pump(resources, 50);
+
+        assertTrue(user.isLoaded());
+        assertTrue(used.isLoaded());
+        assertEquals(0, user.errors.get() + used.errors.get());
+        watcher.stop();
+    }
+
+    @Test
+    void aRepairedDependencyRelaunchesTheDataThatFailedWithIt() throws Exception {
+        repairedDependency("\"user\"");
+    }
+
+    @Test
+    void aRepairedDependencyHeldByOthersRelaunchesTheDataThatFailedWithIt() throws Exception {
+        repairedDependency("\"user\",\"used\"");
+    }
+
     // The same path created in a higher source: the data is read again from it
     @Test
     void aFileCreatedInAHigherSourceReplacesTheData(@TempDir Path high) throws Exception {

@@ -115,6 +115,7 @@ class ReloadManager {
         copy.loadDone(true);
 
         data.takeReloadedContent(copy);
+        data.failureSources = List.of();
 
         // The references to the dependencies follow them: the copy releases the previous ones
         resources.dependencies().swapLinks(data, copy);
@@ -154,6 +155,8 @@ class ReloadManager {
     void fail(DataType copy, String message) {
         DataType data = copy.reloadOf;
         boolean wanted = resources.isWanted(copy);
+        if (wanted)
+            data.failureSources = resources.dependencies().failureSources(copy);
 
         resources.dependencies().stopWaiting(copy);
         resources.dependencies().release(copy);
