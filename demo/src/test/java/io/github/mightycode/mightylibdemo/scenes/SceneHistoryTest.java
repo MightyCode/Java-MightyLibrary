@@ -1,10 +1,15 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,7 +27,7 @@ class SceneHistoryTest {
 
     /**
      * A git that never ends. With "starter", it only starts another one on its output, as the git.exe of the PATH of
-     * Windows; with "failing", it ends at once with an error.
+     * Windows; with "failing", it ends at once with an error; with "recording", it adds its arguments to a file.
      */
     static final class FakeGit {
         public static void main(String[] args) throws Exception {
@@ -30,6 +35,10 @@ class SceneHistoryTest {
                 new ProcessBuilder(command("git")).inheritIO().start().waitFor();
             else if (args[0].equals("failing"))
                 System.exit(1);
+            else if (args[0].equals("recording"))
+                Files.writeString(Path.of(args[1]),
+                        String.join(" ", Arrays.asList(args).subList(2, args.length)) + "\n",
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             else
                 Thread.sleep(60_000);
         }
@@ -87,6 +96,20 @@ class SceneHistoryTest {
     void aFailingGitGivesNoDates() throws URISyntaxException {
         // Not a missing command: its warning, logged without engine, would reach the engines of the other tests
         assertEquals(Map.of(), new SceneHistory(FakeGit.command("failing")).read());
+    }
+
+    @Test
+    void gitTakesNoLockThatItsDestructionWouldLeave(@TempDir Path folder) throws Exception {
+        Path arguments = folder.resolve("arguments.txt");
+        List<String> command = new ArrayList<>(FakeGit.command("recording"));
+        command.add(arguments.toString());
+
+        new SceneHistory(command).read();
+
+        List<String> calls = Files.readAllLines(arguments);
+        assertEquals(2, calls.size(), calls.toString());
+        assertTrue(calls.get(0).startsWith("--no-optional-locks log "), calls.get(0));
+        assertTrue(calls.get(1).startsWith("--no-optional-locks status "), calls.get(1));
     }
 
     @Test
