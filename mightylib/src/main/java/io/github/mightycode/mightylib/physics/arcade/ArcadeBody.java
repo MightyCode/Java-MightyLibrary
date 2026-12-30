@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
 import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
 import java.util.Arrays;
@@ -221,6 +222,60 @@ public final class ArcadeBody {
         }
         return out.set((previousX + (currentX - previousX) * fraction) / ppu,
                 (previousY + (currentY - previousY) * fraction) / ppu);
+    }
+
+    /**
+     * The top left corner the frames of this tick move toward, in units: its position at the normal speed; in a slow
+     * motion of its world, where a step comes every few ticks, a part of the way of the last step that moves on evenly
+     * at each tick. For what follows the body tick after tick (a smoothed camera); the rules of the game read
+     * {@link #x()} and {@link #y()}. No allocation; on the thread of the engine.
+     * @return out
+     */
+    public Vector2f steadyPosition(Vector2f out) {
+        float part = world.isUneven() ? world.sampled() : world.steadyFraction();
+        float currentX = x + remainderX;
+        float currentY = y + remainderY;
+        if (part < 1f) {
+            currentX = previousX + (currentX - previousX) * part;
+            currentY = previousY + (currentY - previousY) * part;
+        }
+        return out.set(currentX / world.pixelsPerUnit(), currentY / world.pixelsPerUnit());
+    }
+
+    /**
+     * Its center, for a camera or a sound that follows it: at the tick, as drawn by each frame and evenly in a slow
+     * motion. A new object, to keep.
+     */
+    public ITarget2D centerTarget() {
+        return new CenterTarget(this);
+    }
+
+    private static final class CenterTarget implements ITarget2D {
+        private final ArcadeBody body;
+
+        private CenterTarget(ArcadeBody body) {
+            this.body = body;
+        }
+
+        @Override
+        public void position(Vector2f out) {
+            out.set(body.x(), body.y());
+            center(out);
+        }
+
+        @Override
+        public void drawPosition(Vector2f out) {
+            center(body.drawPosition(out));
+        }
+
+        @Override
+        public void steadyPosition(Vector2f out) {
+            center(body.steadyPosition(out));
+        }
+
+        private void center(Vector2f corner) {
+            corner.add(body.width() * 0.5f, body.height() * 0.5f);
+        }
     }
 
     /**

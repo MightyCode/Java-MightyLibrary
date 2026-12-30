@@ -45,6 +45,10 @@ public final class MainUtilsAccess {
 
         // The end of the drawing of a frame: back to the state of the tick
         void endFrame(GameTime time);
+
+        // Whether the last frame drew what moves between its two last states (true before the first one), during a
+        // tick too
+        boolean drawsBetweenTicks(GameTime time);
     }
 
     /** The time of the game at one moment, for a replay. */

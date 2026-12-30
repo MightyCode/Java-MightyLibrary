@@ -213,6 +213,16 @@ public final class ArcadeBodyComponent extends EntityComponent {
         return true;
     }
 
+    // The same for its steady position
+    boolean steadyPosition(Vector2f out) {
+        if (body == null || !body.isInWorld())
+            return false;
+        body.steadyPosition(out);
+        if (offset)
+            out.sub(offsetX, offsetY);
+        return true;
+    }
+
     void resetInterpolation() {
         if (body != null)
             body.resetInterpolation();

@@ -7,6 +7,8 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
@@ -15,6 +17,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -239,6 +243,50 @@ class FollowCamera2DInterpolationTest {
         frame(0.5f);
         assertEquals(shown1, drawn().x, EPSILON, "the same at every tick of the pause");
         follow.unload();
+    }
+
+    // A smoothed camera on a body in a slow motion of a step every few ticks: once it runs as fast as the body, the body
+    // drawn stays at the same place on the screen. Without interpolation, the camera reads the position of the step
+    @ParameterizedTest
+    @ValueSource(floats = {0.5f, 0.25f, 0.8f, 0.3f})
+    void smoothedInASlowMotionTheCameraDoesNotSwingAroundTheBody(float scale) {
+        time.game().setScale(scale);
+        try {
+            ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16f);
+            ArcadeBody body = world.createActor(0, 0, 1, 1).setGravityScale(0).setVelocity(10f, 0);
+            FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(body.centerTarget())
+                    .setSmoothing(0.15f).snapToTarget();
+            Vector2f place = new Vector2f();
+            float least = Float.POSITIVE_INFINITY, most = Float.NEGATIVE_INFINITY;
+            for (int t = 1; t <= 300; ++t) {
+                now.set(t * tickNanos);
+                MainUtilsAccess.time().tick(time);
+                world.step();
+                follow.postUpdate();
+                for (int f = 0; f < 4; ++f) {
+                    now.set(t * tickNanos + f * tickNanos / 4);
+                    MainUtilsAccess.time().beginFrame(time, true);
+                    camera.prepareFrame();
+                    float gap = drawn().x - body.drawPosition(place).x;
+                    if (t > 200) {
+                        least = Math.min(least, gap);
+                        most = Math.max(most, gap);
+                    }
+                }
+            }
+            assertEquals(0f, (most - least) * 16f, 0.05f, "swing of the body on the screen, in pixels");
+
+            MainUtilsAccess.time().beginFrame(time, false);
+            now.addAndGet(tickNanos);
+            MainUtilsAccess.time().tick(time);
+            world.step();
+            follow.postUpdate();
+            assertEquals(body.x() + 0.5f, follow.getAim(place).x, EPSILON, "without interpolation: the last step");
+            follow.unload();
+        } finally {
+            time.game().setScale(1f);
+            MainUtilsAccess.time().beginFrame(time, true);
+        }
     }
 
     // In its dead zone the camera stays still between two ticks, whether its target is drawn between them or not

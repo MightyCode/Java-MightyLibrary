@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.utils.DrawFraction;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.random.internal.EngineRandom;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.ICamera2DFrameHook;
@@ -31,14 +32,15 @@ import java.util.Random;
  * on the center it aims once the target stops; then a shake is added (it may show a bit out of the bounds).
  * <pre>
  * addUpdatable(new FollowCamera2DComponent(camera2D())
- *         .setTarget(out -&gt; out.set(body.x() + body.width() / 2, body.y() + body.height() / 2))
+ *         .setTarget(player.centerTarget())
  *         .setSmoothing(0.15f).snapToTarget());
  * </pre>
  * Add it to a scene (Scene.addUpdatable): it moves the camera in its postUpdate, after the update of the scene (the
  * world moved there is followed without a tick of delay), by the fixed duration of a tick at the pace of its clock
  * ({@link #setClock}: the game clock of its engine by default): the camera moves at the pace of the world it follows,
  * by the same step at each tick at the normal speed (replayed alike), and holds with its
- * shake in a pause or a freeze (a smoothing of 0 still keeps it on its target). The component owns the
+ * shake in a pause or a freeze (a smoothing of 0 still keeps it on its target). In a slow motion it reads its target
+ * where the frames of the tick go ({@link ITarget2D#steadyPosition}), not at the last step. The component owns the
  * position of its camera; the rotation of the camera is ignored. Allocates nothing per tick.
  * <p>
  * Between two ticks, at each frame ({@link Camera2D#setFrameHook}), each axis on its own (a target that runs and jumps
@@ -469,8 +471,13 @@ public final class FollowCamera2DComponent implements IUpdatable {
         return rounded;
     }
 
+    // In a slow motion, a target that moves by a step every few ticks is read where the frames of this tick show it at
+    // their end: a smoothed camera would else go by jerks around the target drawn
     private void readAim() {
-        target.position(aim);
+        if (time == null || MainUtilsAccess.time().drawsBetweenTicks(time))
+            target.steadyPosition(aim);
+        else
+            target.position(aim);
         aim.add(offset.x(), offset.y());
     }
 

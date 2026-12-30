@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.saves.SavedValues;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
+import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -448,6 +449,58 @@ public class Entity {
         }
         float fraction = world.drawFraction();
         return out.set(previousX + (x - previousX) * fraction, previousY + (y - previousY) * fraction);
+    }
+
+    /**
+     * The top left corner the frames of this tick move toward, units: its position ({@link #x()}), or in a slow motion
+     * the one of its body ({@code ArcadeBody.steadyPosition}) or of its carrier, which moves on evenly at each tick
+     * where the steps of the physics come every few ticks. For what follows the entity tick after tick (a smoothed
+     * camera); no allocation; on the thread of its world.
+     * @return out
+     */
+    public final Vector2f steadyPosition(Vector2f out) {
+        if (!interpolated || world == null)
+            return out.set(x, y);
+        if (carrier != null)
+            return carrier.steadyPosition(out).add(carryOffsetX, carryOffsetY);
+        for (int i = 0; i < components.size(); ++i) {
+            EntityComponent component = components.get(i);
+            if (component instanceof ArcadeBodyComponent && component.isAttached()
+                    && ((ArcadeBodyComponent) component).steadyPosition(out))
+                return out;
+        }
+        return out.set(x, y);
+    }
+
+    /**
+     * Its center, for a camera or a sound that follows it: at the tick, as drawn by each frame and evenly in a slow
+     * motion. A new object, to keep; out of its world, the entity stays where it was.
+     */
+    public final ITarget2D centerTarget() {
+        return new CenterTarget(this);
+    }
+
+    private static final class CenterTarget implements ITarget2D {
+        private final Entity entity;
+
+        private CenterTarget(Entity entity) {
+            this.entity = entity;
+        }
+
+        @Override
+        public void position(Vector2f out) {
+            out.set(entity.centerX(), entity.centerY());
+        }
+
+        @Override
+        public void drawPosition(Vector2f out) {
+            entity.drawPosition(out).add(entity.width() * 0.5f, entity.height() * 0.5f);
+        }
+
+        @Override
+        public void steadyPosition(Vector2f out) {
+            entity.steadyPosition(out).add(entity.width() * 0.5f, entity.height() * 0.5f);
+        }
     }
 
     /**

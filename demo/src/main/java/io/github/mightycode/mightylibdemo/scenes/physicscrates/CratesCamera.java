@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamer
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
+import java.util.function.Supplier;
+
 /**
  * The camera of a {@link CratesLevel}: a {@link FollowCamera2DComponent} (smoothed, small dead zone, a unit above the
  * target) bounded to the room of its target, and the targets it goes through. The first one is the player, or what
@@ -33,15 +35,48 @@ public final class CratesCamera {
         follow = new FollowCamera2DComponent(camera).setSmoothing(SMOOTHING)
                 .setDeadZone(DEAD_ZONE_WIDTH, DEAD_ZONE_HEIGHT).setOffset(0, OFFSET_Y);
         targets = new ITarget2D[]{
-                out -> center(this.level.carried() != null ? this.level.carried() : this.level.player(), out),
-                out -> center(this.level.lastCarried() != null ? this.level.lastCarried() : this.level.player(), out),
-                out -> center(this.level.horizontalTop(), out),
-                out -> center(this.level.verticalTop(), out),
-                out -> center(this.level.stone(), out),
+                new BodyTarget(() -> this.level.carried() != null ? this.level.carried() : this.level.player()),
+                new BodyTarget(() -> this.level.lastCarried() != null ? this.level.lastCarried() : this.level.player()),
+                new BodyTarget(() -> this.level.horizontalTop()),
+                new BodyTarget(() -> this.level.verticalTop()),
+                new BodyTarget(() -> this.level.stone()),
                 out -> out.set((CratesLevel.ROUTES_ROOM[0] + CratesLevel.ROUTES_ROOM[2]) / 2,
                         (CratesLevel.ROUTES_ROOM[1] + CratesLevel.ROUTES_ROOM[3]) / 2)};
         follow.setTarget(targets[0]);
         setRoom(CratesLevel.BIG_ROOM);
+    }
+
+    // The center of a body at its pixel, as its rectangle is drawn: at the tick, in the frame, and evenly in a slow
+    // motion
+    private static final class BodyTarget implements ITarget2D {
+        private final Supplier<ArcadeBody> body;
+
+        BodyTarget(Supplier<ArcadeBody> body) {
+            this.body = body;
+        }
+
+        @Override
+        public void position(Vector2f out) {
+            center(body.get(), out);
+        }
+
+        @Override
+        public void drawPosition(Vector2f out) {
+            ArcadeBody followed = body.get();
+            toCenter(followed, followed.drawPosition(out));
+        }
+
+        @Override
+        public void steadyPosition(Vector2f out) {
+            ArcadeBody followed = body.get();
+            toCenter(followed, followed.steadyPosition(out));
+        }
+
+        private static void toCenter(ArcadeBody body, Vector2f corner) {
+            float ppu = CratesLevel.PIXELS_PER_UNIT;
+            corner.set((Math.round(corner.x * ppu) + body.pixelWidth() * 0.5f) / ppu,
+                    (Math.round(corner.y * ppu) + body.pixelHeight() * 0.5f) / ppu);
+        }
     }
 
     // The center of the body at its pixel position (the one drawn), without allocation

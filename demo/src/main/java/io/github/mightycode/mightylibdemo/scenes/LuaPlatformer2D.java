@@ -20,6 +20,7 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.main.DemoSaves;
+import io.github.mightycode.mightylibdemo.scenes.entities.EntityTarget;
 import io.github.mightycode.mightylibdemo.scenes.platformer.CounterComponent;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerLevel;
 import org.joml.Vector2f;
@@ -115,11 +116,7 @@ public class LuaPlatformer2D extends Scene {
         camera2D().setZoomLevel(ZOOM);
         follow = new FollowCamera2DComponent(camera2D()).setSmoothing(0.15f).setDeadZone(0.1f, 0.2f)
                 .setOffset(0, -1f);
-        follow.setTarget(out -> {
-            Entity player = level.find("player");
-            if (player != null)
-                out.set(player.centerX(), player.centerY());
-        });
+        follow.setTarget(new EntityTarget(() -> level.find("player")));
         follow.setBounds(0, 0, map.mapWidth() * map.tileWidth() / pixelsPerUnit,
                 map.mapHeight() * map.tileHeight() / pixelsPerUnit).snapToTarget();
         // The follow component (an updatable) follows in postUpdate, after the step of the level

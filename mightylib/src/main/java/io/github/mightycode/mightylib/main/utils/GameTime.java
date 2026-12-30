@@ -55,6 +55,8 @@ public final class GameTime {
     private float frameSinceTick;
     // During a frame drawn between two states (EngineConfig.setInterpolation, tweak mightylib:render.interpolation)
     private boolean interpolating;
+    // The setting of the last frame, kept during the ticks
+    private boolean drawsBetweenTicks = true;
 
     // The other packages of the engine reach the members reserved to it through MainUtilsAccess
     static {
@@ -117,6 +119,11 @@ public final class GameTime {
         @Override
         public void endFrame(GameTime time) {
             time.endFrame();
+        }
+
+        @Override
+        public boolean drawsBetweenTicks(GameTime time) {
+            return time.drawsBetweenTicks;
         }
     }
 
@@ -339,6 +346,7 @@ public final class GameTime {
     private void beginFrame(boolean interpolate) {
         frameSinceTick = sinceLastTick();
         interpolating = interpolate;
+        drawsBetweenTicks = interpolate;
         game.setFrameSeconds(Math.min(frameSinceTick, maxGameDelta));
     }
 
