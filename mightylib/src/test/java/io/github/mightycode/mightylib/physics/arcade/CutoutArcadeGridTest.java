@@ -326,6 +326,27 @@ class CutoutArcadeGridTest {
     }
 
     @Test
+    void noDropAskedOnTheRestOfTheFloorOverThePlanks() {
+        // The plank goes on under what is left of the floor in the cell: the body stands on the floor only
+        ArcadeWorld2D world = hollowFloor().setGravity(0, 1500);
+        ArcadeBody body = world.createActor(34, 156, 4, 4);
+        steps(world, 5, TICK);
+        assertTrue(body.isOnGround());
+        assertFalse(body.dropThrough(), "nothing one-way carries it");
+        assertFalse(body.isDroppingThrough());
+        body.setVelocityX(60);
+        steps(world, 12, TICK);
+        assertTrue(body.pixelX() >= HOLE_LEFT, "over the plank: " + body.pixelX());
+        assertEquals(156, body.pixelY(), "carried, no drop left from before");
+
+        // One pixel over the plank is enough
+        body.setPosition(HOLE_LEFT - 3, 156);
+        body.setVelocityX(0);
+        steps(world, 2, TICK);
+        assertTrue(body.dropThrough());
+    }
+
+    @Test
     void planksIgnoredByTheRequests() {
         ArcadeWorld2D world = hollowFloor().setGravity(0, 0);
         assertTrue(world.fits(42, 162, 4, 4), "over the plank, in the hole");

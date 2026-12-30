@@ -111,16 +111,16 @@ class CutoutRoomTest {
 
     @Test
     void planksCarryWhereTheHollowFloorIsOpen() {
-        // On the hollow floor, whole: the same height as in the circle, that leaves the planks alone there
-        for (boolean open : new boolean[]{false, true}) {
+        // On the hollow floor, whole: the same height as in the circle, that leaves the planks alone there (a small one
+        // opens a part of the cells at its edge)
+        for (int radius : new int[]{0, 24, 40}) {
             CutoutRoom room = room();
-            CutoutZone2D circle = new CutoutZone2D(CutoutShapes.circle(40)).setPosition(20 * TILE, FLOOR + 8);
-            if (open)
-                room.set().add(circle);
+            if (radius > 0)
+                room.set().add(new CutoutZone2D(CutoutShapes.circle(radius)).setPosition(20 * TILE, FLOOR + 8));
             room.actor().setPosition(17 * TILE, FLOOR - ACTOR_HEIGHT);
             int inAir = runRight(room, null, 60);
             assertTrue(room.actor().pixelX() > 22 * TILE, "over the pit: " + room.actor().pixelX());
-            assertEquals(0, inAir, "never off the ground, open " + open);
+            assertEquals(0, inAir, "never off the ground, radius " + radius);
             assertEquals(FLOOR - ACTOR_HEIGHT, room.actor().pixelY());
         }
 
