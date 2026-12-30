@@ -59,6 +59,59 @@ local function whole(message)
     return (string.gsub(message, "<script:%d+>", paths))
 end
 
+-- `return self:x()` is a tail call: the frame of the script is gone when x runs, so the level an error asks for names
+-- the caller of the script, or nothing when the engine called it. raiser: for the function which calls this one, the
+-- level of the function which raises; level: the one it gives to error. Returns the level to give (0: no line is
+-- left) and whether a tail call lost the line meant: the frame meant has none and a function under it was called so
+local function meant(raiser, level)
+    local wanted = getinfo(raiser + level, "l")
+    if wanted ~= nil and wanted.currentline > 0 then
+        return level, false
+    end
+    local tail = false
+    for at = raiser + 1, raiser + level - 1 do
+        local info = getinfo(at, "t")
+        if info ~= nil and info.istailcall then
+            tail = true
+            break
+        end
+    end
+    if not tail then
+        return level, false
+    end
+    local at = raiser + level + 1
+    while true do
+        local info = getinfo(at, "l")
+        if info == nil then
+            return 0, true
+        end
+        if info.currentline > 0 then
+            return at - raiser, true
+        end
+        at = at + 1
+    end
+end
+
+-- What ends the message of an error whose line was lost in a tail call (found: a line of a caller was taken)
+local function tail_note(found)
+    return format(" (raised under a 'return f(...)' that ends a function: this tail call keeps no line%s; "
+        .. "'local r = f(...) return r' keeps it)", found and ", the one given is the nearest caller's" or "")
+end
+
+-- error for this file and the glues, whose messages are meant for a line of a script; the scripts keep the one of Lua
+local lua_error = error
+function error(message, level)
+    level = level or 1
+    if level < 2 or type(message) ~= "string" then
+        lua_error(message, level > 0 and level + 1 or 0)
+    end
+    local at, lost = meant(2, level)
+    if lost then
+        message = message .. tail_note(at > 0)
+    end
+    lua_error(message, at > 0 and at + 1 or 0)
+end
+
 -- The tables no script may write, rawset included: the environment and the modules
 local protected = setmetatable({}, { __mode = "k" })
 -- The tables whose some keys no script may write, rawset included (the tables of the entities): table -> keys
@@ -148,7 +201,7 @@ end
 
 -- Everything a script reads without declaring it
 local globals = {
-    assert = assert, error = error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs,
+    assert = assert, error = lua_error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs,
     pcall = pcall, rawequal = rawequal, rawget = rawget, rawlen = rawlen, select = select,
     setmetatable = setmetatable, tonumber = tonumber, tostring = tostring, type = type, xpcall = xpcall,
     math = readonly(math, "math"), string = readonly(string, "string"), table = readonly(table, "table"),
@@ -445,8 +498,22 @@ function kernel.handler(message)
     return whole(traceback(message, 2))
 end
 
--- The place of a script read by Java (luaL_where) with the whole path of its file
-kernel.whole = whole
+-- For a function of Java, the place of the script at this level above it, as luaL_where gives it, with the whole path
+-- of its file; with a message, the whole message of an error: the place, the message, then what a tail call lost
+function kernel.place(level, message)
+    local at, lost = meant(2, level + 1)
+    local where = ""
+    if at > 0 then
+        local info = getinfo(at + 1, "Sl")
+        if info ~= nil and info.currentline > 0 then
+            where = whole(info.short_src) .. ":" .. info.currentline .. ": "
+        end
+    end
+    if message == nil then
+        return where
+    end
+    return where .. message .. (lost and tail_note(at > 0) or "")
+end
 
 -- debug.getinfo for the glues: short_src is the whole path of the file
 local function script_info(target, what)
