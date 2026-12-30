@@ -310,6 +310,72 @@ class RouteFollowerTest {
         assertThrows(IndexOutOfBoundsException.class, () -> follower.setStartPoint(3));
     }
 
+    // The third point is at the square root of 2, that a float does not hold
+    @Test
+    void aPauseGoingOnIsRestored() {
+        for (ERouteMode mode : ERouteMode.values()) {
+            RouteFollower follower = new RouteFollower(Route.of(0, 0, 1, 1, 3, 1)).setSpeed(1).setWait(2).setMode(mode);
+            assertEquals(0, follower.waitLeft());
+            follower.start();
+            follower.advance((float) Math.sqrt(2) + 0.5f);
+            assertEquals(1.5f, follower.waitLeft(), EPSILON);
+
+            RouteFollower again = new RouteFollower(follower.route()).setSpeed(1).setWait(2).setMode(mode);
+            again.restore(true, follower.direction(), follower.progress(), follower.waitLeft());
+            assertTrue(again.isWaiting());
+            assertEquals(1, again.lastPoint());
+            for (int i = 0; i < 40; ++i) {
+                follower.advance(0.3f);
+                again.advance(0.3f);
+                assertEquals(follower.reachedCount(), again.reachedCount(), "no point reached twice");
+                assertAt(again, follower.x(), follower.y(), mode + " as if never saved");
+                assertEquals(follower.waitLeft(), again.waitLeft(), EPSILON);
+            }
+        }
+    }
+
+    // The lengths of these loops round up or down in a float: the state is the one of the first point all the same
+    @Test
+    void aPauseAtTheFirstPointOfALoopFollowedBackward() {
+        for (int size = 1; size <= 20; ++size) {
+            RouteFollower follower = new RouteFollower(Route.of(0, 0, size, 0, size, size)).setSpeed(1).setWait(2)
+                    .setMode(ERouteMode.LOOP);
+            follower.setDirection(-1);
+            follower.start();
+            while (!follower.isWaiting() || follower.lastPoint() != 0)
+                follower.advance(0.1f);
+            RouteFollower again = new RouteFollower(follower.route()).setSpeed(1).setWait(2).setMode(ERouteMode.LOOP);
+            again.restore(true, follower.direction(), follower.progress(), follower.waitLeft());
+            assertEquals(0, again.lastPoint());
+            again.advance(follower.waitLeft() + 0.1f);
+            assertEquals(0, again.reachedCount(), "not reached twice, size " + size);
+            assertFalse(again.isWaiting());
+        }
+    }
+
+    @Test
+    void aPauseRestoredAtTheEndAndWithoutSense() {
+        RouteFollower follower = new RouteFollower(Route.of(0, 0, 10, 0)).setSpeed(10).setWait(1);
+        follower.start();
+        follower.advance(1.25f);
+        assertEquals(-1, follower.direction(), "it goes back after the pause");
+        RouteFollower again = new RouteFollower(follower.route()).setSpeed(10).setWait(1);
+        again.restore(true, follower.direction(), follower.progress(), follower.waitLeft());
+        again.advance(0.75f);
+        assertAt(again, 10, 0, "still at the end");
+        again.advance(0.5f);
+        assertAt(again, 5, 0, "on its way back");
+
+        for (float none : new float[]{0, -1, Float.NaN, Float.POSITIVE_INFINITY}) {
+            again.restore(true, 1, 0, none);
+            assertFalse(again.isWaiting(), "no pause: " + none);
+        }
+        again.restore(false, 1, 0, 1);
+        assertFalse(again.isWaiting(), "stopped: no pause");
+        again.restore(true, 1, 0);
+        assertFalse(again.isWaiting());
+    }
+
     @Test
     void restoreWholeOrInPart() {
         RouteFollower follower = new RouteFollower(Route.of(0, 0, 10, 0)).setSpeed(1);

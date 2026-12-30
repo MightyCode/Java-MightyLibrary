@@ -25,8 +25,8 @@ public interface ISoundDevice extends ISoundBuffers {
     boolean isConnected();
 
     /**
-     * The side the voice is heard from, kept until the next call; before {@link #play} for a new sound. The distance is
-     * already in the volume.
+     * The side the voice is heard from, kept until the next call; before {@link #play} or {@link #playTogether} for a
+     * new sound. The distance is already in the volume.
      *
      * @param placed false: the sound is heard as recorded, both sides of a stereo file included; true: as one point
      * @param pan    from -1 (left) to 1 (right), 0 for a sound heard as recorded
@@ -43,8 +43,8 @@ public interface ISoundDevice extends ISoundBuffers {
     /**
      * Plays several streams of the same sample rate as one, together to the sample until they stop: at their start,
      * after each loop and after a decoding too slow. The first one gives the length and the loop points; a shorter one
-     * is completed by silence, a longer one is cut. They are heard as recorded, at their own pitch. A stream whose
-     * decoding fails is silent, the others go on.
+     * is completed by silence, a longer one is cut. They are heard at their own pitch, each voice as its last
+     * {@link #setPan} says. A stream whose decoding fails is silent, the others go on.
      * The voices leave what they played, and are stopped together: once one is, all of them are silent, each still to be
      * stopped.
      *

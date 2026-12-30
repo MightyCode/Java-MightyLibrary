@@ -929,7 +929,7 @@ public final class EngineEntityScripting {
         return call.service().symbolName(call.symbol(index));
     }
 
-    // self.route: a RouteComponent, its state read and restored in three values (self.saved keeps plain values)
+    // self.route: a RouteComponent, its state read and restored in four values (self.saved keeps plain values)
     private static void RegisterRoute(ScriptingSection scripting) {
         scripting.component(RouteComponent.class, "route")
                 .function("start", ScriptSignature.of("Starts or goes on (at the end of a route done once: back the "
@@ -987,23 +987,27 @@ public final class EngineEntityScripting {
                 .function("point", ScriptSignature.of("The last point reached or passed, from 1").returns("point",
                                 EScriptType.INTEGER),
                         (route, call) -> call.result((long) route.lastPoint() + 1))
-                .function("state", ScriptSignature.of("The state to save: running, direction, progress (a pause "
-                                + "going on is not kept)").returns("running", EScriptType.BOOLEAN)
-                                .returns("direction", EScriptType.INTEGER).returns("progress", EScriptType.NUMBER),
+                .function("state", ScriptSignature.of("The state to save: running, direction, progress and "
+                                + "the seconds left of the pause going on (0 without)")
+                                .returns("running", EScriptType.BOOLEAN).returns("direction", EScriptType.INTEGER)
+                                .returns("progress", EScriptType.NUMBER).returns("wait", EScriptType.NUMBER),
                         (route, call) -> {
                             call.result(route.isRunning());
                             call.result(route.direction());
                             call.result(route.progress());
+                            call.result(route.waitLeft());
                         })
-                .function("restore", ScriptSignature.of("Puts back a state saved, each value left out (nil) kept; "
-                                + "the entity is put there at once").optional("running", EScriptType.BOOLEAN)
-                                .optional("direction", EScriptType.INTEGER).optional("progress", EScriptType.NUMBER),
+                .function("restore", ScriptSignature.of("Puts back a state saved, each value left out (nil) kept, "
+                                + "no pause without wait; the entity is put there at once")
+                                .optional("running", EScriptType.BOOLEAN).optional("direction", EScriptType.INTEGER)
+                                .optional("progress", EScriptType.NUMBER).optional("wait", EScriptType.NUMBER),
                         (route, call) -> {
                             double progress = !call.has(2) ? route.progress() : call.number(2);
                             if (Double.isNaN(progress) || Double.isInfinite(progress))
                                 throw new ScriptException("route:restore: a finite progress, got " + progress);
                             route.restore(!call.has(0) ? route.isRunning() : call.bool(0),
-                                    !call.has(1) ? route.direction() : (int) call.integer(1), (float) progress);
+                                    !call.has(1) ? route.direction() : (int) call.integer(1), (float) progress,
+                                    !call.has(3) ? 0 : (float) call.number(3));
                         });
         scripting.declarable("route", RouteDeclaration.FIELDS, RouteDeclaration::Make);
     }

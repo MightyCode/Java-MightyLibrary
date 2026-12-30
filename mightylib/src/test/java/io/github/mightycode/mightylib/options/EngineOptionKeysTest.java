@@ -48,7 +48,8 @@ class EngineOptionKeysTest {
         assertEquals(1, engine.sound().getMasterVolume());
         assertEquals(ISoundService.DEFAULT_PAN_STRENGTH, engine.sound().getPanStrength());
         assertFalse(engine.sound().isMutedWithoutFocus());
-        assertEquals(12, engine.options().list().size());
+        assertFalse(engine.sound().isMono());
+        assertEquals(13, engine.options().list().size());
         // Nothing written by a start
         assertFalse(Files.exists(player.resolve("options")));
     }
@@ -68,6 +69,10 @@ class EngineOptionKeysTest {
         assertEquals(0.25f, engine.sound().getMasterVolume(), "the curve of the volumes");
         options.set(EngineOptionKeys.PAN_STRENGTH, 0f);
         assertEquals(0, engine.sound().getPanStrength());
+        assertTrue(EngineOptionKeys.PAN_STRENGTH.isEnabled(options));
+        options.set(EngineOptionKeys.MONO, true);
+        assertTrue(engine.sound().isMono());
+        assertFalse(EngineOptionKeys.PAN_STRENGTH.isEnabled(options), "no side in mono");
         options.set(EngineOptionKeys.MUTED_WITHOUT_FOCUS, true);
         assertTrue(engine.sound().isMutedWithoutFocus());
         // No gamepads without window: kept all the same

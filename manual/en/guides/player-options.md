@@ -216,7 +216,8 @@ not want.
 |---|---|---|
 | [[api:EngineOptionKeys#MASTER_VOLUME|MASTER_VOLUME]] | 1 | the volume of everything |
 | [[api:EngineOptionKeys#MUTED_WITHOUT_FOCUS|MUTED_WITHOUT_FOCUS]] | no | no sound while the player uses another program |
-| [[api:EngineOptionKeys#PAN_STRENGTH|PAN_STRENGTH]] | 0.8 | how far to the left and to the right the sounds go; 0 for a player who hears with one ear |
+| [[api:EngineOptionKeys#PAN_STRENGTH|PAN_STRENGTH]] | 0.8 | how far to the left and to the right the sounds go; no effect in mono |
+| [[api:EngineOptionKeys#MONO|MONO]] | no | everything the same in both ears, the music too, for a player who hears with one ear |
 | [[api:EngineOptionKeys#RUMBLE|RUMBLE]] | 1 | the strength of the [rumble](gamepads.md#the-setting-of-the-player) |
 | [[api:EngineOptionKeys#GAMMA|GAMMA]], [[api:EngineOptionKeys#BRIGHTNESS|BRIGHTNESS]], [[api:EngineOptionKeys#CONTRAST|CONTRAST]] | 1 | the picture, on this machine |
 

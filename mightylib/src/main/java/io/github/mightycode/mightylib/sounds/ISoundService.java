@@ -114,16 +114,26 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     ISoundListener getListener();
 
     /**
-     * How far on their side the sounds go, placed or given a side, in the whole engine: from 0 (all in the middle, for
-     * a player who hears with one ear) to 1 (a sound far on a side is in one ear only); {@link #DEFAULT_PAN_STRENGTH} by
-     * default. The option of the player EngineOptionKeys.PAN_STRENGTH sets it at the start and at each change, and is
-     * kept: a game changes the option rather than this value.
+     * How far on their side the sounds go, placed or given a side, in the whole engine: from 0 (all in the middle, a
+     * stereo file without place as recorded: {@link #setMono} mixes it too) to 1 (a sound far on a side is in one ear
+     * only); {@link #DEFAULT_PAN_STRENGTH} by default. The option of the player EngineOptionKeys.PAN_STRENGTH sets it
+     * at the start and at each change, and is kept: a game changes the option rather than this value.
      *
      * @throws IllegalArgumentException outside 0 to 1, {@code NaN} included
      */
     void setPanStrength(float strength);
 
     float getPanStrength();
+
+    /**
+     * Everything heard the same on both sides, in the whole engine: the two sides of a stereo file (a music) are mixed,
+     * the sounds placed or given a side are in the middle; {@link ISound#pan()} still gives their side. Heard from the
+     * next tick on, false by default. The option of the player EngineOptionKeys.MONO sets it at the start and at each
+     * change, and is kept: a game changes the option rather than this value.
+     */
+    void setMono(boolean mono);
+
+    boolean isMono();
 
     /**
      * The sounds launched by {@link #play(SoundSettings)} and not ended, from the oldest; one that ends stays, ended,

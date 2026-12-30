@@ -193,6 +193,48 @@ class OpenALSoundPanTest {
         assertEquals(List.of(), problems);
     }
 
+    // The layers of a music are decoded while they play: mixed too, from their start or later
+    @Test
+    void theStreamsPlayedTogetherAreHeardAsTheirVoicesSay() {
+        device.streamer.threaded = false;
+        // A tone of its own on each side
+        int stream = device.createStream(new ToneSource(2, RATE, RATE));
+        buffers.add(stream);
+        device.setPan(0, true, 0);
+        assertTrue(playAsOne(stream));
+        assertEquals(0, gapBetweenTheSides(), TOLERANCE, "both sides of the file go on both sides");
+
+        device.stop(0);
+        device.setPan(0, false, 0);
+        assertTrue(playAsOne(stream));
+        assertTrue(gapBetweenTheSides() > 0.2f, "as recorded");
+        device.setPan(0, true, 0);
+        assertEquals(0, gapBetweenTheSides(), TOLERANCE, "changed while it plays");
+        assertEquals(List.of(), problems);
+    }
+
+    private boolean playAsOne(int stream) {
+        return device.playTogether(new int[]{0}, new int[]{stream}, 0, true, new float[]{1});
+    }
+
+    // The largest one of a sound that is heard; the first samples, where OpenAL moves its gains, are left out
+    private float gapBetweenTheSides() {
+        float[] samples = new float[FRAMES * 2];
+        long handle = ALC10.alcGetContextsDevice(EXTThreadLocalContext.alcGetThreadContext());
+        for (int i = 0; i < 2; ++i) {
+            device.streamer.fill();
+            SOFTLoopback.alcRenderSamplesSOFT(handle, samples, FRAMES);
+        }
+        float gap = 0;
+        float loudest = 0;
+        for (int i = 0; i < FRAMES; ++i) {
+            gap = Math.max(gap, Math.abs(samples[2 * i] - samples[2 * i + 1]));
+            loudest = Math.max(loudest, Math.abs(samples[2 * i]));
+        }
+        assertTrue(loudest > 0.05f, "heard: " + loudest);
+        return gap;
+    }
+
     private float[] placedWhilePlaying(int buffer) {
         levels(buffer, false, 0);
         device.setPan(0, true, 0.8f);

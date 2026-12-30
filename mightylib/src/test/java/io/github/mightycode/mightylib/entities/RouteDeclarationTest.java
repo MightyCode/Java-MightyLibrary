@@ -33,8 +33,9 @@ class RouteDeclarationTest {
     // The methods every test script has
     private static final String METHODS = "function S:reachedList() return self.reached or \"\" end\n"
             + "function S:onRoutePoint(i) self.reached = (self.reached or \"\") .. i end\n"
-            + "function S:save() local r, d, p = self.route:state()\n"
-            + "  self.saved.running = r self.saved.direction = d self.saved.progress = p end\n"
+            + "function S:save() local r, d, p, w = self.route:state()\n"
+            + "  self.saved.running = r self.saved.direction = d self.saved.progress = p\n"
+            + "  self.saved.wait = w end\n"
             + "function S:halt() self.route:stop() return self.route:isRunning() end\n"
             + "function S:setMode(m) self.route:setMode(m) end\n"
             + "function S:read() return self.route:progress(), self.route:direction(), self.route:point(),\n"
@@ -42,7 +43,8 @@ class RouteDeclarationTest {
 
     // The state put back in init (an entity of a map only: self.saved)
     private static final String RESTORE = "function S:init() if self.saved.progress ~= nil then\n"
-            + "  self.route:restore(self.saved.running, self.saved.direction, self.saved.progress) end end\n";
+            + "  self.route:restore(self.saved.running, self.saved.direction, self.saved.progress,\n"
+            + "    self.saved.wait) end end\n";
 
     @TempDir
     Path folder;
@@ -186,6 +188,27 @@ class RouteDeclarationTest {
         assertFalse(route.isRunning(), "stopped as it was saved");
         assertEquals(2, route.progress(), EPSILON);
         assertEquals(2, again.x(), EPSILON, "put at the state saved");
+    }
+
+    @Test
+    void thePauseGoingOnKeptBySaved() throws Exception {
+        write("platform", "speed = 2, wait = 3", RESTORE);
+        open();
+        TileMap map = map("platform", MapProperties.EMPTY);
+        Entity platform = platform(map);
+        RouteComponent route = platform.component(RouteComponent.class);
+        while (!route.follower().isWaiting())
+            fixture.world.update(0.25f);
+        fixture.world.update(1);
+        float left = route.waitLeft();
+        assertTrue(left > 0 && left <= 2, "in the pause: " + left);
+        call(platform, "save", 0);
+        fixture.world.removeGroup(platform.group());
+        fixture.world.update(0.1f);
+
+        RouteComponent again = platform(map).component(RouteComponent.class);
+        assertTrue(again.isRunning());
+        assertEquals(left, again.waitLeft(), EPSILON);
     }
 
     @Test

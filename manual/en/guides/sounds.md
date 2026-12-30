@@ -91,7 +91,8 @@ units are the ones of your world.
 
 **Who hears.** By default, the center of the camera of the scene. In a game with a character, let the character hear
 ([[api:ISoundListener#follow(ITarget2D)|follow]]): when the camera looks ahead or shakes, the sounds stay where they
-are. Each scene has its own listener.
+are. Each scene has its own listener. Left and right are those of the screen: when the camera turns, the sounds turn with
+what the player sees.
 
 **How it falls.** The volume goes down in a straight line from the full volume radius to the range
 ([[api:ISoundFalloff#LINEAR|LINEAR]]). [[api:ISoundFalloff#QUADRATIC|QUADRATIC]] falls fast near the sound. Your own
@@ -112,9 +113,12 @@ counts:
 A sound has a place or a side, never both: the last one you give replaces the other. `playOnce` takes a side too, after
 the volume and the pitch, and [[api:ISound#setPan(float)|setPan]] moves a sound that plays.
 
-How far to the side is an option of the player, [[api:EngineOptionKeys#PAN_STRENGTH|PAN_STRENGTH]]: 0 puts every sound
-in the middle, for someone who hears with one ear. It is 0.8 by default, so a sound at -1 is still heard a little on the
-right.
+How far to the side is an option of the player, [[api:EngineOptionKeys#PAN_STRENGTH|PAN_STRENGTH]]: 0 puts every placed
+sound in the middle. It is 0.8 by default, so a sound at -1 is still heard a little on the right.
+
+For someone who hears with one ear, or plays on one speaker, the option [[api:EngineOptionKeys#MONO|MONO]] makes
+everything the same on both sides: the two sides of a stereo music are mixed too, and nothing is lost.
+[[api:ISound#pan()|pan()]] still gives the side of a sound, for a caption that shows it.
 
 ## More sounds than voices
 

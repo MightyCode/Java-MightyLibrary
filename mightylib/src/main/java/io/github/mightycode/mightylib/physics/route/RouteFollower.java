@@ -9,8 +9,8 @@ import java.util.Arrays;
  * only when more points are reached in one advance than ever before).
  *
  * <p>Each advance goes on by the distance of its time and carries the rest over to the next segment: no drift at the
- * corners, and a time longer than the whole route stays right. The state the game may save is three values:
- * {@link #isRunning()}, {@link #direction()} and {@link #progress()} (a pause going on at a point is not kept).
+ * corners, and a time longer than the whole route stays right. The state the game may save is four values:
+ * {@link #isRunning()}, {@link #direction()}, {@link #progress()} and {@link #waitLeft()}.
  */
 public final class RouteFollower {
     private static final double EPSILON = 1e-9;
@@ -209,6 +209,11 @@ public final class RouteFollower {
         return pauseLeft > 0;
     }
 
+    /** The time left of the pause going on at a point, in seconds; 0 without pause. */
+    public float waitLeft() {
+        return (float) pauseLeft;
+    }
+
     /**
      * Moves the follower by the time, in seconds: pauses, ramps, points reached ({@link #reached(int)}) and the end of
      * the route included. A time not above 0 only empties the points reached.
@@ -302,7 +307,7 @@ public final class RouteFollower {
      */
     public void setProgress(float distance) {
         double length = trackLength();
-        double value = Float.isFinite(distance) ? distance : 0;
+        double value = Float.isFinite(distance) ? onStation(distance) : 0;
         if (wraps() && length > 0) {
             value %= length;
             if (value < 0)
@@ -319,13 +324,28 @@ public final class RouteFollower {
         sample();
     }
 
-    /** Restores a state saved from {@link #isRunning()}, {@link #direction()} and {@link #progress()}. */
+    /**
+     * Restores a state saved from {@link #isRunning()}, {@link #direction()} and {@link #progress()}, without a pause
+     * going on.
+     */
     public void restore(boolean isRunning, int way, float distance) {
+        restore(isRunning, way, distance, 0);
+    }
+
+    /**
+     * Restores a state saved from {@link #isRunning()}, {@link #direction()}, {@link #progress()} and
+     * {@link #waitLeft()}: a pause going on ends after the time it had left. A time not above 0 or not finite, or a
+     * follower that does not run: no pause.
+     */
+    public void restore(boolean isRunning, int way, float distance, float secondsLeft) {
         direction = way >= 0 ? 1 : -1;
         setProgress(distance);
         running = isRunning;
-        if (running)
-            turnAtEnd();
+        if (!running)
+            return;
+        turnAtEnd();
+        if (secondsLeft > 0 && Float.isFinite(secondsLeft))
+            pauseLeft = secondsLeft;
     }
 
     private void place(int point) {
@@ -606,6 +626,17 @@ public final class RouteFollower {
     private int stationCount() {
         int count = route.pointCount();
         return count > 1 && (route.isClosed() || wraps()) ? count + 1 : count;
+    }
+
+    // A progress saved on a point is the float of its distance: put exactly on it, or a follower that left this point
+    // would reach it again
+    private double onStation(float distance) {
+        for (int station = stationCount() - 1; station >= 0; --station) {
+            double exact = stationDistance(station);
+            if ((float) exact == distance)
+                return exact;
+        }
+        return distance;
     }
 
     private double stationDistance(int station) {

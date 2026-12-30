@@ -217,6 +217,7 @@ final class EnginePlugin implements IPlugin {
                 .register(EngineOptionKeys.MASTER_VOLUME, (engine, volume) ->
                         engine.sound().setMasterVolume(SoundOptions.gainOf(volume)))
                 .register(EngineOptionKeys.PAN_STRENGTH, (engine, strength) -> engine.sound().setPanStrength(strength))
+                .register(EngineOptionKeys.MONO, (engine, mono) -> engine.sound().setMono(mono))
                 .register(EngineOptionKeys.MUTED_WITHOUT_FOCUS, (engine, muted) ->
                         engine.sound().setMutedWithoutFocus(muted))
                 .register(EngineOptionKeys.RUMBLE, (engine, scale) -> {

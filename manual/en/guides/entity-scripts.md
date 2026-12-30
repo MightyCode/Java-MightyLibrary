@@ -160,21 +160,22 @@ the platforms have in common. `self.route` drives it: `start()`, `stop()`, `isRu
 `setDuration(d)`, `setWait(w)`, `setMode(m)`, `direction()` (+1 or -1, to turn the image), `progress()`, `point()` (the
 last one reached, from 1). `onRoutePoint(self, point)` is called at each point, during the update of the entity.
 
-The state is three plain values, which `self.saved` keeps as you choose:
+The state is four plain values, which `self.saved` keeps as you choose:
 
 ```lua
 function Platform:init()
     if self.saved.progress ~= nil then
-        self.route:restore(self.saved.running, self.saved.direction, self.saved.progress)
+        self.route:restore(self.saved.running, self.saved.direction, self.saved.progress, self.saved.wait)
     end
 end
 
 function Platform:onRoutePoint(point)
-    self.saved.running, self.saved.direction, self.saved.progress = self.route:state()
+    self.saved.running, self.saved.direction, self.saved.progress, self.saved.wait = self.route:state()
 end
 ```
 
-`restore` keeps a value given as `nil`, and puts the entity there at once. A pause going on at a point is not kept.
+`restore` keeps a value given as `nil`, and puts the entity there at once. The last value is the time left of the pause
+going on at a point, in seconds: without it, the entity leaves at once.
 
 ## Declare a body
 

@@ -18,7 +18,10 @@ public interface ISoundListener {
     /** What it follows, {@code null} on the camera or on a point. */
     ITarget2D target();
 
-    /** Back to the center of the 2D camera of the scene (its zoom and its rotation change nothing): the default. */
+    /**
+     * Back to the center of the 2D camera of the scene, the default. Its zoom changes nothing; turned, the sounds are
+     * heard on the side where the player sees them, whatever the listener is on.
+     */
     ISoundListener followCamera();
 
     boolean isOnCamera();

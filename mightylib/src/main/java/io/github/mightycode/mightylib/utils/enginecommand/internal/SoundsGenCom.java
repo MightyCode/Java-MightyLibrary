@@ -139,6 +139,7 @@ public final class SoundsGenCom extends BaseCommand {
         data.put("silent", service.isSilent());
         data.put("listener", listener);
         data.put("panStrength", round(service.getPanStrength()));
+        data.put("mono", service.isMono());
         data.put("masterVolume", round(service.getMasterVolume()));
         data.put("mutedWithoutFocus", service.isMutedWithoutFocus());
         data.put("draw", service.isDebugDrawEnabled());
@@ -154,7 +155,8 @@ public final class SoundsGenCom extends BaseCommand {
                 + (cpuMs < 0 ? "tick not measured" : String.format(Locale.ROOT, "%.3f ms of CPU per tick", cpuMs))
                 + "; listener at "
                 + text(point) + " (" + follows + "), pan strength "
-                + format(service.getPanStrength()) + ", master volume " + format(service.getMasterVolume())
+                + format(service.getPanStrength()) + (service.isMono() ? ", mono" : "")
+                + ", master volume " + format(service.getMasterVolume())
                 + (service.isMutedWithoutFocus() ? ", muted without focus" : "") + message, data);
     }
 

@@ -174,6 +174,22 @@ class RouteComponentTest {
     }
 
     @Test
+    void aPauseGoingOnIsRestoredBeforeTheWorld() {
+        EntityWorld world = new EntityWorld();
+        RouteComponent route = new RouteComponent(Route.of(0, 0, 10, 0));
+        Entity saw = saw(route);
+        route.setSpeed(1).restore(true, 1, 0, 0.5f);
+        world.add(saw);
+        assertEquals(0.5f, route.waitLeft(), EPSILON, "the start does not end it");
+        world.update(0.25f);
+        assertEquals(-1, saw.x(), EPSILON, "it waits");
+        assertEquals(0.25f, route.waitLeft(), EPSILON);
+        world.update(0.25f);
+        world.update(0.25f);
+        assertEquals(-0.75f, saw.x(), EPSILON, "gone after the rest of the pause");
+    }
+
+    @Test
     void autoStartOffWaits() {
         EntityWorld world = new EntityWorld();
         RouteComponent route = new RouteComponent(Route.of(0, 0, 10, 0)).setAutoStart(false);

@@ -102,6 +102,12 @@ public abstract class ForwardingSoundService implements ISoundService {
     @Override
     public float getPanStrength() { return wrapped.getPanStrength(); }
 
+    @Override
+    public void setMono(boolean mono) { wrapped.setMono(mono); }
+
+    @Override
+    public boolean isMono() { return wrapped.isMono(); }
+
     // ---- State ----
 
     @Override

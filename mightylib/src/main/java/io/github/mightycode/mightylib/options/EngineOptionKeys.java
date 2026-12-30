@@ -81,11 +81,16 @@ public final class EngineOptionKeys {
     /** The volume of everything heard, from 0 to 1 ({@link ISoundService#setMasterVolume}). */
     public static final Option<Float> MASTER_VOLUME = SoundOptions.volume("mightylib:sound.volume")
             .label("Volume").description("The volume of all the sounds");
-    /** How far on their side the sounds go, from 0 to 1 ({@link ISoundService#setPanStrength}). */
+    /** Everything heard the same on both sides, the music too ({@link ISoundService#setMono}). */
+    public static final Option<Boolean> MONO = Option.toggle("mightylib:sound.mono", false)
+            .label("Mono sound").description("The same in both ears, the music too")
+            .page(SoundOptions.PAGE);
+    /** How far on their side the sounds go, from 0 to 1 ({@link ISoundService#setPanStrength}); no effect in mono. */
     public static final Option<Float> PAN_STRENGTH = Option.range("mightylib:sound.pan_strength",
                     ISoundService.DEFAULT_PAN_STRENGTH, 0f, 1f, STEP)
-            .label("Left and right").description("How far on their side the sounds go; 0: the same in both ears")
-            .valueText(RangeType::Percent).page(SoundOptions.PAGE);
+            .label("Left and right").description("How far on their side the sounds go; 0: all in the middle")
+            .valueText(RangeType::Percent).page(SoundOptions.PAGE)
+            .enabledWhen(values -> !values.get(MONO));
     /** Nothing heard while no window of the game has the focus ({@link ISoundService#setMutedWithoutFocus}). */
     public static final Option<Boolean> MUTED_WITHOUT_FOCUS = Option.toggle("mightylib:sound.muted_without_focus", false)
             .label("Mute in the background").description("No sound while another window is used")

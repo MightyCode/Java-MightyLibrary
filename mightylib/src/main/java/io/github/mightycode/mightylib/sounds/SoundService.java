@@ -125,6 +125,7 @@ public final class SoundService implements ISoundService {
     // One per owner of placed sounds, or asked for by the game; forgotten with its owner
     private final List<SoundListener> listeners = new ArrayList<>();
     private float panStrength = DEFAULT_PAN_STRENGTH;
+    private boolean mono;
     private float masterVolume = 1;
     private boolean mutedWithoutFocus;
     // Read once by tick
@@ -630,10 +631,10 @@ public final class SoundService implements ISoundService {
             if (sound.target != null)
                 followTarget(sound, sound.target);
             sound.viewWidth = listener.viewWidth;
-            float gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
-            sound.side = SoundPlacement.Side(gap, sound.panWidth());
-            sound.distance = SoundPlacement.Distance(gap,
-                    SoundPlacement.Gap(listener.gapToY(sound.y), sound.height));
+            float gapX = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
+            float gapY = SoundPlacement.Gap(listener.gapToY(sound.y), sound.height);
+            sound.side = SoundPlacement.Side(listener.across(gapX, gapY), sound.panWidth());
+            sound.distance = SoundPlacement.Distance(gapX, gapY);
             sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius(), sound.range(),
                     sound.falloff);
         }
@@ -662,6 +663,23 @@ public final class SoundService implements ISoundService {
 
     @Override
     public float getPanStrength() { return panStrength; }
+
+    @Override
+    public void setMono(boolean mono) {
+        this.mono = mono;
+    }
+
+    @Override
+    public boolean isMono() { return mono; }
+
+    // What the voices are told: in mono every sound is one point in the middle, a stereo file mixed by the device
+    private boolean sentAsPoint(PlayedSound sound) {
+        return mono || sound.isPoint();
+    }
+
+    private float sentPan(PlayedSound sound) {
+        return mono ? 0 : sound.pan;
+    }
 
     // ---- Each tick ----
 
@@ -1106,7 +1124,9 @@ public final class SoundService implements ISoundService {
     }
 
     private void giveVoice(PlayedSound sound, int voice) {
-        device.setPan(voice, sound.isPoint(), sound.pan);
+        boolean asPoint = sentAsPoint(sound);
+        float pan = sentPan(sound);
+        device.setPan(voice, asPoint, pan);
         float pitch = sound.playedPitch();
         if (!device.play(voice, sound.buffer, (float) sound.played, sound.loop, sound.heard, pitch)) {
             end(sound);
@@ -1121,8 +1141,8 @@ public final class SoundService implements ISoundService {
         sound.sentVolume = sound.heard;
         sound.sentPitch = pitch;
         sound.sentLoop = sound.loop;
-        sound.sentAsPoint = sound.isPoint();
-        sound.sentPan = sound.pan;
+        sound.sentAsPoint = asPoint;
+        sound.sentPan = pan;
     }
 
     // Its voice is free at once; the sound keeps its position
@@ -1198,10 +1218,12 @@ public final class SoundService implements ISoundService {
                 device.setLoop(sound.voice, sound.loop);
                 sound.sentLoop = sound.loop;
             }
-            if (sound.pan != sound.sentPan || sound.isPoint() != sound.sentAsPoint) {
-                device.setPan(sound.voice, sound.isPoint(), sound.pan);
-                sound.sentPan = sound.pan;
-                sound.sentAsPoint = sound.isPoint();
+            boolean asPoint = sentAsPoint(sound);
+            float pan = sentPan(sound);
+            if (pan != sound.sentPan || asPoint != sound.sentAsPoint) {
+                device.setPan(sound.voice, asPoint, pan);
+                sound.sentPan = pan;
+                sound.sentAsPoint = asPoint;
             }
         }
     }
@@ -1490,6 +1512,7 @@ public final class SoundService implements ISoundService {
 
     private boolean startVoices(PlayedGroup group) {
         System.arraycopy(group.heard, 0, group.sent, 0, group.heard.length);
+        sendMono(group);
         return device.playTogether(group.voices, group.buffers, (float) group.played, group.loop, group.sent);
     }
 
@@ -1506,7 +1529,16 @@ public final class SoundService implements ISoundService {
         group.hasVoices = false;
     }
 
+    // As recorded, or each sound in the middle in mono
+    private void sendMono(PlayedGroup group) {
+        for (int voice : group.voices)
+            device.setPan(voice, mono, 0);
+        group.sentMono = mono;
+    }
+
     private void sendChanges(PlayedGroup group) {
+        if (group.sentMono != mono)
+            sendMono(group);
         for (int i = 0; i < group.voices.length; ++i) {
             if (group.heard[i] != group.sent[i]) {
                 device.setVolume(group.voices[i], group.heard[i]);

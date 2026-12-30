@@ -13,12 +13,12 @@ Platform.components = {
 
 function Platform:init()
     if self.saved.progress ~= nil then
-        self.route:restore(self.saved.running, self.saved.direction, self.saved.progress)
+        self.route:restore(self.saved.running, self.saved.direction, self.saved.progress, self.saved.wait)
     end
 end
 
 function Platform:keep()
-    self.saved.running, self.saved.direction, self.saved.progress = self.route:state()
+    self.saved.running, self.saved.direction, self.saved.progress, self.saved.wait = self.route:state()
 end
 
 function Platform:onSignal(name, value, sender)
