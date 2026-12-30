@@ -62,8 +62,8 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
     private static final Set<String> FIELDS = Set.of("emitters");
     private static final Set<String> EMITTER_FIELDS = Set.of("burst", "rate", "regular", "duration", "warmUp",
             "shape", "lifetime", "speed", "direction", "gravity", "drag", "size", "scale", "color", "alpha",
-            "rotation", "spin", "texture", "regions", "animation", "clip", "blend", "light", "layer", "space", "capacity", "whenFull",
-            "collision", "bounce", "then");
+            "rotation", "spin", "texture", "regions", "animation", "clip", "blend", "light", "layer", "space",
+            "capacity", "whenFull", "collision", "bounce", "then");
     private static final Pattern HEX_COLOR = Pattern.compile("#(?:[0-9a-fA-F]{2}){3,4}");
     private static final Set<String> COUPLE_FIELDS = Set.of("x", "y");
     private static final Map<String, Set<String>> SHAPE_FIELDS = Map.of(

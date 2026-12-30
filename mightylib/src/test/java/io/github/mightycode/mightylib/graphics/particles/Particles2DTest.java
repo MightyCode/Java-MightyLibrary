@@ -910,6 +910,18 @@ class Particles2DTest {
     }
 
     @Test
+    void aStreamGivesBirthAgainAfterAnAreaWithoutBounds() {
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().rate(1).lifetime(100)), 0, 0,
+                fill(0, 0));
+        stream.setRate(0).setFill(Float.MAX_VALUE, Float.MAX_VALUE);
+        run(1, TICK);
+        assertEquals(0, particles.aliveCount());
+        stream.setRate(1).setFill(10, 10);
+        run(1, TICK);
+        assertEquals(100, particles.aliveCount(), 40);
+    }
+
+    @Test
     void theAreasOfAnEmitterShareAGroupThatGrows() {
         ParticleEffectData effect = one(ParticleEmitter.builder().rate(1).regular().warmUp(4).lifetime(4));
         ParticleStream[] streams = new ParticleStream[5];

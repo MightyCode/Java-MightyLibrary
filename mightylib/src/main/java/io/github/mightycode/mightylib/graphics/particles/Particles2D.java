@@ -1109,7 +1109,8 @@ public final class Particles2D implements IUpdatableDisplayable {
     private void bornBefore(ParticleStream stream, ParticleStream.Run run, float seconds, float ended, float step) {
         ParticleEmitter emitter = run.state.emitter;
         double emitted = (double) RateOf(emitter, stream) * seconds;
-        if (emitted <= 0)
+        // Written so that NaN (a rate of 0 over an area without bounds) gives none
+        if (!(emitted > 0))
             return;
         double birth = firstBirth(run, LeftOut(emitted, emitter, stream.options));
         for (; birth <= emitted; birth += untilBirth(emitter))
@@ -1161,7 +1162,7 @@ public final class Particles2D implements IUpdatableDisplayable {
             float span = ends ? (float) left : seconds;
             lasts |= !ends;
             double emitted = (double) RateOf(emitter, stream) * span;
-            if (emitted <= 0)
+            if (!(emitted > 0))
                 continue;
             double birth = firstBirth(run, LeftOut(emitted, emitter, stream.options));
             double end = ends && emitter.isRegular() ? emitted + BIRTH_ROUNDING : emitted;
