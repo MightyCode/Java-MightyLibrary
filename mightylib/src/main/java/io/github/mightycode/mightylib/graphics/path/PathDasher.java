@@ -12,8 +12,8 @@ import io.github.mightycode.mightylib.utils.Logger;
  * starting point; a closed subpath inside a single dash stays closed. Each dash is an open subpath that keeps the
  * distances of the line ({@link Polylines#distance(int)}) and its corners, to be stroked with the caps of the line.
  * A dash of length 0 is a dot ({@link Polylines#isDot(int)}): a point with the direction of the line, drawn by its
- * round or square caps; as in SVG, there is none at the very end of a subpath. A dot of the polylines stays one when the
- * pattern is on there.
+ * round or square caps; as in SVG, there is none at the very end of a subpath. A dot of the polylines stays one when
+ * the pattern is on there.
  * <p>
  * Beyond {@link #MAX_DASHES} dashes, the line is drawn solid with a WARNING that names it. Reusable and
  * allocation-free once its arrays have grown; not thread-safe.
