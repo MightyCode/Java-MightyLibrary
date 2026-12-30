@@ -240,6 +240,7 @@ class ScriptBodyTest {
         Entity crawler = declared("crawler", 80, 148, 12, 12);
         ArcadeBody body = bodyOf(crawler);
         assertEquals(3, body.cornerCorrection());
+        assertEquals(90, body.maxFallSpeed());
 
         int[] range = walked(body);
         assertEquals(48, range[0], "against the wall");
@@ -308,6 +309,8 @@ class ScriptBodyTest {
                 + "actor or kinematic, not 'ghost'");
         fixture.assertDisabled(declared("badbox", 0, 0, 8, 8), "scripts/body/badbox.lua:2: components.body: box: 4 "
                 + "numbers {x, y, width, height}, got 3");
+        fixture.assertDisabled(declared("badfall", 0, 0, 8, 8), "scripts/body/badfall.lua:2: components.body: "
+                + "maxFallSpeed: Only an actor has a fastest fall");
         assertEquals(0, physics.bodies().size(), "nothing left in the physics");
 
         world.setPhysics(null);

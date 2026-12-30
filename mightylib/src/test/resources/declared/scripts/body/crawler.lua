@@ -1,7 +1,7 @@
 -- A walker of the ground: turns back at a wall, a closed door and an edge
 local Crawler = {}
 
-Crawler.components = { body = { categories = { "enemy" }, cornerCorrection = 3 } }
+Crawler.components = { body = { categories = { "enemy" }, cornerCorrection = 3, maxFallSpeed = 90 } }
 
 function Crawler:init()
     self.side = "right"

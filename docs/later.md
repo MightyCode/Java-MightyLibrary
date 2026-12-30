@@ -15,7 +15,6 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
 - **Fichier de réglages d'effets plein écran** : les ambiances d'une scène dans une ressource rechargée à chaud, lue par la même API publique (`ScreenEffectPreset`, `architecture/effets-ecran-2d.md`) ; modèle : `ParticleEffectData`.
-- **Vitesse maximale de chute d'un corps arcade** : `ArcadeBody.setMaxFallSpeed` (unités/s) et un champ du déclarable `body` en Lua, appliqués à chaque pas (exact quand un tick fait plusieurs pas). Le jeu la borne lui-même en attendant (`PlayerState.boundFall`, `Stone.fall`). Urgence faible.
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
