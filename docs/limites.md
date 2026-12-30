@@ -416,6 +416,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Historique de la console, suite** : commande déclarée « non gardée dans l'historique » (secret : mot de passe, jeton ; l'écueil de `q3history` d'ioquake3), à faire avec la première commande qui en prend un (réseau, rcon) ; recherche dans l'historique (Ctrl+R) si voulue.
 
 ## Démo (`architecture/demo.md`)
+- **Sélection perdue pendant la lecture de nombreuses parties** *(bug relevé)* : `GreenhouseMenu2DTest.manyGamesFillTheList` a échoué une fois dans la suite complète (la ligne choisie n'était plus la même pendant 502 images de lecture), et passe relancé seul ; cause non cherchée (le menu quand la liste se remplit sous une machine chargée, ou le test qui lit la ligne trop tôt).
 - **Groupe ou catégorie de scène dans le registre du moteur** (si un jeu le demande) : groupe, sorte et zones sont déclarés dans `DemoScenes`, `registry.scenes().register` ne les connaît pas ; le menu d'un jeu tiers qui veut ranger ses scènes porte sa propre table.
 - **Aide et zones dans la bibliothèque** (si un jeu le demande) : `DemoHelp` (panneau F1) et `DemoZones` (zones, commande `zone`, cadrage) vivent dans la démo ; le cadrage d'un rectangle par une `Camera2D` (`DemoZoneList.Frame`) est la partie qu'un jeu reprendrait.
 - **Aide d'une scène à seconde fenêtre** : `JavaPlatformer2D` et `PhysicsCrates2D` jouent dans une fenêtre 480 × 270 ; leur panneau `DemoHelp` est dans la fenêtre principale, et F1 n'agit que quand elle a le focus : un panneau dans la fenêtre du jeu si cela gêne.

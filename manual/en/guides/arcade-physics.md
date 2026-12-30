@@ -129,7 +129,8 @@ of its top. A body taken out of the world waits there, its route with it.
 The state of a follower is four values: [[api:RouteFollower#isRunning|isRunning()]],
 [[api:RouteFollower#direction|direction()]], [[api:RouteFollower#progress|progress()]] (the distance along the route)
 and [[api:RouteFollower#waitLeft|waitLeft()]] (the time left of the pause going on at a point). Save the ones you want
-and give them back to [[api:RouteFollower#restore(boolean,int,float,float)|restore]]. The points reached are read after the steps by [[api:ArcadeRouteMover#reachedCount|reachedCount()]] and
+and give them back to [[api:RouteFollower#restore(boolean,int,float,float)|restore]]. The points reached are read after
+the steps by [[api:ArcadeRouteMover#reachedCount|reachedCount()]] and
 [[api:ArcadeRouteMover#reached|reached(i)]], then [[api:ArcadeRouteMover#clearReached|clearReached()]].
 
 A step listener of your own ([[api:IArcadeStepListener]]) is the place of any move of the code that must follow the
