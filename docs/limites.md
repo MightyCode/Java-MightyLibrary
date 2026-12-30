@@ -35,7 +35,6 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Sortie mono** (Dualz, avant sa sortie ; urgence moyenne) : rien ne mélange en mono tout ce qu'on entend. `setPanStrength(0)` ramène au centre les sons placés, mais un fichier stéréo non placé (une musique) joue tel qu'enregistré. Cible : un réglage du service et une option du moteur (« Stereo » ou « Mono »), changeables pendant la lecture, utiles aussi à un joueur qui n'entend que d'une oreille. Contournement : l'option du jeu ne règle que la force du panoramique.
 - **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
 - **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
-- **Dernière variante jouée** : non oubliée par `RandomStreams.setSeed` ; après une nouvelle graine, la première variante tirée peut différer. Cible : l'oublier avec la graine si un jeu compare ses sons.
 - **Description d'un son** (`.sound`) : un mod la remplace en entier, il n'y ajoute pas une variante.
 - **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
 - **Courbe de volume, largeur du panoramique et côté donné** : absents de la description, donnés par l'appel seul.
@@ -60,7 +59,6 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Groupe de sons** (`playTogether`, musique) : ni hauteur ni changement de boucle pendant la lecture (ils ne tomberaient pas au même échantillon sur toutes les sources).
 - **Couches d'une musique** : à longueur commune, et points de boucle de la première seulement ; pas de couche plus courte qui boucle pour elle-même. Contournement : l'exporter à la longueur des autres.
 - **Reprise d'un morceau quitté à sa position** : absente, il reprend au début (sauf redemandé pendant son fondu de sortie).
-- **Musique en échec à cause d'un audio** (développement) : corriger l'audio seul ne la relance pas, ses couches ont été rendues avec l'échec. Contournement : relire le `.music`, ou la redemander après un arrêt. Cible : une donnée en échec relue quand le fichier d'une de ses dépendances change.
 - **Musique générée en code** : ce que le jeu change dans son flux s'entend jusqu'à 0,8 s plus tard (file déjà calculée). Contournement : le volume des couches, immédiat.
 - **Envelopper la musique** : pas de base prête (`ForwardingMusicService`) ; contournement : `wrap` et une classe du jeu qui transmet chaque méthode d'`IMusicService`.
 - **Suivre un `playOnce`** : il ne rend rien, une enveloppe ne sait pas s'il a été entendu (budget, `maxVoices`, `minInterval`). Contournement : `play` pour les sons à sous-titrer exactement.
@@ -92,6 +90,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Fenêtre agrandie** : ni cet état ni la place d'avant l'agrandissement ne sont retenus d'un lancement à l'autre.
 
 ## Ressources et chargement (`architecture/ressources-cpu.md`, `ressources-rechargement.md`, `ressources-gpu.md`)
+- **Donnée en échec, ce qui ne la relance pas** (développement) : le fichier d'une dépendance que rien n'enregistrait à la lecture (une musique qui nomme un son absent : « no sound … »), créé ensuite ; une donnée faite par le code (aucun fichier à relire) ; la commande `reload` donnée sur la seule dépendance. Contournement : relire la donnée elle-même.
 - **Fichier du joueur tenu ouvert par un autre programme** : le worker qui l'écrit attend jusqu'à 1 s, puis l'écriture échoue (WARNING).
 - **Écriture à l'arrêt et boucle bloquée** (`architecture/sauvegardes.md`) : si le thread de la boucle ne répond plus à la fin de la JVM (ou a lui-même appelé `System.exit`), la partie en cours n'est pas écrite ; seules les écritures déjà demandées aboutissent.
 - **Coût d'une écriture de partie** : le JSON est formé, mis en texte puis relu pour être vérifié, sur le thread principal (`SaveWriteBenchTest`, médiane une fois la JVM chaude) : 1 000 états d'entités 2,8 ms, 5 000 états 11 ms (0,65 Mio), 20 000 états 44 ms (2,6 Mio), un objet de 600 cases 1,5 ms ; 100 000 tuiles changées (3,9 Mio) environ 140 ms. La première écriture d'une JVM froide est bien plus lente (5 000 états : 85 ms). Au-delà de 5 000 états, elle prend plus d'une frame : écrire à un moment calme (pause, changement de salle). Cible si un jeu le demande : mettre en texte et vérifier sur un worker (l'arbre, seul à lire la partie, coûte 2 ms pour 20 000 états).

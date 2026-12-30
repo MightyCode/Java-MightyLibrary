@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.sounds;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.ResourceException;
+import io.github.mightycode.mightylib.resources.ResourceWatcher;
 import io.github.mightycode.mightylib.resources.sound.Music;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.resources.sound.MusicReader;
@@ -319,6 +320,34 @@ class MusicTest {
         bench.pump();
         assertTrue(bench.music("alone").isLoaded());
         assertEquals(20, bench.music("alone").duration());
+    }
+
+    // Its sound repaired while the game runs, the description untouched
+    @Test
+    void theRepairedSoundOfALayerRelaunchesTheMusic() throws Exception {
+        ToneDecoder.write(folder, "broken", "20 0");
+        compose(folder, "alone", "{\"layers\": [{\"name\": \"a\", \"sound\": \"broken\"}]}");
+        open();
+        MusicData music = load("alone");
+        assertTrue(music.hasFailed());
+
+        ResourceWatcher watcher = bench.resources.watcher();
+        watcher.configure(ResourceWatcher.Mode.POLLING, 50);
+        watcher.watchType(MusicData.class);
+        try {
+            // Its files are known to the watcher
+            Thread.sleep(1500);
+            ToneDecoder.write(folder, "broken", 20, 0, 20);
+            long end = System.currentTimeMillis() + 10_000;
+            while (!music.isLoaded() && System.currentTimeMillis() < end) {
+                bench.pump();
+                Thread.sleep(10);
+            }
+        } finally {
+            watcher.stop();
+        }
+        assertTrue(music.isLoaded());
+        assertEquals(20, music.duration());
     }
 
     // ---- Made by the code ----

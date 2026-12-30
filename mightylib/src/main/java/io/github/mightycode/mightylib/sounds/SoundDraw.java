@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.random.SeededRandom;
+import io.github.mightycode.mightylib.random.internal.RandomAccess;
 import io.github.mightycode.mightylib.resources.sound.SoundDescription;
 
 import java.util.List;
@@ -12,6 +14,11 @@ final class SoundDraw {
 
     SoundDraw(Random random) {
         this.random = random;
+    }
+
+    // Changes each time the generator goes back to a seed or a state; always the same for one of Java
+    int run() {
+        return random instanceof SeededRandom ? RandomAccess.seeded().runs((SeededRandom) random) : 0;
     }
 
     /**

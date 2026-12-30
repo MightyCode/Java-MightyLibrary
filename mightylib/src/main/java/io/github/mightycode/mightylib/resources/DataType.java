@@ -65,6 +65,10 @@ public abstract class DataType extends UUID implements LoadingElement {
     boolean urgent;
     // Added by addPreLoadedResource: no file to read again on reload
     boolean preloadedByCode;
+    // The files of the dependencies, near or far, this data had when it failed (its load, or its last reload): one that
+    // changes has it read again (ResourceWatcher). Empty once read again. An immutable list, replaced by the main thread,
+    // read by the one of the watcher
+    volatile List<String> failureSources = List.of();
     // Data waiting for this one to be loaded
     final List<DataType> waiters = new ArrayList<>();
     // Dependencies this data references (see DependencyGraph.acquire), released with the data

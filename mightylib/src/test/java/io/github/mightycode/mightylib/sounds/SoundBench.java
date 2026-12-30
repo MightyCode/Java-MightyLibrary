@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
+import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
@@ -29,7 +30,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // A sound service on the device without output, whose time is the one the test gives, with silent files of known
@@ -43,6 +43,7 @@ final class SoundBench implements AutoCloseable {
     static final String PLAIN = "full";
     // Of the draws of the variants
     private static final long SEED = 7;
+    final SeededRandom random = new SeededRandom(SEED);
     // Of a listener without camera, in units
     static final float VIEW_WIDTH = 100;
 
@@ -92,7 +93,7 @@ final class SoundBench implements AutoCloseable {
         resources = new Resources(method, 2, LoaderTestAccess.sources(folder),
                 List.of(loader, new MusicLoader()));
         service = new SoundService(resources, gainTree(), device, voices, () -> owner, () -> gamePaused,
-                () -> focused, cameras::get, () -> VIEW_WIDTH, new Random(SEED));
+                () -> focused, cameras::get, () -> VIEW_WIDTH, random);
         music = new MusicService(service, resources);
         resources.setSoundBuffers(service);
         resources.init();

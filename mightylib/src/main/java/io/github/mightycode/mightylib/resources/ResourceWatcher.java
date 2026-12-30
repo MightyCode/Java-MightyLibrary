@@ -12,6 +12,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -24,9 +25,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Hot reload on file change: when a source file of a selected, loaded data changes, the data is read again
- * (Resources.reload). Started with the engine in debug mode, off in release until the code or a command asks for it
- * (EngineConfig.setWatchResources, Resources.watcher(), command "watch", system property
- * mightylib.resources.watch): watching costs a thread and a stat per file (polling).
+ * (Resources.reload); one that failed is read again too when a file of a dependency it had changes. Started with the
+ * engine in debug mode, off in release until the code or a command asks for it (EngineConfig.setWatchResources,
+ * Resources.watcher(), command "watch", system property mightylib.resources.watch): watching costs a thread and a stat
+ * per file (polling).
  * <p>
  * Selections add up: a data is watched when any selection matches. Only data with a source file are watched
  * (not placeholders nor data created by the code). Modifications and creations reload; a deleted file is ignored.
@@ -144,17 +146,9 @@ public final class ResourceWatcher {
                 return;
 
             // Its file in every source on the disk, existing or not: one created in a higher source replaces it
-            for (String source : data.sourcePaths()) {
-                List<Path> candidates;
-                try {
-                    candidates = resources.sources().localCandidates(source);
-                } catch (IllegalArgumentException e) {
-                    // A source that is not a logical path (generated data): nothing to watch
-                    continue;
-                }
-                for (Path path : candidates)
-                    byPath.computeIfAbsent(path, p -> new ArrayList<>(1)).add(data);
-            }
+            watchSources(data, data.sourcePaths(), byPath);
+            // It released the dependencies it failed with: nothing else may watch their files
+            watchSources(data, data.failureSources, byPath);
         });
 
         dataByPath = byPath;
@@ -165,6 +159,20 @@ public final class ResourceWatcher {
         watched.addAll(directories);
         folders = directories;
         return watched;
+    }
+
+    private void watchSources(DataType data, List<String> sources, Map<Path, List<DataType>> byPath) {
+        for (String source : sources) {
+            List<Path> candidates;
+            try {
+                candidates = resources.sources().localCandidates(source);
+            } catch (IllegalArgumentException e) {
+                // A source that is not a logical path (generated data): nothing to watch
+                continue;
+            }
+            for (Path path : candidates)
+                byPath.computeIfAbsent(path, p -> new ArrayList<>(1)).add(data);
+        }
     }
 
     // The folders of every source on the disk (a classpath source in a jar is never watched)
@@ -220,11 +228,12 @@ public final class ResourceWatcher {
 
             List<DataType> data = byPath.get(file);
             if (data != null) {
-                for (DataType changed : data)
-                    waiting.put(changed, now);
+                for (DataType source : data)
+                    waiting.put(source, now);
             }
         }
 
+        List<DataType> changed = new ArrayList<>();
         Iterator<Map.Entry<DataType, Long>> entries = waiting.entrySet().iterator();
         while (entries.hasNext()) {
             Map.Entry<DataType, Long> entry = entries.next();
@@ -232,7 +241,16 @@ public final class ResourceWatcher {
                 continue;
 
             entries.remove();
-            DataType data = entry.getKey();
+            changed.add(entry.getKey());
+        }
+
+        // A failed dependency before what failed with it, which has its files and more: asked first, it is waited for
+        // (sizes read once: the main thread may replace a list during the sort)
+        Map<DataType, Integer> sizes = new HashMap<>();
+        for (DataType data : changed)
+            sizes.put(data, data.failureSources.size());
+        changed.sort(Comparator.comparingInt(sizes::get));
+        for (DataType data : changed) {
             Logger.Info(Logger.CATEGORY_RESOURCES, "Watch: source of " + data.getClass().getSimpleName() + " " + data.getDataName()
                     + " changed, reloading");
             //noinspection NonAtomicOperationOnVolatileField
