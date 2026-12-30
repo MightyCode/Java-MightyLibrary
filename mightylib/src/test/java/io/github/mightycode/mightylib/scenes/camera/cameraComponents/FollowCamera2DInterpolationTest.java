@@ -188,6 +188,30 @@ class FollowCamera2DInterpolationTest {
         follow.unload();
     }
 
+    // 10 pixels per unit: no float holds these positions exactly, and the same gap in pixels is not the same float from
+    // one tick to the next. The camera still follows exactly the target drawn
+    @Test
+    void theRoundingOfTheFloatsIsNotAChangeOfTheGap() {
+        camera.setPixelsPerUnit(10f);
+        camera.setPixelSnap(EPixelSnap.ON);
+        point.set(10f, 10f);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(target).setSmoothing(0.2f)
+                .snapToTarget();
+        for (int t = 1; t <= 400; ++t) {
+            point.x = Math.round(100f + 152f * time.fixedDeltaTime() * t) / 10f;
+            tick(follow);
+            // The camera first catches up with the speed of its target
+            if (t <= 60)
+                continue;
+            // Not on the way between the last two centers: a camera that takes it is seen
+            drawnPoint.set(point.x - 0.1f, point.y);
+            frame(1f);
+            float gap = follow.getShownCenter(new Vector2f()).x - point.x;
+            assertEquals(drawnPoint.x + gap, drawn().x, 1e-3f, "x drawn at tick " + t);
+        }
+        follow.unload();
+    }
+
     // Smoothed on a slowed world: between its last two centers by the time of that world, held where the last frame was
     // in its pause, as the world itself
     @Test

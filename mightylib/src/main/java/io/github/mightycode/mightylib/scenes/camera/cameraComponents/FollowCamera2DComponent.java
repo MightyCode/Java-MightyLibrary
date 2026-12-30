@@ -66,6 +66,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
     // The time set covers 90 % of the gap: exp(-time / tau) = 0.1
     private static final float LN_10 = (float) Math.log(10.0);
 
+    // Two gaps to the target closer than this, in pixels of the screen, are the same one: with 10 pixels per unit, the
+    // rounding of the floats alone makes them differ
+    private static final float SAME_GAP_PIXELS = 0.01f;
+
     private final Camera2D camera;
 
     private ITarget2D target;
@@ -405,8 +409,8 @@ public final class FollowCamera2DComponent implements IUpdatable {
         }
 
         drawnCenter.set(previousShown).lerp(tickShown, drawFraction.get(time, clock));
-        boolean keptX = previousTargetGap.x == targetGap.x;
-        boolean keptY = previousTargetGap.y == targetGap.y;
+        boolean keptX = isSameGap(previousTargetGap.x, targetGap.x, camera.getZoomLevelX());
+        boolean keptY = isSameGap(previousTargetGap.y, targetGap.y, camera.getZoomLevelY());
         if (keptX || keptY) {
             target.drawPosition(drawnAim);
             if (keptX)
@@ -416,6 +420,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
         }
         bound(drawnCenter);
         camera.setDrawnViewCenter(drawnCenter.x + shakeOffset.x, drawnCenter.y + shakeOffset.y);
+    }
+
+    private boolean isSameGap(float previous, float gap, float zoom) {
+        return Math.abs(gap - previous) * camera.getPixelsPerUnit() * zoom <= SAME_GAP_PIXELS;
     }
 
     // Updates the shake; true when the view must be set for it (a shake now or in the last view set)
