@@ -124,3 +124,30 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/hollow-wall-gaps`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-30)
+**Fait** : les sept étapes, un commit chacune sur `feature/hollow-wall-gaps`, plus une correction de test (`ScriptDeclarationsTest` liste les déclarables). Manques et notes d'Historia à jour, sans commit dans son dépôt (il a d'autres changements en cours).
+
+**Écarts au plan et raison**
+- Zones de découpe portées replacées à la fin d'`EntityWorld.update` **et** après la livraison des signaux : un signal peut déplacer un porteur.
+- `boxKind` redéfini dans `StackedArcadeGrid` et `CutoutArcadeGrid` seulement : dans `ArrayArcadeGrid` et `TileMapArcadeGrid`, le défaut rend déjà le bon genre.
+- Deux couches `ONE_WAY` dans une case : les boîtes des deux comptent ; deux cases entières n'en font qu'une.
+- Démo : la touche P, qui posait déjà la pierre, sert à la ramasser et à la poser ; la pierre (`CutoutStone`) est maintenant un seul objet, à corps cinématique sans catégorie, au lieu de deux zones allumées à tour de rôle. Ambiante de la zone `cutout` relevée (`DIM`) : sous l'ambiante sombre d'avant, la pièce noire ne se distinguait pas.
+- `MapObjectPoints.turnedOffset` : calcul du rectangle tourné sorti de `MapOccluderFactory`, commun aux deux fabriques.
+- `tiled-maps.md` inchangé : la page ne liste pas les fabriques.
+
+**Conséquences à connaître**
+- Un corps à cheval sur le reste du sol et la planche qui demande à descendre reste porté ; il descend une fois sur la planche seule. Dans une case percée, `dropThrough` peut donc répondre vrai sans descente.
+- `ambientLight` devient un nom de composant : une fonction de script d'entité de ce nom est refusée, comme pour `light`.
+
+**Vérifié**
+- Suite complète sur 761197680 : bibliothèque 5856 tests, un échec, la liste des déclarables ; Maven s'est arrêté là. Test corrigé et rejoué ; puis kit, démo et exemples du manuel lancés en entier, par groupes : aucun échec. Le reste de la bibliothèque n'a pas été rejoué après la correction, qui ne touche que ce test.
+- `manual.py build` et `python -m unittest discover -s tools/tests` (258) : passés.
+- `scenario.py`, scène `Lighting2D`, zone `cutout` : `light` (une zone, dessinée), mur fermé puis ouvert vus sur capture, `leakcheck Lighting2D` sans fuite, aucune erreur ni WARNING.
+- Pas lancés : `coverage.py` (le CI mesure le plancher), `analyse.py`.
+
+**À vérifier à la main**, scène `Lighting2D`, zone `cutout` (H, J, U : acteur ; P : pierre ; R : rayon)
+- pièce noire derrière le mur creux fermé (pierre posée loin) ; en passant avec la pierre, le trou s'ouvre sans retard ;
+- bord gauche de la pièce net à plusieurs zooms (molette), fondu régulier à droite ; le fond bleu reste noir dans la pièce, même près de la torche ;
+- acteur porté par les planches au bord du cercle, à chaque rayon, sans saut ;
+- pierre posée, déplacée au clic, ramassée : la zone la suit.
