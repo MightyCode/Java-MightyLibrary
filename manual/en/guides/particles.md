@@ -41,7 +41,8 @@ degrees, 0 to the right, 90 downwards.
 | `warmUp` | seconds already played when a stream starts, 10 at most: the rain already falls |
 | `shape` | where they are born: `point`, `circle` (`radius`), `rectangle` (`width`, `height`), `line` (`from`, `to`) |
 | `lifetime` | seconds, or `"infinite"` |
-| `speed`, `direction`, `gravity`, `drag` | how they move |
+| `speed`, `direction`, `drag` | how they move |
+| `gravity` | `{ "x": 0, "y": 400 }`; an axis can be `[min, max]`, so that each particle falls at its own pace |
 | `size`, `scale`, `rotation`, `spin` | their width, what multiplies it over their life, their turn |
 | `color`, `alpha` | `"#RRGGBB"` or `"#RRGGBBAA"`, it tints the image |
 | `texture`, `regions` | the image: a texture, or one of its regions `[x, y, width, height]` drawn at random |

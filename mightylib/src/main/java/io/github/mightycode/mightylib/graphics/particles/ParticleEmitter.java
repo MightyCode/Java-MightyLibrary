@@ -33,8 +33,8 @@ public final class ParticleEmitter {
     private final FloatRange lifetime;
     private final FloatRange speed;
     private final FloatRange direction;
-    private final float gravityX;
-    private final float gravityY;
+    private final FloatRange gravityX;
+    private final FloatRange gravityY;
     private final float drag;
     private final FloatRange size;
     private final FloatCurve scale;
@@ -142,13 +142,13 @@ public final class ParticleEmitter {
         return direction;
     }
 
-    /** In units per second squared. */
-    public float gravityX() {
+    /** The gravity of a particle, drawn at its birth, in units per second squared. */
+    public FloatRange gravityX() {
         return gravityX;
     }
 
-    /** In units per second squared, downwards. */
-    public float gravityY() {
+    /** The gravity of a particle, drawn at its birth, in units per second squared, downwards. */
+    public FloatRange gravityY() {
         return gravityY;
     }
 
@@ -314,8 +314,8 @@ public final class ParticleEmitter {
         private FloatRange lifetime = FloatRange.of(1);
         private FloatRange speed = FloatRange.of(0);
         private FloatRange direction;
-        private float gravityX;
-        private float gravityY;
+        private FloatRange gravityX = FloatRange.of(0);
+        private FloatRange gravityY = FloatRange.of(0);
         private float drag;
         private FloatRange size;
         private FloatCurve scale = FloatCurve.constant(1);
@@ -430,12 +430,20 @@ public final class ParticleEmitter {
             return this;
         }
 
-        /** In units per second squared, y downwards; none by default. */
+        /** {@link #gravity(FloatRange, FloatRange)} of the same gravity for every particle. */
         public Builder gravity(float x, float y) {
             if (!Float.isFinite(x) || !Float.isFinite(y))
                 throw new IllegalArgumentException("a finite gravity expected, got " + x + ", " + y);
-            gravityX = x;
-            gravityY = y;
+            return gravity(FloatRange.of(x), FloatRange.of(y));
+        }
+
+        /**
+         * The gravity of a particle, each axis drawn on its own at its birth: grains of dust that fall each at its own
+         * pace. In units per second squared, y downwards; none by default.
+         */
+        public Builder gravity(FloatRange x, FloatRange y) {
+            gravityX = Objects.requireNonNull(x, "x");
+            gravityY = Objects.requireNonNull(y, "y");
             return this;
         }
 

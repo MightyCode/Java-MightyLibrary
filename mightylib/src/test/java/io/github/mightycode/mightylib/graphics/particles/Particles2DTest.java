@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.FloatCurve;
+import io.github.mightycode.mightylib.utils.math.FloatRange;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,8 +22,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -687,6 +690,49 @@ class Particles2DTest {
         assertEquals(5, pool.layer);
         assertSame(pool, particles.drawOrder().get(1), "drawn at its new layer");
         assertEquals(0, alphaOf(pool.buffer, 0), "a constant color is computed again");
+    }
+
+    @Test
+    void theGravityOfAParticleIsDrawnAtItsBirthAndKept() {
+        ParticleEffectData data = one(ParticleEmitter.builder().burst(50).lifetime(100)
+                .gravity(FloatRange.of(-3, -1), FloatRange.of(10, 20)));
+        particles.burst(data, 0, 0);
+        particles.update(1);
+        ParticleBuffer buffer = buffer("main");
+        float[] speeds = new float[50];
+        Set<Float> distinct = new HashSet<>();
+        for (int i = 0; i < 50; ++i) {
+            speeds[i] = buffer.velocityY(i);
+            distinct.add(speeds[i]);
+            assertTrue(speeds[i] >= 10 && speeds[i] <= 20, "fall " + speeds[i]);
+            assertTrue(buffer.velocityX(i) >= -3 && buffer.velocityX(i) <= -1, "drift " + buffer.velocityX(i));
+        }
+        assertTrue(distinct.size() > 40, "each its own: " + distinct.size());
+
+        // The same at each step, and after a new version of the effect; the next particles take the new one
+        DataTypeTestAccess.takeReloadedContent(data, one(ParticleEmitter.builder().burst(50).lifetime(100)
+                .gravity(0, -100)));
+        particles.update(1);
+        particles.burst(data, 0, 0);
+        particles.update(1);
+        for (int i = 0; i < 50; ++i)
+            assertEquals(3 * speeds[i], buffer.velocityY(i), 1e-3f);
+        assertEquals(-100, buffer.velocityY(50), 1e-3f);
+    }
+
+    @Test
+    void aFixedGravityDrawsNothing() {
+        // The particles of an effect of fixed gravity stay the same from a seed
+        assertEquals(drawnAfter(ParticleEmitter.builder().burst(3)),
+                drawnAfter(ParticleEmitter.builder().burst(3).gravity(5, 100)));
+    }
+
+    // What the generator gives after a burst of this emitter, from the same seed
+    private long drawnAfter(ParticleEmitter.Builder emitter) {
+        Random random = new Random(42);
+        particles.setRandom(random);
+        particles.burst(one(emitter), 0, 0);
+        return random.nextLong();
     }
 
     private static int alphaOf(ParticleBuffer buffer, int index) {

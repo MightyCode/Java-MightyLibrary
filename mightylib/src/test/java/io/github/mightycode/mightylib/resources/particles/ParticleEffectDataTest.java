@@ -22,6 +22,7 @@ import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.FloatCurve;
+import io.github.mightycode.mightylib.utils.math.FloatRange;
 import io.github.mightycode.mightylib.utils.math.color.ColorGradient;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
@@ -136,6 +137,7 @@ class ParticleEffectDataTest {
                 + "\"splash\": {\"burst\": [3, 5], \"lifetime\": [0.2, 0.4], \"speed\": [20, 60],"
                 + " \"direction\": [-180, -90], \"alpha\": [[0, 1], [1, 0]], \"scale\": 2, \"drag\": 0.5,"
                 + " \"rotation\": 90, \"spin\": [-180, 180], \"bounce\": 0.25, \"layer\": -1, \"space\": \"frame\","
+                + " \"gravity\": {\"x\": [-5, 5], \"y\": [200, 400]},"
                 + " \"whenFull\": \"replaceOldest\", \"animation\": \"spark\", \"clip\": \"burn\"},"
                 + "\"ember\": {\"rate\": 12, \"regular\": true, "
                 + "\"duration\": 2, \"warmUp\": 3, \"lifetime\": \"infinite\","
@@ -156,6 +158,7 @@ class ParticleEffectDataTest {
                 .emitter("splash", ParticleEmitter.builder().burst(3, 5).lifetime(0.2f, 0.4f).speed(20, 60)
                         .direction(-2 * quarter, -quarter).alpha(FloatCurve.linear(1, 0)).scale(FloatCurve.constant(2))
                         .drag(0.5f).rotation(quarter, quarter).spin(-2 * quarter, 2 * quarter).bounce(0.25f).layer(-1)
+                        .gravity(FloatRange.of(-5, 5), FloatRange.of(200, 400))
                         .space(EParticleSpace.FRAME).whenFull(EWhenFull.REPLACE_OLDEST).animation("spark", "burn"))
                 .build();
         assertEquals(built.names(), read.names());
@@ -191,6 +194,8 @@ class ParticleEffectDataTest {
         refused("emitters.a.warmUp", one("\"rate\": 1, \"warmUp\": 60"));
         refused("emitters.a.gravity", one("\"burst\": 1, \"gravity\": [0, 1]"));
         refused("emitters.a.gravity.y", one("\"burst\": 1, \"gravity\": {\"x\": 0, \"y\": \"down\"}"));
+        refused("emitters.a.gravity.x", one("\"burst\": 1, \"gravity\": {\"x\": [2, 1], \"y\": 0}"));
+        refused("emitters.a.gravity.y[1]", one("\"burst\": 1, \"gravity\": {\"x\": 0, \"y\": [1, \"x\"]}"));
         refused("emitters.a.scale", one("\"burst\": 1, \"scale\": [1, 2]"));
         refused("emitters.a.scale", one("\"burst\": 1, \"scale\": 1e39"));
         refused("emitters.a.alpha[1]", one("\"burst\": 1, \"alpha\": [[0, 1], [1]]"));

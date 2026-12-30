@@ -14,7 +14,6 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
-- **Gravité des particules tirée au hasard** : `gravity` d'un émetteur en `[min, max]` par axe, tirée par particule comme `speed` ou `size` (poussière dont chaque grain tombe à son rythme). Le jeu met une gravité moyenne et fait varier la vitesse de départ en attendant. Urgence faible.
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
