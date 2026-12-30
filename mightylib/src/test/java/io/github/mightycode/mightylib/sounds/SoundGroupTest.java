@@ -68,6 +68,28 @@ class SoundGroupTest {
     }
 
     @Test
+    void inMonoTheyAreInTheMiddle() throws IOException {
+        open(4);
+        service.setMono(true);
+        ISoundGroup group = played(settings().loop());
+        assertEquals(ESoundState.PLAYING, group.state());
+        assertTrue(bench.device.placed[0], "mixed from their start");
+        assertTrue(bench.device.placed[1]);
+        service.setMono(false);
+        bench.tick(TICK);
+        assertFalse(bench.device.placed[0], "as recorded");
+        assertFalse(bench.device.placed[1]);
+        int changes = bench.device.changes;
+        bench.tick(TICK);
+        assertEquals(changes, bench.device.changes, "told once");
+        service.setMono(true);
+        bench.tick(TICK);
+        assertTrue(bench.device.placed[1], "changed while they play");
+        assertEquals(0, bench.device.pans[1]);
+        noProblem();
+    }
+
+    @Test
     void theyPlayAsOneAtTheirVolumes() throws IOException {
         open(4);
         ISoundGroup group = service.playTogether(settings().node("noise").loop());

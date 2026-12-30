@@ -150,6 +150,7 @@ class SoundsGenComTest {
         assertEquals(1, data.getJSONObject("listener").getDouble("x"));
         assertEquals(2, data.getJSONObject("listener").getDouble("y"));
         assertEquals(0.8, data.getDouble("panStrength"));
+        assertFalse(data.getBoolean("mono"));
         JSONObject sound = data.getJSONArray("sounds").getJSONObject(0);
         assertTrue(sound.getBoolean("placed"));
         assertEquals(5, sound.getJSONObject("position").getDouble("x"));

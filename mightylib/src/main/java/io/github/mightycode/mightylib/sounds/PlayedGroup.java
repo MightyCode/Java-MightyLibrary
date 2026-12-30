@@ -21,6 +21,7 @@ final class PlayedGroup implements ISoundGroup {
     // What is heard of each sound at this tick, and what its voice was told
     final float[] heard;
     final float[] sent;
+    boolean sentMono;
 
     // Of the first sound
     float duration;

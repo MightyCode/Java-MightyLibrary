@@ -178,7 +178,8 @@ public interface ISound {
 
     /**
      * The side it was heard on at the last tick, from -1 (left) to 1 (right), after {@link ISoundService#setPanStrength}:
-     * the one of its place, or the one given to it; 0 without either.
+     * the one of its place, or the one given to it; 0 without either. The same with {@link ISoundService#setMono}, for a
+     * caption that shows the side.
      */
     float pan();
 

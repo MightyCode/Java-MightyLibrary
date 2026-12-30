@@ -121,6 +121,39 @@ class SoundListenerTest {
         assertEquals(0, service.getPanStrength());
     }
 
+    @Test
+    void inMonoEverySoundIsInTheMiddleOfItsVoice() {
+        ISound placed = service.play(at(5, 0));
+        ISound recorded = service.play(loop(1));
+        bench.tick(TICK);
+        int voiceOfPlaced = ((PlayedSound) placed).voice;
+        int voiceOfRecorded = ((PlayedSound) recorded).voice;
+        assertFalse(service.isMono());
+        assertEquals(1, bench.device.pans[voiceOfPlaced], EPSILON);
+        assertFalse(bench.device.placed[voiceOfRecorded], "as recorded");
+
+        service.setMono(true);
+        ISound launchedAfter = service.play(loop(1));
+        bench.tick(TICK);
+        for (int voice = 0; voice < 3; ++voice) {
+            assertTrue(bench.device.placed[voice], "mixed by the device: voice " + voice);
+            assertEquals(0, bench.device.pans[voice]);
+        }
+        assertEquals(1, placed.pan(), EPSILON, "its side is still known");
+        assertEquals(0.5f, placed.distanceVolume(), EPSILON, "and its distance heard");
+        assertFalse(recorded.isPlaced());
+        assertFalse(launchedAfter.isPlaced());
+        int changes = bench.device.changes;
+        bench.tick(TICK);
+        assertEquals(changes, bench.device.changes, "told once");
+
+        service.setMono(false);
+        bench.tick(TICK);
+        assertEquals(1, bench.device.pans[voiceOfPlaced], EPSILON);
+        assertFalse(bench.device.placed[voiceOfRecorded]);
+        assertFalse(bench.device.placed[((PlayedSound) launchedAfter).voice]);
+    }
+
     // ---- A side given by the game ----
 
     @Test
