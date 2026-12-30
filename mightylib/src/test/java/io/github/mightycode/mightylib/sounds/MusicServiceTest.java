@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.sound.Music;
@@ -701,6 +702,30 @@ class MusicServiceTest {
             last = music.position();
         }
         assertEquals(at + 1, last, 0.03);
+    }
+
+    // The one that plays, then the next one
+    @Test
+    void theMusicFollowsItsClock() throws Exception {
+        openLoaded(8);
+        bench.service.setNodePitchFollowsGameTime("full", true);
+        ManualClock clock = new ManualClock();
+        clock.setScale(0.5f);
+        music.play(CAVE);
+        run(1);
+        music.setClock(clock);
+        bench.tick(TICK);
+        double at = music.position();
+        run(1);
+        assertEquals(at + 0.5, music.position(), 0.05);
+        music.stop(0);
+        music.play(CAVE);
+        run(1);
+        assertEquals(0.5, music.position(), 0.05);
+        music.setClock(null);
+        at = music.position();
+        run(1);
+        assertEquals(at + 1, music.position(), 0.05);
     }
 
     @Test

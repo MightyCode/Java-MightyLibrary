@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 
 import java.util.Arrays;
@@ -22,7 +23,9 @@ final class PlayedGroup implements ISoundGroup {
     final float[] heard;
     final float[] sent;
     boolean sentMono;
-    // The speed of the time of the game heard now, and what the voices were told
+    // Whose pause and speed it follows, null for the time of the game
+    IClock clock;
+    // The speed of that time heard now, and what the voices were told
     float timePitch = 1;
     float sentPitch;
 
@@ -57,6 +60,7 @@ final class PlayedGroup implements ISoundGroup {
         sounds = List.copyOf(settings.sounds());
         loop = settings.isLooping();
         acrossScenes = settings.isAcrossScenes();
+        clock = settings.clock();
         int count = sounds.size();
         voices = new int[count];
         buffers = new int[count];
@@ -116,6 +120,9 @@ final class PlayedGroup implements ISoundGroup {
 
     @Override
     public float pitch() { return timePitch; }
+
+    @Override
+    public void setClock(IClock clock) { this.clock = clock; }
 
     @Override
     public PlayedGroup setVolume(int index, float volume) {

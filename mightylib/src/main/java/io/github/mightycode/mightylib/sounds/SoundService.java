@@ -914,8 +914,6 @@ public final class SoundService implements ISoundService {
         gamePaused = paused;
         followGame(sounds);
         followGame(onces);
-        for (int i = 0; i < groups.size(); ++i)
-            followGame(groups.get(i));
     }
 
     private void followGame(List<PlayedSound> list) {
@@ -1353,7 +1351,7 @@ public final class SoundService implements ISoundService {
         group.started = false;
         group.paused = false;
         group.gamePaused = false;
-        group.launchedInPause = gamePausedNow.getAsBoolean();
+        group.launchedInPause = group.clock != null ? group.clock.isPaused() : gamePausedNow.getAsBoolean();
         group.resumed = false;
         group.played = 0;
         group.forgetBuffers();
@@ -1422,10 +1420,15 @@ public final class SoundService implements ISoundService {
         }
     }
 
+    private boolean isTimePaused(PlayedGroup group) {
+        return group.clock != null ? group.clock.isPaused() : gamePaused;
+    }
+
+    // At each tick: its clock may be another one
     private void followGame(PlayedGroup group) {
-        if (group.ended)
-            return;
-        if (gamePaused && !group.launchedInPause && nodeFollowsGameTime(group.node)) {
+        if (isTimePaused(group) && !group.launchedInPause && nodeFollowsGameTime(group.node)) {
+            if (group.gamePaused)
+                return;
             group.gamePaused = true;
             takeVoices(group);
         } else if (group.gamePaused) {
@@ -1438,9 +1441,11 @@ public final class SoundService implements ISoundService {
         for (int i = 0; i < groups.size(); ++i) {
             PlayedGroup group = groups.get(i);
             // The next pause holds it as the others
-            if (!gamePaused)
+            if (!isTimePaused(group))
                 group.launchedInPause = false;
-            group.timePitch = timePitch(group.node, gameSpeed);
+            if (!group.ended)
+                followGame(group);
+            group.timePitch = timePitch(group.node, group.clock != null ? group.clock.speed() : gameSpeed);
             if (group.ended || group.isHeld())
                 continue;
             boolean resumed = group.resumed;

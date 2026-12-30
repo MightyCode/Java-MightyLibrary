@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
@@ -102,6 +103,35 @@ class SoundGroupTest {
         bench.tick(TICK);
         assertEquals(1, group.pitch());
         assertEquals(1, bench.device.pitches[0]);
+    }
+
+    // A clock given with the settings, or while they play
+    @Test
+    void theyFollowTheirClock() throws IOException {
+        open(4);
+        service.setNodePitchFollowsGameTime(PLAIN, true);
+        service.setNodeFollowsGameTime(PLAIN, true);
+        ManualClock clock = new ManualClock();
+        ISoundGroup group = played(settings().loop().clock(clock));
+        clock.setPaused(true);
+        bench.tick(TICK);
+        assertEquals(ESoundState.PAUSED, group.state());
+        clock.setPaused(false);
+        clock.setScale(0.5f);
+        service.setGameSpeed(2);
+        bench.tick(TICK);
+        assertEquals(ESoundState.PLAYING, group.state());
+        assertEquals(0.5f, group.pitch());
+
+        group.setClock(null);
+        bench.tick(TICK);
+        assertEquals(2, group.pitch(), "the time of the game again");
+        clock.setPaused(true);
+        bench.tick(TICK);
+        assertEquals(ESoundState.PLAYING, group.state());
+        group.setClock(clock);
+        bench.tick(TICK);
+        assertEquals(ESoundState.PAUSED, group.state());
     }
 
     @Test

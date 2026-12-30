@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.Music;
@@ -142,6 +143,8 @@ public final class MusicService implements IMusicService {
     // In place of the current one once it is loaded; null for none
     private Request request;
     private boolean paused;
+    // Null for the time of the game
+    private IClock clock;
     private long holds;
     // The names that are no music and those that failed, each reported once
     private final Set<String> reported = new HashSet<>();
@@ -330,6 +333,13 @@ public final class MusicService implements IMusicService {
     public boolean isPaused() { return paused; }
 
     @Override
+    public void setClock(IClock clock) {
+        this.clock = clock;
+        for (Piece piece : pieces)
+            piece.group.setClock(clock);
+    }
+
+    @Override
     public void stop() {
         leaveAll(OWN_FADE);
     }
@@ -434,7 +444,7 @@ public final class MusicService implements IMusicService {
         piece.left = new float[layers.size()];
         piece.position = position;
         SoundGroupSettings settings = new SoundGroupSettings().node(node(music)).loop(music.isLooping())
-                .startAt((float) position).acrossScenes();
+                .startAt((float) position).acrossScenes().clock(clock);
         for (int i = 0; i < layers.size(); ++i) {
             piece.setTarget(i, music.mixVolume(piece.mix, i), 0);
             settings.sound(layers.get(i), piece.volume(i));
