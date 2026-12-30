@@ -330,8 +330,10 @@ class GreenhouseMenu2DTest {
             if (menu.games().lines().isEmpty())
                 continue;
             if (row == null) {
-                runner.engine().run(() -> menu.group().select(list));
-                press(GLFW_KEY_DOWN, GLFW_KEY_DOWN);
+                // By the keys, as a player: a selection made by the code is not told to the menu, which puts it back
+                // on its button as soon as a game read in between changes the list
+                press(GLFW_KEY_LEFT, GLFW_KEY_DOWN, GLFW_KEY_DOWN);
+                assertSame(list, menu.group().selected());
                 row = rowSelected();
             }
             if (!row.equals(rowSelected()))
