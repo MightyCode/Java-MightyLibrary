@@ -89,7 +89,30 @@ A [[api:ScreenEffectPreset]] gives values to parameters, both found by their nam
 applies them at once. A parameter the preset does not name keeps its value, and a new preset takes over a fade from
 where it is. [[api:ScreenEffects2D#setCurve|setCurve]] chooses the curve.
 
-A value may also change at each tick, beside the presets:
+### An ambiance in a file
+
+An ambiance is a matter of trial and error: put it in a file `.screeneffects`, anywhere in your resources, and it is a
+resource named by its file name.
+
+[[example:assets/ambiance/screeneffects/danger.screeneffects]]
+
+The effects are found by their name, then the parameters. A value is a number, a vector `[x, y]` of 2 to 4 numbers, a
+color `"#RRGGBB"` or `"#RRGGBBAA"`, or the name of the texture of a table. That texture is loaded along with the
+preset: your batch lists the preset only.
+
+[[example:AmbianceRoom#presetFile]]
+
+[[api:ScreenEffects2D#transitionTo(ScreenEffectPresetData,float)|transitionTo]] takes the
+[[api:ScreenEffectPresetData]] as it takes a preset. The chain then follows the file: save it while the game runs in
+debug mode, and the ambiance on the screen takes its new values at once. A parameter you remove from the file keeps its
+value until another preset names it.
+
+The file sets values only. Your code still chooses the effects and their order, and a value for an effect that the
+chain does not have is left out with a warning.
+
+### A value that moves
+
+A value may change at each tick, beside the presets:
 
 [[example:AmbianceRoom#update]]
 

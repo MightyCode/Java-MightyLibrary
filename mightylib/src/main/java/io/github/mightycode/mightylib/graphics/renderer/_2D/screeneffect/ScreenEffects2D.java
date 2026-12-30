@@ -16,11 +16,10 @@ import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.screeneffect.ScreenEffectPresetData;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.lwjgl.opengl.GL11;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -37,8 +36,6 @@ public final class ScreenEffects2D {
         ScreenEffectAccess.setEffects(new Access());
     }
 
-    private static final int MAX_PRESETS = 32;
-
     private final IView view;
     // The surface of the view: read by the first pass, written by the last one
     private final FrameBuffer surface;
@@ -46,10 +43,7 @@ public final class ScreenEffects2D {
     private final ScreenEffectPasses passes = new ScreenEffectPasses();
     private final Predicate<ScreenEffect2D> ready = ScreenEffect2D::ready;
     private final ScreenEffectFade fade = new ScreenEffectFade();
-    private ScreenEffectPreset preset;
-    // The presets applied, one per name, the last applied at the end
-    private final List<ScreenEffectPreset> presets = new ArrayList<>();
-    private final List<ScreenEffectPreset> readOnlyPresets = Collections.unmodifiableList(presets);
+    private final ScreenEffectPresets presets = new ScreenEffectPresets();
     private boolean enabled = true;
     private IClock clock;
 
@@ -155,23 +149,29 @@ public final class ScreenEffects2D {
      * @throws IllegalStateException when this chain was released with its view
      */
     public ScreenEffects2D transitionTo(ScreenEffectPreset preset, float seconds) {
-        checkAlive();
-        Objects.requireNonNull(preset, "preset");
-        fade.start(effects, preset, seconds);
-        this.preset = preset;
-        remember(preset);
-        return this;
+        return apply(Objects.requireNonNull(preset, "preset"), null, seconds);
     }
 
-    private void remember(ScreenEffectPreset applied) {
-        for (int i = presets.size() - 1; i >= 0; --i) {
-            if (presets.get(i).name().equals(applied.name()))
-                presets.remove(i);
-        }
-        // A game that makes a preset of another name each time keeps the last ones
-        if (presets.size() == MAX_PRESETS)
-            presets.remove(0);
-        presets.add(applied);
+    /**
+     * Applies the preset of a resource (a file .screeneffects), as {@link #transitionTo(ScreenEffectPreset, float)}.
+     * While it is the last one applied, the chain follows its file: the values a reload changed are given at once,
+     * without a fade, at the next tick; a parameter taken out of the file keeps its value.
+     * @throws IllegalArgumentException when the resource is not loaded, or failed to
+     * @throws IllegalStateException when this chain was released with its view
+     */
+    public ScreenEffects2D transitionTo(ScreenEffectPresetData preset, float seconds) {
+        if (preset.preset() == null)
+            throw new IllegalArgumentException("the preset of screen effects '" + preset.getDataName()
+                    + (preset.hasFailed() ? "' failed to load" : "' is not loaded"));
+        return apply(preset.preset(), preset, seconds);
+    }
+
+    // data: the resource of the preset, null when the game made it
+    private ScreenEffects2D apply(ScreenEffectPreset preset, ScreenEffectPresetData data, float seconds) {
+        checkAlive();
+        fade.start(effects, preset, seconds);
+        presets.applied(preset, data);
+        return this;
     }
 
     /** The curve of the fades started from now on (linear by default). */
@@ -187,12 +187,12 @@ public final class ScreenEffects2D {
 
     /** The last preset applied, null when none was. */
     public ScreenEffectPreset preset() {
-        return preset;
+        return presets.last();
     }
 
     /** The presets applied so far, one per name (the 32 last ones), the last applied at the end; read only. */
     public List<ScreenEffectPreset> presets() {
-        return readOnlyPresets;
+        return presets.all();
     }
 
     // ---- Image ----
@@ -452,6 +452,10 @@ public final class ScreenEffects2D {
 
         if (clock == null)
             clock = view.engine().time().game();
+        // Whatever the clock: the file is seen while the game is paused too
+        ScreenEffectPreset reloaded = presets.reloaded();
+        if (reloaded != null)
+            fade.start(effects, reloaded, 0f);
         float seconds = clock.delta();
         fade.update(seconds);
         for (int i = 0; i < effects.size(); ++i)

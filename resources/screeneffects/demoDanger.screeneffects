@@ -1,0 +1,7 @@
+{
+    "effects": {
+        "bloom": {"strength": 1.2},
+        "grading": {"lut": "demoEmber", "intensity": 1},
+        "vignette": {"radius": 0.35, "softness": 0.9, "color": "#260000"}
+    }
+}

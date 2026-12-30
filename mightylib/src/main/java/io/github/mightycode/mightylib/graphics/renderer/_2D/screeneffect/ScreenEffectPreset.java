@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -10,7 +11,8 @@ import java.util.Objects;
  * A named set of values for the parameters of the effects of a chain (an ambiance): each value is given to a
  * parameter of an effect, both found by their name when the preset is applied
  * ({@link ScreenEffects2D#transitionTo}). A parameter the preset does not name keeps its value. The values are
- * copied when the preset is applied: changing it afterwards changes nothing until it is applied again.
+ * copied when the preset is applied: changing it afterwards changes nothing until it is applied again. A file
+ * .screeneffects gives one too ({@link io.github.mightycode.mightylib.resources.screeneffect.ScreenEffectPresetData}).
  */
 public final class ScreenEffectPreset {
     private final String name;
@@ -117,6 +119,21 @@ public final class ScreenEffectPreset {
     /** The texture of the value at this index, null when it is not a table. */
     public String texture(int index) {
         return entries.get(index).texture;
+    }
+
+    // True when both give the same values to the same parameters, whatever their names and their order
+    boolean sameValues(ScreenEffectPreset other) {
+        if (entries.size() != other.entries.size())
+            return false;
+        for (Entry entry : entries) {
+            int index = other.indexOf(entry.effect, entry.parameter);
+            if (index == -1)
+                return false;
+            Entry its = other.entries.get(index);
+            if (!Objects.equals(entry.texture, its.texture) || !Arrays.equals(entry.values, its.values))
+                return false;
+        }
+        return true;
     }
 
     private static final class Entry {

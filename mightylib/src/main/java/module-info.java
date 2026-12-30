@@ -50,6 +50,7 @@
  * <li>{@link io.github.mightycode.mightylib.resources.map.tiled}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.models}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.particles}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.screeneffect}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.script}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
@@ -167,6 +168,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.resources.map.tiled;
     exports io.github.mightycode.mightylib.resources.models;
     exports io.github.mightycode.mightylib.resources.particles;
+    exports io.github.mightycode.mightylib.resources.screeneffect;
     exports io.github.mightycode.mightylib.resources.script;
     exports io.github.mightycode.mightylib.resources.sound;
     exports io.github.mightycode.mightylib.resources.sound.decoder;
