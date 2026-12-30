@@ -22,7 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The camera that follows drawn between two ticks: stuck = exactly the target drawn, otherwise between its last two
- * centers shown by the time of its clock (smoothed, on a slowed or paused world, still in its dead zone whatever its target), the bounds kept,
+ * centers shown by the time of its clock (smoothed, on a slowed or paused world, still in its dead zone whatever its
+ * target), each axis on its own (a runner that jumps does not tremble by a pixel), the bounds kept,
  * a snap or a new target without trail, the position kept by the camera that of the tick, nothing without
  * interpolation, nothing drawn once unloaded.
  */
@@ -118,6 +119,72 @@ class FollowCamera2DInterpolationTest {
         drawnPoint.set(20.25f, 8.4375f);
         frame(0.25f);
         assertEquals(shown1 + (shown2 - shown1) * 0.25f, drawn().x, EPSILON);
+        follow.unload();
+    }
+
+    // Each axis on its own: stuck to its target in x while its gap changes in y (smoothed, then held by the edge of the
+    // room), the camera stays exactly on the target drawn in x
+    @Test
+    void anAxisFollowsTheTargetDrawnWhateverTheOtherDoes() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(target).setSmoothing(0f, 0.2f)
+                .snapToTarget();
+        float shown1 = follow.getShownCenter(new Vector2f()).y;
+        point.set(20f, 10f);
+        tick(follow);
+        float shown2 = follow.getShownCenter(new Vector2f()).y;
+        drawnPoint.set(18f, 9f);
+        frame(0.25f);
+        assertVector(18f, shown1 + (shown2 - shown1) * 0.25f, drawn());
+
+        follow.setSmoothing(0f).setBounds(0, 0, 100, 16.875f);
+        point.set(22f, 7f);
+        tick(follow);
+        drawnPoint.set(20.5f, 9f);
+        frame(0.25f);
+        assertEquals(20.5f, drawn().x, EPSILON);
+        follow.unload();
+    }
+
+    // To the pixel of the world, 16 per unit
+    private static void toPixel(Vector2f point) {
+        point.set(Math.round(point.x * 16f) / 16f, Math.round(point.y * 16f) / 16f);
+    }
+
+    // A run at a steady speed with jumps, smoothed, 165 frames per second, the view and the target on whole pixels: the
+    // target drawn is rounded from the exact move, which the way between two rounded centers does not give. Once the
+    // camera runs as fast as its target, the target does not move by a pixel in x on the screen
+    @Test
+    void aRunnerThatJumpsDoesNotTrembleOnTheScreen() {
+        camera.setPixelSnap(EPixelSnap.ON);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(target).setSmoothing(0.2f)
+                .snapToTarget();
+        float seconds = time.fixedDeltaTime();
+        Vector2f start = new Vector2f(point), exact = new Vector2f(point), previous = new Vector2f();
+        long frameNanos = 1_000_000_000L / 165, nextFrame = frameNanos;
+        int warmUp = 60, jump = 40, moves = 0;
+        float screenX = Float.NaN;
+        for (int t = 1; t <= warmUp + 3 * jump; ++t) {
+            now.set(t * tickNanos);
+            MainUtilsAccess.time().tick(time);
+            previous.set(exact);
+            float inJump = t <= warmUp ? 0f : (float) ((t - warmUp) % jump) / jump;
+            exact.set(start.x + 9.5f * t * seconds, start.y - 4f * 4f * inJump * (1f - inJump));
+            point.set(exact);
+            toPixel(point);
+            follow.follow(seconds);
+            for (; nextFrame < (t + 1) * tickNanos; nextFrame += frameNanos) {
+                now.set(nextFrame);
+                MainUtilsAccess.time().beginFrame(time, true);
+                previous.lerp(exact, time.tickFraction(), drawnPoint);
+                toPixel(drawnPoint);
+                camera.prepareFrame();
+                float x = Math.round(camera.worldToScreen(drawnPoint.x, drawnPoint.y, new Vector2f()).x);
+                if (t > warmUp && x != screenX && !Float.isNaN(screenX))
+                    ++moves;
+                screenX = x;
+            }
+        }
+        assertEquals(0, moves, "moves of the runner in x on the screen");
         follow.unload();
     }
 

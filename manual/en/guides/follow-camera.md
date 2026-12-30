@@ -28,7 +28,8 @@ this tick, never the one of the tick before. It counts in the units of its camer
    drawn point of the body or the entity, [[api:Entity#drawPosition(Vector2f)|Entity.drawPosition]]); a target that
    gives only `position` is shown at the state of the tick while its sprite moves on. A camera that smooths, waits
    in its dead zone or stops at a bound goes from its position of the last tick to the one of this tick, and holds
-   where it is in a pause of its clock.
+   where it is in a pause of its clock. Each axis does one or the other on its own: a player that runs and jumps
+   stays still in width on the screen.
 2. **Dead zone**: [[api:FollowCamera2DComponent#setDeadZone|setDeadZone]] is a rectangle centered on the view, in parts
    of the view: `(0.1, 0.2)` is 10 % of its width and 20 % of its height. The target moves in it without moving the
    camera: a small step or a jump does not shake the view.
