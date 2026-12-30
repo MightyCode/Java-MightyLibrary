@@ -307,6 +307,41 @@ class SoundListenerTest {
         assertEquals(new Vector2f(60, 40), position(listener));
     }
 
+    // The side is the one of the screen: turned by a quarter, what is above in the world is seen on a side
+    @Test
+    void theSideFollowsTheRotationOfTheCamera() {
+        Camera2D camera = bench.camera("scene", 40, 20);
+        ISoundListener listener = service.getListener().setPosition(0, 0);
+        ISound right = service.play(at(4, 0));
+        ISound below = service.play(at(0, 4));
+        ISound wide = service.play(at(8, 4).size(10, 2));
+        float[][] sides = {{0, 0.8f, 0, 0.6f}, {(float) Math.PI / 2, 0, -0.8f, -0.6f},
+                {(float) Math.PI, -0.8f, 0, -0.6f}, {(float) -Math.PI / 6, 0.8f * (float) Math.cos(Math.PI / 6), 0.4f,
+                0.6f * (float) Math.cos(Math.PI / 6) + 0.3f}};
+        Vector2f center = new Vector2f();
+        Vector2f onScreen = new Vector2f();
+        for (float[] expected : sides) {
+            camera.setRotation(expected[0]);
+            bench.tick(TICK);
+            assertEquals(expected[1], right.pan(), EPSILON);
+            assertEquals(expected[2], below.pan(), EPSILON);
+            assertEquals(expected[3], wide.pan(), EPSILON, "from its nearest point");
+            assertEquals(4, below.distance(), EPSILON, "the distance does not turn");
+            // As the camera draws them
+            camera.worldToScreen(0, 0, center);
+            camera.worldToScreen(4, 0, onScreen);
+            assertEquals(Math.signum(Math.round(onScreen.x - center.x)), Math.signum(Math.round(right.pan() * 100)));
+            camera.worldToScreen(0, 4, onScreen);
+            assertEquals(Math.signum(Math.round(onScreen.x - center.x)), Math.signum(Math.round(below.pan() * 100)));
+        }
+
+        // The point of the world shown in the middle of the screen
+        listener.followCamera();
+        bench.tick(TICK);
+        assertTrue(position(listener).distance(camera.screenToWorld(240, 135, center)) < 1e-3f, position(listener)
+                + " and not " + center);
+    }
+
     @Test
     void theListenerOfAnEndedSceneIsForgotten() {
         ISoundListener listener = service.getListener().setPosition(3, 0);

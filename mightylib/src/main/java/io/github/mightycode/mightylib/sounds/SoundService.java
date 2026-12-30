@@ -630,10 +630,10 @@ public final class SoundService implements ISoundService {
             if (sound.target != null)
                 followTarget(sound, sound.target);
             sound.viewWidth = listener.viewWidth;
-            float gap = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
-            sound.side = SoundPlacement.Side(gap, sound.panWidth());
-            sound.distance = SoundPlacement.Distance(gap,
-                    SoundPlacement.Gap(listener.gapToY(sound.y), sound.height));
+            float gapX = SoundPlacement.Gap(listener.gapToX(sound.x), sound.width);
+            float gapY = SoundPlacement.Gap(listener.gapToY(sound.y), sound.height);
+            sound.side = SoundPlacement.Side(listener.across(gapX, gapY), sound.panWidth());
+            sound.distance = SoundPlacement.Distance(gapX, gapY);
             sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius(), sound.range(),
                     sound.falloff);
         }

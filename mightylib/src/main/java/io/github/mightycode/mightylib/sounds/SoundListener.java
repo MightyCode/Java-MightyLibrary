@@ -13,6 +13,9 @@ final class SoundListener implements ISoundListener {
     Object owner;
     // In units, without the zoom of the camera; the last known one while there is no camera
     float viewWidth;
+    // The horizontal axis of the view in the world, the last known one too
+    private float axisX = 1;
+    private float axisY;
 
     private final Vector2f position = new Vector2f();
     private final Vector2f read = new Vector2f();
@@ -32,8 +35,16 @@ final class SoundListener implements ISoundListener {
             float width = camera.getViewWidth() * camera.getZoomLevelX();
             if (width > 0)
                 viewWidth = width;
-            if (onCamera)
+            float rotation = camera.getRotation();
+            float cos = (float) Math.cos(rotation);
+            float sin = (float) Math.sin(rotation);
+            axisX = cos;
+            axisY = -sin;
+            if (onCamera) {
+                // The center kept by the camera ignores its rotation, which turns the world around its origin
                 camera.getViewCenter(position);
+                position.set(cos * position.x + sin * position.y, cos * position.y - sin * position.x);
+            }
         }
         ITarget2D followed = target;
         if (followed == null)
@@ -54,6 +65,11 @@ final class SoundListener implements ISoundListener {
 
     float gapToY(float y) {
         return y - position.y;
+    }
+
+    // The part of a gap of the world that the player sees along the width of the view
+    float across(float gapX, float gapY) {
+        return gapX * axisX + gapY * axisY;
     }
 
     void forget() {
