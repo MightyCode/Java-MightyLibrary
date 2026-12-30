@@ -147,6 +147,9 @@ public final class ArcadeBodyComponent extends EntityComponent {
         if (!solid && body.isInWorld())
             physics.remove(body);
         body.setUserData(entity);
+        // A scale the game gave to the body alone is kept
+        if (entity.timeScale() != 1)
+            scaleTime(entity.timeScale());
         for (ArcadeBody part : parts)
             joinPart(part, entity);
         if (solid || bodyPlaces)
@@ -192,6 +195,12 @@ public final class ArcadeBodyComponent extends EntityComponent {
     public void follow() {
         if (body != null && body.isInWorld() && entity() != null)
             copyBox();
+    }
+
+    // The time of the entity; its parts move with the body
+    void scaleTime(float scale) {
+        if (body != null)
+            body.setTimeScale(scale);
     }
 
     // The drawn position of the entity by its body in the physics world; false without it (out unchanged)

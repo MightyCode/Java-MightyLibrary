@@ -54,6 +54,8 @@ public final class ArcadeBody {
     float gravityScale;
     // Fastest speed downward of an actor, in units per second (infinite: none)
     float maxFallSpeed = Float.POSITIVE_INFINITY;
+    // Multiplies the time of each step for this body alone
+    private float timeScale = 1;
     float restitution;
     // Height of the steps an actor walks up and down, in physics pixels (0: none)
     int stepHeight;
@@ -404,6 +406,26 @@ public final class ArcadeBody {
 
     public ArcadeBody setGravityScale(float gravityScale) {
         this.gravityScale = gravityScale;
+        return this;
+    }
+
+    /** The speed of the time of this body alone, 1 by default ({@link #setTimeScale}). */
+    public float timeScale() {
+        return timeScale;
+    }
+
+    /**
+     * Slows down or speeds up this body alone: its velocity and its gravity act over the time of the step times this
+     * scale, so an actor at 0.5 follows about the same path in twice the time. At 0 it no longer moves by itself (its
+     * velocity is kept), while a solid still pushes and carries it. An {@link ArcadeRouteMover} follows it too;
+     * {@link #moveTo} and {@link #move} are not scaled.
+     * @param scale 0 or more
+     * @throws IllegalArgumentException when negative or not finite
+     */
+    public ArcadeBody setTimeScale(float scale) {
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("The time scale of a body is 0 or more, got " + scale);
+        timeScale = scale;
         return this;
     }
 

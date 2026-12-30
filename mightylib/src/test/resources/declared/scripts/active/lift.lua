@@ -34,6 +34,11 @@ function Lift:count()
     return self.updates
 end
 
+function Lift:slow(scale)
+    self:setTimeScale(scale)
+    return self:timeScale()
+end
+
 function Lift:always()
     return self:isAlwaysActive()
 end

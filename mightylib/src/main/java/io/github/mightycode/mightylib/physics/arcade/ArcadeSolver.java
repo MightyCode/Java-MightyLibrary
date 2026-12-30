@@ -94,13 +94,13 @@ final class ArcadeSolver {
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
             if (body.role() == EArcadeRole.KINEMATIC && body.attachedTo == null)
-                stepKinematic(body, seconds);
+                stepKinematic(body, seconds * body.timeScale());
         }
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
             if (body.role() == EArcadeRole.ACTOR)
-                stepActor(body, seconds);
+                stepActor(body, seconds * body.timeScale());
         }
 
         for (int i = 0; i < bodies.size(); ++i)
@@ -265,6 +265,9 @@ final class ArcadeSolver {
         float gravityX = world.gravityX();
         float gravityY = world.gravityY();
         body.startVelocityY = body.velocityY;
+        // Its time stands still: against a wall, its velocity is not a hit
+        if (body.timeScale() == 0)
+            return;
         body.velocityX += gravityX * body.gravityScale * seconds;
         body.velocityY += gravityY * body.gravityScale * seconds;
         if (body.velocityY > body.maxFallSpeed)

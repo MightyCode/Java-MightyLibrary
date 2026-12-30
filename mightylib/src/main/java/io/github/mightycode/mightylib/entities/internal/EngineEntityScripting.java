@@ -66,6 +66,20 @@ public final class EngineEntityScripting {
                                 + "longer updated, but its body keeps its velocity")
                                 .argument("always", EScriptType.BOOLEAN),
                         (entity, call) -> entity.setAlwaysActive(call.bool(0)))
+                .entityMethod(Entity.class, "timeScale", ScriptSignature.of("The speed of the time of this entity "
+                                + "alone, 1: that of its world").returns("scale", EScriptType.NUMBER),
+                        (entity, call) -> call.result(entity.timeScale()))
+                .entityMethod(Entity.class, "setTimeScale", ScriptSignature.of("Slows down or speeds up this entity "
+                                + "alone, from the next update: the dt of its update, its waits (after), its animation, "
+                                + "its body. At 0 it stands still and is no longer updated: another entity or a signal "
+                                + "wakes it up").argument("scale", EScriptType.NUMBER),
+                        (entity, call) -> {
+                            try {
+                                entity.setTimeScale((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("self:setTimeScale: " + e.getMessage());
+                            }
+                        })
                 .entityMethod(Entity.class, "name", ScriptSignature.of("The name, nil for none")
                         .returnsOptional("name", EScriptType.STRING), (entity, call) -> call.result(entity.name()))
                 .entityMethod(Entity.class, "id", ScriptSignature.of("The identifier map#object, nil for an "
@@ -125,6 +139,17 @@ public final class EngineEntityScripting {
                                 Script(entity, "after").after(call.number(0), Name(call, 1));
                             } catch (IllegalArgumentException e) {
                                 throw new ScriptException("self:after: " + e.getMessage());
+                            }
+                        })
+                .entityMethod(Entity.class, "every", ScriptSignature.of("Calls a method of the script of the entity "
+                                + "(self only) each time this period has passed in its world, until cancel; replaces "
+                                + "the wait (after) of the same method, lost as it").argument("seconds",
+                                EScriptType.NUMBER).argument("method", EScriptType.SYMBOL),
+                        (entity, call) -> {
+                            try {
+                                Script(entity, "every").every(call.number(0), Name(call, 1));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("self:every: " + e.getMessage());
                             }
                         })
                 .entityMethod(Entity.class, "cancel", ScriptSignature.of("Stops the wait of a method (after)")

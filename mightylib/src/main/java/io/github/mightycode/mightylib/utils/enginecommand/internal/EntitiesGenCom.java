@@ -414,7 +414,8 @@ public final class EntitiesGenCom extends BaseCommand {
                 .put("group", entity.group() == null ? JSONObject.NULL : entity.group().name())
                 .put("x", entity.x()).put("y", entity.y()).put("width", entity.width()).put("height", entity.height())
                 .put("layer", entity.layer()).put("depth", entity.depth()).put("active", entity.isActive())
-                .put("alwaysActive", entity.isAlwaysActive()).put("script", ScriptJson(entity));
+                .put("alwaysActive", entity.isAlwaysActive()).put("timeScale", entity.timeScale())
+                .put("script", ScriptJson(entity));
     }
 
     // The script of the entity: its name, disabled and why; null without script

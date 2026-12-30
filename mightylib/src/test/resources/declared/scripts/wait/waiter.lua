@@ -66,4 +66,8 @@ function Waiter:history()
     return self.log
 end
 
+function Waiter:repeatEvery(seconds)
+    self:every(seconds, "ring")
+end
+
 return Waiter

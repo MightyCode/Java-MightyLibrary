@@ -63,6 +63,8 @@ public class Entity {
     private int layer;
     private float depth;
     private boolean alwaysActive;
+    // Multiplies the time of its updates and of its bodies
+    private float timeScale = 1;
 
     private final List<EntityComponent> components;
     private final List<EntityComponent> componentsView;
@@ -581,6 +583,40 @@ public class Entity {
     public final Entity setAlwaysActive(boolean alwaysActive) {
         this.alwaysActive = alwaysActive;
         return this;
+    }
+
+    /** The speed of the time of this entity alone, 1 by default ({@link #setTimeScale}). */
+    public final float timeScale() {
+        return timeScale;
+    }
+
+    /**
+     * Slows down or speeds up this entity alone, over the speed of its world: the time given to its scheduler, its
+     * components (script, animation, route) and its {@link #update}, the times of its hurtbox and its bodies
+     * ({@code ArcadeBody.setTimeScale}). At 0 it stands still: nothing of it is updated, as in a pause, but it is
+     * drawn, hit, and pushed by the solids. What it carries, its particles and its sounds keep the time of the world.
+     *
+     * @param scale 0 or more, from the next update
+     * @throws IllegalArgumentException when negative or not finite
+     */
+    public final Entity setTimeScale(float scale) {
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("The time scale of an entity is 0 or more, got " + scale);
+        timeScale = scale;
+        for (EntityComponent component : components) {
+            if (component instanceof ArcadeBodyComponent)
+                ((ArcadeBodyComponent) component).scaleTime(scale);
+        }
+        return this;
+    }
+
+    // Its time stands still: it still goes where a solid pushed its body
+    final void followBodies() {
+        for (int i = 0; i < components.size(); ++i) {
+            EntityComponent component = components.get(i);
+            if (component instanceof ArcadeBodyComponent)
+                ((ArcadeBodyComponent) component).follow();
+        }
     }
 
     // World
