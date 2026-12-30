@@ -1,5 +1,5 @@
 ---
-translation_of: 82bdd1848e5a
+translation_of: c909bb0cfc1f
 ---
 
 # Scripts d'entité
@@ -287,7 +287,10 @@ complète alors les fonctions du sprite, avec leurs arguments et leur descriptio
 
 Un script absent, qui ne compile pas ou qui nomme une fonction comme une méthode des entités laisse son entité dans le
 monde, script désactivé. Il en va de même d'un rappel qui échoue : l'erreur est journalisée une fois, avec le fichier
-et la ligne du script, l'entité et son identifiant, et le jeu continue sans plus appeler ce script.
+et la ligne du script, l'entité et son identifiant, et le jeu continue sans plus appeler ce script. Une fonction qui
+finit par `return self:x()` fait un appel terminal, dont Lua ne garde aucune ligne : une erreur levée sous lui nomme
+l'appelant le plus proche qui a encore une ligne, ou aucune, et le dit. Écrivez `local r = self:x() return r` là où
+vous voulez la ligne.
 
 [[example:LuaLevers#failure]]
 
