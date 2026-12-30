@@ -16,6 +16,15 @@ public interface IViewLight {
      */
     int mode(ELightReception2D reception, ShaderValue projection, ShaderValue view);
 
-    /** Before a lit draw (mode not NONE): the light image bound to its unit, its sampler and the ambient sent. */
-    void send(Shader program);
+    /**
+     * The mode the program of a draw of this mode reads: FULL for AMBIENT while the ambient light is an image (a zone
+     * of ambient light in the view), the mode itself otherwise.
+     */
+    int shaderMode(int mode);
+
+    /**
+     * Before a lit draw of this mode (of {@link #mode}, not NONE): the light image, or the image of the ambient light
+     * when its program reads it ({@link #shaderMode}), bound to its unit, its sampler and the ambient sent.
+     */
+    void send(Shader program, int mode);
 }

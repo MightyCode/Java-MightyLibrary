@@ -142,6 +142,20 @@ public final class BatchFormats {
             .build();
 
     /**
+     * Program ambientLight2D (the zones of ambient light of a 2D lighting, drawn into its light image before its
+     * lights): per vertex its position in world units; its place from the top left corner of the zone before its
+     * rotation and the size of the zone, in world units; how wide the left, top, right and bottom edges fade; the
+     * linear color, then the curve of the fades (1: a zone darker than the ambient light of the view, 0: brighter).
+     */
+    public static final BatchFormat AMBIENT_LIGHT = BatchFormat.builder("ambientLight")
+            .vertex("aPos", 2, EBatchAttributeType.FLOAT)
+            .vertex("aPlace", 2, EBatchAttributeType.FLOAT)
+            .vertex("aSize", 2, EBatchAttributeType.FLOAT)
+            .vertex("aFade", 4, EBatchAttributeType.FLOAT)
+            .vertex("aColor", 4, EBatchAttributeType.FLOAT)
+            .build();
+
+    /**
      * Program of the 2D particles (2D/particle/particle2DV.glsl), by instances of a quad centered on (0, 0): the
      * center of the particle, its size, its turn in radians, the region of the texture it shows (left, right, top,
      * bottom, as in SPRITE) and its color. An instance is 40 bytes.
@@ -168,6 +182,7 @@ public final class BatchFormats {
         formats.put(EngineResources.STROKE_2D_BATCH, STROKE);
         formats.put(EngineResources.SVG_2D_BATCH, SVG);
         formats.put(EngineResources.LIGHT_2D, LIGHT);
+        formats.put(EngineResources.AMBIENT_LIGHT_2D, AMBIENT_LIGHT);
         formats.put(EngineResources.PARTICLE_2D, PARTICLE);
         return formats;
     }

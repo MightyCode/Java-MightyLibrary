@@ -41,10 +41,11 @@ import static org.lwjgl.opengl.GL30.glClearBufferfv;
 
 /**
  * The 2D lighting of a view (Scene.enableLighting2D): its lights are drawn added into its light image, cleared to the
- * ambient light, at the virtual size of the view, once per frame before the world (when the view starts drawing its
- * surface). The 2D shaders read the image at the pixel of each fragment and multiply its color by it: a draw with the
- * camera of the lighting is lit, a HUD on the screen camera is not (Renderer.setLightReception). The image is linear,
- * in 16-bit floats: lights add up above 1, colors are given in sRGB. Its GL objects are deleted with the view.
+ * ambient light (another one in its zones, addAmbientZone), at the virtual size of the view, once per frame before the
+ * world (when the view starts drawing its surface). The 2D shaders read the image at the pixel of each fragment and
+ * multiply its color by it: a draw with the camera of the lighting is lit, a HUD on the screen camera is not
+ * (Renderer.setLightReception). The image is linear, in 16-bit floats: lights add up above 1, colors are given in
+ * sRGB. Its GL objects are deleted with the view.
  * Main thread.
  */
 public final class Lighting2D {
@@ -86,6 +87,11 @@ public final class Lighting2D {
     private final List<IOccluderGrid2D> occluderGridsView = Collections.unmodifiableList(occluderGrids);
     private final OccluderList occluders = new OccluderList(this);
     private final List<IOcclusionDrawer> occlusionDrawers = new ArrayList<>();
+    // Where the ambient light is another one
+    private final AmbientLightZoneList ambientZones = new AmbientLightZoneList(this);
+    private final AmbientLightDrawing ambientDrawing = new AmbientLightDrawing(ambientZones);
+    // The AMBIENT draws read the image of the ambient light: a zone was visible at the last drawing of the light image
+    private boolean ambientImageRead;
     private int occlusionLimit = DEFAULT_OCCLUSION_LIMIT;
     private final LightCulling culling = new LightCulling();
     private boolean enabled = true;
@@ -138,7 +144,7 @@ public final class Lighting2D {
 
     /**
      * The light of what no light reaches, given in sRGB (the alpha ignored): black for a dark room, white (the
-     * default) for no darkening.
+     * default) for no darkening. A part of the world has its own by a zone ({@link #addAmbientZone}).
      */
     public Lighting2D setAmbient(Color4f color) {
         Objects.requireNonNull(color, "color");
@@ -153,6 +159,32 @@ public final class Lighting2D {
     /** A copy of the ambient light, in sRGB. */
     public Color4f getAmbient() {
         return new Color4f(ambient.x, ambient.y, ambient.z, ambient.w);
+    }
+
+    /**
+     * Adds a zone where the ambient light is another one, drawn from the next drawing of the light image on: false
+     * when it is already in this lighting.
+     * @throws IllegalArgumentException when it is in another lighting
+     * @throws IllegalStateException when this lighting was released with its view
+     */
+    public boolean addAmbientZone(AmbientLightZone2D zone) {
+        checkAlive();
+        return ambientZones.add(zone);
+    }
+
+    /** Removes a zone of ambient light: false when it is not in this lighting. */
+    public boolean removeAmbientZone(AmbientLightZone2D zone) {
+        return ambientZones.remove(zone);
+    }
+
+    /** The zones of ambient light of this lighting, in the order they were added, read only. */
+    public List<AmbientLightZone2D> ambientZones() {
+        return ambientZones.zones();
+    }
+
+    /** Zones of ambient light turned on and in the view at the last drawing of the image. */
+    public int lastDrawnAmbientZones() {
+        return ambientDrawing.visibleCount();
     }
 
     // ---- Camera ----
@@ -463,6 +495,8 @@ public final class Lighting2D {
         // Each light placed once: its anchor read once for the occlusion and for its drawing
         int placed = placeLights();
         lastPlaceNanos = System.nanoTime() - start;
+        culling.viewOf(camera);
+        boolean zones = ambientDrawing.place(culling) > 0;
 
         boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
         boolean timed = false;
@@ -479,8 +513,26 @@ public final class Lighting2D {
             occlusion.skip();
         }
 
-        // The draws asked before (or the occlusion) go to their target
+        if (zones) {
+            // The draws asked before, which may read this image, are sent before it changes
+            ambientDrawing.ensureImage(image.getWidth(), image.getHeight());
+            ambientDrawing.image().bindFrameBuffer();
+            if (!timed) {
+                gpuTimer.begin();
+                timed = true;
+                if (scissor)
+                    state.capability(GLStateCache.SCISSOR_TEST, false);
+            }
+            GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+            glClearBufferfv(GL_COLOR, 0, ambientClear);
+            ambientDrawing.draw(this, batch, ambientLinear);
+            ambientDrawing.image().unbindFrameBuffer();
+        }
+
+        // The draws asked before (or the occlusion, or the zones) go to their target
         image.bindFrameBuffer();
+        // No draw waiting any more: the next ones read what is drawn now
+        ambientImageRead = zones;
         if (!timed) {
             gpuTimer.begin();
             if (scissor)
@@ -489,6 +541,7 @@ public final class Lighting2D {
         GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
         // The clear color of the view is a global state it keeps: not touched
         glClearBufferfv(GL_COLOR, 0, ambientClear);
+        ambientDrawing.draw(this, batch, ambientLinear);
 
         lastDrawnLights = drawLights(batch, placed);
         for (int i = 0; i < drawers.size(); ++i) {
@@ -781,6 +834,8 @@ public final class Lighting2D {
         }
         gpuTimer.release();
         occlusion.release();
+        ambientDrawing.release();
+        ambientImageRead = false;
         image.unload();
     }
 
@@ -795,11 +850,21 @@ public final class Lighting2D {
         }
 
         @Override
-        public void send(Shader program) {
-            image.bindRenderTexture(IMAGE_UNIT);
+        public int shaderMode(int mode) {
+            return readsAmbientImage(mode) ? LightModes.FULL : mode;
+        }
+
+        @Override
+        public void send(Shader program, int mode) {
+            FrameBuffer read = readsAmbientImage(mode) ? ambientDrawing.image() : image;
+            read.bindRenderTexture(IMAGE_UNIT);
             SendIfPresent(program, imageUnitValue);
             SendIfPresent(program, ambientValue);
             SendIfPresent(program, ditherValue);
+        }
+
+        private boolean readsAmbientImage(int mode) {
+            return mode == LightModes.AMBIENT && ambientImageRead;
         }
     }
 

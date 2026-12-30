@@ -7,9 +7,9 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 public enum ELightReception2D {
     /** FULL when the draw uses the camera of the lighting of its view, NONE otherwise (a HUD on the screen camera). */
     INHERIT,
-    /** Multiplied by the light image: the ambient light and the lights. */
+    /** Multiplied by the light image: the ambient light, its zones and the lights. */
     FULL,
-    /** Multiplied by the ambient light alone, the lights ignored (a far background). */
+    /** Multiplied by the ambient light and its zones alone, the lights ignored (a far background). */
     AMBIENT,
     /** Drawn as it is, never darkened (emissive: a lamp, a glowing sign). */
     NONE

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.AmbientLightZone2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusion2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
@@ -9,9 +10,11 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2fc;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
@@ -115,13 +118,14 @@ public final class LightGenCom extends BaseCommand {
         Color4f ambient = lighting.getAmbient();
         return String.format(Locale.ROOT, "Lighting %s, image %d x %d, ambient %.2f %.2f %.2f, %d lights (%d drawn), "
                         + "dither %s, shadows %s (%s, %s edge, %d lights, %d occluders, %d cells%s), "
-                        + "image %.3f ms CPU, %s",
+                        + "%d ambient zones (%d drawn), image %.3f ms CPU, %s",
                 lighting.isEnabled() ? "on" : "off", lighting.imageWidth(), lighting.imageHeight(), ambient.x,
                 ambient.y, ambient.z, lighting.lightCount(), lighting.lastDrawnLights(),
                 lighting.isDither() ? "on" : "off", lighting.isShadowsEnabled() ? "on" : "off",
                 LookName(lighting), EdgeName(lighting), lighting.lastShadowLights(), lighting.lastOccluders(),
                 lighting.lastOcclusionCells(),
-                lighting.isShowOcclusion() ? ", shown" : "", lighting.lastImageMillis(),
+                lighting.isShowOcclusion() ? ", shown" : "", lighting.ambientZones().size(),
+                lighting.lastDrawnAmbientZones(), lighting.lastImageMillis(),
                 GpuTime(lighting.lastImageGpuMillis()));
     }
 
@@ -147,6 +151,8 @@ public final class LightGenCom extends BaseCommand {
                         .put("format", Lighting2D.IMAGE_FORMAT.name()).put("cpuMs", lighting.lastImageMillis())
                         .put("placeMs", lighting.lastPlaceMillis()).put("gpuMs", lighting.lastImageGpuMillis()))
                 .put("ambient", new JSONArray().put(ambient.x).put(ambient.y).put(ambient.z))
+                .put("ambientZones", ambientZones(lighting.ambientZones()))
+                .put("drawnAmbientZones", lighting.lastDrawnAmbientZones())
                 .put("lights", lighting.lightCount())
                 .put("drawnLights", lighting.lastDrawnLights())
                 .put("airLights", lighting.lastAirLights())
@@ -166,6 +172,26 @@ public final class LightGenCom extends BaseCommand {
                 .put("showOcclusion", lighting.isShowOcclusion())
                 .put("camera", new JSONArray().put(lighting.getCamera().getCamPosRef().x)
                         .put(lighting.getCamera().getCamPosRef().y));
+    }
+
+    // The zones of ambient light, in the order they were added: their center (where it was last drawn for a zone that
+    // has an anchor), size and fades in world units
+    static JSONArray ambientZones(List<AmbientLightZone2D> zones) {
+        JSONArray array = new JSONArray();
+        for (AmbientLightZone2D zone : zones) {
+            Color4f color = zone.getColor();
+            Vector2fc center = zone.getAnchor() == null ? zone.getPosition() : zone.getDrawnPosition();
+            array.put(new JSONObject()
+                    .put("x", center.x()).put("y", center.y())
+                    .put("width", zone.getWidth()).put("height", zone.getHeight())
+                    .put("rotation", zone.getRotation())
+                    .put("color", new JSONArray().put(color.x).put(color.y).put(color.z))
+                    .put("order", zone.getOrder())
+                    .put("edgeFade", new JSONArray().put(zone.getEdgeFadeLeft()).put(zone.getEdgeFadeTop())
+                            .put(zone.getEdgeFadeRight()).put(zone.getEdgeFadeBottom()))
+                    .put("enabled", zone.isEnabled()));
+        }
+        return array;
     }
 
     // The rectangle of the occlusion image (pixels of the view) and the size of its texture
