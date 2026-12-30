@@ -168,6 +168,22 @@ class Particles2DTest {
         assertEquals(0, particles.aliveCount());
     }
 
+    // In a frame that moves, the tick they are taken in is drawn as the others: from where the frame was
+    @Test
+    void takenApartInAMovingFrameTheyDoNotJump() {
+        ParticleFrame2D frame = new ParticleFrame2D();
+        ParticleStream stream = particles.stream(one(ParticleEmitter.builder().burst(1).lifetime(100)
+                .space(EParticleSpace.FRAME)), 0, 0, new ParticleOptions().frame(frame));
+        run(TICK, TICK);
+        frame.setPosition(4, 0);
+        stream.setTimeScale(0.5f);
+        run(TICK, TICK);
+        ParticlePool own = particles.pools().get(1);
+        assertEquals(1, own.buffer.count());
+        assertEquals(0, own.previousOffsetX);
+        assertEquals(4, own.offsetX);
+    }
+
     // The moments of the births of a stream, in seconds, during so long
     private static List<Double> moments(ParticleEmitter.Builder emitter, Random random, float tick, int seconds) {
         Particles2D own = new Particles2D().setRandom(random);

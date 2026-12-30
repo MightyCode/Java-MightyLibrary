@@ -98,6 +98,37 @@ class SavedActionsTest {
         assertEquals(1, scheduler.size());
     }
 
+    // In the hooks of its owner that leaves, the wait is no longer in its scheduler
+    @Test
+    void cancelledWhileItsOwnerLeaves() {
+        SavedAction shut = declare("shut");
+        shut.after(3);
+        scheduler.update(1);
+        SchedulingAccess.owned().leave(scheduler);
+        assertTrue(shut.isPending(), "still in the save");
+        assertEquals(2, shut.remaining());
+        assertTrue(shut.cancel());
+        assertFalse(shut.isPending());
+        assertTrue(store.isEmpty());
+
+        // The old one is nothing for the new one
+        shut.after(3);
+        SchedulingAccess.owned().leave(scheduler);
+        SavedAction again = declare("shut");
+        assertFalse(shut.cancel());
+        assertTrue(again.isPending());
+    }
+
+    @Test
+    void twoOfTheSameNameAreOne() {
+        SavedAction first = declare("shut"), second = declare("shut");
+        first.after(1);
+        second.after(2);
+        assertFalse(first.isPending());
+        scheduler.update(2);
+        assertEquals(1, calls.size());
+    }
+
     // The save written by an action: what is due after it only
     @Test
     void writtenDuringACall() {

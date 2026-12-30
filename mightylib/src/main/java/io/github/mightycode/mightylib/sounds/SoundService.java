@@ -914,6 +914,10 @@ public final class SoundService implements ISoundService {
         gamePaused = paused;
         followGame(sounds);
         followGame(onces);
+        for (PlayedGroup group : groups) {
+            if (!group.ended)
+                followGame(group);
+        }
     }
 
     private void followGame(List<PlayedSound> list) {
@@ -1424,7 +1428,6 @@ public final class SoundService implements ISoundService {
         return group.clock != null ? group.clock.isPaused() : gamePaused;
     }
 
-    // At each tick: its clock may be another one
     private void followGame(PlayedGroup group) {
         if (isTimePaused(group) && !group.launchedInPause && nodeFollowsGameTime(group.node)) {
             if (group.gamePaused)
@@ -1443,7 +1446,7 @@ public final class SoundService implements ISoundService {
             // The next pause holds it as the others
             if (!isTimePaused(group))
                 group.launchedInPause = false;
-            if (!group.ended)
+            if (group.ownTime && !group.ended)
                 followGame(group);
             group.timePitch = timePitch(group.node, group.clock != null ? group.clock.speed() : gameSpeed);
             if (group.ended || group.isHeld())

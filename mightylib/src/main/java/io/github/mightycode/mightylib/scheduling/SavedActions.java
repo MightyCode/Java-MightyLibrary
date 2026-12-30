@@ -22,13 +22,15 @@ import java.util.Set;
  * JSON: {@code {"shut": {"left": 1.5}, "rain": {"left": 2, "period": 10}}}, in seconds.
  */
 public final class SavedActions {
-    // One that waits: in a scheduler, or since that one stopped (or the save was read) with the time it had left
-    static final class Entry {
+    // One asked: it waits in a scheduler, or since that one stopped (or the save was read) with the time it had left
+    final class Entry {
+        private final String name;
         private double left;
         final double period;
         private ScheduledAction live;
 
-        private Entry(double left, double period, ScheduledAction live) {
+        private Entry(String name, double left, double period, ScheduledAction live) {
+            this.name = name;
             this.left = left;
             this.period = period;
             this.live = live;
@@ -38,13 +40,18 @@ public final class SavedActions {
             return live == null ? left : live.remaining();
         }
 
-        // Done or cancelled, its scheduler no longer has it
+        // Until it is called for the last time, cancelled or, without scheduler, replaced or forgotten
         boolean isWaiting() {
-            return live == null || live.isPending();
+            return live == null ? entries.get(name) == this : live.isPending();
         }
 
-        ScheduledAction live() {
-            return live;
+        boolean cancel() {
+            if (!isWaiting())
+                return false;
+            if (live != null)
+                live.cancel();
+            entries.remove(name, this);
+            return true;
         }
 
         // Its scheduler stops: it waits here
@@ -89,11 +96,15 @@ public final class SavedActions {
         return entry != null && entry.isWaiting() ? entry : null;
     }
 
-    // In place of the one of this name
-    void keep(String name, ScheduledAction action, double period) {
-        Entry entry = new Entry(0, period, action);
+    // In place of the one of this name, which is not called any more
+    Entry keep(String name, ScheduledAction action, double period) {
+        Entry old = entries.get(name);
+        if (old != null)
+            old.cancel();
+        Entry entry = new Entry(name, 0, period, action);
         action.keptBy(entry);
         entries.put(name, entry);
+        return entry;
     }
 
     /** What {@link #FromJson} reads. */
@@ -115,7 +126,8 @@ public final class SavedActions {
         Objects.requireNonNull(json, "json");
         SavedActions actions = new SavedActions();
         try {
-            SavedWaits.Read(json, (name, left, period) -> actions.entries.put(name, new Entry(left, period, null)));
+            SavedWaits.Read(json, (name, left, period) ->
+                    actions.entries.put(name, actions.new Entry(name, left, period, null)));
         } catch (JSONException e) {
             throw new IllegalArgumentException("Not saved actions: " + e.getMessage(), e);
         }

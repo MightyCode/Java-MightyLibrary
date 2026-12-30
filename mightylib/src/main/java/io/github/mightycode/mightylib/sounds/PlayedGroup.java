@@ -25,6 +25,8 @@ final class PlayedGroup implements ISoundGroup {
     boolean sentMono;
     // Whose pause and speed it follows, null for the time of the game
     IClock clock;
+    // It has or had a clock: its pause is looked at at each tick
+    boolean ownTime;
     // The speed of that time heard now, and what the voices were told
     float timePitch = 1;
     float sentPitch;
@@ -61,6 +63,7 @@ final class PlayedGroup implements ISoundGroup {
         loop = settings.isLooping();
         acrossScenes = settings.isAcrossScenes();
         clock = settings.clock();
+        ownTime = clock != null;
         int count = sounds.size();
         voices = new int[count];
         buffers = new int[count];
@@ -122,7 +125,10 @@ final class PlayedGroup implements ISoundGroup {
     public float pitch() { return timePitch; }
 
     @Override
-    public void setClock(IClock clock) { this.clock = clock; }
+    public void setClock(IClock clock) {
+        this.clock = clock;
+        ownTime |= clock != null;
+    }
 
     @Override
     public PlayedGroup setVolume(int index, float volume) {

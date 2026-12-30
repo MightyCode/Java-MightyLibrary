@@ -144,7 +144,7 @@ public final class Scheduler {
     public SavedAction saved(String name, Runnable action) {
         if (store == null)
             throw new IllegalStateException("Nothing keeps the actions to save of this scheduler: keepIn(...)");
-        return new SavedAction(this, store.get(), name, action);
+        return new SavedAction(this, store, name, action);
     }
 
     /**

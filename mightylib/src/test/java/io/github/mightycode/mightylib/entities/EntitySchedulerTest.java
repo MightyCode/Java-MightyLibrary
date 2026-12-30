@@ -247,6 +247,11 @@ class EntitySchedulerTest {
         door().shut.after(3);
         world.states().resetMap("room");
         assertFalse(world.states().has(id));
+        door = door();
+        door.shut.after(3);
+        world.states().resetMap("room");
+        door.shut.after(2);
+        assertTrue(world.states().has(id), "asked after its state was forgotten");
         Entity made = new Entity();
         world.add(made);
         assertThrows(IllegalStateException.class, () -> made.scheduler().saved("shut", () -> {}));

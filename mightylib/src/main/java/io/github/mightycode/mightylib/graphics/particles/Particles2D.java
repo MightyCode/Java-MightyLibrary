@@ -1164,8 +1164,14 @@ public final class Particles2D implements IUpdatableDisplayable {
             int at = index * FLOATS;
             if (source.meta[index * INTS + STREAM] != stream.number || source.data[at + AGE] < 0)
                 continue;
-            if (to == null)
+            if (to == null) {
                 to = sharedPool(from.state, from.baseLayer, from.depth, from.frame, stream);
+                // Drawn from where its frame was at the last step
+                to.offsetX = from.offsetX;
+                to.offsetY = from.offsetY;
+                to.frameJumps = from.frameJumps;
+                to.buffer.tinted |= source.tinted;
+            }
             int place = place(to, (source.meta[index * INTS + FLAGS] & FILLS) != 0);
             // No room left there: it stays at the speed of the others
             if (place < 0)
