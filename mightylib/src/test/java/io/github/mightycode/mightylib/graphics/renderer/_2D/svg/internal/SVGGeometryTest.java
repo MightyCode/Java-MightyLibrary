@@ -525,6 +525,16 @@ class SVGGeometryTest {
     }
 
     @Test
+    void objectBoundingBoxIsTheOneOfTheCurves() {
+        String half = "<clipPath id='c' clipPathUnits='objectBoundingBox'><rect width='1' height='0.5'/></clipPath>";
+        // Its control points are at y = 40, the curve goes to 30: cut at 15, not at 20
+        assertBox(build(half + "<path d='M0 0 C0 40 40 40 40 0 z' clip-path='url(#c)'/>", 0), 0, 0, 40, 15, 0.05f);
+        // A circle of radius 10 turned in its group: 20 high, not the diagonal of its square
+        assertBox(build(half + "<g clip-path='url(#c)'><circle cx='30' cy='0' r='10' transform='rotate(45)'/></g>",
+                0), 21.213f - 10, 21.213f - 10, 21.213f + 10, 21.213f, 0.05f);
+    }
+
+    @Test
     void nestedClipsAreIntersected() {
         SVGGeometry geometry = build("<clipPath id='left'><rect width='50' height='100'/></clipPath>"
                 + "<clipPath id='right'><rect x='25' width='75' height='100'/></clipPath>"

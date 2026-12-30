@@ -59,6 +59,26 @@ class DeviceUsesTest {
         inputs.updateInputs();
     }
 
+    // The player goes from QWERTY to AZERTY in the system: every reader sees it, once
+    @Test
+    void theTextsChangeWithTheLayoutOfTheSystem() {
+        int[] shift = {0};
+        KeyboardManager typed = new KeyboardManager(key -> key + shift[0]);
+        InputManager window = new InputManager(typed, mouse, new InputPlayers(REGISTRY, gamepads), REGISTRY);
+        window.init(new ActionInput[]{new ActionInput(FIRE, key(GLFW_KEY_SPACE)),
+                new ActionInput(VALIDATE, key(GLFW_KEY_ENTER))});
+        IPlayerInputs player = window.player(0);
+        int all = window.textsVersion(), one = player.textsVersion();
+        assertEquals(all, window.textsVersion());
+        shift[0] = 1;
+        assertNotEquals(all, window.textsVersion());
+        assertNotEquals(one, player.textsVersion());
+        all = window.textsVersion();
+        one = player.textsVersion();
+        assertEquals(all, window.textsVersion());
+        assertEquals(one, player.textsVersion());
+    }
+
     private void press(int key) {
         keyboard.simulateKey(key, 1);
         tick();
