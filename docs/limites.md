@@ -32,7 +32,6 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 ## Son (`architecture/son.md`)
 - **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
 - **Périphérique d'un jeu et première sortie** : l'attente d'une sortie (`LateSoundDevice`) est celle du service du moteur ; un jeu qui enveloppe lui-même `OpenALSoundDevice.Open()` (guide « Sounds », `MeteredSound`) reste muet si aucune sortie n'existe au lancement. Cible : une ouverture publique qui attend, si un jeu le demande.
-- **Sortie mono** (Dualz, avant sa sortie ; urgence moyenne) : rien ne mélange en mono tout ce qu'on entend. `setPanStrength(0)` ramène au centre les sons placés, mais un fichier stéréo non placé (une musique) joue tel qu'enregistré. Cible : un réglage du service et une option du moteur (« Stereo » ou « Mono »), changeables pendant la lecture, utiles aussi à un joueur qui n'entend que d'une oreille. Contournement : l'option du jeu ne règle que la force du panoramique.
 - **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
 - **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
 - **Description d'un son** (`.sound`) : un mod la remplace en entier, il n'y ajoute pas une variante.
@@ -50,7 +49,6 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - **Écran partagé** : un seul écouteur par scène. Cible : plusieurs écouteurs, chaque son entendu du plus proche.
 - **Distance depuis le joueur et panoramique depuis la caméra** : un seul point d'écoute pour les deux ; contournement : une cible entre les deux. Cible : deux points sur l'écouteur.
 - **Effet Doppler** : absent. Cible : calculé par le service dans la hauteur (la détection d'une voix coupée, `CUT_MARGIN`, reste juste).
-- **Rotation de la caméra** ignorée par le panoramique : il suit l'axe x du monde. Cible : l'écart projeté sur l'axe horizontal de la vue.
 - **Fichier stéréo placé sur une sortie à plus de deux enceintes** : OpenAL Soft n'y étire pas l'angle, le son ne va qu'à 30° sur le côté (60° pour un fichier mono) ; non mesuré. Contournement : un fichier mono.
 - **Réverbération et filtres** (écho d'une caverne, son étouffé sous l'eau) : absents ; contournement : l'effet enregistré dans le fichier du son. Cible : extension EFX d'OpenAL Soft, par zone de la carte ou par nœud de l'arbre de gains.
 - **Son étouffé par les murs** : un son placé s'entend à travers un mur comme en terrain libre. Cible : une accroche du jeu qui filtre le son d'après la grille (rayon jusqu'à l'écouteur).
@@ -221,7 +219,7 @@ Le combat générique (`entities/combat` : `architecture/combat.md`) laisse :
 - **Effet ponctuel** (`EntityWorld.effect`, `EffectOptions`) : ni rotation, ni teinte, ni flash ; dans un moteur sans fenêtre, l'échelle est ignorée (les points et boîtes, qui la suivent avec un renderer, y restent à l'échelle 1) ; un effet se déplace (vitesse, repère) ou suit une entité, pas les deux ; un script ne peut pas donner de repère (`frame`), ni à un effet ni à ses particules.
 - **Physique nommée en dur** : `EntityWorld.setPhysics(ArcadeWorld2D)`, `ArcadeBodyComponent`, le recul du combat, le déclarable Lua `body` et le module `physics` nomment la physique arcade ; un jeu qui apporte sa physique n'a pas ces composants. L'interface commune se conçoit avec les corps rigides (`later.md`, « Physique 2D : corps rigides »).
 
-- **Trajets d'entité** (`RouteComponent`, `MapRoutes`) : pause en cours non sauvegardée (l'état est `running`, `direction`, `progress`) ; trajet lu une fois à l'arrivée de l'entité (une carte rechargée à chaud ne le relit pas) ; `Wait`/`Speed` par point d'une polyligne (seulement ceux d'une liste d'objets) ; événements de route sur le bus de signaux (`publish`) si un jeu le demande (aujourd'hui l'écouteur du composant, `onRoutePoint` en Lua).
+- **Trajets d'entité** (`RouteComponent`, `MapRoutes`) : trajet lu une fois à l'arrivée de l'entité (une carte rechargée à chaud ne le relit pas) ; `Wait`/`Speed` par point d'une polyligne (seulement ceux d'une liste d'objets) ; événements de route sur le bus de signaux (`publish`) si un jeu le demande (aujourd'hui l'écouteur du composant, `onRoutePoint` en Lua).
 - **États d'un mod retiré** (`architecture/sauvegardes.md`) : les `EntityStates` sont rangés par carte et par objet, tuiles changées comprises, sans espace de noms ; ceux des cartes d'un mod retiré restent dans la partie, sans tri ni moyen de les reconnaître.
 
 ## Valeurs réglables et serveur HTTP de debug (`architecture/valeurs-reglables.md`, `serveur-http-debug.md`)

@@ -159,9 +159,10 @@ Another property and its prefix are yours: `MapRoutes.read(context, "Path")` rea
 missing object, a list of less than two points or a value not valid is a WARNING that names the object and the map. A
 listener ([[api:RouteComponent#setListener|setListener]]) is told each point reached, during the update of the entity,
 never in the middle of the step of the physics: it can add or remove entities. Save the state with
-[[api:RouteComponent#isRunning|isRunning()]], [[api:RouteComponent#direction|direction()]] and
-[[api:RouteComponent#progress|progress()]] in the state of the entity, and give it back to
-[[api:RouteComponent#restore|restore]]: what is saved is the choice of your game.
+[[api:RouteComponent#isRunning|isRunning()]], [[api:RouteComponent#direction|direction()]],
+[[api:RouteComponent#progress|progress()]] and [[api:RouteComponent#waitLeft|waitLeft()]] (the rest of a pause going on)
+in the state of the entity, and give it back to [[api:RouteComponent#restore(boolean,int,float,float)|restore]]: what is
+saved is the choice of your game.
 
 ## Look at it while it runs
 
