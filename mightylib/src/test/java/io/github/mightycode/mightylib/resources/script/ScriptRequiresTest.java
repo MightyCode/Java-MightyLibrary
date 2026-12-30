@@ -118,6 +118,7 @@ class ScriptRequiresTest {
                 + "compared nor in a string");
         assertEquals(1, componentsLine("T.components\t= {} T.components = {}"), "the first one");
         assertEquals(0, componentsLine("local x = 1"));
+        assertEquals(2, componentsLine("local T = {}\nfunction T.components(props) end"));
     }
 
     private static List<String> spawns(String source) {
@@ -231,6 +232,20 @@ class ScriptRequiresTest {
                 + "    return { animation = { set = \"door\" } }\n"
                 + "end\n"
                 + "local later = { set = \"after/the/components\" }\n"));
+        // Every table of the function, to its end, whatever its blocks
+        String tables = "    local lamp = { set = \"lamp\" }\n"
+                + "    if props.Open then return { animation = { set = \"open\" } } end\n"
+                + "    for i = 1, 3 do repeat local f = function() end until true end\n"
+                + "    while false do end\n"
+                + "    return { animation = { set = \"closed\" }, light = lamp }\n"
+                + "end\n"
+                + "local later = { set = \"after/the/components\" }\n";
+        for (String head : new String[]{"Door.components = function(props)\n", "function Door.components(props)\n",
+                "function Door:components()\n"})
+            assertEquals(List.of("lamp:2", "open:3", "closed:6"), sets(head + tables), head);
+        // Not the declaration: a function of the file, a call
+        assertEquals(List.of(), sets("local function components() return { set = \"other\" } end\n"));
+        assertEquals(List.of(), sets("print(function() end, Door.components, { set = \"other\" })\n"));
         assertEquals(List.of(), sets("Door.components = { animation = { set = \"door_\" .. kind } }\n"));
         assertEquals(List.of("dungeon:1", "smoke:1"), sets("Pillar.components = { tiles = { set = \"dungeon\", "
                 + "tiles = {31, 33} }, animation = { set = \"smoke\" } }\n"));

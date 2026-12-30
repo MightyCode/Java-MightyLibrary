@@ -667,6 +667,19 @@ class SVGGeometryTest {
     }
 
     @Test
+    void aSubpathWithoutLengthIsADotUnderTheCaps() {
+        float half = drawnHalfWidth(4, 0, 1);
+        String stroke = " stroke='black' stroke-width='4' stroke-linecap='";
+        for (String shape : new String[]{"<path d='M10 20 z'", "<path d='M10 20 h0'", "<path d='M40 40 M10 20 L10 20'",
+                "<line x1='10' y1='20' x2='10' y2='20'"}) {
+            for (String cap : new String[]{"round", "square"})
+                assertBox(build(shape + stroke + cap + "'/>", 0), 10 - half, 20 - half, 10 + half, 20 + half,
+                        grid(0, 1));
+            assertEquals(0, build(shape + stroke + "butt'/>", 0).partCount(), shape);
+        }
+    }
+
+    @Test
     void nonScalingStrokeMarkedAndInPixels() {
         SVGGeometry geometry = build("<path d='M10 10 H90' stroke='black' stroke-width='4' fill='none'"
                 + " vector-effect='non-scaling-stroke'/>", 0);

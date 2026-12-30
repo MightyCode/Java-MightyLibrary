@@ -61,6 +61,28 @@ class PathFlattenerTest {
     }
 
     @Test
+    void aSubpathDrawnWithoutLengthIsADotToTheRight() {
+        // Closed at once, a line and a curve back on their point
+        Polylines dots = flattener.flatten(new VectorPath.Builder().moveTo(1, 2).close().moveTo(3, 4).lineTo(3, 4)
+                .moveTo(5, 6).cubicTo(5, 6, 5, 6, 5, 6).lineTo(5, 6).close().build(), 0.1f);
+        assertEquals(3, dots.subpathCount());
+        for (int s = 0; s < 3; s++) {
+            assertTrue(dots.isDot(s) && !dots.isClosed(s), "dot " + s);
+            assertEquals(1, dots.directionX(s));
+            assertEquals(0, dots.directionY(s));
+            assertEquals(1 + 2 * s, dots.x(dots.start(s)));
+        }
+        // Neither a move alone nor a line with a length
+        Polylines others = new Polylines();
+        flattener.flatten(new byte[]{VectorPath.MOVE_TO, VectorPath.MOVE_TO, VectorPath.LINE_TO, VectorPath.CLOSE,
+                VectorPath.MOVE_TO}, 5, new float[]{1, 1, 2, 2, 3, 2, 9, 9}, 0.1f, others);
+        assertEquals(3, others.subpathCount());
+        for (int s = 0; s < 3; s++)
+            assertTrue(!others.isDot(s), "no dot " + s);
+        assertTrue(others.isClosed(1));
+    }
+
+    @Test
     void curvesStayWithinTheTolerance() {
         for (float tolerance : new float[]{1f, 0.25f, 0.01f}) {
             assertWithinTolerance(new VectorPath.Builder().moveTo(0, 0).quadTo(50, 120, 100, 0).build(), tolerance);

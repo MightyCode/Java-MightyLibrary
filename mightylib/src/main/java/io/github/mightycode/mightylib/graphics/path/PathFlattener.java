@@ -5,7 +5,9 @@ import java.util.Arrays;
 /**
  * Flattens a {@link VectorPath} into {@link Polylines}: each curve becomes segments of equal parameter steps, their
  * number given by Wang's formula so that no point of the curve is farther than the tolerance from its polyline. The
- * count is known before any point is computed, without recursion. The points inside a curve are marked smooth.
+ * count is known before any point is computed, without recursion. The points inside a curve are marked smooth. A
+ * subpath drawn without any length ({@code M10 10 z} in SVG) is a dot turned to the right
+ * ({@link Polylines#isDot(int)}); a move alone is a point that no stroke draws.
  * <p>
  * <b>Crop to view</b>: flattened with a crop rectangle (in the units of the path), a curve whose control points are
  * all out of it on one side is replaced by its chord, which stays in their convex hull out of the rectangle, so that
@@ -123,12 +125,14 @@ public final class PathFlattener {
         out.clear();
         int c = 0;
         float x = 0, y = 0;
+        // Whether something was drawn since the last move
+        boolean drawn = false;
         for (int i = 0; i < commandCount; i++) {
             byte command = commands[i];
             switch (command) {
                 case VectorPath.MOVE_TO:
                     if (out.isSubpathOpen())
-                        out.endSubpath(false);
+                        end(out, drawn);
                     x = coordinates[c];
                     y = coordinates[c + 1];
                     out.beginSubpath();
@@ -164,12 +168,20 @@ public final class PathFlattener {
                     break;
                 }
                 default:
-                    out.endSubpath(true);
+                    out.endDrawnSubpath(true);
                     break;
             }
+            drawn = command != VectorPath.MOVE_TO;
             c += VectorPath.coordinatesOf(command);
         }
         if (out.isSubpathOpen())
+            end(out, drawn);
+    }
+
+    private static void end(Polylines out, boolean drawn) {
+        if (drawn)
+            out.endDrawnSubpath(false);
+        else
             out.endSubpath(false);
     }
 

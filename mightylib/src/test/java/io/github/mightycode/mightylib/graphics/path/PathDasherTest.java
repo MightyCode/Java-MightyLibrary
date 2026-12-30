@@ -157,6 +157,15 @@ class PathDasherTest {
     }
 
     @Test
+    void aDotStaysWhereThePatternIsOn() {
+        Polylines polylines = new Polylines();
+        polylines.addDot(1, 2, 0, 1, 0);
+        assertDots(dasher.dash(polylines, new float[]{10, 5}, 3), 1, 2, 0, 1, 0);
+        assertEquals(0, dasher.dash(polylines, new float[]{10, 5}, 12).subpathCount());
+        assertDots(dasher.dash(polylines, null, 0), 1, 2, 0, 1, 0);
+    }
+
+    @Test
     void aDotNeedsADirection() {
         Polylines polylines = new Polylines();
         assertThrows(IllegalArgumentException.class, () -> polylines.addDot(1, 2, 0, 0, 0));

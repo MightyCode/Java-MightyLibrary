@@ -13,7 +13,7 @@ import java.util.List;
  * {@code sound.play(}, {@code sound.playAt(} and {@code playSound(}, and the {@code name = "..."} of the {@code sound}
  * of its {@code components}; and its musics: the first argument of {@code music.play(}; and its particle effects: the
  * first argument of {@code burst(} (a function or a method), and the {@code effect = "..."} inside its
- * {@code components}.
+ * {@code components}. The components are a table, or all the tables of a function (its text up to its {@code end}).
  */
 final class ScriptRequires {
     private static final String REQUIRE = "require";
@@ -136,6 +136,12 @@ final class ScriptRequires {
         private int depth;
         private int componentsDepth = -1;
         private boolean componentsOpened;
+        // The blocks open (function, if, do and repeat, to their end or until), and those open around the function that
+        // makes the components: read to its end, whatever its tables; -1 for components that are a table
+        private int blocks;
+        private int componentsBlocks = -1;
+        // The name read is the one of a function being declared (function Door.components)
+        private boolean functionName;
         // The braces open when a table was assigned to the sound of the components, -1 outside of this table
         private int soundDepth = -1;
         // The last name read is the module sound, not a field of this name (self.sound)
@@ -190,6 +196,8 @@ final class ScriptRequires {
                     boolean ofMusic = musicModule && previous == '.' && beforePrevious == 'a';
                     soundModule = !field && is(start, SOUND);
                     musicModule = !field && is(start, MUSIC);
+                    if (!field)
+                        readBlock(start);
                     if (!field && index - start == REQUIRE.length() && matches(start, REQUIRE)) {
                         String name = argument(false);
                         if (name != null)
@@ -198,8 +206,15 @@ final class ScriptRequires {
                             && matches(start, COMPONENTS) && assigned()) {
                         componentsLine = line;
                         // components = Base.components: no table here, the next one is not the declaration
-                        componentsDepth = assignedTableOrFunction() ? depth : -1;
+                        boolean function = assigned(FUNCTION);
+                        componentsDepth = function || assignedTable() ? depth : -1;
+                        componentsBlocks = function ? blocks : -1;
                         componentsOpened = false;
+                    } else if (componentsLine == 0 && functionName && field && is(start, COMPONENTS)) {
+                        // function Door.components(props): its own block is open already
+                        componentsLine = line;
+                        componentsDepth = depth;
+                        componentsBlocks = blocks - 1;
                     } else if (index - start == SPAWN.length() && matches(start, SPAWN)) {
                         // entities.spawn(...) and self:spawn(...) alike
                         String name = argument(true);
@@ -251,17 +266,37 @@ final class ScriptRequires {
                         --depth;
                         if (depth == soundDepth)
                             soundDepth = -1;
-                        if (componentsOpened && depth == componentsDepth) {
-                            componentsDepth = -1;
-                            componentsOpened = false;
-                        }
+                        if (componentsOpened && depth == componentsDepth && componentsBlocks < 0)
+                            closeComponents();
                     }
+                    if (character != '.' && character != ':')
+                        functionName = false;
                     beforePrevious = previous;
                     previous = character;
                     ++index;
                 }
             }
             return requires;
+        }
+
+        // Counts the blocks by the word just read: the components made by a function end with it
+        private void readBlock(int start) {
+            if (is(start, FUNCTION)) {
+                functionName = true;
+                ++blocks;
+            } else if (is(start, "if") || is(start, "do") || is(start, "repeat")) {
+                ++blocks;
+            } else if (is(start, "end") || is(start, "until")) {
+                --blocks;
+                if (blocks == componentsBlocks)
+                    closeComponents();
+            }
+        }
+
+        private void closeComponents() {
+            componentsDepth = -1;
+            componentsBlocks = -1;
+            componentsOpened = false;
         }
 
         // The name read, from start to the index, is this word
@@ -285,18 +320,16 @@ final class ScriptRequires {
             return at(position) == '=' && at(position + 1) != '=';
         }
 
-        // A table or a function is assigned to the name just read; the reading goes on right after the name
-        private boolean assignedTableOrFunction() {
+        // This word is assigned to the name just read; the reading goes on right after the name
+        private boolean assigned(String word) {
             int savedIndex = index;
             int savedLine = line;
             try {
                 skipSpaces();
                 ++index;
                 skipSpaces();
-                if (at(index) == '{')
-                    return true;
-                return index + FUNCTION.length() <= source.length && matches(index, FUNCTION)
-                        && !IsNamePart(at(index + FUNCTION.length()));
+                return index + word.length() <= source.length && matches(index, word)
+                        && !IsNamePart(at(index + word.length()));
             } finally {
                 index = savedIndex;
                 line = savedLine;
