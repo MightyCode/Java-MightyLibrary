@@ -410,6 +410,8 @@ public final class EngineEntityScripting {
                                 + "an actor, any number for a kinematic body, which moves them together; the whole "
                                 + "entity for a tile without box")
                         .field("gravity", EScriptFieldType.NUMBER, "The scale of the gravity of an actor, 1 by default")
+                        .field("maxFallSpeed", EScriptFieldType.NUMBER, "Fastest speed of an actor downward, units "
+                                + "per second; no limit by default")
                         .field("categories", EScriptFieldType.STRINGS, "The categories of collision of the body: "
                                 + "{\"actor\"} for an actor, {\"solid\"} for a kinematic solid by default")
                         .field("collidesWith", EScriptFieldType.STRINGS, "The categories that block, carry and push "
@@ -725,6 +727,13 @@ public final class EngineEntityScripting {
 
         if (fields.has("gravity"))
             body.setGravityScale((float) fields.number("gravity", 1));
+        if (fields.has("maxFallSpeed")) {
+            try {
+                body.setMaxFallSpeed((float) fields.number("maxFallSpeed", 0));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw new ScriptException("maxFallSpeed: " + e.getMessage());
+            }
+        }
         if (fields.has("stepHeight")) {
             try {
                 body.setStepHeight((float) fields.number("stepHeight", 0));
