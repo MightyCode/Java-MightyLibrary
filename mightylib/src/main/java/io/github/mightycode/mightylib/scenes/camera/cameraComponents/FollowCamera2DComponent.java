@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.DrawFraction;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
@@ -44,7 +45,8 @@ import java.util.Random;
  * of the target is the same at the last two ticks (stuck to its target, or pushed by the edge of its dead zone), the
  * drawn center is the point of the target as drawn ({@link ITarget2D#drawPosition}) plus that gap, the camera
  * follows exactly the target drawn; otherwise (smoothing, still in its dead zone, against a bound) it goes from the
- * center shown at the last tick to the one of this tick by the fraction of the tick ({@code GameTime.tickFraction}).
+ * center shown at the last tick to the one of this tick by the time of its clock ({@link #setClock}), held with it in
+ * a pause or a freeze.
  * Then the bounds and the shake. The position kept by the camera ({@code Camera2D.getCamPosRef}) stays that of the
  * tick. {@link #snapToTarget()} and a new target are drawn at once.
  * <p>
@@ -107,6 +109,8 @@ public final class FollowCamera2DComponent implements IUpdatable {
     // without engine (the fixed duration of a tick)
     private IClock clock;
     private GameTime clockTime;
+    // Where a frame is between the last two centers shown, by the time of the clock
+    private final DrawFraction drawFraction = new DrawFraction();
     private final ICamera2DFrameHook frameHook = ignored -> placeForFrame();
 
     /**
@@ -309,6 +313,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
     FollowCamera2DComponent setClock(IClock clock, GameTime time) {
         this.clock = Objects.requireNonNull(clock, "clock");
         clockTime = Objects.requireNonNull(time, "time");
+        drawFraction.reset();
         return this;
     }
 
@@ -363,7 +368,13 @@ public final class FollowCamera2DComponent implements IUpdatable {
             shown.set(center);
         }
         previousGoal.set(goal);
-        keepTargetGap(gapReset);
+        if (time > 0f) {
+            drawFraction.updated(clock, time);
+            keepTargetGap(gapReset);
+        } else if (gapReset || !shown.equals(tickShown)) {
+            // Moved while its time stands still (a new target, a view resized in a pause): shown there at once
+            keepTargetGap(true);
+        }
 
         apply();
     }
@@ -383,8 +394,8 @@ public final class FollowCamera2DComponent implements IUpdatable {
     }
 
     // A frame drawn between two ticks: the target as drawn plus its gap when the gap did not change (stuck to it),
-    // else between the last two centers shown by the fraction of the tick (a target that gives no drawPosition stays
-    // still in the dead zone); bounded, then the shake; the view only, the position kept stays that of the tick
+    // else between the last two centers shown by the time of its clock (a target that gives no drawPosition stays still
+    // in the dead zone); bounded, then the shake; the view only, the position kept stays that of the tick
     private void placeForFrame() {
         if (target == null || gapReset || time == null || !time.isInterpolating()) {
             camera.clearDrawnPosition();
@@ -395,7 +406,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
             target.drawPosition(drawnAim);
             drawnCenter.set(drawnAim.x + offset.x() + targetGap.x, drawnAim.y + offset.y() + targetGap.y);
         } else {
-            drawnCenter.set(previousShown).lerp(tickShown, time.tickFraction());
+            drawnCenter.set(previousShown).lerp(tickShown, drawFraction.get(time, clock));
         }
         bound(drawnCenter);
         camera.setDrawnViewCenter(drawnCenter.x + shakeOffset.x, drawnCenter.y + shakeOffset.y);

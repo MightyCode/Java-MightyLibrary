@@ -43,6 +43,9 @@ public final class ArcadeBody {
     // The position at the start of the last step, in physics pixels (remainder included): drawn from there
     float previousX;
     float previousY;
+    // Where it was shown at the end of the last tick, in physics pixels (a speed without a steady count of steps)
+    private float shownX;
+    private float shownY;
 
     // Velocity in units per second
     float velocityX;
@@ -209,6 +212,11 @@ public final class ArcadeBody {
         float ppu = world.pixelsPerUnit();
         float currentX = x + remainderX;
         float currentY = y + remainderY;
+        if (world.isDrawnUneven()) {
+            float toX = previousX + (currentX - previousX) * world.sampled();
+            float toY = previousY + (currentY - previousY) * world.sampled();
+            return out.set((shownX + (toX - shownX) * fraction) / ppu, (shownY + (toY - shownY) * fraction) / ppu);
+        }
         return out.set((previousX + (currentX - previousX) * fraction) / ppu,
                 (previousY + (currentY - previousY) * fraction) / ppu);
     }
@@ -218,8 +226,8 @@ public final class ArcadeBody {
      * {@link #setPosition}, which already does it).
      */
     public ArcadeBody resetInterpolation() {
-        previousX = x + remainderX;
-        previousY = y + remainderY;
+        previousX = shownX = x + remainderX;
+        previousY = shownY = y + remainderY;
         return this;
     }
 
@@ -227,6 +235,16 @@ public final class ArcadeBody {
     void keepPreviousPosition() {
         previousX = x + remainderX;
         previousY = y + remainderY;
+    }
+
+    // Before the steps of a tick: where it was shown, this part of its last step; the state drawn from when asked
+    void keepShownPosition(float fraction, boolean asPrevious) {
+        shownX = previousX + (x + remainderX - previousX) * fraction;
+        shownY = previousY + (y + remainderY - previousY) * fraction;
+        if (asPrevious) {
+            previousX = shownX;
+            previousY = shownY;
+        }
     }
 
     /**

@@ -307,6 +307,16 @@ public final class GameTime {
         return Engine.current().time().tickFraction();
     }
 
+    // The seconds a clock of the game passed since the last tick at the frame drawn, at the pace of that tick
+    // (IClock.sinceAdvance by default)
+    static float SinceAdvance(IClock clock) {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null || !clock.isRunning())
+            return 0f;
+        GameTime time = engine.time();
+        return (float) (Math.min(time.frameSinceTick, time.maxGameDelta) * time.ticksMoved(clock));
+    }
+
     // ---- Reserved to the engine ----
 
     // One tick: the real time since the last one becomes the real delta, then the time of the game moves; a source

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import org.joml.Vector2f;
@@ -11,13 +12,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The bodies drawn between the state before the steps of a tick and the current one, by the fraction of their world
  * (the time of the clock since that tick): halfway, in slow motion, paused, teleported, a passenger with its platform,
- * the setting off, a step taken early, even with time not stepped, two steps of a tick, without allocation.
+ * the setting off, a step taken early, even with time not stepped, two steps of a tick, a scale without a steady
+ * count of steps, without allocation.
  */
 @ExtendWith(BareEngineExtension.class)
 class ArcadeInterpolationTest {
@@ -224,6 +230,92 @@ class ArcadeInterpolationTest {
         assertEquals(0f, drawnX(body), 1e-4f);
         frame(fixed);
         assertEquals(10f, drawnX(body), 1e-3f);
+    }
+
+    // The world on the time of the game, whose source is moved by hand: the engine weighs the ticks of its clock
+    private void followTheGame(AtomicLong now) {
+        GameTimeTestAccess.setClock(time, now::get);
+        world.setClock(time.game());
+    }
+
+    // The place of the body at each quarter of the next ticks, at this scale from the first of them (set by its rules:
+    // its frames and the next tick follow it)
+    private float[] quarters(AtomicLong now, ArcadeBody body, float scale, int ticks) {
+        long quarter = Math.round(fixed * 1e9 / 4);
+        float[] places = new float[ticks * 4];
+        for (int i = 0; i < places.length; ++i) {
+            if (i % 4 == 0) {
+                MainUtilsAccess.time().tick(time);
+                world.step();
+                time.game().setScale(scale);
+            }
+            MainUtilsAccess.time().beginFrame(time, true);
+            places[i] = drawnX(body);
+            now.addAndGet(quarter);
+        }
+        return places;
+    }
+
+    // A speed that gives 1, 1, 1, 1 then 0 steps per tick, or 1 then 2: the frames move evenly all the same, at the
+    // speed of the clock; changing it never draws the body backward nor jumping
+    @ParameterizedTest
+    @ValueSource(floats = {0.8f, 0.3f, 0.75f, 0.97f, 1.5f})
+    void aScaleWithoutASteadyCountOfStepsIsDrawnEvenly(float scale) {
+        AtomicLong now = new AtomicLong();
+        try {
+            followTheGame(now);
+            ArcadeBody body = mover();
+            float[] before = quarters(now, body, 1f, 5);
+            float[] slowed = quarters(now, body, scale, 40);
+            float[] after = quarters(now, body, 1f, 12);
+
+            float even = 2.5f * scale;
+            // Once the bodies, shown further at the normal speed, are at the constant delay (a few ticks)
+            for (int i = 28; i < slowed.length; ++i)
+                assertEquals(even, slowed[i] - slowed[i - 1], 0.01f, "frame " + i);
+            for (int i = after.length - 16; i < after.length; ++i)
+                assertEquals(2.5f, after[i] - after[i - 1], 0.01f, "back to the normal speed, frame " + i);
+
+            float last = before[before.length - 1];
+            float fastest = 2.5f * Math.max(scale, 1f) * 2.1f;
+            for (float[] places : new float[][] {slowed, after}) {
+                for (float place : places) {
+                    assertTrue(place >= last - 1e-3f, "never back: " + last + " then " + place);
+                    assertTrue(place - last <= fastest, "no jump: " + last + " then " + place);
+                    last = place;
+                }
+            }
+            assertTrue(last <= body.x(), "never past the state of the last step");
+        } finally {
+            time.game().setScale(1f);
+            GameTimeTestAccess.setClock(time, System::nanoTime);
+        }
+    }
+
+    // At such a speed: held in a pause, a teleport drawn at once, the state of the step out of a frame
+    @Test
+    void anUnevenScaleKeepsThePauseAndTheTeleport() {
+        AtomicLong now = new AtomicLong();
+        try {
+            followTheGame(now);
+            ArcadeBody body = mover();
+            quarters(now, body, 0.8f, 10);
+            time.game().pause();
+            float[] paused = quarters(now, body, 0.8f, 3);
+            for (float place : paused)
+                assertEquals(paused[0], place);
+            time.game().resume();
+
+            body.setPosition(500, 0);
+            MainUtilsAccess.time().beginFrame(time, true);
+            assertEquals(500f, drawnX(body));
+            quarters(now, body, 0.8f, 3);
+            MainUtilsAccess.time().endFrame(time);
+            assertEquals(body.x(), drawnX(body));
+        } finally {
+            time.game().setScale(1f);
+            GameTimeTestAccess.setClock(time, System::nanoTime);
+        }
     }
 
     @Test

@@ -37,10 +37,11 @@ public interface IClock {
      * Seconds of this clock passed between its last advance and the frame drawn now: the real time the engine kept at
      * the start of the frame ({@link GameTime#isInterpolating()}), times the scales of this clock and those it
      * follows; 0 while paused or frozen, and outside of a frame (during a tick, without window). The same value for
-     * the whole frame. What is drawn between two states uses it; 0 by default: a clock of the game that does not
-     * measure it is drawn at the state before its last advance.
+     * the whole frame. What is drawn between two states uses it. By default, for a clock of the game moved once per
+     * tick: this time of the engine of the thread at the pace of the last tick ({@link GameTime#ticksMoved}); a clock
+     * that knows better (moved by a server) measures it itself. 0 outside of the thread of an engine.
      */
     default float sinceAdvance() {
-        return 0;
+        return GameTime.SinceAdvance(this);
     }
 }
