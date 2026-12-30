@@ -56,10 +56,10 @@ def tags(text):
 
 def parse(text, kind):
     """A file of docs/ as its title, its introduction and its sections, each with its points: the bullets of the first
-    level. The bullets before the first section are the rules of the file, except in the point in progress, which has
-    no section."""
+    level. The bullets before the first section are the rules of the file, except in the point in progress, where they
+    are the points, in a section without a title."""
     result = {"title": "", "intro": [], "sections": []}
-    section = {"title": "", "level": 2, "text": [], "points": [], "references": []}
+    opening = section = {"title": "", "level": 2, "text": [], "points": [], "references": []}
     bullet = None
     for line in text.splitlines():
         heading = HEADING.match(line)
@@ -86,8 +86,8 @@ def parse(text, kind):
         else:
             bullet = None
             (section["text"] if result["sections"] else result["intro"]).append(line)
-    if kind == "current" and (section["points"] or section["references"]) and not result["sections"]:
-        result["sections"].append(section)
+    if opening["points"] or opening["references"]:
+        result["sections"].insert(0, opening)
     for section in result["sections"]:
         section["text"] = "\n".join(section["text"]).strip()
         section["references"] = ["\n".join(lines).strip() for lines in section["references"]]

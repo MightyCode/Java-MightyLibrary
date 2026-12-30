@@ -384,7 +384,7 @@ function renderHistory(list) {
 
 function renderMain(project, list, kept, filtering, searched) {
   const parts = [];
-  const name = list.title.split(" — ")[1];
+  const name = list.title.split(" — ").slice(1).join(" — ");
   if (list.key === "current") {
     if (!list.count) parts.push(emptyCurrent(project));
     else if (name) parts.push(el("div", {class: "head"}, el("h2", {}, name)));
@@ -466,14 +466,17 @@ function pointOf(list, section, point, searched) {
 // ---- Following the files
 
 async function follow() {
+  let changed = null;
   try {
     const answer = await fetch("/data?known=" + (data ? data.signature : ""));
-    if (answer.status === 200) { data = await answer.json(); render(); }
+    if (answer.status === 200) changed = await answer.json();
     $("stopped").hidden = true;
   } catch (error) {
     $("stopped").hidden = false;
   }
   setTimeout(follow, 3000);
+  // Out of the try: an error of the page itself goes to the console, it does not mean that the board is stopped
+  if (changed) { data = changed; render(); }
 }
 $("search").addEventListener("input", event => { go({search: event.target.value, section: ""}); });
 document.addEventListener("keydown", event => {

@@ -66,6 +66,10 @@ class ParseTest(unittest.TestCase):
     def test_only_a_point_to_do_can_be_a_paragraph(self):
         self.assertEqual(0, board.count(board.parse("# Manques\n\n## Manques en attente\n\nAucun.\n", "requests")))
 
+    def test_the_first_bullets_of_the_point_in_progress_count_with_the_ones_of_its_sections(self):
+        parsed = board.parse("# Gros point actuel — Son\n\n- **Un** : a\n\n## Suite\n- **Deux** : b\n", "current")
+        self.assertEqual({"": ["**Un** : a"], "Suite": ["**Deux** : b"]}, points(parsed))
+
     def test_the_point_in_progress_has_no_section(self):
         parsed = board.parse("# Gros point actuel — Son\n\nRègles.\n\n- **Un** : (U) a\n  - b\n- **Deux** : c\n",
                              "current")
