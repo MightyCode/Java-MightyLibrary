@@ -50,10 +50,11 @@ import static io.github.mightycode.mightylib.resources.internal.DescriptionField
  * fields: {@code rate} (particles born per second on average, by chance), {@code regular} (true: at equal intervals
  * instead), {@code duration}, {@code warmUp}, {@code drag}, {@code bounce}, {@code layer}, {@code capacity};
  * {@code shape} ({@code point}, {@code circle} with {@code radius}, {@code rectangle} with {@code width} and
- * {@code height}, {@code line} with {@code from} and {@code to}); the image, {@code texture} and {@code regions}
- * ({@code [x, y, width, height]} in pixels) or {@code animation} and {@code clip}; {@code blend} ({@code alpha},
- * {@code additive}); {@code light} ({@code inherit}, {@code full}, {@code ambient}, {@code none}); {@code space}
- * ({@code world}, {@code local}, {@code frame}); {@code whenFull} ({@code refuse}, {@code replaceOldest});
+ * {@code height}, {@code line} with {@code from} and {@code to}, each {@code {"x": .., "y": ..}}); the image,
+ * {@code texture} and {@code regions} ({@code [x, y, width, height]} in pixels) or {@code animation} and
+ * {@code clip}; {@code blend} ({@code alpha}, {@code additive}); {@code light} ({@code inherit}, {@code full},
+ * {@code ambient}, {@code none}); {@code space} ({@code world}, {@code local}, {@code frame});
+ * {@code whenFull} ({@code refuse}, {@code replaceOldest});
  * {@code collision} ({@code none}, {@code die}, {@code stop}, {@code bounce}); {@code then}, the name of another
  * emitter. The emitters are played in the alphabetical order of their names. An unknown field: a WARNING. Every
  * error names the file and the place ({@code emitters.drop.lifetime}).
