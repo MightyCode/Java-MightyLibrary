@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.scheduling.SavedAction;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -184,5 +186,69 @@ class EntitySchedulerTest {
         entity.scheduler().every(1, call("action"));
         world.clear();
         assertEquals(0, entity.scheduler().size());
+    }
+
+    // ---- The actions to save ----
+
+    // A door of a map, shut three seconds after it opened
+    private final class Door extends Entity {
+        SavedAction shut;
+
+        @Override
+        protected void onAwake() {
+            shut = scheduler().saved("shut", call("shut"));
+        }
+    }
+
+    private Door door() {
+        Door door = new Door();
+        door.setId(new EntityId("room", 1), null);
+        world.add(door);
+        return door;
+    }
+
+    @Test
+    void anActionToSaveGoesOnInTheNextVisitAndInTheGameLoaded() {
+        Door door = door();
+        assertFalse(door.shut.isPending());
+        assertFalse(world.states().has(door.id()));
+        door.shut.after(3);
+        world.update(1);
+        assertTrue(world.states().has(door.id()));
+        world.remove(door);
+        world.update(5);
+
+        door = door();
+        assertEquals(2, door.shut.remaining());
+        world.update(1);
+        world.setStates(EntityStates.FromJson(new JSONObject(world.states().toJson().toString())));
+        world.remove(door);
+        door = door();
+        assertEquals(1, door.shut.remaining());
+        calls.clear();
+        world.update(1);
+        assertEquals(List.of("shut"), calls);
+        assertFalse(world.states().has(door.id()));
+    }
+
+    @Test
+    void anActionToSaveFollowsTheStateOfItsEntity() {
+        Door door = door();
+        EntityId id = door.id(), other = new EntityId("other", 1);
+        door.shut.after(3);
+        world.states().renameMap("room", "other");
+        assertTrue(world.states().has(other));
+        world.states().move(other, id);
+        assertTrue(world.states().has(id));
+        door.removeForGood();
+        assertFalse(world.states().toJson().toString().contains("shut"));
+
+        world.states().setRemovedForGood(id, false);
+        door().shut.after(3);
+        world.states().resetMap("room");
+        assertFalse(world.states().has(id));
+        Entity made = new Entity();
+        world.add(made);
+        assertThrows(IllegalStateException.class, () -> made.scheduler().saved("shut", () -> {}));
     }
 }

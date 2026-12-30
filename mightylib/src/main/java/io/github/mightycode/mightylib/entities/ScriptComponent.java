@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.scheduling.internal.SavedWaits;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -114,7 +115,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     private static final int LOG_NONE = 0;
     // Below, a period added to the time of a long game would be rounded to nothing (as Scheduler.every)
-    static final double MIN_PERIOD = 1e-6;
+    private static final double MIN_PERIOD = SavedWaits.MIN_PERIOD;
     private static final int LOG_WARN = 1;
     private static final int LOG_ERROR = 2;
 

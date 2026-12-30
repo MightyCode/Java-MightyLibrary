@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scheduling;
 
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
+import io.github.mightycode.mightylib.scheduling.internal.SavedWaits;
 import io.github.mightycode.mightylib.scheduling.internal.SchedulingAccess;
 import io.github.mightycode.mightylib.utils.internal.Durations;
 
@@ -12,6 +13,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Calls actions later, after a time ({@link #after}) or at a steady rhythm ({@link #every}), and plays tweenings
@@ -29,7 +31,7 @@ public final class Scheduler {
     private static final int FIRST_CAPACITY = 4;
 
     // Below, a period added to the time of a long game would be rounded to nothing: its calls would never end
-    private static final double MIN_PERIOD = 1e-6;
+    private static final double MIN_PERIOD = SavedWaits.MIN_PERIOD;
 
     static {
         SchedulingAccess.setScheduled(new SchedulingAccess.IScheduled() {
@@ -43,6 +45,17 @@ public final class Scheduler {
                 return phases.type();
             }
         });
+        SchedulingAccess.setOwned(new SchedulingAccess.IOwned() {
+            @Override
+            public void keepIn(Scheduler scheduler, Supplier<SavedActions> store) {
+                scheduler.store = store;
+            }
+
+            @Override
+            public void leave(Scheduler scheduler) {
+                scheduler.leave();
+            }
+        });
     }
 
     // Null: moved by update(seconds) only
@@ -50,6 +63,9 @@ public final class Scheduler {
 
     // Called after each action and each step of a sequence, null for none: the phases change there
     private final Runnable afterCall;
+
+    // Asked at each declaration of an action to save, null for none
+    private Supplier<SavedActions> store;
 
     // The time of the clock at the last update(): a second call in the same tick does nothing
     private double updatedAt = Double.NaN;
@@ -114,6 +130,40 @@ public final class Scheduler {
         return ask(ScheduledAction.EKind.EVERY, action, seconds, seconds);
     }
 
+    /**
+     * Declares an action whose wait is saved, under a name of its own among those kept in the same place: asked by
+     * {@link SavedAction#after} or {@link SavedAction#every}, it waits in the save too, and goes on by itself, with the
+     * time it had left, when it is declared again after a load. To declare each time its owner starts, before asking
+     * for anything: in {@link io.github.mightycode.mightylib.entities.Entity#onAwake} for the scheduler of an entity of
+     * a map, whose state keeps it; in the {@code launch} of a scene, after {@link #keepIn}. Tweenings and sequences are
+     * never saved.
+     *
+     * @throws IllegalStateException when nothing keeps its actions: {@link #keepIn} was not called, or its entity was
+     *                               made by the code or is in no world
+     */
+    public SavedAction saved(String name, Runnable action) {
+        if (store == null)
+            throw new IllegalStateException("Nothing keeps the actions to save of this scheduler: keepIn(...)");
+        return new SavedAction(this, store.get(), name, action);
+    }
+
+    /**
+     * Keeps the actions to save there ({@link #saved}), those declared from now on: an object of the save of the game. The
+     * scheduler of an entity of a map does without it.
+     *
+     * @return this scheduler
+     */
+    public Scheduler keepIn(SavedActions actions) {
+        Objects.requireNonNull(actions, "actions");
+        store = () -> actions;
+        return this;
+    }
+
+    // An action of a save, already checked
+    ScheduledAction goOn(double left, double period, Runnable action) {
+        return ask(period > 0 ? ScheduledAction.EKind.EVERY : ScheduledAction.EKind.AFTER, action, left, period);
+    }
+
     private ScheduledAction ask(ScheduledAction.EKind kind, Runnable action, double seconds, double period) {
         ScheduledAction asking = new ScheduledAction(this, kind, action, time + seconds, period, asked++, updates);
         timed.add(asking);
@@ -150,7 +200,17 @@ public final class Scheduler {
         return action;
     }
 
-    /** Cancels everything: the actions due in the update going on, the tweenings and the sequences included. */
+    // Its owner stops: everything is cancelled, but what is saved keeps its time left
+    void leave() {
+        for (ScheduledAction action : timed)
+            action.leave();
+        cancelAll();
+    }
+
+    /**
+     * Cancels everything: the actions due in the update going on, the tweenings and the sequences included. The actions
+     * to save leave the save too.
+     */
     public void cancelAll() {
         for (ScheduledAction action : timed)
             action.drop();

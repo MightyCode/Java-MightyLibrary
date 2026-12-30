@@ -5,7 +5,9 @@ import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.saves.SavedValues;
+import io.github.mightycode.mightylib.scheduling.SavedActions;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
+import io.github.mightycode.mightylib.scheduling.internal.SchedulingAccess;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import org.joml.Vector2f;
 
@@ -225,6 +227,11 @@ public class Entity {
 
     final boolean isRemovedForGood() {
         return id != null && world != null && world.states().isRemovedForGood(id);
+    }
+
+    // Asked while it leaves for good: never made again
+    private SavedActions savedActions() {
+        return isRemovedForGood() ? new SavedActions() : storeOfStates().actionsOf(id);
     }
 
     private EntityStates storeOfStates() {
@@ -736,12 +743,15 @@ public class Entity {
     /**
      * The scheduler of the entity: what it holds is moved by the updates of the entity, before its components, so it
      * waits while its world is paused or the entity out of the active area. Asked before the entity enters a world, an
-     * action waits for its first update. Everything is cancelled when the entity is removed from its world; an action
-     * that throws removes the entity, as its hooks do.
+     * action waits for its first update. Everything is cancelled when the entity is removed from its world, but the
+     * actions to save ({@link Scheduler#saved}, for an entity of a map) wait in {@link EntityWorld#states()} for its
+     * next visit or a game loaded; an action that throws removes the entity, as its hooks do.
      */
     public final Scheduler scheduler() {
-        if (scheduler == null)
+        if (scheduler == null) {
             scheduler = new Scheduler();
+            SchedulingAccess.owned().keepIn(scheduler, this::savedActions);
+        }
         return scheduler;
     }
 
@@ -752,7 +762,7 @@ public class Entity {
 
     final void cancelScheduled() {
         if (scheduler != null)
-            scheduler.cancelAll();
+            SchedulingAccess.owned().leave(scheduler);
     }
 
     // Carrying

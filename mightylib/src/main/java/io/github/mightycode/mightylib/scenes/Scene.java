@@ -625,7 +625,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             ScreensAccess.stack().close(screens);
         scheduledClosed = true;
         if (scheduler != null)
-            scheduler.cancelAll();
+            SchedulingAccess.owned().leave(scheduler);
         for (Phases<?> made : phases)
             SchedulingAccess.phases().close(made);
     }
@@ -636,7 +636,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         if (screens != null)
             ScreensAccess.stack().reopen(screens);
         if (scheduler != null)
-            scheduler.cancelAll();
+            SchedulingAccess.owned().leave(scheduler);
         for (Phases<?> made : phases)
             SchedulingAccess.phases().open(made);
     }

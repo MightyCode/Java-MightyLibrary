@@ -1,11 +1,13 @@
 package io.github.mightycode.mightylib.scheduling.internal;
 
 import io.github.mightycode.mightylib.scheduling.Phases;
+import io.github.mightycode.mightylib.scheduling.SavedActions;
 import io.github.mightycode.mightylib.scheduling.ScheduledAction;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 /** The access of the engine to the package-private members of the schedulers (AccessSlot). */
 public final class SchedulingAccess {
@@ -18,6 +20,15 @@ public final class SchedulingAccess {
 
         /** The enum that names the phases. */
         Class<?> typeOf(Phases<?> phases);
+    }
+
+    /** What the owner of a scheduler does with it. */
+    public interface IOwned {
+        /** Where the actions to save are kept, asked at each declaration of one. */
+        void keepIn(Scheduler scheduler, Supplier<SavedActions> store);
+
+        /** The owner stops: everything is cancelled, the actions to save keep the time they had left. */
+        void leave(Scheduler scheduler);
     }
 
     /** What a scene does with its phases. */
@@ -42,11 +53,16 @@ public final class SchedulingAccess {
     }
 
     private static final AccessSlot<IScheduled> SCHEDULED = new AccessSlot<>(Scheduler.class);
+    private static final AccessSlot<IOwned> OWNED = new AccessSlot<>(Scheduler.class);
     private static final AccessSlot<IPhasesOfScene> PHASES = new AccessSlot<>(Phases.class);
 
     public static IScheduled scheduled() { return SCHEDULED.get(); }
 
     public static void setScheduled(IScheduled access) { SCHEDULED.set(access); }
+
+    public static IOwned owned() { return OWNED.get(); }
+
+    public static void setOwned(IOwned access) { OWNED.set(access); }
 
     public static IPhasesOfScene phases() { return PHASES.get(); }
 

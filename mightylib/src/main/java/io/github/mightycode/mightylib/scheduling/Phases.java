@@ -248,7 +248,7 @@ public final class Phases<E extends Enum<E>> {
         asked = null;
         if (currentPhase == null)
             return;
-        currentPhase.scheduler().cancelAll();
+        currentPhase.scheduler().leave();
         current = null;
         currentPhase = null;
         elapsed = 0;

@@ -38,6 +38,8 @@ public final class ScheduledAction {
 
     private boolean pending = true;
     private String name;
+    // Where its time left is saved, null for one that is not
+    private SavedActions.Entry kept;
 
     ScheduledAction(Scheduler scheduler, EKind kind, Runnable action, double deadline, double period, long order,
                     long askedAt) {
@@ -118,6 +120,16 @@ public final class ScheduledAction {
 
     long askedAt() {
         return askedAt;
+    }
+
+    void keptBy(SavedActions.Entry entry) {
+        kept = entry;
+    }
+
+    // Its scheduler stops: what is saved keeps its time left
+    void leave() {
+        if (kept != null && pending)
+            kept.leave();
     }
 
     // Cancelled by its scheduler, which forgets it itself
