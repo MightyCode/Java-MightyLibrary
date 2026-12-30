@@ -7,11 +7,13 @@ import io.github.mightycode.mightylib.main.internal.MainAccess;
 
 import org.lwjgl.glfw.GLFWCharCallback;
 import org.lwjgl.glfw.GLFWKeyCallback;
+import org.lwjgl.system.MemoryUtil;
 
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.IntUnaryOperator;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -47,9 +49,21 @@ public final class KeyboardManager {
     private final StringBuilder pendingSimulatedText = new StringBuilder();
     private final boolean[] oldSimulated = new boolean[KEYS];
 
+    // The first bytes of the name the layout of the system gives to a key, 0 for none; null without window
+    private final IntUnaryOperator layoutNames;
+    // What the letters were when layoutVersion was last asked
+    private final int[] layoutLetters = new int[GLFW_KEY_Z - GLFW_KEY_A + 1];
+    private int layoutVersion;
+
     // Without window: the simulated keys only (tests)
     KeyboardManager() {
+        this((IntUnaryOperator) null);
+    }
+
+    // The same with a layout (tests)
+    KeyboardManager(IntUnaryOperator layoutNames) {
         windowInfo = null;
+        this.layoutNames = layoutNames;
     }
 
     /**
@@ -58,6 +72,7 @@ public final class KeyboardManager {
      */
     public KeyboardManager(WindowInfo info){
         this.windowInfo = info;
+        layoutNames = KeyboardManager::NameBytes;
 
         // Freed with the window (Window.destroyWindow)
         glfwSetCharCallback(info.getWindowId(), new GLFWCharCallback() {
@@ -216,6 +231,38 @@ public final class KeyboardManager {
         CheckKey(key);
         // Without window GLFW may not be started: no layout to ask
         return KeyNames.Label(key, windowInfo == null ? null : glfwGetKeyName(key, 0));
+    }
+
+    /*
+     * A number that changes when the player changes the layout of the system, which GLFW does not tell: the letters are
+     * compared when it is asked. The letters only: on Wayland, GLFW reports an error for a key without character (a dead
+     * key), and a layout that keeps all of them in place changes few labels. Main thread, allocates nothing.
+     */
+    int layoutVersion() {
+        if (layoutNames == null)
+            return layoutVersion;
+        boolean changed = false;
+        for (int i = 0; i < layoutLetters.length; ++i) {
+            int name = layoutNames.applyAsInt(GLFW_KEY_A + i);
+            changed |= name != layoutLetters[i];
+            layoutLetters[i] = name;
+        }
+        if (changed)
+            ++layoutVersion;
+        return layoutVersion;
+    }
+
+    // The four first bytes (UTF-8) of the name of a key, read where GLFW keeps it: glfwGetKeyName makes a String
+    private static int NameBytes(int key) {
+        long name = nglfwGetKeyName(key, 0);
+        int bytes = 0;
+        for (int i = 0; i < Integer.BYTES && name != MemoryUtil.NULL; ++i) {
+            int next = MemoryUtil.memGetByte(name + i) & 0xFF;
+            if (next == 0)
+                break;
+            bytes = bytes << 8 | next;
+        }
+        return bytes;
     }
 
     // The real key now (GLFW); never pressed when the real devices are ignored

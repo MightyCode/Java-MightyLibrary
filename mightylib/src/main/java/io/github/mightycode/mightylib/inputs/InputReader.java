@@ -187,6 +187,7 @@ abstract class InputReader implements IInputs {
     private Gamepad namedGamepad;
     private int namedConnection;
     private int namedBindings;
+    private int namedLayout;
 
     // The schemes come first: at the same tick, or without any use, the keyboard is kept
     @Override
@@ -309,12 +310,15 @@ abstract class InputReader implements IInputs {
         IInputDevice device = lastDevice();
         Gamepad gamepad = gamepad();
         int connection = gamepad == null ? 0 : gamepad.connections();
+        KeyboardManager keyboard = inputs.getKeyboardManager();
+        int layout = keyboard == null ? 0 : keyboard.layoutVersion();
         boolean changed = device != namedDevice || gamepad != namedGamepad || connection != namedConnection
-                || inputs.bindingsVersion() != namedBindings;
+                || inputs.bindingsVersion() != namedBindings || layout != namedLayout;
         namedDevice = device;
         namedGamepad = gamepad;
         namedConnection = connection;
         namedBindings = inputs.bindingsVersion();
+        namedLayout = layout;
 
         if (namedSchemes == null)
             namedSchemes = new boolean[inputs.registry().getSchemes().size()];

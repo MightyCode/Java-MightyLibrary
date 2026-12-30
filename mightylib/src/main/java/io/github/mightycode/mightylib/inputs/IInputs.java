@@ -106,8 +106,8 @@ public interface IInputs {
 
     /**
      * A number that changes when the texts may have changed: another last device, other devices for the player, another
-     * gamepad, other bindings. The layout of the keyboard changed by the player meanwhile is not seen. Allocates nothing:
-     * asked at each tick, to make the texts again only then.
+     * gamepad, other bindings, another layout of the keyboard chosen in the system (seen by its letters). Allocates
+     * nothing: asked at each tick, to make the texts again only then. Main thread of the engine.
      */
     int textsVersion();
 }
