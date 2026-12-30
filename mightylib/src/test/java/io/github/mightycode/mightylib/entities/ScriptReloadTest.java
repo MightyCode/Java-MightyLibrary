@@ -7,6 +7,9 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
+import io.github.mightycode.mightylib.tweaks.TweakGroup;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
+import io.github.mightycode.mightylib.tweaks.internal.ScriptTweaks;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -87,7 +90,7 @@ class ScriptReloadTest {
     // An entity of this first version in a world with a physics world, after one tick
     private Entity start(String source) throws Exception {
         write(source);
-        fixture = new ScriptedWorldFixture(folder, registry -> { });
+        fixture = new ScriptedWorldFixture(folder, registry -> ScriptTweaks.Register(registry.scripting()));
         physics.setCollisionCategories(fixture.registrations.collisionCategories());
         fixture.world.setPhysics(physics);
         Entity mover = fixture.scripted("mover", 0, 0, 8, 8, MapProperties.EMPTY);
@@ -239,6 +242,44 @@ class ScriptReloadTest {
         fixture.world.update(TICK);
         assertEquals("update 2", get(mover, "last"));
         assertRunning(mover);
+    }
+
+    // The version refused ran to its end: what it declared goes with it, the code that runs keeps its own values
+    @Test
+    void aVersionRefusedByTheEntitiesGivesItsTweaksBack() throws Exception {
+        String speed = "\nfunction Mover:speed() return tostring(T.speed) end";
+        Entity mover = start(First("local T = tweaks.declare { speed = 1.5 }" + speed));
+        int alive = fixture.service.liveReferences();
+
+        reload(Second("local T = tweaks.declare { speed = 2.5, added = 1 }" + speed
+                + "\nfunction Mover:x() end"));
+        assertNull(group().find("added"), "a value of the version refused, before any update");
+        assertEquals("1.5", group().find("speed").defaultText());
+        assertEquals(alive, fixture.service.liveReferences(), "the table of the version refused is released");
+
+        group().find("speed").setText("4.5");
+        fixture.world.update(TICK);
+        IScriptCall call = fixture.call(mover, "speed");
+        assertTrue(call.invoke(1), fixture.errors());
+        assertEquals("4.5", call.string(0), "the version that runs follows its tweaks");
+        assertEquals("update 1", get(mover, "last"));
+        assertRunning(mover);
+
+        // Fixed: taken with its declarations, the value set by hand kept
+        reload(Second("local T = tweaks.declare { speed = 2.5, added = 1 }" + speed));
+        fixture.world.update(TICK);
+        assertEquals("update 2", get(mover, "last"));
+        assertNotNull(group().find("added"));
+        assertEquals("4.5", group().find("speed").text());
+        assertRunning(mover);
+    }
+
+    private static TweakGroup group() {
+        for (TweakGroup group : Tweaks.groups()) {
+            if (group.name().equals("script.mover"))
+                return group;
+        }
+        throw new AssertionError("no group of the script in " + Tweaks.groups());
     }
 
     @Test

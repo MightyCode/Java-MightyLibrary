@@ -400,8 +400,16 @@ public final class LuaScriptService implements IScriptService {
         void running(String file);
 
         /**
-         * The file ran; ok false when it failed (its previous version, if any, stays in use), also for a file that
-         * cannot be compiled (then without {@link #running} before).
+         * Why the value a file returned cannot be used, null when it can: a version refused fails as one that throws
+         * ({@link #ran} with ok false). The value is lent for the call.
+         */
+        default String refusal(String file, IScriptRef value) {
+            return null;
+        }
+
+        /**
+         * The file ran; ok false when it failed or its value was refused (its previous version, if any, stays in
+         * use), also for a file that cannot be compiled (then without {@link #running} before).
          */
         void ran(String file, boolean ok);
 
@@ -459,16 +467,36 @@ public final class LuaScriptService implements IScriptService {
         natives.lua_pop(state, 1);
         for (int i = 0; i < fileListeners.size(); ++i)
             fileListeners.get(i).running(file);
-        boolean ran = protectedCall(call, 0, 1);
+        IScriptRef value = null;
+        String failure;
+        if (protectedCall(call, 0, 1)) {
+            // A file that returns nothing has the reference of nil, read back as nil
+            int reference = natives.luaL_ref(state, registry);
+            closeCall();
+            ++liveReferences;
+            value = new Ref(this, reference);
+            failure = refusal(file, value);
+        } else {
+            failure = String.valueOf(lastError);
+        }
+        // What the file declared is kept or given back only once its value is known to be used
         for (int i = 0; i < fileListeners.size(); ++i)
-            fileListeners.get(i).ran(file, ran);
-        if (!ran)
-            throw new ScriptException(lastError);
-        // A file that returns nothing has the reference of nil, read back as nil
-        int reference = natives.luaL_ref(state, registry);
-        closeCall();
-        ++liveReferences;
-        return new Ref(this, reference);
+            fileListeners.get(i).ran(file, failure == null);
+        if (failure != null) {
+            if (value != null)
+                value.release();
+            throw new ScriptException(failure);
+        }
+        return value;
+    }
+
+    private String refusal(String file, IScriptRef value) {
+        for (int i = 0; i < fileListeners.size(); ++i) {
+            String refusal = fileListeners.get(i).refusal(file, value);
+            if (refusal != null)
+                return refusal;
+        }
+        return null;
     }
 
     /**
