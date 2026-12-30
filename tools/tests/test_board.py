@@ -81,6 +81,18 @@ class ParseTest(unittest.TestCase):
     def test_the_tags_of_a_point(self):
         self.assertEqual(["bug", "decide"], board.tags("Saut trop haut *(bug relevé)*. À décider : la cible."))
 
+    def test_the_priority_which_opens_a_point_is_given_apart(self):
+        parsed = board.parse("# Limites\n\n- **[1]** : une règle, pas un point.\n\n## Temps\n- **[2]** **Ralenti** : a\n"
+                             "  - **[0]** b\n- Sans priorité.\n\n## Son\n- **[3]** c *(bug relevé)*\n- **[2]** d\n",
+                             "limits")
+        self.assertEqual({"Temps": ["**Ralenti** : a\n  - **[0]** b", "Sans priorité."], "Son": ["c *(bug relevé)*", "d"]},
+                         points(parsed), "the sections and their points stay in the order of the file")
+        self.assertEqual([[2, None], [3, 2]],
+                         [[point["priority"] for point in section["points"]] for section in parsed["sections"]])
+        self.assertEqual(["bug"], parsed["sections"][1]["points"][0]["tags"])
+        self.assertEqual({2: 2, 3: 1}, board.priorities(parsed))
+        self.assertEqual({}, board.priorities(board.parse(LATER, "later")))
+
 
 class ProjectTest(unittest.TestCase):
     def setUp(self):
@@ -112,6 +124,11 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(["later", "requests"], list(lists), "the lists without a file are left out")
         self.assertEqual({"game": ["**Vitesse** : a"]}, points(lists["requests"]))
         self.assertEqual("2026-12-27", engine.data()["review"])
+
+    def test_the_counts_of_the_terminal_give_the_priorities_of_a_list_which_has_some(self):
+        self.write(self.root, "docs/limites.md", "## Temps\n- **[1]** a\n- **[3]** b\n- **[3]** c\n")
+        lines = board.text(board.projects(self.root)[:1]).splitlines()
+        self.assertEqual(["     2  À faire", "     3  Limites  ([1] 1, [3] 2)"], lines[1:3])
 
     def test_the_history_keeps_the_last_count_of_each_day(self):
         self.git("init", "-b", "dev")
