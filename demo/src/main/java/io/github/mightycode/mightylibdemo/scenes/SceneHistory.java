@@ -229,6 +229,9 @@ final class SceneHistory {
     // The output of a git command run from the working directory, null if it fails or is cancelled
     private String git(List<String> arguments) {
         List<String> command = new ArrayList<>(git);
+        // The reading can be destroyed at any time: git must hold no lock then, or the index.lock left behind would
+        // block the next commits (git status takes it to refresh the index)
+        command.add("--no-optional-locks");
         command.addAll(arguments);
 
         try {
