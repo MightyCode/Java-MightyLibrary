@@ -9,7 +9,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL, OpenGL 3.3 core), destiné à devenir une
 ## Documentation (à lire seulement quand la tâche le demande)
 - `docs/current.md` : le gros point en cours (un `/planification-ml` par objectif, sauf un objectif simple : `/implement-next-objective`).
 - `docs/later.md` : réserve des gros points à venir, dans l'ordre (guidée par Historia) ; rien de conditionnel.
-- `docs/limites.md` : limites connues, suites « si un jeu le demande » et bugs relevés, par système, sans ordre (à lire par section).
+- `docs/limites.md` : limites connues, suites « si un jeu le demande » et bugs relevés, par système, chaque ligne avec sa priorité de `[0]` (urgence absolue) à `[3]` (à lire par section).
 - `docs/tests.md` : **ce que couvrent les tests** (liste par système), couverture, bancs, tests du manuel, références d'images, détails du build (nouvelle machine, `-am`, `MIGHTY_*`).
 - `docs/architecture/` : l'état présent, un fichier par système (structure, boucle, scènes, ressources CPU/GPU, rendu, entrées, temps, scripts, API publique…) ; lire `docs/architecture/index.md` (une ligne par fichier), puis le seul fichier du système touché.
 - `docs/debug-tools.md` : commandes, `tweak`, serveurs de debug, simulation d'entrées, fuites, profilage, `scenario.py`.
