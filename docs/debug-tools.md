@@ -294,6 +294,12 @@ Pour une planche importée (pack, commande, image d'IA) dont les images ne sont 
 - Rapport : fond, échelle (et la part des plages qui la suivent quand elle est trouvée), case, images par rangée, avertissements (image qui ne suit pas l'échelle entière de la planche, trouvée ou `--scale`, pas avec `--height` ; image bien plus étroite que les autres de sa rangée : morceau d'une image, `--frames` ; image déplacée pour tenir dans sa case) ; `--json` le donne en JSON. Erreur (image plus grande que sa case, `--rows` qui ne compte pas les rangées, option hors de ses bornes, PNG abîmé, sortie sans `.png`, dossier absent, invariant faux : pieds hors du bas, couleur inventée) : code 1, rien n'est écrit.
 - Limites : `limites.md`, « Animations ». Tests : `tools/tests/test_cut_sheet.py` (`docs/tests.md`, ligne « Manuel »).
 
+## Tableau des points (`tools/board.py`)
+`python tools/board.py` (raccourci sur le Bureau : `--shortcut` ; seulement les nombres, dans le terminal : `--text`) : une page du navigateur, servie sur `127.0.0.1:7790`, avec le nombre de points et leur texte pour `current.md`, `later.md`, `limites.md`, `futur-discussion.md` et les demandes des jeux, et les mêmes listes (avec `notes-moteur.md`) pour chaque jeu voisin (tout dossier qui a un `docs/manques-moteur.md`). Elle lit la branche en place, suit les fichiers toutes les trois secondes et n'écrit rien ; le serveur s'arrête après 30 minutes sans page ouverte.
+- **Un point** = une puce de premier niveau dans une section `##` ou `###` (sans section dans `current.md`) ; une section de `later.md` sans puce compte pour un. Hors compte : les règles d'avant la première section, celles de « Feuille de route », les puces « Limites liées » et « Notes du moteur ». Un changement de format de ces fichiers se reporte dans `parse`.
+- L'évolution vient de git : le compte du dernier commit de chaque jour, branches fusionnées comprises.
+- Page : `tools/board.html`, relue à chaque chargement. Tests : `tools/tests/test_board.py`.
+
 ## Icône de l'exécutable (`tools/make_icon.py`)
 `python tools/make_icon.py <image.png>… <dossier>` : `icon.png` (256 × 256) et `icon.ico` (16, 24, 32, 48, 64, 128 et 256 px, celles qu'une image donne par un facteur entier, sans lissage ; chaque taille vient de la plus grande image dont le côté la divise) à partir d'images pixel art carrées ; une image de 32 donne 32 à 256, une de 16 en plus garde nettes les petites icônes de Windows. Dossier attendu par le profil `game-folder` : `src/main/package/` du jeu. Tests : `tools/tests/test_make_icon.py`.
 

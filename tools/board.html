@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tableau MightyLibrary</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f5f7; --surface: #ffffff; --line: #dde2e8; --soft: #eaeef2;
+  --ink: #191d22; --ink-2: #5a6470; --accent: #257de0; --accent-ink: #1757ac; --accent-soft: #e4effc; --mark: #ffe08a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111417; --surface: #191d21; --line: #2e343b; --soft: #252b31;
+    --ink: #eceff2; --ink-2: #9da7b2; --accent: #338ced; --accent-ink: #84b9f3; --accent-soft: #1b2f45; --mark: #6b5310;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 16px 24px 64px; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.projects { display: flex; flex-wrap: wrap; gap: 4px; }
+.projects button { border: 0; background: none; padding: 6px 12px; border-radius: 6px; color: var(--ink-2); font-weight: 600; }
+.projects button:hover { background: var(--soft); }
+.projects button[aria-pressed=true] { background: var(--ink); color: var(--page); }
+.state { margin-left: auto; color: var(--ink-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.state .late { color: var(--ink); font-weight: 600; }
+#stopped { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 16px 0; }
+.tile { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.tile:hover { border-color: var(--ink-2); }
+.tile[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tile span { display: block; }
+.tile .label { font-weight: 600; }
+.tile .value { font-size: 38px; line-height: 1.15; font-weight: 600; }
+.tile .value small { font-size: 16px; font-weight: 400; color: var(--ink-2); }
+.tile .note { color: var(--ink-2); font-size: 13px; min-height: 1.5em; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.filters input { flex: 1 1 260px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.filters button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.filters button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+
+.columns { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 24px; align-items: start; }
+aside { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.columns.alone { grid-template-columns: minmax(0, 1fr); }
+.columns.alone aside { display: none; }
+.sections { list-style: none; margin: 16px 0 0; padding: 0; }
+.sections button { width: 100%; border: 0; background: none; text-align: left; padding: 5px 8px; border-radius: 6px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: 14px; line-height: 1.35; }
+.sections button:hover { background: var(--soft); }
+.sections button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.sections .child { padding-left: 24px; }
+.sections .number { font-variant-numeric: tabular-nums; }
+.sections .bar { grid-column: 1 / -1; height: 4px; }
+.sections .bar i { display: block; height: 100%; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.sections .none { opacity: .5; }
+
+h2.small { font-size: 14px; margin: 0 0 4px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--ink-2); font-size: 11px; }
+.chart .tip { position: absolute; top: -8px; pointer-events: none; background: var(--ink); color: var(--page); font-size: 12px;
+  padding: 2px 8px; border-radius: 4px; white-space: nowrap; transform: translateX(-50%); }
+details.table { font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+details.table table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+details.table td, details.table th { padding: 1px 16px 1px 0; text-align: left; }
+
+main section { margin-bottom: 28px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.head h2 { font-size: 18px; line-height: 1.3; margin: 0; }
+.head .child { font-size: 16px; }
+.head .number { color: var(--ink-2); }
+.text { color: var(--ink-2); margin: 0 0 8px; max-width: 80ch; }
+.text p { margin: 0 0 6px; }
+.point { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; }
+.point > .body { padding: 9px 14px; cursor: pointer; overflow-wrap: anywhere; }
+.point > .body > * { max-width: 85ch; }
+.point:not(.open) > .body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  padding-bottom: 0; margin-bottom: 9px; }
+.point:not(.open) > .body ul { display: none; }
+.point:hover { border-color: var(--ink-2); }
+.point p { margin: 0 0 6px; }
+.point p:last-child { margin: 0; }
+.point ul { margin: 6px 0 0; padding-left: 20px; }
+.point li { margin-bottom: 4px; }
+.foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 14px 9px; font-size: 13px; color: var(--ink-2); }
+.foot:empty { display: none; }
+.tag { border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
+.link { border: 0; background: none; padding: 0; color: var(--accent-ink); font-size: 13px; }
+.link:hover { text-decoration: underline; }
+code { font: .9em Consolas, ui-monospace, monospace; background: var(--soft); border-radius: 3px; padding: 0 3px; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; }
+a { color: var(--accent-ink); }
+.empty { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; margin-bottom: 20px; }
+.empty h2 { margin: 0 0 6px; font-size: 18px; }
+.empty p { margin: 0 0 6px; }
+.rules { color: var(--ink-2); font-size: 13px; margin-top: 24px; }
+@media (max-width: 860px) {
+  .wrap { padding: 12px 14px 48px; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; max-height: none; }
+  .state { margin-left: 0; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="projects" id="projects" role="group" aria-label="Projet"></div>
+    <div class="state" id="state"></div>
+  </header>
+  <div id="stopped" role="status" hidden>Le tableau est arrêté : les chiffres ne suivent plus les fichiers. Relancer le raccourci, ou <code>python tools/board.py</code>.</div>
+  <div class="tiles" id="tiles" role="group" aria-label="Liste"></div>
+  <div class="filters">
+    <input id="search" type="search" placeholder="Chercher dans toutes les listes du projet (touche /)" aria-label="Chercher">
+    <span id="tags" style="display:contents"></span>
+  </div>
+  <div class="columns" id="columns">
+    <aside>
+      <div id="history"></div>
+      <ul class="sections" id="sections"></ul>
+    </aside>
+    <main id="main"></main>
+  </div>
+</div>
+<script>
+"use strict";
+const TAGS = {urgent: "Urgent", bug: "Bugs relevés", decide: "À décider"};
+const TAG_OF_POINT = {urgent: "urgent", bug: "bug relevé", decide: "à décider"};
+const ROADMAP = "Feuille de route";
+const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const DAY = 86400000;
+const $ = id => document.getElementById(id);
+
+let data = null;
+const opened = new Set();
+const view = Object.assign({project: "", list: "current", section: "", tag: ""}, stored());
+view.search = "";
+
+function stored() {
+  try { return JSON.parse(localStorage.getItem("board")) || {}; } catch (error) { return {}; }
+}
+function go(change) {
+  Object.assign(view, change);
+  const {project, list, section, tag} = view;
+  try { localStorage.setItem("board", JSON.stringify({project, list, section, tag})); } catch (error) { /* private */ }
+  // The buttons are drawn again: the focus goes to the one which took the place of the pressed one
+  const group = document.activeElement.closest("[id]");
+  render();
+  const pressed = document.activeElement === document.body && group && group.querySelector("[aria-pressed=true]");
+  if (pressed) pressed.focus({preventScroll: true});
+}
+
+/** An element: attributes, "on…" listeners, then children (text or elements). */
+function el(name, attributes, ...children) {
+  const element = document.createElement(name);
+  for (const [key, value] of Object.entries(attributes || {})) {
+    if (key.startsWith("on")) element.addEventListener(key.slice(2), value);
+    else if (value === true) element.setAttribute(key, "");
+    else if (value !== false && value != null) element.setAttribute(key, value);
+  }
+  element.append(...children.flat().filter(child => child != null && child !== ""));
+  return element;
+}
+
+// ---- Markdown of the lists: paragraphs, nested bullets, code, bold, italic and links
+
+const escape = text => text.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function inline(text) {
+  const codes = [];
+  return escape(text.replace(/`([^`]+)`/g, (all, code) => "\u0001" + (codes.push(code) - 1) + "\u0001"))
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^\w*])\*([^*\s][^*]*)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, label, target) => /^https?:/.test(target)
+      ? `<a href="${target}" target="_blank" rel="noopener noreferrer">${label}</a>` : label)
+    .replace(/\u0001(\d+)\u0001/g, (all, index) => "<code>" + escape(codes[index]) + "</code>");
+}
+function markdown(text) {
+  const root = {indent: -1, items: []}, stack = [root], paragraphs = [];
+  let last = null;
+  for (const line of text.split("\n")) {
+    const bullet = /^(\s*)(?:[-*]|(\d+\.)) +(.*)$/.exec(line);
+    if (bullet) {
+      while (stack.length > 1 && stack[stack.length - 1].indent >= bullet[1].length) stack.pop();
+      last = {indent: bullet[1].length, text: (bullet[2] ? bullet[2] + " " : "") + bullet[3], items: []};
+      stack[stack.length - 1].items.push(last);
+      stack.push(last);
+    } else if (!line.trim()) {
+      if (stack.length === 1) last = null;
+    } else if (last) last.text += " " + line.trim();
+    else paragraphs.push(last = {text: line.trim()});
+  }
+  const list = items => items.length
+    ? "<ul>" + items.map(item => "<li>" + inline(item.text) + list(item.items) + "</li>").join("") + "</ul>" : "";
+  return paragraphs.map(paragraph => "<p>" + inline(paragraph.text) + "</p>").join("") + list(root.items);
+}
+function rich(name, attributes, text) {
+  const element = el(name, attributes);
+  element.innerHTML = markdown(text);
+  return element;
+}
+
+// ---- Search: without accents nor case, every word must be there. fold keeps the length, so the positions too
+
+const fold = text => text.replace(/[^\x00-\x7f]/g, c => c.normalize("NFD")[0]).toLowerCase();
+const words = () => fold(view.search).split(/\s+/).filter(Boolean);
+function matches(point, section, searched) {
+  if (view.tag && !point.tags.includes(view.tag)) return false;
+  const folded = fold(section.title + "\n" + point.text);
+  return searched.every(word => folded.includes(word));
+}
+function highlight(root, searched) {
+  if (!searched.length) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const folded = fold(node.data), ranges = [];
+    for (const word of searched)
+      for (let at = folded.indexOf(word); at >= 0; at = folded.indexOf(word, at + word.length)) ranges.push([at, at + word.length]);
+    let end = Infinity;
+    for (const range of ranges.sort((a, b) => b[0] - a[0])) {
+      if (range[1] > end) continue;
+      end = range[0];
+      const found = node.splitText(range[0]);
+      found.splitText(range[1] - range[0]);
+      const mark = el("mark");
+      found.replaceWith(mark);
+      mark.append(found);
+    }
+  }
+}
+
+// ---- Dates and counts
+
+const plural = (number, one, many) => number + " " + (number > 1 ? many : one);
+const today = () => { const now = new Date(); return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()); };
+const date = time => { const day = new Date(time); return day.getUTCDate() + " " + MONTHS[day.getUTCMonth()]; };
+/** The count of each change, then the one of the files as they are now. */
+function historyOf(list) {
+  const points = list.history.map(([day, count]) => ({time: Date.parse(day), count})).filter(point => point.time < today());
+  return points.length ? points.concat({time: today(), count: list.count}) : [];
+}
+function weekNote(list) {
+  const points = historyOf(list), week = today() - 7 * DAY;
+  const before = points.filter(point => point.time <= week).pop();
+  if (!before) return "";
+  const change = list.count - before.count;
+  return change ? (change > 0 ? "+" : "−") + Math.abs(change) + " en 7 jours" : "stable sur 7 jours";
+}
+const nextPoint = project => {
+  const later = project.lists.find(list => list.key === "later");
+  return later && later.sections.find(section => section.level === 2 && !section.title.startsWith(ROADMAP));
+};
+const planCommand = (project, title) => (project === data.projects[0] ? "/planification-ml " : "/planification-jeu ") + title;
+
+function copyButton(label, text) {
+  return el("button", {class: "link", type: "button", onclick: event => {
+    const button = event.currentTarget;
+    navigator.clipboard.writeText(text).then(() => { button.textContent = "Copié"; },
+                                             () => { button.textContent = "Copie refusée par le navigateur"; });
+    setTimeout(() => { button.textContent = label; }, 1500);
+  }}, label);
+}
+
+// ---- Drawing of the page
+
+function render() {
+  if (!data) return;
+  const project = data.projects.find(one => one.name === view.project) || data.projects[0];
+  const list = project.lists.find(one => one.key === view.list) || project.lists[0];
+  if (!list.sections.some(section => section.title === view.section)) view.section = "";
+  const searched = words(), filtering = searched.length > 0 || view.tag !== "";
+  const kept = new Map(project.lists.map(one =>
+    [one, one.sections.map(section => section.points.filter(point => matches(point, section, searched)))]));
+
+  $("projects").replaceChildren(...data.projects.map(one => el("button", {type: "button",
+    "aria-pressed": String(one === project), onclick: () => go({project: one.name, section: ""})}, one.name)));
+  renderState(project);
+  $("tiles").replaceChildren(...project.lists.map(one => tile(one, one === list, filtering, kept.get(one))));
+
+  const everything = project.lists.flatMap(one => one.sections.flatMap(section => section.points));
+  $("tags").replaceChildren(...Object.entries(TAGS).map(([tag, label]) => {
+    const number = everything.filter(point => point.tags.includes(tag)).length;
+    return number || view.tag === tag ? el("button", {type: "button", "aria-pressed": String(view.tag === tag),
+      onclick: () => go({tag: view.tag === tag ? "" : tag})}, label + " (" + number + ")") : null;
+  }).filter(Boolean));
+
+  renderSections(list, kept.get(list), filtering);
+  renderHistory(list);
+  $("columns").classList.toggle("alone", !list.sections.length && !historyOf(list).length);
+  renderMain(project, list, kept.get(list), filtering, searched);
+}
+
+function renderState(project) {
+  const parts = [el("span", {title: project.folder}, "Branche " + project.branch)];
+  if (project.review) {
+    const days = Math.round((today() - Date.parse(project.review)) / DAY);
+    parts.push(el("span", {class: days >= 7 ? "late" : null}, "Dernière revue : "
+      + (days < 1 ? "aujourd'hui" : "il y a " + plural(days, "jour", "jours")) + (days >= 7 ? ", à refaire" : "")));
+  }
+  $("state").replaceChildren(...parts);
+}
+
+function tile(list, chosen, filtering, kept) {
+  const found = kept.reduce((sum, points) => sum + points.length, 0);
+  const large = list.sections.filter(section => section.level === 2 && !section.title.startsWith(ROADMAP)).length;
+  const notes = [list.key === "later" ? plural(large, "gros point", "gros points") : "", weekNote(list)].filter(Boolean);
+  return el("button", {class: "tile", type: "button", "aria-pressed": String(chosen),
+    onclick: () => go({list: list.key, section: ""})},
+    el("span", {class: "label"}, list.label),
+    el("span", {class: "value"}, String(filtering ? found : list.count),
+      filtering ? el("small", {}, " sur " + list.count) : null),
+    el("span", {class: "note"}, notes.join(", ")));
+}
+
+function renderSections(list, kept, filtering) {
+  const largest = Math.max(1, ...kept.map(points => points.length));
+  const row = (title, number, chosen, child, bar) => el("li", {}, el("button", {type: "button",
+    class: (child ? "child" : "") + (number ? "" : " none"), "aria-pressed": String(chosen),
+    onclick: () => { go({section: title === null ? "" : title}); scrollToMain(); }},
+    el("span", {}, title === null ? "Toutes les sections" : title), el("span", {class: "number"}, String(number)),
+    bar && number ? el("span", {class: "bar"}, el("i", {style: `width:${100 * number / largest}%`})) : null));
+  const total = kept.reduce((sum, points) => sum + points.length, 0);
+  const rows = list.sections.map((section, index) => ({section, number: kept[index].length}))
+    .filter(({section, number}) => section.title && (number || !filtering && (section.text || section.references.length)));
+  $("sections").replaceChildren(...(rows.length > 1 ? [row(null, total, !view.section, false, false),
+    ...rows.map(({section, number}) => row(section.title, number, view.section === section.title, section.level > 2, true))] : []));
+}
+function scrollToMain() {
+  if ($("main").getBoundingClientRect().top < 0 || innerWidth <= 860) $("main").scrollIntoView({block: "start"});
+}
+
+function renderHistory(list) {
+  const points = historyOf(list), place = $("history");
+  if (points.length < 2) { place.replaceChildren(); return; }
+  const width = 330, height = 110, left = 4, right = width - 34, top = 12, bottom = height - 18;
+  const first = points[0].time, last = points[points.length - 1].time, most = Math.max(1, ...points.map(p => p.count));
+  const x = time => left + (right - left) * (time - first) / (last - first);
+  const y = count => bottom - (bottom - top) * count / most;
+  // The count stays the same until the next change: steps, not slopes
+  const path = points.map((p, i) => i ? `H${x(p.time)}V${y(p.count)}` : `M${x(p.time)} ${y(p.count)}`).join("");
+  const end = points[points.length - 1];
+  const chart = el("div", {class: "chart"});
+  chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(list.label)} : de ${points[0].count}`
+    + ` le ${date(first)} à ${end.count} aujourd'hui">
+    <line x1="${left}" x2="${right}" y1="${bottom}" y2="${bottom}" stroke="var(--line)"/>
+    <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <line class="cross" y1="${top}" y2="${bottom}" stroke="var(--ink-2)" visibility="hidden"/>
+    <circle class="dot" cx="${x(end.time)}" cy="${y(end.count)}" r="4" fill="var(--accent)" stroke="var(--page)" stroke-width="2"/>
+    <text x="${right + 8}" y="${y(end.count) + 4}">${end.count}</text>
+    <text x="${left}" y="${height - 4}">${date(first)}</text>
+    <text x="${right}" y="${height - 4}" text-anchor="end">aujourd'hui</text></svg>`;
+  const tip = el("div", {class: "tip", hidden: true}), cross = chart.querySelector(".cross"), dot = chart.querySelector(".dot");
+  chart.append(tip);
+  const show = point => {
+    cross.setAttribute("x1", x(point.time)); cross.setAttribute("x2", x(point.time));
+    dot.setAttribute("cx", x(point.time)); dot.setAttribute("cy", y(point.count));
+  };
+  chart.addEventListener("pointermove", event => {
+    const box = chart.getBoundingClientRect(), at = (event.clientX - box.left) * width / box.width;
+    const time = Math.min(last, Math.max(first, first + Math.round((at - left) / (right - left) * (last - first) / DAY) * DAY));
+    const point = {time, count: points.filter(p => p.time <= time).pop().count};
+    show(point);
+    cross.setAttribute("visibility", "visible");
+    tip.hidden = false;
+    tip.textContent = date(time) + " : " + point.count;
+    tip.style.left = Math.min(box.width - 45, Math.max(45, x(time) * box.width / width)) + "px";
+  });
+  chart.addEventListener("pointerleave", () => { show(end); cross.setAttribute("visibility", "hidden"); tip.hidden = true; });
+  const rows = points.slice().reverse().map(p => el("tr", {}, el("td", {}, date(p.time)), el("td", {}, String(p.count))));
+  place.replaceChildren(el("h2", {class: "small"}, "Évolution"), chart, el("details", {class: "table"},
+    el("summary", {}, "Voir les chiffres"),
+    el("table", {}, el("tr", {}, el("th", {}, "Jour"), el("th", {}, "Points")), rows)));
+}
+
+function renderMain(project, list, kept, filtering, searched) {
+  const parts = [];
+  const name = list.title.split(" — ")[1];
+  if (list.key === "current") {
+    if (!list.count) parts.push(emptyCurrent(project));
+    else if (name) parts.push(el("div", {class: "head"}, el("h2", {}, name)));
+    if (project.plans.length) parts.push(el("p", {class: "text"}, "Plan en cours : " + project.plans.join(", ")));
+  }
+  list.sections.forEach((section, index) => {
+    if (view.section && !underChosen(list, index)) return;
+    if (filtering ? !kept[index].length : !(kept[index].length || section.text || section.references.length)) return;
+    parts.push(sectionOf(project, list, section, kept[index], searched));
+  });
+  if (!parts.length) parts.push(el("div", {class: "empty"}, el("p", {}, filtering
+    ? "Rien ne correspond dans cette liste. Les chiffres du haut disent dans quelles listes chercher."
+    : "Aucun point dans cette liste.")));
+  if (list.intro) parts.push(el("details", {class: "rules"}, el("summary", {}, "Règles et cadrage de " + list.file),
+                                rich("div", {}, list.intro)));
+  $("main").replaceChildren(...parts);
+}
+/** True for the chosen section and the sections it holds. */
+function underChosen(list, index) {
+  const chosen = list.sections.findIndex(section => section.title === view.section);
+  return index === chosen || index > chosen
+    && list.sections.slice(chosen + 1, index + 1).every(section => section.level > list.sections[chosen].level);
+}
+
+function emptyCurrent(project) {
+  const next = nextPoint(project);
+  return el("div", {class: "empty"}, el("h2", {}, "Aucun gros point en cours"),
+    next ? el("p", {}, "Le prochain de la réserve : ", el("strong", {}, next.title)) : null,
+    next ? el("div", {class: "foot", style: "padding:0"},
+      el("button", {class: "link", type: "button", onclick: () => go({list: "later", section: next.title})}, "Voir ce point"),
+      copyButton("Copier la commande de planification", planCommand(project, next.title))) : null);
+}
+
+function sectionOf(project, list, section, points, searched) {
+  const large = list.key === "later" && section.level === 2 && !section.title.startsWith(ROADMAP);
+  const rules = section.title.startsWith(ROADMAP);
+  const text = [section.text, ...section.references].filter(Boolean).map(part => rich("div", {class: "text"}, part));
+  const element = el("section", {},
+    section.title ? el("div", {class: "head"},
+      el("h2", {class: section.level > 2 ? "child" : null}, section.title),
+      points.length ? el("span", {class: "number"}, plural(points.length, "point", "points")) : null,
+      large ? copyButton("Copier la commande de planification", planCommand(project, section.title)) : null) : null,
+    rules ? el("details", {class: "text"}, el("summary", {}, "Voir les règles de l'ordre"), text) : null,
+    rules || !section.text ? null : text.shift(),
+    points.map(point => pointOf(list, section, point, searched)),
+    rules ? null : text);
+  highlight(element, searched);
+  return element;
+}
+
+function pointOf(list, section, point, searched) {
+  const key = list.file + "\n" + section.title + "\n" + point.text;
+  // A word found further than the two lines of a closed point would not be seen
+  const hidden = searched.some(word => fold(point.text).indexOf(word) > 160);
+  const body = rich("div", {class: "body", tabindex: "0", role: "button"}, point.text);
+  const foot = el("div", {class: "foot"});
+  const element = el("div", {class: "point"}, body, foot);
+  const update = open => {
+    element.classList.toggle("open", open);
+    body.setAttribute("aria-expanded", String(open));
+    foot.replaceChildren(...point.tags.map(tag => el("span", {class: "tag"}, TAG_OF_POINT[tag])),
+      ...(open ? [copyButton("Copier le texte", point.text)] : []));
+  };
+  const toggle = () => {
+    const open = !element.classList.contains("open");
+    if (open) opened.add(key); else opened.delete(key);
+    update(open);
+  };
+  body.addEventListener("click", event => {
+    if (!event.target.closest("a") && !String(getSelection())) toggle();
+  });
+  body.addEventListener("keydown", event => {
+    if (event.target === body && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(); }
+  });
+  update(opened.has(key) || hidden);
+  return element;
+}
+
+// ---- Following the files
+
+async function follow() {
+  try {
+    const answer = await fetch("/data?known=" + (data ? data.signature : ""));
+    if (answer.status === 200) { data = await answer.json(); render(); }
+    $("stopped").hidden = true;
+  } catch (error) {
+    $("stopped").hidden = false;
+  }
+  setTimeout(follow, 3000);
+}
+$("search").addEventListener("input", event => { go({search: event.target.value, section: ""}); });
+document.addEventListener("keydown", event => {
+  if (event.key === "/" && event.target !== $("search")) { event.preventDefault(); $("search").focus(); }
+});
+follow();
+</script>
+</body>
+</html>
