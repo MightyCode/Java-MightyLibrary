@@ -676,7 +676,7 @@ the calls of the game, already run the new code):
 - then `onReload(self)` is called, if the script defines it. An error there disables the entity, as in any callback.
 
 The new file replaces the old one: a function removed from it is gone, nothing is merged. A wait
-(`self:after(seconds, "method")`) keeps its name and calls the new code. A version refused (it does not compile, or
+(`self:after(seconds, "method")`, `self:every`) keeps its name and calls the new code. A version refused (it does not compile, or
 it names a field after a method of the entities) leaves the previous one running, with a warning at its line: fix the
 file and save it again.
 

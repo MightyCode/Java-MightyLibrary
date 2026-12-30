@@ -76,7 +76,8 @@ until it is over, whoever the attacker is. It never shortens a longer one. `setI
 hand (a spawn protection), `isInvincible()` and `invincibleRemaining()` read it: blink the sprite while it lasts.
 
 The times count in the time of the game, and only while the entity is active: they stop in a pause, during a freeze,
-and for an entity out of the active area.
+and for an entity out of the active area. The invincibility of an entity slowed down alone
+([[api:Entity#setTimeScale(float)|setTimeScale]]) lasts longer with it.
 
 Two attackers in the same tick make one hit when the target has an invincibility: the first starts it, the second is
 refused. The engine checks each hit again when it delivers it.

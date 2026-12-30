@@ -127,4 +127,4 @@ world with an ERROR, the scene stops its engine, as for an exception in `update(
 - [Several players on one screen](local-multiplayer.md): who plays the duel, and the pause of a pad unplugged.
 - [Entities](entities.md): their updates and their removal.
 - [Scene life cycle](../concepts/scene-life-cycle.md): when a scene starts and ends.
-- [Entity scripts](entity-scripts.md): `self:after`, the same idea in Lua.
+- [Entity scripts](entity-scripts.md): `self:after` and `self:every`, the same idea in Lua.

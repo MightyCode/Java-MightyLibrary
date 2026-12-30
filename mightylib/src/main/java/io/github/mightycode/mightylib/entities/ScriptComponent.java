@@ -661,8 +661,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     // The waits due, in their order: each one leaves the table before its function runs, or goes on to its next period
-    // (which may wait again, for
-    // the next update at the soonest, or cancel others: the table is looked at again from its start)
+    // (the function may wait again, for the next update at the soonest, or cancel others: the table is looked at again
+    // from its start)
     private void runWaits() {
         int index = 0;
         while (index < waitCount && !disabled) {
