@@ -117,6 +117,7 @@ world with an ERROR, the scene stops its engine, as for an exception in `update(
 | Command | Effect |
 |---|---|
 | `scheduler` | the pending actions of the scene and the seconds left, the current phase and its actions |
+| `scheduler go FIGHT` | leaves the current phase and enters this one, as `phases.go` does (`Type.FIGHT` when several enums have it) |
 | `entities info <entity>` | among the rest, the pending actions of the entity |
 
 ## See also

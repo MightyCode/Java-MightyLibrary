@@ -45,6 +45,9 @@ ticks, and [[api:IInputs#consumePressed|consumePressed]] forgets the press it an
 The ticks are those of the game: a pause or a freeze keeps the press, a slow motion lengthens the memory, and a key
 pressed in the pause menu is not kept for the return, but one at a tick the command `time step` moves is
 ([[api:IInputManager#setPressClock|setPressClock]] for the clock of a world).
+A slow motion has ticks without a step: a game that reads its commands once per step asks
+`consumePressed(action, 1)` there rather than `inputPressed(action)`, and a press made between two steps is played by
+the next one.
 The rules and their durations stay in your game.
 
 ## The grid

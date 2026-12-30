@@ -374,6 +374,9 @@ of the entity; `self:cancel("method")` stops it. One wait per method: a new `aft
 a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
 lost when the entity leaves its world.
 
+`self:every(seconds, "method")` calls it again and again, each time this period has passed, until
+`self:cancel("method")`: the rhythm does not drift, whatever the duration of the ticks.
+
 ## An entity filled with tiles
 
 A bridge, a pillar, a crate, a grid: things whose size changes from one place to the next, drawn with the same few

@@ -63,6 +63,13 @@ When the game pauses, every sound under that node (or under one of its children)
 game paused itself stays paused. A sound started during the pause plays: the menu decides. The nodes are described in
 [Sounds](sounds.md#volumes).
 
+In a slow motion, the same sounds may slow down too, lower and longer, those already playing included:
+
+[[example:GameClock#pitch]]
+
+The pitch the game gave to a sound stays and multiplies the speed of the time. The music, and the sounds of a group
+played together, keep theirs.
+
 ## Hit stop
 
 A blow that lands stops the game for a few frames: the player feels it.
@@ -98,6 +105,10 @@ the drawing changes: collisions, scripts and tests read the positions of the tic
   rest (a room built again), [[api:Entity#resetInterpolation()|Entity.resetInterpolation()]].
 - A game that draws a body or an entity itself reads [[api:ArcadeBody#drawPosition(Vector2f)|drawPosition]] or
   [[api:Entity#drawPosition(Vector2f)|Entity.drawPosition]] instead of `x()` and `y()`.
+- What the game moves itself, a renderer placed by hand or the value of a tweening, goes through a
+  [[api:DrawnPoint2D]] or a [[api:DrawnValue]]: set at each tick, read at each frame. `jumpTo` is their teleport.
+
+[[example:GameClock#drawn]]
 - `EngineConfig.setFps(EngineConfig.SCREEN_RATE)` draws at the refresh rate of the screen of the window.
 
 To see the difference, play at `time scale 0.25`, or give your game few ticks per second for a test
@@ -113,6 +124,15 @@ A row of crates paused alone, an enemy slowed down by a spell: give their world 
 
 A child follows the pause, the freeze and the scale of its parent, multiplied by its own. A game can also give a world
 a clock of its own making, an [[api:IClock]] (a replay, the time of a server).
+
+One entity alone, in the same world as the others, needs no clock:
+[[api:Entity#setTimeScale(float)|setTimeScale]] multiplies the time of its updates, its script, its animation, its
+route and its body.
+
+[[example:GameClock#enemy]]
+
+At 0 it stands still and nothing of it is called, but it is still drawn, hit, and carried by a platform. What it
+carries, its particles and its sounds keep the time of the world. In its script: `self:setTimeScale(0.33)`.
 
 ## From a script
 
