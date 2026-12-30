@@ -10,7 +10,8 @@ import java.util.Arrays;
  * <p>
  * Written by {@link #beginSubpath()}, {@link #addPoint(float, float, boolean)} then {@link #endSubpath(boolean)}. A
  * point equal to the previous one of its subpath is dropped, and so are the last points of a closed subpath equal to
- * its first one (the closing segment joins them); a subpath without any point is dropped.
+ * its first one (the closing segment joins them); a subpath without any point is dropped. A dot
+ * ({@link #addDot(float, float, float, float, float)}) is an open subpath of one point with a direction.
  */
 public final class Polylines {
     private float[] coordinates = new float[64];
@@ -22,6 +23,8 @@ public final class Polylines {
     private int[] starts = new int[9];
     private boolean[] closed = new boolean[8];
     private float[] lengths = new float[8];
+    // The direction of each subpath that is a dot (x then y, a unit vector), 0 and 0 for the others
+    private float[] directions = new float[16];
     private int subpathCount;
 
     private boolean open;
@@ -154,8 +157,33 @@ public final class Polylines {
         ensureSubpaths(subpathCount + 1);
         this.closed[subpathCount] = closed;
         lengths[subpathCount] = (float) length;
+        directions[subpathCount * 2] = 0;
+        directions[subpathCount * 2 + 1] = 0;
         subpathCount++;
         starts[subpathCount] = pointCount;
+    }
+
+    /**
+     * Adds a dot: an open subpath of one point that keeps the direction of the line it lies on, such as a dash of
+     * length 0. A stroke draws its caps only: a disk with round ones, a square along the direction with square ones,
+     * nothing with flat ones.
+     *
+     * @param directionX x of the direction of the line, of any length above 0
+     * @param directionY y of the direction of the line
+     * @param distance   the distance of the point along the line
+     * @throws IllegalArgumentException when the direction is null or not finite
+     * @throws IllegalStateException    when a subpath is open
+     */
+    public void addDot(float x, float y, float directionX, float directionY, float distance) {
+        double length = Math.hypot(directionX, directionY);
+        if (!(length > 0) || Double.isInfinite(length))
+            throw new IllegalArgumentException("The direction of a dot must be finite and not null: " + directionX
+                    + ", " + directionY);
+        beginSubpath(distance);
+        addPoint(x, y, false);
+        endSubpath(false);
+        directions[subpathCount * 2 - 2] = (float) (directionX / length);
+        directions[subpathCount * 2 - 1] = (float) (directionY / length);
     }
 
     /** True between {@link #beginSubpath()} and {@link #endSubpath(boolean)}. */
@@ -189,6 +217,24 @@ public final class Polylines {
     public boolean isClosed(int subpath) {
         checkSubpath(subpath);
         return closed[subpath];
+    }
+
+    /** True when the subpath is a dot ({@link #addDot(float, float, float, float, float)}). */
+    public boolean isDot(int subpath) {
+        checkSubpath(subpath);
+        return directions[subpath * 2] != 0 || directions[subpath * 2 + 1] != 0;
+    }
+
+    /** x of the direction of a dot, a unit vector; 0 for any other subpath. */
+    public float directionX(int subpath) {
+        checkSubpath(subpath);
+        return directions[subpath * 2];
+    }
+
+    /** y of the direction of a dot, a unit vector; 0 for any other subpath. */
+    public float directionY(int subpath) {
+        checkSubpath(subpath);
+        return directions[subpath * 2 + 1];
     }
 
     /** Length of the subpath, its closing segment included. */
@@ -242,6 +288,8 @@ public final class Polylines {
             pointCount += to - from;
             closed[subpathCount] = other.closed[s];
             lengths[subpathCount] = other.lengths[s];
+            directions[subpathCount * 2] = other.directions[s * 2];
+            directions[subpathCount * 2 + 1] = other.directions[s * 2 + 1];
             subpathCount++;
             starts[subpathCount] = pointCount;
         }
@@ -268,6 +316,7 @@ public final class Polylines {
         starts = Arrays.copyOf(starts, capacity + 1);
         closed = Arrays.copyOf(closed, capacity);
         lengths = Arrays.copyOf(lengths, capacity);
+        directions = Arrays.copyOf(directions, capacity * 2);
     }
 
     @Override

@@ -94,6 +94,31 @@ class StrokerTest {
         assertEquals(-2.5f, minX, EPSILON);
     }
 
+    @Test
+    void aDotIsItsTwoCapsAlone() {
+        Polylines dot = new Polylines();
+        dot.addDot(3, 4, 0, 1, 5);
+        for (EStrokeCap cap : EStrokeCap.values()) {
+            StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+            Stroker.stroke(dot, EStrokeJoin.MITER, cap, cap, Stroker.DEFAULT_MITER_LIMIT, builder);
+            StrokeGeometry geometry = builder.build();
+            if (cap == EStrokeCap.BUTT) {
+                assertEquals(0, geometry.vertexCount());
+                continue;
+            }
+            assertNoDegenerateTriangle(geometry, 2f, 0.5f);
+            assertEquals(cap == EStrokeCap.ROUND ? 2 * ROUND_STEPS : 2 * FLAT_CAP_TRIANGLES, triangles(geometry));
+            // The four sides of the square and points of the disk
+            for (float[] side : new float[][]{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) {
+                assertTrue(covered(geometry, 2f, new Vector2f(3 + 1.9f * side[0], 4 + 1.9f * side[1])),
+                        cap + " " + side[0] + " " + side[1]);
+                assertFalse(covered(geometry, 2f, new Vector2f(3 + 2.1f * side[0], 4 + 2.1f * side[1])),
+                        cap + " " + side[0] + " " + side[1]);
+            }
+            assertEquals(cap == EStrokeCap.SQUARE, covered(geometry, 2f, new Vector2f(4.9f, 5.9f)));
+        }
+    }
+
     private static float distanceToNearestEnd(Vector2f point) {
         return Math.min(point.distance(0, 0), point.distance(10, 0));
     }

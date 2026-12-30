@@ -50,6 +50,17 @@ class PathDasherTest {
             assertDash(dashes, i, ends[i * 2], 0, ends[i * 2], ends[i * 2 + 1], 0, ends[i * 2 + 1]);
     }
 
+    // Dots only, each given by its place, its direction and its distance
+    private static void assertDots(Polylines dashes, float... dots) {
+        assertEquals(dots.length / 5, dashes.subpathCount(), dashes.toString());
+        for (int i = 0; i < dots.length / 5; i++) {
+            assertTrue(dashes.isDot(i), "dot " + i);
+            assertDash(dashes, i, dots[i * 5], dots[i * 5 + 1], dots[i * 5 + 4]);
+            assertEquals(dots[i * 5 + 2], dashes.directionX(i), EPSILON, "direction x of dot " + i);
+            assertEquals(dots[i * 5 + 3], dashes.directionY(i), EPSILON, "direction y of dot " + i);
+        }
+    }
+
     @Test
     void aPieceOfALineKeepsThePatternOfTheLine() {
         // The part [12, 40] of a line of 40, dashed 10 5: the dashes of the whole line from 12 on
@@ -105,10 +116,60 @@ class PathDasherTest {
     }
 
     @Test
-    void dashesOfLengthZeroAreNotDrawn() {
-        assertEquals(0, dasher.dash(line(false, 0, 0, 40, 0), new float[]{0, 5}, 0).subpathCount());
-        // Only the dashes of length 0 are dropped
-        assertSegments(dasher.dash(line(false, 0, 0, 40, 0), new float[]{0, 5, 10, 5}, 0), 5, 15, 25, 35);
+    void dashesOfLengthZeroAreDots() {
+        // None at the very end (SVG: the dashes start before the end of the line)
+        assertDots(dasher.dash(line(false, 0, 0, 20, 0), new float[]{0, 5}, 0),
+                0, 0, 1, 0, 0, 5, 0, 1, 0, 5, 10, 0, 1, 0, 10, 15, 0, 1, 0, 15);
+        // Shifted by the offset: 3 into the pattern, 2 of gap left
+        assertDots(dasher.dash(line(false, 0, 0, 10, 0), new float[]{0, 5}, 3), 2, 0, 1, 0, 2, 7, 0, 1, 0, 7);
+        // Between dashes with a length: 0, 5-15, 20, 25-35
+        Polylines dashes = dasher.dash(line(false, 0, 0, 40, 0), new float[]{0, 5, 10, 5}, 0);
+        assertEquals(4, dashes.subpathCount(), dashes.toString());
+        assertTrue(dashes.isDot(0));
+        assertDash(dashes, 1, 5, 0, 5, 15, 0, 15);
+        assertFalse(dashes.isDot(1));
+        assertEquals(0, dashes.directionX(1));
+        assertTrue(dashes.isDot(2));
+        assertDash(dashes, 2, 20, 0, 20);
+        assertDash(dashes, 3, 25, 0, 25, 35, 0, 35);
+        // A dash with a length cut at its very start is none
+        assertSegments(dasher.dash(line(false, 0, 0, 15, 0), new float[]{10, 5}, 0), 0, 10);
+    }
+
+    @Test
+    void theDotsTurnWithTheLine() {
+        assertDots(dasher.dash(line(false, 0, 0, 10, 0, 10, 10), new float[]{0, 6}, 0),
+                0, 0, 1, 0, 0, 6, 0, 1, 0, 6, 10, 2, 0, 1, 12, 10, 8, 0, 1, 18);
+    }
+
+    @Test
+    void theDotsOfAClosedSubpathGoAroundItOnce() {
+        Polylines square = line(true, 0, 0, 10, 0, 10, 10, 0, 10);
+        // The one at the start is not drawn again at the end; at a corner, the direction of the side that ends there
+        assertDots(dasher.dash(square, new float[]{0, 10}, 0),
+                0, 0, 1, 0, 0, 10, 0, 1, 0, 10, 10, 10, 0, 1, 20, 0, 10, -1, 0, 30);
+        assertDots(dasher.dash(square, new float[]{0, 20}, 15), 5, 0, 1, 0, 5, 5, 10, -1, 0, 25);
+        // The last dash reaches the start, where there is a dot: ended there
+        Polylines dashes = dasher.dash(square, new float[]{0, 25, 20, 5}, 0);
+        assertEquals(2, dashes.subpathCount(), dashes.toString());
+        assertTrue(dashes.isDot(0));
+        assertDash(dashes, 1, 5, 10, 25, 0, 10, 30, 0, 0, 40);
+    }
+
+    @Test
+    void aDotNeedsADirection() {
+        Polylines polylines = new Polylines();
+        assertThrows(IllegalArgumentException.class, () -> polylines.addDot(1, 2, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> polylines.addDot(1, 2, Float.NaN, 0, 0));
+        polylines.addDot(1, 2, 0, -4, 7);
+        assertDots(polylines, 1, 2, 0, -1, 7);
+        // Copied with the subpaths; the arrays used again forget it
+        Polylines copy = new Polylines();
+        copy.addAll(polylines);
+        assertDots(copy, 1, 2, 0, -1, 7);
+        copy.clear();
+        copy.addAll(line(false, 0, 0, 1, 0));
+        assertFalse(copy.isDot(0));
     }
 
     @Test

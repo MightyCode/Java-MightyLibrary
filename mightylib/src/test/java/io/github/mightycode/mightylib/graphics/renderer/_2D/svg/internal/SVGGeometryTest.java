@@ -639,6 +639,33 @@ class SVGGeometryTest {
         }
     }
 
+    // stroke-dasharray='0 10' with round or square caps: the dotted lines of the drawing tools
+    @Test
+    void dashesOfLengthZeroAreDotsUnderTheCaps() {
+        String path = "<path d='M10 10 H45' stroke='black' stroke-width='4' stroke-dasharray='0 10' fill='none'";
+        float half = drawnHalfWidth(4, 0, 1);
+        for (String cap : new String[]{"round", "square"}) {
+            SVGGeometry geometry = build(path + " stroke-linecap='" + cap + "'/>", 0);
+            assertArrayEquals(new int[][]{{0, KIND_STROKE_FILL}, {0, KIND_STROKE_FRINGE}}, partsOf(geometry));
+            // Dots at 10, 20, 30 and 40
+            assertBox(geometry, 10 - half, 10 - half, 40 + half, 10 + half, grid(0, 1));
+            double square = 4 * half * half;
+            double disk = 0.5 * 32 * Math.sin(Math.PI / 16) * half * half;
+            assertEquals(4 * (cap.equals("round") ? disk : square), areaOfKind(geometry, KIND_STROKE_FILL), 0.5);
+        }
+        assertEquals(0, build(path + "/>", 0).partCount(), "nothing with flat caps");
+
+        // In pixels, alone and inside a clip
+        String nonScaling = path + " stroke-linecap='round' vector-effect='non-scaling-stroke'";
+        assertBox(build(nonScaling + "/>", 0), 10, 10, 40, 10);
+        SVGGeometry clipped = build("<clipPath id='c'><rect width='25' height='100'/></clipPath>" + nonScaling
+                + " clip-path='url(#c)'/>", 0);
+        // Its width in pixels of the level
+        float pixel = StrokeOutline.LevelPixel(0);
+        float wide = StrokeOutline.DrawnHalfWidth(2 * pixel, pixel);
+        assertBox(clipped, 10 - wide, 10 - wide, 20 + wide, 10 + wide, grid(0, 1));
+    }
+
     @Test
     void nonScalingStrokeMarkedAndInPixels() {
         SVGGeometry geometry = build("<path d='M10 10 H90' stroke='black' stroke-width='4' fill='none'"
