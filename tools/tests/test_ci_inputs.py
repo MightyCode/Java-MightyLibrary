@@ -67,6 +67,24 @@ class CommitsTest(unittest.TestCase):
         self.assertEqual("b", ci_inputs.tested_commit(["a", "b", "c"], lambda commit: commit != "a"))
         self.assertEqual("", ci_inputs.tested_commit(["a", "b"], lambda commit: False))
 
+    def test_the_key_of_the_caches_changes_with_a_pom_or_the_workflow_only(self):
+        self.commit("pom.xml", "1")
+        first = ci_inputs.cache_key(root=self.root)
+        self.commit("src/a.txt", "1")
+        self.commit("docs/pom.xml.md", "1")
+        self.assertEqual(first, ci_inputs.cache_key(root=self.root))
+        self.commit("demo/pom.xml", "1")
+        second = ci_inputs.cache_key(root=self.root)
+        self.assertNotEqual(first, second)
+        self.commit(".github/workflows/ci.yml", "1")
+        self.assertNotEqual(second, ci_inputs.cache_key(root=self.root))
+
+    def test_a_cache_the_branch_does_not_hold_for_this_key_is_missing(self):
+        held = ["maven-library-abc", "maven-kit-old", "maven-coverage-abc"]
+        self.assertEqual(["kit"], ci_inputs.missing_caches("abc", ["library", "kit", "coverage"], held))
+        self.assertEqual([], ci_inputs.missing_caches("abc", ["library", "coverage"], held))
+        self.assertEqual(["library"], ci_inputs.missing_caches("abc", ["library"], None), "GitHub did not answer")
+
 
 if __name__ == "__main__":
     unittest.main()

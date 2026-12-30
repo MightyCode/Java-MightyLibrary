@@ -27,6 +27,9 @@ jobs:
       actions: read
     outputs:
       tested: ${{ steps.inputs.outputs.tested }}
+      # What ends the key of the Maven caches: the fingerprint of the poms and of this file (the goals and profiles of
+      # the Maven commands are here)
+      cache: ${{ steps.inputs.outputs.cache }}
     steps:
       # The history without the files, and tools/ only
       - uses: actions/checkout@v5
@@ -38,6 +41,11 @@ jobs:
         run: python3 tools/ci_inputs.py
         env:
           GH_TOKEN: ${{ github.token }}
+          # A branch only reads its own Maven caches and those of the default branch of the repository: on that one,
+          # the tests are not skipped while one of these caches is missing (one by part of the job test, and the one of
+          # the job coverage), so that the first run of a topic branch finds them instead of downloading everything
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MAVEN_CACHES: library kit kit-light demo demo-scenes demo-stress examples coverage
 
   # The tests of the engine, in parts of about the same time that run at once, each on its runner: the slowest one is
   # the time of the CI, and a class that draws a lot is worth moving to another part (the summary of each part lists its
@@ -73,8 +81,9 @@ jobs:
         -Dmightylib.test.requireReferences=true
       # llvmpipe compiles its shaders for the processor of the runner (vector width, FMA, AVX-512): the same instructions
       # on every runner, SSE 4.1 only, vectors of 128 bits (GLContextTest prints "llvmpipe (..., 128 bits)"). Intel and
-      # AMD still round a few pixels differently: one series linux-mesa-llvmpipe for both (RendererKey), the view that
-      # differs has its tolerance with its reason (ReferenceImagesGLTest)
+      # AMD still filter a texture and a text one level apart on a few hundred pixels: one series linux-mesa-llvmpipe
+      # for both (RendererKey), within the strict tolerance as long as no view makes more of this level (the picture
+      # settings of ReferenceImagesGLTest are chosen for it)
       GALLIUM_OVERRIDE_CPU_CAPS: sse4.1
       LP_NATIVE_VECTOR_WIDTH: 128
     steps:
@@ -84,14 +93,15 @@ jobs:
           distribution: temurin
           java-version: 21
       # A cache for each part: shared, the first part to end would save it without the plugins of the others, downloaded
-      # again at each run (failed on an HTTP 429 of Maven Central). This file is in the key: the goals and profiles of
-      # the Maven commands are here. A branch only reads its own caches and those of the default branch (master), not
-      # those of dev: the first run of a topic branch downloads everything (MAVEN_ARGS above)
+      # again at each run (failed on an HTTP 429 of Maven Central). The poms and this file are in the key (job inputs).
+      # A branch only reads its own caches and those of the default branch of the repository, which the job inputs
+      # keeps filled: a topic branch whose poms did not change finds the cache of this key there and saves no copy;
+      # a branch that finds none downloads everything (MAVEN_ARGS above)
       - name: Cache of Maven
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: maven-${{ matrix.part }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
+          key: maven-${{ matrix.part }}-${{ needs.inputs.outputs.cache }}
           restore-keys: maven-${{ matrix.part }}-
       # The tests tagged gl open a hidden window: a virtual screen (Xvfb) and the OpenGL of Mesa (llvmpipe, 3.3 core
       # and more)
@@ -223,7 +233,7 @@ jobs:
   # compiled again (JaCoCo knows a class by its bytes: same sources, same JDK), then the module coverage aggregates them.
   # Created once the parts are over: wait for the whole run before a merge, not for the checks shown
   coverage:
-    needs: test
+    needs: [inputs, test]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -235,7 +245,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: maven-coverage-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
+          key: maven-coverage-${{ needs.inputs.outputs.cache }}
           restore-keys: maven-coverage-
       - name: Execution data of the parts
         uses: actions/download-artifact@v4
