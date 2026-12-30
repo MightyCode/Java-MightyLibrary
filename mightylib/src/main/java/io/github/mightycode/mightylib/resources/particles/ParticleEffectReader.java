@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 
 import static io.github.mightycode.mightylib.resources.internal.DescriptionFields.*;
 
@@ -64,7 +63,6 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
             "shape", "lifetime", "speed", "direction", "gravity", "drag", "size", "scale", "color", "alpha",
             "rotation", "spin", "texture", "regions", "animation", "clip", "blend", "light", "layer", "space",
             "capacity", "whenFull", "collision", "bounce", "then");
-    private static final Pattern HEX_COLOR = Pattern.compile("#(?:[0-9a-fA-F]{2}){3,4}");
     private static final Set<String> COUPLE_FIELDS = Set.of("x", "y");
     private static final Map<String, Set<String>> SHAPE_FIELDS = Map.of(
             "point", Set.of("type"),
@@ -294,13 +292,6 @@ public final class ParticleEffectReader implements IResourceReader<ParticleEffec
         } catch (IllegalArgumentException e) {
             throw error(file, place, e.getMessage());
         }
-    }
-
-    private static Color4f color(Object value, String file, String place) {
-        // Each digit checked: Color4f would read a sign ("#-1+2+3")
-        if (value instanceof String && HEX_COLOR.matcher((String) value).matches())
-            return new Color4f((String) value);
-        throw error(file, place, "expected a color \"#RRGGBB\" or \"#RRGGBBAA\", got " + value);
     }
 
     private static IEmissionShape shape(Object value, String file, String place) {

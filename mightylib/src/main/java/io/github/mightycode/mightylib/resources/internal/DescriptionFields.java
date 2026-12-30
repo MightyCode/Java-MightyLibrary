@@ -4,16 +4,20 @@ import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * The fields of the JSON files that describe a resource (.sound, .music, .particles): every refusal names the file
- * and the place.
+ * The fields of the JSON files that describe a resource (.sound, .music, .particles, .screeneffects): every
+ * refusal names the file and the place.
  */
 public final class DescriptionFields {
+    private static final Pattern HEX_COLOR = Pattern.compile("#(?:[0-9a-fA-F]{2}){3,4}");
+
     private DescriptionFields() {}
 
     public static JSONObject read(Resources resources, String file) {
@@ -51,6 +55,13 @@ public final class DescriptionFields {
         if (!(value instanceof Boolean))
             throw error(file, place, "expected true or false, got " + value);
         return (Boolean) value;
+    }
+
+    public static Color4f color(Object value, String file, String place) {
+        // Each digit checked: Color4f would read a sign ("#-1+2+3")
+        if (value instanceof String && HEX_COLOR.matcher((String) value).matches())
+            return new Color4f((String) value);
+        throw error(file, place, "expected a color \"#RRGGBB\" or \"#RRGGBBAA\", got " + value);
     }
 
     // The refusal of the builder, with its place
