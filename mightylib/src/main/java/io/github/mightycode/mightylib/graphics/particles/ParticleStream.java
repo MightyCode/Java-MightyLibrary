@@ -24,6 +24,8 @@ public final class ParticleStream {
     }
 
     final Particles2D particles;
+    // Written in its particles; 0 for a stream of a burst
+    final int number;
     EffectState effect;
     int generation = -1;
     Run[] runs = new Run[0];
@@ -37,13 +39,16 @@ public final class ParticleStream {
     private int jumps;
     private float rate = 1f;
     private float timeScale = 1f;
+    // Its particles have left those of the other streams, at the last step
+    boolean apart;
     boolean emitting;
     boolean closed;
     // Made by a burst for its emitters that last: closed by itself when they are done
     boolean ofBurst;
 
-    ParticleStream(Particles2D particles) {
+    ParticleStream(Particles2D particles, int number) {
         this.particles = particles;
+        this.number = number;
     }
 
     void place(float x, float y) {
@@ -111,9 +116,8 @@ public final class ParticleStream {
 
     /**
      * Slows down or speeds up this stream alone, over the speed of its particles: its births, and the life and the
-     * moves of its particles; at 0 they stand still. Those that share the drawing of the other streams of the effect
-     * (not {@link EParticleSpace#LOCAL}) and were born before the first change keep their speed. Once closed, it no
-     * longer counts: its particles end their life.
+     * moves of its particles, those already born included; at 0 they stand still. Once closed, its particles end
+     * their life at its speed, at the normal one if it was 0.
      *
      * @param scale 1 by default, 0 or more, from the next step
      * @throws IllegalArgumentException when the scale is negative or not finite

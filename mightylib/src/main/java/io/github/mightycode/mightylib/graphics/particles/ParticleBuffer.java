@@ -25,11 +25,14 @@ public final class ParticleBuffer {
     static final int GRAVITY_Y = 14;
     static final int FLOATS = 15;
 
-    // Integers of a particle, in meta: tint (red in the low byte, then green, blue, alpha), image, flags
+    // Integers of a particle, in meta: tint (red in the low byte, then green, blue, alpha), image, flags, the stream
+    // it comes from
     static final int TINT = 0;
     static final int IMAGE = 1;
     static final int FLAGS = 2;
-    static final int INTS = 3;
+    // The number of that stream (ParticleStream.number), 0 for a burst; a follow-up has the one of its parent
+    static final int STREAM = 3;
+    static final int INTS = 4;
     // Stopped where it touched the grid: it no longer moves
     static final int STOPPED = 1;
     // Born over an area (ParticleOptions.fill), or from one that was: its group grows for it

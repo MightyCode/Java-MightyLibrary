@@ -101,7 +101,7 @@ class Particles2DTest {
         }
     }
 
-    // Slowed, a stream keeps its own group: its particles born from then on follow each change, those born before and
+    // Slowed, a stream has its own group: all its particles follow each change, those born before among the others too,
     // those of the other streams do not. Its follow-ups are born in its time
     @Test
     void aSlowedStreamTakesOnlyItsParticles() {
@@ -112,11 +112,13 @@ class Particles2DTest {
         run(0.25f, TICK);
         assertEquals(15, Particles2DTestAccess.alive(particles, "drop"));
         slow.setTimeScale(0.5f);
-        run(1, TICK);
+        run(0.4f, TICK);
+        assertEquals(0, Particles2DTestAccess.alive(particles, "splash"), "the first ones still live, at half the speed");
+        run(0.6f, TICK);
         assertEquals(30, Particles2DTestAccess.alive(particles, "drop"), 1, "born at half the pace, they live twice as long");
-        assertEquals(0, Particles2DTestAccess.alive(particles, "splash"), 1, "the first ones ended at the normal speed");
+        assertEquals(15, Particles2DTestAccess.alive(particles, "splash"), 1, "their follow-ups");
         run(0.5f, TICK);
-        assertEquals(15, Particles2DTestAccess.alive(particles, "splash"), 1, "the follow-ups of the slowed ones");
+        assertEquals(30, Particles2DTestAccess.alive(particles, "splash"), 1, "at half the speed too");
 
         ParticleStream other = particles.stream(effect, 5, 0);
         slow.setTimeScale(0);
@@ -129,6 +131,41 @@ class Particles2DTest {
         assertEquals(0, particles.aliveCount(), "closed, a stopped stream lets its particles end");
         assertThrows(IllegalArgumentException.class, () -> slow.setTimeScale(-1));
         assertThrows(IllegalArgumentException.class, () -> slow.setTimeScale(Float.NaN));
+    }
+
+    // Taken from the group of the others where they are, the others left there; closed, it keeps its speed
+    @Test
+    void aStreamSlowedLateTakesItsParticlesWhereTheyAre() {
+        ParticleEffectData effect = one(ParticleEmitter.builder().rate(60).regular().lifetime(1).capacity(200).speed(8)
+                .direction(0, 0));
+        ParticleStream slow = particles.stream(effect, 0, 0);
+        ParticleStream other = particles.stream(effect, 0, 100);
+        run(0.5f, TICK);
+        assertEquals(1, particles.pools().size());
+        slow.setTimeScale(0);
+        run(TICK, TICK);
+        assertEquals(2, particles.pools().size());
+        ParticleBuffer shared = particles.pools().get(0).buffer, own = particles.pools().get(1).buffer;
+        assertEquals(30, own.count());
+        assertEquals(31, shared.count());
+        for (int i = 0; i < own.count(); ++i)
+            assertEquals(0, own.y(i));
+        for (int i = 0; i < shared.count(); ++i)
+            assertEquals(100, shared.y(i));
+        assertEquals(8 * own.age(0), own.x(0), 1e-3f);
+        assertTrue(own.age(0) > own.age(29), "from the oldest");
+
+        // Back to the speed of the others, then slowed again: with those born meanwhile
+        slow.setTimeScale(1);
+        run(5 * TICK, TICK);
+        slow.setTimeScale(0.5f);
+        other.close();
+        slow.close();
+        run(1.02f, TICK);
+        assertEquals(0, shared.count());
+        assertTrue(own.count() > 0, "closed, they end at its speed");
+        run(1.1f, TICK);
+        assertEquals(0, particles.aliveCount());
     }
 
     // The moments of the births of a stream, in seconds, during so long
