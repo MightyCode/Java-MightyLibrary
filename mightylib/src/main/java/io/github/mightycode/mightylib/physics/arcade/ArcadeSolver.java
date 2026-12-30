@@ -267,6 +267,8 @@ final class ArcadeSolver {
         body.startVelocityY = body.velocityY;
         body.velocityX += gravityX * body.gravityScale * seconds;
         body.velocityY += gravityY * body.gravityScale * seconds;
+        if (body.velocityY > body.maxFallSpeed)
+            body.velocityY = body.maxFallSpeed;
 
         body.remainderX += body.velocityX * pixelsPerUnit * seconds;
         int moveX = Math.round(body.remainderX);

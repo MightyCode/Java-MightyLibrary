@@ -49,6 +49,8 @@ public final class ArcadeBody {
     float velocityY;
 
     float gravityScale;
+    // Fastest speed downward of an actor, in units per second (infinite: none)
+    float maxFallSpeed = Float.POSITIVE_INFINITY;
     float restitution;
     // Height of the steps an actor walks up and down, in physics pixels (0: none)
     int stepHeight;
@@ -384,6 +386,28 @@ public final class ArcadeBody {
 
     public ArcadeBody setGravityScale(float gravityScale) {
         this.gravityScale = gravityScale;
+        return this;
+    }
+
+    /** Fastest speed of the actor downward, in units per second (infinite by default: no limit). */
+    public float maxFallSpeed() {
+        return maxFallSpeed;
+    }
+
+    /**
+     * Sets the fastest speed of an actor downward: at each step, after the gravity, a faster fall is brought back to
+     * it, whatever made it (the gravity, {@link #setVelocity}, {@link #impulse}). The speeds upward and along x are
+     * not limited, nor is {@link #move}.
+     * @param speed in units per second, {@link Float#POSITIVE_INFINITY} (the default) for no limit
+     * @throws IllegalArgumentException for a speed below 0 or not a number
+     * @throws IllegalStateException for a kinematic solid
+     */
+    public ArcadeBody setMaxFallSpeed(float speed) {
+        if (!(speed >= 0))
+            throw new IllegalArgumentException("The fastest fall is 0 or more, got " + speed);
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("Only an actor has a fastest fall: " + this);
+        maxFallSpeed = speed;
         return this;
     }
 

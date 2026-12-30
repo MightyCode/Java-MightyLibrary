@@ -1142,6 +1142,9 @@ public final class ArcadeWorld2D {
                     .put("cornerCorrectionPixels", body.cornerCorrection)
                     .put("restitution", body.restitution)
                     .put("bounceThreshold", body.bounceThreshold);
+            // JSON has no infinite number: absent without limit
+            if (!Float.isInfinite(body.maxFallSpeed))
+                data.put("maxFallSpeed", body.maxFallSpeed);
             if (body.name() != null)
                 data.put("name", body.name());
             if (body.ground != null)

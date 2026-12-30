@@ -118,6 +118,7 @@ Ses champs, tous facultatifs :
 | `role` | `"actor"` (déplacé par la physique, par défaut) ou `"kinematic"` (déplacé par le code, bloque les acteurs) |
 | `box` | `{x, y, largeur, hauteur}` : le décalage depuis le coin haut gauche de l'entité et la taille ; l'entité garde sa propre taille |
 | `gravity` | l'échelle de la gravité d'un acteur, 1 par défaut |
+| `maxFallSpeed` | la plus grande vitesse d'un acteur vers le bas (unités par seconde) ; sans limite par défaut |
 | `categories` | les catégories de collision du corps, par nom |
 | `collidesWith` | les catégories qui le bloquent, le portent et le poussent, par nom : `{"solid"}` par défaut |
 | `pushable` | les acteurs le poussent (une caisse) |

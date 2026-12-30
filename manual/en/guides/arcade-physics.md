@@ -100,6 +100,9 @@ Other settings of a body:
 - [[api:ArcadeBody#setCornerCorrection|setCornerCorrection]]: a jump whose head hits the corner of a tile, by this
   distance at most, slides beside it and goes on instead of stopping. A quarter of a tile forgives a jump made a
   little too early or too late; the actor never slides against its speed.
+- [[api:ArcadeBody#setMaxFallSpeed|setMaxFallSpeed]]: the fastest fall of an actor, so that a long one stays
+  readable. It holds whatever makes the body fall, your own speeds included: raise it during a dive attack, lower it
+  while the player slides down a wall.
 - [[api:ArcadeWorld2D#remove|remove]] and [[api:ArcadeWorld2D#add|add]]: an object picked up leaves the world, and
   comes back where your code puts it.
 
