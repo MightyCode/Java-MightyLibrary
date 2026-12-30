@@ -196,6 +196,7 @@ Its fields, all optional:
 | `box` | `{x, y, width, height}`: the offset from the top left corner of the entity and the size; the entity keeps its own size |
 | `tile` | the collision boxes drawn on this tile of its tile set instead of `box`, for a tile object ([below](#a-body-drawn-on-a-tile)) |
 | `gravity` | the scale of the gravity of an actor, 1 by default |
+| `maxFallSpeed` | the fastest speed of an actor downward (units per second); no limit by default |
 | `categories` | the categories of collision of the body, by name |
 | `collidesWith` | the categories that block, carry and push it, by name: `{"solid"}` by default |
 | `pushable` | the actors push it (a crate) |
