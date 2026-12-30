@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.screeneffect.ScreenEffectPresetData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -155,23 +156,28 @@ public class AmbianceRoom extends Scene {
             .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 0f)
             .set(Dream.NAME, Dream.AMOUNT, 0f)
             .set(HeatHaze.NAME, HeatHaze.AMPLITUDE, 0f);
-    private static final ScreenEffectPreset DANGER = new ScreenEffectPreset("danger")
-            .setTexture(ColorGradingEffect2D.NAME, ColorGradingEffect2D.LUT, "ember")
-            .set(VignetteEffect2D.NAME, VignetteEffect2D.RADIUS, 0.5f)
-            .set(BloomEffect2D.NAME, BloomEffect2D.STRENGTH, 1.5f)
-            .set(Dream.NAME, Dream.AMOUNT, 0.4f)
-            .set(HeatHaze.NAME, HeatHaze.AMPLITUDE, 2f);
+    // @end
+
+    // @start region=presetFile
+    // The presets of this scene, loaded before its launch (assets/ambiance/batchs/ambiance.batch)
+    @Override
+    protected String[] getInvolvedBatch() {
+        return new String[]{"ambiance"};
+    }
 
     /** The ambiance changes: from the current values to those of the preset, in two seconds. */
     public void setDanger(boolean danger) {
-        effects.transitionTo(danger ? DANGER : CALM, 2);
+        if (danger)
+            effects.transitionTo(resources().getResource(ScreenEffectPresetData.class, "danger"), 2);
+        else
+            effects.transitionTo(CALM, 2);
     }
+    // @end
 
     /** Lightning: the image turns white, and comes back in a quarter of a second. */
     public void lightning() {
         veil.flash(new Color4f(1f, 1f, 1f, 1f), 0.25f);
     }
-    // @end
 
     // @start region=update
     private float time;

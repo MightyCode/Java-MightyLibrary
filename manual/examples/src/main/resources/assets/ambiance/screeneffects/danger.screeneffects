@@ -1,0 +1,6 @@
+{ "effects": {
+    "haze":     { "amplitude": 2 },
+    "bloom":    { "strength": 1.5 },
+    "dream":    { "amount": 0.4 },
+    "grading":  { "lut": "ember" },
+    "vignette": { "radius": 0.5, "color": "#000000" } } }
