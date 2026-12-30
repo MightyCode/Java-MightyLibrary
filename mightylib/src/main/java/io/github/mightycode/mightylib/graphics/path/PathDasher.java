@@ -12,7 +12,8 @@ import io.github.mightycode.mightylib.utils.Logger;
  * starting point; a closed subpath inside a single dash stays closed. Each dash is an open subpath that keeps the
  * distances of the line ({@link Polylines#distance(int)}) and its corners, to be stroked with the caps of the line.
  * A dash of length 0 is a dot ({@link Polylines#isDot(int)}): a point with the direction of the line, drawn by its
- * round or square caps; as in SVG, there is none at the very end of a subpath.
+ * round or square caps; as in SVG, there is none at the very end of a subpath. A dot of the polylines stays one when the
+ * pattern is on there.
  * <p>
  * Beyond {@link #MAX_DASHES} dashes, the line is drawn solid with a WARNING that names it. Reusable and
  * allocation-free once its arrays have grown; not thread-safe.
@@ -112,7 +113,8 @@ public final class PathDasher {
     private void dashSubpath(Polylines polylines, int subpath, double phase) {
         int start = polylines.start(subpath), count = polylines.pointCount(subpath);
         boolean closed = polylines.isClosed(subpath);
-        if (count < 2)
+        boolean dot = polylines.isDot(subpath);
+        if (count < 2 && !dot)
             return;
         // The element of the pattern at the start of the subpath
         element = 0;
@@ -122,6 +124,12 @@ public final class PathDasher {
         }
         left = pattern[element] - phase;
         on = element % 2 == 0;
+        if (dot) {
+            if (on)
+                out.addDot(polylines.x(start), polylines.y(start), polylines.directionX(subpath),
+                        polylines.directionY(subpath), polylines.distance(start));
+            return;
+        }
         dashOpen = false;
         dashPending = false;
         welding = false;

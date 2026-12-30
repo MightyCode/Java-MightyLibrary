@@ -219,6 +219,15 @@ public final class Polylines {
         return closed[subpath];
     }
 
+    // Ends the open subpath of a path that drew something in it: a line that never left its first point is a dot, turned
+    // to the right (SVG). Not one whose length is known to be more: a loop out of a crop, replaced by its chord
+    void endDrawnSubpath(boolean closed) {
+        boolean dot = open && pointCount - starts[subpathCount] == 1 && !farther;
+        endSubpath(closed && !dot);
+        if (dot)
+            directions[subpathCount * 2 - 2] = 1;
+    }
+
     /** True when the subpath is a dot ({@link #addDot(float, float, float, float, float)}). */
     public boolean isDot(int subpath) {
         checkSubpath(subpath);
