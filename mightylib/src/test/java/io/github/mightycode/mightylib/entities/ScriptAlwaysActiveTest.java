@@ -65,6 +65,23 @@ class ScriptAlwaysActiveTest {
     }
 
     @Test
+    void aScriptSetsTheSpeedOfItsTime() {
+        Entity lift = lift();
+        lift.setAlwaysActive(true);
+        IScriptCall slow = fixture.call(lift, "slow").arg(0.5);
+        assertTrue(slow.invoke(1), fixture.errors());
+        assertEquals(0.5, slow.number(0));
+        assertEquals(0.5f, lift.timeScale());
+        assertEquals(0.5f, lift.component(ArcadeBodyComponent.class).body().timeScale(), "its body with it");
+
+        IScriptCall stop = fixture.call(lift, "slow").arg(0.0);
+        assertTrue(stop.invoke(1), fixture.errors());
+        int before = updates(lift);
+        tick();
+        assertEquals(before, updates(lift), "stopped: no longer updated");
+    }
+
+    @Test
     void wokenByItsOwnSignalThenAsleepAgain() {
         Entity lift = lift();
         tick();

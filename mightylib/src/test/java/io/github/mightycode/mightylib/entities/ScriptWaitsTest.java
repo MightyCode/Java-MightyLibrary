@@ -79,6 +79,32 @@ class ScriptWaitsTest {
     }
 
     @Test
+    void everyCallsAtASteadyRhythmUntilItIsCancelled() {
+        Entity waiter = waiter();
+        call(waiter, "repeatEvery", 0.375);
+        for (int i = 0; i < 6; ++i)
+            world.update(TICK);
+        assertEquals("ururuururu", history(waiter), "due at 0.375, 0.75, 1.125 and 1.5 s: no drift");
+        world.update(1);
+        assertEquals(6, count(waiter), "a long tick: once per period passed (1.875 and 2.25 s)");
+
+        call(waiter, "cancelRing");
+        world.update(1);
+        assertEquals(6, count(waiter));
+
+        // A wait of the same method replaces the period
+        call(waiter, "repeatEvery", 0.25);
+        call(waiter, "wait", 0.25);
+        world.update(1);
+        world.update(1);
+        assertEquals(7, count(waiter));
+
+        ScriptComponent script = waiter.component(ScriptComponent.class);
+        assertThrows(IllegalArgumentException.class, () -> script.every(0, "ring"));
+        assertThrows(IllegalArgumentException.class, () -> script.every(1, "nothing"));
+    }
+
+    @Test
     void aNewWaitReplacesTheOldAndCancelStopsIt() {
         Entity waiter = waiter();
         call(waiter, "wait", 0.25);

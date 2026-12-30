@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
 import io.github.mightycode.mightylib.graphics.particles.ParticleFrame2D;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.DrawFraction;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
@@ -33,6 +34,7 @@ public final class Scroll2D implements IUpdatable {
     // At the last tick and at the one before: a frame is drawn between them
     private double x, y;
     private double previousX, previousY;
+    private final DrawFraction drawFraction = new DrawFraction();
     private final List<ParticleFrame2D> frames = new ArrayList<>();
 
     /**
@@ -73,6 +75,7 @@ public final class Scroll2D implements IUpdatable {
      */
     public Scroll2D setClock(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
+        drawFraction.reset();
         return this;
     }
 
@@ -109,7 +112,8 @@ public final class Scroll2D implements IUpdatable {
     }
 
     private double drawn(double previous, double current) {
-        return time.isInterpolating() ? previous + (current - previous) * time.tickFraction() : current;
+        float fraction = drawFraction.get(time, clock);
+        return fraction < 1f ? previous + (current - previous) * fraction : current;
     }
 
     /**
@@ -136,6 +140,10 @@ public final class Scroll2D implements IUpdatable {
     @Override
     public void update() {
         double seconds = time.fixedDeltaTime() * time.ticksMoved(clock);
+        // In a pause or a freeze, the frames stay where the last one was, as the worlds
+        if (!(seconds > 0))
+            return;
+        drawFraction.updated(clock, (float) seconds);
         previousX = x;
         previousY = y;
         x += speedX * seconds;

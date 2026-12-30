@@ -51,6 +51,8 @@ public final class SoundService implements ISoundService {
     static final float RETURN_MARGIN = 1.25f;
     // A voice silent this long before the end of its sound, in seconds, was cut (the output lost), it did not end
     private static final double CUT_MARGIN = 0.25;
+    // The slowest speed of the time of the game heard in the pitch
+    private static final float MIN_GAME_SPEED = 0.05f;
     private static final double NANOSECONDS = 1e9;
     // The nodes whose fades wait while the game runs
     private static final Predicate<String> NO_NODE = node -> false;
@@ -137,6 +139,9 @@ public final class SoundService implements ISoundService {
     // The nodes whose sounds follow the pause of the time of the game
     private final Set<String> gameNodes = new HashSet<>();
     private boolean gamePaused;
+    // The nodes whose sounds are lower in a slow motion, and the speed of the time of the game at this tick
+    private final Set<String> pitchNodes = new HashSet<>();
+    private float gameSpeed = 1;
     // The nodes whose fades wait during the pause of the game
     private final Predicate<String> followsGame = this::nodeFollowsGameTime;
 
@@ -235,6 +240,11 @@ public final class SoundService implements ISoundService {
     private static boolean GamePaused() {
         Engine engine = Engine.currentOrNull();
         return engine != null && engine.time().game().isPaused();
+    }
+
+    private static float GameSpeed() {
+        Engine engine = Engine.currentOrNull();
+        return engine == null ? 1 : engine.time().game().scale();
     }
 
     // Without window, nothing takes the focus
@@ -687,11 +697,17 @@ public final class SoundService implements ISoundService {
     @Override
     public void lateUpdate() {
         long start = System.nanoTime();
+        setGameSpeed(GameSpeed());
         tick(GamePaused(), GameTime.RealDeltaTime());
         Engine engine = Engine.currentOrNull();
         if (engine != null)
             engine.stats().countSoundTick(System.nanoTime() - start, sounds.size() + onces.size(), virtualSounds,
                     getUsedVoices());
+    }
+
+    // Before a tick: the scale of the time of the game (a pitch of 0 does not exist)
+    void setGameSpeed(float scale) {
+        gameSpeed = Math.max(scale, MIN_GAME_SPEED);
     }
 
     /**
@@ -738,6 +754,7 @@ public final class SoundService implements ISoundService {
             // Its node may no longer be the one it had when the time of the game paused
             if (describe(sound) && gamePaused)
                 followGame(sound);
+            sound.timePitch = nodePitchFollowsGameTime(sound.node) ? gameSpeed : 1;
             if (sound.ended || sound.isHeld())
                 continue;
             if (!sound.started && sound.delay > 0) {
@@ -861,6 +878,22 @@ public final class SoundService implements ISoundService {
     @Override
     public boolean nodeFollowsGameTime(String name) {
         return !gameNodes.isEmpty() && gainTree.isUnder(name, gameNodes);
+    }
+
+    @Override
+    public boolean setNodePitchFollowsGameTime(String name, boolean follows) {
+        if (!gainTree.has(name))
+            return false;
+        if (follows)
+            pitchNodes.add(name);
+        else
+            pitchNodes.remove(name);
+        return true;
+    }
+
+    @Override
+    public boolean nodePitchFollowsGameTime(String name) {
+        return !pitchNodes.isEmpty() && gainTree.isUnder(name, pitchNodes);
     }
 
     // At the start of the pause, the sounds under the nodes stop at their position, those that wait keep the rest of

@@ -117,6 +117,7 @@ world with an ERROR, the scene stops its engine, as for an exception in `update(
 | Command | Effect |
 |---|---|
 | `scheduler` | the pending actions of the scene and the seconds left, the current phase and its actions |
+| `scheduler go FIGHT` | leaves the current phase and enters this one, as `phases.go` does (`Type.FIGHT` when several enums have it) |
 | `entities info <entity>` | among the rest, the pending actions of the entity |
 
 ## See also
@@ -126,4 +127,4 @@ world with an ERROR, the scene stops its engine, as for an exception in `update(
 - [Several players on one screen](local-multiplayer.md): who plays the duel, and the pause of a pad unplugged.
 - [Entities](entities.md): their updates and their removal.
 - [Scene life cycle](../concepts/scene-life-cycle.md): when a scene starts and ends.
-- [Entity scripts](entity-scripts.md): `self:after`, the same idea in Lua.
+- [Entity scripts](entity-scripts.md): `self:after` and `self:every`, the same idea in Lua.

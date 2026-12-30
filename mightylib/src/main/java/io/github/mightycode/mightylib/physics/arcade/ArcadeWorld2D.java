@@ -121,6 +121,13 @@ public final class ArcadeWorld2D {
     private double steppedAt = Double.NaN;
     private double steppedSpan;
     private boolean firstStepPending;
+    // A speed of the clock that gives no steady count of steps per tick (0.8: 1, 1, 1, 1 then 0): the drawing goes from
+    // where the bodies were shown at the end of the last tick to their place at a constant delay, between the last two
+    // steps by sampled, over the time of the tick (cutSpan). movedBefore: the ticks the clock moved at its last tick
+    private boolean uneven;
+    private double movedBefore = Double.NaN;
+    private float sampled;
+    private double cutSpan;
     private boolean debugDrawEnabled;
 
     private final ArcadeSolver solver;
@@ -772,6 +779,8 @@ public final class ArcadeWorld2D {
         due = 0;
         steppedAt = Double.NaN;
         firstStepPending = false;
+        uneven = false;
+        movedBefore = Double.NaN;
         return this;
     }
 
@@ -824,12 +833,62 @@ public final class ArcadeWorld2D {
             accumulated -= count * (double) fixed;
         }
         due = Math.max(0, count);
-        if (due > 0) {
+        boolean wasUneven = uneven;
+        placeUneven(time.ticksMoved(clock), now, fixed);
+        if (due > 0 && wasUneven && !uneven) {
+            // Back to a steady speed: from where the bodies were shown, not from the state before the step
+            steppedAt = now;
+            steppedSpan = due * (double) fixed;
+            firstStepPending = false;
+        } else if (due > 0) {
             steppedAt = now;
             steppedSpan = due * (double) fixed;
             firstStepPending = true;
         }
         return due;
+    }
+
+    // Before the steps of a tick, at a speed of the clock that gives no steady count of them: keeps where each body was
+    // shown at the end of the last tick, and the place between the last two steps to reach at the end of this one
+    private void placeUneven(double moved, double now, float fixed) {
+        // Twice the same: the tick a freeze ends moves a part of a tick only once
+        boolean wanted = Math.abs(moved - movedBefore) < 1e-3 && !IsSteady(moved);
+        movedBefore = moved;
+        if (!uneven && !wanted)
+            return;
+
+        float shownAt = uneven ? sampled : fractionAt(now);
+        // A steady speed is taken back at a step only: until then, on to the last state
+        uneven = wanted || due == 0;
+        for (int i = 0; i < bodies.size(); ++i)
+            bodies.get(i).keepShownPosition(shownAt, !uneven);
+        // How far the time not stepped is, from the earliest a step is taken: a constant delay
+        float reached = (float) Math.max(0.0, Math.min(1.0, accumulated / fixed + STEP_TOLERANCE));
+        // Never back: at the start of a slow motion, the bodies may be shown further
+        sampled = due > 0 ? reached : Math.max(shownAt, reached);
+        cutSpan = clock.delta();
+    }
+
+    // Whether this speed gives the same count of steps at each tick, or a step every same count of ticks
+    private static boolean IsSteady(double ticksMoved) {
+        double ratio = ticksMoved >= 1 ? ticksMoved : 1 / ticksMoved;
+        return Math.abs(ratio - Math.rint(ratio)) < 0.01;
+    }
+
+    // The part of the last steps passed at this time of the clock
+    private float fractionAt(double clockTime) {
+        if (Double.isNaN(steppedAt))
+            return 1f;
+        return (float) Math.max(0.0, Math.min(1.0, (clockTime - steppedAt) / steppedSpan));
+    }
+
+    // The frame drawn now shows the bodies from their place of the last tick to this part (sampled) of the last step
+    boolean isDrawnUneven() {
+        return uneven && time != null && time.isInterpolating();
+    }
+
+    float sampled() {
+        return sampled;
     }
 
     // Whether the step runs, its listener included: the bodies are not moved at once then
@@ -848,12 +907,20 @@ public final class ArcadeWorld2D {
         if (stepping)
             throw new IllegalStateException("Step of the world asked during its step (by its listener)");
 
+        if (clock != null && !Double.isNaN(steppedAt) && clock.advanced() && clock.now() != cutAt) {
+            // The game steps the world itself now, without stepsDue: drawn from its last step, as if it always had
+            steppedAt = Double.NaN;
+            firstStepPending = false;
+            uneven = false;
+            movedBefore = Double.NaN;
+        }
+
         stepping = true;
         try {
             ++stepCount;
             // The state before the first step of a tick (several steps of a tick drawn as one move); every step of
             // a game that steps the world without stepsDue
-            if (firstStepPending || Double.isNaN(steppedAt)) {
+            if (firstStepPending || uneven || Double.isNaN(steppedAt)) {
                 for (int i = 0; i < bodies.size(); ++i)
                     bodies.get(i).keepPreviousPosition();
             }
@@ -878,7 +945,9 @@ public final class ArcadeWorld2D {
      * current one (1): the time of its clock since that tick plus the time it passed since its advance
      * ({@code IClock.sinceAdvance}), over the time of these steps, bounded. Even at full speed whatever the time not
      * stepped yet, smooth in a slow motion of one step every few ticks, fixed in a pause or a freeze; a world stepped
-     * by the game without {@link #stepsDue()} goes from its last step, over one fixed step. 1 outside of a frame, when
+     * by the game without {@link #stepsDue()} goes from its last step, over one fixed step. At a speed that gives no
+     * steady count of steps per tick (0.8, 0.3), the part of the tick instead: the bodies are drawn at a constant delay
+     * of up to a step more ({@link ArcadeBody#drawPosition}), without a stop nor a jump. 1 outside of a frame, when
      * the interpolation is off ({@code GameTime.isInterpolating}) or without engine. The same for every body of the
      * world: a passenger and its platform move together.
      */
@@ -887,9 +956,13 @@ public final class ArcadeWorld2D {
             return 1f;
 
         double since = clock.sinceAdvance();
-        double fraction = Double.isNaN(steppedAt)
-                ? since / time.fixedDeltaTime()
-                : (clock.now() - steppedAt + since) / steppedSpan;
+        double fraction;
+        if (uneven)
+            fraction = (clock.now() - cutAt + since) / cutSpan;
+        else if (Double.isNaN(steppedAt))
+            fraction = since / time.fixedDeltaTime();
+        else
+            return fractionAt(clock.now() + since);
         return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
@@ -1141,7 +1214,8 @@ public final class ArcadeWorld2D {
                     .put("stepHeightPixels", body.stepHeight)
                     .put("cornerCorrectionPixels", body.cornerCorrection)
                     .put("restitution", body.restitution)
-                    .put("bounceThreshold", body.bounceThreshold);
+                    .put("bounceThreshold", body.bounceThreshold)
+                    .put("timeScale", body.timeScale());
             // JSON has no infinite number: absent without limit
             if (!Float.isInfinite(body.maxFallSpeed))
                 data.put("maxFallSpeed", body.maxFallSpeed);

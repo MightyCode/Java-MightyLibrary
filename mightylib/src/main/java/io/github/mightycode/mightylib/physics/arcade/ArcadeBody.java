@@ -43,6 +43,9 @@ public final class ArcadeBody {
     // The position at the start of the last step, in physics pixels (remainder included): drawn from there
     float previousX;
     float previousY;
+    // Where it was shown at the end of the last tick, in physics pixels (a speed without a steady count of steps)
+    private float shownX;
+    private float shownY;
 
     // Velocity in units per second
     float velocityX;
@@ -51,6 +54,8 @@ public final class ArcadeBody {
     float gravityScale;
     // Fastest speed downward of an actor, in units per second (infinite: none)
     float maxFallSpeed = Float.POSITIVE_INFINITY;
+    // Multiplies the time of each step for this body alone
+    private float timeScale = 1;
     float restitution;
     // Height of the steps an actor walks up and down, in physics pixels (0: none)
     int stepHeight;
@@ -209,6 +214,11 @@ public final class ArcadeBody {
         float ppu = world.pixelsPerUnit();
         float currentX = x + remainderX;
         float currentY = y + remainderY;
+        if (world.isDrawnUneven()) {
+            float toX = previousX + (currentX - previousX) * world.sampled();
+            float toY = previousY + (currentY - previousY) * world.sampled();
+            return out.set((shownX + (toX - shownX) * fraction) / ppu, (shownY + (toY - shownY) * fraction) / ppu);
+        }
         return out.set((previousX + (currentX - previousX) * fraction) / ppu,
                 (previousY + (currentY - previousY) * fraction) / ppu);
     }
@@ -218,8 +228,8 @@ public final class ArcadeBody {
      * {@link #setPosition}, which already does it).
      */
     public ArcadeBody resetInterpolation() {
-        previousX = x + remainderX;
-        previousY = y + remainderY;
+        previousX = shownX = x + remainderX;
+        previousY = shownY = y + remainderY;
         return this;
     }
 
@@ -227,6 +237,16 @@ public final class ArcadeBody {
     void keepPreviousPosition() {
         previousX = x + remainderX;
         previousY = y + remainderY;
+    }
+
+    // Before the steps of a tick: where it was shown, this part of its last step; the state drawn from when asked
+    void keepShownPosition(float fraction, boolean asPrevious) {
+        shownX = previousX + (x + remainderX - previousX) * fraction;
+        shownY = previousY + (y + remainderY - previousY) * fraction;
+        if (asPrevious) {
+            previousX = shownX;
+            previousY = shownY;
+        }
     }
 
     /**
@@ -386,6 +406,26 @@ public final class ArcadeBody {
 
     public ArcadeBody setGravityScale(float gravityScale) {
         this.gravityScale = gravityScale;
+        return this;
+    }
+
+    /** The speed of the time of this body alone, 1 by default ({@link #setTimeScale}). */
+    public float timeScale() {
+        return timeScale;
+    }
+
+    /**
+     * Slows down or speeds up this body alone: its velocity and its gravity act over the time of the step times this
+     * scale, so an actor at 0.5 follows about the same path in twice the time. At 0 it no longer moves by itself (its
+     * velocity is kept), while a solid still pushes and carries it. An {@link ArcadeRouteMover} follows it too;
+     * {@link #moveTo} and {@link #move} are not scaled.
+     * @param scale 0 or more
+     * @throws IllegalArgumentException when negative or not finite
+     */
+    public ArcadeBody setTimeScale(float scale) {
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("The time scale of a body is 0 or more, got " + scale);
+        timeScale = scale;
         return this;
     }
 

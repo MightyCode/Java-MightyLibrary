@@ -1352,7 +1352,13 @@ public final class EntityWorld {
         }
     }
 
-    private void updateEntity(Entity entity, float seconds) {
+    private void updateEntity(Entity entity, float worldSeconds) {
+        if (entity.timeScale() == 0) {
+            entity.followBodies();
+            entity.placeCarried();
+            return;
+        }
+        float seconds = worldSeconds * entity.timeScale();
         Scheduler scheduler = entity.existingScheduler();
         if (scheduler != null) {
             try {

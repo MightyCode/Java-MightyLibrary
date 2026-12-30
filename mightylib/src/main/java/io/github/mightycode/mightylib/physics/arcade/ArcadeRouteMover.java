@@ -129,7 +129,7 @@ public final class ArcadeRouteMover implements IArcadeStepListener {
         // A body out of its world waits for it, its route with it; detached by another listener of this step: still
         if (!attached || !body.isInWorld())
             return;
-        follower.advance(seconds);
+        follower.advance(seconds * body.timeScale());
         for (int i = 0; i < follower.reachedCount() && reachedCount < MAX_REACHED; ++i) {
             if (reachedCount == reached.length)
                 reached = Arrays.copyOf(reached, reached.length * 2);

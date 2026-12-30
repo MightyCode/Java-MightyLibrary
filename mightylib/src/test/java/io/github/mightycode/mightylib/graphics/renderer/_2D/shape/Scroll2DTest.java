@@ -127,7 +127,7 @@ class Scroll2DTest {
         assertOffset(500 + 60 * step, -20 + 120 * step, scroll);
     }
 
-    // In a pause, the frames drawn after its first tick stay on the same place
+    // In a pause, the frames stay where the last one before it was, as the bodies and the entities of a world
     @Test
     void aFrameInAPauseDoesNotMove() {
         Scroll2D scroll = new Scroll2D().setSpeed(60, 0);
@@ -137,7 +137,7 @@ class Scroll2DTest {
         for (int quarter = 0; quarter < 4; ++quarter) {
             now.addAndGet(tickNanos / 5);
             MainUtilsAccess.time().beginFrame(time, true);
-            assertOffset(180 * step, 0, scroll);
+            assertOffset(120 * step, 0, scroll);
             MainUtilsAccess.time().endFrame(time);
         }
     }

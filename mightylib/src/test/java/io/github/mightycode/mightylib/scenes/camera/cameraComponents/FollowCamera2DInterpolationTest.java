@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
@@ -21,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The camera that follows drawn between two ticks: stuck = exactly the target drawn, otherwise between its last two
- * centers shown by the fraction of the tick (smoothed, still in its dead zone whatever its target), the bounds kept,
+ * centers shown by the time of its clock (smoothed, on a slowed or paused world, still in its dead zone whatever its target), the bounds kept,
  * a snap or a new target without trail, the position kept by the camera that of the tick, nothing without
  * interpolation, nothing drawn once unloaded.
  */
@@ -117,6 +118,35 @@ class FollowCamera2DInterpolationTest {
         drawnPoint.set(20.25f, 8.4375f);
         frame(0.25f);
         assertEquals(shown1 + (shown2 - shown1) * 0.25f, drawn().x, EPSILON);
+        follow.unload();
+    }
+
+    // Smoothed on a slowed world: between its last two centers by the time of that world, held where the last frame was
+    // in its pause, as the world itself
+    @Test
+    void smoothedTheCameraIsDrawnByTheTimeOfItsClock() {
+        Clock world = time.game().child();
+        world.setScale(0.5f);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(target).setSmoothing(0.2f)
+                .setClock(world).snapToTarget();
+        float shown1 = follow.getShownCenter(new Vector2f()).x;
+        point.set(20f, 8.4375f);
+        now.addAndGet(tickNanos);
+        MainUtilsAccess.time().tick(time);
+        follow.postUpdate();
+        float shown2 = follow.getShownCenter(new Vector2f()).x;
+        assertTrue(shown2 > shown1);
+        frame(0.25f);
+        assertEquals(shown1 + (shown2 - shown1) * 0.25f, drawn().x, EPSILON);
+
+        world.pause();
+        frame(0.25f);
+        assertEquals(shown1, drawn().x, EPSILON, "paused: the time of the world since its tick is no longer counted");
+        now.addAndGet(tickNanos);
+        MainUtilsAccess.time().tick(time);
+        follow.postUpdate();
+        frame(0.5f);
+        assertEquals(shown1, drawn().x, EPSILON, "the same at every tick of the pause");
         follow.unload();
     }
 

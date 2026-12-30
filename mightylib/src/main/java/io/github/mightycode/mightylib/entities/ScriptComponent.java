@@ -79,12 +79,14 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // How loud the last refusal of resolve is
     private int resolveLog;
 
-    // The time of the world seen by the updates (seconds) and their count; the waits (after) by the name of their
+    // The time of the world seen by the updates (seconds) and their count; the waits (after, every) by the name of their
     // function, in their order: when due, the update count when armed (due at a later update only)
     private double clock;
     private long ticks;
     private String[] waitNames = new String[0];
     private double[] waitDeadlines = new double[0];
+    // Of those of every, in seconds; 0 for one of after
+    private double[] waitPeriods = new double[0];
     private long[] waitArmed = new long[0];
     private int waitCount;
 
@@ -109,6 +111,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     private static final int LOG_NONE = 0;
+    // Below, a period added to the time of a long game would be rounded to nothing (as Scheduler.every)
+    private static final double MIN_PERIOD = 1e-6;
     private static final int LOG_WARN = 1;
     private static final int LOG_ERROR = 2;
 
@@ -583,6 +587,24 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         Objects.requireNonNull(method, "method");
         if (!(seconds >= 0) || Double.isInfinite(seconds))
             throw new IllegalArgumentException("0 seconds or more, got " + seconds);
+        wait(seconds, 0, method);
+    }
+
+    /**
+     * Calls the function of this name each time this period has passed in the world of the entity, until
+     * {@link #cancel}: what {@code self:every(seconds, "method")} does. The rhythm is exact: an update longer than the
+     * period calls it once per period passed. Otherwise as {@link #after}, which it replaces for the same function.
+     *
+     * @throws IllegalArgumentException for a period under a microsecond, or a function the script does not define
+     */
+    public void every(double seconds, String method) {
+        Objects.requireNonNull(method, "method");
+        if (!(seconds >= MIN_PERIOD) || Double.isInfinite(seconds))
+            throw new IllegalArgumentException("a period of a microsecond or more, got " + seconds + " seconds");
+        wait(seconds, seconds, method);
+    }
+
+    private void wait(double seconds, double period, String method) {
         newestVersion();
         if (disabled || self == null)
             return;
@@ -594,17 +616,19 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 int size = Math.max(4, waitCount * 2);
                 waitNames = Arrays.copyOf(waitNames, size);
                 waitDeadlines = Arrays.copyOf(waitDeadlines, size);
+                waitPeriods = Arrays.copyOf(waitPeriods, size);
                 waitArmed = Arrays.copyOf(waitArmed, size);
             }
             index = waitCount++;
             waitNames[index] = method;
         }
         waitDeadlines[index] = clock + seconds;
+        waitPeriods[index] = period;
         waitArmed[index] = ticks;
     }
 
     /**
-     * Stops the wait of the function of this name ({@link #after}).
+     * Stops the wait of the function of this name ({@link #after}, {@link #every}).
      *
      * @return false when it was not waiting
      */
@@ -631,12 +655,14 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         --waitCount;
         System.arraycopy(waitNames, index + 1, waitNames, index, waitCount - index);
         System.arraycopy(waitDeadlines, index + 1, waitDeadlines, index, waitCount - index);
+        System.arraycopy(waitPeriods, index + 1, waitPeriods, index, waitCount - index);
         System.arraycopy(waitArmed, index + 1, waitArmed, index, waitCount - index);
         waitNames[waitCount] = null;
     }
 
-    // The waits due, in their order: each one leaves the table before its function runs (which may wait again, for
-    // the next update at the soonest, or cancel others: the table is looked at again from its start)
+    // The waits due, in their order: each one leaves the table before its function runs, or goes on to its next period
+    // (the function may wait again, for the next update at the soonest, or cancel others: the table is looked at again
+    // from its start)
     private void runWaits() {
         int index = 0;
         while (index < waitCount && !disabled) {
@@ -645,8 +671,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 continue;
             }
             String method = waitNames[index];
-            removeWait(index);
             IScriptFunction function = type.function(method);
+            // A period goes on, unless a new version of the script has no such function any more
+            if (waitPeriods[index] > 0 && function != null)
+                waitDeadlines[index] += waitPeriods[index];
+            else
+                removeWait(index);
             if (function == null)
                 continue;
             service.setErrorContext(failureContext);

@@ -60,6 +60,42 @@ class SoundLifeTest {
         return new SoundSettings(LONG).node(node);
     }
 
+    // ---- The speed of the time of the game ----
+
+    @Test
+    void inASlowMotionTheSoundsOfANodeThatFollowsItAreLowerAndLonger() {
+        assertFalse(service.setNodePitchFollowsGameTime("unknown", true));
+        assertTrue(service.setNodePitchFollowsGameTime("noise", true));
+        assertTrue(service.nodePitchFollowsGameTime("noise"));
+        ISound world = service.play(under("noise").pitch(2));
+        ISound menu = service.play(under(PLAIN));
+        bench.tick(TICK);
+        float worldAt = world.playedSeconds(), menuAt = menu.playedSeconds();
+
+        // Seen by this tick, played so from the next one: those already launched too
+        service.setGameSpeed(0.5f);
+        bench.tick(TICK);
+        worldAt += 2 * TICK;
+        bench.tick(1);
+        assertEquals(worldAt + 1, world.playedSeconds(), 1e-4f, "a pitch of 2 at half speed");
+        assertEquals(menuAt + TICK + 1, menu.playedSeconds(), 1e-4f, "another node: as recorded");
+        assertEquals(2, world.pitch(), "the pitch of the game is kept");
+
+        // Stopped without a pause: very slow, never a pitch of 0, which no device plays
+        service.setGameSpeed(0);
+        bench.tick(TICK);
+        for (float pitch : bench.device.pitches)
+            assertTrue(pitch >= 0, "pitch " + pitch);
+        assertState(ESoundState.PLAYING, world);
+
+        service.setNodePitchFollowsGameTime("noise", false);
+        bench.tick(TICK);
+        float before = world.playedSeconds();
+        bench.tick(1);
+        assertEquals(before + 2, world.playedSeconds(), 1e-4f, "no longer followed: its own pitch");
+        noProblem();
+    }
+
     // ---- Delay, pause, end ----
 
     @Test

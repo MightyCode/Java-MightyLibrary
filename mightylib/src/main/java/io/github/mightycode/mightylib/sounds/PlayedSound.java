@@ -45,6 +45,8 @@ final class PlayedSound implements ISound {
     // Its settings; those the voice has are compared to them at the end of each tick
     private float volume;
     private float pitch;
+    // The speed of the time of the game when its node follows it, set at each tick of the service
+    float timePitch = 1;
     boolean loop;
     // Those its launch gives, null for none, then those it has: of its description, or the default ones
     private String givenNode;
@@ -178,6 +180,7 @@ final class PlayedSound implements ISound {
         givenPriority = priority;
         this.volume = volume;
         this.pitch = pitch;
+        timePitch = 1;
         this.loop = loop;
     }
 
@@ -267,7 +270,7 @@ final class PlayedSound implements ISound {
     }
 
     float playedPitch() {
-        return pitch * drawnPitch;
+        return pitch * drawnPitch * timePitch;
     }
 
     boolean isHeld() {

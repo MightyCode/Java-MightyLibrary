@@ -274,9 +274,9 @@ class GameTimeTest {
         assertEquals(0.01f, time.real().sinceAdvance(), 1e-6f, "the real time goes on");
     }
 
-    // A clock of the game that does not measure it: 0
+    // Without the engine of the thread, nothing measures the frame (with it: DrawnValueTest)
     @Test
-    void aClockOfTheGameGivesNoTimeSinceItsAdvanceByDefault() {
+    void aClockOfTheGameGivesNoTimeSinceItsAdvanceWithoutEngine() {
         IClock replay = new IClock() {
             @Override public float delta() { return 0.02f; }
             @Override public double now() { return 1; }

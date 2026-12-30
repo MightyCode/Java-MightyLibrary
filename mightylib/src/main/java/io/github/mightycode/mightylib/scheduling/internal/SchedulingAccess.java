@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.scheduling.ScheduledAction;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
+import java.util.List;
+
 /** The access of the engine to the package-private members of the schedulers (AccessSlot). */
 public final class SchedulingAccess {
     private SchedulingAccess() {}
@@ -31,6 +33,12 @@ public final class SchedulingAccess {
 
         /** The scene is set again. */
         void open(Phases<?> phases);
+
+        /** Goes to the phase of this name, case ignored; false when they have none. */
+        boolean go(Phases<?> phases, String name);
+
+        /** The names of the phases, in the order of their enum. */
+        List<String> names(Phases<?> phases);
     }
 
     private static final AccessSlot<IScheduled> SCHEDULED = new AccessSlot<>(Scheduler.class);

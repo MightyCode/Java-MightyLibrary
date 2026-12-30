@@ -255,6 +255,19 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     /** Whether the sounds of this node follow the pause of the time of the game (the node or one of its ancestors). */
     boolean nodeFollowsGameTime(String name);
 
+    /**
+     * Makes the sounds under this node of the gain tree (its descendants included) follow the speed of the time of the
+     * game ({@code GameTime.game().setScale}), from the next tick: lower and longer in a slow motion, those already
+     * launched too. Their own pitch ({@link ISound#pitch()}) stays as given and multiplies it. Not the music, nor the
+     * sounds of a group ({@link ISoundGroup}), whose pitch does not change; a speed near 0 is heard as a twentieth.
+     *
+     * @return false for an unknown node
+     */
+    boolean setNodePitchFollowsGameTime(String name, boolean follows);
+
+    /** Whether the pitch of the sounds of this node follows the speed of the time of the game (it or an ancestor). */
+    boolean nodePitchFollowsGameTime(String name);
+
     /** Whether {@link #debugDraw} draws (off by default; also switched by the command {@code sounds draw}). */
     boolean isDebugDrawEnabled();
 

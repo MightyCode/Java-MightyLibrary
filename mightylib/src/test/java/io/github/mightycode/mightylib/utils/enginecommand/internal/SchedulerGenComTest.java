@@ -8,6 +8,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,6 +18,8 @@ class SchedulerGenComTest {
     private enum EStep { COUNTDOWN, FIGHT }
 
     private enum EOther { ONLY }
+
+    private enum ETwin { ONLY }
 
     private final Scheduler scheduler = new Scheduler();
 
@@ -39,6 +42,41 @@ class SchedulerGenComTest {
         assertEquals(1.5, actions.getJSONObject(1).getDouble("remaining"));
         assertTrue(actions.getJSONObject(2).isNull("remaining"));
         assertEquals(0, result.getData().getJSONArray("phases").length());
+    }
+
+    @Test
+    void goesToAPhaseByItsName() {
+        List<String> calls = new ArrayList<>();
+        Phases<EStep> phases = new Phases<>(EStep.class);
+        phases.phase(EStep.COUNTDOWN).onExit(() -> calls.add("exit"));
+        phases.phase(EStep.FIGHT).onEnter(() -> calls.add("enter"));
+        phases.go(EStep.COUNTDOWN);
+        List<Phases<?>> all = List.of(phases, new Phases<>(EOther.class));
+
+        CommandResult result = SchedulerGenCom.Go(all, "fight");
+        assertTrue(result.isSuccess());
+        assertEquals("phases EStep: COUNTDOWN -> FIGHT", result.getMessage());
+        assertEquals("FIGHT", result.getData().getString("current"));
+        assertEquals(List.of("exit", "enter"), calls, "as a go of the game");
+
+        CommandResult unknown = SchedulerGenCom.Go(all, "PAUSE");
+        assertFalse(unknown.isSuccess());
+        assertEquals("No phase PAUSE: EStep.COUNTDOWN, EStep.FIGHT, EOther.ONLY", unknown.getMessage());
+        assertFalse(SchedulerGenCom.Go(List.of(), "FIGHT").isSuccess());
+    }
+
+    // Two phases of the scene with a name in common: the name of the enum chooses
+    @Test
+    void aNameOfSeveralPhasesNeedsItsType() {
+        Phases<EOther> only = new Phases<>(EOther.class);
+        Phases<ETwin> twin = new Phases<>(ETwin.class);
+        List<Phases<?>> all = List.of(only, twin);
+
+        assertFalse(SchedulerGenCom.Go(all, "ONLY").isSuccess());
+        assertNull(twin.current());
+        assertTrue(SchedulerGenCom.Go(all, "ETwin.ONLY").isSuccess());
+        assertEquals(ETwin.ONLY, twin.current());
+        assertNull(only.current());
     }
 
     @Test

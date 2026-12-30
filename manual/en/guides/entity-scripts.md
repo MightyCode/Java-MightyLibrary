@@ -374,6 +374,9 @@ of the entity; `self:cancel("method")` stops it. One wait per method: a new `aft
 a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
 lost when the entity leaves its world.
 
+`self:every(seconds, "method")` calls it again and again, each time this period has passed, until
+`self:cancel("method")`: the rhythm does not drift, whatever the duration of the ticks.
+
 ## An entity filled with tiles
 
 A bridge, a pillar, a crate, a grid: things whose size changes from one place to the next, drawn with the same few
@@ -673,7 +676,7 @@ the calls of the game, already run the new code):
 - then `onReload(self)` is called, if the script defines it. An error there disables the entity, as in any callback.
 
 The new file replaces the old one: a function removed from it is gone, nothing is merged. A wait
-(`self:after(seconds, "method")`) keeps its name and calls the new code. A version refused (it does not compile, or
+(`self:after(seconds, "method")`, `self:every`) keeps its name and calls the new code. A version refused (it does not compile, or
 it names a field after a method of the entities) leaves the previous one running, with a warning at its line: fix the
 file and save it again.
 

@@ -24,6 +24,18 @@ class CratesInputTest {
         assertFalse(input.grab);
     }
 
+    // Pressed at a tick of a slow motion without step: kept for the step of a later one, unlike a held key
+    @Test
+    void aPressWaitsForTheNextStep() {
+        CratesInput input = new CratesInput().setLeft(true).setJump(true);
+
+        input.setLeft(false).setJump(false);
+
+        assertFalse(input.left);
+        assertTrue(input.jump);
+        assertFalse(input.releasePresses().any());
+    }
+
     @Test
     void onlyPressesLeaveNothing() {
         CratesInput input = new CratesInput().setGrab(true).setJump(true);
