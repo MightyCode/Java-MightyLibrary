@@ -634,7 +634,10 @@ the functions of the sprite, with their arguments and their description. Annotat
 
 A script that is absent, does not compile or names a function after a method of the entities leaves its entity in the
 world with the script disabled. The same happens to a callback that fails: the error is logged once, with the file and
-the line of the script, the entity and its identifier, and the game goes on without calling that script again.
+the line of the script, the entity and its identifier, and the game goes on without calling that script again. A
+function that ends with `return self:x()` makes a tail call, for which Lua keeps no line: an error raised under it
+names the nearest caller that still has a line, or none, and says so. Write `local r = self:x() return r` where you
+want the line.
 
 [[example:LuaLevers#failure]]
 

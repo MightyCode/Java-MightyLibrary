@@ -113,7 +113,7 @@ public final class LuaScriptService implements IScriptService {
     private final int applyBudget;
     private final int glue;
     private final int wrap;
-    private final int whole;
+    private final int place;
 
     private final List<HostModule> modules;
     private final ScriptSymbols symbols = new ScriptSymbols();
@@ -270,7 +270,7 @@ public final class LuaScriptService implements IScriptService {
             applyBudget = kernelFunction("budget");
             glue = kernelFunction("glue");
             wrap = kernelFunction("wrap");
-            whole = kernelFunction("whole");
+            place = kernelFunction("place");
             for (HostModule module : this.modules)
                 install(created, module);
             created.setTop(0);
@@ -1024,9 +1024,11 @@ public final class LuaScriptService implements IScriptService {
     // at this level above the function of Java
     private int raise(int callerLevel, String message) {
         natives.lua_settop(state, 0);
-        natives.luaL_where(state, callerLevel);
+        // The place as luaL_where gives it, or the nearest one left when a tail call of the script lost the line
+        natives.luaJ_rawgeti(state, registry, place);
+        natives.lua_pushinteger(state, callerLevel);
         pushString(message == null ? "error" : message);
-        natives.lua_concat(state, 2);
+        natives.lua_pcall(state, 2, 1, 0);
         return -1;
     }
 
@@ -1331,8 +1333,8 @@ public final class LuaScriptService implements IScriptService {
         public String where() {
             Binding called = active();
             // The path of the file, whole: Lua shortens a long one
-            natives.luaJ_rawgeti(state, registry, whole);
-            natives.luaL_where(state, called.callerLevel);
+            natives.luaJ_rawgeti(state, registry, place);
+            natives.lua_pushinteger(state, called.callerLevel);
             natives.lua_pcall(state, 1, 1, 0);
             String where = text(-1);
             natives.lua_settop(state, -2);

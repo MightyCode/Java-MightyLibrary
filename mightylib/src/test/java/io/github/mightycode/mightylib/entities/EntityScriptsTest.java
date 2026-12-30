@@ -43,6 +43,7 @@ class EntityScriptsTest {
             "  place = function(e) e:setPosition(3, 4) end,",
             "  write = function(e, key) e[key] = 1 end,",
             "  read = function(e, key) return e[key] end,",
+            "  tail = function(e) return e:x() end,",
             "}");
 
     private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
@@ -222,6 +223,12 @@ class EntityScriptsTest {
         assertFalse(call("x", table).invoke(1));
         assertTrue(errors().get(errors().size() - 1).contains("scripts/helpers.lua:4: entity removed"),
                 errors().toString());
+        // 'return e:x()' is a tail call: the frame of the script is gone, the error says why it names no line
+        assertFalse(call("tail", table).invoke(1));
+        String lost = errors().get(errors().size() - 1);
+        assertTrue(lost.contains("entity removed (raised under a 'return f(...)' that ends a function: this tail call "
+                + "keeps no line; 'local r = f(...) return r' keeps it)"), lost);
+        assertFalse(lost.contains("helpers.lua:8:"), lost);
 
         // Added again: a new table, not the old one
         world.add(lever);

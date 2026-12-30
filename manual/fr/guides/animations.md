@@ -1,5 +1,5 @@
 ---
-translation_of: a8a94c30f9ad
+translation_of: 5bfa0a219491
 ---
 
 # Animations
@@ -52,12 +52,13 @@ vos ressources :
 aseprite -b knight.aseprite --sheet ../textures/knight.png --data knight.aseprite.json --format json-array --list-tags --list-slices --list-layers
 ```
 
-`meta.image`, le chemin de la planche qu'Aseprite écrit dans le fichier JSON, doit mener du fichier JSON à l'image
-d'une texture de vos ressources (déclarée dans `textures.json`) : c'est pourquoi la planche est donnée relativement au
-dossier de l'export. Dans Aseprite :
+Aseprite écrit dans `meta.image` le nom de la planche seul, sans son dossier. Le moteur cherche cette image à côté du
+fichier JSON, puis la texture de vos ressources (déclarée dans `textures.json`) qui porte ce nom sans son extension :
+ici `knight`. Un `meta.image` écrit à la main avec un dossier mène du fichier JSON à l'image. Dans Aseprite :
 
 - chaque **tag** est un clip, avec son sens (avant, arrière, aller-retour) et son nombre de répétitions (sans
-  répétition : il boucle) ;
+  répétition : il boucle). Comme dans Aseprite, la répétition d'un tag aller-retour compte chaque trajet : 2 joue
+  l'aller et le retour, 1 l'aller seul ;
 - la slice nommée **`origin`** donne l'origine des frames : son pivot, sinon le milieu du bas de sa boîte ;
 - toute autre **slice** est un point (elle a un pivot, ou aucune taille) ou une boîte, par son nom : `hand`, `hurt`,
   `hit`. Une clé de slice vaut de sa frame jusqu'à la clé suivante, comme dans Aseprite ;

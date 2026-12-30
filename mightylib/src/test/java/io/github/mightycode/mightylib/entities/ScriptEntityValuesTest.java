@@ -62,6 +62,7 @@ class ScriptEntityValuesTest {
             "  call = function(f, ...) return f(...) end,",
             "  refused = function(e) world.same(e) end,",
             "  refusedOut = function(v) world.all(v) end,",
+            "  refusedTail = function(e) return world.same(e) end,",
             "}");
 
     private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
@@ -208,6 +209,10 @@ class ScriptEntityValuesTest {
         message = failure(helper("refused").arg(table));
         assertTrue(message.contains("scripts/helpers.lua:13: world.same: argument 1 (entity): entity removed"),
                 message);
+        // Refused under 'return world.same(e)': the line of the script is lost with its frame, and the message says so
+        message = failure(helper("refusedTail").arg(5L));
+        assertTrue(message.contains("world.same: argument 1 (entity): entity expected, got number (raised under a "
+                + "'return f(...)'"), message);
         table.release();
     }
 

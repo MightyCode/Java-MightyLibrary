@@ -47,11 +47,13 @@ resources:
 aseprite -b knight.aseprite --sheet ../textures/knight.png --data knight.aseprite.json --format json-array --list-tags --list-slices --list-layers
 ```
 
-`meta.image`, the path of the sheet that Aseprite writes in the JSON file, must lead from the JSON file to the image of
-a texture of your resources (declared in `textures.json`): that is why the sheet is given relative to the folder of the
-export. In Aseprite:
+Aseprite writes in `meta.image` the name of the sheet alone, without its folder. The engine looks for this image beside
+the JSON file, then for the texture of your resources (declared in `textures.json`) that has this name without its
+extension: here `knight`. A `meta.image` written by hand with a folder leads from the JSON file to the image. In
+Aseprite:
 
-- each **tag** is a clip, with its direction (forward, reverse, ping-pong) and its repeat count (no repeat: it loops);
+- each **tag** is a clip, with its direction (forward, reverse, ping-pong) and its repeat count (no repeat: it loops).
+  As in Aseprite, the repeat of a ping-pong tag counts each way: 2 plays there and back, 1 only there;
 - the slice named **`origin`** gives the origin of the frames: its pivot, else the middle of the bottom of its box;
 - any other **slice** is a point (it has a pivot, or no size) or a box, by its name: `hand`, `hurt`, `hit`. A key of a
   slice is valid from its frame to the next key, as in Aseprite;

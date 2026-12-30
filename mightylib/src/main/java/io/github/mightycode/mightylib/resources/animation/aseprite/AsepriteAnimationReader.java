@@ -24,7 +24,11 @@ import java.util.List;
  * <li>the frames give the rectangles in the sheet and the durations (milliseconds);</li>
  * <li>each tag is a clip of its frames, its direction and its repeat (none: loops); without any tag, one clip of every
  * frame named like the set; a frame out of every tag is a WARNING;</li>
- * <li>{@code meta.image}: the sheet, relative to the file, a texture of the resources;</li>
+ * <li>the repeat of a ping-pong tag counts each way, as Aseprite plays it: 2 is one turn of the clip (there and back),
+ * 1 a clip of one way, and another odd one a forward clip whose frames are these ways;</li>
+ * <li>{@code meta.image}: the sheet, relative to the file, a texture of the resources; a name alone that is not beside
+ * the file (Aseprite writes no folder, wherever it exports the sheet) is the texture of this name without its
+ * extension;</li>
  * <li>the slice {@code origin}: the origin of the frames (its pivot, else the center of the bottom of its box);</li>
  * <li>any other slice: a point (it has a pivot, or no size) or a box of the frames, by its name; a key of a slice is
  * valid from its frame to the next key, as in Aseprite;</li>
@@ -141,7 +145,19 @@ public final class AsepriteAnimationReader implements IResourceReader<AnimationS
         if (!(image instanceof String) || ((String) image).isEmpty())
             throw error(file, "meta.image", "expected the path of the sheet");
 
-        return resources.resolveResource(TextureData.class, file, (String) image).getDataName();
+        String sheet = (String) image;
+        try {
+            return resources.resolveResource(TextureData.class, file, sheet).getDataName();
+        } catch (ResourceException e) {
+            // Aseprite writes the name of the sheet alone, even when it exports the sheet to another folder
+            if (sheet.indexOf('/') >= 0 || sheet.indexOf('\\') >= 0)
+                throw e;
+            int dot = sheet.lastIndexOf('.');
+            String name = dot > 0 ? sheet.substring(0, dot) : sheet;
+            if (!resources.isExistingResource(TextureData.class, name))
+                throw e;
+            return name;
+        }
     }
 
     private static void slices(JSONObject meta, Frame[] frames, String file) {
@@ -241,7 +257,7 @@ public final class AsepriteAnimationReader implements IResourceReader<AnimationS
         List<AnimationClip> clips = new ArrayList<>();
         JSONArray tags = meta.optJSONArray("frameTags");
         if (tags == null || tags.isEmpty()) {
-            clips.add(clip(AnimationClip.builder(setName), frames, 0, frames.length - 1));
+            clips.add(clip(AnimationClip.builder(setName), frames, Way(0, frames.length - 1)));
             return clips;
         }
 
@@ -262,12 +278,31 @@ public final class AsepriteAnimationReader implements IResourceReader<AnimationS
             EAnimationDirection read = EAnimationDirection.FromJson(direction);
             if (read == null)
                 throw error(file, place + ".direction", "unknown direction " + direction);
+            int repeat = repeat(tag.opt("repeat"), file, place + ".repeat");
+            int[] order = Way(from, to);
+            // Aseprite counts each way of a ping-pong, a clip counts turns (there and back): an even repeat is half
+            // as many turns. An odd one ends at the other end, where no turn does: one way is a clip of this way,
+            // more are a clip whose frames are these ways, an end played once where two of them meet
+            boolean reverse = read == EAnimationDirection.PING_PONG_REVERSE;
+            if ((read == EAnimationDirection.PING_PONG || reverse) && repeat > 0 && to > from) {
+                if (repeat % 2 == 0) {
+                    repeat /= 2;
+                } else {
+                    if (repeat == 1) {
+                        read = reverse ? EAnimationDirection.REVERSE : EAnimationDirection.FORWARD;
+                    } else {
+                        order = Ways(from, to, repeat, reverse);
+                        read = EAnimationDirection.FORWARD;
+                    }
+                    repeat = 1;
+                }
+            }
             builder.direction(read);
-            builder.repeat(repeat(tag.opt("repeat"), file, place + ".repeat"));
+            builder.repeat(repeat);
 
             for (int f = from; f <= to; ++f)
                 tagged[f] = true;
-            clips.add(clip(builder, frames, from, to));
+            clips.add(clip(builder, frames, order));
         }
 
         StringBuilder untagged = new StringBuilder();
@@ -296,8 +331,30 @@ public final class AsepriteAnimationReader implements IResourceReader<AnimationS
         }
     }
 
-    private static AnimationClip clip(AnimationClip.Builder builder, Frame[] frames, int from, int to) {
-        for (int f = from; f <= to; ++f) {
+    // The frames from one to the other, in the order of the file
+    private static int[] Way(int from, int to) {
+        int[] order = new int[to - from + 1];
+        for (int step = 0; step < order.length; ++step)
+            order[step] = from + step;
+
+        return order;
+    }
+
+    // The frames of this many ways of a ping-pong between two different frames, there first unless reverse
+    private static int[] Ways(int from, int to, int count, boolean reverse) {
+        int length = to - from;
+        int[] order = new int[count * length + 1];
+        for (int step = 0; step < order.length; ++step) {
+            int phase = step % (2 * length);
+            int forward = phase <= length ? phase : 2 * length - phase;
+            order[step] = reverse ? to - forward : from + forward;
+        }
+
+        return order;
+    }
+
+    private static AnimationClip clip(AnimationClip.Builder builder, Frame[] frames, int[] order) {
+        for (int f : order) {
             Frame frame = frames[f];
             builder.frame(frame.x, frame.y, frame.width, frame.height, frame.duration)
                     .origin(frame.originX - frame.canvasX, frame.originY - frame.canvasY);

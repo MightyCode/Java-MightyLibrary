@@ -33,8 +33,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The exports of Aseprite (src/test/resources/aseprite, written for the project in the JSON of an export of
-// Aseprite 1.3 with --format json-array --list-tags --list-slices --list-layers): frames, tags, slices, events,
-// variants of the fields, frames out of every tag, broken files
+// Aseprite 1.3 with --format json-array --list-tags --list-slices --list-layers, and one made by Aseprite itself):
+// frames, tags, slices, events, variants of the fields, frames out of every tag, broken files
 @ExtendWith(BareEngineExtension.class)
 class AsepriteAnimationReaderTest {
     private Resources resources;
@@ -70,11 +70,59 @@ class AsepriteAnimationReaderTest {
         assertEquals(2, idle.frameCount());
         assertEquals(EAnimationDirection.REVERSE, set.clip("walk").direction());
         assertEquals(4, set.clip("walk").frameCount());
+        // The repeat of a ping-pong counts each way in Aseprite: one is a clip of one way, two are one turn
         AnimationClip attack = set.clip("attack");
-        assertEquals(EAnimationDirection.PING_PONG, attack.direction());
+        assertEquals(EAnimationDirection.FORWARD, attack.direction());
         assertEquals(1, attack.repeat());
+        assertEquals(3, attack.frameCount());
         assertEquals(EAnimationDirection.PING_PONG_REVERSE, set.clip("spin").direction());
-        assertEquals(2, set.clip("spin").repeat());
+        assertEquals(1, set.clip("spin").repeat());
+    }
+
+    // A file exported by Aseprite 1.3.18 itself (its sprite: tools/aseprite_lantern.lua), where the others are written
+    // by hand in its format
+    @Test
+    void aRealExportOfAsepriteIsRead() {
+        AnimationSetData set = read("lantern", "animations/lantern.aseprite.json");
+        Vector4i box = new Vector4i();
+
+        assertEquals("lantern", set.textureName(), "meta.image is the name of the sheet alone, written elsewhere or not");
+        assertEquals(List.of("fall", "still", "sway", "settle", "gust"), set.clipNames());
+        AnimationClip fall = set.clip("fall");
+        assertEquals(EAnimationDirection.REVERSE, fall.direction());
+        assertEquals(1, fall.repeat(), "a repeat is a text in the export");
+        assertEquals(6, fall.frameCount());
+        assertEquals(new Vector4i(16, 0, 16, 16), fall.frame(1).getFramePositionReference());
+        assertEquals(0.15f, fall.frame(1).duration(), 1e-6f);
+        assertTrue(set.clip("still").isLooping(), "no repeat in the export of a tag that loops");
+
+        // Two ways are a turn, three are written frame by frame, one is a clip of this way
+        AnimationClip sway = set.clip("sway");
+        assertEquals(EAnimationDirection.PING_PONG, sway.direction());
+        assertEquals(1, sway.repeat());
+        assertEquals(3, sway.frameCount());
+        AnimationClip settle = set.clip("settle");
+        assertEquals(EAnimationDirection.FORWARD, settle.direction());
+        assertEquals(1, settle.repeat());
+        int[] columns = new int[settle.frameCount()];
+        for (int frame = 0; frame < columns.length; ++frame)
+            columns[frame] = settle.frame(frame).getFramePositionReference().x / 16;
+        assertArrayEquals(new int[]{2, 3, 4, 3, 2, 3, 4}, columns);
+        AnimationClip gust = set.clip("gust");
+        assertEquals(EAnimationDirection.REVERSE, gust.direction());
+        assertEquals(1, gust.repeat());
+        assertEquals(3, gust.frameCount());
+
+        // The slices with one key: the origin by its pivot, a point, a box; the data of a cel of the layer events
+        assertEquals(new Vector2i(8, 16), sway.frame(0).getOriginReference());
+        int flame = sway.pointIndex("flame");
+        assertEquals(1, sway.frame(2).pointX(flame));
+        assertEquals(-14, sway.frame(2).pointY(flame));
+        assertEquals(new Vector4i(-5, -15, 10, 4), sway.frame(0).box(sway.boxIndex("glass"), box));
+        assertEquals(0, sway.frame(0).eventCount());
+        assertEquals(2, sway.frame(1).eventCount());
+        assertEquals("glow", sway.frame(1).event(0));
+        assertEquals("creak", sway.frame(1).event(1));
     }
 
     @Test
