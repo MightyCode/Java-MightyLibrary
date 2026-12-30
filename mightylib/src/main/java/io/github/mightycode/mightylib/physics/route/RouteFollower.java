@@ -307,7 +307,7 @@ public final class RouteFollower {
      */
     public void setProgress(float distance) {
         double length = trackLength();
-        double value = Float.isFinite(distance) ? distance : 0;
+        double value = Float.isFinite(distance) ? onStation(distance) : 0;
         if (wraps() && length > 0) {
             value %= length;
             if (value < 0)
@@ -315,7 +315,7 @@ public final class RouteFollower {
         } else {
             value = Math.max(0, Math.min(length, value));
         }
-        progress = onStation(value);
+        progress = value;
         velocity = 0;
         pauseLeft = 0;
         stopAsked = false;
@@ -630,10 +630,10 @@ public final class RouteFollower {
 
     // A progress saved on a point is the float of its distance: put exactly on it, or a follower that left this point
     // would reach it again
-    private double onStation(double distance) {
+    private double onStation(float distance) {
         for (int station = stationCount() - 1; station >= 0; --station) {
             double exact = stationDistance(station);
-            if ((float) exact == (float) distance)
+            if ((float) exact == distance)
                 return exact;
         }
         return distance;

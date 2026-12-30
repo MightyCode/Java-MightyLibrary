@@ -334,6 +334,25 @@ class RouteFollowerTest {
         }
     }
 
+    // The lengths of these loops round up or down in a float: the state is the one of the first point all the same
+    @Test
+    void aPauseAtTheFirstPointOfALoopFollowedBackward() {
+        for (int size = 1; size <= 20; ++size) {
+            RouteFollower follower = new RouteFollower(Route.of(0, 0, size, 0, size, size)).setSpeed(1).setWait(2)
+                    .setMode(ERouteMode.LOOP);
+            follower.setDirection(-1);
+            follower.start();
+            while (!follower.isWaiting() || follower.lastPoint() != 0)
+                follower.advance(0.1f);
+            RouteFollower again = new RouteFollower(follower.route()).setSpeed(1).setWait(2).setMode(ERouteMode.LOOP);
+            again.restore(true, follower.direction(), follower.progress(), follower.waitLeft());
+            assertEquals(0, again.lastPoint());
+            again.advance(follower.waitLeft() + 0.1f);
+            assertEquals(0, again.reachedCount(), "not reached twice, size " + size);
+            assertFalse(again.isWaiting());
+        }
+    }
+
     @Test
     void aPauseRestoredAtTheEndAndWithoutSense() {
         RouteFollower follower = new RouteFollower(Route.of(0, 0, 10, 0)).setSpeed(10).setWait(1);
