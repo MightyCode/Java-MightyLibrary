@@ -144,6 +144,8 @@ public final class EntityWorld {
 
     // Read by update(): the time of the game of the engine of its creation by default, null without engine
     private IClock clock;
+    // Made at the first sound of an entity
+    private IClock soundClock;
     // The time of the engine of its creation (frame drawn, interpolation), null without engine
     private final GameTime time;
     // The time of the clock at the last update(): a second call in the same tick does nothing
@@ -1237,6 +1239,47 @@ public final class EntityWorld {
         if (particles != null)
             particles.setClock(clock);
         return this;
+    }
+
+    // For the sounds of its entities, those already launched included: its clock of the moment; null without clock
+    IClock soundClock() {
+        if (clock == null)
+            return null;
+        if (soundClock == null)
+            soundClock = new CurrentClock();
+        return soundClock;
+    }
+
+    private final class CurrentClock implements IClock {
+        @Override
+        public float delta() {
+            return clock.delta();
+        }
+
+        @Override
+        public double now() {
+            return clock.now();
+        }
+
+        @Override
+        public float scale() {
+            return clock.scale();
+        }
+
+        @Override
+        public float speed() {
+            return clock.speed();
+        }
+
+        @Override
+        public boolean isPaused() {
+            return clock.isPaused();
+        }
+
+        @Override
+        public boolean isFrozen() {
+            return clock.isFrozen();
+        }
     }
 
     /**

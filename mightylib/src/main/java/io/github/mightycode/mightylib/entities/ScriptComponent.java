@@ -648,7 +648,9 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             return;
         if (type.function(method) == null)
             throw new IllegalArgumentException("the script defines no function '" + method + "'");
-        SavedWait kept = saved ? new SavedWait(entity().savedWaits(), method, seconds, period) : null;
+        // Asked while it leaves for good: never made again
+        SavedWait kept = saved && !entity().isRemovedForGood()
+                ? new SavedWait(entity().savedWaits(), method, seconds, period) : null;
         arm(seconds, period, method, kept);
     }
 
@@ -658,8 +660,13 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             return;
         for (Map.Entry<String, SavedWait> entry : List.copyOf(entity().savedWaits().entrySet())) {
             SavedWait saved = entry.getValue();
-            if (waitIndex(entry.getKey()) >= 0)
+            int armed = waitIndex(entry.getKey());
+            if (armed >= 0) {
+                // Replaced by one that is not saved
+                if (waitSaved[armed] != saved)
+                    saved.remove();
                 continue;
+            }
             if (type.function(entry.getKey()) == null) {
                 Logger.Warn(Logger.CATEGORY_ENTITIES, context + ": the wait saved for the function '" + entry.getKey()
                         + "', which the script no longer defines, is forgotten");
@@ -1043,6 +1050,9 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         if (!awoken)
             return;
         if (restart || !initDone) {
+            // Left in their store by a version that did not run
+            if (!initDone)
+                takeSavedWaits();
             runInit();
             return;
         }

@@ -151,6 +151,30 @@ class SoundComponentTest {
         clock.setPaused(false);
         sounds.tick(TICK);
         assertEquals(ESoundState.PLAYING, loop.sound().state());
+
+        // A clock given later drives the sounds already launched
+        ManualClock other = new ManualClock();
+        other.setPaused(true);
+        world.setClock(other);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PAUSED, loop.sound().state());
+    }
+
+    @Test
+    void aClockGivenWithTheSettingsIsKept() {
+        sounds.service().setNodeFollowsGameTime(PLAIN, true);
+        ManualClock clock = new ManualClock();
+        clock.setPaused(true);
+        world.setClock(clock);
+        ManualClock own = new ManualClock();
+        Entity entity = at(0, 0);
+        SoundComponent loop = entity.add(new SoundComponent(new SoundSettings(LONG).node(PLAIN).loop().clock(own)));
+        world.add(entity);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PLAYING, loop.sound().state());
+        own.setPaused(true);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PAUSED, loop.sound().state());
     }
 
     @Test

@@ -380,6 +380,8 @@ class ArcadeInterpolationTest {
         MainUtilsAccess.time().tick(time);
         world.step();
         assertEquals(last, body.steadyPosition(steady).x, 0f, "held in a pause");
+        world.setClock(time.game());
+        assertEquals(body.x(), body.steadyPosition(steady).x, 0f, "another clock: nothing left of the time before");
         body.setPosition(500, 0);
         assertEquals(500f, body.steadyPosition(steady).x, 1e-3f, "a teleport at once");
     }

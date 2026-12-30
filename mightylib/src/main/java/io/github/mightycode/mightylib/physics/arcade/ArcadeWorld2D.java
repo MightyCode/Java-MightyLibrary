@@ -784,6 +784,7 @@ public final class ArcadeWorld2D {
         firstStepPending = false;
         uneven = false;
         movedBefore = Double.NaN;
+        steadyFraction = 1f;
         return this;
     }
 

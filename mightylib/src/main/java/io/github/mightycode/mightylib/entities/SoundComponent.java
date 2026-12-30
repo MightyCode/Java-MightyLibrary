@@ -1,8 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.SoundNodes;
-import io.github.mightycode.mightylib.main.Engine;
-import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundService;
@@ -19,7 +17,7 @@ import org.joml.Vector2f;
  * {@link ISoundService#playOnce(io.github.mightycode.mightylib.resources.sound.SoundData, String, float, float, float,
  * float)}. Under a node of the gain tree that follows the time of the game
  * ({@link ISoundService#setNodeFollowsGameTime}, {@link ISoundService#setNodePitchFollowsGameTime}), the sound follows
- * the pause and the speed of the clock of the world, and the speed of the entity ({@link Entity#setTimeScale}).
+ * the pause and the speed of the clock of the world (unless its settings have one, {@link SoundSettings#clock}), and the speed of the entity ({@link Entity#setTimeScale}).
  * Without a sound service, nothing is played. Main thread.
  */
 public final class SoundComponent extends EntityComponent {
@@ -27,6 +25,8 @@ public final class SoundComponent extends EntityComponent {
     public static final float DEFAULT_FADE_OUT = 0.2f;
 
     private final SoundSettings settings;
+    // Given by the game, else that of the world
+    private final boolean clockGiven;
     // The one target of its sounds: nothing is allocated nor done at each tick
     private final ITarget2D place = this::place;
     // From the top left corner of the entity, units; centered: the middle of the entity
@@ -60,6 +60,7 @@ public final class SoundComponent extends EntityComponent {
             throw new IllegalArgumentException("The sound " + settings.name() + " of a component ends with its entity: "
                     + "it does not go on across the scenes");
         this.settings = settings.copy().follow(place);
+        clockGiven = settings.clock() != null;
         autoPlay = settings.isLooping();
     }
 
@@ -103,7 +104,8 @@ public final class SoundComponent extends EntityComponent {
     /**
      * Whether the sound is heard to its end (a looping one to the end of its pass), at its last place, when the entity
      * leaves its world, instead of being stopped; false by default. It is stopped all the same when its whole room
-     * leaves ({@link EntityWorld#removeGroup}, {@link EntityWorld#clear}), and ends if its file is unloaded meanwhile.
+     * leaves ({@link EntityWorld#removeGroup}, {@link EntityWorld#clear}) or when it is paused then (an entity of speed
+     * 0 included), and ends if its file is unloaded meanwhile.
      */
     public SoundComponent setFinishesAlone(boolean finishesAlone) {
         this.finishesAlone = finishesAlone;
@@ -279,20 +281,13 @@ public final class SoundComponent extends EntityComponent {
         if (service == null)
             return;
         stopped = false;
-        settings.clock(ownClock());
+        if (!clockGiven)
+            settings.clock(entity().world().soundClock());
         sound = service.play(settings);
         scaleTime(entity().totalTimeScale());
         if (sought >= 0)
             sound.seek(sought);
         sought = -1;
-    }
-
-    // The clock of the world when it is not the time of the game, which the sound follows by itself
-    private IClock ownClock() {
-        EntityWorld world = entity().world();
-        IClock clock = world == null ? null : world.clock();
-        Engine engine = Engine.currentOrNull();
-        return engine != null && clock == engine.time().game() ? null : clock;
     }
 
     // The speed of the entity

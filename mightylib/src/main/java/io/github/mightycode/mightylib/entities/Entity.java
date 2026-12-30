@@ -223,6 +223,10 @@ public class Entity {
         return id != null && world != null && world.states().hasWaits(id);
     }
 
+    final boolean isRemovedForGood() {
+        return id != null && world != null && world.states().isRemovedForGood(id);
+    }
+
     private EntityStates storeOfStates() {
         if (id == null)
             throw new IllegalStateException(this + " has no identifier (made by the code): no persistent state");

@@ -197,6 +197,34 @@ class ScriptWaitsTest {
         assertFalse(world.states().toJson().toString().contains("ring"));
     }
 
+    // Asked before it is awake: the one its last visit left does not come back later
+    @Test
+    void aWaitNotSavedReplacesTheOneOfTheLastVisit() {
+        Entity waiter = ofTheMap();
+        world.add(waiter);
+        call(waiter, "waitSaved", 3.0);
+        world.remove(waiter);
+        waiter = ofTheMap();
+        waiter.add(new EntityComponent() {
+            @Override
+            protected void onAdded(Entity entity) {
+                entity.component(ScriptComponent.class).after(1, "ring");
+            }
+        });
+        world.add(waiter);
+        assertEquals(1, left(waiter, "ring"));
+        assertFalse(world.states().has(waiter.id()));
+    }
+
+    @Test
+    void aWaitAskedWhileLeavingForGoodIsNotKept() {
+        Entity waiter = ofTheMap();
+        world.add(waiter);
+        world.states().setRemovedForGood(waiter.id(), true);
+        call(waiter, "waitSaved", 1.0);
+        assertFalse(world.states().toJson().toString().contains("ring"));
+    }
+
     // A game saved before its script changed; an entity made by the code, whose state nothing keeps
     @Test
     void aFunctionGoneIsForgottenAndAnEntityWithoutIdentifierIsRefused() {

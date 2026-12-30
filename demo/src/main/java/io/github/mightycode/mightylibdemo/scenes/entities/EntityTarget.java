@@ -13,6 +13,7 @@ import java.util.function.Supplier;
  */
 public final class EntityTarget implements ITarget2D {
     private final Supplier<Entity> entity;
+    private final Vector2f last = new Vector2f();
 
     public EntityTarget(Supplier<Entity> entity) {
         this.entity = entity;
@@ -22,7 +23,8 @@ public final class EntityTarget implements ITarget2D {
     public void position(Vector2f out) {
         Entity followed = entity.get();
         if (followed != null)
-            out.set(followed.centerX(), followed.centerY());
+            last.set(followed.centerX(), followed.centerY());
+        out.set(last);
     }
 
     @Override
@@ -30,12 +32,16 @@ public final class EntityTarget implements ITarget2D {
         Entity followed = entity.get();
         if (followed != null)
             followed.drawPosition(out).add(followed.width() / 2, followed.height() / 2);
+        else
+            out.set(last);
     }
 
     @Override
     public void steadyPosition(Vector2f out) {
         Entity followed = entity.get();
         if (followed != null)
-            followed.steadyPosition(out).add(followed.width() / 2, followed.height() / 2);
+            last.set(followed.steadyPosition(out).add(followed.width() / 2, followed.height() / 2));
+        else
+            out.set(last);
     }
 }
