@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.sound.SoundDescription;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
@@ -66,6 +67,11 @@ final class PlayedSound implements ISound {
     // Null: it stays at its position
     ITarget2D target;
     boolean targetReported;
+    // The time it follows under a node that follows one, null for the time of the game, and its speed over it. Watched
+    // at each tick once it has a time of its own
+    IClock clock;
+    private float timeScale = 1;
+    boolean ownTime;
     // Its side given by the game instead of a place: never both
     boolean panned;
     float givenPan;
@@ -140,6 +146,8 @@ final class PlayedSound implements ISound {
         name = settings.name();
         resumable = settings.isResumable();
         resumableChosen = settings.isResumableChosen();
+        clock = settings.clock();
+        ownTime = clock != null;
         delay = settings.delay();
         set(settings.node(), settings.priority(), settings.volume(), settings.pitch(), settings.isLooping());
         placed = settings.isPlaced();
@@ -163,6 +171,9 @@ final class PlayedSound implements ISound {
         once = true;
         name = sound.getDataName();
         data = sound;
+        clock = null;
+        ownTime = false;
+        timeScale = 1;
         relaunched = false;
         resumableChosen = false;
         delay = 0;
@@ -395,6 +406,18 @@ final class PlayedSound implements ISound {
 
     @Override
     public float pitch() { return pitch; }
+
+    @Override
+    public PlayedSound setTimeScale(float scale) {
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("The time scale of a sound is a number from 0, not " + scale);
+        timeScale = scale;
+        ownTime = clock != null || ownTime || scale != 1;
+        return this;
+    }
+
+    @Override
+    public float timeScale() { return timeScale; }
 
     @Override
     public PlayedSound setLoop(boolean loop) {

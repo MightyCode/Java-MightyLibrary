@@ -64,6 +64,11 @@ public final class Clock implements IClock {
     }
 
     @Override
+    public float speed() {
+        return parent == null ? scale : scale * parent.speed();
+    }
+
+    @Override
     public boolean isPaused() {
         return !pauses.isEmpty() || (parent != null && parent.isPaused());
     }

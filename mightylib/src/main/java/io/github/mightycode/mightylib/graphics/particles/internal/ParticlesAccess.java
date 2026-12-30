@@ -34,7 +34,8 @@ public final class ParticlesAccess {
          * @param fillWidth below 0 for the area of the options, if they have one
          */
         ParticleStream stream(Particles2D particles, ParticleEffectData effect, float x, float y,
-                              ParticleOptions options, float rate, float fillWidth, float fillHeight);
+                              ParticleOptions options, float rate, float timeScale, float fillWidth,
+                              float fillHeight);
 
         /**
          * Starts again a stream stopped while what carries it slept, as if it had gone on: the births of the last

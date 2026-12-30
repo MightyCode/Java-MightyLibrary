@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -93,6 +95,66 @@ class SoundLifeTest {
         float before = world.playedSeconds();
         bench.tick(1);
         assertEquals(before + 2, world.playedSeconds(), 1e-4f, "no longer followed: its own pitch");
+        noProblem();
+    }
+
+    // A world slowed down or paused alone, an entity slowed down alone: their sounds under the nodes that follow the
+    // time of the game, and only there
+    @Test
+    void aSoundFollowsItsOwnClockAndTheSpeedOfWhatMakesIt() {
+        service.setNodePitchFollowsGameTime("noise", true);
+        service.setNodeFollowsGameTime("noise", true);
+        Clock world = Engine.current().time().game().child();
+        ISound own = service.play(under("noise").clock(world));
+        ISound menu = service.play(under(PLAIN).clock(world));
+        ISound game = service.play(under("noise"));
+        bench.tick(TICK);
+        world.setScale(0.5f);
+        own.setTimeScale(0.5f);
+        bench.tick(TICK);
+        float ownAt = own.playedSeconds(), menuAt = menu.playedSeconds(), gameAt = game.playedSeconds();
+        bench.tick(1);
+        assertEquals(ownAt + 0.25f, own.playedSeconds(), 1e-4f, "half of a world at half speed");
+        assertEquals(menuAt + 1, menu.playedSeconds(), 1e-4f);
+        assertEquals(gameAt + 1, game.playedSeconds(), 1e-4f);
+
+        world.pause();
+        bench.tick(TICK);
+        assertState(ESoundState.PAUSED, own);
+        assertState(ESoundState.PLAYING, menu);
+        assertState(ESoundState.PLAYING, game);
+        ISound late = service.play(under("noise").clock(world));
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, late);
+        world.resume();
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, own);
+
+        // Its time stands still, then goes on
+        own.setTimeScale(0);
+        game.setTimeScale(0);
+        bench.tick(TICK);
+        assertState(ESoundState.PAUSED, own);
+        assertState(ESoundState.PAUSED, game);
+        float heldAt = own.playedSeconds();
+        bench.tick(1);
+        assertEquals(heldAt, own.playedSeconds());
+        own.setTimeScale(1);
+        game.setTimeScale(1);
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, own);
+        assertState(ESoundState.PLAYING, game);
+
+        // The pause of the game holds it too: its clock follows this one
+        Engine.current().time().game().pause();
+        bench.tick(true, TICK);
+        assertState(ESoundState.PAUSED, own);
+        assertState(ESoundState.PAUSED, game);
+        Engine.current().time().game().resume();
+        bench.tick(TICK);
+        assertState(ESoundState.PLAYING, own);
+        assertState(ESoundState.PLAYING, game);
+        assertThrows(IllegalArgumentException.class, () -> own.setTimeScale(-1));
         noProblem();
     }
 

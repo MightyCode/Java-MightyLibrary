@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Sounds that play as one, together to the sample ({@link ISoundService#playTogether}). Each one takes a voice, all or
- * none; a silent one keeps its own, to come back at its place. Their pitch and their loop do not change while they play.
+ * none; a silent one keeps its own, to come back at its place. Their loop does not change while they play.
  * Nothing to release: every method is valid at any time. Main thread.
  */
 public interface ISoundGroup {
@@ -34,6 +34,12 @@ public interface ISoundGroup {
 
     /** What is heard of the sound at this index: its volume times the gain of the node. */
     float finalVolume(int index);
+
+    /**
+     * The speed they play at: the one of the time of the game at the last tick under a node whose pitch follows it
+     * ({@link ISoundService#setNodePitchFollowsGameTime}), 1 (as recorded) otherwise.
+     */
+    default float pitch() { return 1; }
 
     /** The node of the gain tree that multiplies the volumes; {@code null} only for a project without gain tree. */
     String node();

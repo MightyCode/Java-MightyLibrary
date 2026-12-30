@@ -36,6 +36,7 @@ public final class ParticleStream {
     float previousY;
     private int jumps;
     private float rate = 1f;
+    private float timeScale = 1f;
     boolean emitting;
     boolean closed;
     // Made by a burst for its emitters that last: closed by itself when they are done
@@ -106,6 +107,27 @@ public final class ParticleStream {
     /** What multiplies the rates of the emitters of the effect. */
     public float rate() {
         return rate;
+    }
+
+    /**
+     * Slows down or speeds up this stream alone, over the speed of its particles: its births, and the life and the
+     * moves of its particles; at 0 they stand still. Those that share the drawing of the other streams of the effect
+     * (not {@link EParticleSpace#LOCAL}) and were born before the first change keep their speed. Once closed, it no
+     * longer counts: its particles end their life.
+     *
+     * @param scale 1 by default, 0 or more, from the next step
+     * @throws IllegalArgumentException when the scale is negative or not finite
+     */
+    public ParticleStream setTimeScale(float scale) {
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("a time scale of 0 or more expected, got " + scale);
+        timeScale = scale;
+        return this;
+    }
+
+    /** The speed of the time of this stream alone, 1 by default ({@link #setTimeScale}). */
+    public float timeScale() {
+        return timeScale;
     }
 
     /**

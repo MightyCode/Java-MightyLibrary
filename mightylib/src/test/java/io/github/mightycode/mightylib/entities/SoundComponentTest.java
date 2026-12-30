@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
@@ -94,6 +95,62 @@ class SoundComponentTest {
         assertSame(first, shot.sound());
         assertTrue(shot.isPlaying());
         assertEquals(0, sounds.problems());
+    }
+
+    // Its entity slowed down before or after the launch, stopped, carried; left alone, its sound is no longer held
+    @Test
+    void theSoundGoesAtTheSpeedOfItsEntity() {
+        sounds.service().setNodeFollowsGameTime(PLAIN, true);
+        sounds.service().setNodePitchFollowsGameTime(PLAIN, true);
+        Entity carrier = at(0, 0);
+        Entity entity = at(0, 0);
+        SoundComponent loop = entity.add(loop());
+        SoundComponent shot = entity.add(shot().setFinishesAlone(true));
+        entity.setTimeScale(0.5f);
+        world.add(carrier);
+        world.add(entity);
+        sounds.tick(TICK);
+        float at = loop.playedSeconds();
+        sounds.tick(1);
+        assertEquals(at + 0.5f, loop.playedSeconds(), 1e-4f);
+
+        entity.attachTo(carrier, 0, 0);
+        carrier.setTimeScale(0.5f);
+        assertEquals(0.25f, loop.sound().timeScale());
+        shot.play();
+        assertEquals(0.25f, shot.sound().timeScale());
+        sounds.tick(TICK);
+        carrier.setTimeScale(0);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PAUSED, loop.sound().state());
+
+        carrier.setTimeScale(0.5f);
+        sounds.tick(TICK);
+        ISound left = shot.sound();
+        world.remove(entity);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PLAYING, left.state());
+        assertEquals(1, left.timeScale());
+        assertEquals(0, sounds.problems());
+    }
+
+    // The sounds of a world paused alone wait with it
+    @Test
+    void theSoundFollowsTheClockOfItsWorld() {
+        sounds.service().setNodeFollowsGameTime(PLAIN, true);
+        ManualClock clock = new ManualClock();
+        world.setClock(clock);
+        Entity entity = at(0, 0);
+        SoundComponent loop = entity.add(loop());
+        world.add(entity);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PLAYING, loop.sound().state());
+        clock.setPaused(true);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PAUSED, loop.sound().state());
+        clock.setPaused(false);
+        sounds.tick(TICK);
+        assertEquals(ESoundState.PLAYING, loop.sound().state());
     }
 
     @Test

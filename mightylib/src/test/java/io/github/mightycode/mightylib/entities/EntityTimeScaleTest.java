@@ -162,6 +162,48 @@ class EntityTimeScaleTest {
         assertFalse(hurtbox.isInvincible());
     }
 
+    // A sword held by a slowed enemy, a gem on its sword: at the speed of the enemy, times their own
+    @Test
+    void whatItCarriesFollowsItsTime() {
+        Counter holder = counter(), held = new Counter(), gem = counter();
+        held.setBox(0, 0, 8, 8);
+        ArcadeBodyComponent body = held.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
+        world.add(held);
+        held.attachTo(holder, 0, 0);
+        gem.attachTo(held, 0, 0);
+        gem.setTimeScale(0.5f);
+        holder.setTimeScale(0.5f);
+        assertEquals(1f, held.timeScale(), "its own is not changed");
+        assertEquals(0.5f, held.totalTimeScale());
+        assertEquals(0.25f, gem.totalTimeScale());
+        assertEquals(0.5f, body.body().timeScale());
+        ticks(8);
+        assertEquals(4 * TICK, held.seconds);
+        assertEquals(2 * TICK, gem.seconds);
+
+        holder.setTimeScale(0);
+        ticks(8);
+        assertEquals(4 * TICK, held.seconds, "stopped with what holds it");
+
+        held.detach();
+        assertEquals(1f, held.totalTimeScale(), "let go: the time of the world again");
+        assertEquals(1f, body.body().timeScale());
+        assertEquals(0.5f, gem.totalTimeScale());
+        ticks(4);
+        assertEquals(8 * TICK, held.seconds);
+    }
+
+    // Carried without a change of speed, the body keeps the scale the game gave to it alone
+    @Test
+    void beingCarriedAtTheSameSpeedKeepsTheScaleOfTheBody() {
+        Entity held = withBody(EArcadeRole.ACTOR, 0, 0);
+        bodyOf(held).setTimeScale(0.25f);
+        held.attachTo(counter(), 0, 0);
+        assertEquals(0.25f, bodyOf(held).timeScale());
+        held.detach();
+        assertEquals(0.25f, bodyOf(held).timeScale());
+    }
+
     @Test
     void aScaleIsPositiveOrZero() {
         Entity entity = new Entity();

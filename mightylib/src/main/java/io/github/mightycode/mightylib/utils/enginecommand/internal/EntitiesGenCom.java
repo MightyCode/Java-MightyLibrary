@@ -415,6 +415,7 @@ public final class EntitiesGenCom extends BaseCommand {
                 .put("x", entity.x()).put("y", entity.y()).put("width", entity.width()).put("height", entity.height())
                 .put("layer", entity.layer()).put("depth", entity.depth()).put("active", entity.isActive())
                 .put("alwaysActive", entity.isAlwaysActive()).put("timeScale", entity.timeScale())
+                .put("totalTimeScale", entity.totalTimeScale())
                 .put("script", ScriptJson(entity));
     }
 

@@ -66,12 +66,12 @@ public final class EngineEntityScripting {
                                 + "longer updated, but its body keeps its velocity")
                                 .argument("always", EScriptType.BOOLEAN),
                         (entity, call) -> entity.setAlwaysActive(call.bool(0)))
-                .entityMethod(Entity.class, "timeScale", ScriptSignature.of("The speed of the time of this entity "
-                                + "alone, 1: that of its world").returns("scale", EScriptType.NUMBER),
+                .entityMethod(Entity.class, "timeScale", ScriptSignature.of("The speed of the time given to this "
+                                + "entity, 1: that of its world, or of the entity that carries it").returns("scale", EScriptType.NUMBER),
                         (entity, call) -> call.result(entity.timeScale()))
                 .entityMethod(Entity.class, "setTimeScale", ScriptSignature.of("Slows down or speeds up this entity "
-                                + "alone, from the next update: the dt of its update, its waits (after), its animation, "
-                                + "its body. At 0 it stands still and is no longer updated: another entity or a signal "
+                                + "and those it carries, from the next update: the dt of its update, its waits (after), "
+                                + "its animation, its body, its particles, its sounds. At 0 it stands still and is no longer updated: another entity or a signal "
                                 + "wakes it up").argument("scale", EScriptType.NUMBER),
                         (entity, call) -> {
                             try {

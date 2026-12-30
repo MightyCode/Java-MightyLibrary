@@ -184,6 +184,12 @@ final class LateSoundDevice implements ISoundDevice {
     }
 
     @Override
+    public void setPitchTogether(int[] voices, float pitch) {
+        if (device != null)
+            device.setPitchTogether(voices, pitch);
+    }
+
+    @Override
     public void setLoop(int voice, boolean loop) {
         if (device != null)
             device.setLoop(voice, loop);

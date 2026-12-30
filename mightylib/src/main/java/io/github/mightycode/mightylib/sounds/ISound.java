@@ -97,6 +97,16 @@ public interface ISound {
     /** The one it was given, without what multiplies it. */
     float pitch();
 
+    /**
+     * The speed of the time of what makes the sound, 0 or more, over the one of its clock
+     * ({@link SoundSettings#clock}); 1 by default. Heard in its pitch under a node whose pitch follows the time of the
+     * game ({@link ISoundService#setNodePitchFollowsGameTime}); at 0, it is held as by a pause under a node that follows
+     * this time ({@link ISoundService#setNodeFollowsGameTime}). Set by {@code SoundComponent} from its entity.
+     */
+    ISound setTimeScale(float scale);
+
+    float timeScale();
+
     /** A looping sound made no loop ends at the end of its current pass. */
     ISound setLoop(boolean loop);
 

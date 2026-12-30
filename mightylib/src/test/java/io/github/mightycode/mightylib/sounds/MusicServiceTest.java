@@ -684,6 +684,25 @@ class MusicServiceTest {
         assertTrue(Double.isNaN(music.beat()), "no beats per minute");
     }
 
+    // Under a node whose pitch follows the time of the game, the beat is still the one heard
+    @Test
+    void inASlowMotionThePositionIsTheOneHeard() throws Exception {
+        openLoaded(8);
+        bench.service.setNodePitchFollowsGameTime("full", true);
+        bench.device.step = 0.021f;
+        music.play(CAVE);
+        run(1);
+        bench.service.setGameSpeed(0.5f);
+        bench.tick(TICK);
+        double at = music.position(), last = at;
+        for (int i = 0; i < 128; ++i) {
+            bench.tick(TICK);
+            assertEquals(0.5 * TICK, music.position() - last, 0.003, "tick " + i);
+            last = music.position();
+        }
+        assertEquals(at + 1, last, 0.03);
+    }
+
     @Test
     void thePositionRunsBetweenTheStepsOfTheSound() throws Exception {
         openLoaded(8);

@@ -14,7 +14,8 @@ import java.util.Objects;
  * again, its effect goes on as if it had not stopped: the particles that would have been born in the last seconds, up
  * to the warm-up of their emitter, are there. A removed one no longer emits: its particles end their life where they
  * are, but those placed from the emitter leave with it. The stream starts once the effect is loaded, the entity active
- * and the component not stopped.
+ * and the component not stopped. It goes at the speed of its entity ({@link Entity#setTimeScale},
+ * {@link ParticleStream#setTimeScale}).
  */
 public final class ParticleComponent extends EntityComponent {
     private final ParticleEffectData effect;
@@ -33,7 +34,7 @@ public final class ParticleComponent extends EntityComponent {
     private ParticleStream stream;
     // Stopped because its entity is inactive, not by the game
     private boolean asleep;
-    // Seconds of the world since then
+    // Seconds of its entity since then
     private double absence;
     // Stopped and started again by the game meanwhile: its effect starts at the beginning
     private boolean restarts;
@@ -175,6 +176,7 @@ public final class ParticleComponent extends EntityComponent {
             return;
         float x = entity.x() + (centered || fills ? entity.width() * 0.5f : offsetX);
         float y = entity.y() + (centered || fills ? entity.height() * 0.5f : offsetY);
+        float timeScale = entity.totalTimeScale();
         if (stream != null && stream.isClosed()) {
             stream = null;
             asleep = false;
@@ -187,7 +189,7 @@ public final class ParticleComponent extends EntityComponent {
             ParticleOptions played = options != null ? options
                     : new ParticleOptions().layer(entity.layer()).depth(entity.depth());
             try {
-                stream = ParticlesAccess.particles().stream(world.particles(), effect, x, y, played, rate,
+                stream = ParticlesAccess.particles().stream(world.particles(), effect, x, y, played, rate, timeScale,
                         fills ? entity.width() : -1, fills ? entity.height() : -1);
             } catch (IllegalArgumentException e) {
                 // The entity lives without them, until a new version of the effect
@@ -198,6 +200,7 @@ public final class ParticleComponent extends EntityComponent {
             }
             restarts = false;
         }
+        stream.setTimeScale(timeScale);
         stream.setPosition(x, y);
         if (fills)
             stream.setFill(entity.width(), entity.height());
@@ -218,6 +221,6 @@ public final class ParticleComponent extends EntityComponent {
             }
         }
         if (sleeps)
-            absence += seconds;
+            absence += seconds * timeScale;
     }
 }

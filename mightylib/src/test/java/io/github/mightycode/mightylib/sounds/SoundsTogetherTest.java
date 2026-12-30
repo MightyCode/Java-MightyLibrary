@@ -146,6 +146,26 @@ class SoundsTogetherTest {
         assertEquals(List.of(), problems);
     }
 
+    // Slowed down then sped up while they play, loops included: a voice that changed a mixing before the other would be
+    // heard from then on
+    @Test
+    void aChangeOfPitchLeavesThemTogether() {
+        assertTrue(play(0, true, tone(3 * RATE, 10000, 60000), tone(3 * RATE).opposite()));
+        assertSilence(CHUNK, "at their pitch");
+        for (float pitch : new float[]{0.5f, 0.83f, 0.05f, 1.7f, 1}) {
+            device.setPitchTogether(new int[]{2, 0}, pitch);
+            assertSilence(RATE, "at a pitch of " + pitch);
+            int from = heardAt(0);
+            renderFilled(3001);
+            int moved = heardAt(0) - from;
+            // Not over a loop
+            if (moved > 0)
+                assertEquals(3001 * pitch, moved, 2);
+            assertEquals(heardAt(2), heardAt(0));
+        }
+        assertEquals(List.of(), problems);
+    }
+
     @Test
     void theyHaveOnePosition() {
         assertTrue(play(5000, true, tone(3 * RATE, 10000, 60000), tone(3 * RATE), tone(3 * RATE)));

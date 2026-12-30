@@ -66,6 +66,8 @@ public class Entity {
     private boolean alwaysActive;
     // Multiplies the time of its updates and of its bodies
     private float timeScale = 1;
+    // Its own times those of the entities that carry it
+    private float totalTimeScale = 1;
 
     private final List<EntityComponent> components;
     private final List<EntityComponent> componentsView;
@@ -638,16 +640,23 @@ public class Entity {
         return this;
     }
 
-    /** The speed of the time of this entity alone, 1 by default ({@link #setTimeScale}). */
+    /** The speed of the time given to this entity, 1 by default ({@link #setTimeScale}), its carriers aside. */
     public final float timeScale() {
         return timeScale;
     }
 
+    /** The speed its time passes at: its own ({@link #timeScale()}) times those of the entities that carry it. */
+    public final float totalTimeScale() {
+        return totalTimeScale;
+    }
+
     /**
-     * Slows down or speeds up this entity alone, over the speed of its world: the time given to its scheduler, its
-     * components (script, animation, route) and its {@link #update}, the times of its hurtbox and its bodies
-     * ({@code ArcadeBody.setTimeScale}). At 0 it stands still: nothing of it is updated, as in a pause, but it is
-     * drawn, hit, and pushed by the solids. What it carries, its particles and its sounds keep the time of the world.
+     * Slows down or speeds up this entity and those it carries, over the speed of its world: the time given to its
+     * scheduler, its components (script, animation, route) and its {@link #update}, the times of its hurtbox, its
+     * bodies ({@code ArcadeBody.setTimeScale}), its particles ({@code ParticleStream.setTimeScale}) and its sounds
+     * ({@link SoundComponent}: under a node of the gain tree that follows the time of the game). At 0 it stands still:
+     * nothing of it is updated, as in a pause, but it is drawn, hit, and pushed by the solids. Not saved: a script
+     * writes it in {@code self.saved} for an entity that must stay slow.
      *
      * @param scale 0 or more, from the next update
      * @throws IllegalArgumentException when negative or not finite
@@ -656,11 +665,30 @@ public class Entity {
         if (!(scale >= 0) || Float.isInfinite(scale))
             throw new IllegalArgumentException("The time scale of an entity is 0 or more, got " + scale);
         timeScale = scale;
-        for (EntityComponent component : components) {
-            if (component instanceof ArcadeBodyComponent)
-                ((ArcadeBodyComponent) component).scaleTime(scale);
-        }
+        applyTimeScale();
         return this;
+    }
+
+    // Its speed, given to what does not read it at each update, then to the entities it carries
+    private void applyTimeScale() {
+        totalTimeScale = timeScale * (carrier == null ? 1 : carrier.totalTimeScale);
+        for (int i = 0; i < components.size(); ++i) {
+            EntityComponent component = components.get(i);
+            if (component instanceof ArcadeBodyComponent)
+                ((ArcadeBodyComponent) component).scaleTime(totalTimeScale);
+            else if (component instanceof SoundComponent)
+                ((SoundComponent) component).scaleTime(totalTimeScale);
+        }
+        if (carried == null)
+            return;
+        for (int i = 0; i < carried.size(); ++i)
+            carried.get(i).followCarrierTime();
+    }
+
+    // Carried, or let go: a scale the game gave to its body alone is kept while its speed does not change
+    private void followCarrierTime() {
+        if (totalTimeScale != timeScale * (carrier == null ? 1 : carrier.totalTimeScale))
+            applyTimeScale();
     }
 
     // Its time stands still: it still goes where a solid pushed its body
@@ -743,6 +771,7 @@ public class Entity {
             carrier.carriedView = Collections.unmodifiableList(carrier.carried);
         }
         carrier.carried.add(this);
+        followCarrierTime();
         setPosition(carrier.x + offsetX, carrier.y + offsetY);
         placeCarried();
         return this;
@@ -753,6 +782,7 @@ public class Entity {
         if (carrier != null) {
             carrier.carried.remove(this);
             carrier = null;
+            followCarrierTime();
         }
         return this;
     }

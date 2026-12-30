@@ -101,6 +101,36 @@ class Particles2DTest {
         }
     }
 
+    // Slowed, a stream keeps its own group: its particles born from then on follow each change, those born before and
+    // those of the other streams do not. Its follow-ups are born in its time
+    @Test
+    void aSlowedStreamTakesOnlyItsParticles() {
+        ParticleEffectData effect = new ParticleEffectData("test", ParticleEffect.builder()
+                .emitter("drop", ParticleEmitter.builder().rate(60).regular().lifetime(0.5f).capacity(200).then("splash"))
+                .emitter("splash", ParticleEmitter.builder().burst(1).lifetime(0.5f).capacity(200)).build());
+        ParticleStream slow = particles.stream(effect, 0, 0);
+        run(0.25f, TICK);
+        assertEquals(15, Particles2DTestAccess.alive(particles, "drop"));
+        slow.setTimeScale(0.5f);
+        run(1, TICK);
+        assertEquals(30, Particles2DTestAccess.alive(particles, "drop"), 1, "born at half the pace, they live twice as long");
+        assertEquals(0, Particles2DTestAccess.alive(particles, "splash"), 1, "the first ones ended at the normal speed");
+        run(0.5f, TICK);
+        assertEquals(15, Particles2DTestAccess.alive(particles, "splash"), 1, "the follow-ups of the slowed ones");
+
+        ParticleStream other = particles.stream(effect, 5, 0);
+        slow.setTimeScale(0);
+        int stopped = Particles2DTestAccess.alive(particles, "drop");
+        run(0.25f, TICK);
+        assertEquals(stopped + 15, Particles2DTestAccess.alive(particles, "drop"), 1, "the other stream goes on");
+        other.close();
+        slow.close();
+        run(1.5f, TICK);
+        assertEquals(0, particles.aliveCount(), "closed, a stopped stream lets its particles end");
+        assertThrows(IllegalArgumentException.class, () -> slow.setTimeScale(-1));
+        assertThrows(IllegalArgumentException.class, () -> slow.setTimeScale(Float.NaN));
+    }
+
     // The moments of the births of a stream, in seconds, during so long
     private static List<Double> moments(ParticleEmitter.Builder emitter, Random random, float tick, int seconds) {
         Particles2D own = new Particles2D().setRandom(random);

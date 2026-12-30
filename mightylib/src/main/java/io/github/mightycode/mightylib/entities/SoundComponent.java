@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.SoundNodes;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.sounds.ESoundState;
 import io.github.mightycode.mightylib.sounds.ISound;
 import io.github.mightycode.mightylib.sounds.ISoundService;
@@ -15,7 +17,10 @@ import org.joml.Vector2f;
  * sound starts when the entity is awake; another one waits for {@link #play}. For a short sound that must be heard
  * after the entity is gone, {@link #setFinishesAlone}, or
  * {@link ISoundService#playOnce(io.github.mightycode.mightylib.resources.sound.SoundData, String, float, float, float,
- * float)}. Without a sound service, nothing is played. Main thread.
+ * float)}. Under a node of the gain tree that follows the time of the game
+ * ({@link ISoundService#setNodeFollowsGameTime}, {@link ISoundService#setNodePitchFollowsGameTime}), the sound follows
+ * the pause and the speed of the clock of the world, and the speed of the entity ({@link Entity#setTimeScale}).
+ * Without a sound service, nothing is played. Main thread.
  */
 public final class SoundComponent extends EntityComponent {
     /** The time a sound takes to fade out when it is stopped, in seconds, unless {@link #setFadeOut} changes it. */
@@ -248,7 +253,8 @@ public final class SoundComponent extends EntityComponent {
         if (finishes) {
             Vector2f last = leaving.position(new Vector2f());
             place(last);
-            leaving.setLoop(false).setPosition(last.x, last.y);
+            // Its entity no longer slows it down
+            leaving.setTimeScale(1).setLoop(false).setPosition(last.x, last.y);
             SoundAccess.played().leaveAlone(leaving);
         } else {
             leaving.stop(fadeOut);
@@ -273,10 +279,26 @@ public final class SoundComponent extends EntityComponent {
         if (service == null)
             return;
         stopped = false;
+        settings.clock(ownClock());
         sound = service.play(settings);
+        scaleTime(entity().totalTimeScale());
         if (sought >= 0)
             sound.seek(sought);
         sought = -1;
+    }
+
+    // The clock of the world when it is not the time of the game, which the sound follows by itself
+    private IClock ownClock() {
+        EntityWorld world = entity().world();
+        IClock clock = world == null ? null : world.clock();
+        Engine engine = Engine.currentOrNull();
+        return engine != null && clock == engine.time().game() ? null : clock;
+    }
+
+    // The speed of the entity
+    void scaleTime(float scale) {
+        if (sound != null)
+            sound.setTimeScale(scale);
     }
 
     // The end of its scene, or the game, may have taken its target from the sound

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 
 import java.util.Objects;
@@ -15,6 +16,8 @@ public final class SoundSettings {
     private String node;
     private float volume = 1;
     private float pitch = 1;
+    // Null: the time of the game
+    private IClock clock;
     private boolean loop;
     // Null: not given
     private ESoundPriority priority;
@@ -52,6 +55,7 @@ public final class SoundSettings {
         copy.node = node;
         copy.volume = volume;
         copy.pitch = pitch;
+        copy.clock = clock;
         copy.loop = loop;
         copy.priority = priority;
         copy.resumable = resumable;
@@ -104,6 +108,19 @@ public final class SoundSettings {
     }
 
     public float pitch() { return pitch; }
+
+    /**
+     * The clock whose pause and speed the sound follows, under a node that follows those of the game
+     * ({@link ISoundService#setNodeFollowsGameTime}, {@link ISoundService#setNodePitchFollowsGameTime}): the one of a
+     * world paused or slowed down alone. {@code null}, the default: the time of the game.
+     */
+    public SoundSettings clock(IClock clock) {
+        this.clock = clock;
+        return this;
+    }
+
+    /** {@code null} for the time of the game. */
+    public IClock clock() { return clock; }
 
     /** The sound starts again at its end, until it is stopped. */
     public SoundSettings loop() {

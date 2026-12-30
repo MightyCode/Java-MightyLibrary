@@ -148,8 +148,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
             physics.remove(body);
         body.setUserData(entity);
         // A scale the game gave to the body alone is kept
-        if (entity.timeScale() != 1)
-            scaleTime(entity.timeScale());
+        if (entity.totalTimeScale() != 1)
+            scaleTime(entity.totalTimeScale());
         for (ArcadeBody part : parts)
             joinPart(part, entity);
         if (solid || bodyPlaces)
