@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.graphics.path;
 
+import org.joml.Matrix3x2fc;
+
 /**
  * The exact box of the curves of a path (their extremes, not their control points), whatever the tolerance or crop
  * it is flattened at: the box a flattened path tends to, the same for a path cropped to a view and for the whole one.
@@ -13,6 +15,20 @@ public final class PathBounds {
      */
     public static void Of(VectorPath path, float[] out) {
         Of(path.commandArray(), path.commandCount(), path.coordinateArray(), out);
+    }
+
+    /**
+     * Same as {@link #Of(VectorPath, float[])} for the path moved by the matrix: the box of the moved curves, not the
+     * larger one of their box moved (a turned circle keeps its size).
+     */
+    public static void Of(VectorPath path, Matrix3x2fc matrix, float[] out) {
+        float[] moved = path.coordinates();
+        for (int i = 0; i < moved.length; i += 2) {
+            float x = moved[i], y = moved[i + 1];
+            moved[i] = matrix.m00() * x + matrix.m10() * y + matrix.m20();
+            moved[i + 1] = matrix.m01() * x + matrix.m11() * y + matrix.m21();
+        }
+        Of(path.commandArray(), path.commandCount(), moved, out);
     }
 
     /**

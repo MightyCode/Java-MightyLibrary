@@ -194,6 +194,7 @@ public final class SVGGeometryBuilder {
     // The transformation of each depth of the walk of nodeBounds, from the node whose box it measures
     private Matrix3x2f[] boundsMatrices = new Matrix3x2f[0];
     private final float[] clipBox = new float[4];
+    private final float[] shapeBox = new float[4];
 
     // The instance geometry being built (null for a level): its level, the overrides of the renderer, the clip path
     // whose region is built, the composed transformation of the element (for the box)
@@ -620,22 +621,18 @@ public final class SVGGeometryBuilder {
         }
     }
 
-    // Widens clipBox by the box of the node in the space of m: its path for a shape, its drawn descendants for a group
+    // Widens clipBox by the box of the node in the space of m: the curves of its path for a shape, its drawn descendants for a group
     // (depth: the one of the node in this walk, for the matrices of its children)
     private void nodeBounds(SVGNode node, Matrix3x2fc m, int depth) {
         if (node instanceof SVGShape) {
             VectorPath path = ((SVGShape) node).path();
             if (path.isEmpty())
                 return;
-            for (int corner = 0; corner < 4; ++corner) {
-                float x = (corner & 1) == 0 ? path.minX() : path.maxX();
-                float y = (corner & 2) == 0 ? path.minY() : path.maxY();
-                float rootX = m.m00() * x + m.m10() * y + m.m20(), rootY = m.m01() * x + m.m11() * y + m.m21();
-                clipBox[0] = Math.min(clipBox[0], rootX);
-                clipBox[1] = Math.min(clipBox[1], rootY);
-                clipBox[2] = Math.max(clipBox[2], rootX);
-                clipBox[3] = Math.max(clipBox[3], rootY);
-            }
+            PathBounds.Of(path, m, shapeBox);
+            clipBox[0] = Math.min(clipBox[0], shapeBox[0]);
+            clipBox[1] = Math.min(clipBox[1], shapeBox[1]);
+            clipBox[2] = Math.max(clipBox[2], shapeBox[2]);
+            clipBox[3] = Math.max(clipBox[3], shapeBox[3]);
         } else if (node instanceof SVGGroup) {
             if (depth >= boundsMatrices.length) {
                 int old = boundsMatrices.length;
