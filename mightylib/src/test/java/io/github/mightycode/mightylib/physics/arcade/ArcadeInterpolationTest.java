@@ -318,6 +318,33 @@ class ArcadeInterpolationTest {
         }
     }
 
+    // The clock cut its time until now, evenly or not; then the game steps the world itself, once per tick
+    @ParameterizedTest
+    @ValueSource(floats = {1f, 0.8f})
+    void aWorldTheGameStepsFromNowOnIsDrawnFromItsLastStep(float scale) {
+        AtomicLong now = new AtomicLong();
+        try {
+            followTheGame(now);
+            ArcadeBody body = mover();
+            quarters(now, body, scale, 10);
+            time.game().setScale(1f);
+            for (int i = 0; i < 3; ++i) {
+                MainUtilsAccess.time().tick(time);
+                float before = body.x();
+                world.step(fixed);
+                MainUtilsAccess.time().beginFrame(time, true);
+                assertEquals(before, drawnX(body), 1e-3f, "tick " + i);
+                now.addAndGet(Math.round(fixed * 1e9 / 2));
+                MainUtilsAccess.time().beginFrame(time, true);
+                assertEquals(before + 5f, drawnX(body), 0.01f, "halfway through the tick " + i);
+                now.addAndGet(Math.round(fixed * 1e9 / 2));
+            }
+        } finally {
+            time.game().setScale(1f);
+            GameTimeTestAccess.setClock(time, System::nanoTime);
+        }
+    }
+
     @Test
     void drawingAllocatesNothing() {
         ArcadeBody body = mover();

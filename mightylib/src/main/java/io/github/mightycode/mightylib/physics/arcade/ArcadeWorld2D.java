@@ -907,6 +907,14 @@ public final class ArcadeWorld2D {
         if (stepping)
             throw new IllegalStateException("Step of the world asked during its step (by its listener)");
 
+        if (clock != null && !Double.isNaN(steppedAt) && clock.advanced() && clock.now() != cutAt) {
+            // The game steps the world itself now, without stepsDue: drawn from its last step, as if it always had
+            steppedAt = Double.NaN;
+            firstStepPending = false;
+            uneven = false;
+            movedBefore = Double.NaN;
+        }
+
         stepping = true;
         try {
             ++stepCount;
