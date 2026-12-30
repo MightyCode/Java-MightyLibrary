@@ -1,11 +1,16 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.main.utils.DrawnPoint2D;
+import io.github.mightycode.mightylib.main.utils.DrawnValue;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.tweenings.type.FloatTweening;
 import io.github.mightycode.mightylib.registry.Identifier;
+import org.joml.Vector2f;
 
 /**
  * The example of the page about the time of the game: what the update of a scene does with it. A pause menu that keeps
@@ -73,12 +78,45 @@ public final class GameClock {
     }
     // @end
 
+    // @start region=enemy
+    // A spell: this enemy at a third of the speed of the others, its body, its script and its animation with it
+    public static void slowDown(Entity enemy, boolean on) {
+        enemy.setTimeScale(on ? 0.33f : 1f);
+    }
+    // @end
+
+    // @start region=drawn
+    // A lamp the game moves itself, neither a body nor an entity: set at each tick, drawn between two
+    private final DrawnPoint2D lamp = new DrawnPoint2D(4, 2);
+    private final DrawnValue lampAngle = new DrawnValue(0);
+
+    // In the update of the scene
+    public void swingLamp(FloatTweening swing) {
+        swing.update();
+        lampAngle.set(swing.value());
+        lamp.set(4 + (float) Math.sin(swing.value()), 2);
+    }
+
+    // In its display: where the renderer of the lamp goes, and its angle
+    public float placeLamp(Vector2f out) {
+        lamp.drawPosition(out);
+        return lampAngle.drawn();
+    }
+    // @end
+
     // @start region=row
     public void pauseRow(boolean paused) {
         if (paused)
             rowClock.pause();
         else
             rowClock.resume();
+    }
+    // @end
+
+    // @start region=pitch
+    // Half the speed: an octave lower and twice as long, for the sounds of the world only
+    public static boolean soundsSlowDownWithTheGame() {
+        return Engine.current().sound().setNodePitchFollowsGameTime("sfx", true);
     }
     // @end
 
