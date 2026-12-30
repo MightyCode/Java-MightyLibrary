@@ -649,6 +649,41 @@
                     <mainClass>${mightylib.mainClass}</mainClass>
                 </configuration>
             </plugin>
+            <!-- Maven copies the resources and never removes any: a file taken out of src/main/resources/assets would stay
+                 in target/classes, where the game and its jars still find it. Only what has no source any more is deleted:
+                 a file deleted then copied again is a change for a running game, which would reload everything. By name
+                 and not by the selector present, which finds Hero.png in hero.png on Windows. What another folder of
+                 resources gives (resources of the game) is copied again just after. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>stale-assets</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="assets.source" location="${basedir}/src/main/resources/assets"/>
+                                <property name="assets.list" location="${project.build.directory}/assets-sources.txt"/>
+                                <pathconvert property="assets.names" pathsep="${line.separator}">
+                                    <fileset dir="${assets.source}" erroronmissingdir="false"/>
+                                    <map from="${assets.source}${file.separator}" to=""/>
+                                </pathconvert>
+                                <echo file="${assets.list}" encoding="UTF-8" message="${assets.names}"/>
+                                <delete includeemptydirs="true">
+                                    <fileset dir="${project.build.outputDirectory}/assets" erroronmissingdir="false"
+                                             defaultexcludes="false" casesensitive="true">
+                                        <excludesfile name="${assets.list}" encoding="UTF-8"/>
+                                    </fileset>
+                                </delete>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>
