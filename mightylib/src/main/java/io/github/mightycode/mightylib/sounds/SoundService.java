@@ -920,7 +920,7 @@ public final class SoundService implements ISoundService {
             if (sound.history != null && sound.history.starter == sound) {
                 sound.history.starter = null;
                 sound.history.lastStart = clock;
-                sound.history.lastVariant = sound.variant();
+                sound.history.heard(sound.variant(), sound.drawnRun);
             }
         }
         starts.clear();

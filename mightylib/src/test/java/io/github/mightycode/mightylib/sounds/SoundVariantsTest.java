@@ -8,6 +8,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -151,6 +153,48 @@ class SoundVariantsTest {
         bench.tick(TICK);
         assertEquals(bench.data(Other(sound.variant())).getBufferId(), bench.device.buffers[1]);
         assertEquals(sound.variant(), played(settings("step")).variant());
+    }
+
+    private List<String> draws(int count) {
+        List<String> drawn = new ArrayList<>();
+        for (int i = 0; i < count; ++i) {
+            ISound sound = played(settings("step"));
+            drawn.add(sound.variant());
+            sound.stop();
+        }
+        return drawn;
+    }
+
+    // Whatever was heard before the seed: the last variant is forgotten with it
+    @ParameterizedTest
+    @ValueSource(strings = {"", ", \"minInterval\": 0.001"})
+    void theSameSeedGivesTheSameVariants(String interval) throws IOException {
+        open("{\"variants\": [\"short\", \"second\", \"long\"]" + interval + "}", 1);
+        for (int seed = 0; seed < 20; ++seed) {
+            bench.random.setSeed(seed);
+            long state = bench.random.state();
+            List<String> drawn = draws(5);
+            for (int before = 1; before < 4; ++before) {
+                draws(before);
+                if (before == 2)
+                    bench.random.setState(state);
+                else
+                    bench.random.setSeed(seed);
+                assertEquals(drawn, draws(5), "seed " + seed + ", " + before + " sounds before");
+            }
+        }
+    }
+
+    // Drawn before the seed and heard after it: it does not take the place of the last one of the new draws
+    @Test
+    void aVariantOfAPreviousRunDoesNotReplaceTheLastOne() {
+        SoundHistory history = new SoundHistory();
+        history.heard("a", 1);
+        assertEquals("a", history.lastVariant(1));
+        assertNull(history.lastVariant(2));
+        history.heard("b", 2);
+        history.heard("a", 1);
+        assertEquals("b", history.lastVariant(2));
     }
 
     @Test

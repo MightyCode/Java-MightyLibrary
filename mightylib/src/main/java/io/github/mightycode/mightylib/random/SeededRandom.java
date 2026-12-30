@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.random;
 
+import io.github.mightycode.mightylib.random.internal.RandomAccess;
+
 import java.io.NotSerializableException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -32,6 +34,12 @@ public final class SeededRandom extends Random {
     // initializers of this class, which would erase what it set
     private long seed;
     private long state;
+    // See RandomAccess
+    private int runs;
+
+    static {
+        RandomAccess.setSeeded(random -> random.runs);
+    }
 
     public SeededRandom(long seed) {
         super(seed);
@@ -50,6 +58,7 @@ public final class SeededRandom extends Random {
     public void setSeed(long seed) {
         this.seed = seed;
         state = seed;
+        ++runs;
     }
 
     /** The seed of the constructor or of the last {@link #setSeed}. */
@@ -61,6 +70,7 @@ public final class SeededRandom extends Random {
     /** Goes back to a saved {@link #state()}; {@link #seed()} stays the same. */
     public void setState(long state) {
         this.state = state;
+        ++runs;
     }
 
     /** A new generator with its own draws, to give to a task or a worker; takes one draw from this one. */

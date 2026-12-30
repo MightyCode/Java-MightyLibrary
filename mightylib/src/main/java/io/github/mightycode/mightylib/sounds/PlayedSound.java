@@ -26,6 +26,8 @@ final class PlayedSound implements ISound {
     SoundHistory history;
     // Drawn from the description, once per launch; null before, and for an audio file
     private SoundData variant;
+    // The run of the generator it was drawn in (SoundDraw.run)
+    int drawnRun;
     // Where the volume and the pitch drawn are in their ranges, from 0 to 1, then what they multiply
     private float volumePart;
     private float pitchPart;
@@ -208,10 +210,11 @@ final class PlayedSound implements ISound {
     // The variant of its description, drawn if it is not yet
     SoundData variant(SoundDraw draw) {
         if (variant == null) {
-            int index = draw.variant(description.variants(), history.lastVariant);
+            drawnRun = draw.run();
+            int index = draw.variant(description.variants(), history.lastVariant(drawnRun));
             // A launch that may be held back is not heard yet: it counts once it is accepted
             if (alwaysStarts() || started || description.minInterval() == 0)
-                history.lastVariant = description.variants().get(index).name();
+                history.heard(description.variants().get(index).name(), drawnRun);
             volumePart = draw.part();
             pitchPart = draw.part();
             keepVariant(index);
