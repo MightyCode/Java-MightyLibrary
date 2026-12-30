@@ -70,7 +70,8 @@ In a slow motion, the same sounds may slow down too, lower and longer, those alr
 The pitch the game gave to a sound stays and multiplies the speed of the time. The music and the sounds of a group
 played together follow too when their node is under this one: put the music under another node to keep its pitch.
 
-A sound of a world with a clock of its own (below) takes that clock:
+The sounds an entity carries ([[api:SoundComponent]], `self.sound`) follow the clock of their world by themselves, when
+it has one of its own (below). For a sound the game starts,
 [[api:SoundSettings#clock(IClock)|clock]] makes its pause and its pitch follow it instead of the time of the game, under
 the same nodes.
 
