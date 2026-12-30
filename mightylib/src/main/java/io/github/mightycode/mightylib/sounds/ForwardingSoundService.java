@@ -177,6 +177,14 @@ public abstract class ForwardingSoundService implements ISoundService {
     public boolean nodeFollowsGameTime(String name) { return wrapped.nodeFollowsGameTime(name); }
 
     @Override
+    public boolean setNodePitchFollowsGameTime(String name, boolean follows) {
+        return wrapped.setNodePitchFollowsGameTime(name, follows);
+    }
+
+    @Override
+    public boolean nodePitchFollowsGameTime(String name) { return wrapped.nodePitchFollowsGameTime(name); }
+
+    @Override
     public void printGainTree() { wrapped.printGainTree(); }
 
     // ---- Debug drawing ----

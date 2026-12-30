@@ -133,10 +133,11 @@ public class LuaPlatformer2D extends Scene {
         screens().setPauseScreen(() -> new MenuScreen().setTitle("Pause").add("Resume")
                 .add("Menu of the demo", () -> DemoScenes.OpenMenu(sceneManager())));
 
-        // The sounds of the scripts pause with the game, the music goes on
+        // The sounds of the scripts pause with the game and are lower in a slow motion, the music goes on
         if (!engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, true))
             Logger.Warn(DemoPlugin.CATEGORY, "LuaPlatformer2D: no gain node '" + SCRIPT_SOUNDS
                     + "' (sounds.gaintree), the sounds of the scripts do not pause with the game");
+        engine().sound().setNodePitchFollowsGameTime(SCRIPT_SOUNDS, true);
         engine().music().play("platformer");
     }
 
@@ -255,6 +256,7 @@ public class LuaPlatformer2D extends Scene {
         game.setScale(1);
         game.unfreeze();
         engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, false);
+        engine().sound().setNodePitchFollowsGameTime(SCRIPT_SOUNDS, false);
         // The music would go on in the next scene
         engine().music().stop();
         if (level != null) {

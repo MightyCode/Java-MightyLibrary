@@ -11,7 +11,7 @@ public final class CratesInput {
     boolean right;
     boolean up;
     boolean down;
-    // Pressed this tick
+    // Pressed since the last step
     boolean jump;
     boolean dropThrough;
     boolean carry;
@@ -25,7 +25,7 @@ public final class CratesInput {
         return this;
     }
 
-    /** The presses are spent (a step played them), the held keys stay: the next step of the same tick holds only. */
+    /** The presses are spent (a step played them), the held keys stay: the next step holds only. */
     public CratesInput releasePresses() {
         jump = dropThrough = carry = knockback = grab = false;
         return this;
@@ -35,11 +35,12 @@ public final class CratesInput {
     public CratesInput setRight(boolean held) { right = held; return this; }
     public CratesInput setUp(boolean held) { up = held; return this; }
     public CratesInput setDown(boolean held) { down = held; return this; }
-    public CratesInput setJump(boolean pressed) { jump = pressed; return this; }
-    public CratesInput setDropThrough(boolean pressed) { dropThrough = pressed; return this; }
-    public CratesInput setCarry(boolean pressed) { carry = pressed; return this; }
-    public CratesInput setKnockback(boolean pressed) { knockback = pressed; return this; }
-    public CratesInput setGrab(boolean pressed) { grab = pressed; return this; }
+    // A press stays until a step plays it: a slow motion has ticks without step
+    public CratesInput setJump(boolean pressed) { jump |= pressed; return this; }
+    public CratesInput setDropThrough(boolean pressed) { dropThrough |= pressed; return this; }
+    public CratesInput setCarry(boolean pressed) { carry |= pressed; return this; }
+    public CratesInput setKnockback(boolean pressed) { knockback |= pressed; return this; }
+    public CratesInput setGrab(boolean pressed) { grab |= pressed; return this; }
 
     /** Something held or pressed: a key of the player takes the hand back from the script. */
     public boolean any() {

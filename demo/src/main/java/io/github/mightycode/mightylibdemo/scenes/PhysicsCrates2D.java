@@ -322,7 +322,7 @@ public class PhysicsCrates2D extends Scene {
             if (input.any() || edited)
                 replaying = false;
             // One tick of the level per step the clock of its world grants: none in a pause of the game, one tick
-            // out of two at half speed, two per tick at double speed: a key pressed counts at the first step only
+            // out of two at half speed, two per tick at double speed: a key pressed counts at the next step only
             int steps = level.world().stepsDue();
             for (int i = 0; i < steps; ++i) {
                 if (replaying && !script.write(level.world().stepCount(), input))
@@ -330,6 +330,9 @@ public class PhysicsCrates2D extends Scene {
                 level.tick(input);
                 input.releasePresses();
             }
+            // A key of the pause is not played when the game goes on
+            if (level.world().clock().isPaused())
+                input.releasePresses();
             crateCamera.update();
             query();
             showStatus();
@@ -347,8 +350,7 @@ public class PhysicsCrates2D extends Scene {
         }
 
         private void readPlayer(IInputManager inputs, KeyboardManager keyboard) {
-            input.clear()
-                    .setLeft(inputs.getState(ActionId.MOVE_LEFT_2D))
+            input.setLeft(inputs.getState(ActionId.MOVE_LEFT_2D))
                     .setRight(inputs.getState(ActionId.MOVE_RIGHT_2D))
                     .setUp(inputs.getState(ActionId.MOVE_UP_2D))
                     .setDown(inputs.getState(ActionId.MOVE_DOWN_2D))
