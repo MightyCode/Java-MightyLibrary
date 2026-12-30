@@ -1292,6 +1292,7 @@ public final class EntityWorld {
                     fail(component.entity(), component + ".update", e);
                 }
             }
+            placeCutouts();
         } finally {
             passing = false;
         }
@@ -1302,6 +1303,8 @@ public final class EntityWorld {
             if (combat != null)
                 CombatAccess.combat().resolve(combat, seconds);
             signals.deliver();
+            // The signals may have moved entities
+            placeCutouts();
         } finally {
             passing = false;
         }
@@ -1312,6 +1315,18 @@ public final class EntityWorld {
                     || particles.pixelsPerUnit() != physics.pixelsPerUnit()))
                 particles.setGrid(physics.grid(), physics.pixelsPerUnit());
             particles.update(seconds);
+        }
+    }
+
+    // Every carried zone at the final place of its entity: its carrier may be updated after it, or it may be inactive
+    private void placeCutouts() {
+        for (int i = 0; i < cutoutComponents.size(); ++i) {
+            Cutout2DComponent component = cutoutComponents.get(i);
+            try {
+                component.place();
+            } catch (RuntimeException e) {
+                fail(component.entity(), component + ".place", e);
+            }
         }
     }
 

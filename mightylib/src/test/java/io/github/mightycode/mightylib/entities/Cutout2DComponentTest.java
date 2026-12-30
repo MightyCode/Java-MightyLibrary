@@ -86,6 +86,167 @@ class Cutout2DComponentTest {
         assertFalse(cutout.overlaps(body.pixelX() / 16f + 3.1f, body.pixelY() / 16f, 1, 1));
     }
 
+    // A stone of one unit with a body and a zone centered on it, in the world
+    private Entity stone(ArcadeBodyComponent bodyComponent, Cutout2DComponent cutout, float x, float y) {
+        Entity stone = new Entity("stone").setSize(1, 1);
+        stone.setPosition(x, y);
+        stone.add(bodyComponent);
+        stone.add(cutout);
+        world.add(stone);
+        return stone;
+    }
+
+    @Test
+    void pickedUpItFollowsItsCarrierWithoutDelay() {
+        // The carrier added before the stone, then after it: the zone is at the same place at the same tick
+        for (boolean carrierFirst : new boolean[] {true, false}) {
+            CutoutSet2D set = CutoutSet2D.of(physics);
+            world.setCutouts(set);
+            Walker player = new Walker("player", 1 / 16f, -2 / 16f);
+            player.setBox(4, 6, 1, 2);
+            if (carrierFirst)
+                world.add(player);
+            ArcadeBodyComponent bodyComponent = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR);
+            Cutout2DComponent cutout = new Cutout2DComponent(3);
+            Entity stone = stone(bodyComponent, cutout, 2, 3);
+            bodyComponent.body().setGravityScale(0);
+            if (!carrierFirst)
+                world.add(player);
+            tick();
+            assertEquals(2 * 16 + 8, cutout.zone().x(), "on the ground, at its body");
+
+            physics.remove(bodyComponent.body());
+            stone.attachTo(player, 0, -1);
+            int fromX = Math.round(player.x() * 16);
+            int fromY = Math.round(player.y() * 16);
+            for (int i = 1; i <= 20; ++i) {
+                tick();
+                assertEquals(fromX + i + 8, cutout.zone().x(), "tick " + i + ", carrier first " + carrierFirst);
+                assertEquals(fromY - 2 * i - 16 + 8, cutout.zone().y(), "tick " + i);
+            }
+            world.clear();
+        }
+    }
+
+    @Test
+    void putDownWithoutJump() {
+        world.setCutouts(CutoutSet2D.of(physics));
+        Walker player = new Walker("player", 1 / 16f, 0);
+        player.setBox(4, 6, 1, 2);
+        ArcadeBodyComponent bodyComponent = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR);
+        Cutout2DComponent cutout = new Cutout2DComponent(3);
+        Entity stone = stone(bodyComponent, cutout, 2, 3);
+        world.add(player);
+        bodyComponent.body().setGravityScale(0).setVelocity(37f / 3, 5f);
+        for (int i = 0; i < 5; ++i)
+            tick();
+
+        // Taken out where it is, a remainder of a pixel kept by its body
+        int x = cutout.zone().x();
+        int y = cutout.zone().y();
+        bodyComponent.setSolid(false);
+        tick();
+        assertEquals(x, cutout.zone().x(), "out of the physics, not carried: it stays");
+        assertEquals(y, cutout.zone().y());
+
+        stone.attachTo(player, 0.3f, -1.2f);
+        for (int i = 0; i < 5; ++i)
+            tick();
+        x = cutout.zone().x();
+        y = cutout.zone().y();
+        stone.detach();
+        bodyComponent.body().setVelocity(0, 0);
+        bodyComponent.setSolid(true);
+        cutout.place();
+        assertEquals(x, cutout.zone().x(), "put back where it was carried");
+        assertEquals(y, cutout.zone().y());
+        tick();
+        assertEquals(x, cutout.zone().x());
+        assertEquals(y, cutout.zone().y());
+    }
+
+    @Test
+    void bodyWithAnOffsetPickedUpWithoutJump() {
+        world.setCutouts(CutoutSet2D.of(physics));
+        ArcadeBody body = physics.createActor(2.25f, 3.5f, 0.5f, 0.5f);
+        body.setGravityScale(0);
+        ArcadeBodyComponent bodyComponent = new ArcadeBodyComponent(body).setOffset(0.25f, 0.5f);
+        Cutout2DComponent cutout = new Cutout2DComponent(3);
+        Entity stone = stone(bodyComponent, cutout, 2, 3);
+        tick();
+        assertEquals(36 + 4, cutout.zone().x(), "the middle of the body, not of the entity");
+        assertEquals(56 + 4, cutout.zone().y());
+
+        bodyComponent.setSolid(false);
+        tick();
+        assertEquals(40, cutout.zone().x());
+        assertEquals(60, cutout.zone().y());
+        stone.setPosition(5, 1);
+        cutout.place();
+        assertEquals(5 * 16 + 8, cutout.zone().x(), "the entity, the offset of its body and the middle of it");
+        assertEquals(16 + 12, cutout.zone().y());
+    }
+
+    @Test
+    void inactiveStoneCarriedByAnActiveEntity() {
+        world.setCutouts(CutoutSet2D.of(physics));
+        ArcadeBodyComponent bodyComponent = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR);
+        Cutout2DComponent cutout = new Cutout2DComponent(3);
+        Entity stone = stone(bodyComponent, cutout, 2, 3);
+        Walker player = new Walker("player", 1 / 16f, 0);
+        player.setBox(4, 6, 1, 2);
+        player.setAlwaysActive(true);
+        world.add(player);
+        bodyComponent.setSolid(false);
+        stone.attachTo(player, 0, -1);
+        world.setActiveArea(100, 100, 1, 1);
+        tick();
+        assertFalse(stone.isActive());
+        assertEquals(4 * 16 + 1 + 8, cutout.zone().x());
+
+        // The body of an inactive entity moved by the physics is followed too
+        stone.detach();
+        bodyComponent.setSolid(true);
+        bodyComponent.body().setGravityScale(0).setVelocity(12, 0);
+        for (int i = 0; i < 5; ++i)
+            tick();
+        assertEquals(bodyComponent.body().pixelX() + 8, cutout.zone().x());
+    }
+
+    @Test
+    void placedForTheScriptsOfItsEntityAndAfterTheSignals() {
+        world.setCutouts(CutoutSet2D.of(physics));
+        ArcadeBodyComponent bodyComponent = new ArcadeBodyComponent(physics, EArcadeRole.ACTOR);
+        Cutout2DComponent cutout = new Cutout2DComponent(3);
+        int[] seen = new int[1];
+        Entity stone = new Entity("stone") {
+            @Override
+            protected void update(float seconds) {
+                seen[0] = cutout.zone().x();
+            }
+
+            @Override
+            protected void onSignal(String signal, Object value, Entity sender) {
+                setPosition(9, 3);
+            }
+        };
+        stone.setBox(2, 3, 1, 1);
+        stone.add(bodyComponent);
+        stone.add(cutout);
+        world.add(stone);
+        bodyComponent.body().setGravityScale(0).setVelocity(12, 0);
+        for (int i = 0; i < 5; ++i) {
+            tick();
+            assertEquals(bodyComponent.body().pixelX() + 8, seen[0], "read in the update of its entity");
+        }
+
+        bodyComponent.setSolid(false);
+        world.signals().subscribe("home", stone);
+        world.signals().publish("home", null);
+        tick();
+        assertEquals(9 * 16 + 8, cutout.zone().x(), "moved by a signal in the same tick");
+    }
+
     @Test
     void entityWithoutBodyAtItsPositionRounded() {
         CutoutSet2D set = new CutoutSet2D(16);

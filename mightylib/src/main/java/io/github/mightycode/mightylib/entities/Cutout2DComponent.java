@@ -11,9 +11,13 @@ import java.util.Objects;
 /**
  * Carries a cutout zone with its entity (an object carried that opens hollow walls): in the cutout set of its world
  * ({@link EntityWorld#setCutouts}) while the entity is in it, removed with it; without a set, the zone waits and cuts
- * nothing. Placed at each {@link EntityWorld#update} and by {@link #place}, at whole physics pixels: at the pixel
- * corner of the body of the entity ({@link ArcadeBodyComponent}, the position of the step, never the smoothed one of
- * the drawing) plus an offset, otherwise at the position of the entity rounded to the pixel. Step the physics before
+ * nothing. At whole physics pixels: at the pixel corner of the body of the entity ({@link ArcadeBodyComponent}, the
+ * position of the step, never the smoothed one of the drawing) plus an offset, otherwise at the position of the entity
+ * rounded to the pixel. While the body is out of its physics world (an object picked up, then carried:
+ * {@link Entity#attachTo}), the zone follows the entity, where its body would be put back.
+ * <p>
+ * Placed at the update of its entity, by {@link #place}, and at the end of each {@link EntityWorld#update}, once every
+ * entity moved, the inactive ones too: a zone carried is never a tick behind its carrier. Step the physics before
  * {@link EntityWorld#update}: the zone is then the one of that step.
  */
 public final class Cutout2DComponent extends EntityComponent {
@@ -121,7 +125,7 @@ public final class Cutout2DComponent extends EntityComponent {
         return zone.overlaps(box[0], box[1], box[2], box[3]);
     }
 
-    /** Places the zone now at its entity (it is placed at each update). Nothing without entity. */
+    /** Places the zone now at its entity (done at each update of its world). Nothing without entity. */
     public void place() {
         Entity entity = entity();
         if (entity == null)
@@ -136,8 +140,14 @@ public final class Cutout2DComponent extends EntityComponent {
         float boxWidth;
         float boxHeight;
         if (body != null) {
-            cornerX = body.pixelX();
-            cornerY = body.pixelY();
+            if (body.isInWorld()) {
+                cornerX = body.pixelX();
+                cornerY = body.pixelY();
+            } else {
+                // Where setSolid(true) would put the body back
+                cornerX = Math.round((entity.x() + bodyComponent.offsetX()) * ppu);
+                cornerY = Math.round((entity.y() + bodyComponent.offsetY()) * ppu);
+            }
             boxWidth = body.width();
             boxHeight = body.height();
         } else {
