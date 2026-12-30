@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.entities.AmbientLightZone2DComponent;
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
@@ -530,6 +533,36 @@ class Lighting2DAmbientZoneGLTest {
         runner.execute("light ambient 0.5 0.5 0.5");
         assertEquals(0.25f, ((ZoneScene) runner.scene()).lighting.ambientZones().get(0).getColor().z,
                 "the ambient light of the view only");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theZoneOfAnEntityIsInTheLightingOfItsWorld(SceneRunner runner) {
+        ZoneScene scene = start(runner, s -> {});
+        try (Views.Scope ignored = Views.enter(scene)) {
+            EntityWorld world = new EntityWorld();
+            Entity early = new Entity("early").setBox(5f, 5f, 2f, 2f);
+            AmbientLightZone2D waiting = early.add(new AmbientLightZone2DComponent()).zone();
+            world.add(early);
+            assertNull(waiting.getLighting(), "no lighting yet: it waits");
+
+            world.setLighting2D(scene.lighting);
+            assertSame(scene.lighting, waiting.getLighting());
+            LightPixels light = light(runner, scene);
+            assertEquals(0f, light.at(96, 96), 1e-3f, "the box of the entity");
+            assertEquals(1f, light.at(72, 72), 1e-3f);
+
+            Entity late = new Entity("late");
+            AmbientLightZone2D carried = late.add(new AmbientLightZone2DComponent()).zone();
+            world.add(late);
+            assertTrue(scene.lighting.ambientZones().contains(carried), "added with its entity");
+            world.remove(late);
+            assertFalse(scene.lighting.ambientZones().contains(carried), "removed with its entity");
+            world.setLighting2D(null);
+            assertNull(waiting.getLighting());
+            assertTrue(scene.lighting.ambientZones().isEmpty());
+            world.clear();
+        }
         runner.toEmptyScene();
     }
 

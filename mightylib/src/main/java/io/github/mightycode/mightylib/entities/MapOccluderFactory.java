@@ -50,13 +50,10 @@ public final class MapOccluderFactory implements IEntityFactory {
         return entity;
     }
 
-    // The editor turns a box around the point it is placed at, the occluder around its center: moved there
     private static void turn(MapObject object, EntitySpawnContext context, Occluder2DComponent occluder) {
-        float[] center = new float[2];
-        MapObjectPoints.anchor(object, context.map().pixelsPerUnit(), context.group().offsetX(),
-                context.group().offsetY(), center);
-        occluder.setOffset(center[0] - context.width() / 2 - context.x(), center[1] - context.height() / 2 - context.y())
-                .setRotation((float) Math.toRadians(object.rotation()));
+        float[] offset = new float[2];
+        MapObjectPoints.turnedOffset(object, context, offset);
+        occluder.setOffset(offset[0], offset[1]).setRotation((float) Math.toRadians(object.rotation()));
     }
 
     private static void warn(MapObject object, String message) {
