@@ -11,9 +11,11 @@ concurrency:
 
 # Maven Central answers HTTP 429 (too many requests) to a runner now and then, for longer than the 30 s Maven insists by
 # default: here 7 more attempts, 10 s then 20 s... apart, almost 5 minutes for a file. Read by every mvn of the jobs,
-# those of the tools included (Maven 3.9: Maven 4 names them aether.transport.http.retryHandler)
+# those of the tools included. The names are those of Maven 3.10 and 4, on the runners; Maven 3.9 reads
+# aether.connector.http.retryHandler. A name that Maven does not know is ignored without a word: a log that says
+# "attempt 1 of 4" means that the setting is not read
 env:
-  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=7 -Daether.connector.http.retryHandler.interval=10000
+  MAVEN_ARGS: -Daether.transport.http.retryHandler.count=7 -Daether.transport.http.retryHandler.interval=10000
 
 jobs:
   # Whether a green run already tested the same code (a commit of docs, the merge of a green branch in a dev that did not
