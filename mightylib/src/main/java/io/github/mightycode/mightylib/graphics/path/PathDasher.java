@@ -11,7 +11,8 @@ import io.github.mightycode.mightylib.utils.Logger;
  * as the line it comes from. On a closed subpath, the last dash and the first one are welded into one when the pattern is on at the
  * starting point; a closed subpath inside a single dash stays closed. Each dash is an open subpath that keeps the
  * distances of the line ({@link Polylines#distance(int)}) and its corners, to be stroked with the caps of the line.
- * A dash of length 0 is not drawn.
+ * A dash of length 0 is a dot ({@link Polylines#isDot(int)}): a point with the direction of the line, drawn by its
+ * round or square caps; as in SVG, there is none at the very end of a subpath.
  * <p>
  * Beyond {@link #MAX_DASHES} dashes, the line is drawn solid with a WARNING that names it. Reusable and
  * allocation-free once its arrays have grown; not thread-safe.
@@ -115,7 +116,7 @@ public final class PathDasher {
             return;
         // The element of the pattern at the start of the subpath
         element = 0;
-        while (phase >= pattern[element]) {
+        while (phase >= pattern[element] && !(phase == 0 && isDot())) {
             phase -= pattern[element];
             element = (element + 1) % patternCount;
         }
@@ -128,6 +129,8 @@ public final class PathDasher {
 
         double firstLeft = left;
         boolean firstOn = on;
+        // A dash at the start point of a closed subpath, to weld to the last one (not a dot)
+        boolean weld = closed && firstOn && firstLeft > 0;
         if (closed && firstOn && firstLeft >= polylines.length(subpath)) {
             // A single dash around the whole subpath: kept closed
             out.beginSubpath(polylines.distance(start));
@@ -145,12 +148,13 @@ public final class PathDasher {
             int a = start + i, b = start + (i + 1) % count;
             boolean closing = closed && i == count - 1;
             float bDistance = closing ? polylines.distance(start) + polylines.length(subpath) : polylines.distance(b);
-            // A dash that reaches the start point is not ended there: welded to the first one
+            // An element that ends exactly at the end is not ended there: the dash is welded to the first one or
+            // ended below, and nothing starts there
             segment(polylines.x(a), polylines.y(a), polylines.x(b), polylines.y(b), polylines.distance(a), bDistance,
-                    polylines.isSmooth(b), closing && firstOn);
+                    polylines.isSmooth(b), i == segments - 1);
         }
 
-        if (closed && firstOn) {
+        if (weld) {
             // The last dash goes on through the start point for the length of the first one, or the first is alone
             if (!dashOpen)
                 startDash(polylines.x(start), polylines.y(start), polylines.distance(start));
@@ -170,6 +174,11 @@ public final class PathDasher {
         endDash();
     }
 
+    // The element of the pattern is a dash of length 0
+    private boolean isDot() {
+        return element % 2 == 0 && pattern[element] == 0;
+    }
+
     // Walks the pattern along the segment from a to b, at the distances aDistance and bDistance of the line; with
     // openEnd, an element that ends exactly at b goes on past it
     private void segment(float ax, float ay, float bx, float by, float aDistance, float bDistance, boolean bSmooth,
@@ -186,7 +195,11 @@ public final class PathDasher {
             double f = length > 0 ? t / length : 1;
             float x = (float) (ax + (bx - ax) * f), y = (float) (ay + (by - ay) * f);
             float distance = (float) (aDistance + (bDistance - aDistance) * f);
-            if (on) {
+            if (!welding && isDot()) {
+                dashPending = false;
+                if (bx != ax || by != ay)
+                    out.addDot(x, y, bx - ax, by - ay, distance);
+            } else if (on) {
                 addDashPoint(x, y, false);
                 endDash();
                 if (welding) {
@@ -205,7 +218,8 @@ public final class PathDasher {
             addDashPoint(bx, by, bSmooth);
     }
 
-    // The dash starts at a point, begun in the output with its second point: a dash of length 0 is never drawn
+    // The dash starts at a point, begun in the output with its second point: a dash cut at its very start
+    // is not drawn
     private void startDash(float x, float y, float distance) {
         dashPending = true;
         pendingX = x;

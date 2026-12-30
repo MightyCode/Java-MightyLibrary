@@ -67,6 +67,7 @@ final class EntityScripts {
     private final IScriptRef glue;
     private final IScriptFunction typeFunction;
     private final IScriptFunction rebindFunction;
+    private final IScriptFunction refusalFunction;
     private final IScriptFunction componentsChangedFunction;
     private final IScriptFunction propsFunction;
     private final IScriptFunction propFunction;
@@ -159,6 +160,7 @@ final class EntityScripts {
         try {
             typeFunction = required("type");
             rebindFunction = required("rebind");
+            refusalFunction = required("refusal");
             componentsChangedFunction = required("componentsChanged");
             propsFunction = required("props");
             propFunction = required("prop");
@@ -217,6 +219,11 @@ final class EntityScripts {
                 @Override
                 public void running(String file) {
                     // The type takes the new version at its next use (current)
+                }
+
+                @Override
+                public String refusal(String file, IScriptRef value) {
+                    return refusalOf(file, value);
                 }
 
                 @Override
@@ -703,8 +710,9 @@ final class EntityScripts {
 
     /**
      * Brings a type to the version of its script, once the script was reloaded: its metatables find their methods in
-     * the new table, its callbacks are those of the new version. A version refused (a field with the name of a method
-     * of the entities) leaves the previous one in place, with a WARNING. Main thread.
+     * the new table, its callbacks are those of the new version. A version the entities refuse (a field with the name
+     * of a method of the entities) fails its reload and never comes here (refusalOf); one refused here all the same
+     * (a failure of the glue) leaves the previous one in place, with a WARNING. Main thread.
      *
      * @return true when a new version was taken
      */
@@ -790,6 +798,21 @@ final class EntityScripts {
         String warnings = call.isNone(3) ? null : call.string(3);
         boolean declares = call.bool(4);
         return new Type(call.ref(0), callbacks, null, warnings, declares, call.ref(5));
+    }
+
+    // Why the entities of this file, which run a version of it, would refuse the new one: the reload fails, so that
+    // they, the tweaks and the commands of the file all stay with the previous one. Null when they take it, or when
+    // no entity runs the file (a first version is refused at the first entity)
+    private String refusalOf(String file, IScriptRef value) {
+        for (ScriptType type : types.values()) {
+            if (type.script == null || !type.data.path().equals(file))
+                continue;
+            IScriptCall call = refusalFunction.call().arg(value).arg(file);
+            if (!call.invoke(1))
+                return service.lastError();
+            return call.isNone(0) ? null : call.string(0);
+        }
+        return null;
     }
 
     // A new version of the script of a type (glue.rebind): the type keeps its metatable (meta of the answer null)

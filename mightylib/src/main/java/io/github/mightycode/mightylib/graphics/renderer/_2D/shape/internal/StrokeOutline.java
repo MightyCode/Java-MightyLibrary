@@ -43,8 +43,9 @@ public final class StrokeOutline {
 
     /*
      * The outline of the stroke of every subpath of the lines at the half width (units of the lines): closed
-     * polylines to fill under NON_ZERO. A subpath of fewer than two different points has none, as in Stroker. Valid
-     * until the next call.
+     * polylines to fill under NON_ZERO. A dot (Polylines.isDot) has the outline of its two caps back to back, none
+     * when they are flat; any other subpath of fewer than two different points has none, as in Stroker. Valid until
+     * the next call.
      */
     public Polylines outline(Polylines lines, EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap,
                              float miterLimit, float halfWidth) {
@@ -58,6 +59,18 @@ public final class StrokeOutline {
         this.miterLimit = miterLimit;
         for (int subpath = 0; subpath < lines.subpathCount(); subpath++) {
             load(lines, subpath);
+            if (lines.isDot(subpath)) {
+                if (startCap == EStrokeCap.BUTT && endCap == EStrokeCap.BUTT)
+                    continue;
+                // A segment of length 0 with the direction of the dot
+                pointX[1] = pointX[0];
+                pointY[1] = pointY[0];
+                pointSmooth[1] = false;
+                directionX[0] = lines.directionX(subpath);
+                directionY[0] = lines.directionY(subpath);
+                length[0] = 0f;
+                count = 2;
+            }
             if (count < 2)
                 continue;
             if (closed) {

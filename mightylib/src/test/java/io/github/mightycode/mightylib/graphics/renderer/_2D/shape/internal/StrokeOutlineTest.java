@@ -70,6 +70,22 @@ class StrokeOutlineTest {
     }
 
     @Test
+    void aDotIsItsTwoCaps() {
+        Polylines dots = new Polylines();
+        dots.addDot(0, 0, 1, 0, 0);
+        dots.addDot(10, 0, 3, 4, 10);
+        assertEquals(0, area(dots, EStrokeJoin.MITER, EStrokeCap.BUTT, 1), 0);
+        assertEquals(2 * 4, area(dots, EStrokeJoin.MITER, EStrokeCap.SQUARE, 1), AREA_EPSILON);
+        assertEquals(2 * 2 * 16 * STEP_AREA, area(dots, EStrokeJoin.MITER, EStrokeCap.ROUND, 1), AREA_EPSILON);
+        // The square turned along the direction of its dot (3, 4): its corner at (0.6 - 0.8, 0.8 + 0.6)
+        Polylines edges = outline.outline(dots, EStrokeJoin.MITER, EStrokeCap.SQUARE, EStrokeCap.SQUARE, 4, 1);
+        boolean corner = false;
+        for (int i = edges.start(1); i < edges.start(1) + edges.pointCount(1); i++)
+            corner |= Math.hypot(edges.x(i) - 9.8, edges.y(i) - 1.4) < 1e-4;
+        assertTrue(corner, "the corner of the turned square");
+    }
+
+    @Test
     void theJoinsOfARightAngleBothWays() {
         // [0, 10] x [-1, 1] and [9, 11] x [0, 10] overlap on a unit square: 39, then the outer corner
         for (float[] corner : new float[][]{{0, 0, 10, 0, 10, 10}, {10, 10, 10, 0, 0, 0}}) {

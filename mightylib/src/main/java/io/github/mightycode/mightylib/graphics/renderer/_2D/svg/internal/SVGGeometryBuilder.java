@@ -600,8 +600,17 @@ public final class SVGGeometryBuilder {
     // Adds the polylines moved by the matrix, every subpath as it is
     private static void AppendMoved(Polylines from, Matrix3x2fc m, Polylines into) {
         for (int s = 0; s < from.subpathCount(); ++s) {
-            into.beginSubpath();
             int first = from.start(s);
+            if (from.isDot(s)) {
+                float x = from.x(first), y = from.y(first), dx = from.directionX(s), dy = from.directionY(s);
+                float movedX = m.m00() * dx + m.m10() * dy, movedY = m.m01() * dx + m.m11() * dy;
+                // Flattened along its direction: nothing to draw
+                if (movedX != 0f || movedY != 0f)
+                    into.addDot(m.m00() * x + m.m10() * y + m.m20(), m.m01() * x + m.m11() * y + m.m21(), movedX,
+                            movedY, from.distance(first));
+                continue;
+            }
+            into.beginSubpath();
             for (int i = first; i < first + from.pointCount(s); ++i) {
                 float x = from.x(i), y = from.y(i);
                 into.addPoint(m.m00() * x + m.m10() * y + m.m20(), m.m01() * x + m.m11() * y + m.m21(),

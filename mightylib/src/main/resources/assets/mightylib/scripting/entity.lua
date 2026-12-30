@@ -561,6 +561,12 @@ function glue.type(script, file)
     return { script = script, metas = {}, prototypes = {} }, mask, nil, warnings, declares, script
 end
 
+-- Why the entities of a script would refuse this version of it, nil when they take it
+function glue.refusal(script, file)
+    local _, failure = check(script, file)
+    return failure
+end
+
 -- A new version of the script of a type: its entities find their methods in it from now on (the metatables stay,
 -- the fields of the entities too). The bits of its callbacks, nil, the warnings, whether it declares components and
 -- the script; or 0 and why the version is refused (the type keeps the previous one)

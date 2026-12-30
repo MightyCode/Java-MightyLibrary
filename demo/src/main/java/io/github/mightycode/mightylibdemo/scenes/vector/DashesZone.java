@@ -18,7 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dashed strokes: moving along a circle, a polyline and a polygon, and an arrow in dashes.
+ * Dashed strokes: moving along a circle, a polyline (dashes and dots, of length 0 under round caps) and a polygon, and
+ * an arrow in dashes.
  */
 public final class DashesZone {
     // World units per second of the dashes moving along their line
@@ -46,7 +47,7 @@ public final class DashesZone {
     public void launch() {
         area.launch();
         area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 22)
-                .setText("Dashes moving along a circle, a polyline and a polygon; a dashed arrow");
+                .setText("Dashes moving along a circle, a polyline (with dots) and a polygon; a dashed arrow");
 
         VectorPath.Builder dashedCircle = new VectorPath.Builder();
         PathsZone.Circle(dashedCircle, 50, 50, 50, true);
@@ -63,7 +64,7 @@ public final class DashesZone {
         for (int i = 0; i < 6; ++i)
             points.add(new Vector2f(i * 30, (i % 2) * 50));
         movingPolyline.setPoints(points).setCap(EStrokeCap.ROUND);
-        movingPolyline.setDashes(16, 8, 2, 8);
+        movingPolyline.setDashes(16, 9, 0, 9);
         movingPolyline.setPosition(new Vector2f(area.x() + 200, area.y() + 100));
         style.stroke(movingPolyline, 5f, 2f, VectorStyle.STROKE);
         shapes.add(movingPolyline);

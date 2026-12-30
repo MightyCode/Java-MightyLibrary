@@ -22,6 +22,7 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
  * <p>
  * A smooth point (inside a flattened curve, {@link Polylines#isSmooth(int)}) follows the curve whatever the join asked:
  * a miter for a small turn, a round join for a sharper one (a tight curve or a cusp), never a bevel nor a long miter.
+ * A dot ({@link Polylines#isDot(int)}) has its two caps alone, nothing when they are flat.
  * Several polylines go into one geometry through a {@link StrokeGeometry.Builder}, without allocating per point.
  */
 @API(status = EXPERIMENTAL)
@@ -116,6 +117,13 @@ public final class Stroker {
             boolean closed = polylines.isClosed(subpath);
             into.ensurePoints(count + 1);
             int clean = 0;
+            if (polylines.isDot(subpath)) {
+                clean = addPoint(into, clean, polylines.x(first), polylines.y(first), false,
+                        polylines.distance(first));
+                new Line(into, clean, false, join, startCap, endCap, miterLimit)
+                        .buildDot(polylines.directionX(subpath), polylines.directionY(subpath));
+                continue;
+            }
             for (int i = first; i < first + count; i++)
                 clean = addPoint(into, clean, polylines.x(i), polylines.y(i), polylines.isSmooth(i),
                         polylines.distance(i));
@@ -362,6 +370,17 @@ public final class Stroker {
                 b.triangle(startLeft, startRight, endRight);
                 b.triangle(startLeft, endRight, endLeft);
             }
+        }
+
+        // The caps of a line of one point, back to back along the direction: no segment between them
+        void buildDot(float directionX, float directionY) {
+            b.directionX[0] = directionX;
+            b.directionY[0] = directionY;
+            b.distance = b.pointDistance[0];
+            if (startCap != EStrokeCap.BUTT)
+                cap(0, true);
+            if (endCap != EStrokeCap.BUTT)
+                cap(0, false);
         }
 
         private void cap(int segment, boolean atStart) {

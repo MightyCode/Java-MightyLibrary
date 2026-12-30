@@ -346,7 +346,8 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
     /**
      * Dashes the stroke: lengths alternating dash and gap, in the unit of the stroke (setStrokeUnit), an odd count
      * repeated once; no length for a solid stroke (the default). Each dash takes the caps of the line; on a closed
-     * line, the dash that reaches the start is joined to the first one. Lengths that sum to 0 draw the line solid.
+     * line, the dash that reaches the start is joined to the first one. A dash of length 0 is a dot with round caps, a
+     * square with square ones (nothing with flat ones). Lengths that sum to 0 draw the line solid.
      *
      * @throws IllegalArgumentException for a negative or non-finite length
      */
