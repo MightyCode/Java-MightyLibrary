@@ -26,7 +26,11 @@ this tick, never the one of the tick before. It counts in the units of its camer
    Between two ticks, a camera stuck to its target (or pushed by the edge of its dead zone) is drawn at the target as
    drawn plus its gap: give the target its [[api:ITarget2D#drawPosition(Vector2f)|drawPosition]] too (the
    drawn point of the body or the entity, [[api:Entity#drawPosition(Vector2f)|Entity.drawPosition]]); a target that
-   gives only `position` is shown at the state of the tick while its sprite moves on. A camera that smooths, waits
+   gives only `position` is shown at the state of the tick while its sprite moves on.
+   [[api:Entity#centerTarget()|Entity.centerTarget]] and [[api:ArcadeBody#centerTarget()|ArcadeBody.centerTarget]]
+   are such targets, ready to use, for the center of an entity or a body. They give a third point too,
+   [[api:ITarget2D#steadyPosition(Vector2f)|steadyPosition]], which a smoothed camera reads in a slow motion: a body
+   steps every few ticks there, and this point advances at each tick. A camera that smooths, waits
    in its dead zone or stops at a bound goes from its position of the last tick to the one of this tick, and holds
    where it is in a pause of its clock. Each axis does one or the other on its own: a player that runs and jumps
    stays still in width on the screen.
