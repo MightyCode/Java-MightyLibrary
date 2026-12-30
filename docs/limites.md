@@ -13,11 +13,6 @@ Priorité, en tête de chaque ligne (donnée à l'écriture, revue quand le syst
 - **[2]** : à prendre avec le point de `later.md` ou la demande d'un jeu qui touche son système : Historia ou Dualz la rencontrera avant sa sortie, ou elle se règle avant la première version publiée ; sans eux, elle ne gêne pas encore.
 - **[3]** : seulement si le besoin se montre (« si un jeu le demande », « si les mesures l'exigent » : autre genre de jeu, 3D, plusieurs moteurs ou fenêtres, mods, optimisation, macOS).
 
-## Temps (`architecture/temps.md`)
-- **[3]** **Vitesse d'une entité, particules déjà nées** (`Entity.setTimeScale`) : celles nées avant le premier changement de vitesse de leur flux finissent au temps du monde, celles d'un flux arrêté aussi.
-- **[3]** **Actions du planificateur non sauvegardées** (`Scheduler`, Java) : un `Runnable` ne s'écrit pas ; le jeu garde `ScheduledAction.remaining()` et redemande l'action au chargement (les attentes d'un script se sauvegardent : `self:after(s, "méthode", true)`).
-- **[3]** **Groupe de sons sur une autre horloge** (`ISoundGroup`, musique) : sa hauteur suit le temps du jeu, jamais une horloge fille (`SoundSettings.clock` n'existe que pour un son seul).
-
 ## Rejeux (`architecture/rejeux.md`)
 - **[3]** **Une seule scène** : une prise s'arrête au changement de scène (un chargement dure un nombre de ticks variable). Contournement : `replay previous`. Cible : une suite de prises, chacune rejouée après le chargement de la précédente.
 - **[3]** **Fenêtre principale seule** : entrées des autres fenêtres, seconds contextes et autres moteurs non enregistrés.
