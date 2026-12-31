@@ -152,6 +152,13 @@ public final class SwordFight {
     }
     // @end
 
+    // @start region=walls
+    /** No blow through a wall nor a closed door. */
+    public static void wallsStopTheBlows(EntityWorld world, ArcadeWorld2D physics) {
+        world.combat().setFilter(HitFilters.DEFAULT.and(HitFilters.NotThroughSolids(physics)));
+    }
+    // @end
+
     /** The body of an entity, for the tests. */
     static ArcadeBody bodyOf(Entity entity) {
         return entity.component(ArcadeBodyComponent.class).body();

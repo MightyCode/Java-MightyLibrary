@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * A world of arcade 2D physics: bodies ({@link ArcadeBody}) moved pixel by pixel against a grid
@@ -141,6 +142,8 @@ public final class ArcadeWorld2D {
     private final Vector2f debugPosition = new Vector2f();
     // A box of a cell read by fits, and the last box in units rounded to the pixels (right and bottom excluded)
     private final int[] fitBox = new int[4];
+    // The solids a line of crossesSolid may meet
+    private final List<ArcadeBody> lineSolids = new ArrayList<>();
     // The cells covered by the last box refused as too large, for the message
     private long fitCovered;
     private long boxLeft;
@@ -509,6 +512,88 @@ public final class ArcadeWorld2D {
         int right = (int) Math.min((long) left + body.width, Integer.MAX_VALUE);
         int bottom = (int) Math.min((long) top + body.height, Integer.MAX_VALUE);
         return !solver.anyBodyIn(left, top, right, bottom, mask, body);
+    }
+
+    /**
+     * Whether a straight line crosses something solid: it goes into a wall and comes out of it. A wall is a
+     * {@link EArcadeCell#SOLID} cell (its solid boxes when it has some) or a kinematic solid of the mask that is not
+     * one way (a closed door). What the line starts in or ends in is not crossed: a saw half in a wall, a target whose
+     * box is partly in the ground, the solid that asks. For a line of sight, or a blow stopped by the walls
+     * ({@code HitFilters.NotThroughSolids}). The actors and the {@link EArcadeCell#ONE_WAY} cells never count. Read
+     * on the thread of the steps, also from the listener. Allocation free; costs a test per pixel of the line.
+     * @param fromX x of the start, in units
+     * @param fromY y of the start, in units
+     * @param toX   x of the end, in units
+     * @param toY   y of the end, in units
+     * @param mask  the categories of the kinematic solids that count ({@link CollisionCategories#ALL_BITS} for all,
+     *              0 for the grid alone)
+     * @throws IllegalArgumentException if a position is not finite or is out of the pixels a body can have (an
+     *                                  {@code int})
+     */
+    public boolean crossesSolid(float fromX, float fromY, float toX, float toY, int mask) {
+        int x = linePixel(fromX);
+        int y = linePixel(fromY);
+        int endX = linePixel(toX);
+        int endY = linePixel(toY);
+        try {
+            solver.query(Math.min(x, endX), Math.min(y, endY), Math.max(x, endX) + 1, Math.max(y, endY) + 1, mask,
+                    null, lineSolids);
+            for (int i = lineSolids.size() - 1; i >= 0; --i) {
+                ArcadeBody body = lineSolids.get(i);
+                if (body.role() != EArcadeRole.KINEMATIC || body.oneWay)
+                    lineSolids.remove(i);
+            }
+            if (grid == null && lineSolids.isEmpty())
+                return false;
+
+            // From pixel to pixel by their sides, never by a corner: no way between two cells that touch by a corner
+            long width = Math.abs((long) endX - x);
+            long height = Math.abs((long) endY - y);
+            int stepX = endX > x ? 1 : -1;
+            int stepY = endY > y ? 1 : -1;
+            long movedX = 0;
+            long movedY = 0;
+            boolean wasFree = false;
+            boolean entered = false;
+            while (true) {
+                if (!isSolidPixel(x, y)) {
+                    if (entered)
+                        return true;
+                    wasFree = true;
+                } else if (wasFree) {
+                    entered = true;
+                }
+                if (movedX == width && movedY == height)
+                    return false;
+                if (movedY == height || (movedX < width && (1 + 2 * movedX) * height < (1 + 2 * movedY) * width)) {
+                    x += stepX;
+                    ++movedX;
+                } else {
+                    y += stepY;
+                    ++movedY;
+                }
+            }
+        } finally {
+            lineSolids.clear();
+        }
+    }
+
+    // The pixel that holds this coordinate in units, before the last one a body can have (a box of one pixel there)
+    private int linePixel(float units) {
+        double pixel = Math.floor((double) units * pixelsPerUnit);
+        if (!(pixel >= Integer.MIN_VALUE && pixel < Integer.MAX_VALUE))
+            throw new IllegalArgumentException("Position not finite or out of the pixels of a body: " + units);
+        return (int) pixel;
+    }
+
+    // In a solid cell, or in one of the solids kept by crossesSolid
+    private boolean isSolidPixel(int x, int y) {
+        for (int i = 0; i < lineSolids.size(); ++i) {
+            ArcadeBody body = lineSolids.get(i);
+            if (x >= body.x && x < (long) body.x + body.width && y >= body.y && y < (long) body.y + body.height)
+                return true;
+        }
+        return fitPixels(x, y, x + 1L, y + 1L) == FIT_BLOCKED;
     }
 
     private void requireOwn(ArcadeBody body) {
@@ -1262,6 +1347,19 @@ public final class ArcadeWorld2D {
         public ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width,
                                    float height) {
             return new ArcadeBody(world, role, x, y, width, height);
+        }
+
+        @Override
+        public void keepEvents(ArcadeBody body, BooleanSupplier wanted) {
+            body.eventsWanted = wanted;
+            if (wanted == null)
+                body.keptEvents = null;
+        }
+
+        @Override
+        public void tellEvents(ArcadeBody body, IArcadeListener listener) {
+            if (body.keptEvents != null)
+                body.keptEvents.tellKept(listener);
         }
     }
 }

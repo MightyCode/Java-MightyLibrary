@@ -493,7 +493,8 @@ class ScriptComponentTest {
         IllegalArgumentException undeclared = assertThrows(IllegalArgumentException.class,
                 () -> script.call("pull"));
         assertTrue(undeclared.getMessage().contains("declared: init, update, draw, onSignal, onAnimationEvent, "
-                + "onAnimationEnd, onHit, onHitLanded, onRoutePoint, onRemoved, onReload, onPoke, onTap"), undeclared.getMessage());
+                + "onAnimationEnd, onHit, onHitLanded, onRoutePoint, onBodyHit, onLand, onLeaveGround, onCrush, "
+                + "onEmbed, onRemoved, onReload, onPoke, onTap"), undeclared.getMessage());
         assertNotNull(script.function("onPokd"), "any function of the script by function(name)");
     }
 

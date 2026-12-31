@@ -99,8 +99,16 @@ The categories are enough for most games. For the rest, give the world of your e
 [[example:SwordFight#filter]]
 
 [[api:HitFilters#DEFAULT]] is what the engine uses: the categories, nothing between an entity and what it carries
-([[api:Entity#attachTo|attachTo]]), nothing against an invincible target. Start from it and add your rules: the
-engine does not know the walls, a blow through a wall is a filter of yours.
+([[api:Entity#attachTo|attachTo]]), nothing against an invincible target. Start from it and add your rules.
+
+By default a sword reaches a target behind a wall: the boxes overlap. When the bodies of your game are in an
+[arcade physics](arcade-physics.md) world, one more filter stops the blows at its walls and its closed doors:
+
+[[example:SwordFight#walls]]
+
+[[api:HitFilters#NotThroughSolids]] looks at the line from the center of the attacker to the place where the two boxes
+meet. One-way platforms and actors stop nothing, and an attacker half in a wall, like a saw, still hits what is out
+of it.
 
 ## In Lua
 

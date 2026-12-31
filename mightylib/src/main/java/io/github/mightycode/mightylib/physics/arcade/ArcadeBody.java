@@ -6,6 +6,7 @@ import org.joml.Vector2f;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * An axis-aligned box of an {@link ArcadeWorld2D}, created by its world: an actor moved by the physics
@@ -66,6 +67,11 @@ public final class ArcadeBody {
 
     private Object userData;
     private String name;
+
+    // Whether its owner (the component of an entity) wants its events now, asked at each of them, null without owner
+    // that listens; those kept until the owner reads them, null before the first
+    BooleanSupplier eventsWanted;
+    ArcadeEvents keptEvents;
 
     // Settings of the collisions between bodies: bits of CollisionCategories this body is, and sees as blocking
     int categories;

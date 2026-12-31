@@ -252,6 +252,20 @@ public final class EngineEntityScripting {
                         .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER))
                 .callback(RouteDeclaration.CALLBACK, ScriptSignature.of("The entity reached a point of its route "
                         + "(self.route), during its update").argument("point", EScriptType.INTEGER))
+                .callback(BodyCallbacks.HIT, ScriptSignature.of("The body of the entity (an actor) ran into a "
+                                + "tile or another body that it did not touch, during the update of the entity after "
+                                + "the step (onHit is a blow of a hitbox)")
+                        .argument("side", EScriptType.STRING).argument("speed", EScriptType.NUMBER)
+                        .optional("other", EScriptType.ENTITY))
+                .callback(BodyCallbacks.LAND, ScriptSignature.of("The body of the entity touches the ground and did "
+                        + "not before, also at its first step"))
+                .callback(BodyCallbacks.LEAVE_GROUND, ScriptSignature.of("The body of the entity no longer touches "
+                        + "the ground: a jump, a fall, the ground gone"))
+                .callback(BodyCallbacks.CRUSH, ScriptSignature.of("A kinematic solid crushed the body of the entity "
+                                + "against what it cannot cross, and goes on through it")
+                        .optional("solid", EScriptType.ENTITY))
+                .callback(BodyCallbacks.EMBED, ScriptSignature.of("The body of the entity is caught in the solid "
+                        + "tiles and was not before (self.body:isEmbedded)"))
                 .callback("onRemoved", ScriptSignature.of("The entity leaves its world"))
                 .callback("onReload", ScriptSignature.of("The script was reloaded: the entity keeps its fields and "
                         + "runs the new version from now on, before its next update (init is not run again)"));

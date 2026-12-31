@@ -190,7 +190,7 @@ whether something stopped it: a patrol given by your code. A script declares the
 
 ## Queries
 
-The world answers two questions about a box, between the steps or from the listener at the end of a step:
+The world answers questions about a box or a line, between the steps or from the listener at the end of a step:
 
 - [[api:ArcadeWorld2D#fits|fits(x, y, width, height)]]: does the box overlap a solid tile, or a solid box of a tile?
   One-way tiles and the bodies do not count. [[api:ArcadeWorld2D#fits|fits(body)]] asks the same for a body where it
@@ -200,7 +200,10 @@ The world answers two questions about a box, between the steps or from the liste
   ([[api:CollisionCategories#ALL_BITS|CollisionCategories.ALL_BITS]] for all of them, a body without category never
   is), `exclude` is never found (`null` for none);
   [[api:ArcadeWorld2D#bodiesOverlapping|bodiesOverlapping(body, mask, out)]] takes the box of a body, the body itself
-  left out.
+  left out;
+- [[api:ArcadeWorld2D#crossesSolid|crossesSolid(fromX, fromY, toX, toY, mask)]]: does the line go through a wall, a
+  solid tile or a kinematic solid of the mask? An enemy sees the player when the line between them crosses nothing.
+  The matter in which the line starts or ends does not count, nor do the one-way tiles and the actors.
 
 The boxes are rounded to the pixels as a body would be, and a body that only touches the box is not in it. The bodies
 found go into a list of yours, cleared first, in the order of the world: kept by the game, it allocates nothing at
@@ -231,6 +234,12 @@ world.setListener(new IArcadeListener() {
 Its methods `onHit` (a side hits a tile or a body), `onLand`, `onLeaveGround` and `onCrush` are called at the end of
 the step, in order; they may change, add or remove bodies. A solid that must stop instead of crushing an actor
 ([[api:ArcadeBody#setIncompressible|setIncompressible(true)]] on the actor: a heavy block) stops before it.
+
+An entity can listen to its own body alone: give the same kind of listener to its component
+([[api:ArcadeBodyComponent#setListener|setListener]]). It is called during the update of the entity, after the steps,
+where it may do anything, moving the body at once included. The script of an entity is told the same way, by its
+callbacks `onBodyHit`, `onLand`, `onLeaveGround`, `onCrush` and `onEmbed`
+([Entity scripts](entity-scripts.md#declare-a-body)).
 
 ## When the grid changes under a body
 
@@ -319,7 +328,7 @@ group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-val
 ## Not there yet
 
 Slopes, masses (a heavy crate pushed slower), the speed a platform gives to a body that jumps from it, trigger zones
-(told when a body enters and leaves), queries by a ray or a point, and rigid bodies that turn are not part of the
+(told when a body enters and leaves), a ray that tells what it hits, and rigid bodies that turn are not part of the
 arcade physics today.
 
 ## See also

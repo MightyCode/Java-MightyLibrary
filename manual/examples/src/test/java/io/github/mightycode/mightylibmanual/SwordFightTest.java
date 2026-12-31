@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
@@ -16,6 +17,39 @@ import static org.junit.jupiter.api.Assertions.*;
 // game
 class SwordFightTest {
     private static final float TICK = 1 / 60f;
+
+    @Test
+    void aClosedDoorStopsTheSword() {
+        try (TestEngine engine = MightyTest.headless(SwordFight.config()
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            engine.run(() -> {
+                ArcadeWorld2D physics = new ArcadeWorld2D("fight").setPixelsPerUnit(16);
+                EntityWorld world = SwordFight.room(physics);
+                SwordFight.Knight knight = new SwordFight.Knight(physics, 5);
+                SwordFight.Slime slime = new SwordFight.Slime(physics, "slime", 6.5f);
+                // Between the two: the knight ends at 6, the slime begins at 6.5
+                ArcadeBody door = physics.createKinematic(6.125f, 2, 0.25f, 2);
+                world.add(knight);
+                world.add(slime);
+                SwordFight.wallsStopTheBlows(world, physics);
+                world.update(0);
+                knight.strike();
+                physics.step(TICK);
+                world.update(TICK);
+                assertEquals(0, slime.damageTaken(), "behind the door");
+
+                physics.remove(door);
+                knight.strike();
+                physics.step(TICK);
+                world.update(TICK);
+                assertEquals(2, slime.damageTaken(), "the door is open");
+                world.clear();
+                world.unregister();
+                physics.unregister();
+            });
+            assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
 
     @Test
     void aFilterOfTheGameRefusesAHit() {

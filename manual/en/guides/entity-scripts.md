@@ -56,6 +56,10 @@ added a [[api:ScriptComponent]] itself.
 | `onHit(self, attacker, damage, attack, dx, dy)` | a hitbox hit this entity ([Declaring a hitbox and a hurtbox](#declaring-a-hitbox-and-a-hurtbox)) |
 | `onHitLanded(self, target, damage, attack, dx, dy)` | the hitbox of this entity hit another one |
 | `onRoutePoint(self, point)` | the entity reached a point of its route, from 1 ([Follow a route](#follow-a-route)) |
+| `onBodyHit(self, side, speed, other)` | the body of the entity ran into a tile or another body ([Declare a body](#declare-a-body)) |
+| `onLand(self)`, `onLeaveGround(self)` | its body touches the ground, or no longer does |
+| `onCrush(self, solid)` | a kinematic solid crushed its body |
+| `onEmbed(self)` | its body is caught in the solid tiles |
 | `onReload(self)` | a new version of the script was loaded, before the next `update` ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
 
 The engine calls only the callbacks the script defines. A script that defines no `update` costs nothing per tick.
@@ -219,6 +223,25 @@ and whether something stopped it: the thief turns back at a wall. A kinematic bo
 An enemy moved by its velocity turns back at a wall, a closed door or an edge by asking its body, `side` being
 `"left"` or `"right"`: `if body:isOnGround() and (body:isOnWall(side) or not body:hasGroundAhead(side)) then`.
 Without a side, `isOnWall()` answers for both. A step within its `stepHeight` does not turn it back.
+
+What happens to the body of an actor calls the script once, during the update of the entity that follows:
+
+```lua
+function Crate:onBodyHit(side, speed, other)
+    -- side: "left", "right", "top" or "bottom"; other: the entity hit, nil for a tile
+    if side == "bottom" and speed > 12 then
+        self:burst("dust", 0.5, 1)
+    end
+end
+
+function Crate:onCrush(solid)
+    self:destroy()
+end
+```
+
+`onBodyHit` tells the speed before the shock, in units per second; `onLand` follows it when the body lands. It is not
+`onHit`, a blow of a hitbox. An entity out of the active area is told nothing: when it comes back, it reads the state
+of its body (`isOnGround`, `isEmbedded`). The callbacks also work with a body your Java code gave the entity.
 
 A mistake in `components` (a field or a category unknown, a value of the wrong type, no physics world, a body that
 your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can
