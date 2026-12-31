@@ -21,6 +21,10 @@ The image is drawn by `setVirtualScene()`, before the world, with the camera of 
 as every scene does. A text or a HUD drawn with the screen camera ([[api:Scene#screenCamera2D|screenCamera2D()]]) is
 never lit: the lighting belongs to the camera of the world.
 
+The image has the size of the picture of your game, in virtual pixels: the light and its shadows are made of the same
+large pixels as your art. They stay so, and stay stuck to the world, when the view
+[scrolls by screen pixels](pixel-perfect-display.md#scrolling-by-screen-pixels).
+
 ## Point lights
 
 - Its color is given in sRGB, like the colors of your sprites; the engine adds the lights in linear values, so two
