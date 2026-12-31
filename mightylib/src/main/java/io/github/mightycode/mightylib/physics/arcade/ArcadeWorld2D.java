@@ -926,6 +926,7 @@ public final class ArcadeWorld2D {
         body.index = bodies.size();
         bodies.add(body);
         solver.moved(body);
+        zones.added(body);
         // Drawn where it is put, not from where it was taken out
         body.resetInterpolation();
     }
@@ -1569,6 +1570,9 @@ public final class ArcadeWorld2D {
 
         @Override
         public JSONArray describeZones(ArcadeWorld2D world) { return world.describeZones(); }
+
+        @Override
+        public boolean isUnreadByZones(ArcadeBody body) { return body.world().zones.isUnread(body); }
 
         @Override
         public ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width,

@@ -146,6 +146,8 @@ public final class ArcadeBody {
     // Zones of the world whose content lists this body, mark of the comparisons of ArcadeZones
     int zoneCount;
     int zoneMark;
+    // The reading of the zones after which it was put in the world (ArcadeZones)
+    long addedAtReading;
 
     ArcadeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height) {
         this.world = world;

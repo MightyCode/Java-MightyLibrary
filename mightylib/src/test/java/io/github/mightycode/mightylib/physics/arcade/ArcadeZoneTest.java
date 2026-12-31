@@ -155,6 +155,32 @@ class ArcadeZoneTest {
     }
 
     @Test
+    void aZoneEmptiedThenBackDuringTheStepSaysNothing() {
+        ArcadeZone zone = zone("z", 0, 0, 50, 50);
+        ArcadeZone other = zone("other", 0, 0, 50, 50);
+        ArcadeBody a = actor("a", 0, 0);
+        step();
+
+        // By the listener of the bodies, once the zones are read: they are empty until the next step
+        world.createKinematic(0, 8, 50, 8);
+        world.setGravity(0, 60);
+        world.setListener(new IArcadeListener() {
+            @Override
+            public void onLand(ArcadeBody body) {
+                zone.setEnabled(false).setEnabled(true);
+                world.remove(other);
+                world.add(other);
+                events.add("land");
+            }
+        });
+        assertEquals(List.of("land"), step());
+        assertTrue(zone.isEmpty());
+        assertEquals(List.of(), step());
+        assertTrue(zone.contains(a));
+        assertTrue(other.contains(a));
+    }
+
+    @Test
     void disabledItIsEmptyAndItsExitsAreTold() {
         ArcadeZone zone = zone("z", 0, 0, 50, 50);
         ArcadeBody a = actor("a", 0, 0);

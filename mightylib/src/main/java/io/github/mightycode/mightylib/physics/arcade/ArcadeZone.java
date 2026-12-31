@@ -6,7 +6,6 @@ import org.joml.Vector2f;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * A box of an {@link ArcadeWorld2D} that notices the bodies in it and blocks nothing: a deadly room, the exit of a
@@ -25,6 +24,8 @@ public final class ArcadeZone {
     private final ArcadeWorld2D world;
     boolean inWorld;
     private boolean enabled = true;
+    // Whether a step read its content since it was put in the world or enabled: empty until then
+    boolean contentRead;
 
     // Box in physics pixels: its place, or its offset from the top left corner of the body it is attached to
     private int x;
@@ -268,6 +269,7 @@ public final class ArcadeZone {
             dropExcludedSet();
         for (int i = 0; i < inside.size(); ++i)
             ++inside.get(i).zoneCount;
+        contentRead = true;
     }
 
     private void dropExcludedSet() {

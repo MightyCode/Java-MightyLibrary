@@ -15,6 +15,8 @@ final class ArcadeZones {
     private int mark;
     // Bodies that left the content of a zone other than by its reading
     private int dropped;
+    // Counts the readings: a body added since the last one is in no content yet (ArcadeBody.addedAtReading)
+    private long readings;
 
     // The exits then the entries being told
     private ArcadeZone[] eventZones = new ArcadeZone[16];
@@ -41,6 +43,17 @@ final class ArcadeZones {
             --zone.inside.get(i).zoneCount;
         dropped += zone.inside.size();
         zone.inside.clear();
+        zone.contentRead = false;
+    }
+
+    // A body put in the world
+    void added(ArcadeBody body) {
+        body.addedAtReading = readings;
+    }
+
+    // Whether no content can list this body yet, wherever it is: in the world since the last reading only
+    boolean isUnread(ArcadeBody body) {
+        return body.inWorld && body.addedAtReading == readings;
     }
 
     // A body taken out of the world
@@ -54,6 +67,7 @@ final class ArcadeZones {
     }
 
     void read(ArcadeSolver solver) {
+        ++readings;
         for (int i = 0; i < zones.size(); ++i) {
             ArcadeZone zone = zones.get(i);
             if (zone.isEnabled())
@@ -64,18 +78,23 @@ final class ArcadeZones {
     // The exits of every zone, then the entries
     void tell() {
         for (int i = 0; i < zones.size(); ++i) {
-            if (zones.get(i).listener != null)
+            if (isTold(zones.get(i)))
                 collectExits(zones.get(i));
         }
         if (eventCount > 0)
             tellExits();
 
         for (int i = 0; i < zones.size(); ++i) {
-            if (zones.get(i).listener != null)
+            if (isTold(zones.get(i)))
                 collectEntries(zones.get(i));
         }
         if (eventCount > 0)
             tellEntries();
+    }
+
+    // Not one emptied then put back or enabled by a listener of this step: what it holds is not known yet
+    private static boolean isTold(ArcadeZone zone) {
+        return zone.listener != null && (zone.contentRead || !zone.isEnabled());
     }
 
     // Moves the bodies no longer in the zone from those told to the events
