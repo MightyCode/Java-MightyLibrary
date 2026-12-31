@@ -27,7 +27,7 @@ public final class BodyCallbacks {
         try {
             IScriptCall call = script.call(HIT);
             if (call != null)
-                invoke(call.arg(NameOf(side)).arg((double) speed), table);
+                invoke(call.arg(SideName(side)).arg((double) speed), table);
         } finally {
             release(table);
         }
@@ -86,8 +86,8 @@ public final class BodyCallbacks {
             table.release();
     }
 
-    // The names a script gives to body:isOnWall
-    private static String NameOf(EArcadeSide side) {
+    // The name of a side for the scripts: onBodyHit, body:isOnWall, physics.rayCast
+    public static String SideName(EArcadeSide side) {
         switch (side) {
             case LEFT:
                 return "left";

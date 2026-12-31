@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.BodyCallbacks;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.ScriptTiles;
 import io.github.mightycode.mightylib.entities.internal.SoundNodes;
@@ -19,6 +20,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.options.internal.ScriptOptions;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRayHit;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.saves.internal.ScriptSaves;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -128,6 +130,8 @@ public final class EngineScriptModules {
     private final List<Entity> found = new ArrayList<>();
     // The bodies found by physics.bodiesIn, during its call
     private final List<ArcadeBody> bodies = new ArrayList<>();
+    // What physics.rayCast met
+    private final ArcadeRayHit hit = new ArcadeRayHit();
     // The inputs the module input reads: those of the current view, unless a test gives its own
     private final Supplier<IInputManager> inputs;
     private final ISounds sounds;
@@ -314,6 +318,15 @@ public final class EngineScriptModules {
                                 .optional("category3", EScriptType.SYMBOL).optional("category4", EScriptType.SYMBOL)
                                 .returns("entities", EScriptType.ENTITIES),
                         this::bodiesIn)
+                .function("bodiesAt", ScriptSignature.of("The entities whose arcade body holds the point (units), as "
+                                + "physics.bodiesIn: the caller and the bodies without entity left out; up to "
+                                + QUERY_CATEGORIES + " names of collision categories looked for, all of them without "
+                                + "any")
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
+                                .optional("category", EScriptType.SYMBOL).optional("category2", EScriptType.SYMBOL)
+                                .optional("category3", EScriptType.SYMBOL).optional("category4", EScriptType.SYMBOL)
+                                .returns("entities", EScriptType.ENTITIES),
+                        this::bodiesAt)
                 .function("fits", ScriptSignature.of("Whether the area (units) overlaps no solid cell of the grid of "
                                 + "the physics world of the calling entity, nor a solid box of a cell: one-way cells "
                                 + "and the bodies are ignored, true without a grid")
@@ -341,14 +354,29 @@ public final class EngineScriptModules {
                                 .returns("crosses", EScriptType.BOOLEAN),
                         call -> {
                             ArcadeWorld2D physics = physics(call);
-                            int mask = categoryMask(call, physics, "physics.crossesSolid");
+                            int mask = categoryMask(call, 4, physics, "physics.crossesSolid");
                             try {
                                 call.result(physics.crossesSolid((float) call.number(0), (float) call.number(1),
                                         (float) call.number(2), (float) call.number(3), mask));
                             } catch (IllegalArgumentException e) {
                                 throw new ScriptException("physics.crossesSolid: " + e.getMessage());
                             }
-                        });
+                        })
+                .function("rayCast", ScriptSignature.of("The first thing a ray meets between two points (units) of "
+                                + "the physics world of the calling entity, all nil when it meets nothing: a solid "
+                                + "cell of the grid, or a body, never the one of the caller; what the ray starts in "
+                                + "and what is one-way are not met; up to " + QUERY_CATEGORIES + " names of collision "
+                                + "categories of the bodies that stop it, all of them without any. Gives the point "
+                                + "hit, the side of what is hit (left, right, top, bottom), and its entity (nil for "
+                                + "the grid or a body without entity)")
+                                .argument("fromX", EScriptType.NUMBER).argument("fromY", EScriptType.NUMBER)
+                                .argument("toX", EScriptType.NUMBER).argument("toY", EScriptType.NUMBER)
+                                .optional("category", EScriptType.SYMBOL).optional("category2", EScriptType.SYMBOL)
+                                .optional("category3", EScriptType.SYMBOL).optional("category4", EScriptType.SYMBOL)
+                                .returnsOptional("x", EScriptType.NUMBER).returnsOptional("y", EScriptType.NUMBER)
+                                .returnsOptional("side", EScriptType.STRING)
+                                .returnsOptional("entity", EScriptType.ENTITY),
+                        this::rayCast);
     }
 
     // The physics world of the world of the calling entity
@@ -368,12 +396,12 @@ public final class EngineScriptModules {
         return component != null && !component.parts().isEmpty();
     }
 
-    // The bits of the names of categories given after the four numbers of a query, all of them without any
-    private static int categoryMask(IHostCall call, ArcadeWorld2D physics, String function) {
+    // The bits of the names of categories given from this argument, all of them without any
+    private static int categoryMask(IHostCall call, int first, ArcadeWorld2D physics, String function) {
         CollisionCategories categories = physics.collisionCategories();
         int mask = 0;
         boolean named = false;
-        for (int index = 4; index < 4 + QUERY_CATEGORIES; ++index) {
+        for (int index = first; index < first + QUERY_CATEGORIES; ++index) {
             if (!call.has(index))
                 continue;
             String name = call.service().symbolName(call.symbol(index));
@@ -388,20 +416,61 @@ public final class EngineScriptModules {
 
     private void bodiesIn(IHostCall call) {
         ArcadeWorld2D physics = physics(call);
-        Entity caller = ScriptComponent.callingEntity(call);
-        ArcadeBodyComponent own = caller.component(ArcadeBodyComponent.class);
-        int mask = categoryMask(call, physics, "physics.bodiesIn");
+        int mask = categoryMask(call, 4, physics, "physics.bodiesIn");
+        try {
+            physics.bodiesIn((float) call.number(0), (float) call.number(1), (float) call.number(2),
+                    (float) call.number(3), mask, ownBody(call), bodies);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("physics.bodiesIn: " + e.getMessage());
+        }
+        giveEntities(call);
+    }
 
-        bodies.clear();
+    private void bodiesAt(IHostCall call) {
+        ArcadeWorld2D physics = physics(call);
+        int mask = categoryMask(call, 2, physics, "physics.bodiesAt");
+        try {
+            physics.bodiesAt((float) call.number(0), (float) call.number(1), mask, ownBody(call), bodies);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("physics.bodiesAt: " + e.getMessage());
+        }
+        giveEntities(call);
+    }
+
+    private void rayCast(IHostCall call) {
+        ArcadeWorld2D physics = physics(call);
+        int mask = categoryMask(call, 4, physics, "physics.rayCast");
+        boolean met;
+        try {
+            met = physics.rayCast((float) call.number(0), (float) call.number(1), (float) call.number(2),
+                    (float) call.number(3), mask, ownBody(call), hit);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("physics.rayCast: " + e.getMessage());
+        }
+        if (!met) {
+            for (int index = 0; index < 4; ++index)
+                call.resultNone();
+            return;
+        }
+        Object data = hit.body() == null ? null : hit.body().userData();
+        hit.clear();
+        call.result(hit.x());
+        call.result(hit.y());
+        call.result(BodyCallbacks.SideName(hit.side()));
+        ScriptComponent.result(call, data instanceof Entity ? (Entity) data : null);
+    }
+
+    // The body of the calling entity, null without one
+    private static ArcadeBody ownBody(IHostCall call) {
+        ArcadeBodyComponent own = ScriptComponent.callingEntity(call).component(ArcadeBodyComponent.class);
+        return own != null ? own.body() : null;
+    }
+
+    // The entities of the bodies a query found, but the calling one
+    private void giveEntities(IHostCall call) {
+        Entity caller = ScriptComponent.callingEntity(call);
         found.clear();
         try {
-            try {
-                physics.bodiesIn((float) call.number(0), (float) call.number(1), (float) call.number(2),
-                        (float) call.number(3), mask,
-                        own != null ? own.body() : null, bodies);
-            } catch (IllegalArgumentException e) {
-                throw new ScriptException("physics.bodiesIn: " + e.getMessage());
-            }
             for (int index = 0; index < bodies.size(); ++index) {
                 Object data = bodies.get(index).userData();
                 // Once for a body of several boxes, whose parts are bodies of the same entity
