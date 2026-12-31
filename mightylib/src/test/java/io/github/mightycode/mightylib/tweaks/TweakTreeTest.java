@@ -65,7 +65,7 @@ class TweakTreeTest {
         assertEquals(List.of("treedemo:crates.physics.friction"), ids(tree.find("treedemo:crates.physics")));
         assertEquals(2, crates.depth(), "Settings > treedemo > crates");
 
-        assertEquals(List.of("world", "world#2", "entities"), paths(tree.objects().children()));
+        assertEquals(List.of("entities", "world", "world#2"), paths(tree.objects().children()), "by name");
         assertSame(world2, tree.find("world#2").group());
         assertEquals(List.of("world#2.gravity"), ids(tree.find("world#2")));
         assertEquals(List.of("world#2.debug.draw"), ids(tree.find("world#2.debug")));
@@ -100,6 +100,21 @@ class TweakTreeTest {
         assertEquals(List.of("treeorder:zeta", "treeorder:alpha"), paths(tree.find("treeorder:").children()),
                 "not sorted: the order of declaration");
         assertEquals(List.of("treeorder:zeta.count", "treeorder:zeta.size"), ids(tree.find("treeorder:zeta")));
+    }
+
+    // The scripts of a scene create theirs in another order when it is loaded again
+    @Test
+    void theGroupsAreByNameWhateverTheOrderOfTheirCreation() {
+        List<TweakGroup> kept = new ArrayList<>();
+        for (String name : new String[]{"turret", "lever", "player"})
+            kept.add(Tweaks.group(name));
+        for (int i = 0; i < 10; ++i)
+            kept.add(Tweaks.group("lever"));
+        kept.forEach(group -> group.intValue("count", 1));
+        tree.update();
+        List<String> names = paths(tree.objects().children());
+        assertEquals(List.of("lever", "lever#2", "lever#3"), names.subList(0, 3));
+        assertEquals(List.of("lever#10", "lever#11", "player", "turret"), names.subList(9, 13), "numbers, not texts");
     }
 
     @Test
