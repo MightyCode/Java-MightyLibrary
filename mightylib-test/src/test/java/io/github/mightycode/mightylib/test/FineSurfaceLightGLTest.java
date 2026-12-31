@@ -29,15 +29,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The 2D lighting and the cutout on a surface as fine as the window (a factor 2, FineSurfaceGLTest): at rest, the image
- * of the virtual surface, pixel for pixel (a light with a shadow, an ambient zone, the dither, a wall cut by a circle,
+ * of the virtual surface, to a level (a light with a shadow, an ambient zone, the dither, a wall cut by a circle,
  * the debug views); a view moved by a window pixel keeps the cut and the light stuck to the wall, whatever its zoom and
  * its rotation, the glow in the air with it; their images follow the window.
  */
 @MightySceneTest(config = FineSurfaceGLTest.Config.class)
 class FineSurfaceLightGLTest {
     private static final int WIDTH = 480, HEIGHT = 270, LEFT = 20, TOP = 30, FACTOR = 2;
-    // Levels of a channel: once the view moved by a whole pixel, the light of a place is computed at another pixel of
-    // its image
+    // Levels of a channel: once the view moved by a whole pixel, or the image has its margin, the light of a place is
+    // computed at another pixel of its image, and rounded otherwise by some cards (llvmpipe)
     private static final int TOLERANCE = 1;
 
     public static final class LitScene extends Scene {
@@ -192,7 +192,7 @@ class FineSurfaceLightGLTest {
         assertEquals(WIDTH + 2, scene.lighting.imageWidth(), "the light in virtual pixels, and its margin");
         assertEquals(HEIGHT + 2, scene.lighting.imageHeight());
         assertEquals(WIDTH * FACTOR, scene.cutout.getImage().getWidth(), "the cutout in pixels of the surface");
-        assertSameImage(virtual, fine);
+        assertSameImage(virtual, fine, TOLERANCE);
     }
 
     @Test
@@ -200,11 +200,11 @@ class FineSurfaceLightGLTest {
         LitScene scene = start(runner);
         scene.cutout.setShowImage(true);
         assertSameImage(capture(runner, scene, ESurfaceResolution.VIRTUAL),
-                capture(runner, scene, ESurfaceResolution.WINDOW));
+                capture(runner, scene, ESurfaceResolution.WINDOW), TOLERANCE);
         scene.cutout.setShowImage(false);
         scene.lighting.setShowOcclusion(true);
         assertSameImage(capture(runner, scene, ESurfaceResolution.VIRTUAL),
-                capture(runner, scene, ESurfaceResolution.WINDOW));
+                capture(runner, scene, ESurfaceResolution.WINDOW), TOLERANCE);
     }
 
     // Half a virtual pixel: the wall and its hole move together
@@ -405,7 +405,7 @@ class FineSurfaceLightGLTest {
         scene.renderFirst = true;
         for (ESurfaceResolution resolution : ESurfaceResolution.values()) {
             scene.context().setSurfaceResolution(resolution);
-            assertSameImage(settled, runner.capture());
+            assertSameImage(settled, runner.capture(), TOLERANCE);
         }
 
         // Between two virtual pixels
@@ -437,7 +437,7 @@ class FineSurfaceLightGLTest {
         CapturedImage fine = capture(runner, scene, ESurfaceResolution.WINDOW);
         assertEquals(WIDTH / 2 + 2, scene.lighting.imageWidth());
         assertEquals(WIDTH * FACTOR, scene.cutout.getImage().getWidth());
-        assertSameImage(virtual, fine);
+        assertSameImage(virtual, fine, TOLERANCE);
 
         setVirtualSize(scene, WIDTH, HEIGHT);
         runner.frames(2);
