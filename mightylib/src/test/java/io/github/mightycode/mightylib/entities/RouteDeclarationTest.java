@@ -300,5 +300,16 @@ class RouteDeclarationTest {
         assertNotSame(route, platform.component(RouteComponent.class));
         assertFalse(platform.component(RouteComponent.class).isRunning(), "stopped by the script");
         assertEquals(5, platform.component(RouteComponent.class).progress(), EPSILON);
+
+        // What the new version says of its start wins
+        write("platform", "speed = 3, wait = 2, autoStart = true");
+        fixture.reload("platform");
+        fixture.world.update(0);
+        assertTrue(platform.component(RouteComponent.class).isRunning());
+        assertEquals(5, platform.component(RouteComponent.class).progress(), EPSILON);
+        write("platform", "speed = 3, wait = 2, start = 2");
+        fixture.reload("platform");
+        fixture.world.update(0);
+        assertEquals(6, platform.component(RouteComponent.class).progress(), EPSILON, "the second point");
     }
 }

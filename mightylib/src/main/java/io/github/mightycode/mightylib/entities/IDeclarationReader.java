@@ -21,7 +21,7 @@ public interface IDeclarationReader {
      * component declared is then made again, and would start from its declaration alone (a light the script had
      * turned off, lit again). Called before the previous components leave the entity: what a component loses when it
      * is removed is read here. Kept across the versions refused, until one is accepted; dropped if that one no longer
-     * declares the component.
+     * declares the component. An exception removes the entity (ERROR).
      *
      * @param previous a component made by {@link #read}, still in its entity
      * @param fields   the fields it was made from

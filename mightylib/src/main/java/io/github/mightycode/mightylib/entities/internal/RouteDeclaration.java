@@ -142,11 +142,13 @@ public final class RouteDeclaration {
             }
             if (fields.isSame(before, "wait"))
                 next.setWait(from.waitTime());
-            if (fields.isSame(before, "mode"))
+            // Its default depends on the route, closed or not
+            if (fields.isSame(before, "mode", "closed", "from"))
                 next.setMode(from.mode());
             // Points declared by the script start where the entity is: once it moved, another route, from its start
-            if (awoken && IsSame(previous.route(), next.route()))
-                next.restore(previous.isRunning(), previous.direction(), previous.progress(), previous.waitLeft());
+            if (awoken && fields.isSame(before, "start") && IsSame(previous.route(), next.route()))
+                next.restore(fields.isSame(before, "autoStart") ? previous.isRunning() : next.isRunning(),
+                        previous.direction(), previous.progress(), previous.waitLeft());
         };
     }
 

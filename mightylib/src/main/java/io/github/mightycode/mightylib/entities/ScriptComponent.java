@@ -801,6 +801,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         for (int i = 0; i < declaredComponents.size(); ++i)
             entity.remove(declaredComponents.get(i).component);
         declaredComponents.clear();
+        replacedComponents.clear();
         declared = false;
         if (self != null) {
             self.release();
