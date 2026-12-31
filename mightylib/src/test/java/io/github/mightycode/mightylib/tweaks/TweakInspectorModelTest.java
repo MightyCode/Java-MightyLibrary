@@ -71,17 +71,17 @@ class TweakInspectorModelTest {
         Tweaks.group("entities.player").intValue("lives", 3);
         TweakInspectorModel model = new TweakInspectorModel(Engine.current());
 
-        assertEquals(List.of(TweakTree.OBJECTS, "world", "entities"), objects(model), "sections unfolded");
+        assertEquals(List.of(TweakTree.OBJECTS, "entities", "world"), objects(model), "sections unfolded");
         assertFalse(model.nodeRows().get(nodePaths(model).indexOf("world")).unfolded);
         assertTrue(model.nodeRows().get(nodePaths(model).indexOf("world")).hasChildren());
 
         model.toggleNode("world");
-        assertEquals(List.of(TweakTree.OBJECTS, "world", "world.debug", "entities"), objects(model));
+        assertEquals(List.of(TweakTree.OBJECTS, "entities", "world", "world.debug"), objects(model));
         TweakInspectorModel.NodeRow debug = model.nodeRows().get(nodePaths(model).indexOf("world.debug"));
         assertEquals(2, debug.depth);
         assertFalse(debug.hasChildren());
         model.toggleNode("world");
-        assertEquals(List.of(TweakTree.OBJECTS, "world", "entities"), objects(model));
+        assertEquals(List.of(TweakTree.OBJECTS, "entities", "world"), objects(model));
     }
 
     @Test
@@ -154,7 +154,7 @@ class TweakInspectorModelTest {
                 "the entries found, the folds ignored");
 
         model.setSearch("");
-        assertEquals(List.of(TweakTree.OBJECTS, "world", "level"), objects(model), "the folds of before");
+        assertEquals(List.of(TweakTree.OBJECTS, "level", "world"), objects(model), "the folds of before");
         assertEquals(List.of("world.gravity", "#world.debug"), entryRows(model));
         assertFalse(model.isUnfolded("world.debug"));
     }
