@@ -8,6 +8,8 @@ final class WindowCreationInfo {
     public DisplaySettings Display;
     // In WINDOWED mode, the corner of the content in the virtual desktop. Null: centered
     public Vector2i Position;
+    // In WINDOWED mode: over the work area of its screen, the position and the size are those it goes back to
+    public boolean Maximized;
     // Null: the size of the window when it is created
     public Vector2i VirtualSize;
     // Null: FIT

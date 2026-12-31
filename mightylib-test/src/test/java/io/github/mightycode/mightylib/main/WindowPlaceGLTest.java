@@ -1,8 +1,10 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
+import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import org.joml.Vector2i;
@@ -13,6 +15,7 @@ import java.nio.file.Paths;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lwjgl.glfw.GLFW.*;
 
 // The place of a hidden window, moved and resized as a player does. The engine of the kit forgets it: the tests keep it
@@ -30,6 +33,7 @@ class WindowPlaceGLTest {
         }
     }
 
+    private SceneRunner runner;
     private Engine engine;
     private WindowContext window;
     private long id;
@@ -37,6 +41,7 @@ class WindowPlaceGLTest {
 
     @BeforeEach
     void setUp(SceneRunner runner) {
+        this.runner = runner;
         engine = runner.engine().engine();
         window = engine.contexts().requireMainWindow();
         window.setDisplay(engine.config().getDisplay());
@@ -95,6 +100,78 @@ class WindowPlaceGLTest {
         PlayerDisplay forgotten = new PlayerDisplay(engine, true);
         assertEquals(new Vector2i(320, 180), forgotten.launch(engine.config().getDisplay()).getWindowedSize());
         assertNull(forgotten.launchPosition());
+    }
+
+    // As the player does; without window manager (the CI) nothing is maximized
+    private void maximize() {
+        glfwMaximizeWindow(id);
+        runner.frames(2);
+        assumeTrue(isMaximized(id), "no window can be maximized here");
+        assertNotEquals(SIZE, size());
+    }
+
+    private static boolean isMaximized(long window) {
+        return glfwGetWindowAttrib(window, GLFW_MAXIMIZED) == GLFW_TRUE;
+    }
+
+    @Test
+    void aMaximizedWindowIsKeptForTheNextRunWithThePlaceItGoesBackTo() {
+        maximize();
+        PlayerDisplay display = new PlayerDisplay(engine, false);
+        display.savePlace(window);
+        PlayerDisplay next = new PlayerDisplay(engine, false);
+        DisplaySettings launched = next.launch(engine.config().getDisplay());
+        assertTrue(next.launchMaximized());
+        assertEquals(moved, next.launchPosition());
+        assertEquals(SIZE, launched.getWindowedSize());
+
+        // The window of the next run
+        WindowCreationInfo info = new WindowConfig("next").setPosition(next.launchPosition()).setMaximized(true)
+                .toCreationInfo(0, launched, EScaleMode.FIT, new Icon[0]);
+        Window created = new Window(info, engine);
+        GLContext previous = GLContext.currentOrNull();
+        created.createNewWindow(engine.contexts().rootGLContext());
+        try {
+            long createdId = created.getInfo().getWindowId();
+            assertTrue(isMaximized(createdId));
+            assertEquals(size(), created.getInfo().getSizeCopy());
+            created.readPlace();
+            assertTrue(created.isWindowedMaximized());
+            assertEquals(moved, created.windowedPosition());
+            assertEquals(SIZE, created.getDisplay().getWindowedSize());
+
+            // Restored by the player
+            glfwRestoreWindow(createdId);
+            glfwHideWindow(createdId);
+            created.readPlace();
+            assertFalse(created.isWindowedMaximized());
+            assertEquals(moved, created.windowedPosition());
+            assertEquals(SIZE, created.getDisplay().getWindowedSize());
+        } finally {
+            created.destroyWindow();
+            previous.makeCurrent();
+        }
+    }
+
+    @Test
+    void aMaximizedWindowComesBackMaximizedFromAnotherMode() {
+        maximize();
+        Vector2i maximized = size();
+        window.setWindowMode(EWindowMode.BORDERLESS);
+        assertFalse(isMaximized(id));
+        window.setWindowMode(EWindowMode.WINDOWED);
+        assertTrue(isMaximized(id));
+        assertEquals(maximized, size());
+        // Its own settings given back change nothing
+        window.setDisplay(window.getDisplay());
+        assertTrue(isMaximized(id));
+        assertEquals(SIZE, window.getDisplay().getWindowedSize());
+
+        // Another size: the window is shown with it
+        window.setDisplay(window.getDisplay().setWindowedSize(500, 300));
+        assertFalse(isMaximized(id));
+        assertEquals(new Vector2i(500, 300), size());
+        assertEquals(moved, position());
     }
 
     @Test
