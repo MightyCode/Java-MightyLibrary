@@ -169,6 +169,8 @@ public final class ShaderValue {
             getObjectTyped(Matrix4f.class).set(source.getObjectTyped(Matrix4f.class));
         } else if (type == Vector2f.class) {
             getObjectTyped(Vector2f.class).set(source.getObjectTyped(Vector2f.class));
+        } else if (type == Vector2i.class) {
+            getObjectTyped(Vector2i.class).set(source.getObjectTyped(Vector2i.class));
         } else if (type == Vector3f.class) {
             getObjectTyped(Vector3f.class).set(source.getObjectTyped(Vector3f.class));
         } else if (type == Vector4f.class || type == Color4f.class) {

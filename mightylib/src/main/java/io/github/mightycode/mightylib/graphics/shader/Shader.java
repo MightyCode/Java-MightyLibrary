@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
@@ -461,6 +462,9 @@ public class Shader extends GLElement {
         } else if (value.getType() == Vector2f.class) {
             Vector2f v = value.getObjectTyped(Vector2f.class);
             glUniform2f(link, v.x, v.y);
+        } else if (value.getType() == Vector2i.class) {
+            Vector2i v = value.getObjectTyped(Vector2i.class);
+            glUniform2i(link, v.x, v.y);
         } else if (value.getType() == Vector3f.class) {
             Vector3f v = value.getObjectTyped(Vector3f.class);
             glUniform3f(link, v.x, v.y, v.z);

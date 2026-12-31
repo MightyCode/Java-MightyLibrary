@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
@@ -186,7 +187,9 @@ public abstract class Light2D {
 
     /**
      * Hook: draws the light at (x, y) in world units, its linear color multiplied by intensity: added draws
-     * (EBlendMode.ADDITIVE) of linear values through the camera of the lighting, by the batch of the view or alone.
+     * (EBlendMode.ADDITIVE) of linear values through {@code camera}, never through Lighting2D.getCamera: the image can
+     * be drawn by another one (its view at the pixels of the image). It can change from a call to the next: a renderer
+     * drawn alone is given it (setReferenceCamera) at each call. By the batch of the view or alone.
      * Into the light image (its intensity), or over the view for its glow in the air (its air intensity, drawAir).
      * A light of a game makes and frees its own material of the shader EngineResources.LIGHT_2D (or of its own
      * shader), and asks its state with ELightReception2D.NONE: a light receives no light. With shadows
@@ -194,7 +197,8 @@ public abstract class Light2D {
      * carry the values of Lighting2D.shadowOf and their place in the image (IOcclusion2D.toOcclusion), and its shader
      * stops its light with utils/shadow2D.glsl.
      */
-    protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity);
+    protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y,
+                                 float intensity);
 
     // ---- Lighting ----
 

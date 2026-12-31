@@ -43,6 +43,7 @@
                 "svg2DBatch",
                 "light2D",
                 "ambientLight2D",
+                "airLight2D",
                 "occlusionReduce",
                 "particle2D",
                 "multiColoredShape2D",

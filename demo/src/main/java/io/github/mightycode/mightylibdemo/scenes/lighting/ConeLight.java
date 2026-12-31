@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReceptio
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -98,14 +99,14 @@ public final class ConeLight extends Light2D {
     }
 
     @Override
-    protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
+    protected void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y, float intensity) {
         if (material == null) {
             material = new Material(SHADER).setMainTexture(EngineResources.WHITE_TEXTURE)
                     .setBlendMode(EBlendMode.ADDITIVE).addShaderValue(HALF_ANGLE, Float.class, halfAngle);
             material.retain();
         }
         // A light receives no light; the occlusion image given to its material at each drawing (it can grow)
-        int state = batch.state(lighting.bindOcclusion(material), lighting.getCamera(), ELightReception2D.NONE);
+        int state = batch.state(lighting.bindOcclusion(material), camera, ELightReception2D.NONE);
         // Its program still loading: drawn once loaded
         if (state < 0)
             return;

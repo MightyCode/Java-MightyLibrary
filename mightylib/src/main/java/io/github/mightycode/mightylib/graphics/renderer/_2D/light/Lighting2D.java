@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
-import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
@@ -43,10 +42,11 @@ import static org.lwjgl.opengl.GL30.glClearBufferfv;
 /**
  * The 2D lighting of a view (Scene.enableLighting2D): its lights are drawn added into its light image, cleared to the
  * ambient light (another one in its zones, addAmbientZone), at the virtual size of the view, once per frame before the
- * world (when the view starts drawing its surface). The 2D shaders read the image at the pixel of each fragment and
- * multiply its color by it: a draw with the camera of the lighting is lit, a HUD on the screen camera is not
- * (Renderer.setLightReception). The image is linear, in 16-bit floats: lights add up above 1, colors are given in
- * sRGB. Its GL objects are deleted with the view.
+ * world (when the view starts drawing its surface). Under a surface as fine as the window (ESurfaceResolution.WINDOW),
+ * the light and its shadows keep the pixels of the game, stuck to the world while the view moves by pixels of the
+ * window. The 2D shaders read the image at the pixel of each fragment and multiply its color by it: a draw with the
+ * camera of the lighting is lit, a HUD on the screen camera is not (Renderer.setLightReception). The image is linear,
+ * in 16-bit floats: lights add up above 1, colors are given in sRGB. Its GL objects are deleted with the view.
  * Main thread.
  */
 public final class Lighting2D {
@@ -69,8 +69,12 @@ public final class Lighting2D {
     private final IView view;
     // The surface of the view: draws into another target are never lit
     private final FrameBuffer surface;
-    // At the virtual size of the view, whatever its surface: made again when that size changes
+    // At the virtual size of the view, a margin more under a finer surface (grid): made again when that size changes
     private FrameBuffer image;
+    // Where its pixels are under the surface, at its last drawing
+    private final LightGrid grid = new LightGrid();
+    // Draws it under a finer surface; the camera of the lighting otherwise
+    private final LightImageCamera gridCamera = new LightImageCamera();
 
     private final Color4f ambient = new Color4f(1f, 1f, 1f, 1f);
     // The ambient light decoded to linear: the clear value of the image, and the light of an AMBIENT draw
@@ -80,9 +84,12 @@ public final class Lighting2D {
             ambientLinear);
     private final ShaderValue imageUnitValue = new ShaderValue(ShaderUniforms.LIGHT_IMAGE, Integer.class, IMAGE_UNIT);
     private final ShaderValue ditherValue = new ShaderValue(ShaderUniforms.LIGHT_DITHER, Integer.class, 0);
-    // The pixels of the surface that read one pixel of the image, on each axis
-    private int surfaceScale = 1;
+    // Those of the image read now, by the draws asked since it was drawn
+    private int readScale = 1;
+    private final Vector2i readOffset = new Vector2i();
     private final ShaderValue surfaceScaleValue = new ShaderValue(ShaderUniforms.SURFACE_SCALE, Integer.class, 1);
+    private final ShaderValue readOffsetValue = new ShaderValue(ShaderUniforms.LIGHT_OFFSET, Vector2i.class,
+            readOffset);
 
     private Camera2D camera;
     private final LightList lights = new LightList(this);
@@ -118,6 +125,9 @@ public final class Lighting2D {
     private long lastPlaceNanos;
     // The GPU time of the image: its draws are sent when it is unbound
     private final GpuTimer gpuTimer = new GpuTimer("light image");
+    private final ViewTarget viewTarget = new ViewTarget();
+    // The glow in the air under a finer surface
+    private final AirLightImage airImage = new AirLightImage(surfaceScaleValue, readOffsetValue);
     private boolean released;
 
     private final IViewLight viewLight = new ViewLight();
@@ -142,34 +152,62 @@ public final class Lighting2D {
         this.surface = Objects.requireNonNull(surface, "surface");
         camera = view.camera2D();
         followView();
+        imageCamera();
+        readAsDrawn();
     }
 
-    private boolean hasVirtualSize() {
-        Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
-        return image.getWidth() == size.x && image.getHeight() == size.y;
+    private Vector2i virtualSize() {
+        return view.context().getWindow().getInfo().getVirtualSizeRef();
     }
 
-    // The size of the image and how much finer the surface is, before each drawing of the image
+    // The pixels of the surface per virtual pixel now
+    private int surfaceScale() {
+        return Math.max(1, surface.getWidth() / Math.max(1, virtualSize().x));
+    }
+
+    // The image was drawn for the virtual size and the surface of now
+    private boolean followsView() {
+        Vector2i size = virtualSize();
+        return grid.viewWidth() == size.x && grid.viewHeight() == size.y && grid.scale() == surfaceScale();
+    }
+
+    // The size of the image and where its pixels are, before each drawing of the image
     private void followView() {
-        if (image == null || !hasVirtualSize()) {
-            Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
-            if (image != null) {
-                // The draws asked before may read it
-                GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-                image.unload();
-            }
-            image = new FrameBuffer(new BasicBindableObject()
-                    .setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS), size.x, size.y, IMAGE_FORMAT, false);
-        }
-        followSurface();
+        Vector2i size = virtualSize();
+        grid.resize(size.x, size.y, surfaceScale());
+        image = SizedImage(image, grid.width(), grid.height());
+        grid.place(camera);
     }
 
-    private void followSurface() {
-        int scale = Math.max(1, surface.getWidth() / Math.max(1, image.getWidth()));
-        if (scale != surfaceScale) {
-            surfaceScale = scale;
-            surfaceScaleValue.setObject(scale);
+    // The image of this size, in the format of the light image: the one given, or another one made in its place (null:
+    // none yet)
+    static FrameBuffer SizedImage(FrameBuffer image, int width, int height) {
+        if (image != null) {
+            if (image.getWidth() == width && image.getHeight() == height)
+                return image;
+            // The draws asked before may read it
+            GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+            image.unload();
         }
+        return new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
+                width, height, IMAGE_FORMAT, false);
+    }
+
+    // The camera of what is drawn into the image, for the view of now (followView)
+    private Camera2D imageCamera() {
+        if (grid.scale() == 1)
+            return camera;
+        gridCamera.show(camera, grid);
+        return gridCamera;
+    }
+
+    // The next lit draws read the image as it is drawn now; no draw that read the one before is waiting any more
+    private void readAsDrawn() {
+        if (grid.scale() != readScale) {
+            readScale = grid.scale();
+            surfaceScaleValue.setObject(readScale);
+        }
+        readOffset.set(grid.readOffset());
     }
 
     // ---- Ambient ----
@@ -222,8 +260,9 @@ public final class Lighting2D {
     // ---- Camera ----
 
     /**
-     * The camera the lights are drawn through, and the one whose draws are lit by default (INHERIT): the 2D camera
-     * of the view at first.
+     * The camera whose view is lit, and the one whose draws are lit by default (INHERIT): the 2D camera of the view at
+     * first. A drawing into the light image goes through the camera it is given (Light2D.draw, ILightImageDrawer),
+     * which can be another one.
      */
     public Lighting2D setCamera(Camera2D camera) {
         this.camera = Objects.requireNonNull(camera, "camera");
@@ -518,20 +557,15 @@ public final class Lighting2D {
         // Drawn now: not again at the start of this frame
         drawnFrame = Batches2D.of(view.engine()).frame();
         followView();
-        GLContext context = GLContext.current();
-        GLStateCache state = context.state();
-        int viewportX = context.viewportX();
-        int viewportY = context.viewportY();
-        int viewportWidth = context.viewportWidth();
-        int viewportHeight = context.viewportHeight();
+        viewTarget.save();
         DrawBatch2D batch = view.batch2D();
+        Camera2D drawing = imageCamera();
         // Each light placed once: its anchor read once for the occlusion and for its drawing
-        int placed = placeLights();
+        int placed = placeLights(drawing);
         lastPlaceNanos = System.nanoTime() - start;
-        culling.viewOf(camera);
+        culling.viewOf(drawing);
         boolean zones = ambientDrawing.place(culling) > 0;
 
-        boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
         boolean timed = false;
         if (shadowsEnabled && lastShadowLights > 0) {
             finishOcclusionRect();
@@ -539,9 +573,8 @@ public final class Lighting2D {
             occlusion.bindForDrawing(occlusionRect);
             gpuTimer.begin();
             timed = true;
-            if (scissor)
-                state.capability(GLStateCache.SCISSOR_TEST, false);
-            occlusion.draw(this, batch, occlusionRect, occluderGrids, occluders, occlusionDrawers);
+            viewTarget.drawInto(occlusionRect.width(), occlusionRect.height());
+            occlusion.draw(this, batch, drawing, occlusionRect, occluderGrids, occluders, occlusionDrawers);
         } else {
             occlusion.skip();
         }
@@ -553,12 +586,10 @@ public final class Lighting2D {
             if (!timed) {
                 gpuTimer.begin();
                 timed = true;
-                if (scissor)
-                    state.capability(GLStateCache.SCISSOR_TEST, false);
             }
-            GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+            viewTarget.drawInto(image.getWidth(), image.getHeight());
             glClearBufferfv(GL_COLOR, 0, ambientClear);
-            ambientDrawing.draw(this, batch, ambientLinear);
+            ambientDrawing.draw(batch, drawing, ambientLinear);
             ambientDrawing.image().unbindFrameBuffer();
         }
 
@@ -566,28 +597,24 @@ public final class Lighting2D {
         image.bindFrameBuffer();
         // No draw waiting any more: the next ones read what is drawn now
         ambientImageRead = zones;
-        if (!timed) {
+        readAsDrawn();
+        if (!timed)
             gpuTimer.begin();
-            if (scissor)
-                state.capability(GLStateCache.SCISSOR_TEST, false);
-        }
-        GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+        viewTarget.drawInto(image.getWidth(), image.getHeight());
         // The clear color of the view is a global state it keeps: not touched
         glClearBufferfv(GL_COLOR, 0, ambientClear);
-        ambientDrawing.draw(this, batch, ambientLinear);
+        ambientDrawing.draw(batch, drawing, ambientLinear);
 
-        lastDrawnLights = drawLights(batch, placed);
+        lastDrawnLights = drawLights(batch, drawing, placed);
         for (int i = 0; i < drawers.size(); ++i) {
             KeepOrder(batch);
-            drawers.get(i).drawLights(this, batch);
+            drawers.get(i).drawLights(this, batch, drawing);
         }
 
         // The lights sent into the image
         image.unbindFrameBuffer();
         gpuTimer.end();
-        if (scissor)
-            state.capability(GLStateCache.SCISSOR_TEST, true);
-        GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+        viewTarget.giveBack();
         lastImageNanos = System.nanoTime() - start;
         view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos, lastPlaceNanos,
                 gpuTimer.lastNanos());
@@ -598,20 +625,23 @@ public final class Lighting2D {
         return lights.size();
     }
 
-    /** The width of the light image in pixels: the virtual width of the view. */
+    /**
+     * The width of the light image in pixels: the virtual width of the view, and a pixel more on each side when its
+     * surface is finer (ESurfaceResolution.WINDOW).
+     */
     public int imageWidth() {
         return image.getWidth();
     }
 
-    /** The height of the light image in pixels. */
+    /** The height of the light image in pixels, as imageWidth: the virtual height, and a pixel more on each side. */
     public int imageHeight() {
         return image.getHeight();
     }
 
     // Places the lights turned on, even those that give no light to the image (their glow in the air is drawn there,
     // drawAir), and grows the occlusion rectangle to the visible lights with shadows: the count of the copy drawn
-    private int placeLights() {
-        occlusionRect.viewOf(camera, image.getWidth(), image.getHeight());
+    private int placeLights(Camera2D drawing) {
+        occlusionRect.viewOf(drawing, image.getWidth(), image.getHeight());
         lastShadowLights = 0;
         int count = lights.startDrawing();
         for (int i = 0; i < count; ++i) {
@@ -647,8 +677,8 @@ public final class Lighting2D {
     }
 
     // The lights of the copy placed by placeLights (a light added since is drawn from the next image on)
-    private int drawLights(DrawBatch2D batch, int count) {
-        culling.viewOf(camera);
+    private int drawLights(DrawBatch2D batch, Camera2D drawing, int count) {
+        culling.viewOf(drawing);
         int drawn = 0;
         for (int i = 0; i < count; ++i) {
             Light2D light = lights.drawnAt(i);
@@ -659,7 +689,7 @@ public final class Lighting2D {
             if (light.getIntensity() == 0f || !culling.visible(light, at.x(), at.y()))
                 continue;
 
-            light.draw(this, batch, at.x(), at.y(), light.getIntensity());
+            light.draw(this, batch, drawing, at.x(), at.y(), light.getIntensity());
             ++drawn;
         }
         return drawn;
@@ -668,8 +698,9 @@ public final class Lighting2D {
     /**
      * Draws again, added over the surface of the view, the lights that have an intensity in the air
      * (Light2D.setAirIntensity), at the place they were drawn in the image: their glow in the air. Called by the view
-     * after the world and before its HUD (the HUD stays over it), its surface bound; nothing otherwise. In GAMMA, the
-     * linear light is added to the stored sRGB values (an approximation).
+     * after the world and before its HUD (the HUD stays over it), its surface bound; nothing otherwise. Under a surface
+     * finer than the light image (ESurfaceResolution.WINDOW), the glow keeps the pixels of that image: it is drawn at
+     * its size, then added at once. In GAMMA, the linear light is added to the stored sRGB values (an approximation).
      */
     public void drawAir() {
         checkAlive();
@@ -678,7 +709,9 @@ public final class Lighting2D {
             return;
 
         DrawBatch2D batch = view.batch2D();
-        culling.viewOf(camera);
+        boolean fine = grid.scale() > 1;
+        Camera2D drawing = fine ? gridCamera : camera;
+        culling.viewOf(drawing);
         int count = lights.startDrawing();
         for (int i = 0; i < count; ++i) {
             Light2D light = lights.drawnAt(i);
@@ -690,14 +723,22 @@ public final class Lighting2D {
                 continue;
 
             // Over the whole world, whatever its layers
-            if (lastAirLights == 0)
+            if (lastAirLights == 0) {
                 KeepOrder(batch);
-            light.draw(this, batch, at.x(), at.y(), light.getAirIntensity());
+                if (fine) {
+                    viewTarget.save();
+                    airImage.begin(viewTarget, image.getWidth(), image.getHeight());
+                }
+            }
+            light.draw(this, batch, drawing, at.x(), at.y(), light.getAirIntensity());
             ++lastAirLights;
         }
+        if (lastAirLights == 0)
+            return;
+        if (fine)
+            airImage.end(viewTarget);
         // Under the whole HUD
-        if (lastAirLights > 0)
-            KeepOrder(batch);
+        KeepOrder(batch);
     }
 
     // In a sorted view, the draws asked so far stay under the next ones whatever their layers: a barrier. Not sorted,
@@ -708,8 +749,9 @@ public final class Lighting2D {
     }
 
     /**
-     * The light image: linear, RGBA16F, at the virtual size of the view. Another object once that size changed: call
-     * this again at each use.
+     * The light image: linear, RGBA16F, at the virtual size of the view, and a pixel more on each side when its surface
+     * is finer (ESurfaceResolution.WINDOW): it then shows the view moved to the nearest whole pixel of the world.
+     * Another object once that size changed: call this again at each use.
      */
     public IRenderTextureBindable getImage() {
         return image;
@@ -744,6 +786,15 @@ public final class Lighting2D {
      */
     public double lastImageGpuMillis() {
         return gpuTimer.lastMillis();
+    }
+
+    /**
+     * GPU time of a recent drawing of the glow in the air (drawAir) into its image, in milliseconds, known a few frames
+     * late: -1 before the first result, without glow, and when it is drawn straight on the surface (a surface of the
+     * virtual size), which is not measured.
+     */
+    public double lastAirGpuMillis() {
+        return grid.scale() > 1 && lastAirLights > 0 ? airImage.gpuMillis() : -1;
     }
 
     // The material of the lights of this texture (null: none), made at its first use, freed with the lighting
@@ -818,11 +869,9 @@ public final class Lighting2D {
         if (released)
             return;
 
-        // Drawn by the view before its surface followed the window: the image stays right, not how it is read
-        if (Batches2D.of(view.engine()).frame() != drawnFrame || !hasVirtualSize())
+        // Drawn by the view before its surface followed the window: its pixels are at other places
+        if (Batches2D.of(view.engine()).frame() != drawnFrame || !followsView())
             render();
-        else
-            followSurface();
     }
 
     // The clear color drawn over the whole view, lit: the clear is no draw, it would stay in full light
@@ -840,7 +889,8 @@ public final class Lighting2D {
             clearRectangle.setPosition(new Vector2f(0f, 0f));
         }
         // In virtual pixels, whatever the surface
-        clearRectangle.setSizePix(image.getWidth(), image.getHeight());
+        Vector2i size = virtualSize();
+        clearRectangle.setSizePix(size.x, size.y);
         clearColor.set(color[0], color[1], color[2], color[3]);
         clearRectangle.display();
         // Sorted, a draw of a lower layer or state would go under the background: a barrier, as the clear itself
@@ -852,7 +902,7 @@ public final class Lighting2D {
         if (released || !showOcclusion || !surface.isBound() || !occlusion.isDrawn())
             return;
         KeepOrder(view.batch2D());
-        occlusion.drawOverlay(view.batch2D(), view.screenCamera2D());
+        occlusion.drawOverlay(view.batch2D(), view.screenCamera2D(), grid);
     }
 
     private void release() {
@@ -875,6 +925,7 @@ public final class Lighting2D {
         gpuTimer.release();
         occlusion.release();
         ambientDrawing.release();
+        airImage.release();
         ambientImageRead = false;
         image.unload();
     }
@@ -902,6 +953,7 @@ public final class Lighting2D {
             SendIfPresent(program, ambientValue);
             SendIfPresent(program, ditherValue);
             SendIfPresent(program, surfaceScaleValue);
+            SendIfPresent(program, readOffsetValue);
         }
 
         private boolean readsAmbientImage(int mode) {

@@ -86,6 +86,8 @@ without a whole factor: in `FIT`, or in a window smaller than the picture.
 
 - **What becomes finer**: everything that is not a square pixel of an image. A sprite turned or drawn at a zoom of 1.5,
   a smooth shape, an SVG drawing and a smooth font are drawn with the pixels of the window.
+- **What keeps its large pixels**: the [2D light](lighting-2d.md), its shadows and its glow in the air. They move with
+  the world by a pixel of the window, at almost the same cost as on the small picture.
 - **Your images**: declare the pixel art with `"qualityType": "pixelart"` in `textures.json`. A filtered image, hidden in
   the small picture, looks blurred on a fine surface.
 - **Your own rounding**: a game that rounds a position to the virtual pixel by itself keeps its large steps. Round with

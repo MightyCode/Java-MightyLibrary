@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -79,15 +80,17 @@ public class ConeLightRoom extends Scene {
         }
 
         @Override
-        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
+        protected void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y,
+                            float intensity) {
             if (material == null) {
                 // Its own material, added into the image; its half angle a value of the material
                 material = new Material(SHADER).setMainTexture(EngineResources.WHITE_TEXTURE)
                         .setBlendMode(EBlendMode.ADDITIVE).addShaderValue("coneHalfAngle", Float.class, halfAngle);
                 material.retain();
             }
-            // The occlusion image given at each drawing (it grows with the lights); a light receives no light
-            int state = batch.state(lighting.bindOcclusion(material), lighting.getCamera(), ELightReception2D.NONE);
+            // The occlusion image given at each drawing (it grows with the lights), the camera given (that of the
+            // image drawn); a light receives no light
+            int state = batch.state(lighting.bindOcclusion(material), camera, ELightReception2D.NONE);
             if (state < 0)
                 return;
 

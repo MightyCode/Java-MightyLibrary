@@ -78,7 +78,7 @@ class Lighting2DGLTest {
             width = size.x;
             height = size.y;
             lighting = enableLighting2D();
-            lighting.addImageDrawer((l, batch) -> ++imageDrawings);
+            lighting.addImageDrawer((l, batch, camera) -> ++imageDrawings);
             for (int i = 0; i < BANDS; ++i) {
                 RectangleRenderer band = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
                 band.setColorMode(new Color4f(COLOR.x, COLOR.y, COLOR.z, 1f));
@@ -345,7 +345,10 @@ class Lighting2DGLTest {
             s.eraser.setBlendMode(EBlendMode.NONE);
             s.eraser.setSizePix(s.width / (float) BANDS, s.height);
             s.eraser.setLayer(-1);
-            s.lighting.addImageDrawer((l, batch) -> s.eraser.display());
+            s.lighting.addImageDrawer((l, batch, camera) -> {
+                s.eraser.setReferenceCamera(camera);
+                s.eraser.display();
+            });
         });
         CapturedImage image = runner.capture();
         assertRgb(new int[]{0, 0, 0}, band(image, scene, 0), "the light erased by the drawing after it");
@@ -549,7 +552,7 @@ class Lighting2DGLTest {
         runner.toEmptyScene();
         assertNull(light.getLighting(), "its lights left it");
         assertThrows(IllegalStateException.class, () -> scene.lighting.add(new PointLight2D()), "released");
-        assertThrows(IllegalStateException.class, () -> scene.lighting.addImageDrawer((l, batch) -> {}));
+        assertThrows(IllegalStateException.class, () -> scene.lighting.addImageDrawer((l, batch, camera) -> {}));
         runner.assertNoLeak(before);
     }
 }

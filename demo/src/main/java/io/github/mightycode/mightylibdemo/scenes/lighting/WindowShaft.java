@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReceptio
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ILightImageDrawer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 /**
@@ -32,12 +33,12 @@ public final class WindowShaft implements ILightImageDrawer {
     }
 
     @Override
-    public void drawLights(Lighting2D lighting, DrawBatch2D batch) {
+    public void drawLights(Lighting2D lighting, DrawBatch2D batch, Camera2D camera) {
         if (material == null) {
             material = new Material(EngineResources.COLOR_SHAPE_2D).setBlendMode(EBlendMode.ADDITIVE);
             material.retain();
         }
-        int state = batch.state(material, lighting.getCamera(), ELightReception2D.NONE);
+        int state = batch.state(material, camera, ELightReception2D.NONE);
         if (state < 0)
             return;
         batch.quad(state, 0, 0f,

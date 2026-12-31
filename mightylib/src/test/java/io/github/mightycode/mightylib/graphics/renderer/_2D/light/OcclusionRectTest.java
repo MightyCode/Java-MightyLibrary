@@ -19,18 +19,23 @@ class OcclusionRectTest {
 
     // A camera at 16 pixels per unit of a window never created: 30 x 17 units at zoom 1, centered on (15, 8.5)
     static Camera2D camera(float zoom, float rotation) {
+        Camera2D camera = new Camera2D(window(), new Vector2f());
+        camera.setPixelSnap(EPixelSnap.OFF);
+        camera.setPixelsPerUnit(16);
+        camera.setZoomLevel(zoom);
+        camera.setRotation(rotation);
+        camera.setViewCenter(15f, 8.5f);
+        return camera;
+    }
+
+    // A window never created
+    static WindowInfo window() {
         try {
             Constructor<WindowInfo> constructor = WindowInfo.class.getDeclaredConstructor();
             constructor.setAccessible(true);
             WindowInfo info = constructor.newInstance();
             info.getVirtualSizeRef().set(WIDTH, HEIGHT);
-            Camera2D camera = new Camera2D(info, new Vector2f());
-            camera.setPixelSnap(EPixelSnap.OFF);
-            camera.setPixelsPerUnit(16);
-            camera.setZoomLevel(zoom);
-            camera.setRotation(rotation);
-            camera.setViewCenter(15f, 8.5f);
-            return camera;
+            return info;
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }

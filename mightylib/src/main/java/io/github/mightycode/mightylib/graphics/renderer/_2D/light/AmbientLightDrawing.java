@@ -1,13 +1,11 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
-import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
-import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
-import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2fc;
 import org.joml.Vector3fc;
 
@@ -60,20 +58,12 @@ final class AmbientLightDrawing {
     }
 
     void ensureImage(int width, int height) {
-        if (image != null && (image.getWidth() != width || image.getHeight() != height)) {
-            // The draws asked before may read it
-            GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-            image.unload();
-            image = null;
-        }
-        if (image == null)
-            image = new FrameBuffer(new BasicBindableObject()
-                    .setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS), width, height,
-                    Lighting2D.IMAGE_FORMAT, false);
+        image = Lighting2D.SizedImage(image, width, height);
     }
 
-    // Draws the visible zones into the image bound, cleared to the ambient light of the view (linear)
-    void draw(Lighting2D lighting, DrawBatch2D batch, Vector3fc ambient) {
+    // Draws the visible zones into the image bound, cleared to the ambient light of the view (linear), through the
+    // camera of the image
+    void draw(DrawBatch2D batch, Camera2D camera, Vector3fc ambient) {
         if (visibleCount == 0)
             return;
         if (material == null) {
@@ -81,7 +71,7 @@ final class AmbientLightDrawing {
             material.setBlendMode(EBlendMode.ALPHA);
             material.retain();
         }
-        int state = batch.state(material, lighting.getCamera(), ELightReception2D.NONE);
+        int state = batch.state(material, camera, ELightReception2D.NONE);
         // Its program still loading: drawn once loaded
         if (state < 0)
             return;
