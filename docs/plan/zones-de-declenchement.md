@@ -129,3 +129,41 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/arcade-zones`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Discussion A, étapes 1 à 5 (2026-12-31), branche `feature/arcade-zones`, partie de `09e36a7d0`. `dev` a avancé depuis (PR 333, sans conflit avec la branche).
+
+### Fait
+- Étape 1 : `ArcadeZone`, `IArcadeZoneListener`, `ArcadeZones` (interne au package), branchés dans `ArcadeWorld2D.step`.
+- Étape 2 : `ArcadeZoneComponent`, `IZoneListener`, place des zones avec celle des découpes (`EntityWorld.placeZones`).
+- Étape 3 : `ZoneDeclaration`, `ZoneCallbacks`, `self.zone`, reprise au rechargement (`ScriptComponent.redeclare`).
+- Étape 4 : `physics zones [monde]`, nombre de zones dans `physics`, contour dans `debugDraw`.
+- Étape 5 : `zone.lua` et `exit.lua` de `LuaPlatformer2D`.
+
+### Écarts et précisions
+- **Ordre des écouteurs de `ArcadeZone`** : les sorties de toutes les zones du monde d'abord, puis les entrées (le plan ne disait pas si l'ordre valait par zone) : un corps qui passe d'une zone à l'autre sort avant d'entrer.
+- **`ArcadeZone` compare aussi, au lieu d'une file** : une zone retirée puis remise, un écouteur remplacé ou une exception dans un écouteur ne perdent ni ne doublent aucun événement.
+- **Le composant attend un pas de physique** après la création, le rechargement ou le rallumage de sa zone avant de comparer : elle est encore vide, tout le monde serait dit sorti puis entré (ralenti, `update` sans pas).
+- **Une entité dont le retrait est demandé est déjà partie** : sa sortie est dite avec `isInWorld()` faux, donc `other` à `nil` en Lua, même si son corps est encore dans la physique à cet instant.
+- **La zone de la démo déclare `detects = { "actor", "enemy" }`** : l'ennemi est de la catégorie `enemy` seule, la valeur par défaut ne le voyait pas. À dire dans le manuel et dans la note d'Historia (un ennemi à catégorie propre échappe à une zone par défaut).
+- `setPixelsPerUnit` et `setCollisionCategories` du monde sont refusés dès qu'une zone existe, comme pour un corps.
+- `ArcadeLine.setOf` est devenu `ArcadeBody.wholeSolid()`, partagé par le rayon et la zone.
+- `physics zones` donne aussi l'entité de chaque zone et de chaque corps présent (`owner`).
+
+### Limite à noter en `[3]` dans `docs/limites.md`, en plus de « Hors périmètre »
+- Une zone sans corps, portée par une entité qui en a un, est lue un pas derrière son porteur (sa place est celle de la fin de la passe précédente). Déclarer la zone sur l'entité qui a le corps l'évite.
+
+### Vérifié
+- Tests des systèmes touchés, à chaque étape, tous verts : `Arcade*Test` (complet à l'étape 1, puis `ArcadeZoneTest` et `ArcadeDebugDrawTest`), `EntityZoneTest`, `ScriptZoneTest`, `EntityBodyEventsTest`, `Cutout2DComponentTest`, `EntityAttachTest`, `*DeclarationTest`, `EntityMethodsTest`, `ScriptComponentTest`, `ScriptReloadTest`, `ScriptModulesTest`, `PhysicsGenComTest`, `*Command*Test`, `ApiStatusTest`, `PublicJavadocTest`, `ExtensionFieldsTest` ; démo : `LuaPlatformerTest`, `DemoScenesTest`.
+- En jeu, sur `14106e8c3` (seuls une Javadoc et un test ont changé ensuite) : `scenario.py "scene LuaPlatformer2D" … "?physics zones" "?lua reload --all" "?physics zones" "leakcheck LuaPlatformer2D"` : deux zones, l'ennemi dans la sienne avant et après le rechargement, aucune fuite, 0 erreur, 0 avertissement.
+
+### Reste à faire
+- **Étape 6** : manuel (`arcade-physics.md`, `entity-scripts.md`, exemples testés) et « Documents à mettre à jour à la fin », dont la note à Historia.
+- **Suite complète** (`mvn -o -q test`), pas lancée : sur le dernier commit avant la PR.
+- **`python tools/manual.py build`**, pas lancé : avec l'étape 6.
+- La suppression de ce plan (discussion B).
+
+### À vérifier à la main (scène `LuaPlatformer2D`)
+- Ouvrir la grille avec son levier, entrer dans la zone puis en ressortir : « in the zone » passe de 1 à 2, puis revient à 1.
+- Casser le mur et toucher la sortie : la salle repart, « visits of the room » augmente de 1.
+- `physics draw on` : la zone de l'ennemi est vert clair (un corps dedans), celle de la sortie est grise ; aucune capture n'a été faite des couleurs.
