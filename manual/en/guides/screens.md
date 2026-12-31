@@ -21,6 +21,9 @@ Validated, an entry closes the screen, then runs its action;
 
 *Stay* closes the confirmation, and the pause is there again with *Leave* still selected.
 
+The screen is centered with its message, so a message that changes while it is open would move the entries under the
+mouse. [[api:MenuScreen#setMessageLines|setMessageLines(1)]] keeps the height of one line for it, even when it is empty.
+
 To open the pause as well when the player goes to another program:
 
 [[example:PauseMenu#focus]]
