@@ -47,6 +47,34 @@ class AllocationsTest {
         Allocations.assertNoAllocationPerOperation(count -> sink = new byte[4096], 2000);
     }
 
+    // A JVM busy compiling allocates on the thread during the first passes, less than one object per operation
+    @Test
+    void theNoiseOfTheFirstPassesIsWaitedOut() {
+        int[] runs = {0};
+        Allocations.assertNoAllocationPerOperation(count -> {
+            ++runs[0];
+            // The seven first passes, in their 4N operations only
+            if (runs[0] <= 14 && count == 400)
+                sink = new byte[4000];
+        }, 100);
+        assertEquals(16, runs[0], "the first pass without noise ends the measure");
+    }
+
+    // Noise in the N operations of a pass does not hide what each operation allocates
+    @Test
+    void theNoiseOfOnePassHidesNoAllocation() {
+        int[] runs = {0};
+        double perOperation = Allocations.bytesPerOperation(count -> {
+            // The N operations of the second pass
+            if (++runs[0] == 3)
+                sink = new byte[1_000_000];
+            for (int i = 0; i < count; ++i)
+                sink = new byte[16];
+        }, 2000);
+        assertTrue(perOperation >= 16, perOperation + " bytes per operation");
+        assertEquals(80, runs[0], "all the passes before it is said");
+    }
+
     // What after does is not measured (here, as much as the last count of operations), and it runs after each measured
     // run
     @Test
