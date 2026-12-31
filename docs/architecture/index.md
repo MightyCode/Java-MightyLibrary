@@ -17,6 +17,7 @@
 - `son.md` (`sounds`) : sons et voix, budget, sons virtuels, sons en flux et points de boucle, sons joués ensemble (groupe), sons placés, écouteur par scène, fin avec la scène, périphérique, sortie audio qui change.
 - `musique.md` (`sounds`, `resources/sound`) : musique en couches (`.music` ou en code), mélanges, fondus, position et rythme, service `music`.
 - `discord.md` (`integrations/discord`) : présence Discord.
+- `liens.md` (`integrations/links`) : page web ouverte dans le navigateur du joueur.
 - `contextes-fenetres.md` (`main`) : `Context`, fenêtres, image agrandie, sous-fenêtres.
 - `scenes.md` (`scenes`) : cycle de vie d'une scène.
 - `ecrans.md` (`scenes/screen`) : pile d'écrans sur une scène : pause, confirmation, transitions, registre.

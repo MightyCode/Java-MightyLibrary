@@ -60,8 +60,11 @@ public class TextMenuExample extends Scene {
         return new EngineConfig().addPlugin(new TitlePlugin());
     }
 
+    private static final String WEBSITE = "https://example.org/my-game";
+    private static final String WEBSITE_LABEL = "Website";
+
     private TextMenu menu;
-    private TextMenuEntry resume, sound;
+    private TextMenuEntry resume, sound, website;
     private ButtonStyle style;
     private String done = "";
 
@@ -82,6 +85,7 @@ public class TextMenuExample extends Scene {
         resume = menu.add("Continue", this::resume).setEnabled(false);
         menu.add("Options", this::showOptions);
         sound = menu.add("Sound: on", this::switchSound).setVisible(false);
+        website = menu.add(WEBSITE_LABEL, this::showWebsite);
         TextMenuEntry quit = menu.add("Quit", () -> context().requestClose());
         // @end
 
@@ -122,6 +126,14 @@ public class TextMenuExample extends Scene {
     private void switchSound() {
         boolean on = sound.label().endsWith("off");
         sound.setLabel(on ? "Sound: on" : "Sound: off");
+    }
+    // @end
+
+    // @start region=link
+    private void showWebsite() {
+        // No browser: the player can still read the address
+        if (!engine().links().open(WEBSITE))
+            website.setLabel(WEBSITE);
     }
     // @end
 

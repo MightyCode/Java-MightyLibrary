@@ -61,6 +61,21 @@ their variants are in [their description](sounds.md).
 [[api:TextMenu#onSelectionChanged|onSelectionChanged]] tells you the entry selected each time it changes: a line of help
 under the menu, a vibration.
 
+## Open a web page
+
+An entry can lead to the page of your game, its sources or a report form, in the browser of the player:
+
+[[example:TextMenuExample#link]]
+
+[[api:ILinkService#open|links().open]] takes a whole address, `http://` or `https://`. Anything else is refused, because
+the system would start a program as readily as a page, and an address may come from a file or a mod. It answers `false`
+when nothing was opened, with the reason in the log: show the address instead. The game usually loses the focus, and
+nothing is opened under the test kit nor while a [replay](replays.md) is played.
+
+To open the pages elsewhere, in the overlay of a store for example, give your own [[api:ILinkOpener]] to a
+[[api:LinkService]] and register it with `registry.services().replace(EngineServices.LINKS, ...)`: the addresses are
+still checked before they reach it.
+
 ## Place
 
 [[api:TextMenu#setPosition|setPosition]] is the center of the first row, in virtual pixels of the screen, and

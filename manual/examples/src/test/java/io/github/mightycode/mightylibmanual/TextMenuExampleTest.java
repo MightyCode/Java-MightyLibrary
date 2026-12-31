@@ -37,6 +37,7 @@ class TextMenuExampleTest {
         TextMenu menu = scene.menu();
         TextMenuEntry resume = menu.entries().get(1);
         TextMenuEntry sound = menu.entries().get(3);
+        TextMenuEntry website = menu.entries().get(4);
         assertEquals("Play", menu.selected().label());
         assertEquals(EGUIState.DISABLED, resume.state());
 
@@ -56,6 +57,11 @@ class TextMenuExampleTest {
         assertSame(resume, menu.selected());
         runner.press(TextMenuExample.VALIDATE, 1).frames(2);
         assertEquals("continue", scene.done());
+
+        // Not opened under the test kit, but accepted: the entry doesn't need to show the address
+        menu.select(website);
+        runner.press(TextMenuExample.VALIDATE, 1).frames(2);
+        assertEquals("Website", website.label());
     }
 
     @Test

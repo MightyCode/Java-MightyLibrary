@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
@@ -34,6 +35,7 @@ public class Services2D extends Scene {
         zones = DemoZones.of(this, DemoCamera.free(this));
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ESCAPE goes back to the menu",
+                        demoHelp.key(ServicesZone.OPEN_LINK) + " opens the page of the engine in the browser (services)",
                         demoHelp.key(DiscordZone.MENU) + " (or keypad) shows the menu activity, "
                                 + demoHelp.key(DiscordZone.LEVEL) + " a level with its elapsed time and a party, "
                                 + demoHelp.key(DiscordZone.BOSS) + " a boss with a small image (discord)",
@@ -68,8 +70,9 @@ public class Services2D extends Scene {
             return;
         }
 
-        services.update();
-        discord.update(context().getInputManager().getKeyboardManager());
+        KeyboardManager keyboard = context().getInputManager().getKeyboardManager();
+        services.update(keyboard);
+        discord.update(keyboard);
     }
 
     @Override

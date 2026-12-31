@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.text.FontFace;
+import io.github.mightycode.mightylib.integrations.links.LinkService;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
@@ -14,6 +15,7 @@ import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -181,6 +183,28 @@ class HeadlessTestEngineTest {
     }
 
     // A headless engine has no scenes: exit --all leaves it to its owner (here the test) and says so
+    // Even with a link service of the game: no test starts the browser of its machine
+    @Test
+    void theLinksAreCheckedButNotOpened(@TempDir Path game) {
+        List<String> opened = new ArrayList<>();
+        IPlugin store = new IPlugin() {
+            @Override
+            public String namespace() {
+                return "store";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.services().replace(EngineServices.LINKS, engine -> new LinkService(engine, opened::add));
+            }
+        };
+        try (TestEngine engine = MightyTest.headless(config(game).addPlugin(store)).start()) {
+            assertTrue(engine.engine().links().open("https://example.org"));
+            assertFalse(engine.engine().links().open("calc.exe"));
+        }
+        assertEquals(List.of(), opened);
+    }
+
     @Test
     void exitAllLeavesAHeadlessEngineToItsOwner(@TempDir Path game) {
         try (TestEngine engine = MightyTest.headless(config(game)).start()) {

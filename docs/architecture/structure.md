@@ -40,7 +40,7 @@ mightylib/src/main/java/io/github/mightycode/
     physics/       # physique arcade, collisions maison, tweenings
     scripting/     # scripts : IScriptService (service mightylib:scripting), poignées, signatures des fonctions Java ; internal/ : LuaScriptService (Lua 5.4 par LuaJava), LuaBindings
     tweaks/        # valeurs réglables en jeu : Tweaks (déclaration, recherche), Tweak et ses types, TweakGroup (valeurs d'un objet), fichier tweaks.txt, fenêtre de debug ; internal/ : TweaksAccess
-    integrations/  # discord/ : présence enrichie de Discord (DiscordPlugin, IDiscordService, DiscordActivity) ; internal/ : client IPC, trames, transports, chemins
+    integrations/  # discord/ : présence enrichie de Discord (DiscordPlugin, IDiscordService, DiscordActivity) ; internal/ : client IPC, trames, transports, chemins ; links/ : page web ouverte pour le joueur (ILinkService, LinkService, ILinkOpener) ; internal/ : navigateur du système par SDL
     network/       # ServerTcp (un client, port 0 = libre, getLocalPort), ClientTcp : messages entiers (longueur puis UTF-8, MessageFrames) lus sans blocage ; ClientThread/ServerThread (ressources du moteur du thread qui les crée, vue ou non : serveur et client de deux moteurs sans fenêtre dans une JVM, ServerClientKitTest)
     algorithms/    # A*, Dijkstra, graphes, Wave Function Collapse (silencieux par défaut : `EVerbosity` NONE/ESSENTIAL/ALL passé en paramètre)
     utils/         # commandes, JSON, maths, Logger

@@ -22,6 +22,9 @@ import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+import io.github.mightycode.mightylib.integrations.links.ILinkService;
+import io.github.mightycode.mightylib.integrations.links.LinkService;
+import io.github.mightycode.mightylib.integrations.links.internal.SystemBrowser;
 import io.github.mightycode.mightylib.options.EngineOptionKeys;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.InputsSection;
@@ -49,6 +52,7 @@ import io.github.mightycode.mightylib.sounds.SilentSoundDevice;
 import io.github.mightycode.mightylib.sounds.SoundOptions;
 import io.github.mightycode.mightylib.sounds.SoundService;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ListGeneralCommand;
 import org.joml.Vector2i;
@@ -165,6 +169,9 @@ final class EnginePlugin implements IPlugin {
         registry.services().register(EngineServices.SCRIPTING, LuaScriptService::Open)
                 .fallback(NoScripts("the native library of " + LuaScriptService.LANGUAGE + " is missing"));
 
+        // No fallback: without SDL, each link says that it was not opened
+        registry.services().register(EngineServices.LINKS, engine -> new LinkService(engine, new SystemBrowser()));
+
         if (console) {
             registry.services().register(EngineServices.CONSOLE, engine -> {
                 Console created = ConsoleAccess.console().create(engine, engine.consoleLog(), engine.commands(),
@@ -181,6 +188,12 @@ final class EnginePlugin implements IPlugin {
     static IServiceFactory<ISoundService> SilentSound() {
         return engine -> new SoundService(engine.resources(), GainTree(engine), new SilentSoundDevice(),
                 engine.config().getSoundVoices());
+    }
+
+    // The addresses are checked and logged, nothing is opened: a test never starts the browser of its machine
+    static IServiceFactory<ILinkService> UnopenedLinks() {
+        return engine -> new LinkService(engine, address -> Logger.Debug(Logger.CATEGORY_ENGINE,
+                "Run by the test kit: no browser is started"));
     }
 
     // No script: fallback of the Lua service, forced by -Dmightylib.scripting=off

@@ -326,8 +326,8 @@ public final class DemoScenes {
             scene(Services2D.class, Services2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "The services of the engine in one world: each service and its plugin, the sound in use, a "
                             + "service of the demo, then the presence of the player on Discord.")
-                    .zone("services", "Services: the services in their order of creation, their plugins, the sound "
-                            + "and the ticks counted")
+                    .zone("services", "Services: their order of creation, their plugins, the sound, the ticks "
+                            + "counted, a web page")
                     .zone("discord", "Discord: the state of the presence, a menu, a level with a party, a boss with "
                             + "a small image"),
             scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
