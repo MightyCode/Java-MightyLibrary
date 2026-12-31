@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.EIconPlace;
+import io.github.mightycode.mightylib.graphics.gui.ETextOverflow;
 import io.github.mightycode.mightylib.graphics.gui.IGUIDrawable;
 import io.github.mightycode.mightylib.graphics.gui.TextMenu;
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
@@ -571,6 +573,25 @@ class TextMenuGLTest {
         fixture.runner.mouse(x, Y + SPACING * row);
         fixture.update();
         assertSame(expected ? fixture.play : fixture.quit, fixture.menu.selected(), "at x = " + x);
+    }
+
+    @Test
+    void aRowOfTheWidthOfItsLabelIsNeverCut(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            TextMenu menu = fixture.menu.setAlignment(ETextAlignment.Left).setRowSize(0, 0);
+            menu.style().setTextOverflow(ETextOverflow.ELLIPSIS).setIcon(new Picture()).setIconSize(9.3f, 7f)
+                    .setIconPlace(EIconPlace.RIGHT).setPadding(3.7f, 0, 1.3f, 0);
+            // The widest entry: a label cut would bring its picture closer
+            Picture star = new Picture();
+            fixture.options.setIconAfter(star, 12, 14);
+            for (int size = 7; size < 40; ++size) {
+                menu.setFontSize(size);
+                fixture.update();
+                fixture.in(() -> runner.captureDrawing(menu::display));
+                float expected = X + 3.7f + widthOf(fixture, "> Options <") * size / 20f + menu.style().iconGap();
+                assertEquals(expected, star.x, 0.01f, "at the size " + size);
+            }
+        });
     }
 
     @Test

@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.graphics.text;
 
 /**
- * Word wrapping without GL: the width of a line is given by the caller (Text.measureWidth in the game).
+ * Word wrapping and cutting without GL: the width of a line is given by the caller (Text.measureWidth in the game).
  *
  * <p>The breaks are line feeds added after the space that ends a word, so the characters keep their index (the line
  * feeds do not count as characters in a Text: cursors and selections of the original text still match). A word
@@ -13,6 +13,9 @@ public final class TextWrap {
     public interface ILineWidth {
         float of(CharSequence line);
     }
+
+    // Three characters every font has, not the single one that a font of a game often misses (drawn as a space)
+    private static final String ELLIPSIS = "...";
 
     private TextWrap() {}
 
@@ -40,6 +43,55 @@ public final class TextWrap {
         }
 
         return result.toString();
+    }
+
+    /**
+     * Cuts each line wider than this, "..." at its end (after the last character that leaves room for it, the spaces
+     * before it removed). A line without room for "..." is "..." alone.
+     *
+     * @return the text itself when all its lines fit
+     */
+    public static String Ellipsize(String text, float maxWidth, ILineWidth width) {
+        if (text == null)
+            return "";
+
+        StringBuilder result = new StringBuilder(text.length() + ELLIPSIS.length());
+        boolean cut = false;
+        int lineStart = 0;
+        while (true) {
+            int lineEnd = text.indexOf('\n', lineStart);
+            if (lineEnd < 0)
+                lineEnd = text.length();
+
+            CharSequence line = text.subSequence(lineStart, lineEnd);
+            if (width.of(line) <= maxWidth) {
+                result.append(line);
+            } else {
+                cut = true;
+                result.append(line, 0, FittingLength(line, maxWidth - width.of(ELLIPSIS), width)).append(ELLIPSIS);
+            }
+            if (lineEnd == text.length())
+                break;
+
+            result.append('\n');
+            lineStart = lineEnd + 1;
+        }
+
+        return cut ? result.toString() : text;
+    }
+
+    // The longest start of the line that fits, without the spaces at its end; the width grows with the length
+    private static int FittingLength(CharSequence line, float maxWidth, ILineWidth width) {
+        int fits = 0, tooLong = line.length();
+        while (tooLong - fits > 1) {
+            int middle = (fits + tooLong) >>> 1;
+            if (width.of(line.subSequence(0, middle)) <= maxWidth)
+                fits = middle;
+            else
+                tooLong = middle;
+        }
+
+        return TrimmedLength(line.subSequence(0, fits));
     }
 
     /**
