@@ -112,8 +112,12 @@ public final class Cutout2D {
         Logger.CheckOpenGLError("Swizzle of the cutout image : " + image.getRenderTextureId());
     }
 
+    private boolean hasSurfaceSize() {
+        return image.getWidth() == surface.getWidth() && image.getHeight() == surface.getHeight();
+    }
+
     private void followSurface() {
-        if (image.getWidth() == surface.getWidth() && image.getHeight() == surface.getHeight())
+        if (hasSurfaceSize())
             return;
 
         // The draws asked before may read it
@@ -306,7 +310,8 @@ public final class Cutout2D {
     private void frameStarted() {
         if (released)
             return;
-        if (Batches2D.of(view.engine()).frame() != drawnFrame)
+        // Drawn by the view before its surface followed the window: drawn again at the new size
+        if (Batches2D.of(view.engine()).frame() != drawnFrame || !hasSurfaceSize())
             render();
     }
 

@@ -144,10 +144,15 @@ public final class Lighting2D {
         followView();
     }
 
+    private boolean hasVirtualSize() {
+        Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
+        return image.getWidth() == size.x && image.getHeight() == size.y;
+    }
+
     // The size of the image and how much finer the surface is, before each drawing of the image
     private void followView() {
-        Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
-        if (image == null || image.getWidth() != size.x || image.getHeight() != size.y) {
+        if (image == null || !hasVirtualSize()) {
+            Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
             if (image != null) {
                 // The draws asked before may read it
                 GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
@@ -156,6 +161,10 @@ public final class Lighting2D {
             image = new FrameBuffer(new BasicBindableObject()
                     .setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS), size.x, size.y, IMAGE_FORMAT, false);
         }
+        followSurface();
+    }
+
+    private void followSurface() {
         int scale = Math.max(1, surface.getWidth() / Math.max(1, image.getWidth()));
         if (scale != surfaceScale) {
             surfaceScale = scale;
@@ -809,8 +818,11 @@ public final class Lighting2D {
         if (released)
             return;
 
-        if (Batches2D.of(view.engine()).frame() != drawnFrame)
+        // Drawn by the view before its surface followed the window: the image stays right, not how it is read
+        if (Batches2D.of(view.engine()).frame() != drawnFrame || !hasVirtualSize())
             render();
+        else
+            followSurface();
     }
 
     // The clear color drawn over the whole view, lit: the clear is no draw, it would stay in full light

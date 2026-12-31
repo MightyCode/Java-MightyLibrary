@@ -38,6 +38,8 @@ class FineSurfaceLightGLTest {
         Lighting2D lighting;
         Cutout2D cutout;
         RectangleRenderer wall;
+        // The images drawn by the scene before its surface follows the window
+        boolean renderFirst;
 
         @Override
         public void launch(String[] args) {
@@ -63,6 +65,10 @@ class FineSurfaceLightGLTest {
 
         @Override
         public void display() {
+            if (renderFirst) {
+                cutout.render();
+                lighting.render();
+            }
             setVirtualScene();
             clear();
             wall.display();
@@ -84,6 +90,7 @@ class FineSurfaceLightGLTest {
         if (changed == null)
             return;
         changed.setSurfaceResolution(ESurfaceResolution.WINDOW);
+        changed.getWindow().setVirtualSize(WIDTH, HEIGHT);
         changed.setDisplay(changed.getDisplay().setWindowedSize(1000, 600));
     }
 
@@ -153,6 +160,47 @@ class FineSurfaceLightGLTest {
         CapturedImage atRest = capture(runner, scene, ESurfaceResolution.WINDOW);
         scene.camera2D().setPos(0.5f, 0f);
         assertSameImage(atRest, runner.capture(), 1);
+    }
+
+    // The frame of the change itself: the images were drawn for the surface before it
+    @Test
+    void theImagesDrawnBeforeTheSurfaceAreRightAtTheFrameOfItsChange(SceneRunner runner) {
+        LitScene scene = start(runner);
+        CapturedImage settled = capture(runner, scene, ESurfaceResolution.WINDOW);
+        scene.renderFirst = true;
+        for (ESurfaceResolution resolution : ESurfaceResolution.values()) {
+            scene.context().setSurfaceResolution(resolution);
+            assertSameImage(settled, runner.capture(), 0);
+        }
+    }
+
+    // The cameras of the view keep their projection until told, as the game that changes the size does
+    private static void setVirtualSize(LitScene scene, int width, int height) {
+        scene.context().getWindow().setVirtualSize(width, height);
+        scene.camera2D().updateProjection();
+        scene.screenCamera2D().updateProjection();
+    }
+
+    // 240 x 135 in the same window: a factor 4, the light, its ambient zones and the cutout made again
+    @Test
+    void theImagesFollowTheVirtualSizeWithoutLeak(SceneRunner runner) {
+        LitScene scene = start(runner);
+        CapturedImage first = capture(runner, scene, ESurfaceResolution.WINDOW);
+        Map<String, Integer> before = runner.leakSnapshot();
+
+        setVirtualSize(scene, WIDTH / 2, HEIGHT / 2);
+        CapturedImage virtual = capture(runner, scene, ESurfaceResolution.VIRTUAL);
+        assertEquals(WIDTH / 2, scene.lighting.imageWidth());
+        assertEquals(WIDTH / 2, scene.cutout.getImage().getWidth());
+        CapturedImage fine = capture(runner, scene, ESurfaceResolution.WINDOW);
+        assertEquals(WIDTH / 2, scene.lighting.imageWidth());
+        assertEquals(WIDTH * FACTOR, scene.cutout.getImage().getWidth());
+        assertSameImage(virtual, fine, 0);
+
+        setVirtualSize(scene, WIDTH, HEIGHT);
+        runner.frames(2);
+        assertSameImage(first, runner.capture(), 0);
+        assertEquals(before, runner.leakSnapshot());
     }
 
     @Test
