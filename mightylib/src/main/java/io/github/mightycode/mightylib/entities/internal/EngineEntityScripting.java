@@ -356,6 +356,14 @@ public final class EngineEntityScripting {
                 .function("impulse", ScriptSignature.of("Adds to the velocity, units per second")
                                 .argument("vx", EScriptType.NUMBER).argument("vy", EScriptType.NUMBER),
                         (body, call) -> Body(body).impulse((float) call.number(0), (float) call.number(1)))
+                .function("carrierVelocity", ScriptSignature.of("The velocity of what carried the actor during the last "
+                                + "step (a moving platform), units per second; 0, 0 when nothing did")
+                                .returns("vx", EScriptType.NUMBER).returns("vy", EScriptType.NUMBER),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            call.result(arcade.carrierVelocityX());
+                            call.result(arcade.carrierVelocityY());
+                        })
                 .function("isOnGround", ScriptSignature.of("Standing on something since the last step")
                         .returns("grounded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnGround()))
                 .function("isOnCeiling", ScriptSignature.of("Its top touches something since the last step")
@@ -464,7 +472,9 @@ public final class EngineEntityScripting {
                         .field("stepHeight", EScriptFieldType.NUMBER, "Height of the steps an actor walks up and "
                                 + "down without leaving the ground, units; 0 by default")
                         .field("cornerCorrection", EScriptFieldType.NUMBER, "How far an actor slides along x around "
-                                + "a corner that stops its jump, units; 0 by default"),
+                                + "a corner that stops its jump, units; 0 by default")
+                        .field("keepsCarrierVelocity", EScriptFieldType.BOOLEAN, "An actor that jumps or falls off "
+                                + "what carries it (a moving platform) goes on at its speed; false by default"),
                 EngineEntityScripting::ReadBody);
 
         // Before the animation: the tiles of an entity are drawn under its animation
@@ -785,6 +795,13 @@ public final class EngineEntityScripting {
                 body.setCornerCorrection((float) fields.number("cornerCorrection", 0));
             } catch (IllegalArgumentException | IllegalStateException e) {
                 throw new ScriptException("cornerCorrection: " + e.getMessage());
+            }
+        }
+        if (fields.has("keepsCarrierVelocity")) {
+            try {
+                body.setKeepsCarrierVelocity(fields.bool("keepsCarrierVelocity", false));
+            } catch (IllegalStateException e) {
+                throw new ScriptException("keepsCarrierVelocity: " + e.getMessage());
             }
         }
         body.setPushable(fields.bool("pushable", false))

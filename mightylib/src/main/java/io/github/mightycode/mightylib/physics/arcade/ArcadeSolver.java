@@ -88,13 +88,18 @@ final class ArcadeSolver {
         pixelsPerUnit = world.pixelsPerUnit();
 
         ++stepMark;
-        for (int i = 0; i < bodies.size(); ++i)
-            chooseCarrier(bodies.get(i));
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            ArcadeBody previous = body.carrier;
+            chooseCarrier(body);
+            if (previous != null && body.carrier == null)
+                leaveCarrier(body);
+        }
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
             if (body.role() == EArcadeRole.KINEMATIC && body.attachedTo == null)
-                stepKinematic(body, seconds * body.timeScale());
+                stepKinematic(body, seconds);
         }
 
         for (int i = 0; i < bodies.size(); ++i) {
@@ -103,6 +108,8 @@ final class ArcadeSolver {
                 stepActor(body, seconds * body.timeScale());
         }
 
+        for (int i = 0; i < bodies.size(); ++i)
+            readCarrierVelocity(bodies.get(i));
         for (int i = 0; i < bodies.size(); ++i)
             updateContacts(bodies.get(i));
     }
@@ -146,10 +153,40 @@ final class ArcadeSolver {
         return rider.sees(body);
     }
 
+    // Nothing carries the actor any more: in the air, it goes on at the velocity of what carried it in the last step.
+    // Not on the ground, where nothing would slow it down; never downward, which would shorten a jump
+    private void leaveCarrier(ArcadeBody body) {
+        if (!body.keepsCarrierVelocity || isBlocked(body, Y, 1))
+            return;
+        body.velocityX += body.carrierVelocityX;
+        body.velocityY += Math.min(0, body.carrierVelocityY);
+    }
+
+    // Once every body moved: the velocity of the carrier of this step, and of the ones that carry it
+    private static void readCarrierVelocity(ArcadeBody body) {
+        float velocityX = 0;
+        float velocityY = 0;
+        for (ArcadeBody carrier = body.carrier; carrier != null; carrier = carrier.carrier) {
+            if (carrier.role() == EArcadeRole.KINEMATIC) {
+                ArcadeBody solid = carrier.attachedTo == null ? carrier : carrier.attachedTo;
+                velocityX += solid.movedVelocityX;
+                velocityY += solid.movedVelocityY;
+            } else {
+                velocityX += carrier.velocityX * carrier.timeScale();
+                velocityY += carrier.velocityY * carrier.timeScale();
+            }
+        }
+        body.carrierVelocityX = velocityX;
+        body.carrierVelocityY = velocityY;
+    }
+
     // ---- Kinematic solids ----
 
     // With the solids attached to it: one rigid set, moved pixel by pixel together
-    private void stepKinematic(ArcadeBody body, float seconds) {
+    private void stepKinematic(ArcadeBody body, float worldSeconds) {
+        float seconds = worldSeconds * body.timeScale();
+        body.movedVelocityX = velocityOf(body.velocityX, body, body.pendingX, worldSeconds);
+        body.movedVelocityY = velocityOf(body.velocityY, body, body.pendingY, worldSeconds);
         body.remainderX += body.velocityX * pixelsPerUnit * seconds + body.pendingX;
         body.remainderY += body.velocityY * pixelsPerUnit * seconds + body.pendingY;
         body.pendingX = 0;
@@ -162,6 +199,7 @@ final class ArcadeSolver {
         for (int left = moveX; left != 0; left -= signX) {
             if (!moveKinematic(X, signX)) {
                 body.remainderX = 0;
+                body.movedVelocityX = 0;
                 break;
             }
         }
@@ -172,12 +210,19 @@ final class ArcadeSolver {
         for (int left = moveY; left != 0; left -= signY) {
             if (!moveKinematic(Y, signY)) {
                 body.remainderY = 0;
+                body.movedVelocityY = 0;
                 break;
             }
         }
         for (int i = 0; i < moverCount; ++i)
             movers[i] = null;
         moverCount = 0;
+    }
+
+    // Velocity of an axis with the displacement asked for the step (physics pixels), in units per second
+    private float velocityOf(float velocity, ArcadeBody body, float pending, float worldSeconds) {
+        float asked = pending == 0 || worldSeconds == 0 ? 0 : pending / pixelsPerUnit / worldSeconds;
+        return velocity * body.timeScale() + asked;
     }
 
     // The solid and the solids attached to it that are in the world

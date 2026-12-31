@@ -277,6 +277,19 @@ class ScriptBodyTest {
     }
 
     @Test
+    void theVelocityOfThePlatformReadAndKept() {
+        ArcadeBody platform = physics.createKinematic(0, 40, 64, 8).setVelocity(60, 0);
+        Entity rider = declared("rider", 10, 32, 8, 8);
+        ArcadeBody body = bodyOf(rider);
+        assertTrue(body.keepsCarrierVelocity());
+        physics.step(TICK);
+        IScriptCall carried = fixture.call(rider, "carried");
+        assertTrue(carried.invoke(2), errors());
+        assertEquals(platform.velocityX(), carried.number(0));
+        assertEquals(0, carried.number(1));
+    }
+
+    @Test
     void theWallsAndTheCeilingTouched() {
         physics.setGrid(new ArrayArcadeGrid(10, 10, 16).set(1, 1, EArcadeCell.SOLID).set(2, 0, EArcadeCell.SOLID));
         Entity crawler = declared("crawler", 32, 16, 12, 12);
@@ -311,6 +324,8 @@ class ScriptBodyTest {
                 + "numbers {x, y, width, height}, got 3");
         fixture.assertDisabled(declared("badfall", 0, 0, 8, 8), "scripts/body/badfall.lua:2: components.body: "
                 + "maxFallSpeed: Only an actor has a fastest fall");
+        fixture.assertDisabled(declared("badcarried", 0, 0, 8, 8), "scripts/body/badcarried.lua:2: components.body: "
+                + "keepsCarrierVelocity: Only an actor is carried");
         assertEquals(0, physics.bodies().size(), "nothing left in the physics");
 
         world.setPhysics(null);
