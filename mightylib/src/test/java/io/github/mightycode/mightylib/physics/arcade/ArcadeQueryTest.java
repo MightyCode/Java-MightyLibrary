@@ -113,9 +113,9 @@ class ArcadeQueryTest {
         List<ArcadeBody> bodies = new ArrayList<>();
         // Spread over several cells of the hash, created right to left
         for (int i = 9; i >= 0; --i)
-            bodies.add(world.createActor(i * ArcadeSpatialHash.CELL_SIZE, 0, 8, 8));
+            bodies.add(world.createActor(i * ArcadeSpatialHash.DEFAULT_CELL_SIZE, 0, 8, 8));
         out.add(world.createActor(0, 1000, 8, 8));
-        assertEquals(10, world.bodiesIn(0, 0, 10 * ArcadeSpatialHash.CELL_SIZE, 8, ALL_BITS, null, out));
+        assertEquals(10, world.bodiesIn(0, 0, 10 * ArcadeSpatialHash.DEFAULT_CELL_SIZE, 8, ALL_BITS, null, out));
         assertEquals(bodies, out);
     }
 
@@ -182,6 +182,50 @@ class ArcadeQueryTest {
                 }
             }
         }
+    }
+
+    @Test
+    void sideOfTheCellsChangesTheCostNotTheResults() {
+        ArcadeWorld2D world = randomWorld(5, false);
+        ArcadeWorld2D exhaustive = randomWorld(5, true);
+        assertEquals(64, world.cellPixels());
+        List<ArcadeBody> other = new ArrayList<>();
+        int[] sides = {ArcadeWorld2D.MIN_CELL_PIXELS, 256, 32, ArcadeWorld2D.MAX_CELL_PIXELS, 64};
+        for (int side : sides) {
+            // Out of the world: not listed again
+            ArcadeBody away = world.createActor(0, 0, 8, 8);
+            world.remove(away);
+            assertSame(world, world.setCellPixels(side));
+            assertEquals(side, world.cellPixels());
+            for (int step = 0; step < 20; ++step) {
+                for (int x = -40; x < 840; x += 110) {
+                    world.bodiesIn(x, 100, 60, 250, ALL_BITS, null, out);
+                    exhaustive.bodiesIn(x, 100, 60, 250, ALL_BITS, null, other);
+                    assertEquals(indices(other), indices(out), "cells of " + side + ", step " + step);
+                }
+                world.step(TICK);
+                exhaustive.step(TICK);
+            }
+        }
+    }
+
+    @Test
+    void largerCellsListALargeBodyLess() {
+        ArcadeWorld2D world = new ArcadeWorld2D();
+        world.createKinematic(0, 0, 1024, 1024);
+        assertEquals(256, world.solver().hash().cells());
+        ArcadeWorld2D large = new ArcadeWorld2D().setCellPixels(512);
+        large.createKinematic(0, 0, 1024, 1024);
+        assertEquals(4, large.solver().hash().cells());
+    }
+
+    @Test
+    void sideOfTheCellsRefused() {
+        ArcadeWorld2D world = new ArcadeWorld2D();
+        for (int side : new int[]{0, -64, Integer.MIN_VALUE, 48, ArcadeWorld2D.MIN_CELL_PIXELS / 2,
+                ArcadeWorld2D.MAX_CELL_PIXELS * 2})
+            assertThrows(IllegalArgumentException.class, () -> world.setCellPixels(side), "side " + side);
+        assertEquals(64, world.cellPixels());
     }
 
     // Bodies of every kind and category, moving, in a room of 800 x 400 pixels

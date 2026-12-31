@@ -64,4 +64,10 @@ function Modules.inWorld(self, name)
     return entities.find(name).body:isInWorld()
 end
 
+function Modules.crosses(self, x0, y0, x1, y1, category, category2)
+    -- Not a tail call, which keeps no line
+    local crosses = physics.crossesSolid(x0, y0, x1, y1, category, category2)
+    return crosses
+end
+
 return Modules

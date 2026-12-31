@@ -593,7 +593,7 @@ public final class LuaScriptService implements IScriptService {
         return new Ref(this, reference);
     }
 
-    /** The message of the last call of a script that failed, {@code null} before any. */
+    @Override
     public String lastError() {
         return lastError;
     }

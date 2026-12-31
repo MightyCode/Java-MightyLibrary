@@ -60,7 +60,7 @@ import java.util.function.Supplier;
  * commands, random, options, save, log, input, entities, tiles, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
-    // Most names of categories given to physics.bodiesIn (optional arguments: no table read at each call)
+    // Most names of categories given to a query of the module physics (optional arguments: no table read at each call)
     private static final int QUERY_CATEGORIES = 4;
 
     /** What the module sound plays, and with: the sound service and the sounds of the resources. */
@@ -328,6 +328,26 @@ public final class EngineScriptModules {
                             } catch (IllegalArgumentException e) {
                                 throw new ScriptException("physics.fits: " + e.getMessage());
                             }
+                        })
+                .function("crossesSolid", ScriptSignature.of("Whether something solid stands between two points "
+                                + "(units) of the physics world of the calling entity: a solid cell of the grid, or a "
+                                + "kinematic body that is not one-way; what the line starts in or ends in is not "
+                                + "crossed, the actors and the one-way cells never count; up to " + QUERY_CATEGORIES
+                                + " names of collision categories of the bodies that count, all of them without any")
+                                .argument("fromX", EScriptType.NUMBER).argument("fromY", EScriptType.NUMBER)
+                                .argument("toX", EScriptType.NUMBER).argument("toY", EScriptType.NUMBER)
+                                .optional("category", EScriptType.SYMBOL).optional("category2", EScriptType.SYMBOL)
+                                .optional("category3", EScriptType.SYMBOL).optional("category4", EScriptType.SYMBOL)
+                                .returns("crosses", EScriptType.BOOLEAN),
+                        call -> {
+                            ArcadeWorld2D physics = physics(call);
+                            int mask = categoryMask(call, physics, "physics.crossesSolid");
+                            try {
+                                call.result(physics.crossesSolid((float) call.number(0), (float) call.number(1),
+                                        (float) call.number(2), (float) call.number(3), mask));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("physics.crossesSolid: " + e.getMessage());
+                            }
                         });
     }
 
@@ -348,30 +368,36 @@ public final class EngineScriptModules {
         return component != null && !component.parts().isEmpty();
     }
 
-    private void bodiesIn(IHostCall call) {
-        ArcadeWorld2D physics = physics(call);
-        Entity caller = ScriptComponent.callingEntity(call);
-        ArcadeBodyComponent own = caller.component(ArcadeBodyComponent.class);
+    // The bits of the names of categories given after the four numbers of a query, all of them without any
+    private static int categoryMask(IHostCall call, ArcadeWorld2D physics, String function) {
+        CollisionCategories categories = physics.collisionCategories();
         int mask = 0;
         boolean named = false;
         for (int index = 4; index < 4 + QUERY_CATEGORIES; ++index) {
             if (!call.has(index))
                 continue;
-            CollisionCategories categories = physics.collisionCategories();
             String name = call.service().symbolName(call.symbol(index));
             if (!categories.has(name))
-                throw new ScriptException("physics.bodiesIn: unknown collision category '" + name
+                throw new ScriptException(function + ": unknown collision category '" + name
                         + "' (categories: " + String.join(", ", categories.names()) + ")");
             mask |= categories.bit(name);
             named = true;
         }
+        return named ? mask : CollisionCategories.ALL_BITS;
+    }
+
+    private void bodiesIn(IHostCall call) {
+        ArcadeWorld2D physics = physics(call);
+        Entity caller = ScriptComponent.callingEntity(call);
+        ArcadeBodyComponent own = caller.component(ArcadeBodyComponent.class);
+        int mask = categoryMask(call, physics, "physics.bodiesIn");
 
         bodies.clear();
         found.clear();
         try {
             try {
                 physics.bodiesIn((float) call.number(0), (float) call.number(1), (float) call.number(2),
-                        (float) call.number(3), named ? mask : CollisionCategories.ALL_BITS,
+                        (float) call.number(3), mask,
                         own != null ? own.body() : null, bodies);
             } catch (IllegalArgumentException e) {
                 throw new ScriptException("physics.bodiesIn: " + e.getMessage());
