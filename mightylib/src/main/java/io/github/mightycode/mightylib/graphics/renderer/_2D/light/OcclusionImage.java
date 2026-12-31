@@ -40,8 +40,8 @@ import static org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_A;
 
 /*
  * The occlusion image of a lighting: one channel (R8), 1 where the light of the lights with shadows stops, drawn by the
- * camera of the lighting (OcclusionCamera): its pixels are those of the view, with a margin of whole pixels around it,
- * the rectangle OcclusionRect gives. Its texture is only made larger (the capacity kept, the viewport on the part
+ * camera of the light image (OcclusionCamera): its pixels are those of that image, with a margin of whole pixels around
+ * it, the rectangle OcclusionRect gives. Its texture is only made larger (the capacity kept, the viewport on the part
  * used, at its bottom left): its top row is the top of the rectangle, like a view. Its texture has LEVELS reduced
  * levels, drawn after it, that say where a cell of 2, 4, 8 or 16 texels holds something: the paths of the shader jump
  * over the empty ones. Main thread.
@@ -70,7 +70,7 @@ final class OcclusionImage implements IOcclusion2D {
     private static final int OVERLAY = 0xFF33339A;
     private int maxTextureSize;
 
-    // The rectangle of the last drawing, in pixels of the view, and its scale
+    // The rectangle of the last drawing, in pixels of the light image, and its scale
     private int x;
     private int y;
     private int width;
@@ -295,8 +295,9 @@ final class OcclusionImage implements IOcclusion2D {
             overlay.setMainTexture(target);
     }
 
-    // The image drawn in translucent red over the surface bound, through the screen camera of the view: pixel on pixel
-    void drawOverlay(DrawBatch2D batch, Camera2D screenCamera) {
+    // The image drawn in translucent red over the surface bound, through the screen camera of the view: pixel on pixel,
+    // at the place of the light image in the view (grid)
+    void drawOverlay(DrawBatch2D batch, Camera2D screenCamera, LightGrid grid) {
         if (target == null)
             return;
         if (overlay == null) {
@@ -309,16 +310,18 @@ final class OcclusionImage implements IOcclusion2D {
         if (overlayState < 0)
             return;
 
-        float right = x + width;
-        float bottom = y + height;
+        float left = (float) (x - grid.margin() - grid.moveX());
+        float top = (float) (y - grid.margin() - grid.moveY());
+        float right = left + width;
+        float bottom = top + height;
         // The top of the rectangle is the top row of its part of the texture
         float u = width / (float) target.getWidth();
         float v = height / (float) target.getHeight();
         batch.quad(overlayState, 0, 0f,
-                x, y, 0f, v,
-                right, y, u, v,
+                left, top, 0f, v,
+                right, top, u, v,
                 right, bottom, u, 0f,
-                x, bottom, 0f, 0f,
+                left, bottom, 0f, 0f,
                 OVERLAY);
     }
 

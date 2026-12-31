@@ -7,7 +7,8 @@ import org.joml.Matrix4fc;
 import org.joml.Vector2d;
 
 /*
- * The rectangle the occlusion image covers, without GL, in pixels of the view (0, 0: its top left corner, y down;
+ * The rectangle the occlusion image covers, without GL, in pixels of the view, that of the light image, whose margin is
+ * in it (LightGrid; 0, 0: its top left corner, y down;
  * negative in the margin before it): the view and, around it, the boxes on the screen of the visible lights with
  * shadows. Its margins are whole pixels: a pixel of the image is a pixel of the view, whatever the zoom, the rotation
  * and the place of the camera. A side above the limit is cut around the view (centered on it when the view itself is

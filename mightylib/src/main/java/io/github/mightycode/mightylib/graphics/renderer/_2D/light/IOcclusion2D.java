@@ -5,10 +5,10 @@ import org.joml.Vector2f;
 
 /**
  * The occlusion image of a lighting (Lighting2D.occlusion), read only: one channel, a red above one half where the
- * light of the lights with shadows stops, drawn by the camera of the lighting: each of its pixels is a pixel of the
- * view, whatever the zoom, the rotation and the place of the camera, with a margin of whole pixels around the view for
- * the lights that reach out of it. It covers the rectangle x, y, width, height of pixels of the view (0, 0: its top
- * left corner, y down, negative in the margin), drawn at the bottom left of its texture (which can be larger), its top
+ * light of the lights with shadows stops: each of its pixels is a pixel of the light image (Lighting2D.getImage),
+ * whatever the zoom, the rotation and the place of the camera, with a margin of whole pixels around it for the lights
+ * that reach out of it. It covers the rectangle x, y, width, height of pixels of the light image (0, 0: its top left
+ * corner, y down, negative in the margin), drawn at the bottom left of its texture (which can be larger), its top
  * row at the top of the rectangle; outside it nothing occludes. Drawn once per frame before the lights while a light
  * with shadows is in the view. Main thread.
  */
@@ -20,14 +20,14 @@ public interface IOcclusion2D {
     IRenderTextureBindable texture();
 
     /**
-     * Left side of the rectangle, in pixels of the view: 0, less with a margin, more when the view itself is larger
-     * than the limit (Lighting2D.setOcclusionLimit).
+     * Left side of the rectangle, in pixels of the light image: 0, less with a margin, more when that image itself is
+     * larger than the limit (Lighting2D.setOcclusionLimit).
      */
     int x();
 
     /**
-     * Top side of the rectangle, in pixels of the view: 0, less with a margin, more when the view itself is larger
-     * than the limit (Lighting2D.setOcclusionLimit).
+     * Top side of the rectangle, in pixels of the light image: 0, less with a margin, more when that image itself is
+     * larger than the limit (Lighting2D.setOcclusionLimit).
      */
     int y();
 

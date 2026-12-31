@@ -13,8 +13,8 @@ public interface IOcclusionDrawer {
     /**
      * Called with the occlusion image bound (one channel, cleared to 0), after the grids and the occluders: a pixel
      * whose red is above one half stops the light. Draws in world units through {@code camera}, the camera of the
-     * lighting (its place, zoom and rotation) with a larger view: a shape drawn by both covers the same pixels. Its
-     * screen (screenToWorld, worldToScreen) is the rectangle of the image, margins included: getViewWidth and
+     * light image (the place, zoom and rotation of that of the lighting) with a larger view: a shape covers the same
+     * pixels in both images. Its screen (screenToWorld, worldToScreen) is the rectangle of the image, margins included: getViewWidth and
      * getViewHeight units, not the screen of the window. By the batch of the view or alone, with their own material
      * (white shapes).
      */

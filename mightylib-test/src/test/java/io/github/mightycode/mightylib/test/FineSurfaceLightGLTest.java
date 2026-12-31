@@ -28,11 +28,15 @@ import static org.junit.jupiter.api.Assertions.*;
 /*
  * The 2D lighting and the cutout on a surface as fine as the window (a factor 2, FineSurfaceGLTest): at rest, the image
  * of the virtual surface, pixel for pixel (a light with a shadow, an ambient zone, the dither, a wall cut by a circle,
- * the debug views); a view moved by a window pixel keeps the cut stuck to the wall; their images follow the window.
+ * the debug views); a view moved by a window pixel keeps the cut and the light stuck to the wall, whatever its zoom and
+ * its rotation; their images follow the window.
  */
 @MightySceneTest(config = FineSurfaceGLTest.Config.class)
 class FineSurfaceLightGLTest {
     private static final int WIDTH = 480, HEIGHT = 270, LEFT = 20, TOP = 30, FACTOR = 2;
+    // Levels of a channel: once the view moved by a whole pixel, the light of a place is computed at another pixel of
+    // its image
+    private static final int TOLERANCE = 1;
 
     public static final class LitScene extends Scene {
         Lighting2D lighting;
@@ -106,14 +110,31 @@ class FineSurfaceLightGLTest {
         return image.rgb(x, y) & 0xFFFFFF;
     }
 
-    private static void assertSameImage(CapturedImage expected, CapturedImage actual, int moveX) {
-        for (int y = TOP; y < TOP + HEIGHT * FACTOR; ++y) {
-            for (int x = LEFT; x < LEFT + WIDTH * FACTOR - moveX; ++x) {
-                if (rgb(expected, x + moveX, y) != rgb(actual, x, y))
-                    fail(x + "," + y + ": " + Integer.toHexString(rgb(actual, x, y)) + " instead of "
-                            + Integer.toHexString(rgb(expected, x + moveX, y)));
+    private static void assertSameImage(CapturedImage expected, CapturedImage actual) {
+        assertMovedImage(expected, actual, 0, 0, FACTOR, 0);
+    }
+
+    // The image of a view moved right and down by these window pixels: the one expected, moved left and up; each
+    // channel at most this many levels away
+    private static void assertMovedImage(CapturedImage expected, CapturedImage actual, int moveX, int moveY, int factor,
+                                         int tolerance) {
+        int left = (expected.width() - WIDTH * factor) / 2, top = (expected.height() - HEIGHT * factor) / 2;
+        for (int y = top; y < top + HEIGHT * factor - moveY; ++y) {
+            for (int x = left; x < left + WIDTH * factor - moveX; ++x) {
+                int wanted = rgb(expected, x + moveX, y + moveY), found = rgb(actual, x, y);
+                if (wanted != found && distance(wanted, found) > tolerance)
+                    fail(x + "," + y + ": " + Integer.toHexString(found) + " instead of "
+                            + Integer.toHexString(wanted));
             }
         }
+    }
+
+    // The largest difference of a channel
+    private static int distance(int color, int other) {
+        int most = 0;
+        for (int shift = 0; shift <= 16; shift += 8)
+            most = Math.max(most, Math.abs(((color >> shift) & 0xFF) - ((other >> shift) & 0xFF)));
+        return most;
     }
 
     private static CapturedImage capture(SceneRunner runner, LitScene scene, ESurfaceResolution resolution) {
@@ -135,9 +156,10 @@ class FineSurfaceLightGLTest {
                 rgb(virtual, LEFT + 325 * FACTOR, TOP + 110 * FACTOR), "the shadow");
 
         CapturedImage fine = capture(runner, scene, ESurfaceResolution.WINDOW);
-        assertEquals(WIDTH, scene.lighting.imageWidth(), "the light in virtual pixels");
+        assertEquals(WIDTH + 2, scene.lighting.imageWidth(), "the light in virtual pixels, and its margin");
+        assertEquals(HEIGHT + 2, scene.lighting.imageHeight());
         assertEquals(WIDTH * FACTOR, scene.cutout.getImage().getWidth(), "the cutout in pixels of the surface");
-        assertSameImage(virtual, fine, 0);
+        assertSameImage(virtual, fine);
     }
 
     @Test
@@ -145,11 +167,11 @@ class FineSurfaceLightGLTest {
         LitScene scene = start(runner);
         scene.cutout.setShowImage(true);
         assertSameImage(capture(runner, scene, ESurfaceResolution.VIRTUAL),
-                capture(runner, scene, ESurfaceResolution.WINDOW), 0);
+                capture(runner, scene, ESurfaceResolution.WINDOW));
         scene.cutout.setShowImage(false);
         scene.lighting.setShowOcclusion(true);
         assertSameImage(capture(runner, scene, ESurfaceResolution.VIRTUAL),
-                capture(runner, scene, ESurfaceResolution.WINDOW), 0);
+                capture(runner, scene, ESurfaceResolution.WINDOW));
     }
 
     // Half a virtual pixel: the wall and its hole move together
@@ -159,7 +181,74 @@ class FineSurfaceLightGLTest {
         scene.lighting.setEnabled(false);
         CapturedImage atRest = capture(runner, scene, ESurfaceResolution.WINDOW);
         scene.camera2D().setPos(0.5f, 0f);
-        assertSameImage(atRest, runner.capture(), 1);
+        assertMovedImage(atRest, runner.capture(), 1, 0, FACTOR, 0);
+    }
+
+    // The light keeps its blocks of virtual pixels, stuck to the world: the wall, its hole, the light, its shadow and
+    // the zone move together, by one window pixel
+    @Test
+    void theLightStaysStuckToTheWorld(SceneRunner runner) {
+        LitScene scene = start(runner);
+        // The dither is on the grid of the view
+        scene.lighting.setDither(false);
+        CapturedImage atRest = capture(runner, scene, ESurfaceResolution.WINDOW);
+        scene.camera2D().setPos(0.5f, 0f);
+        assertMovedImage(atRest, runner.capture(), 1, 0, FACTOR, 0);
+        scene.camera2D().setPos(0f, 0.5f);
+        assertMovedImage(atRest, runner.capture(), 0, 1, FACTOR, 0);
+    }
+
+    // A whole virtual pixel, a window pixel at a time, from a place of the world; right, then down
+    private static void assertStuckToTheWorld(SceneRunner runner, LitScene scene, int factor, float x, float y) {
+        float step = 1f / (scene.camera2D().getZoomLevelX() * factor);
+        for (int axis = 0; axis < 2; ++axis) {
+            scene.camera2D().setPos(x, y);
+            CapturedImage atRest = runner.capture();
+            for (int i = 1; i <= factor; ++i) {
+                int right = axis == 0 ? i : 0, down = axis == 0 ? 0 : i;
+                scene.camera2D().setPos(x + right * step, y + down * step);
+                assertMovedImage(atRest, runner.capture(), right, down, factor, TOLERANCE);
+            }
+        }
+    }
+
+    @Test
+    void theLightStaysStuckToTheWorldWhateverTheZoomAndTheRotation(SceneRunner runner) {
+        LitScene scene = start(runner);
+        scene.lighting.setDither(false);
+        assertStuckToTheWorld(runner, scene, FACTOR, 0f, 0f);
+        scene.camera2D().setZoomLevel(2f);
+        assertStuckToTheWorld(runner, scene, FACTOR, 120f, 70f);
+        scene.camera2D().setZoomLevel(1.5f);
+        assertStuckToTheWorld(runner, scene, FACTOR, 80f, 40f);
+        scene.camera2D().setZoomLevel(1f);
+        scene.camera2D().setRotation(0.3f);
+        assertStuckToTheWorld(runner, scene, FACTOR, -40f, 40f);
+    }
+
+    @Test
+    void theLightStaysStuckToTheWorldWithThreePixelsOfTheWindowPerPixel(SceneRunner runner) {
+        LitScene scene = start(runner);
+        scene.lighting.setDither(false);
+        scene.context().setDisplay(scene.context().getDisplay().setWindowedSize(WIDTH * 3, HEIGHT * 3));
+        runner.frames(2);
+        assertEquals(WIDTH + 2, scene.lighting.imageWidth());
+        assertStuckToTheWorld(runner, scene, 3, 0f, 0f);
+        scene.camera2D().setZoomLevel(1.5f);
+        assertStuckToTheWorld(runner, scene, 3, 80f, 40f);
+    }
+
+    // The occlusion image over the surface, at the place of the occluders
+    @Test
+    void theDebugViewOfTheOcclusionMovesWithTheWorld(SceneRunner runner) {
+        LitScene scene = start(runner);
+        scene.lighting.setDither(false).setShowOcclusion(true);
+        CapturedImage atRest = capture(runner, scene, ESurfaceResolution.WINDOW);
+        scene.lighting.setShowOcclusion(false);
+        assertNotEquals(rgb(atRest, LEFT + 280 * FACTOR, TOP + 110 * FACTOR),
+                rgb(runner.capture(), LEFT + 280 * FACTOR, TOP + 110 * FACTOR), "red over the occluders");
+        scene.lighting.setShowOcclusion(true);
+        assertStuckToTheWorld(runner, scene, FACTOR, 0f, 0f);
     }
 
     // The frame of the change itself: the images were drawn for the surface before it
@@ -170,8 +259,15 @@ class FineSurfaceLightGLTest {
         scene.renderFirst = true;
         for (ESurfaceResolution resolution : ESurfaceResolution.values()) {
             scene.context().setSurfaceResolution(resolution);
-            assertSameImage(settled, runner.capture(), 0);
+            assertSameImage(settled, runner.capture());
         }
+
+        // Between two virtual pixels
+        scene.camera2D().setPos(0.5f, 0.5f);
+        settled = capture(runner, scene, ESurfaceResolution.WINDOW);
+        capture(runner, scene, ESurfaceResolution.VIRTUAL);
+        scene.context().setSurfaceResolution(ESurfaceResolution.WINDOW);
+        assertSameImage(settled, runner.capture());
     }
 
     // The cameras of the view keep their projection until told, as the game that changes the size does
@@ -193,13 +289,13 @@ class FineSurfaceLightGLTest {
         assertEquals(WIDTH / 2, scene.lighting.imageWidth());
         assertEquals(WIDTH / 2, scene.cutout.getImage().getWidth());
         CapturedImage fine = capture(runner, scene, ESurfaceResolution.WINDOW);
-        assertEquals(WIDTH / 2, scene.lighting.imageWidth());
+        assertEquals(WIDTH / 2 + 2, scene.lighting.imageWidth());
         assertEquals(WIDTH * FACTOR, scene.cutout.getImage().getWidth());
-        assertSameImage(virtual, fine, 0);
+        assertSameImage(virtual, fine);
 
         setVirtualSize(scene, WIDTH, HEIGHT);
         runner.frames(2);
-        assertSameImage(first, runner.capture(), 0);
+        assertSameImage(first, runner.capture());
         assertEquals(before, runner.leakSnapshot());
     }
 
@@ -213,11 +309,11 @@ class FineSurfaceLightGLTest {
             scene.context().setDisplay(scene.context().getDisplay().setWindowedSize(WIDTH * factor, HEIGHT * factor));
             runner.frames(2);
             assertEquals(WIDTH * factor, scene.cutout.getImage().getWidth());
-            assertEquals(WIDTH, scene.lighting.imageWidth());
+            assertEquals(factor == 1 ? WIDTH : WIDTH + 2, scene.lighting.imageWidth());
         }
         scene.context().setDisplay(scene.context().getDisplay().setWindowedSize(1000, 600));
         runner.frames(2);
-        assertSameImage(first, runner.capture(), 0);
+        assertSameImage(first, runner.capture());
         assertEquals(before, runner.leakSnapshot());
     }
 }
