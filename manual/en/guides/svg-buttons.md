@@ -52,11 +52,20 @@ are stretched, never repeated: keep them plain, or draw the pattern in the corne
 
 - [[api:ButtonStyle#setIcon|setIcon]] adds a second drawing next to the text: an `SVGDrawable` of an icon, sized by
   [[api:ButtonStyle#setIconSize|setIconSize]] and placed by [[api:ButtonStyle#setIconPlace|setIconPlace]].
+  [[api:EIconPlace]] puts it at the left or at the right of the text, above it, or alone.
 - An icon without nine-slice is scaled as a whole and placed in its rectangle by
   [[api:SVGDrawable#setAlign|setAlign]], centered by default.
 - [[api:SVGDrawable#setCurrentColor|setCurrentColor]] colors what the file paints with `currentColor`: one file for
   the buttons of every color of your menus.
 - [[api:ButtonStyle#setTextColor|setTextColor]] gives the text a color per state.
+
+## Labels too long
+
+A label wider than its button is written whole, past its sides, until
+[[api:ButtonStyle#setTextOverflow|setTextOverflow]] says otherwise: [[api:ETextOverflow#ELLIPSIS|ELLIPSIS]] cuts it and
+ends it with "...", [[api:ETextOverflow#WRAP|WRAP]] writes it on several lines, in the height you gave to the button.
+It is worth setting for what the player types, such as the name of a save, and for the rows of a list
+([[api:ScrollList#setRowStyle|setRowStyle]]). [[api:Button#label|label()]] is always the whole label.
 
 ## See also
 

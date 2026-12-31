@@ -350,7 +350,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **[3]** **Image dans le résumé**, si un jeu le demande : capture réduite rendue en mémoire (`ScreenshotRequests`), PNG en base64 dans le fichier de la partie, texture faite d'octets, instant choisi par le jeu pour ne pas photographier son menu pause ; coût à la lecture d'une longue liste à mesurer (`SlotListBenchTest`).
 
 ## GUI (`architecture/gui.md`)
-- **[2]** **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
+- **[2]** **Texte d'un `Button`** : police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; la hauteur du bouton ne suit pas un libellé mis sur plusieurs lignes (`ETextOverflow.WRAP`).
 - **[2]** **Pas de sons par défaut pour tout le moteur** : chaque écran, menu ou groupe donne les siens ; un jeu passe ses écrans par une fonction à lui (`MenuSounds` de la démo). Cible : le thème (`later.md`).
 - **[3]** **`TextMenu`** : une colonne verticale seulement (une rangée, une grille ou une entrée à valeur se font par un `GUIGroup`), sans sous-menu.
 - **[3]** **`TextMenu` plus grand que l'écran** : il ne défile pas ; un `GUIGroup` le fait par une `ScrollArea`.
