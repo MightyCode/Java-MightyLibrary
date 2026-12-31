@@ -317,7 +317,7 @@ class EntityZoneTest {
                 zone.entity().remove(zone);
             }
         });
-        Entity owner = world.find("zone");
+        Entity owner = zone.entity();
         assertEquals(List.of("+a"), tick());
         assertTrue(owner.isInWorld());
         assertTrue(physics.zones().isEmpty());
@@ -327,10 +327,9 @@ class EntityZoneTest {
     @Test
     void anEntityThatComesBack() {
         ArcadeZoneComponent zone = zone(0, 50);
-        Entity owner = world.entities().isEmpty() ? null : world.find("zone");
+        Entity owner = zone.entity();
         actor("a", 0);
         tick();
-        owner = owner == null ? world.find("zone") : owner;
         world.remove(owner);
         assertEquals(List.of(), tick());
         assertTrue(physics.zones().isEmpty());

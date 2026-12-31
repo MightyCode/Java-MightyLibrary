@@ -22,9 +22,10 @@ import java.util.List;
  * <p>
  * At each update of its entity, the entities in the zone are compared with those already told, and the listener
  * ({@link #setListener}), then the script of the entity ({@code onZoneEnter}, {@code onZoneExit}), are told the exits,
- * then the entries: exactly one exit for each entry, also for an entity that disappeared. What came and went between two updates is not told. Nothing is told while the entity is out of the
- * active area of its world; back in it, it is told the difference. An entity of several boxes counts once. Nothing is
- * told of the entities still inside when the entity of the zone leaves its world.
+ * then the entries: exactly one exit for each entry, also for an entity that disappeared. What came and went between
+ * two updates is not told. Nothing is told while the entity is out of the active area of its world; back in it, it is
+ * told the difference. An entity of several boxes counts once. Nothing is told of the entities still inside when the
+ * entity of the zone leaves its world.
  */
 public final class ArcadeZoneComponent extends EntityComponent {
     // The box asked, from the top left corner of the entity (units), or the box of the entity
