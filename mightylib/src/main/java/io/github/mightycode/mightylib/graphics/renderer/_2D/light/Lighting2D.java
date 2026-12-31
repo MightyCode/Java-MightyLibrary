@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
-import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
@@ -127,6 +126,9 @@ public final class Lighting2D {
     private long lastPlaceNanos;
     // The GPU time of the image: its draws are sent when it is unbound
     private final GpuTimer gpuTimer = new GpuTimer("light image");
+    private final ViewTarget viewTarget = new ViewTarget();
+    // The glow in the air under a finer surface
+    private final AirLightImage airImage = new AirLightImage(surfaceScaleValue, readOffsetValue);
     private boolean released;
 
     private final IViewLight viewLight = new ViewLight();
@@ -151,6 +153,7 @@ public final class Lighting2D {
         this.surface = Objects.requireNonNull(surface, "surface");
         camera = view.camera2D();
         followView();
+        imageCamera();
         readAsDrawn();
     }
 
@@ -173,17 +176,22 @@ public final class Lighting2D {
     private void followView() {
         Vector2i size = virtualSize();
         grid.resize(size.x, size.y, surfaceScale());
-        if (image == null || image.getWidth() != grid.width() || image.getHeight() != grid.height()) {
-            if (image != null) {
-                // The draws asked before may read it
-                GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
-                image.unload();
-            }
-            image = new FrameBuffer(new BasicBindableObject()
-                    .setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS), grid.width(), grid.height(),
-                    IMAGE_FORMAT, false);
-        }
+        image = SizedImage(image, grid.width(), grid.height());
         grid.place(camera);
+    }
+
+    // The image of this size, in the format of the light image: the one given, or another one made in its place (null:
+    // none yet)
+    static FrameBuffer SizedImage(FrameBuffer image, int width, int height) {
+        if (image != null) {
+            if (image.getWidth() == width && image.getHeight() == height)
+                return image;
+            // The draws asked before may read it
+            GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+            image.unload();
+        }
+        return new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
+                width, height, IMAGE_FORMAT, false);
     }
 
     // The camera of what is drawn into the image, for the view of now (followView)
@@ -549,12 +557,7 @@ public final class Lighting2D {
         // Drawn now: not again at the start of this frame
         drawnFrame = Batches2D.of(view.engine()).frame();
         followView();
-        GLContext context = GLContext.current();
-        GLStateCache state = context.state();
-        int viewportX = context.viewportX();
-        int viewportY = context.viewportY();
-        int viewportWidth = context.viewportWidth();
-        int viewportHeight = context.viewportHeight();
+        viewTarget.save();
         DrawBatch2D batch = view.batch2D();
         Camera2D drawing = imageCamera();
         // Each light placed once: its anchor read once for the occlusion and for its drawing
@@ -563,7 +566,6 @@ public final class Lighting2D {
         culling.viewOf(drawing);
         boolean zones = ambientDrawing.place(culling) > 0;
 
-        boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
         boolean timed = false;
         if (shadowsEnabled && lastShadowLights > 0) {
             finishOcclusionRect();
@@ -571,8 +573,7 @@ public final class Lighting2D {
             occlusion.bindForDrawing(occlusionRect);
             gpuTimer.begin();
             timed = true;
-            if (scissor)
-                state.capability(GLStateCache.SCISSOR_TEST, false);
+            viewTarget.drawInto(occlusionRect.width(), occlusionRect.height());
             occlusion.draw(this, batch, drawing, occlusionRect, occluderGrids, occluders, occlusionDrawers);
         } else {
             occlusion.skip();
@@ -585,10 +586,8 @@ public final class Lighting2D {
             if (!timed) {
                 gpuTimer.begin();
                 timed = true;
-                if (scissor)
-                    state.capability(GLStateCache.SCISSOR_TEST, false);
             }
-            GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+            viewTarget.drawInto(image.getWidth(), image.getHeight());
             glClearBufferfv(GL_COLOR, 0, ambientClear);
             ambientDrawing.draw(batch, drawing, ambientLinear);
             ambientDrawing.image().unbindFrameBuffer();
@@ -599,12 +598,9 @@ public final class Lighting2D {
         // No draw waiting any more: the next ones read what is drawn now
         ambientImageRead = zones;
         readAsDrawn();
-        if (!timed) {
+        if (!timed)
             gpuTimer.begin();
-            if (scissor)
-                state.capability(GLStateCache.SCISSOR_TEST, false);
-        }
-        GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+        viewTarget.drawInto(image.getWidth(), image.getHeight());
         // The clear color of the view is a global state it keeps: not touched
         glClearBufferfv(GL_COLOR, 0, ambientClear);
         ambientDrawing.draw(batch, drawing, ambientLinear);
@@ -618,9 +614,7 @@ public final class Lighting2D {
         // The lights sent into the image
         image.unbindFrameBuffer();
         gpuTimer.end();
-        if (scissor)
-            state.capability(GLStateCache.SCISSOR_TEST, true);
-        GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+        viewTarget.giveBack();
         lastImageNanos = System.nanoTime() - start;
         view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos, lastPlaceNanos,
                 gpuTimer.lastNanos());
@@ -704,8 +698,9 @@ public final class Lighting2D {
     /**
      * Draws again, added over the surface of the view, the lights that have an intensity in the air
      * (Light2D.setAirIntensity), at the place they were drawn in the image: their glow in the air. Called by the view
-     * after the world and before its HUD (the HUD stays over it), its surface bound; nothing otherwise. In GAMMA, the
-     * linear light is added to the stored sRGB values (an approximation).
+     * after the world and before its HUD (the HUD stays over it), its surface bound; nothing otherwise. Under a surface
+     * finer than the light image (ESurfaceResolution.WINDOW), the glow keeps the pixels of that image: it is drawn at
+     * its size, then added at once. In GAMMA, the linear light is added to the stored sRGB values (an approximation).
      */
     public void drawAir() {
         checkAlive();
@@ -714,7 +709,9 @@ public final class Lighting2D {
             return;
 
         DrawBatch2D batch = view.batch2D();
-        culling.viewOf(camera);
+        boolean fine = grid.scale() > 1;
+        Camera2D drawing = fine ? gridCamera : camera;
+        culling.viewOf(drawing);
         int count = lights.startDrawing();
         for (int i = 0; i < count; ++i) {
             Light2D light = lights.drawnAt(i);
@@ -726,14 +723,22 @@ public final class Lighting2D {
                 continue;
 
             // Over the whole world, whatever its layers
-            if (lastAirLights == 0)
+            if (lastAirLights == 0) {
                 KeepOrder(batch);
-            light.draw(this, batch, camera, at.x(), at.y(), light.getAirIntensity());
+                if (fine) {
+                    viewTarget.save();
+                    airImage.begin(viewTarget, image.getWidth(), image.getHeight());
+                }
+            }
+            light.draw(this, batch, drawing, at.x(), at.y(), light.getAirIntensity());
             ++lastAirLights;
         }
+        if (lastAirLights == 0)
+            return;
+        if (fine)
+            airImage.end(viewTarget);
         // Under the whole HUD
-        if (lastAirLights > 0)
-            KeepOrder(batch);
+        KeepOrder(batch);
     }
 
     // In a sorted view, the draws asked so far stay under the next ones whatever their layers: a barrier. Not sorted,
@@ -781,6 +786,15 @@ public final class Lighting2D {
      */
     public double lastImageGpuMillis() {
         return gpuTimer.lastMillis();
+    }
+
+    /**
+     * GPU time of a recent drawing of the glow in the air (drawAir) into its image, in milliseconds, known a few frames
+     * late: -1 before the first result, without glow, and when it is drawn straight on the surface (a surface of the
+     * virtual size), which is not measured.
+     */
+    public double lastAirGpuMillis() {
+        return grid.scale() > 1 && lastAirLights > 0 ? airImage.gpuMillis() : -1;
     }
 
     // The material of the lights of this texture (null: none), made at its first use, freed with the lighting
@@ -911,6 +925,7 @@ public final class Lighting2D {
         gpuTimer.release();
         occlusion.release();
         ambientDrawing.release();
+        airImage.release();
         ambientImageRead = false;
         image.unload();
     }

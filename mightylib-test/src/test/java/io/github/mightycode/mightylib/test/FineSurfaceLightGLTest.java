@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.AmbientLightZone2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
@@ -29,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * The 2D lighting and the cutout on a surface as fine as the window (a factor 2, FineSurfaceGLTest): at rest, the image
  * of the virtual surface, pixel for pixel (a light with a shadow, an ambient zone, the dither, a wall cut by a circle,
  * the debug views); a view moved by a window pixel keeps the cut and the light stuck to the wall, whatever its zoom and
- * its rotation; their images follow the window.
+ * its rotation, the glow in the air with it; their images follow the window.
  */
 @MightySceneTest(config = FineSurfaceGLTest.Config.class)
 class FineSurfaceLightGLTest {
@@ -42,11 +44,27 @@ class FineSurfaceLightGLTest {
         Lighting2D lighting;
         Cutout2D cutout;
         RectangleRenderer wall;
+        PointLight2D light;
         // The images drawn by the scene before its surface follows the window
         boolean renderFirst;
+        // The glow of the lights in the air drawn after the world, inside this scissor (null: none, the whole view)
+        boolean air;
+        int[] airScissor;
+        // The wall drawn again after the glow, half of it
+        boolean hud;
+        private final ERenderColorSpace colorSpace;
+
+        public LitScene() {
+            this(ERenderColorSpace.GAMMA);
+        }
+
+        LitScene(ERenderColorSpace colorSpace) {
+            this.colorSpace = colorSpace;
+        }
 
         @Override
         public void launch(String[] args) {
+            setColorSpace(colorSpace);
             setClearColor(0.4f, 0.5f, 0.6f, 1f);
             wall = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
             wall.setColorMode(new Color4f(0.8f, 0.6f, 0.4f, 1f));
@@ -58,7 +76,7 @@ class FineSurfaceLightGLTest {
             cutout.set().add(new CutoutZone2D(CutoutShapes.circle(30)).setPosition(180, 110));
 
             lighting = enableLighting2D().setAmbient(new Color4f(0.3f, 0.3f, 0.35f, 1f)).setDither(true);
-            PointLight2D light = new PointLight2D(220f, 220f);
+            light = new PointLight2D(220f, 220f);
             light.setShadows(true).setPosition(240f, 140f);
             lighting.add(light);
             lighting.addOccluderGrid(OccluderGrids.of(
@@ -76,6 +94,13 @@ class FineSurfaceLightGLTest {
             setVirtualScene();
             clear();
             wall.display();
+            if (airScissor != null)
+                setScissor(airScissor[0], airScissor[1], airScissor[2], airScissor[3]);
+            if (air)
+                lighting.drawAir();
+            if (hud)
+                wall.display();
+            clearScissor();
             setAndDisplayRealScene();
         }
 
@@ -99,7 +124,11 @@ class FineSurfaceLightGLTest {
     }
 
     private LitScene start(SceneRunner runner) {
-        runner.start(LitScene::new).untilLoaded();
+        return start(runner, ERenderColorSpace.GAMMA);
+    }
+
+    private LitScene start(SceneRunner runner, ERenderColorSpace colorSpace) {
+        runner.start(() -> new LitScene(colorSpace)).untilLoaded();
         runner.frames(3);
         LitScene scene = (LitScene) runner.scene();
         changed = scene.context();
@@ -111,7 +140,11 @@ class FineSurfaceLightGLTest {
     }
 
     private static void assertSameImage(CapturedImage expected, CapturedImage actual) {
-        assertMovedImage(expected, actual, 0, 0, FACTOR, 0);
+        assertSameImage(expected, actual, 0);
+    }
+
+    private static void assertSameImage(CapturedImage expected, CapturedImage actual, int tolerance) {
+        assertMovedImage(expected, actual, 0, 0, FACTOR, tolerance);
     }
 
     // The image of a view moved right and down by these window pixels: the one expected, moved left and up; each
@@ -249,6 +282,113 @@ class FineSurfaceLightGLTest {
                 rgb(runner.capture(), LEFT + 280 * FACTOR, TOP + 110 * FACTOR), "red over the occluders");
         scene.lighting.setShowOcclusion(true);
         assertStuckToTheWorld(runner, scene, FACTOR, 0f, 0f);
+    }
+
+    // The glow of the light, stopped by the occluders as the light is, and of a second one over it
+    private LitScene startWithGlow(SceneRunner runner, ERenderColorSpace colorSpace) {
+        LitScene scene = start(runner, colorSpace);
+        scene.air = true;
+        scene.light.setAirIntensity(0.4f);
+        scene.lighting.add(new PointLight2D(120f, 90f).setPosition(150f, 60f).setIntensity(0f).setAirIntensity(0.3f)
+                .setColor(new Color4f(0.4f, 0.8f, 1f, 1f)));
+        return scene;
+    }
+
+    // Drawn straight on a virtual surface, by an image on a finer one: where the two glows meet, the first is rounded to
+    // the 8 bits of the surface before the second, the image once. A level away at most; in LINEAR, where the card
+    // decodes and encodes the surface for each light, two on a few pixels
+    @Test
+    void theGlowInTheAirIsThatOfTheVirtualSurface(SceneRunner runner) {
+        for (ERenderColorSpace colorSpace : new ERenderColorSpace[]{ERenderColorSpace.GAMMA, ERenderColorSpace.LINEAR}) {
+            LitScene scene = startWithGlow(runner, colorSpace);
+            CapturedImage glowing = capture(runner, scene, ESurfaceResolution.VIRTUAL);
+            assertEquals(-1, scene.lighting.lastAirGpuMillis(), "drawn straight on the surface");
+            scene.air = false;
+            CapturedImage without = runner.capture();
+            scene.air = true;
+            assertTrue(distance(rgb(glowing, LEFT + 240 * FACTOR, TOP + 140 * FACTOR),
+                    rgb(without, LEFT + 240 * FACTOR, TOP + 140 * FACTOR)) > 20, "it glows");
+            int behindX = LEFT + 325 * FACTOR, behindY = TOP + 110 * FACTOR;
+            assertEquals(rgb(without, behindX, behindY), rgb(glowing, behindX, behindY), "its shadow does not");
+
+            CapturedImage fine = capture(runner, scene, ESurfaceResolution.WINDOW);
+            assertEquals(2, scene.lighting.lastAirLights());
+            assertSameImage(glowing, fine, colorSpace == ERenderColorSpace.LINEAR ? 2 : 1);
+            runner.frames(10);
+            assertTrue(scene.lighting.lastAirGpuMillis() >= 0, "measured");
+        }
+    }
+
+    @Test
+    void theGlowInTheAirStaysStuckToTheWorld(SceneRunner runner) {
+        LitScene scene = startWithGlow(runner, ERenderColorSpace.GAMMA);
+        scene.lighting.setDither(false);
+        assertStuckToTheWorld(runner, scene, FACTOR, 0f, 0f);
+        scene.camera2D().setZoomLevel(1.5f);
+        assertStuckToTheWorld(runner, scene, FACTOR, 80f, 40f);
+    }
+
+    // Over the world and under what is drawn after it, whatever the layers; inside the scissor of the scene, on the
+    // surface and not in its image
+    @Test
+    void theGlowInTheAirKeepsTheOrderAndTheScissorOfTheScene(SceneRunner runner) {
+        LitScene scene = startWithGlow(runner, ERenderColorSpace.GAMMA);
+        CapturedImage whole = capture(runner, scene, ESurfaceResolution.WINDOW);
+        scene.wall.setLayer(1);
+        scene.setDrawSortKey(DrawSortKeys.layerThenDepth());
+        assertSameImage(whole, runner.capture());
+
+        scene.air = false;
+        CapturedImage without = runner.capture();
+        scene.air = true;
+        scene.hud = true;
+        scene.wall.setLayer(-1);
+        CapturedImage under = runner.capture();
+        int wallX = LEFT + 120 * FACTOR, wallY = TOP + 80 * FACTOR;
+        assertNotEquals(rgb(without, wallX, wallY), rgb(whole, wallX, wallY), "the wall under the glow");
+        assertEquals(rgb(without, wallX, wallY), rgb(under, wallX, wallY), "the wall drawn after the glow");
+        scene.hud = false;
+
+        // From the bottom left, in virtual pixels
+        scene.airScissor = new int[]{0, 0, 200, HEIGHT};
+        CapturedImage cut = runner.capture();
+        for (int y = TOP; y < TOP + HEIGHT * FACTOR; y += 7) {
+            for (int x = LEFT; x < LEFT + WIDTH * FACTOR; x += 7)
+                assertEquals(rgb(x < LEFT + 200 * FACTOR ? whole : without, x, y), rgb(cut, x, y), x + "," + y);
+        }
+    }
+
+    @Test
+    void theImageOfTheGlowIsMadeWhenItIsNeededAndFreed(SceneRunner runner) {
+        runner.toEmptyScene();
+        Map<String, Integer> empty = runner.leakSnapshot();
+        LitScene scene = start(runner);
+        scene.air = true;
+        capture(runner, scene, ESurfaceResolution.WINDOW);
+        Map<String, Integer> without = runner.leakSnapshot();
+        scene.light.setAirIntensity(0.4f);
+        // On a virtual surface: drawn straight on it
+        capture(runner, scene, ESurfaceResolution.VIRTUAL);
+        capture(runner, scene, ESurfaceResolution.WINDOW);
+        assertNotEquals(without, runner.leakSnapshot(), "the image of the glow");
+        Map<String, Integer> with = runner.leakSnapshot();
+        capture(runner, scene, ESurfaceResolution.VIRTUAL);
+        capture(runner, scene, ESurfaceResolution.WINDOW);
+        assertEquals(with, runner.leakSnapshot());
+        runner.toEmptyScene();
+        runner.assertNoLeak(empty);
+    }
+
+    @Test
+    void noImageOfTheGlowIsMadeOnAVirtualSurface(SceneRunner runner) {
+        LitScene scene = start(runner);
+        capture(runner, scene, ESurfaceResolution.VIRTUAL);
+        Map<String, Integer> before = runner.leakSnapshot();
+        scene.air = true;
+        scene.light.setAirIntensity(0.4f);
+        runner.frames(3);
+        assertEquals(1, scene.lighting.lastAirLights());
+        assertEquals(before, runner.leakSnapshot());
     }
 
     // The frame of the change itself: the images were drawn for the surface before it

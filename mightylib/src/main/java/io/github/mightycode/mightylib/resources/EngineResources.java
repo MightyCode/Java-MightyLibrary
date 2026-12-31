@@ -52,6 +52,8 @@ public final class EngineResources {
     public static final String LIGHT_2D = "light2D";
     // The zones of ambient light of a 2D lighting (tag batch2D, BatchFormats.AMBIENT_LIGHT)
     public static final String AMBIENT_LIGHT_2D = "ambientLight2D";
+    // The glow of the lights in the air added over a surface finer than their image (a full screen pass)
+    public static final String AIR_LIGHT_2D = "airLight2D";
     // The reduced levels of the occlusion image of a 2D lighting
     public static final String OCCLUSION_REDUCE = "occlusionReduce";
     /** The program of the 2D particles, drawn by the batch alone. */
@@ -79,7 +81,7 @@ public final class EngineResources {
             ROUNDED_RECTANGLE_2D, CIRCLE_2D, ELLIPSE_2D, TRIANGLE_2D, ARC_2D, REGULAR_POLYGON_2D,
             POINTS_2D, GRID_2D, STROKE_2D, SPRITE_2D, SPRITE_2D_INSTANCED,
             SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH, SVG_2D, SVG_2D_BATCH, LIGHT_2D, AMBIENT_LIGHT_2D,
-            OCCLUSION_REDUCE, PARTICLE_2D, MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING, SCREEN_COPY, SCREEN_INVERT,
+            AIR_LIGHT_2D, OCCLUSION_REDUCE, PARTICLE_2D, MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING, SCREEN_COPY, SCREEN_INVERT,
             SCREEN_VIGNETTE, SCREEN_VEIL, SCREEN_GRADING, SCREEN_BLUR, SCREEN_SHAKE, SCREEN_BLOOM,
             COLOR_SHAPE_3D, TEXTURE_3D, SKYBOX, MULTI_COLORED_LIGHTING_3D, TEXTURE_MULTIPLE_LIGHTS_3D);
 
