@@ -1,6 +1,6 @@
 -- The zone of LuaPlatformer2D, behind the gate: counts the bodies in it (the player, the crate, the enemy, which has a
--- category of its own) into its counter, a component of the demo it declares. Each entry has one exit, also for a body
--- that disappeared in the zone
+-- category of its own) into its counter, a component of the demo it declares. The zone keeps the count: right after a
+-- reload, and for a body that disappeared in it
 local Zone = {}
 
 Zone.components = {
@@ -9,17 +9,15 @@ Zone.components = {
 }
 
 function Zone:init()
-    self.inside = 0
+    self.counter:set(self.zone:count())
 end
 
 function Zone:onZoneEnter(other)
-    self.inside = self.inside + 1
-    self.counter:set(self.inside)
+    self.counter:set(self.zone:count())
 end
 
 function Zone:onZoneExit(other)
-    self.inside = self.inside - 1
-    self.counter:set(self.inside)
+    self.counter:set(self.zone:count())
 end
 
 return Zone
