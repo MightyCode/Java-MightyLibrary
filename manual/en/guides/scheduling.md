@@ -83,7 +83,9 @@ A [[api:Cooldown]] is ready at first, then again some time after each use:
 [[example:DuelPhases#cooldown]]
 
 There is nothing to update: it compares the time of its clock. [[api:Cooldown#progress()|progress()]] goes from 0 to 1,
-for a [gauge](gauges.md); [[api:Cooldown#reset()|reset()]] makes it ready at once, for a bonus. It follows the time of the game;
+for a [gauge](gauges.md); [[api:Cooldown#reset()|reset()]] makes it ready at once, for a bonus, and
+[[api:Cooldown#reduce(float)|reduce(1)]] takes a second off the wait going on: the gauge jumps forward, the next waits stay
+whole. It follows the time of the game;
 `new Cooldown(seconds, clock)` takes another clock.
 
 ## An entity that acts later
