@@ -5,8 +5,8 @@ import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.EIconPlace;
-import io.github.mightycode.mightylib.graphics.gui.ETextOverflow;
 import io.github.mightycode.mightylib.graphics.gui.EOrientation;
+import io.github.mightycode.mightylib.graphics.gui.ETextOverflow;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
 import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
@@ -117,8 +117,6 @@ public class GUIWidgets2D extends Scene {
 
     // The zone svg-gui: the styles (owned by the scene), the buttons, a list of SVG rows
     private ButtonStyle svgStyle, iconStyle, iconAloneStyle, pixelStyle, rowStyle;
-    // A label cut before its icon, one broken on two lines, one under its icon
-    private ButtonStyle cutStyle, wrapStyle, aboveStyle;
     private SVGDrawable playIcon, gearIcon;
     private GUIGroup svgGroup;
     // The buttons of the group, with their names
@@ -234,12 +232,13 @@ public class GUIWidgets2D extends Scene {
         gearIcon = new SVGDrawable("gear");
         iconAloneStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(gearIcon)
                 .setIconSize(30, 30).setIconPlace(EIconPlace.ALONE);
-        cutStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(playIcon).setIconSize(20, 20)
+        // A label cut before its icon, one broken on two lines, one under its icon
+        ButtonStyle cutStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(playIcon).setIconSize(20, 20)
                 .setIconPlace(EIconPlace.RIGHT).setTextOverflow(ETextOverflow.ELLIPSIS)
                 .setPadding(10, 4, 8, 4).setTextColor(EGUIState.NORMAL, white);
-        wrapStyle = new ButtonStyle().setBackground(svgStyle.background()).setTextOverflow(ETextOverflow.WRAP)
+        ButtonStyle wrapStyle = new ButtonStyle().setBackground(svgStyle.background()).setTextOverflow(ETextOverflow.WRAP)
                 .setTextColor(EGUIState.NORMAL, white);
-        aboveStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(playIcon).setIconSize(20, 20)
+        ButtonStyle aboveStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(playIcon).setIconSize(20, 20)
                 .setIconPlace(EIconPlace.ABOVE).setIconGap(2).setPadding(4, 6, 4, 4)
                 .setTextColor(EGUIState.NORMAL, white);
         // Pixel art: the frame of 16 x 16 pixels, its corners of 4 drawn twice as big; lit by the tint
