@@ -31,7 +31,7 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Argument
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
-// The arcade worlds of the engine: list (with their clock), bodies, queries of a box, debug drawing; a world pauses
+// The arcade worlds of the engine: list (with their clock), bodies, zones, queries of a box, debug drawing; a world pauses
 // with its clock
 public final class PhysicsGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "physics";
@@ -47,7 +47,7 @@ public final class PhysicsGenCom extends BaseCommand {
     // The worlds of the engine, read when the command runs (tests give their own)
     PhysicsGenCom(Supplier<ArcadeWorlds> worlds) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The arcade physics worlds: list, clocks, bodies, queries, debug drawing");
+                "The arcade physics worlds: list, clocks, bodies, zones, queries, debug drawing");
         this.worlds = Objects.requireNonNull(worlds, "worlds");
     }
 
@@ -56,6 +56,8 @@ public final class PhysicsGenCom extends BaseCommand {
         root.executes("The worlds alive of the engine", context -> list())
                 .then(literal("bodies", "The bodies of the worlds, in JSON")
                         .then(world("The bodies of every world, or of this one", this::bodies)))
+                .then(literal("zones", "The zones of the worlds: box, categories noticed, bodies in them")
+                        .then(world("The zones of every world, or of this one", this::zones)))
                 .then(literal("query", "The bodies of a box and whether it is free in the grid (fits)")
                         .option(Option.of(WORLD, "The world queried, needed when there are several")
                                 .value("name", oneOf(() -> namesOf(worlds.get().worlds()))))
@@ -84,7 +86,7 @@ public final class PhysicsGenCom extends BaseCommand {
                                                                 .executes("Stopped by the bodies of these categories",
                                                                         this::ray)))))))
                 .then(literal("draw", "Debug drawing of the worlds (their scene calls debugDraw)")
-                        .then(literal("on", "Draw the bodies and the cells around them")
+                        .then(literal("on", "Draw the bodies, the cells around them and the zones")
                                 .then(world("Drawing on for every world, or this one", context -> apply(context,
                                         world -> world.setDebugDrawEnabled(true), "Drawing on"))))
                         .then(literal("off", "Draw nothing")
@@ -118,8 +120,11 @@ public final class PhysicsGenCom extends BaseCommand {
         for (ArcadeWorld2D world : alive) {
             JSONObject data = PhysicsAccess.arcadeWorld().describe(world);
             array.put(data);
-            message.append("\n").append(world.name()).append(": ").append(data.getInt("bodies")).append(" bodies")
-                    .append(", clock ").append(data.getString("clock"));
+            message.append("\n").append(world.name()).append(": ").append(data.getInt("bodies")).append(" bodies");
+            int zones = data.getInt("zones");
+            if (zones > 0)
+                message.append(", ").append(zones).append(zones == 1 ? " zone" : " zones");
+            message.append(", clock ").append(data.getString("clock"));
             if (data.getBoolean("paused"))
                 message.append(" paused");
             if (data.getBoolean("frozen"))
@@ -143,6 +148,51 @@ public final class PhysicsGenCom extends BaseCommand {
         }
         return CommandResult.ok(count + " bodies in " + targets.size() + (targets.size() == 1 ? " world" : " worlds"),
                 new JSONObject().put("worlds", array));
+    }
+
+    private CommandResult zones(CommandContext context) {
+        List<ArcadeWorld2D> targets = targets(context);
+        JSONArray array = new JSONArray();
+        StringBuilder lines = new StringBuilder();
+        int count = 0;
+        for (ArcadeWorld2D world : targets) {
+            JSONArray zones = PhysicsAccess.arcadeWorld().describeZones(world);
+            count += zones.length();
+            for (int i = 0; i < zones.length(); ++i)
+                lines.append("\n").append(world.name()).append(": ").append(zoneLine(zones.getJSONObject(i)));
+            array.put(new JSONObject().put("name", world.name()).put("zones", zones));
+        }
+        return CommandResult.ok(count + (count == 1 ? " zone in " : " zones in ") + targets.size()
+                + (targets.size() == 1 ? " world" : " worlds") + lines, new JSONObject().put("worlds", array));
+    }
+
+    // Its name, its box in units, the categories it notices, what is in it
+    private static String zoneLine(JSONObject zone) {
+        JSONArray position = zone.getJSONArray("position");
+        JSONArray size = zone.getJSONArray("size");
+        StringBuilder line = new StringBuilder(ownerLabel(zone)).append(" at ").append(units(position, 0)).append(", ")
+                .append(units(position, 1)).append(", ").append(units(size, 0)).append(" x ").append(units(size, 1))
+                .append(", detects ").append(zone.getJSONArray("categories").join(", ").replace("\"", ""));
+        if (!zone.getBoolean("enabled"))
+            return line.append(", disabled").toString();
+
+        JSONArray bodies = zone.getJSONArray("bodies");
+        if (bodies.isEmpty())
+            return line.append(", empty").toString();
+        for (int i = 0; i < bodies.length(); ++i)
+            line.append(i == 0 ? ", holds " : ", ").append(ownerLabel(bodies.getJSONObject(i)));
+        return line.toString();
+    }
+
+    // Without useless decimals: 1, 0.5
+    private static String units(JSONArray values, int index) {
+        return JSONObject.numberToString(values.getNumber(index));
+    }
+
+    private static String ownerLabel(JSONObject described) {
+        if (described.has("name"))
+            return described.getString("name");
+        return described.has("owner") ? described.getString("owner") : "#" + described.getInt("index");
     }
 
     private CommandResult query(CommandContext context) {

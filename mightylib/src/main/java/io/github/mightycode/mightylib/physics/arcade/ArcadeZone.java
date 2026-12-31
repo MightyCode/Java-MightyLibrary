@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
 import io.github.mightycode.mightylib.physics.CollisionCategories;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -89,6 +90,14 @@ public final class ArcadeZone {
 
     long top() {
         return attachedTo == null ? y : (long) attachedTo.y + y;
+    }
+
+    // The top left corner drawn by the frame drawn now, in units: with the body it follows
+    void drawPosition(Vector2f out) {
+        if (attachedTo == null)
+            out.set(x(), y());
+        else
+            attachedTo.drawPosition(out).add(x / world.pixelsPerUnit(), y / world.pixelsPerUnit());
     }
 
     int pixelWidth() {

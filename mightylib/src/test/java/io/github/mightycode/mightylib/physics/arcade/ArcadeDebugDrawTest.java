@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -70,6 +71,32 @@ class ArcadeDebugDrawTest {
         world.debugDraw(off);
         assertEquals(0, off.size(), "nothing when the debug drawings of the engine are off");
         world.debugDraw(null);
+    }
+
+    // The zones enabled, in another color while a body is in them
+    @Test
+    void zones() {
+        ArcadeWorld2D world = new ArcadeWorld2D().setDebugDrawEnabled(true);
+        ArcadeZone zone = world.createZone(0, 0, 20, 20);
+        Color4f empty = ArcadeWorld2D.debugColor(zone);
+        DebugDraw2D draw = draw(true);
+        world.debugDraw(draw);
+        assertEquals(1, draw.size());
+
+        zone.attachTo(world.createActor(5, 5, 8, 8), -2, 0);
+        world.step(1 / 60f);
+        assertNotEquals(empty, ArcadeWorld2D.debugColor(zone));
+        DebugDraw2D attached = draw(true);
+        world.debugDraw(attached);
+        assertEquals(2, attached.size(), "the zone and the body");
+        Vector2f corner = new Vector2f();
+        zone.drawPosition(corner);
+        assertEquals(new Vector2f(3, 5), corner);
+
+        zone.setEnabled(false);
+        DebugDraw2D disabled = draw(true);
+        world.debugDraw(disabled);
+        assertEquals(1, disabled.size(), "the body alone");
     }
 
     // A cell of two boxes: one drawing per box

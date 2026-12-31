@@ -99,6 +99,33 @@ class PhysicsGenComTest {
     }
 
     @Test
+    void zonesWithWhatTheyHold() {
+        assertEquals("0 zones in 2 worlds", run("physics zones").getMessage());
+        world.createZone(1, 7, 2, 1).setName("plate").setExcluded(null);
+        world.createZone(0, 0, 1, 0.5f).setUserData("the owner").attachTo(player, 1, 0);
+        level.createZone(0, 0, 8, 8).setEnabled(false);
+        world.step(TICK);
+        assertEquals("2 worlds\nworld: 2 bodies, 2 zones, clock game\nlevel: 0 bodies, 1 zone, clock game",
+                run("physics").getMessage());
+        assertEquals("3 zones in 2 worlds\nworld: plate at 1, 7, 2 x 1, detects actor, holds player\n"
+                + "world: the owner at 2, 7, 1 x 0.5, detects actor, empty\n"
+                + "level: #0 at 0, 0, 8 x 8, detects actor, disabled", run("physics zones").getMessage());
+
+        CommandResult result = run("physics zones world");
+        JSONArray zones = result.getData().getJSONArray("worlds").getJSONObject(0).getJSONArray("zones");
+        assertEquals(2, zones.length());
+        JSONObject plate = zones.getJSONObject(0);
+        assertEquals(16, plate.getJSONArray("pixel").getInt(0));
+        assertEquals(32, plate.getJSONArray("pixelSize").getInt(0));
+        assertEquals("actor", plate.getJSONArray("categories").getString(0));
+        assertTrue(plate.getBoolean("enabled"));
+        assertEquals("player", plate.getJSONArray("bodies").getJSONObject(0).getString("name"));
+        assertFalse(plate.has("attachedTo"));
+        assertEquals(0, zones.getJSONObject(1).getInt("attachedTo"));
+        assertFalse(commands.execute("physics zones other").isSuccess());
+    }
+
+    @Test
     void drawOnAndOff() {
         run("physics draw on level");
         assertTrue(level.isDebugDrawEnabled());

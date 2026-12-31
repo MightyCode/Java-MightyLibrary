@@ -84,6 +84,9 @@ public final class ArcadeWorld2D {
     private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
     private static final Color4f ONE_WAY_CELL_COLOR = new Color4f(1f, 0.85f, 0.2f, 1f);
     private static final Color4f CUTOUT_ZONE_COLOR = new Color4f(0.2f, 0.9f, 0.9f, 1f);
+    // A zone that notices the bodies, without any then with one at least
+    private static final Color4f EMPTY_ZONE_COLOR = new Color4f(0.6f, 0.6f, 0.6f, 1f);
+    private static final Color4f ENTERED_ZONE_COLOR = new Color4f(0.7f, 1f, 0.2f, 1f);
 
     static {
         PhysicsAccess.setArcadeWorld(new Access());
@@ -1276,10 +1279,11 @@ public final class ArcadeWorld2D {
 
     /**
      * Draws the bodies (box by role and settings, top of the one-way ones, arrow to the body they stand on, sides in
-     * contact) and the blocking cells around them, in units of the game, when {@link #isDebugDrawEnabled}; the bodies
-     * at their drawn position ({@link ArcadeBody#drawPosition}): called in the display of the scene, the boxes stay
-     * on the sprites; called in the update, at the state of the tick. The drawings last one frame. The camera of the
-     * view shows units of the game.
+     * contact), the blocking cells around them and the zones enabled (in another color while a body is in them), in
+     * units of the game, when {@link #isDebugDrawEnabled}; the bodies at their drawn position
+     * ({@link ArcadeBody#drawPosition}): called in the display of the scene, the boxes stay on the sprites; called in
+     * the update, at the state of the tick. The drawings last one frame. The camera of the view shows units of the
+     * game.
      */
     public void debugDraw(DebugDraw2D draw) {
         if (!debugDrawEnabled || draw == null || !draw.isEnabled())
@@ -1291,6 +1295,8 @@ public final class ArcadeWorld2D {
             debugSets.clear();
             debugDrawZones(draw, grid);
         }
+        for (int i = 0; i < zones.view().size(); ++i)
+            debugDrawZone(draw, zones.view().get(i));
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
@@ -1321,6 +1327,17 @@ public final class ArcadeWorld2D {
             if (body.isTouching(EArcadeSide.BOTTOM))
                 draw.line(left, bottom, right, bottom, CONTACT_COLOR);
         }
+    }
+
+    private void debugDrawZone(DebugDraw2D draw, ArcadeZone zone) {
+        if (!zone.isEnabled())
+            return;
+        zone.drawPosition(debugPosition);
+        draw.rect(debugPosition.x, debugPosition.y, zone.width(), zone.height(), debugColor(zone));
+    }
+
+    static Color4f debugColor(ArcadeZone zone) {
+        return zone.isEmpty() ? EMPTY_ZONE_COLOR : ENTERED_ZONE_COLOR;
     }
 
     // The color of the box of a body in the debug drawing, by role and settings: an actor caught in the grid has its
@@ -1421,6 +1438,7 @@ public final class ArcadeWorld2D {
                 .put("pixelsPerUnit", pixelsPerUnit)
                 .put("gravity", new JSONArray().put(gravityX()).put(gravityY()))
                 .put("bodies", bodies.size())
+                .put("zones", zones.view().size())
                 .put("clock", clockKind())
                 .put("paused", clock != null && clock.isPaused())
                 .put("frozen", clock != null && clock.isFrozen())
@@ -1505,6 +1523,42 @@ public final class ArcadeWorld2D {
         return array;
     }
 
+    private JSONArray describeZones() {
+        JSONArray array = new JSONArray();
+        List<ArcadeZone> all = zones.view();
+        for (int i = 0; i < all.size(); ++i) {
+            ArcadeZone zone = all.get(i);
+            JSONArray inside = new JSONArray();
+            for (int j = 0; j < zone.inside.size(); ++j) {
+                ArcadeBody body = zone.inside.get(j);
+                inside.put(describeOwner(new JSONObject().put("index", body.index).put("role", body.role().name()),
+                        body.name(), body.userData()));
+            }
+            JSONObject data = new JSONObject()
+                    .put("index", i)
+                    .put("position", new JSONArray().put(zone.x()).put(zone.y()))
+                    .put("size", new JSONArray().put(zone.width()).put(zone.height()))
+                    .put("pixel", new JSONArray().put(zone.left()).put(zone.top()))
+                    .put("pixelSize", new JSONArray().put(zone.pixelWidth()).put(zone.pixelHeight()))
+                    .put("categories", new JSONArray(collisionCategories.names(zone.mask())))
+                    .put("enabled", zone.isEnabled())
+                    .put("bodies", inside);
+            if (zone.attachedTo() != null)
+                data.put("attachedTo", zone.attachedTo().inWorld ? zone.attachedTo().index : -1);
+            array.put(describeOwner(data, zone.name(), zone.userData()));
+        }
+        return array;
+    }
+
+    // Its name, and the object of the game it belongs to (its entity)
+    private static JSONObject describeOwner(JSONObject data, String name, Object userData) {
+        if (name != null)
+            data.put("name", name);
+        if (userData != null)
+            data.put("owner", userData.toString());
+        return data;
+    }
+
     // The command physics reaches the members below through PhysicsAccess
     private static final class Access implements PhysicsAccess.IArcadeWorldAccess {
         @Override
@@ -1512,6 +1566,9 @@ public final class ArcadeWorld2D {
 
         @Override
         public JSONArray describeBodies(ArcadeWorld2D world) { return world.describeBodies(); }
+
+        @Override
+        public JSONArray describeZones(ArcadeWorld2D world) { return world.describeZones(); }
 
         @Override
         public ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width,
