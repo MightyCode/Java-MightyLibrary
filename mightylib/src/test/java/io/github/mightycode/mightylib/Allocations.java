@@ -15,16 +15,22 @@ import java.util.function.IntConsumer;
  * A fixed threshold of bytes is never stable: the code the JIT has not compiled yet, the read of the counter itself
  * and the warm-up of the buffers allocate a little whatever is measured. So the operations are run N times then 4N
  * times: the fixed costs cancel out, what grows with the count is allocated by each operation. The first pass warms
- * up and is ignored; the smallest gap of the other passes is kept (an allocation per operation is in every pass, the
- * noise of a shared machine is not). A real allocation costs at least 16 bytes: less than 1 byte per operation is
- * none.
+ * up and is ignored; the fewest bytes of N and of 4N operations over the other passes are kept (an allocation per
+ * operation is in every pass, the noise is not). A real allocation costs at least 16 bytes: less than 1 byte per
+ * operation is none.
+ * <p>
+ * The JVM itself allocates on the thread measured: a method that becomes hot has the classes of its signature looked up
+ * there before it is compiled, a few strings each time. On a busy machine these compilations spread over many passes,
+ * so passes are added while the measure is not under 1 byte, up to a limit: an operation that allocates still does in
+ * all of them.
  * <p>
  * Usable without JUnit: the assertions throw an {@link AssertionError}. Needs a JVM whose
  * {@code com.sun.management.ThreadMXBean} counts the allocations (HotSpot, OpenJ9).
  */
 public final class Allocations {
-    // Passes of N then 4N operations, the first one warms up
+    // Passes of N then 4N operations, the first one warms up; more of them while the measure sees allocations
     private static final int PASSES = 4;
+    private static final int MAX_PASSES = 40;
     // Below one byte per operation, nothing is allocated per operation (an object is at least 16 bytes)
     private static final double MAX_BYTES_PER_OPERATION = 1;
 
@@ -32,7 +38,8 @@ public final class Allocations {
 
     /**
      * The bytes allocated per operation by the calling thread: {@code run.accept(count)} then
-     * {@code run.accept(4 * count)} on several passes, the least gap divided by {@code 3 * count}. {@code run} runs
+     * {@code run.accept(4 * count)} on several passes (40 at most when something is allocated), the gap between the
+     * fewest bytes of each divided by {@code 3 * count}. {@code run} runs
      * that number of operations on the calling thread; what it does outside the operations (a set-up before the loop)
      * must not depend on the number. Below 1, nothing is allocated per operation; it may be a little negative.
      *
@@ -101,17 +108,23 @@ public final class Allocations {
             throw new IllegalArgumentException("Count out of [1, " + Integer.MAX_VALUE / 4 + "]: " + count);
         com.sun.management.ThreadMXBean threads = counter();
         long thread = Thread.currentThread().getId();
-        long leastGap = Long.MAX_VALUE;
+        long leastOnce = Long.MAX_VALUE, leastFourTimes = Long.MAX_VALUE;
+        double perOperation = 0;
         StringBuilder passes = new StringBuilder("bytes of ").append(count).append('/').append(4 * count)
                 .append(" operations per pass (the first one warms up):");
-        for (int pass = 0; pass < PASSES; ++pass) {
+        for (int pass = 0; pass < PASSES || (pass < MAX_PASSES && perOperation >= MAX_BYTES_PER_OPERATION);
+             ++pass) {
             long once = allocated(threads, thread, run, after, count);
             long fourTimes = allocated(threads, thread, run, after, 4 * count);
-            if (pass > 0)
-                leastGap = Math.min(leastGap, fourTimes - once);
+            // The least of each, not of the gaps: noise in the N operations of a pass would hide what the 4N allocate
+            if (pass > 0) {
+                leastOnce = Math.min(leastOnce, once);
+                leastFourTimes = Math.min(leastFourTimes, fourTimes);
+                perOperation = (leastFourTimes - leastOnce) / (3.0 * count);
+            }
             passes.append(' ').append(once).append('/').append(fourTimes);
         }
-        return new Measure(leastGap / (3.0 * count), passes.toString());
+        return new Measure(perOperation, passes.toString());
     }
 
     // The bytes the thread allocates in run.accept(count); after runs outside the measure

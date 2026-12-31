@@ -76,6 +76,14 @@ public final class SaveSection {
         return value;
     }
 
+    boolean has(SavedObject<?> object) {
+        String name = object.identifier().path();
+        Held<?> found = held.get(name);
+        if (found != null)
+            refuseAnother(found, object);
+        return found != null || unread.containsKey(name);
+    }
+
     <T> void set(SavedObject<T> object, T value) {
         Held<?> found = held.get(object.identifier().path());
         if (found != null)

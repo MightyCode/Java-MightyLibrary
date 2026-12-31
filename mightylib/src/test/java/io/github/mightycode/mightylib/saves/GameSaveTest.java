@@ -158,6 +158,26 @@ class GameSaveTest {
         assertTrue(reread(save).section("mygame").toString().contains("bag"));
     }
 
+    @Test
+    void anObjectIsLookedForWithoutBeingMade() {
+        GameSave save = new GameSave();
+        assertFalse(save.has(BAG));
+        assertTrue(save.sections().isEmpty(), "not even its section");
+        assertFalse(save.has(BAG), "the question makes nothing");
+
+        save.get(BAG).items.add("key");
+        assertTrue(save.has(BAG));
+        // In the file, not read yet
+        GameSave read = reread(save);
+        assertTrue(read.has(BAG));
+        assertEquals(List.of("key"), read.get(BAG).items);
+        assertTrue(read.has(BAG));
+        assertFalse(read.has(SavedObject.of("mygame:map", Bag::new, Bag::FromJson, Bag::toJson)));
+
+        SavedObject<Bag> other = SavedObject.of("mygame:bag", Bag::new, Bag::FromJson, Bag::toJson);
+        assertThrows(IllegalStateException.class, () -> read.has(other));
+    }
+
     // The values of the first one may be of another class
     @Test
     void anotherConstantWithTheSameIdentifierIsRefused() {

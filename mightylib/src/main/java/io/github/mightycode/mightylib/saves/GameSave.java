@@ -89,6 +89,19 @@ public final class GameSave {
     }
 
     /**
+     * Whether the save keeps this object, read from its file or already used: {@link #get} would not make a new one.
+     * Makes nothing, not even its section, to know what a save holds (the one of another game in the same folder).
+     *
+     * @throws IllegalStateException if no plugin declared it, or if another {@link SavedObject} with this identifier
+     *                               was used
+     */
+    public boolean has(SavedObject<?> object) {
+        declarations.checkDeclared(object);
+        SaveSection section = sections.get(object.identifier().namespace());
+        return section != null && section.has(object);
+    }
+
+    /**
      * Replaces the object by another one, that {@link #get} then gives; what kept the previous one no longer sees the
      * one of the save.
      *

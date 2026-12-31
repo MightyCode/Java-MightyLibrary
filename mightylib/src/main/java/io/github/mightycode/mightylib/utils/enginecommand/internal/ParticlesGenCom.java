@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
@@ -37,6 +38,9 @@ public final class ParticlesGenCom extends BaseCommand {
     private static final String IN = "in";
     // Groups named one per line by the message (all in the data)
     private static final int LISTED_IN_MESSAGE = 40;
+
+    // Holds the effects it loaded: the particles alive draw them
+    private static final String OWNER = "command particles";
 
     private final Supplier<Engine> engine;
     private final Supplier<Resources> resources;
@@ -59,7 +63,8 @@ public final class ParticlesGenCom extends BaseCommand {
                         + "list and the last ones made to burst without it").value("name", oneOf(this::names)))
                 .executes("The groups of particles in their drawing order: alive, capacity, peak, refused", this::list)
                 .then(literal("burst", "Plays an effect once at a point of the world")
-                        .then(argument("effect", suggest(this::effects), "The name of a loaded particle effect")
+                        .then(argument("effect", suggest(this::effects), "The name of a particle effect, loaded first if nothing "
+                                + "did, then kept")
                                 .then(argument("x", decimal(), "Units of the world")
                                         .then(argument("y", decimal(), "Units of the world, downwards")
                                                 .executes(this::burst)))));
@@ -123,9 +128,36 @@ public final class ParticlesGenCom extends BaseCommand {
         if (read == null || !read.isExistingResource(ParticleEffectData.class, name))
             throw new CommandException("No particle effect " + name);
         ParticleEffectData effect = read.getResource(ParticleEffectData.class, name);
-        Particles2D particles = context.has(IN) ? named(context.get(IN)) : last();
+        String in = context.getOr(IN, null);
+        // Refused at once without particles, whatever the loading
+        target(in);
         float x = ((Double) context.get("x")).floatValue();
         float y = ((Double) context.get("y")).floatValue();
+        if (effect.isLoaded() || effect.hasFailed())
+            return play(effect, in, x, y);
+
+        read.reference(ParticleEffectData.class, name, OWNER);
+        CompletableFuture<CommandResult> future = new CompletableFuture<>();
+        commands().addTickTask(() -> {
+            if (future.isDone())
+                return true;
+            // With the textures it names: a worker gives the effect before them
+            if (!effect.isLoaded() && !effect.hasFailed())
+                return false;
+
+            try {
+                // The particles of now: those of the command may have left with their scene
+                future.complete(play(effect, in, x, y));
+            } catch (CommandException e) {
+                future.complete(CommandResult.error(e.getMessage()));
+            }
+            return true;
+        });
+        return CommandResult.later(future);
+    }
+
+    private CommandResult play(ParticleEffectData effect, String in, float x, float y) {
+        Particles2D particles = target(in);
         int before = particles.aliveCount();
         try {
             particles.burst(effect, x, y);
@@ -136,7 +168,12 @@ public final class ParticlesGenCom extends BaseCommand {
         int added = particles.aliveCount() - before;
         return CommandResult.ok("Played at " + x + ", " + y + " in " + particles.name() + ": " + added
                         + " more particles alive",
-                new JSONObject().put("effect", name).put("in", particles.name()).put("added", added));
+                new JSONObject().put("effect", effect.getDataName()).put("in", particles.name()).put("added", added));
+    }
+
+    // Null for the last ones
+    private Particles2D target(String name) {
+        return name == null ? last() : named(name);
     }
 
     private Particles2D named(String name) {

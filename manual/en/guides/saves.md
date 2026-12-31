@@ -45,7 +45,8 @@ The plugin declares it, so that a save it can't read is refused by `load`, and n
 [[example:PotionShop#plugin]]
 
 `save.get(Shelf.SAVED)` gives the same object each time, and each write takes it as it is. There is no "changed" to
-signal: one forgotten would lose what the player did, without a word.
+signal: one forgotten would lose what the player did, without a word. `save.has(Shelf.SAVED)` tells whether a save
+keeps the object and makes nothing, to know a save of your game among others.
 
 ## When to write
 

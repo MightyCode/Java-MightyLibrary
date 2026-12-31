@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,12 +14,18 @@ import java.util.Map;
 // The tree of the entries an engine shows to its debug tools, deduced from the identifiers: two sections, Settings
 // (the global values, a root by namespace: "demo:" > "demo:crates" > "demo:crates.physics") and Objects (the groups
 // alive: "entities" > "entities.player#2"). The path of a node is a prefix of the identifiers of its entries; a node
-// has its children and entries in their order of declaration (the groups in their order of creation). Built again only
-// when the set of the entries changes (versions of the globals and of the engine); the counts of the values changed
-// and the search are computed on demand without building. Main thread of the engine
+// has its children and entries in their order of declaration, the groups by name (that of their creation changes from a
+// loading of a scene to the next). Built again only when the set of the entries changes (versions of the globals and of
+// the engine); the counts of the values changed and the search are computed on demand without building. Main thread of
+// the engine
 final class TweakTree implements TweaksAccess.ITweakTree {
     static final String SETTINGS = "@settings";
     static final String OBJECTS = "@objects";
+
+    // "world", "world#2", "world#10"
+    private static final Comparator<TweakGroup> BY_NAME = Comparator
+            .comparing((TweakGroup group) -> baseName(group.name())).thenComparingInt(group -> number(group.name()))
+            .thenComparing(TweakGroup::name);
 
     private final Engine engine;
     private final Node settings = new Node(SETTINGS, "Settings", null);
@@ -36,6 +43,18 @@ final class TweakTree implements TweaksAccess.ITweakTree {
 
     TweakTree(Engine engine) {
         this.engine = engine;
+    }
+
+    private static String baseName(String name) {
+        int sharp = name.lastIndexOf('#');
+        return sharp < 0 ? name : name.substring(0, sharp);
+    }
+
+    // What follows the last '#', 1 for the first group of its name
+    private static int number(String name) {
+        int sharp = name.lastIndexOf('#');
+        return sharp < 0 || !name.substring(sharp + 1).matches("\\d{1,9}") ? 1
+                : Integer.parseInt(name.substring(sharp + 1));
     }
 
     // Builds the tree again when the set of the entries changed since the last build; true when built. Allocates
@@ -64,7 +83,9 @@ final class TweakTree implements TweaksAccess.ITweakTree {
             Node namespace = child(settings, id.substring(0, colon + 1), id.substring(0, colon));
             nodeOf(namespace, id, colon + 1).entries.add(tweak);
         }
-        for (TweakGroup group : EngineTweaks.of(engine).groups()) {
+        List<TweakGroup> groups = EngineTweaks.of(engine).groups();
+        groups.sort(BY_NAME);
+        for (TweakGroup group : groups) {
             Node node = nodeOf(objects, group.name() + ".", 0);
             if (node.group == null)
                 node.group = group;

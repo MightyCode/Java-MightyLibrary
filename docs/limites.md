@@ -62,7 +62,6 @@ Priorité, en tête de chaque ligne (donnée à l'écriture, revue quand le syst
 - **[3]** **Coût d'un service de son écrit en entier par un jeu** : non mesuré (`tickCpuMs` à -1 dans `stats`) tant qu'il n'appelle pas `EngineStats.countSoundTick`.
 
 ## Kit de test (`architecture/kit-de-test.md`)
-- **[1]** **Mesure d'allocation qui rougit dans la suite complète** *(bug relevé)* : `ScreenEffects2DGLTest.aFadeDrawnAtEachFrameAllocatesNothing` a échoué une fois le 2026-12-31 (2,44 octets par opération pour 1 au plus ; 1 464 à 7 656 octets à la passe longue, 0 à la courte), la suite tournant sur plusieurs processus ; la classe relancée seule passe. Cause non cherchée. Cible : savoir ce qui alloue pendant la passe longue (`Allocations`), pas relever le seuil.
 - **[3]** **Images de référence : suites**
   - **[3]** Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - **[3]** Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
@@ -219,7 +218,6 @@ Le combat générique (`entities/combat` : `architecture/combat.md`) laisse :
 - **[3]** **États d'un mod retiré** (`architecture/sauvegardes.md`) : les `EntityStates` sont rangés par carte et par objet, tuiles changées comprises, sans espace de noms ; ceux des cartes d'un mod retiré restent dans la partie, sans tri ni moyen de les reconnaître.
 
 ## Valeurs réglables et serveur HTTP de debug (`architecture/valeurs-reglables.md`, `serveur-http-debug.md`)
-- **[3]** **Ordre des groupes de la section Objets** : celui de leur création, qui change d'un chargement de la scène à l'autre quand ses scripts créent leurs groupes (groupes `script.demo.platformer.*` de `Sprites2D` : `turret`, `lever`, `player` au premier, `lever`, `player`, `turret` après un aller-retour) ; si un outil ou un jeu demande un ordre stable : trier par nom, ou par ordre de déclaration dans la scène.
 - **[3]** **Suites de l'inspecteur des valeurs réglables** : graphes des moniteurs (un nombre dans le temps) ; édition de plusieurs instances à la fois (toutes les `entities.enemy#n`) ; annuler/refaire des changements ; choisir un objet dans la scène pour choisir son nœud (avec les entités).
 - **[3]** **Autres pages du serveur HTTP de debug** : console (journal suivi, commandes, complétion), profilage (compteurs de `stats`), scènes (liste, changement, ressources) ; chacune un dossier `web/<nom>/` de la source du moteur.
 
@@ -309,7 +307,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **[3]** **Salle quittée** : les particules n'ont pas de groupe ; une marque à vie infinie d'une salle retirée reste jusqu'à `clear()` ou à son remplacement.
 - **[3]** **Lua** : ni repère du jeu, ni forme (la boîte de l'entité par `fill`), ni comportement ; un flux sans entité ne se fait qu'en Java.
 - **[3]** **Surfaces** : rectangle seulement ; 16 384 particules au plus par réserve (WARNING au-delà), une vie infinie n'agrandit pas la réserve ; une particule peut naître dans un mur que la zone recouvre.
-- **[3]** **Effets non chargés dans la commande** : `particles burst` refuse un effet qu'aucun lot n'a chargé.
 - **[3]** **Réglage global de densité** (accessibilité, performance) : aucun facteur commun aux émetteurs ; un jeu déclare son option (`options.md`) et la lit dans ses effets. Cible si un jeu le demande : une option du moteur qui multiplie le débit des émetteurs décoratifs.
 - **[3]** **Marques très nombreuses** (des dizaines de milliers) : les graver dans une texture.
 - **[3]** **Simulation sur GPU** (`futur-discussion.md`), éditeur visuel d'effets.
@@ -349,7 +346,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## Sauvegardes de partie (`architecture/sauvegardes.md`)
 - **[3]** **Original d'avant une conversion raté** : son écriture refusée par le système (fichier tenu par un autre programme) n'est redemandée que tant que la partie est jouée. Après une fermeture, un nouveau chargement ou un arrêt brutal, seule la copie `.bak` le tient encore, jusqu'à la prochaine écriture qui la remplace. Cible si un jeu le rencontre : reprendre au chargement une copie `.bak` d'une version plus ancienne que le fichier.
-- **[3]** **Reconnaître les parties d'un jeu** : quand plusieurs jeux partagent un dossier (la démo), une `GameSave` ne dit pas si elle tient un objet sans le créer (`get`) ; la serre se reconnaît à une valeur de sa section (`GreenhouseGame.IsOne`). Cible si un jeu le demande : `GameSave.has(objet)`.
 - **[3]** **Image dans le résumé**, si un jeu le demande : capture réduite rendue en mémoire (`ScreenshotRequests`), PNG en base64 dans le fichier de la partie, texture faite d'octets, instant choisi par le jeu pour ne pas photographier son menu pause ; coût à la lecture d'une longue liste à mesurer (`SlotListBenchTest`).
 
 ## GUI (`architecture/gui.md`)

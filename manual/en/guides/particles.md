@@ -177,8 +177,8 @@ The memory of a group is its `capacity`, twice that with `replaceOldest`, taken 
 is empty, the next groups of its emitter use it again; it is given back when the particles are unloaded. A full emitter
 refuses the births: look at the count before you raise the capacity.
 
-The command `particles` lists the groups (alive, capacity, peak, refused), and `particles burst chips 200 100` tries a
-loaded effect without code. `stats` gives the time of the simulation in `particles2D`.
+The command `particles` lists the groups (alive, capacity, peak, refused), and `particles burst chips 200 100` tries an
+effect without code, loaded first if nothing did. `stats` gives the time of the simulation in `particles2D`.
 
 ## See also
 
