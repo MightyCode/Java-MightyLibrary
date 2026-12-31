@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRayHit;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
@@ -68,6 +69,20 @@ public final class PhysicsGenCom extends BaseCommand {
                                                                 .variadic()
                                                                 .executes("Bodies of these categories",
                                                                         this::query)))))))
+                .then(literal("ray", "The first thing a ray meets: a solid cell, a body (rayCast)")
+                        .option(Option.of(WORLD, "The world of the ray, needed when there are several")
+                                .value("name", oneOf(() -> namesOf(worlds.get().worlds()))))
+                        .then(argument("x", decimal(), "Start, in units")
+                                .then(argument("y", decimal(), "Start, in units")
+                                        .then(argument("toX", decimal(), "End, in units")
+                                                .then(argument("toY", decimal(), "End, in units")
+                                                        .executes("Stopped by the bodies of every category", this::ray)
+                                                        .then(argument(CATEGORIES, suggest(this::categoryNames),
+                                                                "Names of the categories that stop it, all without "
+                                                                        + "them")
+                                                                .variadic()
+                                                                .executes("Stopped by the bodies of these categories",
+                                                                        this::ray)))))))
                 .then(literal("draw", "Debug drawing of the worlds (their scene calls debugDraw)")
                         .then(literal("on", "Draw the bodies and the cells around them")
                                 .then(world("Drawing on for every world, or this one", context -> apply(context,
@@ -136,17 +151,7 @@ public final class PhysicsGenCom extends BaseCommand {
         float y = context.<Double>get("y").floatValue();
         float width = context.<Double>get("width").floatValue();
         float height = context.<Double>get("height").floatValue();
-        int mask = CollisionCategories.ALL_BITS;
-        if (context.has(CATEGORIES)) {
-            CollisionCategories categories = world.collisionCategories();
-            mask = 0;
-            for (String name : context.<String>getList(CATEGORIES)) {
-                if (!categories.has(name))
-                    throw new CommandException("Unknown category " + name + " of " + world.name() + " (categories: "
-                            + String.join(", ", categories.names()) + ")");
-                mask |= categories.bit(name);
-            }
-        }
+        int mask = mask(context, world);
 
         boolean fits;
         List<ArcadeBody> found = new ArrayList<>();
@@ -160,18 +165,69 @@ public final class PhysicsGenCom extends BaseCommand {
         JSONArray bodies = new JSONArray();
         StringBuilder names = new StringBuilder();
         for (ArcadeBody body : found) {
-            JSONObject data = new JSONObject().put("index", body.world().bodies().indexOf(body))
-                    .put("role", body.role().name());
-            if (body.name() != null)
-                data.put("name", body.name());
-            bodies.put(data);
-            names.append(names.length() == 0 ? ": " : ", ")
-                    .append(body.name() != null ? body.name() : "#" + data.getInt("index"));
+            bodies.put(describe(body));
+            names.append(names.length() == 0 ? ": " : ", ").append(label(body));
         }
         String message = world.name() + ": " + found.size() + (found.size() == 1 ? " body" : " bodies") + names
                 + (fits ? "; free in the grid" : "; overlaps a solid cell");
         return CommandResult.ok(message, new JSONObject().put("world", world.name()).put("fits", fits)
                 .put("bodies", bodies));
+    }
+
+    private CommandResult ray(CommandContext context) {
+        ArcadeWorld2D world = queried(context);
+        ArcadeRayHit hit = new ArcadeRayHit();
+        boolean met;
+        try {
+            met = world.rayCast(context.<Double>get("x").floatValue(), context.<Double>get("y").floatValue(),
+                    context.<Double>get("toX").floatValue(), context.<Double>get("toY").floatValue(),
+                    mask(context, world), null, hit);
+        } catch (IllegalArgumentException e) {
+            throw new CommandException(e.getMessage());
+        }
+
+        JSONObject data = new JSONObject().put("world", world.name()).put("hit", met);
+        if (!met)
+            return CommandResult.ok(world.name() + ": nothing on the way", data);
+
+        data.put("x", hit.x()).put("y", hit.y()).put("side", hit.side().name()).put("distance", hit.distance());
+        String what;
+        if (hit.body() != null) {
+            data.put("body", describe(hit.body()));
+            what = "body " + label(hit.body());
+        } else {
+            data.put("column", hit.column()).put("row", hit.row());
+            what = "cell " + hit.column() + ", " + hit.row();
+        }
+        return CommandResult.ok(world.name() + ": " + what + ", side " + hit.side().name() + ", at " + hit.x() + ", "
+                + hit.y() + " (" + hit.distance() + " units away)", data);
+    }
+
+    private static JSONObject describe(ArcadeBody body) {
+        JSONObject data = new JSONObject().put("index", body.world().bodies().indexOf(body))
+                .put("role", body.role().name());
+        if (body.name() != null)
+            data.put("name", body.name());
+        return data;
+    }
+
+    private static String label(ArcadeBody body) {
+        return body.name() != null ? body.name() : "#" + body.world().bodies().indexOf(body);
+    }
+
+    // The bits of the categories named by the command, all of them without any
+    private static int mask(CommandContext context, ArcadeWorld2D world) {
+        if (!context.has(CATEGORIES))
+            return CollisionCategories.ALL_BITS;
+        CollisionCategories categories = world.collisionCategories();
+        int mask = 0;
+        for (String name : context.<String>getList(CATEGORIES)) {
+            if (!categories.has(name))
+                throw new CommandException("Unknown category " + name + " of " + world.name() + " (categories: "
+                        + String.join(", ", categories.names()) + ")");
+            mask |= categories.bit(name);
+        }
+        return mask;
     }
 
     // The world named by --world, else the only one
