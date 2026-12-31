@@ -3,9 +3,12 @@ package io.github.mightycode.mightylib.physics.arcade.internal;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeListener;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.function.BooleanSupplier;
 
 /** The access of the engine to the package-private members of the arcade physics (AccessSlot). */
 public final class PhysicsAccess {
@@ -21,6 +24,13 @@ public final class PhysicsAccess {
         // A body out of the world, that leaves no trace there until ArcadeWorld2D.add: added soon, since the settings
         // of the world (pixels per unit, categories) can still change
         ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height);
+
+        // Keeps the events of a body from now on, while wanted (asked at each event, during the step); null: no more,
+        // those kept are forgotten
+        void keepEvents(ArcadeBody body, BooleanSupplier wanted);
+
+        // Tells the events kept of a body, in their order, then forgets them: out of the step
+        void tellEvents(ArcadeBody body, IArcadeListener listener);
     }
 
     private static final AccessSlot<IArcadeWorldAccess> ARCADE_WORLD = new AccessSlot<>(ArcadeWorld2D.class);

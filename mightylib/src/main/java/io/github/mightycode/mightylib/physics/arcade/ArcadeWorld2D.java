@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /**
  * A world of arcade 2D physics: bodies ({@link ArcadeBody}) moved pixel by pixel against a grid
@@ -1346,6 +1347,19 @@ public final class ArcadeWorld2D {
         public ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width,
                                    float height) {
             return new ArcadeBody(world, role, x, y, width, height);
+        }
+
+        @Override
+        public void keepEvents(ArcadeBody body, BooleanSupplier wanted) {
+            body.eventsWanted = wanted;
+            if (wanted == null)
+                body.keptEvents = null;
+        }
+
+        @Override
+        public void tellEvents(ArcadeBody body, IArcadeListener listener) {
+            if (body.keptEvents != null)
+                body.keptEvents.tellKept(listener);
         }
     }
 }

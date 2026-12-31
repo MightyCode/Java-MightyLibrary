@@ -1,8 +1,12 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.BodyCallbacks;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeSide;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeListener;
+import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -26,6 +30,10 @@ import java.util.Objects;
  * <p>
  * A kinematic body may have more boxes ({@link #addPart}: a door open in its middle, an arch): they move with it, and
  * enter and leave the physics world with it.
+ * <p>
+ * What happened to the body of an actor during the steps (a wall hit, a landing, a crushing solid) is told during the
+ * update of its entity: to the listener of the component ({@link #setListener}), then to the script of the entity
+ * ({@code onBodyHit}, {@code onLand}, {@code onLeaveGround}, {@code onCrush}, {@code onEmbed}).
  */
 public final class ArcadeBodyComponent extends EntityComponent {
     private final ArcadeWorld2D physics;
@@ -42,6 +50,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
     // The more boxes of a kinematic body, attached to it
     private final List<ArcadeBody> parts = new ArrayList<>(0);
     private final List<ArcadeBody> partsView = Collections.unmodifiableList(parts);
+    private IArcadeListener listener;
+    private final EventTeller teller = new EventTeller();
 
     /**
      * A body of this role, created at the box of the entity when it enters its world (each side at least one pixel of
@@ -116,6 +126,23 @@ public final class ArcadeBodyComponent extends EntityComponent {
             physics.remove(part);
     }
 
+    /**
+     * Sets who is told the events of the body of an actor, {@code null} for none: the ones of the listener of the
+     * physics world ({@link ArcadeWorld2D#setListener}, told first, at the end of the step), for this body alone and
+     * during the update of its entity, after the steps. It may then do anything, {@link ArcadeBody#move} and removing
+     * entities included. An entity out of the active area of its world is told nothing of what happens to its body
+     * there: back in it, it reads the state of the body.
+     */
+    public ArcadeBodyComponent setListener(IArcadeListener listener) {
+        this.listener = listener;
+        return this;
+    }
+
+    /** Who is told the events of the body ({@link #setListener}), {@code null} for none. */
+    public IArcadeListener listener() {
+        return listener;
+    }
+
     /** The offset of the body from the entity, units; 0 for a body that is the box of the entity. */
     public float offsetX() {
         return offsetX;
@@ -147,6 +174,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
         if (!solid && body.isInWorld())
             physics.remove(body);
         body.setUserData(entity);
+        if (role == EArcadeRole.ACTOR)
+            PhysicsAccess.arcadeWorld().keepEvents(body, this::hearsEvents);
         // A scale the game gave to the body alone is kept
         if (entity.totalTimeScale() != 1)
             scaleTime(entity.totalTimeScale());
@@ -160,6 +189,15 @@ public final class ArcadeBodyComponent extends EntityComponent {
     protected void update(float seconds) {
         if (body.isInWorld())
             copyBox();
+        // At the place the steps gave to the entity
+        PhysicsAccess.arcadeWorld().tellEvents(body, teller);
+    }
+
+    // Whether an event of the body would be told, asked during the step
+    private boolean hearsEvents() {
+        Entity entity = entity();
+        return entity != null && entity.isActive()
+                && (listener != null || entity.component(ScriptComponent.class) != null);
     }
 
     /**
@@ -242,8 +280,56 @@ public final class ArcadeBodyComponent extends EntityComponent {
     @Override
     protected void onRemoved() {
         bodyPlaces = body.isInWorld();
+        PhysicsAccess.arcadeWorld().keepEvents(body, null);
         physics.remove(body);
         for (ArcadeBody part : parts)
             physics.remove(part);
+    }
+
+    // The events of the body to the listener of the game, then to the script, until one of them removes the entity
+    private final class EventTeller implements IArcadeListener {
+        private boolean isGone() {
+            return entity() == null || !entity().isInWorld();
+        }
+
+        @Override
+        public void onHit(ArcadeBody hitBody, EArcadeSide side, float speed, ArcadeBody other, int column, int row) {
+            if (listener != null && !isGone())
+                listener.onHit(hitBody, side, speed, other, column, row);
+            if (!isGone())
+                BodyCallbacks.hit(entity(), side, speed, other);
+        }
+
+        @Override
+        public void onLand(ArcadeBody landed) {
+            if (listener != null && !isGone())
+                listener.onLand(landed);
+            if (!isGone())
+                BodyCallbacks.land(entity());
+        }
+
+        @Override
+        public void onLeaveGround(ArcadeBody left) {
+            if (listener != null && !isGone())
+                listener.onLeaveGround(left);
+            if (!isGone())
+                BodyCallbacks.leaveGround(entity());
+        }
+
+        @Override
+        public void onCrush(ArcadeBody crushed, ArcadeBody solid) {
+            if (listener != null && !isGone())
+                listener.onCrush(crushed, solid);
+            if (!isGone())
+                BodyCallbacks.crush(entity(), solid);
+        }
+
+        @Override
+        public void onEmbed(ArcadeBody embedded) {
+            if (listener != null && !isGone())
+                listener.onEmbed(embedded);
+            if (!isGone())
+                BodyCallbacks.embed(entity());
+        }
     }
 }
