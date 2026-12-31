@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.Occluder2DComponent;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
@@ -86,6 +87,16 @@ public final class OccluderDeclaration {
         occluder.setRotation(radians);
     }
 
+    private static IDeclaredState Keep(Occluder2DComponent previous, DeclaredFields before) {
+        return (component, fields) -> {
+            Occluder2DComponent next = (Occluder2DComponent) component;
+            if (fields.isSame(before, "enabled"))
+                next.setEnabled(previous.isEnabled());
+            if (fields.isSame(before, "rotation"))
+                next.setRotation(previous.rotation());
+        };
+    }
+
     /** The methods of {@code self.occluder}, with the refusals of the declaration. */
     static void Register(ScriptingSection scripting) {
         scripting.component(Occluder2DComponent.class, "occluder")
@@ -101,7 +112,8 @@ public final class OccluderDeclaration {
                 .function("rotation", ScriptSignature.of("Its turn around its center, degrees")
                                 .returns("degrees", EScriptType.NUMBER),
                         (occluder, call) -> call.result((float) Math.toDegrees(occluder.rotation())));
-        scripting.declarable("occluder", FIELDS, OccluderDeclaration::Make);
+        scripting.declarable("occluder", FIELDS,
+                new KeepingReader<>(OccluderDeclaration::Make, Occluder2DComponent.class, OccluderDeclaration::Keep));
     }
 
     private static boolean Finite(double value) {

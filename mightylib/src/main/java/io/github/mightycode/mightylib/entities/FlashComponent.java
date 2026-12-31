@@ -15,7 +15,7 @@ import java.util.List;
  * from a component removed during a flash keeps it until {@link IFlashable#clearFlash}.
  */
 public final class FlashComponent extends EntityComponent {
-    private final SpriteFlash flash = new SpriteFlash();
+    private SpriteFlash flash = new SpriteFlash();
     // The renderers were given a flash not cleared yet
     private boolean applied;
 
@@ -64,6 +64,20 @@ public final class FlashComponent extends EntityComponent {
     @Override
     protected void onRemoved() {
         stop();
+    }
+
+    // The flash going on, no longer that of the component (which stops its own at its removal): for the one that replaces
+    // it, its script reloaded
+    SpriteFlash takeFlash() {
+        SpriteFlash taken = flash;
+        flash = new SpriteFlash();
+        apply();
+        return taken;
+    }
+
+    void resume(SpriteFlash taken) {
+        flash = taken;
+        apply();
     }
 
     private void apply() {

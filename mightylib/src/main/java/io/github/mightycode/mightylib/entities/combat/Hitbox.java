@@ -304,6 +304,10 @@ public class Hitbox extends EntityComponent {
         return rank;
     }
 
+    final void copyBox(Hitbox previous) {
+        source.copyBox(previous.source);
+    }
+
     final void setFrames(BoxSource.IFrames frames) {
         source.setFrames(frames);
     }

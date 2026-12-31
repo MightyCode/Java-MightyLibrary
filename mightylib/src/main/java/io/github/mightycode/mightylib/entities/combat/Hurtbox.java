@@ -221,6 +221,13 @@ public class Hurtbox extends EntityComponent {
         return rank;
     }
 
+    final void copyLastHit(Hurtbox previous) {
+        invincibleRemaining = previous.invincibleRemaining;
+        knockbackRemaining = previous.knockbackRemaining;
+        lastDirectionX = previous.lastDirectionX;
+        lastDirectionY = previous.lastDirectionY;
+    }
+
     final void setFrames(BoxSource.IFrames frames) {
         source.setFrames(frames);
     }

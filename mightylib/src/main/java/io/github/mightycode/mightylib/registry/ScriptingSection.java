@@ -422,7 +422,8 @@ public final class ScriptingSection {
     }
 
     /**
-     * Replaces the declarable of a previous plugin (the engine included): its fields and its reader.
+     * Replaces the declarable of a previous plugin (the engine included): its fields and its reader, with what that
+     * reader kept of a component through a reload ({@link IDeclarationReader#keep}).
      *
      * @throws IllegalStateException if no declarable has this name
      */

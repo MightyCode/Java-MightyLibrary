@@ -99,6 +99,17 @@ final class BoxSource {
         seenClip = null;
     }
 
+    // The box of another source, not the clip it saw
+    void copyBox(BoxSource other) {
+        mode = other.mode;
+        x = other.x;
+        y = other.y;
+        width = other.width;
+        height = other.height;
+        frameBox = other.frameBox;
+        seenClip = null;
+    }
+
     void setFrames(IFrames frames) {
         this.frames = frames;
     }

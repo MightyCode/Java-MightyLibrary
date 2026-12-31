@@ -749,10 +749,14 @@ again. Before its next `update`, on the main thread, the entity takes the new ve
 the calls of the game, already run the new code):
 
 - a disabled entity runs again, and one whose `init` failed runs `init` again;
-- the `components` it declares are made again only when the declaration changed (a body keeps its velocity, even
-  when a wrong declaration was refused in between; a hurtbox kept keeps its invincibility, one made again starts
-  without);
+- the `components` it declares are made again only when the declaration changed, and go on as they were: a body keeps
+  its velocity, a light turned off stays off, a clip plays on, even when a wrong declaration was refused in between. A
+  value whose field you changed comes from the new version;
 - then `onReload(self)` is called, if the script defines it. An error there disables the entity, as in any callback.
+
+A component your game declares ([`registry.scripting().declarable(...)`](#declare-a-body)) starts
+from its declaration alone when it is made again, unless its [[api:IDeclarationReader]] says what to keep
+([[api:IDeclarationReader#keep|keep]]).
 
 The new file replaces the old one: a function removed from it is gone, nothing is merged. A wait
 (`self:after(seconds, "method")`, `self:every`) keeps its name and calls the new code. A version refused (it does not compile, or

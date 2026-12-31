@@ -84,6 +84,19 @@ public final class DeclaredFields {
         return numbers;
     }
 
+    /**
+     * Whether these fields are written the same in the other declaration (the same values, or not written in both):
+     * for {@link IDeclaredState}, a value the new version does not change.
+     */
+    public boolean isSame(DeclaredFields other, String... fields) {
+        for (String field : fields) {
+            declared(field);
+            if (!Objects.equals(values.get(field), other.values.get(field)))
+                return false;
+        }
+        return true;
+    }
+
     // Filled by the scripts of the entities, field by field: a value, or the start of a list then its items
 
     void set(String field, Object value) {

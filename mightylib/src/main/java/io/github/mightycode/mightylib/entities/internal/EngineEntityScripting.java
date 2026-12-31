@@ -2,24 +2,26 @@ package io.github.mightycode.mightylib.entities.internal;
 
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
+import io.github.mightycode.mightylib.entities.Cutout2DComponent;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
-import io.github.mightycode.mightylib.entities.Cutout2DComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.MapRoutes;
 import io.github.mightycode.mightylib.entities.RouteComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.entities.combat.Hitbox;
 import io.github.mightycode.mightylib.entities.combat.Hurtbox;
+import io.github.mightycode.mightylib.entities.combat.internal.CombatAccess;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
-import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeSide;
+import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import io.github.mightycode.mightylib.physics.route.ERouteMode;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
@@ -489,13 +491,15 @@ public final class EngineEntityScripting {
                                 + "a corner that stops its jump, units; 0 by default")
                         .field("keepsCarrierVelocity", EScriptFieldType.BOOLEAN, "An actor that jumps or falls off "
                                 + "what carries it (a moving platform) goes on at its speed; false by default"),
-                EngineEntityScripting::ReadBody);
+                new KeepingReader<>(EngineEntityScripting::ReadBody, ArcadeBodyComponent.class,
+                        EngineEntityScripting::KeepBody));
 
         // Before the animation: the tiles of an entity are drawn under its animation
         TilesDeclaration.Register(scripting);
 
         // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
-        scripting.declarable("animation", AnimationDeclaration.FIELDS, AnimationDeclaration::Make);
+        scripting.declarable("animation", AnimationDeclaration.FIELDS, new KeepingReader<>(AnimationDeclaration::Make,
+                AnimationComponent.class, AnimationDeclaration::Keep));
 
         OccluderDeclaration.Register(scripting);
         AmbientLightDeclaration.Register(scripting);
@@ -541,7 +545,8 @@ public final class EngineEntityScripting {
                                 throw new ScriptException("cutout:overlaps: " + e.getMessage());
                             }
                         });
-        scripting.declarable("cutout", CutoutDeclaration.FIELDS, CutoutDeclaration::Make);
+        scripting.declarable("cutout", CutoutDeclaration.FIELDS, new KeepingReader<>(CutoutDeclaration::Make,
+                Cutout2DComponent.class, CutoutDeclaration::Keep));
 
         ZoneDeclaration.Register(scripting);
         RegisterRoute(scripting);
@@ -652,7 +657,8 @@ public final class EngineEntityScripting {
                         .field("repeats", EScriptFieldType.BOOLEAN, "Hits an entity again as soon as it can (damage "
                                 + "on contact: its invincibility spaces the hits)")
                         .field("active", EScriptFieldType.BOOLEAN, "Hits from the start, true by default"),
-                EngineEntityScripting::ReadHitbox);
+                new KeepingReader<>(EngineEntityScripting::ReadHitbox, Hitbox.class,
+                        EngineEntityScripting::KeepHitbox));
 
         scripting.declarable("hurtbox", ScriptFields.of("The box where the entity can be hit by a hitbox")
                         .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
@@ -666,7 +672,8 @@ public final class EngineEntityScripting {
                         .field("invincibleTime", EScriptFieldType.NUMBER, "The invincibility after each hit, seconds, "
                                 + "0 by default")
                         .field("enabled", EScriptFieldType.BOOLEAN, "Can be hit, true by default"),
-                EngineEntityScripting::ReadHurtbox);
+                new KeepingReader<>(EngineEntityScripting::ReadHurtbox, Hurtbox.class,
+                        EngineEntityScripting::KeepHurtbox));
     }
 
     private static EntityComponent ReadHitbox(Entity entity, DeclaredFields fields) {
@@ -718,6 +725,38 @@ public final class EngineEntityScripting {
         return hurtbox;
     }
 
+    // An attack going on goes on, as aimed by the script; the entities it hit are forgotten
+    private static IDeclaredState KeepHitbox(Hitbox previous, DeclaredFields before) {
+        return (component, fields) -> {
+            Hitbox next = (Hitbox) component;
+            if (fields.isSame(before, "box", "frame"))
+                CombatAccess.combat().copyBox(next, previous);
+            if (fields.isSame(before, "damage"))
+                next.setDamage(previous.damage());
+            if (fields.isSame(before, "attack"))
+                next.setAttack(previous.attack());
+            if (fields.isSame(before, "direction"))
+                next.setDirection(previous.directionX(), previous.directionY());
+            if (fields.isSame(before, "knockback", "lift", "knockbackTime"))
+                next.setKnockback(previous.knockback(), previous.lift(), previous.knockbackTime());
+            if (!fields.isSame(before, "active"))
+                return;
+            if (previous.isActive())
+                next.activate();
+            else
+                next.deactivate();
+        };
+    }
+
+    private static IDeclaredState KeepHurtbox(Hurtbox previous, DeclaredFields before) {
+        return (component, fields) -> {
+            Hurtbox next = (Hurtbox) component;
+            CombatAccess.combat().copyLastHit(next, previous);
+            if (fields.isSame(before, "enabled"))
+                next.setEnabled(previous.isEnabled());
+        };
+    }
+
     // The box {x, y, width, height} of a hitbox or a hurtbox, null for none; refused with a frame
     private static double[] Box(DeclaredFields fields) {
         double[] box = fields.numbers("box");
@@ -759,6 +798,30 @@ public final class EngineEntityScripting {
         if (fields.has("box") || fields.has("tile"))
             component.setOffset(boxes.get(0).x, boxes.get(0).y);
         return component;
+    }
+
+    // Its velocity, out of the physics world if it was taken out, and the categories the script changed
+    private static IDeclaredState KeepBody(ArcadeBodyComponent previous, DeclaredFields before) {
+        float velocityX = previous.body().velocityX();
+        float velocityY = previous.body().velocityY();
+        return (component, fields) -> {
+            ArcadeBodyComponent next = (ArcadeBodyComponent) component;
+            next.body().setVelocity(velocityX, velocityY);
+            next.setSolid(previous.isSolid());
+            boolean categories = fields.isSame(before, "role", "categories", "pushable", "oneWay");
+            boolean mask = fields.isSame(before, "role", "collidesWith");
+            KeepCategories(previous.body(), next.body(), categories, mask);
+            // The script changes those of every box together
+            for (ArcadeBody part : next.parts())
+                KeepCategories(previous.body(), part, categories, mask);
+        };
+    }
+
+    private static void KeepCategories(ArcadeBody from, ArcadeBody body, boolean categories, boolean mask) {
+        if (categories)
+            body.setCategories(from.categories());
+        if (mask)
+            body.setMask(from.mask());
     }
 
     // The boxes declared, from the top left corner of the entity, units: one, or those of a tile
@@ -1080,6 +1143,7 @@ public final class EngineEntityScripting {
                                     !call.has(1) ? route.direction() : (int) call.integer(1), (float) progress,
                                     !call.has(3) ? 0 : (float) call.number(3));
                         });
-        scripting.declarable("route", RouteDeclaration.FIELDS, RouteDeclaration::Make);
+        scripting.declarable("route", RouteDeclaration.FIELDS, new KeepingReader<>(RouteDeclaration::Make,
+                RouteComponent.class, RouteDeclaration::Keep));
     }
 }

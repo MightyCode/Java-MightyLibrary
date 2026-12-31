@@ -185,6 +185,24 @@ public final class TilesComponent extends EntityComponent {
                 Float.POSITIVE_INFINITY);
     }
 
+    // Takes the place of the tiles of another one (its script reloaded): what they show, their offset and their size if
+    // asked
+    void copyState(TilesComponent previous, boolean offset, boolean size) {
+        visible = previous.visible;
+        cutLeft = previous.cutLeft;
+        cutTop = previous.cutTop;
+        cutRight = previous.cutRight;
+        cutBottom = previous.cutBottom;
+        if (offset) {
+            offsetX = previous.offsetX;
+            offsetY = previous.offsetY;
+        }
+        if (size) {
+            width = previous.width;
+            height = previous.height;
+        }
+    }
+
     // Nothing without renderer, nor before the set is loaded
     @Override
     protected void draw() {
@@ -251,11 +269,11 @@ public final class TilesComponent extends EntityComponent {
 
     @Override
     protected void onRemoved() {
-        discard();
+        onDiscarded();
     }
 
     @Override
-    void discard() {
+    protected void onDiscarded() {
         if (renderer != null)
             renderer.unload();
     }

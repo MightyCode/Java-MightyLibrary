@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.SoundComponent;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -105,6 +106,34 @@ public final class SoundDeclaration {
         return component;
     }
 
+    // A sound that played plays the new one, from its position if it is still the same sound (a described one draws
+    // another variant, from its start); one that did not stays silent, whatever the new version says of its start
+    private static IDeclaredState Keep(SoundComponent previous, DeclaredFields before) {
+        // Before the entity is awake, no sound started: the new one starts with it
+        boolean awoken = EntitiesAccess.componentStates().isAwoken(previous);
+        boolean played = previous.isPlaying();
+        boolean variant = previous.sound() != null && previous.sound().variant() != null;
+        float seconds = previous.playedSeconds();
+        if (awoken)
+            previous.stop(0);
+        return (component, fields) -> {
+            SoundComponent next = (SoundComponent) component;
+            if (fields.isSame(before, "volume"))
+                next.setVolume(previous.volume());
+            if (fields.isSame(before, "pitch"))
+                next.setPitch(previous.pitch());
+            if (!awoken)
+                return;
+            if (!played) {
+                next.stop(0);
+                return;
+            }
+            next.play();
+            if (!variant && fields.isSame(before, "name"))
+                next.seek(seconds);
+        };
+    }
+
     private static void SetNode(SoundSettings settings, String node) {
         ISoundService service = SoundNodes.Service();
         if (service == null || node == null)
@@ -154,6 +183,7 @@ public final class SoundDeclaration {
                         (sound, call) -> Check(() -> sound.setPitch((float) call.number(0)), "sound:setPitch"))
                 .function("pitch", ScriptSignature.of("Its speed").returns("pitch", EScriptType.NUMBER),
                         (sound, call) -> call.result(sound.pitch()));
-        scripting.declarable("sound", FIELDS, SoundDeclaration::Make);
+        scripting.declarable("sound", FIELDS,
+                new KeepingReader<>(SoundDeclaration::Make, SoundComponent.class, SoundDeclaration::Keep));
     }
 }

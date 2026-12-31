@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EOccluderLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.EShadowEdge2D;
@@ -126,6 +127,49 @@ public final class LightDeclaration {
         if (fields.has("set"))
             component.setPattern(Pattern(entity, fields));
         return component;
+    }
+
+    // What the script did with the light, except the values its new version declares anew
+    private static IDeclaredState Keep(Light2DComponent previous, DeclaredFields before) {
+        PointLight2D from = (PointLight2D) previous.light();
+        ClipState clip = previous.pattern() == null ? null : new ClipState(previous.pattern());
+        return (component, fields) -> {
+            Light2DComponent next = (Light2DComponent) component;
+            PointLight2D light = (PointLight2D) next.light();
+            if (fields.isSame(before, "radius", "size"))
+                light.setSize(from.getWidth(), from.getHeight());
+            if (fields.isSame(before, "offset") && !previous.isCenteredOnEntity())
+                next.setOffset(previous.offsetX(), previous.offsetY());
+            else if (fields.isSame(before, "offset"))
+                next.centerOnEntity();
+            if (fields.isSame(before, "color"))
+                light.setColor(from.getColor());
+            if (fields.isSame(before, "intensity"))
+                light.setIntensity(from.getIntensity());
+            if (fields.isSame(before, "air"))
+                light.setAirIntensity(from.getAirIntensity());
+            if (fields.isSame(before, "enabled"))
+                light.setEnabled(from.isEnabled());
+            if (fields.isSame(before, "shadows"))
+                light.setShadows(from.castsShadows());
+            if (fields.isSame(before, "shadowDepth"))
+                light.setShadowDepth(from.getShadowDepth());
+            if (fields.isSame(before, "occluderLight"))
+                light.setOccluderLight(from.getOccluderLight());
+            if (fields.isSame(before, "shadowEdge"))
+                light.setShadowEdge(from.getShadowEdge());
+            // Its default depends on the pattern
+            if (fields.isSame(before, "falloff", "texture", "set"))
+                light.setFalloff(from.getFalloff());
+            if (fields.isSame(before, "source"))
+                light.setSource(from.getSourceWidth(), from.getSourceHeight());
+            if (fields.isSame(before, "rotation"))
+                light.setRotation(from.getRotation());
+            if (clip != null && next.pattern() != null)
+                clip.restore(next.pattern(), before, fields);
+            else if (clip == null && fields.isSame(before, "texture", "set"))
+                light.setTexture(from.getTexture());
+        };
     }
 
     // The animator of the set and clip declared, at its speed
@@ -318,7 +362,8 @@ public final class LightDeclaration {
                 .function("speed", ScriptSignature.of("The speed of the clips of its set")
                                 .returns("speed", EScriptType.NUMBER),
                         (light, call) -> call.result(Pattern(light, "speed").getCurrentAnimationSpeed()));
-        scripting.declarable("light", FIELDS, LightDeclaration::Make);
+        scripting.declarable("light", FIELDS,
+                new KeepingReader<>(LightDeclaration::Make, Light2DComponent.class, LightDeclaration::Keep));
     }
 
     private static void Offset(Light2DComponent light, IHostCall call) {

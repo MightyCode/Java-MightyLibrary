@@ -272,4 +272,44 @@ class RouteDeclarationTest {
         assertEquals(2, route.progress(), EPSILON);
         assertEquals(1, call(saw, "fresh", 1).integer(0));
     }
+
+    // Made again by a reload that changes it, the platform goes on from where it is, at the new speed
+    @Test
+    void theRouteOfTheMapGoesOnWhenAReloadChangesIt() throws Exception {
+        write("platform", "speed = 2, wait = 1");
+        open();
+        Entity platform = platform(map("platform", MapProperties.EMPTY));
+        RouteComponent first = platform.component(RouteComponent.class);
+        fixture.world.update(1);
+        first.setMode(ERouteMode.ONCE);
+        write("platform", "speed = 3, wait = 1");
+        fixture.reload("platform");
+        fixture.world.update(0);
+        fixture.world.update(1);
+
+        RouteComponent route = platform.component(RouteComponent.class);
+        assertNotSame(first, route);
+        assertEquals(5, route.progress(), EPSILON, "2 units, then 3");
+        assertEquals(ERouteMode.ONCE, route.follower().mode());
+
+        route.stop();
+        write("platform", "speed = 3, wait = 2");
+        fixture.reload("platform");
+        fixture.world.update(0);
+        fixture.world.update(1);
+        assertNotSame(route, platform.component(RouteComponent.class));
+        assertFalse(platform.component(RouteComponent.class).isRunning(), "stopped by the script");
+        assertEquals(5, platform.component(RouteComponent.class).progress(), EPSILON);
+
+        // What the new version says of its start wins
+        write("platform", "speed = 3, wait = 2, autoStart = true");
+        fixture.reload("platform");
+        fixture.world.update(0);
+        assertTrue(platform.component(RouteComponent.class).isRunning());
+        assertEquals(5, platform.component(RouteComponent.class).progress(), EPSILON);
+        write("platform", "speed = 3, wait = 2, start = 2");
+        fixture.reload("platform");
+        fixture.world.update(0);
+        assertEquals(6, platform.component(RouteComponent.class).progress(), EPSILON, "the second point");
+    }
 }
