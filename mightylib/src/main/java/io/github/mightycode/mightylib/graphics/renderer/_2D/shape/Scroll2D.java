@@ -22,9 +22,10 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
  * addUpdatable(scroll);
  * ground.setScroll(scroll);
  * </pre>
- * Moved by its update, at each tick, by the fixed duration of a tick at the pace of its clock ({@link #setClock}: the
- * game clock of its engine by default): still in a pause or a freeze, slower in a slow motion. Add it to the scene
- * before what reads it in its own update. Without GL; main thread of its engine.
+ * Moved by its update, at each tick, by the time its clock moved ({@link #setClock}: the game clock of its engine by
+ * default), as a world of entities or particles: what moves at the same speed in both stays together, however long the
+ * ticks are. Still in a pause or a freeze, slower in a slow motion. Add it to the scene before what reads it in its own
+ * update. Without GL; main thread of its engine.
  */
 public final class Scroll2D implements IUpdatable {
     private final GameTime time;
@@ -136,13 +137,13 @@ public final class Scroll2D implements IUpdatable {
         return this;
     }
 
-    /** Moves the offset by a tick, and the frames it drives. */
+    /** Moves the offset by the time its clock moved at the last tick, and the frames it drives. */
     @Override
     public void update() {
-        double seconds = time.fixedDeltaTime() * time.ticksMoved(clock);
         // In a pause or a freeze, the frames stay where the last one was, as the worlds
-        if (!(seconds > 0))
+        if (!clock.advanced())
             return;
+        double seconds = clock.delta();
         drawFraction.updated(clock, (float) seconds);
         previousX = x;
         previousY = y;

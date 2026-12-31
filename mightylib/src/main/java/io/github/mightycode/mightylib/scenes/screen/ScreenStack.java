@@ -20,7 +20,8 @@ import java.util.function.Supplier;
  *
  * <p>Opening and closing are requests, applied in their order once a tick, after the update of the scene and of the
  * screen on top: the press that opens a screen never closes it at once. Asked before the scene is loaded, they wait
- * for it. The screens still open are closed when the scene is left. Main thread of the engine.
+ * for it. The screens still open are closed when the scene is left; once another scene is asked, the closings wait for
+ * that moment: the image that stays during the loading shows the screens as they were. Main thread of the engine.
  */
 public final class ScreenStack {
     static {
@@ -75,6 +76,8 @@ public final class ScreenStack {
     // Those and the closed ones that are still going away, each at its place
     private final List<Screen> shown = new ArrayList<>();
     private final Queue<Request> requests = new ArrayDeque<>();
+    // The closings kept for the next tick during applyRequests, empty otherwise
+    private final List<Request> closingsKept = new ArrayList<>();
     // Those of the screens released, still loaded
     private final List<String> batchesToUnload = new ArrayList<>();
     private Screen top;
@@ -350,8 +353,20 @@ public final class ScreenStack {
         }
     }
 
-    // What a hook asks meanwhile is applied in the same pass, after what was asked before
     private void applyRequests() {
+        try {
+            applyEachRequest();
+        } finally {
+            // Tested first: nothing allocated at a tick without any
+            if (!closingsKept.isEmpty()) {
+                requests.addAll(closingsKept);
+                closingsKept.clear();
+            }
+        }
+    }
+
+    // What a hook asks meanwhile is applied in the same pass, after what was asked before
+    private void applyEachRequest() {
         for (int applied = 0; !requests.isEmpty(); ++applied) {
             if (applied == MAX_REQUESTS_PER_TICK) {
                 requests.clear();
@@ -360,7 +375,11 @@ public final class ScreenStack {
             }
 
             Request request = requests.remove();
-            if (request.opens)
+            // This frame is the last image of the scene, kept while the next one loads: leaving the scene closes the
+            // screens after it. Applied at the next tick if the scene stays after all
+            if (!request.opens && host.isSceneChangePending())
+                closingsKept.add(request);
+            else if (request.opens)
                 applyOpening(request.screen);
             else if (request.screen == null)
                 applyClosingOfAll(false);

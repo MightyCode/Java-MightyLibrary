@@ -32,7 +32,8 @@ class Scroll2DTest {
         time = Engine.current().time();
         GameTimeTestAccess.setClock(time, now::get);
         tickNanos = Math.round(time.fixedDeltaTime() * 1e9);
-        step = time.fixedDeltaTime();
+        // As the clock counts it, rounded to the nanosecond
+        step = tickNanos / 1e9f;
     }
 
     @AfterEach
@@ -42,8 +43,12 @@ class Scroll2DTest {
     }
 
     private void ticks(Scroll2D scroll, int count) {
+        ticks(scroll, count, tickNanos);
+    }
+
+    private void ticks(Scroll2D scroll, int count, long nanos) {
         for (int i = 0; i < count; ++i) {
-            now.addAndGet(tickNanos);
+            now.addAndGet(nanos);
             MainUtilsAccess.time().tick(time);
             scroll.update();
         }
@@ -87,6 +92,27 @@ class Scroll2DTest {
         assertEquals(before, scroll.x());
     }
 
+    // A slow machine: as far as what the worlds move by the delta of the same clock, the cap of a tick included
+    @Test
+    void movesByTheTimeOfTheTicksHoweverLong() {
+        Scroll2D scroll = new Scroll2D().setSpeed(60, 0);
+        double start = time.game().now();
+        ticks(scroll, 5, tickNanos * 3);
+        assertEquals(5 * 3 * 60 * step, scroll.x(), 1e-4);
+        ticks(scroll, 5, tickNanos / 2);
+        assertEquals((5 * 3 + 2.5) * 60 * step, scroll.x(), 1e-4);
+
+        ticks(scroll, 1, 10_000_000_000L);
+        assertEquals((time.game().now() - start) * 60, scroll.x(), 1e-4, "a hiccup, the game capped");
+
+        // Drawn between the two ends of the long tick
+        double before = scroll.x();
+        ticks(scroll, 1, tickNanos * 3);
+        now.addAndGet(tickNanos * 3 / 2);
+        MainUtilsAccess.time().beginFrame(time, true);
+        assertEquals(before + 1.5 * 60 * step, scroll.x(), 1e-4);
+    }
+
     // Its own clock paused: the scroll alone stops; the real clock goes on in a pause of the game
     @Test
     void movesAtThePaceOfItsClock() {
@@ -120,11 +146,12 @@ class Scroll2DTest {
         assertOffset(500, -20, scroll);
         MainUtilsAccess.time().endFrame(time);
 
-        // The state of the tick out of a frame, and in a frame that does not interpolate
+        // The state of the tick out of a frame, and in a frame that does not interpolate: this tick lasts the time of
+        // the frame above too
         ticks(scroll, 1);
-        assertOffset(500 + 60 * step, -20 + 120 * step, scroll);
+        assertOffset(500 + 1.25 * 60 * step, -20 + 1.25 * 120 * step, scroll);
         MainUtilsAccess.time().beginFrame(time, false);
-        assertOffset(500 + 60 * step, -20 + 120 * step, scroll);
+        assertOffset(500 + 1.25 * 60 * step, -20 + 1.25 * 120 * step, scroll);
     }
 
     // In a pause, the frames stay where the last one before it was, as the bodies and the entities of a world

@@ -63,6 +63,11 @@ final class SceneHost implements IScreenHost {
     }
 
     @Override
+    public boolean isSceneChangePending() {
+        return scene.context().getContext().getSceneManager().isSceneChangePending();
+    }
+
+    @Override
     public boolean isFocused() { return scene.context().getContext().isFocused(); }
 
     @Override

@@ -24,7 +24,7 @@ final class FakeScreenHost implements IScreenHost {
     final List<String> batches = new ArrayList<>();
     // Asked and still loading
     final Set<String> loading = new HashSet<>();
-    boolean focused = true, cursorShown;
+    boolean focused = true, cursorShown, sceneChangePending;
     final Map<Object, Integer> waiting = new HashMap<>();
     // Those that nobody held any more at some point
     final List<String> dropped = new ArrayList<>();
@@ -64,6 +64,9 @@ final class FakeScreenHost implements IScreenHost {
 
     @Override
     public Identifier pauseName() { return pause; }
+
+    @Override
+    public boolean isSceneChangePending() { return sceneChangePending; }
 
     @Override
     public boolean isFocused() { return focused; }

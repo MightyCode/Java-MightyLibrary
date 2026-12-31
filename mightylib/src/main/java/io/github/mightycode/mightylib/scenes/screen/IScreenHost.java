@@ -29,6 +29,9 @@ interface IScreenHost {
 
     ScreenRegistry registry();
 
+    // Another scene is asked: this one is left at the beginning of the next tick
+    boolean isSceneChangePending();
+
     // The person is still in the windows of the scene
     boolean isFocused();
 

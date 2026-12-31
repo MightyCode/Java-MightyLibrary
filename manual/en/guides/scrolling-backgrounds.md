@@ -25,8 +25,9 @@ only those in view are drawn.
 
 [[example:ScrollingGround#scroll]]
 
-The speed is in units per second. The scroll moves at each tick with the time of the game, so it stops in a pause and
-slows down in a slow motion; [[api:Scroll2D#setClock|setClock]] gives it another clock (see
+The speed is in units per second. The scroll moves at each tick with the time of the game, as your entities do: a rock
+that moves at the same speed stays on its place of the ground, even on a slow machine. It stops in a pause and slows
+down in a slow motion; [[api:Scroll2D#setClock|setClock]] gives it another clock (see
 [The time of the game](game-time.md)). Between two ticks, it is drawn where it is at that moment: it stays smooth on a
 fast screen. It can run for hours, the image stays exact.
 
