@@ -292,7 +292,7 @@ it and blocks nothing ([Zones that notice](arcade-physics.md#zones-that-notice))
 
 An entity is noticed by its body: one without body never is (`entities.findIn` finds it). A body in a category of your
 game alone, as the thief above in `enemy`, is not an `actor` any more: name its category in `detects`. The zone
-never notices its own entity, and follows its body when it has one.
+never notices its own entity, and follows its body when it has one, or the body of the entity that carries it.
 
 `onZoneEnter(other)` and `onZoneExit(other)` are called during the update of the entity of the zone, the exits first.
 Each entry has exactly one exit: when the other entity disappeared, `other` is `nil`. Ask `self.zone:count()` rather
@@ -307,8 +307,9 @@ difference.
 | `self.zone:setEnabled(on)`, `isEnabled()` | switched off, those inside exit at the next update |
 | `self.zone:setBox(x, y, width, height)` | moves or resizes the box: a sight turned to the other side |
 
-A script has one zone at most: give a second one to another entity, attached to the first (`attachTo`). The callbacks
-also work with an [[api:ArcadeZoneComponent]] your Java code gave the entity.
+A script has one zone at most: give a second one to another entity, attached to the first (`attachTo`). That zone
+notices the entity that carries it like any other one: leave its category out of `detects`. The callbacks also work with
+an [[api:ArcadeZoneComponent]] your Java code gave the entity.
 
 ## Declaring a hitbox and a hurtbox
 
