@@ -147,6 +147,78 @@ class EngineOptionsTest {
         assertEquals("{\"kept\": true}", Files.readString(folder.resolve("options/player/removed.json")));
     }
 
+    // ---- Renamed options ----
+
+    private static final Option<Float> LOUDNESS = Option.range("game:loudness", 1f, 0f, 1f, 0.05f)
+            .formerly("game:gain", "game:sound.volume");
+
+    @Test
+    void aRenamedOptionKeepsTheValueOfThePlayer() throws IOException {
+        write(PLAYER_FILE, "{\"sound.volume\": 0.35, \"lives\": 5}");
+        EngineOptions options = start(List.of(LOUDNESS, LIVES));
+        assertEquals(0.35f, options.get(LOUDNESS));
+        assertTrue(new JSONObject("{\"loudness\": 0.35, \"lives\": 5}").similar(read(PLAYER_FILE)));
+
+        // The value of the former name does not come back
+        options.reset(LOUDNESS);
+        assertEquals(1f, start(List.of(LOUDNESS, LIVES)).get(LOUDNESS));
+    }
+
+    @Test
+    void theLatestNameOfARenamedOptionWins() throws IOException {
+        write(PLAYER_FILE, "{\"sound.volume\": 0.35, \"gain\": 0.5}");
+        assertEquals(0.5f, start(List.of(LOUDNESS)).get(LOUDNESS));
+        assertTrue(new JSONObject("{\"loudness\": 0.5}").similar(read(PLAYER_FILE)));
+
+        write(PLAYER_FILE, "{\"sound.volume\": 0.35, \"loudness\": 0.75}");
+        assertEquals(0.75f, start(List.of(LOUDNESS)).get(LOUDNESS));
+        assertTrue(new JSONObject("{\"loudness\": 0.75}").similar(read(PLAYER_FILE)));
+    }
+
+    @Test
+    void severalOptionsTakeTheValueOfTheOneTheyReplace() throws IOException {
+        Option<Float> music = Option.range("game:music", 1f, 0f, 1f, 0.05f).formerly("game:sound.volume");
+        write(PLAYER_FILE, "{\"sound.volume\": 0.35}");
+        EngineOptions options = start(List.of(LOUDNESS, music));
+        assertEquals(0.35f, options.get(LOUDNESS));
+        assertEquals(0.35f, options.get(music));
+        assertTrue(new JSONObject("{\"loudness\": 0.35, \"music\": 0.35}").similar(read(PLAYER_FILE)));
+    }
+
+    // Another plugin, so another file: what it held goes once the new one is written
+    @Test
+    void anOptionRenamedFromAnotherNamespace() throws IOException {
+        Option<Boolean> extra = Option.toggle("game:extra", false).formerly("mod:extra");
+        write("options/player/mod.json", "{\"extra\": true, \"kept\": 1}");
+        EngineOptions options = start(List.of(extra));
+        assertEquals(true, options.get(extra));
+        MainThreadTestAccess.processAll();
+        workers.runAll();
+        assertTrue(new JSONObject("{\"extra\": true}").similar(read(PLAYER_FILE)));
+        assertTrue(new JSONObject("{\"extra\": true, \"kept\": 1}").similar(read("options/player/mod.json")));
+
+        MainThreadTestAccess.processAll();
+        assertTrue(new JSONObject("{\"kept\": 1}").similar(read("options/player/mod.json")));
+    }
+
+    @Test
+    void aNameStillUsedIsNotAFormerOne() throws IOException {
+        write(PLAYER_FILE, "{\"sound.volume\": 0.35}");
+        EngineOptions options = start(List.of(VOLUME, LOUDNESS));
+        assertEquals(0.35f, options.get(VOLUME));
+        assertEquals(1f, options.get(LOUDNESS));
+        assertTrue(new JSONObject("{\"sound.volume\": 0.35}").similar(read(PLAYER_FILE)));
+    }
+
+    @Test
+    void formerNamesThatMakeNoSenseAreRefused() {
+        assertThrows(IllegalArgumentException.class, () -> LIVES.formerly("game:lives"));
+        assertThrows(IllegalArgumentException.class, () -> LIVES.formerly("game:a", "game:a"));
+        assertEquals(List.of(), LIVES.formerIdentifiers());
+    }
+
+    // ---- Damaged files ----
+
     @Test
     void aRefusedValueGivesTheDefaultAndStaysUntilTheNextChange() throws IOException {
         write(PLAYER_FILE, "{\"subtitles\": \"yes\", \"lives\": 50, \"sound.volume\": null}");

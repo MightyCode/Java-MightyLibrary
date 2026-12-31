@@ -22,6 +22,8 @@ final class OptionFile {
     private JSONObject values = new JSONObject();
     // The system refuses to read the file: what it holds is unknown, so it is not written during this run
     private boolean refused;
+    // The end of the last write asked; failed when the file is refused
+    private CompletableFuture<Void> written = CompletableFuture.completedFuture(null);
 
     OptionFile(PlayerData playerData, EOptionScope scope, String namespace) {
         file = playerData.safeFile(scope.folder + namespace + ".json", IContentCheck.JSON);
@@ -74,6 +76,11 @@ final class OptionFile {
         if (refused)
             return;
         // Only the latest version is written (PlayerData), which reports a failure
-        CompletableFuture<Void> ignored = file.write(values.toString(INDENT));
+        written = file.write(values.toString(INDENT));
+    }
+
+    // Completes once the values are on the disk, on a worker; fails if they are not
+    CompletableFuture<Void> written() {
+        return refused ? CompletableFuture.failedFuture(new IOException("Never written: " + path())) : written;
     }
 }
