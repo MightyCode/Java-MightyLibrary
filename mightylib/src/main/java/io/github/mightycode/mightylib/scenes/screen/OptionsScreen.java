@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.options.ChoiceType;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.OptionDraft;
@@ -70,6 +71,8 @@ public final class OptionsScreen extends Screen {
     private static final float DIMMED = 0.4f, FAINT = 0.15f, SOFT = 0.3f;
     // Of text kept for the description of a page with a block, which writes more than the ones of its options
     private static final float BLOCK_LINES = 2;
+    // Real seconds between two readings of the lists of the machine
+    private static final float CHOICES_PERIOD = 0.5f;
     private static final String NOTHING = "";
 
     private String title = "Options";
@@ -97,10 +100,12 @@ public final class OptionsScreen extends Screen {
     private OptionDraft draft;
     private OptionWidgetLook look;
     // Those the game did not give, unloaded by the screen
-    private ButtonStyle ownButtonStyle, ownWidgetStyle;
+    private ButtonStyle ownButtonStyle, ownWidgetStyle, markStyle;
     private SliderStyle ownSliderStyle;
     private IGUIDrawable ownChecked, ownUnchecked;
-    private Text titleText, descriptionText, moreBefore, moreAfter;
+    private Text titleText, descriptionText;
+    // Clicked, they show the page of the first tab hidden on their side. Not in the group: for the mouse only
+    private Button moreBefore, moreAfter;
     // Behind the row selected, and under the tab of the page shown
     private ColorDrawable highlight, underline;
     private Button defaults, apply, back;
@@ -121,6 +126,7 @@ public final class OptionsScreen extends Screen {
     // The size everything was laid out for, and the version of the values shown
     private float laidWidth, laidHeight, laidLine;
     private int shownOptions, shownDraft;
+    private float choicesAge;
     private GUI described;
     private IOptionRow describedRow;
     private String description = NOTHING;
@@ -307,8 +313,8 @@ public final class OptionsScreen extends Screen {
         makeStyles();
         titleText = text(EDirection.Up, ETextAlignment.Center).setText(title);
         descriptionText = text(EDirection.Up, ETextAlignment.Center);
-        moreBefore = text(EDirection.Left, ETextAlignment.Left).setText("<");
-        moreAfter = text(EDirection.Right, ETextAlignment.Right).setText(">");
+        moreBefore = mark("<");
+        moreAfter = mark(">");
         highlight = new ColorDrawable(faded(FAINT));
         underline = new ColorDrawable(textColor);
 
@@ -335,6 +341,7 @@ public final class OptionsScreen extends Screen {
     }
 
     private void makeStyles() {
+        markStyle = plainStyle();
         if (style == null) {
             ownButtonStyle = plainStyle().setTextDecoration(EGUIState.HOVERED, "> ", " <");
             // Its row shows that a widget is selected
@@ -374,8 +381,12 @@ public final class OptionsScreen extends Screen {
         return text.setColor(textColor).setAlignment(alignment).setReference(reference);
     }
 
-    private Button button(String label) {
-        Button button = new Button(context(), style != null ? style : ownButtonStyle).setText(label);
+    private Button button(String label) { return button(label, style != null ? style : ownButtonStyle); }
+
+    private Button mark(String label) { return (Button) button(label, markStyle).setVisible(false); }
+
+    private Button button(String label, ButtonStyle style) {
+        Button button = new Button(context(), style).setText(label);
         if (fontName != null)
             button.text().setFont(fontName);
         return button;
@@ -437,8 +448,8 @@ public final class OptionsScreen extends Screen {
         if (ownWidgetStyle != null)
             ownWidgetStyle.setIconSize(size, size);
         descriptionText.setFontSize(size);
-        moreBefore.setFontSize(size);
-        moreAfter.setFontSize(size);
+        moreBefore.text().setFontSize(size);
+        moreAfter.text().setFontSize(size);
         for (Button tab : tabs)
             tab.text().setFontSize(size);
         defaults.text().setFontSize(size);
@@ -526,8 +537,10 @@ public final class OptionsScreen extends Screen {
             tab.setPosition(x, tabsTop).setSize(tabWidth, line * ROW);
             x += tabWidth + size;
         }
-        moreBefore.setPosition(place.set(left, tabsTop + line * ROW * 0.5f));
-        moreAfter.setPosition(place.set(left + width, tabsTop + line * ROW * 0.5f));
+        moreBefore.setPosition(left, tabsTop).setSize(size, line * ROW)
+                .setVisible(!tabs.get(0).isVisible());
+        moreAfter.setPosition(left + width - size, tabsTop).setSize(size, line * ROW)
+                .setVisible(!tabs.get(tabs.size() - 1).isVisible());
     }
 
     private float widthOfTabs(int first, int last) {
@@ -899,11 +912,29 @@ public final class OptionsScreen extends Screen {
             applyDraft();
         else if (tabs.contains(validated))
             choosePage(tabs.indexOf(validated));
-        else
+        else if (!clickMarks())
             turnPages();
         updateBlocks();
+        followChoices();
         follow();
         followSelection();
+    }
+
+    private boolean clickMarks() {
+        moreBefore.update(drivers(), MenuActions.CLICK);
+        moreAfter.update(drivers(), MenuActions.CLICK);
+        int chosen;
+        if (moreBefore.isActivated()) {
+            chosen = firstTab - 1;
+        } else if (moreAfter.isActivated()) {
+            chosen = firstTab;
+            while (tabs.get(chosen).isVisible())
+                ++chosen;
+        } else {
+            return false;
+        }
+        showPageOfTab(chosen);
+        return true;
     }
 
     private void turnPages() {
@@ -917,10 +948,26 @@ public final class OptionsScreen extends Screen {
             way = -1;
         if (way == 0)
             return;
-        choosePage(Math.floorMod(page + way, pages.size()));
+        showPageOfTab(Math.floorMod(page + way, pages.size()));
+    }
+
+    private void showPageOfTab(int chosen) {
+        choosePage(chosen);
         playMoveSound();
         if (!selectFirstRow())
             group().select(tabs.get(page));
+    }
+
+    // The machine tells nothing when a list changes (a screen plugged in): no version moves then
+    private void followChoices() {
+        choicesAge += GameTime.RealDeltaTime();
+        if (choicesAge < CHOICES_PERIOD)
+            return;
+        choicesAge = 0;
+        for (Row<?> row : widgetRows) {
+            if (row.hasDynamicChoices())
+                row.show();
+        }
     }
 
     private void updateBlocks() {
@@ -1006,9 +1053,9 @@ public final class OptionsScreen extends Screen {
         if (shown.isVisible())
             underline.draw(screenCamera2D(), shown.getX(), shown.getY() + shown.getHeight(), shown.getWidth(),
                     Math.max(1, size * 0.1f), EGUIState.NORMAL);
-        if (!tabs.get(0).isVisible())
+        if (moreBefore.isVisible())
             moreBefore.display();
-        if (!tabs.get(tabs.size() - 1).isVisible())
+        if (moreAfter.isVisible())
             moreAfter.display();
     }
 
@@ -1017,10 +1064,16 @@ public final class OptionsScreen extends Screen {
         // Its launch may have failed on the way. The group unloaded the elements
         unloadRows();
         unloadBlocks();
-        for (Text text : new Text[]{ titleText, descriptionText, moreBefore, moreAfter }) {
+        for (Text text : new Text[]{ titleText, descriptionText }) {
             if (text != null)
                 text.unload();
         }
+        for (Button mark : new Button[]{ moreBefore, moreAfter }) {
+            if (mark != null)
+                mark.unload();
+        }
+        if (markStyle != null)
+            markStyle.unload();
         for (IGUIDrawable drawable : new IGUIDrawable[]{ highlight, underline, ownChecked, ownUnchecked }) {
             if (drawable != null)
                 drawable.unload();
@@ -1085,6 +1138,10 @@ public final class OptionsScreen extends Screen {
             widget.place(widgetStart, y, end - widgetStart, height);
             // From its label too, and from the text of its value
             widget.element().setHoverArea(x, y, width, height);
+        }
+
+        boolean hasDynamicChoices() {
+            return option.type() instanceof ChoiceType && ((ChoiceType<T>) option.type()).isDynamic();
         }
 
         void show() {
