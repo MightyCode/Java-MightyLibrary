@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylibdemo.scenes.throwing;
 
 import io.github.mightycode.mightylib.inputs.IInputs;
-import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scheduling.Phases;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -171,10 +170,9 @@ public final class ThrowLevel {
         phases.go(EThrowPhase.FLIGHT);
     }
 
-    // By a fixed step at the pace of the game, whatever a tick really lasted: the steps of what scrolls (Scroll2D)
+    // By the time of the game, as the ground that goes by under it (Scroll2D)
     private void fly() {
-        GameTime time = Engine.current().time();
-        float seconds = time.fixedDeltaTime() * (float) time.ticksMoved(time.game());
+        float seconds = GameTime.DeltaTime();
         speedX += (heavy ? wind * HEAVY_WIND : wind) * seconds;
         speedY -= GRAVITY * seconds;
         x += speedX * seconds;
