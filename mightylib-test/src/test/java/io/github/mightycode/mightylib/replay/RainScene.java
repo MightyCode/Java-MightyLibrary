@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeZone;
 import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
@@ -44,6 +45,8 @@ final class RainScene extends Scene {
     int dugAtLaunch;
     private ArcadeWorld2D physics;
     private ArcadeBody cart;
+    // Notices the cart, tells nothing
+    ArcadeZone shelter;
     private SeededRandom random;
     // The tick that asks for another scene; 0 for none
     int leavesAt;
@@ -67,6 +70,7 @@ final class RainScene extends Scene {
         random = engine().random().game();
         physics = new ArcadeWorld2D();
         cart = physics.createActor(100 + random.range(0, 50), GROUND, 16, 8);
+        shelter = physics.createZone(100, GROUND, 60, 8);
         saved();
         world = new EntityWorld().setPhysics(physics).setStates(engine().saves().current().states());
         TileMap map = new TileMap("ground", "ground");
