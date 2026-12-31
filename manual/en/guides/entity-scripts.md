@@ -235,7 +235,7 @@ function Crate:onBodyHit(side, speed, other)
 end
 
 function Crate:onCrush(solid)
-    self:remove()
+    self:destroy()
 end
 ```
 
