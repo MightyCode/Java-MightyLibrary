@@ -21,6 +21,9 @@ Validated, an entry closes the screen, then runs its action;
 
 *Stay* closes the confirmation, and the pause is there again with *Leave* still selected.
 
+An entry may also change the scene. Its screen is then drawn until the scene is left, so the image that stays while the
+next one loads still shows the menu. The same holds for every screen closed in the tick that asks for another scene.
+
 The screen is centered with its message, so a message that changes while it is open would move the entries under the
 mouse. [[api:MenuScreen#setMessageLines|setMessageLines(1)]] keeps the height of one line for it, even when it is empty.
 
