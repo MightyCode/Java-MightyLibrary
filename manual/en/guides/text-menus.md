@@ -103,8 +103,8 @@ To set an entry apart, *Quit* under the modes of the game for example, give it a
 first entry shown is ignored, so the menu stays at its position when you hide the entries before it.
 
 The mouse selects a row anywhere in the width of the column, not only on its letters, so a short label is as easy to
-click as a long one. The column is as wide as its widest label; [[api:TextMenu#setRowSize|setRowSize]] gives another
-size.
+click as a long one. The column is as wide as its widest label with its pictures;
+[[api:TextMenu#setRowSize|setRowSize]] gives another size.
 
 ## Look
 
