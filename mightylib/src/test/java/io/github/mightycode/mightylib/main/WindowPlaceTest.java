@@ -29,7 +29,7 @@ class WindowPlaceTest {
     Path folder;
 
     private static WindowPlace place(int x, int y, String monitor) {
-        return new WindowPlace(new Vector2i(x, y), new Vector2i(1000, 600), monitor);
+        return new WindowPlace(new Vector2i(x, y), new Vector2i(1000, 600), monitor, false);
     }
 
     private static Vector2i position(WindowPlace place, MonitorInfo... connected) {
@@ -68,14 +68,41 @@ class WindowPlaceTest {
     void theSizeOfAWindowThePlayerResizesFitsItsScreen() {
         assertNull(place(300, 200, "Main").on(List.of(MAIN), FIXED, MAIN).size);
         assertEquals(new Vector2i(1000, 600), place(300, 200, "Main").on(List.of(MAIN), RESIZABLE, MAIN).size);
-        WindowPlace large = new WindowPlace(new Vector2i(100, 100), new Vector2i(1900, 1000), "Main");
+        WindowPlace large = new WindowPlace(new Vector2i(100, 100), new Vector2i(1900, 1000), "Main", false);
         assertEquals(new Vector2i(1024, 728), large.on(List.of(SMALL), RESIZABLE, SMALL).size);
         // Centered on another screen: the size stays, as on Wayland
         WindowPlace elsewhere = place(-1000, -100, "Left").on(List.of(MAIN), RESIZABLE, MAIN);
         assertNull(elsewhere.position);
         assertEquals(new Vector2i(1000, 600), elsewhere.size);
-        assertEquals(new Vector2i(1000, 600), new WindowPlace(null, new Vector2i(1000, 600), null)
+        assertEquals(new Vector2i(1000, 600), new WindowPlace(null, new Vector2i(1000, 600), null, false)
                 .on(List.of(), RESIZABLE, null).size);
+    }
+
+    @Test
+    void aMaximizedWindowIsMaximizedAgainFromItsPlace() {
+        WindowPlace maximized = new WindowPlace(new Vector2i(300, 200), new Vector2i(1000, 600), "Main", true);
+        WindowPlace read = maximized.on(List.of(MAIN, LEFT), RESIZABLE, MAIN);
+        assertTrue(read.maximized);
+        assertEquals(new Vector2i(300, 200), read.position);
+        assertEquals(new Vector2i(1000, 600), read.size);
+        // Its screen is gone: on the one of the game, from its center
+        WindowPlace elsewhere = maximized.on(List.of(LEFT), RESIZABLE, LEFT);
+        assertTrue(elsewhere.maximized);
+        assertNull(elsewhere.position);
+        // The player can't maximize a window they can't resize
+        assertFalse(maximized.on(List.of(MAIN), FIXED, MAIN).maximized);
+        assertFalse(place(300, 200, "Main").on(List.of(MAIN), RESIZABLE, MAIN).maximized);
+    }
+
+    @Test
+    void aWindowMaximizedOnAnotherScreenGoesBackToThisOne() {
+        Vector2i size = new Vector2i(1000, 600);
+        assertEquals(new Vector2i(300, 200), WindowPlace.OnScreen(new Vector2i(300, 200), size, MAIN));
+        // Centered in its work area: 1280 x 984 from (-1280, -200)
+        assertEquals(new Vector2i(-1140, -8), WindowPlace.OnScreen(new Vector2i(300, 200), size, LEFT));
+        // Larger than the screen: from its corner
+        assertEquals(new Vector2i(-1280, -200),
+                WindowPlace.OnScreen(new Vector2i(300, 200), new Vector2i(1900, 1000), LEFT));
     }
 
     @Test
@@ -88,9 +115,17 @@ class WindowPlaceTest {
         assertEquals(new Vector2i(-1000, -100), read.position);
         assertEquals(new Vector2i(1000, 600), read.size);
         assertEquals("Left", read.monitor);
+        assertFalse(read.maximized);
+
+        playerData.write(WindowPlace.PATH, new WindowPlace(null, new Vector2i(1000, 600), null, true).toJson());
+        read = WindowPlace.Read(playerData);
+        assertTrue(read.maximized);
+        assertNull(read.position);
+        // Nothing but its state (a system that gives no place)
+        assertFalse(new WindowPlace(null, null, null, true).isEmpty());
 
         for (String invalid : List.of("not json", "{\"x\": 5}", "{\"x\": 5, \"y\": \"far\"}",
-                "{\"width\": 0, \"height\": 5}", "[]")) {
+                "{\"width\": 0, \"height\": 5}", "{\"maximized\": \"yes\"}", "[]")) {
             Files.writeString(folder.resolve(WindowPlace.PATH), invalid);
             assertTrue(WindowPlace.Read(playerData).isEmpty(), invalid);
         }

@@ -39,6 +39,18 @@ class ResourcesOwnerReferencesTest extends ResourcesTestBase {
         pump();
     }
 
+    // It fails on its own worker, maybe after the others are loaded
+    private void pumpUntilFailed(FakeData data) throws InterruptedException {
+        long end = System.currentTimeMillis() + PUMP_TIMEOUT_MILLISECONDS;
+        while (!data.failed) {
+            if (System.currentTimeMillis() > end)
+                fail(data.getDataName() + " still not failed");
+            frame();
+            Thread.sleep(1);
+        }
+        pump();
+    }
+
     @Test
     void aReferenceLoadsTheDataUntilReleased() throws Exception {
         FakeData a = fake(THREAD_CONTEXT, "a");
@@ -216,11 +228,11 @@ class ResourcesOwnerReferencesTest extends ResourcesTestBase {
         assertFalse(access.isReady(resources, room, "scene"));
         pumpUntilLoaded(room);
         pumpUntilLoaded(sprite);
+        pumpUntilFailed(broken);
         assertFalse(access.isReady(resources, room, "scene"), "nothing on the card yet");
         GLElementTestAccess.markLoaded(sink.elements.get("room"));
         assertFalse(access.isReady(resources, room, "scene"), "its picture is not on the card");
         GLElementTestAccess.markLoaded(sink.elements.get("sprite"));
-        assertTrue(broken.failed);
         assertTrue(access.isReady(resources, room, "scene"));
 
         resources.releaseAll("scene");

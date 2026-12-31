@@ -54,6 +54,7 @@ final class PlayerDisplay {
     private String savedPlace;
     // Given to the window created, null: centered
     private Vector2i launchPosition;
+    private boolean launchMaximized;
     // The value of the screen option at the last effect: another one centers the window on its screen
     private String appliedMonitor;
     // The screen of the launch option (MonitorSelectors.PROPERTY), null without it
@@ -93,6 +94,7 @@ final class PlayerDisplay {
         savedPlace = read.toJson();
         WindowPlace place = read.on(engine.contexts().screens().connected(), project, screen);
         launchPosition = place.position;
+        launchMaximized = place.maximized;
         if (place.size != null)
             display.setWindowedSize(place.size.x, place.size.y);
         return display;
@@ -104,6 +106,9 @@ final class PlayerDisplay {
 
     // Of the window created with launch, in WINDOWED mode or for its next one; null: centered
     Vector2i launchPosition() { return launchPosition; }
+
+    // The same window, maximized from this place
+    boolean launchMaximized() { return launchMaximized; }
 
     // The window leaves the WINDOWED mode, or the engine stops: only the main one is kept
     void savePlace(WindowContext window) {
@@ -117,7 +122,8 @@ final class PlayerDisplay {
         Vector2i size = display.isResizable() ? display.getWindowedSize() : null;
         String monitor = position == null ? null : NameAt(position,
                 display.setMode(EWindowMode.WINDOWED).sizeOn(null), engine.contexts().screens().connected());
-        WindowPlace place = new WindowPlace(position, size, monitor);
+        WindowPlace place = new WindowPlace(position, size, monitor,
+                display.isResizable() && window.getWindow().isWindowedMaximized());
         String json = place.toJson();
         if (json.equals(savedPlace))
             return;
