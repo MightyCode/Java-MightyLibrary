@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
@@ -31,7 +32,7 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 
 /**
  * Chooses the window that the commands input, screenshot, monitors, scene, camera and exit work on; changes the
- * display mode, vsync, scale mode and border color of a window.
+ * display mode, vsync, scale mode, surface resolution and border color of a window.
  */
 public final class WindowGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "window";
@@ -74,6 +75,15 @@ public final class WindowGenCom extends BaseCommand {
                                 .executes(context -> changeScale(context.get("mode"), Views.engine().commandWindow()))
                                 .then(argument("window", reference, "Id, title or name of a context (see windows)")
                                         .executes(context -> changeScale(context.get("mode"),
+                                                find(context.get("window")))))))
+                .then(literal("surface", "How fine the surface of the virtual scene of the window (the target by"
+                        + " default) is: virtual (a pixel per virtual pixel) or window (as fine as the window, with the"
+                        + " scale mode integer)")
+                        .then(argument("resolution", enumOf(ESurfaceResolution.class), "Surface resolution")
+                                .executes(context -> changeSurface(context.get("resolution"),
+                                        Views.engine().commandWindow()))
+                                .then(argument("window", reference, "Id, title or name of a context (see windows)")
+                                        .executes(context -> changeSurface(context.get("resolution"),
                                                 find(context.get("window")))))))
                 .then(literal("border", "The color around the image of the window (the target by default)")
                         .then(argument("color", word(), "Hexadecimal color: #rrggbb or #rrggbbaa")
@@ -140,6 +150,15 @@ public final class WindowGenCom extends BaseCommand {
 
     private static CommandResult changeScale(EScaleMode mode, WindowContext window) {
         window.setScaleMode(mode);
+        return describeChange(window);
+    }
+
+    private static CommandResult changeSurface(ESurfaceResolution resolution, WindowContext window) {
+        window.setSurfaceResolution(resolution);
+        return describeChange(window);
+    }
+
+    private static CommandResult describeChange(WindowContext window) {
         JSONObject data = new JSONObject();
         data.put("id", window.getId());
         putImage(window.getWindow().getInfo(), data);
@@ -165,7 +184,7 @@ public final class WindowGenCom extends BaseCommand {
                 data);
     }
 
-    // Scale mode, factor, image rectangle (window pixels from the top left) and border color
+    // Scale mode, factor, image rectangle (window pixels from the top left), surface and border color
     static void putImage(WindowInfo info, JSONObject data) {
         Vector4i rect = info.getImageRect(new Vector4i());
         data.put("scaleMode", info.getScaleMode().name().toLowerCase(Locale.ROOT));
@@ -174,15 +193,25 @@ public final class WindowGenCom extends BaseCommand {
         data.put("imageRect", new JSONArray().put(rect.x).put(rect.y).put(rect.z).put(rect.w));
         data.put("size", info.getSizeRef().x + "x" + info.getSizeRef().y);
         data.put("virtualSize", info.getVirtualSizeRef().x + "x" + info.getVirtualSizeRef().y);
+        data.put("surfaceResolution", info.getSurfaceResolution().name().toLowerCase(Locale.ROOT));
+        data.put("surfaceScale", info.getSurfaceScale());
+        data.put("surfaceSize", surfaceSize(info));
         data.put("borderColor", info.getBorderColor().toHex());
+    }
+
+    private static String surfaceSize(WindowInfo info) {
+        int scale = info.getSurfaceScale();
+        return info.getVirtualSizeRef().x * scale + "x" + info.getVirtualSizeRef().y * scale;
     }
 
     private static String describeImage(WindowInfo info) {
         Vector4i rect = info.getImageRect(new Vector4i());
-        return String.format(Locale.ROOT, "%s, x%.3f%s, image %dx%d at %d,%d in %dx%d, border %s",
+        return String.format(Locale.ROOT, "%s, x%.3f%s, image %dx%d at %d,%d in %dx%d, surface %s %s, border %s",
                 info.getScaleMode().name().toLowerCase(Locale.ROOT), info.getScaleFactor(),
                 info.getScaleMode() == EScaleMode.INTEGER && !info.isIntegerScaled() ? " (fit: window too small)" : "",
-                rect.z, rect.w, rect.x, rect.y, info.getSizeRef().x, info.getSizeRef().y, info.getBorderColor().toHex());
+                rect.z, rect.w, rect.x, rect.y, info.getSizeRef().x, info.getSizeRef().y,
+                info.getSurfaceResolution().name().toLowerCase(Locale.ROOT), surfaceSize(info),
+                info.getBorderColor().toHex());
     }
 
     private static CommandResult describeTarget(Engine engine, String message) {

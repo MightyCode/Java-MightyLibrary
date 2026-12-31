@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.IGlowSurface;
 import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
@@ -19,8 +20,8 @@ public final class FrameBuffer implements IRenderTextureBindable {
     private int fbo;
     private int rbo;
 
-    private final int width;
-    private final int height;
+    private int width;
+    private int height;
     private final EFrameBufferFormat format;
     private final boolean depthStencil;
 
@@ -62,11 +63,7 @@ public final class FrameBuffer implements IRenderTextureBindable {
         GLContext.currentState().bindTexture(GL_TEXTURE_2D, renderTextureId);
         Logger.CheckOpenGLError("Generate Texture : " + renderTextureId);
 
-        // In sRGB (the default), a linear draw is encoded by the card (GL_FRAMEBUFFER_SRGB), a gamma draw is stored as
-        // written; read back in linear (the final pass encodes it again)
-        glTexImage2D(GL_TEXTURE_2D, 0, format.internalFormat(), width, height, 0, format.pixelFormat(),
-                format.pixelType(), 0);
-        Logger.CheckOpenGLError("Texture Image 2D : " + renderTextureId);
+        allocateTexture();
 
         TextureParameters.applyParameters(bindable);
         // A render target has no up-to-date mipmaps: a mipmap filter becomes its base filter
@@ -88,14 +85,55 @@ public final class FrameBuffer implements IRenderTextureBindable {
             Logger.CheckOpenGLError("Generate RenderBuffer : " + rbo);
             glBindRenderbuffer(GL_RENDERBUFFER, rbo);
             Logger.CheckOpenGLError("Bind RenderBuffer : " + rbo);
-            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
-            Logger.CheckOpenGLError("RenderBuffer Storage : " + rbo);
+            allocateDepthStencil();
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);
             Logger.CheckOpenGLError("FrameBuffer RenderBuffer : " + rbo);
         }
 
-        if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        checkComplete();
+    }
+
+    // Its texture bound
+    private void allocateTexture() {
+        // In sRGB (the default), a linear draw is encoded by the card (GL_FRAMEBUFFER_SRGB), a gamma draw is stored as
+        // written; read back in linear (the final pass encodes it again)
+        glTexImage2D(GL_TEXTURE_2D, 0, format.internalFormat(), width, height, 0, format.pixelFormat(),
+                format.pixelType(), 0);
+        Logger.CheckOpenGLError("Texture Image 2D : " + renderTextureId);
+    }
+
+    // Its renderbuffer bound
+    private void allocateDepthStencil() {
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+        Logger.CheckOpenGLError("RenderBuffer Storage : " + rbo);
+    }
+
+    private void checkComplete() {
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             Logger.Error(Logger.CATEGORY_GL, "The framebuffer " + fbo + " is not complete");
+    }
+
+    // Gives it another size, its image lost: the same OpenGL objects, so that those who hold it still draw and read it.
+    // Not bound by the caller (the target bound before is given back)
+    void resize(int width, int height) {
+        if (width == this.width && height == this.height)
+            return;
+
+        this.width = width;
+        this.height = height;
+        bindFrameBuffer();
+        IGlowSurface glow = owner.boundGlowSurface();
+        if (glow != null)
+            glow.resizing();
+        GLContext.currentState().bindTexture(GL_TEXTURE_2D, renderTextureId);
+        allocateTexture();
+        GLContext.currentState().bindTexture(GL_TEXTURE_2D, 0);
+        if (depthStencil) {
+            glBindRenderbuffer(GL_RENDERBUFFER, rbo);
+            allocateDepthStencil();
+        }
+        checkComplete();
+        unbindFrameBuffer();
     }
 
     /** The filter of the texture when it is drawn, minified or magnified: GL_NEAREST or GL_LINEAR. */

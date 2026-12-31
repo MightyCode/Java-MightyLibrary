@@ -106,6 +106,11 @@ public final class WindowContext {
         window.setScaleMode(mode);
     }
 
+    /** How fine the surface of the virtual scene is, from the next frame; only acts in INTEGER. */
+    public void setSurfaceResolution(ESurfaceResolution resolution) {
+        window.setSurfaceResolution(resolution);
+    }
+
     /** The color of the window around the image of the virtual scene (copied), from the next frame. */
     public void setBorderColor(Color4f color) {
         window.setBorderColor(color);

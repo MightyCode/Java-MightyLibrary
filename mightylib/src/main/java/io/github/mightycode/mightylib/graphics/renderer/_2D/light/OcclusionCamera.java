@@ -129,6 +129,16 @@ final class OcclusionCamera extends Camera2D {
         return source != null && source.isPixelSnapped();
     }
 
+    @Override
+    public float getSurfacePixelsPerUnitX() {
+        return source == null ? 1f : source.getSurfacePixelsPerUnitX();
+    }
+
+    @Override
+    public float getSurfacePixelsPerUnitY() {
+        return source == null ? 1f : source.getSurfacePixelsPerUnitY();
+    }
+
     // A shape rounded in the world is rounded the same in the image
     @Override
     public Vector2f snapToPixel(Vector2f snapped) {

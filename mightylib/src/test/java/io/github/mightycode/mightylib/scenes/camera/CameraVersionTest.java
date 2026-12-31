@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scenes.camera;
 
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WindowInfoTestAccess;
 import org.joml.Vector2f;
@@ -74,6 +75,15 @@ class CameraVersionTest {
         assertTrue(camera.isPixelSnapped());
 
         // Read again without change: the same version
+        version = view.version();
+        camera.getView();
+        assertEquals(version, view.version());
+
+        // The surface gets finer: a new version, once
+        WindowInfoTestAccess.setSurfaceResolution(info, ESurfaceResolution.WINDOW);
+        WindowInfoTestAccess.setSize(info, 960, 540);
+        camera.getView();
+        assertNotEquals(version, view.version());
         version = view.version();
         camera.getView();
         assertEquals(version, view.version());

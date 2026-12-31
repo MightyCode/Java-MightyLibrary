@@ -56,7 +56,7 @@ final class SlicePlacement {
 
         if (camera instanceof Camera2D && (slice.parallaxX() != 1 || slice.parallaxY() != 1)) {
             Camera2D camera2D = (Camera2D) camera;
-            // The view as it is written, its AUTO rounding refreshed
+            // The view as it is written, its rounding refreshed
             Matrix4f view = (Matrix4f) camera2D.getView().getObject();
             float zoomX = camera2D.getZoomLevelX(), zoomY = camera2D.getZoomLevelY();
             double writtenX = -(double) view.m30() / zoomX, writtenY = -(double) view.m31() / zoomY;
@@ -70,12 +70,11 @@ final class SlicePlacement {
                 y = Axis(y, worldOriginY, slice.parallaxY(), turnedY * cos - turnedX * sin, 0, 0, 0);
             } else {
                 boolean snapped = camera2D.isPixelSnapped();
-                float cameraPixels = camera2D.getPixelsPerUnit();
                 camera2D.getDrawnViewCenter(center);
                 x = Axis(x, worldOriginX, slice.parallaxX(), center.x, camera2D.getViewWidth(), writtenX,
-                        snapped ? (double) cameraPixels * zoomX : 0);
+                        snapped ? camera2D.getSurfacePixelsPerUnitX() : 0);
                 y = Axis(y, worldOriginY, slice.parallaxY(), center.y, camera2D.getViewHeight(), writtenY,
-                        snapped ? (double) cameraPixels * zoomY : 0);
+                        snapped ? camera2D.getSurfacePixelsPerUnitY() : 0);
             }
         }
 
@@ -89,7 +88,7 @@ final class SlicePlacement {
      * @param center of the view drawn, before its rounding
      * @param viewSize what the view covers
      * @param written translation of the view as written (its left or top side), rounded
-     * @param pixelsPerUnit of the screen when the view is rounded (its step is 1 / pixelsPerUnit), 0 when it is not
+     * @param pixelsPerUnit of the surface when the view is rounded (its step is 1 / pixelsPerUnit), 0 when it is not
      */
     static double Axis(double placed, double origin, float factor, double center, double viewSize, double written,
                        double pixelsPerUnit) {

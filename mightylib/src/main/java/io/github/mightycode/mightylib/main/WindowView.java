@@ -319,8 +319,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     // ---- Drawing helpers, like Scene ----
 
     protected final void setVirtualScene() {
+        scRenderer.followWindow();
         scRenderer.bindFrameBuff();
-        windowContext.getWindow().setVirtualViewport();
     }
 
     protected final void setAndDisplayRealScene() {
@@ -342,7 +342,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
      */
     protected final void setScissor(int x, int y, int width, int height) {
         GLContext.FlushCurrentDraws(GLContext.CAUSE_SCISSOR);
-        GLContext.currentState().scissor(x, y, width, height);
+        int scale = scRenderer != null ? scRenderer.boundSurfaceScale() : 1;
+        GLContext.currentState().scissor(x * scale, y * scale, width * scale, height * scale);
     }
 
     protected final void clearScissor() {

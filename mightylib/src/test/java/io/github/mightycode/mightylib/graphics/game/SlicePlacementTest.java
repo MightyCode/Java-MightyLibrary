@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.game;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WindowInfoTestAccess;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -44,7 +45,11 @@ class SlicePlacementTest {
     }
 
     private static Camera2D camera(EPixelSnap snap) {
-        Camera2D camera = new Camera2D(WindowInfoTestAccess.create(480, 270), new Vector2f());
+        return camera(snap, WindowInfoTestAccess.create(480, 270));
+    }
+
+    private static Camera2D camera(EPixelSnap snap, WindowInfo window) {
+        Camera2D camera = new Camera2D(window, new Vector2f());
         camera.setPixelsPerUnit(16);
         camera.setPixelSnap(snap);
         camera.setZoomReference(new Vector2f(0, 0));
@@ -141,30 +146,45 @@ class SlicePlacementTest {
         TileMap map = parallax(factor);
         map.setParallaxOrigin(5, 0);
         position.set(3.3f, 0, 0);
-        for (float zoom : new float[]{1, 2, 3}) {
-            Camera2D camera = camera(EPixelSnap.ON);
-            camera.setZoomLevel(zoom);
-            float previous = Float.POSITIVE_INFINITY, first = 0;
-            for (int step = 0; step < 4000; ++step) {
-                float center = 40 + step * 0.0037f;
-                if (step % 2 == 0)
-                    camera.setViewCenter(center, 0);
-                else
-                    camera.setDrawnViewCenter(center, 0);
-                place(map, camera);
+        for (float zoom : new float[]{1, 2, 3})
+            assertNeverBack(map, factor, zoom, 1);
+    }
 
-                float x = screenX(camera);
-                assertEquals(Math.round(x), x, 5e-3f, "a whole pixel at the step " + step);
-                x = Math.round(x);
-                assertTrue(x <= previous, "back from " + previous + " to " + x + " at the step " + step);
-                assertTrue(step == 0 || previous - x <= Math.ceil(factor * 0.0037f * 16 * zoom),
-                        "a jump from " + previous + " to " + x);
-                if (step == 0)
-                    first = x;
-                previous = x;
-            }
-            assertEquals(factor * 3999 * 0.0037f * 16 * zoom, first - previous, 1.01f, "the way made");
+    // The same by window pixels, on a surface 5 times as fine
+    @ParameterizedTest
+    @ValueSource(floats = {0, 0.1f, 0.5f, 0.75f, 1.5f, 2})
+    void onTheGridOfAFinerSurfaceAndNeverBack(float factor) {
+        TileMap map = parallax(factor);
+        map.setParallaxOrigin(5, 0);
+        position.set(3.3f, 0, 0);
+        for (float zoom : new float[]{1, 1.5f, 2})
+            assertNeverBack(map, factor, zoom, 5);
+    }
+
+    private void assertNeverBack(TileMap map, float factor, float zoom, int surfaceScale) {
+        // In pixels of the surface
+        float stepPixels = factor * 0.0037f * 16 * zoom * surfaceScale;
+        Camera2D camera = camera(EPixelSnap.ON, WindowInfoTestAccess.createFine(480, 270, surfaceScale));
+        camera.setZoomLevel(zoom);
+        float previous = Float.POSITIVE_INFINITY, first = 0;
+        for (int step = 0; step < 4000; ++step) {
+            float center = 40 + step * 0.0037f;
+            if (step % 2 == 0)
+                camera.setViewCenter(center, 0);
+            else
+                camera.setDrawnViewCenter(center, 0);
+            place(map, camera);
+
+            float x = screenX(camera) * surfaceScale;
+            assertEquals(Math.round(x), x, 5e-3f * surfaceScale, "a whole pixel at the step " + step);
+            x = Math.round(x);
+            assertTrue(x <= previous, "back from " + previous + " to " + x + " at the step " + step);
+            assertTrue(step == 0 || previous - x <= Math.ceil(stepPixels), "a jump from " + previous + " to " + x);
+            if (step == 0)
+                first = x;
+            previous = x;
         }
+        assertEquals(stepPixels * 3999, first - previous, 1.01f, "the way made");
     }
 
     // At the factor 1, exactly where the layers without attributes are, whatever the rounding

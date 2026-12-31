@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.resources.texture.Icon;
 import org.joml.Vector2f;
 import org.joml.Vector4i;
 import org.junit.jupiter.api.Test;
@@ -72,6 +73,55 @@ class WindowImageTest {
         info.updateImage();
         assertFalse(info.isIntegerScaled());
         assertEquals(EScaleMode.INTEGER, info.getScaleMode());
+    }
+
+    @Test
+    void theSurfaceIsAsFineAsTheWindowOnlyWithAWholeFactor() {
+        WindowInfo info = info(1000, 600, 480, 270, EScaleMode.INTEGER);
+        assertEquals(1, info.getSurfaceScale());
+
+        info.surfaceResolution = ESurfaceResolution.WINDOW;
+        assertEquals(2, info.getSurfaceScale());
+
+        // Follows the size of the window, 1 when it is smaller than the virtual size
+        info.size.set(2560, 1440);
+        info.updateImage();
+        assertEquals(5, info.getSurfaceScale());
+        info.size.set(400, 300);
+        info.updateImage();
+        assertEquals(1, info.getSurfaceScale());
+
+        // FIT, even at a whole factor
+        info.size.set(960, 540);
+        info.scaleMode = EScaleMode.FIT;
+        info.updateImage();
+        assertEquals(2f, info.getScaleFactor());
+        assertEquals(1, info.getSurfaceScale());
+        assertEquals(ESurfaceResolution.WINDOW, info.getSurfaceResolution());
+    }
+
+    @Test
+    void theSurfaceHasTheVirtualSizeByDefault() {
+        assertEquals(ESurfaceResolution.VIRTUAL, new WindowInfo().getSurfaceResolution());
+        assertEquals(ESurfaceResolution.VIRTUAL, new EngineConfig().getSurfaceResolution());
+        assertNull(new WindowConfig().getSurfaceResolution());
+        assertThrows(NullPointerException.class, () -> new EngineConfig().setSurfaceResolution(null));
+    }
+
+    @Test
+    void aWindowTakesTheSurfaceOfTheProjectUnlessItGivesOne() {
+        DisplaySettings display = new DisplaySettings();
+        assertEquals(ESurfaceResolution.WINDOW, new WindowConfig()
+                .toCreationInfo(0, display, EScaleMode.FIT, ESurfaceResolution.WINDOW, new Icon[0]).SurfaceResolution);
+        assertEquals(ESurfaceResolution.VIRTUAL, new WindowConfig().setSurfaceResolution(ESurfaceResolution.VIRTUAL)
+                .toCreationInfo(0, display, EScaleMode.FIT, ESurfaceResolution.WINDOW, new Icon[0]).SurfaceResolution);
+    }
+
+    @Test
+    void aSurfaceResolutionIsReadFromText() {
+        assertEquals(ESurfaceResolution.WINDOW, ESurfaceResolution.FromText("window"));
+        assertEquals(ESurfaceResolution.VIRTUAL, ESurfaceResolution.FromText("Virtual"));
+        assertNull(ESurfaceResolution.FromText("screen"));
     }
 
     @Test

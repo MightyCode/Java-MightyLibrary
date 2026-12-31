@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
+import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -55,6 +57,24 @@ class PlatformerCameraTest {
         camera.setPixelSnap(EPixelSnap.AUTO);
         // @end
         assertEquals(0f, belowThePixel(onScreenX(camera, 0)), 1e-3f);
+    }
+
+    @Test
+    void theViewScrollsByPixelsOfTheWindow() {
+        // @start region=fine
+        EngineConfig config = Platformer.config().setSurfaceResolution(ESurfaceResolution.WINDOW);
+        // @end
+        assertEquals(ESurfaceResolution.WINDOW, config.getSurfaceResolution());
+
+        // A window 5 times larger than the picture: the view moves by fifths of a virtual pixel
+        Camera2D camera = TestCameras.camera2D(480, 270, config.getScaleMode(), 5, config.getSurfaceResolution());
+        camera.setPixelsPerUnit(Platformer.PIXELS_PER_UNIT);
+        camera.setPos(new Vector2f(0.35f / Platformer.PIXELS_PER_UNIT, 0));
+        assertEquals(-0.4f, onScreenX(camera, 0), 1e-3f);
+
+        // A position rounded by the game goes on the same grid
+        Vector2f point = camera.snapToPixel(new Vector2f(0.35f / Platformer.PIXELS_PER_UNIT, 0));
+        assertEquals(0.4f, point.x * Platformer.PIXELS_PER_UNIT, 1e-3f);
     }
 
     @Test

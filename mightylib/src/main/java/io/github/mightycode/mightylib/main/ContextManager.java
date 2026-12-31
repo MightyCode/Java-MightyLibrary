@@ -156,7 +156,8 @@ public final class ContextManager {
         display = allowedDisplay(null, config.getTitle(), display);
 
         Window window = new Window(config.toCreationInfo(parentWindowId, display,
-                owner.engine().config().getScaleMode(), owner.engine().projectIcons()), owner.engine());
+                owner.engine().config().getScaleMode(), owner.engine().config().getSurfaceResolution(),
+                owner.engine().projectIcons()), owner.engine());
         window.createNewWindow(rootGLContext());
         if (!window.getInfo().isWindowCreated())
             return null;

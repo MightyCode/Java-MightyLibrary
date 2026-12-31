@@ -68,8 +68,8 @@ public final class FollowCamera2DComponent implements IUpdatable {
     // The time set covers 90 % of the gap: exp(-time / tau) = 0.1
     private static final float LN_10 = (float) Math.log(10.0);
 
-    // Two gaps to the target closer than this, in pixels of the screen, are the same one: with 10 pixels per unit, the
-    // rounding of the floats alone makes them differ
+    // Two gaps to the target closer than this, in virtual pixels, are the same one: with 10 pixels per unit, the
+    // rounding of the floats alone makes them differ (it does not shrink with a finer surface)
     private static final float SAME_GAP_PIXELS = 0.01f;
 
     private final Camera2D camera;
@@ -95,8 +95,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private final Vector2f aim = new Vector2f();
     private final Vector2f goal = new Vector2f();
     private final Vector2f center = new Vector2f();
-    // The gap goal - center shown, in pixels of the screen (rounded), the goal of the previous tick, the center shown
+    // The gap goal - center shown, in pixels of the surface (rounded), the goal of the previous tick, the center shown
     private final Vector2f gap = new Vector2f();
+    // The pixels of the surface per virtual pixel the gap was counted with
+    private int gapSurfaceScale = 1;
     private final Vector2f previousGoal = new Vector2f();
     private final Vector2f shown = new Vector2f();
     // The center shown minus the aimed point at the last tick and at the one before, and the centers shown at these
@@ -361,12 +363,18 @@ public final class FollowCamera2DComponent implements IUpdatable {
         bound(center);
 
         if (camera.isPixelSnapped()) {
-            float pixelsX = camera.getPixelsPerUnit() * camera.getZoomLevelX();
-            float pixelsY = camera.getPixelsPerUnit() * camera.getZoomLevelY();
+            float pixelsX = camera.getSurfacePixelsPerUnitX();
+            float pixelsY = camera.getSurfacePixelsPerUnitY();
+            int surfaceScale = Math.round(pixelsX / (camera.getPixelsPerUnit() * camera.getZoomLevelX()));
+            if (surfaceScale != gapSurfaceScale) {
+                // Counted in other pixels
+                gap.zero();
+                gapSurfaceScale = surfaceScale;
+            }
             gap.x = roundedGap(gap.x, (goal.x - center.x) * pixelsX, goal.x - previousGoal.x,
-                    Math.max(1f, camera.getZoomLevelX()));
+                    Math.max(1f, camera.getZoomLevelX() * surfaceScale));
             gap.y = roundedGap(gap.y, (goal.y - center.y) * pixelsY, goal.y - previousGoal.y,
-                    Math.max(1f, camera.getZoomLevelY()));
+                    Math.max(1f, camera.getZoomLevelY() * surfaceScale));
             shown.set(goal.x - gap.x / pixelsX, goal.y - gap.y / pixelsY);
             bound(shown);
         } else {
@@ -456,10 +464,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
     }
 
     /*
-     * The gap between the goal and the camera, in pixels of the screen, rounded to the nearest pixel (under half a
+     * The gap between the goal and the camera, in pixels of the surface, rounded to the nearest pixel (under half a
      * pixel: 0, the camera on its goal). The screen position of the target moves by the change of this gap: while the
      * goal moves, the gap does not go back against the move as long as the exact gap stays within the tolerance (a
-     * pixel of the world in pixels of the screen, at least 1). A target on whole pixels of the world that moves by 2
+     * pixel of the world in pixels of the surface, at least 1). A target on whole pixels of the world that moves by 2
      * then 3 of them makes the exact gap swing by less than one of them: it never trembles back by a pixel.
      */
     private static float roundedGap(float previous, float exact, float goalMove, float tolerance) {
@@ -518,7 +526,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
         return out.set(shown);
     }
 
-    /** The gap between the goal and the center shown, in pixels of the screen (0 without rounding to the pixel). */
+    /**
+     * The gap between the goal and the center shown, in pixels of the surface (0 without rounding to the pixel): virtual
+     * pixels, or window pixels with {@code ESurfaceResolution.WINDOW}.
+     */
     public Vector2f getPixelGap(Vector2f out) {
         return out.set(gap);
     }

@@ -54,7 +54,8 @@ same frame: `new EffectOptions().frame(frame)`.
 ## Pixel art
 
 When the camera rounds its view to the pixel, the offset is rounded to the pixel of the image too, so that the ground
-does not shimmer. [[api:RepeatedImageRenderer#setPixelSnap|setPixelSnap]] forces it or turns it off (see
+does not shimmer; on a [surface as fine as the window](pixel-perfect-display.md#scrolling-by-screen-pixels), to the part
+of that pixel the window can show. [[api:RepeatedImageRenderer#setPixelSnap|setPixelSnap]] forces it or turns it off (see
 [Pixel-perfect display](pixel-perfect-display.md)). The marks are not rounded: with an image scale above 1, turn the
 rounding off if you see them slide on the ground.
 

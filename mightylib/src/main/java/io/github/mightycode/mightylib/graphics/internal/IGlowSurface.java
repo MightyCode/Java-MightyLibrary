@@ -14,4 +14,7 @@ public interface IGlowSurface {
 
     /** The color of its framebuffer was cleared (within the scissor): nothing glows there anymore. */
     void cleared();
+
+    /** Its framebuffer, bound, takes another size: its image is taken off, made again at the next draw that glows. */
+    void resizing();
 }
