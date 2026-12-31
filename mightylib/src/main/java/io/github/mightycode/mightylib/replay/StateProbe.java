@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeZone;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.random.RandomStreams;
 import io.github.mightycode.mightylib.random.SeededRandom;
@@ -77,8 +78,12 @@ final class StateProbe {
             add(Name("tiles", rank), HashTiles(world));
         }
         for (ArcadeWorld2D world : ArcadeWorlds.of(engine).worlds()) {
-            if (!others.contains(world))
-                add(Name("physics", ranks.computeIfAbsent(world, key -> ++arcadeWorlds)), Hash(world));
+            if (others.contains(world))
+                continue;
+            int rank = ranks.computeIfAbsent(world, key -> ++arcadeWorlds);
+            add(Name("physics", rank), Hash(world));
+            // Apart from the bodies: a recording made before the zones were read is still compared by them
+            add(Name("zones", rank), HashZones(world));
         }
         readChecks();
 
@@ -145,6 +150,21 @@ final class StateProbe {
         for (ArcadeBody body : world.bodies()) {
             hash.add(body.role()).add(body.pixelX()).add(body.pixelY()).add(body.remainderX()).add(body.remainderY())
                     .add(body.width()).add(body.height()).add(body.velocityX()).add(body.velocityY());
+        }
+        return hash;
+    }
+
+    // What each zone notices, and the bodies in it by their place: they have no name of their own
+    private static StateHash HashZones(ArcadeWorld2D world) {
+        StateHash hash = new StateHash();
+        List<ArcadeZone> zones = world.zones();
+        for (int i = 0; i < zones.size(); ++i) {
+            ArcadeZone zone = zones.get(i);
+            List<ArcadeBody> inside = zone.bodies();
+            hash.add(zone.x()).add(zone.y()).add(zone.width()).add(zone.height()).add(zone.mask())
+                    .add(zone.isEnabled()).add(inside.size());
+            for (int j = 0; j < inside.size(); ++j)
+                hash.add(inside.get(j).pixelX()).add(inside.get(j).pixelY());
         }
         return hash;
     }

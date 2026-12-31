@@ -58,10 +58,10 @@ scene, or make the rules wait for it for a fixed number of ticks.
 
 ## Find what differs
 
-After each tick, the replay compares the state with the recorded one: the entities, the bodies of the arcade physics,
-the `game` stream and the named ones, the clock of the game, the camera. When they differ, it goes on, and the report
-names the first tick and what differed there: `entities` alone, for example, tells that the draws and the time were
-still the same.
+After each tick, the replay compares the state with the recorded one: the entities, the bodies and the
+zones of the arcade physics, the `game` stream and the named ones, the clock of the game, the camera. When they differ,
+it goes on, and the report names the first tick and what differed there: `entities` alone, for example, tells that the
+draws and the time were still the same.
 
 What is only in the fields of your scene is unknown to the engine. Add it, in `init` or `launch`:
 

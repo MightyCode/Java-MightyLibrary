@@ -205,6 +205,20 @@ class ReplaysGLTest {
         replays().stop();
     }
 
+    @Test
+    void aZoneChangedOutsideOfTheGameIsTold() {
+        play(2, 100);
+        replays().play(replays().take());
+        runner.untilLoaded();
+        while (replays().isPlaying() && replays().report().ticks() < 50)
+            runner.ticks(1);
+        rain().shelter.setEnabled(false);
+        runner.ticks(1);
+        assertEquals(List.of("zones"), replays().report().differences());
+        assertEquals(51, replays().report().firstDifference());
+        replays().stop();
+    }
+
     // The save of the start is in the replay: the tiles it had changed come back, not those of the end
     @Test
     void theTilesOfTheSaveComeBack() {
