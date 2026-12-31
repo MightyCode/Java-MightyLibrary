@@ -74,10 +74,16 @@ public final class ArcadeBody {
     boolean incompressible;
     boolean oneWay;
     boolean passesOneWayCells;
+    // Actor: takes the velocity of its carrier when it leaves it for the air
+    boolean keepsCarrierVelocity;
 
     // Kinematic: displacement asked by moveBy or moveTo for the next step, in physics pixels
     float pendingX;
     float pendingY;
+    // Kinematic: velocity of its last step, displacements asked included, 0 on an axis where it was stopped (units
+    // per second)
+    float movedVelocityX;
+    float movedVelocityY;
 
     // Mark of the solver: an actor chose this body as its carrier in the step of this mark
     int riddenMark;
@@ -92,6 +98,9 @@ public final class ArcadeBody {
 
     // Body this one rides during the current step (chosen at its start), null for none
     ArcadeBody carrier;
+    // Velocity of the carrier of the last step, in units per second (0 without carrier)
+    float carrierVelocityX;
+    float carrierVelocityY;
     // Body under this one at the end of the last step, null for a cell or nothing
     ArcadeBody ground;
 
@@ -307,7 +316,8 @@ public final class ArcadeBody {
     /**
      * Places the top left corner, in units, without any collision (a teleport: the game places the body where it
      * fits, drawn there at once: {@link #resetInterpolation()}). The nearest pixel becomes the position, the rest the
-     * remainder. The kinematic solids attached to this one ({@link #attachTo}) are placed with it.
+     * remainder. The kinematic solids attached to this one ({@link #attachTo}) are placed with it. The velocity of what
+     * carried it ({@link #carrierVelocityX()}) is forgotten.
      */
     public ArcadeBody setPosition(float x, float y) {
         float ppu = world.pixelsPerUnit();
@@ -322,6 +332,7 @@ public final class ArcadeBody {
         this.y = Math.round(pixelY);
         this.remainderX = pixelX - this.x;
         this.remainderY = pixelY - this.y;
+        forgetCarrierVelocity();
         if (inWorld)
             world.solver().moved(this);
         for (int i = 0; i < attachedCount; ++i) {
@@ -452,6 +463,21 @@ public final class ArcadeBody {
         return this;
     }
 
+    /**
+     * Horizontal velocity of what carried the actor during the last step, in units per second: the moving platform or
+     * the crate it stood on, the solid it is attached to, and what carried that one. Displacements asked by
+     * {@link #moveTo} and {@link #moveBy} count, not a {@link #setPosition}. 0 when nothing carried it. Still given
+     * after the step in which the actor jumps off, 0 after the next one.
+     */
+    public float carrierVelocityX() {
+        return carrierVelocityX;
+    }
+
+    /** Vertical velocity of what carried the actor during the last step, as {@link #carrierVelocityX()}. */
+    public float carrierVelocityY() {
+        return carrierVelocityY;
+    }
+
     // ---- Settings ----
 
     /** Factor of the gravity of the world on this body: 1 by default, 0 for a flying body. */
@@ -503,6 +529,26 @@ public final class ArcadeBody {
         if (role != EArcadeRole.ACTOR)
             throw new IllegalStateException("Only an actor has a fastest fall: " + this);
         maxFallSpeed = speed;
+        return this;
+    }
+
+    /** Whether the actor takes the velocity of what carried it when it leaves it (false by default). */
+    public boolean keepsCarrierVelocity() {
+        return keepsCarrierVelocity;
+    }
+
+    /**
+     * Sets whether an actor that leaves what carries it for the air (a jump off a moving platform, its edge, a
+     * {@link #detach}) goes on at that speed: {@link #carrierVelocityX()} is added to its velocity once, at the start
+     * of the next step, and {@link #carrierVelocityY()} if it goes up (a jump is higher from a rising platform, never
+     * lower from one that goes down). Nothing when it steps onto the ground or onto another body. A game that sets the
+     * velocity along x at each tick replaces it: it reads {@link #carrierVelocityX()} at the jump and adds it itself.
+     * @throws IllegalStateException for a kinematic solid
+     */
+    public ArcadeBody setKeepsCarrierVelocity(boolean keeps) {
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("Only an actor is carried: " + this);
+        keepsCarrierVelocity = keeps;
         return this;
     }
 
@@ -904,9 +950,15 @@ public final class ArcadeBody {
         embedded = false;
         ground = null;
         carrier = null;
+        forgetCarrierVelocity();
         dropGrid = false;
         Arrays.fill(dropBodies, 0, dropBodyCount, null);
         dropBodyCount = 0;
+    }
+
+    private void forgetCarrierVelocity() {
+        carrierVelocityX = 0;
+        carrierVelocityY = 0;
     }
 
     // ---- Physics ----

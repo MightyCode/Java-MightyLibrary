@@ -1231,6 +1231,8 @@ public final class ArcadeWorld2D {
                     .put("gravityScale", body.gravityScale)
                     .put("stepHeightPixels", body.stepHeight)
                     .put("cornerCorrectionPixels", body.cornerCorrection)
+                    .put("keepsCarrierVelocity", body.keepsCarrierVelocity)
+                    .put("carrierVelocity", new JSONArray().put(body.carrierVelocityX).put(body.carrierVelocityY))
                     .put("restitution", body.restitution)
                     .put("bounceThreshold", body.bounceThreshold)
                     .put("timeScale", body.timeScale());
