@@ -9,7 +9,9 @@ import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
@@ -103,6 +105,25 @@ class FineSurfaceGLTest {
         @Override
         protected void unload() {
             drawing.unload();
+        }
+    }
+
+    // A second window, 60 x 40 virtual pixels in 300 x 200: a factor 5 beside the 2 of the main window
+    private static final class CutView extends WindowView {
+        int viewportWidth, viewportHeight;
+
+        @Override
+        public void display() {
+            setVirtualScene();
+            viewportWidth = GLContext.current().viewportWidth();
+            viewportHeight = GLContext.current().viewportHeight();
+            setClearColor(new Color4f(1f, 0f, 0f, 1f));
+            clear();
+            setScissor(10, 40 - 20 - 2, 3, 2);
+            setClearColor(new Color4f(1f, 1f, 1f, 1f));
+            clear();
+            clearScissor();
+            setAndDisplayRealScene();
         }
     }
 
@@ -260,6 +281,37 @@ class FineSurfaceGLTest {
         assertEquals("960x540", window.getData().getString("surfaceSize"));
         runner.frames(1);
         assertEquals(WIDTH * FACTOR, scene.viewportWidth);
+    }
+
+    @Test
+    void eachWindowHasItsOwnSurface(SceneRunner runner) {
+        SheetScene scene = start(runner);
+        CutView view = new CutView();
+        WindowContext opened;
+        try (Views.Scope ignored = Views.enter(scene)) {
+            opened = runner.engine().engine().contexts().getMainContext()
+                    .openWindow(new WindowConfig("cut").setSize(300, 200).setVirtualSize(60, 40), view);
+        }
+        try {
+            runner.frames(3);
+            for (ESurfaceResolution resolution : ESurfaceResolution.values()) {
+                opened.setSurfaceResolution(resolution);
+                CapturedImage image = runner.capture(opened.getWindow());
+                int factor = resolution == ESurfaceResolution.WINDOW ? 5 : 1;
+                assertEquals(60 * factor, view.viewportWidth);
+                assertEquals(40 * factor, view.viewportHeight);
+                assertEquals(WIDTH * FACTOR, scene.viewportWidth, "the main window keeps its own");
+                for (int y = 20 * 5 - 1; y <= 22 * 5; ++y) {
+                    for (int x = 10 * 5 - 1; x <= 13 * 5; ++x) {
+                        boolean in = x >= 10 * 5 && x < 13 * 5 && y >= 20 * 5 && y < 22 * 5;
+                        assertEquals(in ? WHITE : RED, rgb(image, x, y), resolution + " at " + x + "," + y);
+                    }
+                }
+            }
+        } finally {
+            opened.requestClose();
+            runner.frames(2);
+        }
     }
 
     // A virtual size changed by the game: the surface takes it at the next frame
