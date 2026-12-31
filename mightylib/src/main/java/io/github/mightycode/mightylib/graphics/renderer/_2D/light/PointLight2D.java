@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -218,10 +219,10 @@ public final class PointLight2D extends Light2D {
     }
 
     @Override
-    protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
+    protected void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y, float intensity) {
         Material material = lighting.lightMaterial(texture);
         // A light receives no light: the image is not read while it is drawn in the air
-        int state = batch.state(material, lighting.getCamera(), ELightReception2D.NONE);
+        int state = batch.state(material, camera, ELightReception2D.NONE);
         // Its program or its texture still loading: drawn once loaded
         if (state < 0)
             return;

@@ -920,13 +920,14 @@ class Lighting2DShadowGLTest {
         }
 
         @Override
-        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
+        protected void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y,
+                            float intensity) {
             if (material == null) {
                 material = new Material(EngineResources.LIGHT_2D).setMainTexture(EngineResources.WHITE_TEXTURE)
                         .setBlendMode(EBlendMode.ADDITIVE);
                 material.retain();
             }
-            int state = batch.state(lighting.bindOcclusion(material), lighting.getCamera(), ELightReception2D.NONE);
+            int state = batch.state(lighting.bindOcclusion(material), camera, ELightReception2D.NONE);
             if (state < 0)
                 return;
             linearColor(color).mul(intensity);

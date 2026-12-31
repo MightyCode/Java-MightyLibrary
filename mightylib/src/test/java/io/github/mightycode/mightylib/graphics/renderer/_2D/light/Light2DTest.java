@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2fc;
 import org.joml.Vector3f;
@@ -26,7 +27,8 @@ class Light2DTest {
         }
 
         @Override
-        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
+        protected void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y,
+                            float intensity) {
             ++draws;
         }
     }

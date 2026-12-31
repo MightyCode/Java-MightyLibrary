@@ -541,7 +541,7 @@ public final class Lighting2D {
             timed = true;
             if (scissor)
                 state.capability(GLStateCache.SCISSOR_TEST, false);
-            occlusion.draw(this, batch, occlusionRect, occluderGrids, occluders, occlusionDrawers);
+            occlusion.draw(this, batch, camera, occlusionRect, occluderGrids, occluders, occlusionDrawers);
         } else {
             occlusion.skip();
         }
@@ -558,7 +558,7 @@ public final class Lighting2D {
             }
             GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
             glClearBufferfv(GL_COLOR, 0, ambientClear);
-            ambientDrawing.draw(this, batch, ambientLinear);
+            ambientDrawing.draw(batch, camera, ambientLinear);
             ambientDrawing.image().unbindFrameBuffer();
         }
 
@@ -574,12 +574,12 @@ public final class Lighting2D {
         GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
         // The clear color of the view is a global state it keeps: not touched
         glClearBufferfv(GL_COLOR, 0, ambientClear);
-        ambientDrawing.draw(this, batch, ambientLinear);
+        ambientDrawing.draw(batch, camera, ambientLinear);
 
         lastDrawnLights = drawLights(batch, placed);
         for (int i = 0; i < drawers.size(); ++i) {
             KeepOrder(batch);
-            drawers.get(i).drawLights(this, batch);
+            drawers.get(i).drawLights(this, batch, camera);
         }
 
         // The lights sent into the image
@@ -659,7 +659,7 @@ public final class Lighting2D {
             if (light.getIntensity() == 0f || !culling.visible(light, at.x(), at.y()))
                 continue;
 
-            light.draw(this, batch, at.x(), at.y(), light.getIntensity());
+            light.draw(this, batch, camera, at.x(), at.y(), light.getIntensity());
             ++drawn;
         }
         return drawn;
@@ -692,7 +692,7 @@ public final class Lighting2D {
             // Over the whole world, whatever its layers
             if (lastAirLights == 0)
                 KeepOrder(batch);
-            light.draw(this, batch, at.x(), at.y(), light.getAirIntensity());
+            light.draw(this, batch, camera, at.x(), at.y(), light.getAirIntensity());
             ++lastAirLights;
         }
         // Under the whole HUD

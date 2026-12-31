@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -126,8 +127,9 @@ class Lighting2DSkipGLTest {
         }
 
         @Override
-        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
-            int state = batch.state(lighting.bindOcclusion(material), lighting.getCamera(), ELightReception2D.NONE);
+        protected void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y,
+                            float intensity) {
+            int state = batch.state(lighting.bindOcclusion(material), camera, ELightReception2D.NONE);
             assertTrue(state >= 0, "the shader is loaded");
             linearColor(color).mul(intensity);
             assertTrue(lighting.shadowOf(this, x, y, shadow));

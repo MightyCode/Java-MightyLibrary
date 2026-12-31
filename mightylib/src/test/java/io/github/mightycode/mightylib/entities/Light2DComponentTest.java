@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.resources.animation.AnimationResources;
 import io.github.mightycode.mightylib.resources.animation.Animator;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
@@ -198,7 +199,8 @@ class Light2DComponentTest {
             }
 
             @Override
-            protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
+            protected void draw(Lighting2D lighting, DrawBatch2D batch, Camera2D camera, float x, float y,
+                                float intensity) {
                 // Nothing drawn
             }
         };

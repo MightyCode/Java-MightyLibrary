@@ -168,7 +168,8 @@ its own fragment shader:
 
 - [[api:Light2D#bounds|bounds]] gives the box it can light at a place, in world units: the engine leaves out a light
   whose box is out of the view, and grows the occlusion image to the boxes of the lights with shadows.
-- [[api:Light2D#draw|draw]] adds the light into the image: its own material, blended `ADDITIVE`, asked with the
+- [[api:Light2D#draw|draw]] adds the light into the image, through the camera it is given (not
+  `lighting.getCamera()`: the image can be drawn by another one): its own material, blended `ADDITIVE`, asked with the
   reception `NONE` (a light receives no light), the color given by `linearColor` multiplied by the intensity.
 - For its shadows, [[api:Lighting2D#bindOcclusion|bindOcclusion]] gives its material the occlusion image at each
   drawing (the image grows when the lights reach farther), [[api:Lighting2D#shadowOf|shadowOf]] gives the values its
@@ -210,7 +211,8 @@ vertices as in the world, and its shadow starts at its last pixel. To draw only 
 An [[api:ILightImageDrawer]] ([[api:Lighting2D#addImageDrawer|addImageDrawer]]) draws into the light image after the
 lights: the shaft of light under a window, a gradient of dawn, a light that is not a quad. Draw with a material
 blended `ADDITIVE` (the engine sets no blending: another one would erase the lights drawn before), in linear values,
-through the camera of the lighting; nothing stops these draws.
+through the camera it is given; nothing stops these draws. A renderer of yours drawn there takes that camera at each
+call (`setReferenceCamera(camera)`): it can be another one at the next frame.
 
 ## A shader of your game, lit
 

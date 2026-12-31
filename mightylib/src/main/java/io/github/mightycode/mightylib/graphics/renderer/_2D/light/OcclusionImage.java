@@ -110,12 +110,13 @@ final class OcclusionImage implements IOcclusion2D {
         target.bindFrameBuffer();
     }
 
-    // Draws the image bound over its rectangle: grids, occluders turned on, then the drawers. The scissor is off.
-    void draw(Lighting2D lighting, DrawBatch2D viewBatch, OcclusionRect rect, List<IOccluderGrid2D> grids,
-              OccluderList occluders, List<IOcclusionDrawer> drawers) {
+    // Draws the image bound over its rectangle, around what the camera of the light image shows: grids, occluders turned
+    // on, then the drawers. The scissor is off.
+    void draw(Lighting2D lighting, DrawBatch2D viewBatch, Camera2D lightCamera, OcclusionRect rect,
+              List<IOccluderGrid2D> grids, OccluderList occluders, List<IOcclusionDrawer> drawers) {
         GLContext.setViewport(0, 0, width, height);
         glClearBufferfv(GL_COLOR, 0, CLEAR);
-        camera.show(lighting.getCamera(), rect);
+        camera.show(lightCamera, rect);
 
         batch = viewBatch;
         lastCells = 0;
