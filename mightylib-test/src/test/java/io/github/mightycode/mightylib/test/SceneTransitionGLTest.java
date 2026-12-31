@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
+import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
 
 /**
  * What the window shows from a scene to the next one: the last image of the first, then the loading scene if the
@@ -177,6 +179,12 @@ class SceneTransitionGLTest {
                 setAndDisplayRealScene();
         }
 
+        // A menu over it, gray, whose only entry changes the scene
+        void openMenu(Supplier<ColorScene> next) {
+            screens().open(new MenuScreen().add("Go", () -> sceneManager().setNewScene(next.get(), new String[0])))
+                    .setVeil(color(GRAY));
+        }
+
         @Override
         public void release() {
             if (gate != null) {
@@ -280,6 +288,30 @@ class SceneTransitionGLTest {
         next.gate.open();
         secondsShowing(runner, RED, GREEN);
     }
+
+    // The entry closes its menu: only once the scene is left, or the scene alone would be shown while the next one loads
+    @Test
+    void theMenuThatChangesTheSceneStaysInTheLastImage(SceneRunner runner) {
+        ColorScene menu = displayed(runner, () -> scene(RED, false));
+        runner.engine().run(() -> menu.openMenu(() -> new ColorScene(GREEN, true, () -> null)));
+        runner.frames(2);
+        assertEquals(GRAY, corner(runner));
+
+        runner.key(GLFW_KEY_ENTER, 1);
+        for (int i = 0; i < 30; ++i) {
+            runner.frames(1);
+            assertEquals(GRAY, corner(runner), "frame " + i);
+        }
+        ColorScene next = (ColorScene) runner.scene();
+        assertNotSame(menu, next);
+        assertTrue(menu.screens().isEmpty(), "closed with its scene");
+        next.gate.open();
+        runner.untilLoaded().frames(2);
+        assertEquals(GREEN, corner(runner));
+    }
+
+    // Away from the texts of a menu
+    private static int corner(SceneRunner runner) { return runner.capture().rgb(5, 5); }
 
     // Nothing kept (as at the start of the program): the window at the color of its borders
     @Test

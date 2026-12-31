@@ -118,7 +118,10 @@ public final class MenuScreen extends Screen {
         return add(label, null);
     }
 
-    /** An entry that closes the screen, then runs the action (null for none): it may open another screen. */
+    /**
+     * An entry that closes the screen, then runs the action (null for none): it may open another screen, or change the
+     * scene, and the screen is then drawn until the scene is left.
+     */
     public MenuScreen add(String label, Runnable action) {
         return add(new Entry(label, action, true));
     }

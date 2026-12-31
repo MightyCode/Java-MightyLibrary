@@ -592,6 +592,47 @@ class ScreenStackTest {
         assertEvents("a.launch", "a.covered");
     }
 
+    // The image drawn meanwhile stays while the next scene loads
+    @Test
+    void theScreensStayOpenOnceAnotherSceneIsAsked() {
+        Recorded a = opened("a"), b = opened("b");
+        events.clear();
+        b.close();
+        host.sceneChangePending = true;
+        Recorded over = stack.open(new Recorded("over"));
+        stack.update();
+        assertEquals(List.of(a, b, over), stack.screens(), "what is opened is drawn too");
+        assertTrue(host.clock.isPaused());
+        assertEvents("b.covered", "over.launch");
+
+        leaveScene();
+        assertEvents("over.unload", "b.unload", "a.unload");
+        assertFalse(host.clock.isPaused());
+    }
+
+    @Test
+    void theClosingsKeptAreAppliedWhenTheSceneStaysAfterAll() {
+        Recorded a = opened("a"), b = opened("b");
+        events.clear();
+        b.close();
+        host.sceneChangePending = true;
+        stack.update();
+        assertSame(b, stack.top());
+        host.sceneChangePending = false;
+        stack.update();
+        assertSame(a, stack.top());
+        assertEvents("b.unload", "a.uncovered");
+
+        stack.closeAll();
+        host.sceneChangePending = true;
+        stack.update();
+        assertSame(a, stack.top());
+        host.sceneChangePending = false;
+        stack.update();
+        assertTrue(stack.isEmpty());
+        assertEvents("a.unload");
+    }
+
     @Test
     void aSceneLeftClosesItsScreensAndOpensNoOther() {
         Recorded a = opened("a");
