@@ -268,6 +268,42 @@ class MenuScreenGLTest {
     }
 
     @Test
+    void theEntriesStayInPlaceUnderTheLinesKeptForTheMessage(SceneRunner runner) {
+        Stage scene = started(runner);
+        MenuScreen screen = scene.screens().open(new MenuScreen().setTitle("Title").setMessageLines(2).add("OK"));
+        assertEquals(2, screen.messageLines());
+        int kept = lastRow(runner);
+        screen.setMessage("One line");
+        assertEquals(kept, lastRow(runner));
+        screen.setMessage("Two\nlines");
+        assertEquals(kept, lastRow(runner));
+        screen.setMessage("Three\nlong\nlines");
+        assertTrue(lastRow(runner) > kept, "a longer one takes what it needs");
+
+        // Nothing kept: they move with it
+        screen.setMessageLines(0).setMessage("");
+        int without = lastRow(runner);
+        assertTrue(without < kept);
+        screen.setMessage("One line");
+        assertTrue(lastRow(runner) > without);
+        assertThrows(IllegalArgumentException.class, () -> screen.setMessageLines(-1));
+    }
+
+    // The last row of the screen with something else than the veil: the bottom of the last entry
+    private static int lastRow(SceneRunner runner) {
+        runner.frames(2);
+        CapturedImage image = runner.capture();
+        int veiled = image.rgb(5, 5);
+        for (int y = image.height() - 1; y >= 0; --y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.rgb(x, y) != veiled)
+                    return y;
+            }
+        }
+        return -1;
+    }
+
+    @Test
     void itGivesBackEverythingButTheStyleGiven(SceneRunner runner) {
         runner.toEmptyScene();
         Map<String, Integer> before = runner.leakSnapshot();
