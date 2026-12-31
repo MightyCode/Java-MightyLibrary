@@ -44,10 +44,9 @@ import static org.lwjgl.opengl.GL30.glClearBufferfv;
  * ambient light (another one in its zones, addAmbientZone), at the virtual size of the view, once per frame before the
  * world (when the view starts drawing its surface). Under a surface as fine as the window (ESurfaceResolution.WINDOW),
  * the light and its shadows keep the pixels of the game, stuck to the world while the view moves by pixels of the
- * window. The 2D shaders read the image at the pixel of each fragment and
- * multiply its color by it: a draw with the camera of the lighting is lit, a HUD on the screen camera is not
- * (Renderer.setLightReception). The image is linear, in 16-bit floats: lights add up above 1, colors are given in
- * sRGB. Its GL objects are deleted with the view.
+ * window. The 2D shaders read the image at the pixel of each fragment and multiply its color by it: a draw with the
+ * camera of the lighting is lit, a HUD on the screen camera is not (Renderer.setLightReception). The image is linear,
+ * in 16-bit floats: lights add up above 1, colors are given in sRGB. Its GL objects are deleted with the view.
  * Main thread.
  */
 public final class Lighting2D {
@@ -261,8 +260,9 @@ public final class Lighting2D {
     // ---- Camera ----
 
     /**
-     * The camera the lights are drawn through, and the one whose draws are lit by default (INHERIT): the 2D camera
-     * of the view at first.
+     * The camera whose view is lit, and the one whose draws are lit by default (INHERIT): the 2D camera of the view at
+     * first. A drawing into the light image goes through the camera it is given (Light2D.draw, ILightImageDrawer),
+     * which can be another one.
      */
     public Lighting2D setCamera(Camera2D camera) {
         this.camera = Objects.requireNonNull(camera, "camera");

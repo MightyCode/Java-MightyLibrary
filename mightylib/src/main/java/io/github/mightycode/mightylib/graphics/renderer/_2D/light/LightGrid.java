@@ -108,7 +108,8 @@ final class LightGrid {
         return moveY;
     }
 
-    // What utils/lightPixel.glsl adds to the pixel of the surface before dividing it by the scale: read it, don't change it
+    // What utils/lightPixel.glsl adds to the pixel of the surface before dividing it by the scale: only read by the
+    // caller
     Vector2i readOffset() {
         return readOffset;
     }
