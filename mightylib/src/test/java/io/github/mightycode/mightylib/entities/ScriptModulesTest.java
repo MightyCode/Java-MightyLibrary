@@ -278,6 +278,41 @@ class ScriptModulesTest {
         assertFalse(blocked.bool(0));
     }
 
+    private boolean crosses(Entity caller, double x0, double y0, double x1, double y1, String... categories) {
+        IScriptCall call = call(caller, "crosses").arg(x0).arg(y0).arg(x1).arg(y1);
+        for (String category : categories)
+            call.arg(category);
+        assertTrue(call.invoke(1), messages(ELogLevel.ERROR).toString());
+        return call.bool(0);
+    }
+
+    @Test
+    void aLineOfSightIsStoppedByTheGridAndTheSolids() {
+        ArcadeWorld2D physics = physics();
+        Entity a = scripted("a", 0, 0);
+        // The solid cell from 32 to 48, or below it
+        assertTrue(crosses(a, 4, 8, 100, 8));
+        assertFalse(crosses(a, 4, 40, 100, 40));
+        assertFalse(crosses(a, 4, 8, 40, 8), "what the line ends in is not crossed");
+
+        // A closed door below, counted by its categories; an actor never
+        withBody(new Entity("crate").setBox(20, 36, 8, 8), physics, EArcadeRole.ACTOR);
+        assertFalse(crosses(a, 4, 40, 100, 40));
+        withBody(new Entity("door").setBox(60, 32, 8, 16), physics, EArcadeRole.KINEMATIC);
+        assertTrue(crosses(a, 4, 40, 100, 40));
+        assertTrue(crosses(a, 4, 40, 100, 40, "actor", "solid"));
+        assertFalse(crosses(a, 4, 40, 100, 40, "actor"));
+        assertTrue(crosses(a, 4, 8, 100, 8, "actor"), "the grid always counts");
+
+        assertFalse(call(a, "crosses").arg(0.0).arg(0.0).arg(8.0).arg(8.0).arg("lava").invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("modules.lua:69:")
+                && line.contains("physics.crossesSolid: unknown collision category 'lava'")),
+                messages(ELogLevel.ERROR).toString());
+        assertFalse(call(a, "crosses").arg(0.0).arg(0.0).arg(Double.NaN).arg(8.0).invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("physics.crossesSolid: "
+                + "Position not finite")), messages(ELogLevel.ERROR).toString());
+    }
+
     @Test
     void theBodyFitsWhereItIsOrAtItsEntityOutOfTheWorld() {
         ArcadeWorld2D physics = physics();
