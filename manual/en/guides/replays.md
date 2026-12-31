@@ -85,7 +85,8 @@ tester becomes a test too:
 ## What a replay does to the player
 
 Nothing. During a replay, the save, the options and the files are those the scene had found. What it writes stays in
-memory and is forgotten at the next scene, where those of the player come back.
+memory and is forgotten at the next scene, where those of the player come back. The web pages the scene opens
+([[api:ILinkService]]) are not opened again.
 
 ## Limits
 
