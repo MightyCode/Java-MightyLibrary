@@ -24,15 +24,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The command particles: the groups in text and in the data, an effect played without code, in the particles named or
-// in the last ones; the names of the particles, no longer listed once unloaded
+// in the last ones, loaded first when nothing did; the names of the particles, no longer listed once unloaded
 @ExtendWith(BareEngineExtension.class)
 class ParticlesGenComTest {
     @TempDir
@@ -40,20 +44,38 @@ class ParticlesGenComTest {
 
     private Commands commands;
 
+    private Resources resources;
+
     @BeforeEach
-    void setUp() {
+    void setUp() throws IOException, InterruptedException {
         MainThreadTestAccess.setCurrentAsMain();
         Engine engine = Engine.current();
-        Resources resources = new Resources(new Resources.BatchResourcesMethod("none"), 1,
+        Path particles = Files.createDirectories(folder.resolve("particles"));
+        Files.writeString(particles.resolve("chips.particles"),
+                "{\"emitters\": {\"chips\": {\"burst\": 4, \"lifetime\": 3}}}");
+        Files.writeString(particles.resolve("broken.particles"), "{\"emitters\": 3}");
+        resources = new Resources(new Resources.BatchResourcesMethod("none"), 1,
                 LoaderTestAccess.sources(folder), List.of(new ParticleEffectLoader()));
         resources.init();
         resources.addPreLoadedResource(new ParticleEffectData("spark",
                 ParticleEffect.of(ParticleEmitter.builder().burst(3).capacity(8).build())));
         resources.addPreLoadedResource(new ParticleEffectData("fire",
                 ParticleEffect.of(ParticleEmitter.builder().rate(3).build())));
+        // Loaded by the ticks of the engine, as those of the files
+        long end = System.currentTimeMillis() + 10_000;
+        while (!(isLoaded("spark") && isLoaded("fire")) && System.currentTimeMillis() < end) {
+            resources.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        }
+        assertTrue(isLoaded("spark") && isLoaded("fire"));
         commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
         commands.register(new ParticlesGenCom(() -> engine, () -> resources),
                 CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
+    }
+
+    private boolean isLoaded(String effect) {
+        return resources.getResource(ParticleEffectData.class, effect).isLoaded();
     }
 
     private CommandResult run(String line) {
@@ -98,6 +120,41 @@ class ParticlesGenComTest {
         assertEquals("No particles", run("particles").getMessage());
         particles.burst(drop, 0, 0);
         assertEquals("rain", run("particles").getData().getJSONArray("particles").getJSONObject(0).getString("name"));
+    }
+
+    // The ticks of the engine until the command answers: its commands, its resources
+    private CommandResult answer(CommandResult result) throws Exception {
+        assertTrue(result.isDeferred(), result.getMessage());
+        CompletableFuture<CommandResult> future = result.getDeferred();
+        long end = System.currentTimeMillis() + 10_000;
+        while (!future.isDone() && System.currentTimeMillis() < end) {
+            resources.process(2);
+            MainThreadTestAccess.processAll();
+            commands.processPendingCommands();
+            Thread.sleep(1);
+        }
+        return future.get(1, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void anEffectNothingLoadedIsLoadedFirst() throws Exception {
+        refused("particles burst chips 1 2", "No particles nor world of entities");
+        EntityWorld world = new EntityWorld("cave");
+        try {
+            CommandResult played = answer(commands.execute("particles burst chips 1 2"));
+            assertEquals("Played at 1.0, 2.0 in cave: 4 more particles alive", played.getMessage());
+            assertEquals(4, world.particles().aliveCount());
+
+            // Kept: at once from now on
+            assertFalse(commands.execute("particles burst chips 0 0").isDeferred());
+            assertEquals(8, world.particles().aliveCount());
+
+            CommandResult failed = answer(commands.execute("particles burst broken 0 0"));
+            assertFalse(failed.isSuccess());
+            assertTrue(failed.getMessage().contains("'broken' failed to load"), failed.getMessage());
+        } finally {
+            world.unregister();
+        }
     }
 
     @Test
