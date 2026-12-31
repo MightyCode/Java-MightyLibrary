@@ -73,6 +73,21 @@ public final class Cooldown {
         endsAt = Double.NEGATIVE_INFINITY;
     }
 
+    /**
+     * Shortens the wait going on, as if these seconds had just passed: {@link #progress} advances with it, and it is
+     * ready at once when less is left. Nothing changes when it is ready, nor for the next waits.
+     *
+     * @param seconds 0 or more
+     * @throws IllegalArgumentException for seconds that are negative or not finite
+     */
+    public void reduce(float seconds) {
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("A cooldown is reduced by 0 seconds or more, got " + seconds);
+        // Both ends: the wait keeps its length, the one progress is a part of
+        startedAt -= seconds;
+        endsAt -= seconds;
+    }
+
     /** Seconds before it is ready, 0 when it is. */
     public float remaining() {
         return isReady() ? 0 : (float) (endsAt - clock.now());
