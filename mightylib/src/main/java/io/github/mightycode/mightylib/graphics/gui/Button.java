@@ -21,6 +21,23 @@ import java.util.Objects;
  * (ButtonStyle); its label (setText) and its font (text()) are its own.
  */
 public final class Button extends GUI {
+    private static final EGUIState[] STATES = EGUIState.values();
+
+    // A drawing against the text, at its own size; its owner unloads it
+    private static final class SideIcon {
+        final IGUIDrawable drawing;
+        final float width, height;
+
+        SideIcon(IGUIDrawable drawing, float width, float height) {
+            if (width < 0 || height < 0)
+                throw new IllegalArgumentException("An icon of " + width + " x " + height);
+
+            this.drawing = drawing;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
     private final WindowContext context;
     private ButtonStyle style;
     // Made when it is first drawn or asked for: a long list has many buttons out of view
@@ -31,6 +48,8 @@ public final class Button extends GUI {
 
     // Drawn instead of the icon of the style, at its place and its size (the box of a CheckBox); null for none
     private IGUIDrawable ownIcon;
+    // Those of a TextMenuEntry, null for none: they follow the text, whatever the icon of the style
+    private SideIcon iconBefore, iconAfter;
 
     private float x, y, width, height;
     private String label = "";
@@ -132,6 +151,42 @@ public final class Button extends GUI {
         ownIcon = icon;
     }
 
+    // Null for none
+    void setIconBefore(IGUIDrawable icon, float width, float height) {
+        iconBefore = icon == null ? null : new SideIcon(icon, width, height);
+    }
+
+    // Null for none
+    void setIconAfter(IGUIDrawable icon, float width, float height) {
+        iconAfter = icon == null ? null : new SideIcon(icon, width, height);
+    }
+
+    // The width of the text and of the icons against it, whatever the state
+    float contentWidth() {
+        return room(iconBefore) + textWidth() + room(iconAfter);
+    }
+
+    // With the widest decoration: nothing moves with the selection
+    private float textWidth() {
+        // An empty label is not decorated
+        if (label.isEmpty())
+            return 0;
+
+        Text measured = text();
+        float decoration = 0;
+        for (EGUIState state : STATES)
+            decoration = Math.max(decoration, measured.measureWidth(style.textPrefix(state))
+                    + measured.measureWidth(style.textSuffix(state)));
+        return measured.measureWidth(label) + decoration;
+    }
+
+    // What an icon takes beside the text, its gap included
+    private float room(SideIcon icon) {
+        if (icon == null)
+            return 0;
+        return label.isEmpty() ? icon.width : icon.width + style.iconGap();
+    }
+
     private IGUIDrawable icon() {
         return ownIcon == null ? style.icon() : ownIcon;
     }
@@ -209,11 +264,16 @@ public final class Button extends GUI {
         }
         text();
         decorateText();
-        if (alone || text.text().isEmpty())
+        if (alone)
+            return;
+
+        textAnchor(layout, style, icon != null, x, y, width, height);
+        if (iconBefore != null || iconAfter != null)
+            displaySideIcons(camera, state);
+        if (text.text().isEmpty())
             return;
 
         alignText();
-        textAnchor(layout, style, icon != null, x, y, width, height);
         if (!layout.equals(textAnchor)) {
             textAnchor.set(layout);
             text.setPosition(textAnchor);
@@ -222,6 +282,35 @@ public final class Button extends GUI {
         if (!textColor.equals(color))
             textColor.set(color);
         text.display();
+    }
+
+    // The icons and the text are one block, placed as the text alone would be: layout, the point of the text alone,
+    // becomes the one of the text in the block
+    private void displaySideIcons(Camera2D camera, EGUIState state) {
+        ETextAlignment align = style.textAlign();
+        float before = room(iconBefore), after = room(iconAfter);
+        float blockWidth = before + textWidth() + after;
+        float left = layout.x;
+        if (align == ETextAlignment.Right)
+            left -= blockWidth;
+        else if (align != ETextAlignment.Left)
+            left -= blockWidth * 0.5f;
+
+        if (iconBefore != null)
+            draw(iconBefore, camera, left, state);
+        if (iconAfter != null)
+            draw(iconAfter, camera, left + blockWidth - iconAfter.width, state);
+
+        if (align == ETextAlignment.Left)
+            layout.x += before;
+        else if (align == ETextAlignment.Right)
+            layout.x -= after;
+        else
+            layout.x += (before - after) * 0.5f;
+    }
+
+    private void draw(SideIcon icon, Camera2D camera, float left, EGUIState state) {
+        icon.drawing.draw(camera, left, layout.y - icon.height * 0.5f, icon.width, icon.height, state);
     }
 
     // The point of the text (textReference) in the content after the icon at its left (if any): the middle of its left

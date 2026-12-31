@@ -3,8 +3,8 @@ package io.github.mightycode.mightylib.graphics.gui;
 import java.util.Objects;
 
 /**
- * An entry of a TextMenu, made by its add: its label, its action, and whether it is enabled and visible, all of them
- * changeable at any time. Setters return this entry.
+ * An entry of a TextMenu, made by its add: its label, its icons, its action, and whether it is enabled and visible,
+ * all of them changeable at any time. Setters return this entry.
  */
 public final class TextMenuEntry {
     private final Button button;
@@ -28,6 +28,23 @@ public final class TextMenuEntry {
     /** Changes the text; the rows of the menu follow its width, unless their size was given (TextMenu.setRowSize). */
     public TextMenuEntry setLabel(String label) {
         button.setText(Objects.requireNonNull(label, "label"));
+        return this;
+    }
+
+    /**
+     * A picture before the text of this entry alone (a padlock), null for none (the default). It is drawn in the state
+     * of the entry, at this size in units of the camera of the menu, at the gap of the style (ButtonStyle.setIconGap)
+     * from the text and its widest decoration: the selection does not move it. The text and its pictures are aligned
+     * together. The menu does not unload it: the same one may be on several entries.
+     */
+    public TextMenuEntry setIconBefore(IGUIDrawable icon, float width, float height) {
+        button.setIconBefore(icon, width, height);
+        return this;
+    }
+
+    /** The same as {@link #setIconBefore}, after the text (a star); an entry may have both. */
+    public TextMenuEntry setIconAfter(IGUIDrawable icon, float width, float height) {
+        button.setIconAfter(icon, width, height);
         return this;
     }
 

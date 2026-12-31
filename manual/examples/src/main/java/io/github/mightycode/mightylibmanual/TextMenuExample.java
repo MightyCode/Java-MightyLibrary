@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.TextMenu;
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
@@ -66,6 +67,7 @@ public class TextMenuExample extends Scene {
     private TextMenu menu;
     private TextMenuEntry resume, sound, website;
     private ButtonStyle style;
+    private ColorDrawable news;
     private String done = "";
 
     @Override
@@ -91,6 +93,12 @@ public class TextMenuExample extends Scene {
 
         // @start region=space
         quit.setSpaceBefore(20);
+        // @end
+
+        // @start region=icon
+        // A yellow square: there is something new on the website
+        news = new ColorDrawable(new Color4f(1f, 0.85f, 0.3f, 1f));
+        website.setIconAfter(news, 8, 8);
         // @end
 
         // @start region=sounds
@@ -134,6 +142,7 @@ public class TextMenuExample extends Scene {
         // No browser: the player can still read the address
         if (!engine().links().open(WEBSITE))
             website.setLabel(WEBSITE);
+        website.setIconAfter(null, 0, 0);
     }
     // @end
 
@@ -160,6 +169,7 @@ public class TextMenuExample extends Scene {
         menu.unload();
         // Given to the menu, still ours
         style.unload();
+        news.unload();
     }
     // @end
 

@@ -48,6 +48,7 @@ import java.util.stream.Collectors;
  * content, or no file for a delete). Any thread.
  *
  * <p>A file whose loss matters (a save) is better kept by {@link #safeFile}: its last valid version stays next to it.
+ * {@link #jsonFile} adds the format of its content.
  *
  * <p>The futures complete on a worker: what the game chains to them (thenRun, whenComplete…) runs there, or at once
  * on the calling thread if the future is already done. To touch the scene or OpenGL, go back to the main thread
@@ -175,6 +176,18 @@ public final class PlayerData {
                     + PlayerFiles.INVALID + " ->" + path + "<-");
 
         return new SafeFile(this, file, logical(file), check);
+    }
+
+    /**
+     * A JSON object kept from one launch to the next (a progress, a history): a {@link #safeFile} with the format of
+     * its content. Nothing is read nor written here.
+     *
+     * @param format the one the game writes, and the last one it reads: from 1, one more when what it keeps changes its
+     *               form
+     * @throws IllegalArgumentException for a format under 1, or a path that safeFile refuses
+     */
+    public JsonFile jsonFile(String path, int format) {
+        return new JsonFile(safeFile(path, IContentCheck.JSON), format);
     }
 
     private CompletableFuture<Void> requestWrite(String path, byte[] content) {

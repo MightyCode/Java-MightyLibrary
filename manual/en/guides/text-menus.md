@@ -50,6 +50,19 @@ All of them work at any time, from the action of another entry too:
 When the selected entry is disabled or hidden, the selection goes to the next one, or to the previous one when it was
 the last.
 
+## A picture beside an entry
+
+A star on a level won, a padlock on a locked one: [[api:TextMenuEntry#setIconAfter|setIconAfter]] and
+[[api:TextMenuEntry#setIconBefore|setIconBefore]] draw a picture against the text of one entry, at the size you give.
+
+[[example:TextMenuExample#icon]]
+
+The picture is any [[api:IGUIDrawable]]: a texture ([[api:TextureDrawable]]), an SVG drawing ([[api:SVGDrawable]]), a
+plain color. The text and its pictures are aligned together, and the selection does not move them. `null` takes the
+picture away. The menu does not unload it, because several entries may show the same one: unload it after the menu.
+
+For a picture on every entry, give an icon to the [style](#look) instead.
+
 ## Sounds and help texts
 
 [[example:TextMenuExample#sounds]]
@@ -90,8 +103,8 @@ To set an entry apart, *Quit* under the modes of the game for example, give it a
 first entry shown is ignored, so the menu stays at its position when you hide the entries before it.
 
 The mouse selects a row anywhere in the width of the column, not only on its letters, so a short label is as easy to
-click as a long one. The column is as wide as its widest label; [[api:TextMenu#setRowSize|setRowSize]] gives another
-size.
+click as a long one. The column is as wide as its widest label with its pictures;
+[[api:TextMenu#setRowSize|setRowSize]] gives another size.
 
 ## Look
 

@@ -129,6 +129,21 @@ What a mod left in *your* objects is up to you: a potion it added is on your she
 
 The frost potions can't be sold without their mod, and are on the shelf again once it is back.
 
+## What belongs to no save
+
+The levels won, the best times, a history: a new game does not take them back. Keep them in a file of their own, with
+[[api:PlayerData#jsonFile|jsonFile]]:
+
+[[example:LevelProgress#progress]]
+
+A [[api:JsonFile]] is protected as a save is: the version before the last write stays next to it, and is read when the
+file is damaged. The engine writes the number of your format in it. When what you keep changes its form, count one more
+and convert what you read, as above; a file without number is of the format 1.
+
+A file written by a later version of your game, or that the system refuses to read, gives nothing and is *locked*: the
+game starts empty and writes nothing over it, because what it holds would be lost. A warning says so in the log, and
+[[api:JsonFile#isLocked|isLocked()]] lets you tell the player that this run is not kept.
+
 ## See your saves
 
 In the [debug console](../getting-started/debug-console.md):

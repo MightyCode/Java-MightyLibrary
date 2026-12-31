@@ -48,6 +48,8 @@ public final class MenuScreen extends Screen {
 
     private final List<Entry> entries = new ArrayList<>();
     private String title = NOTHING, message = NOTHING;
+    // Kept for the message, whatever it is; 0: only what it takes
+    private int messageLines;
     private final Color4f textColor = ColorList.White();
     // null: the font of the interface of the engine; 0: by the virtual height
     private String fontName;
@@ -94,6 +96,22 @@ public final class MenuScreen extends Screen {
 
     /** The text between the title and the entries as it was given, not wrapped; empty for none. */
     public String message() { return message; }
+
+    /**
+     * The height kept for the message, in lines, even when it is shorter or empty: the entries stay in place when it
+     * changes, under the mouse of a player who clicks. A longer message still takes what it needs. 0 by default: the
+     * height of the message. It can change while the screen is open.
+     */
+    public MenuScreen setMessageLines(int lines) {
+        if (lines < 0)
+            throw new IllegalArgumentException("A message of " + lines + " lines");
+
+        messageLines = lines;
+        return this;
+    }
+
+    /** The height kept for the message, in lines; 0 for the one it takes. */
+    public int messageLines() { return messageLines; }
 
     /** An entry that only closes the screen: resume, cancel. */
     public MenuScreen add(String label) {
@@ -255,7 +273,9 @@ public final class MenuScreen extends Screen {
         float line = messageText.lineHeight();
         boolean titled = !titleText.text().isEmpty(), told = !messageText.text().isEmpty();
         float titleHeight = titled ? titleText.size().y + line : 0;
-        float messageHeight = told ? messageText.size().y + line : 0;
+        float messageHeight = Math.max(told ? messageText.size().y : 0, messageLines * line);
+        if (messageHeight > 0)
+            messageHeight += line;
         boolean listed = !menu.entries().isEmpty();
         float menuHeight = listed ? line + menu.height() : 0;
 
