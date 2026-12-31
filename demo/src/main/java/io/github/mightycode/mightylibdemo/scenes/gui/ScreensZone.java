@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
+import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
 import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
@@ -24,16 +25,23 @@ import java.util.function.Supplier;
 /**
  * Buttons that open screens over the scene: a menu with a confirmation and the options of the player (those of the
  * engine and of the demo, on the screen of the engine) over it, a screen that does not pause the game (the square of
- * the zone widgets goes on), one that loads its own batch, texts that go up by themselves, one sliding from each edge.
+ * the zone widgets goes on), one that loads its own batch, texts that go up by themselves, one sliding from each edge,
+ * one whose message changes above entries that stay in place.
  */
 public final class ScreensZone {
     private static final float WIDTH = 106, HEIGHT = 40, GAP = 8, TRANSITION = 0.35f;
     private static final int COLUMNS = 5;
+    private static final String[] LEVELS = {"Easy", "Normal", "Hard"};
+    // The levels before it are won, those after it are locked
+    private static final int LEVEL_REACHED = 1;
 
     private final Scene scene;
     private final float x, y;
     private GUIGroup group;
     private ButtonStyle style;
+    // Beside a level won
+    private ColorDrawable mark;
+    private int level;
     private final Map<GUI, Supplier<Screen>> screens = new HashMap<>();
 
     // rect = {left, top, width, height} in virtual pixels
@@ -48,6 +56,7 @@ public final class ScreensZone {
         style = new ButtonStyle().setBackground(new ColorDrawable(new Color4f(0.25f, 0.28f, 0.36f, 1f))
                         .setColor(EGUIState.HOVERED, new Color4f(0.3f, 0.45f, 0.75f, 1f)))
                 .setTextColor(EGUIState.NORMAL, new Color4f(1f));
+        mark = new ColorDrawable(new Color4f(1f, 0.8f, 0.2f, 1f));
         button("Stack", this::menu);
         button("No pause", () -> notice("The game goes on").setVeil(new Color4f(0, 0, 0, 0.3f)).setPausesGame(false));
         button("Its own batch", PictureScreen::new);
@@ -56,6 +65,7 @@ public final class ScreensZone {
         for (EDirection edge : new EDirection[]{EDirection.Left, EDirection.Right, EDirection.Up, EDirection.Down})
             button("From " + edge.name().toLowerCase(Locale.ROOT), () -> notice("From an edge")
                     .setVeil(new Color4f(0, 0, 0, 0.6f), TRANSITION).setSlide(edge, TRANSITION));
+        button("Levels", this::levels);
         giveKeys(false);
     }
 
@@ -83,6 +93,21 @@ public final class ScreensZone {
         return MenuSounds.On(new MenuScreen().setTitle("Menu").add("Resume")
                 .addKeepingOpen("Options", () -> scene.screens().open(OptionsScreen.IDENTIFIER))
                 .addKeepingOpen("Close all", () -> scene.screens().open(confirmation())));
+    }
+
+    // Each press on the level shows the next one: its message comes and goes, the entries stay under the mouse
+    private Screen levels() {
+        MenuScreen screen = MenuSounds.On(new MenuScreen().setTitle("Levels").setMessageLines(1));
+        return screen.setupMenu(menu -> showLevel(screen, menu.entries().get(0)))
+                .addKeepingOpen("", () -> {
+                    level = (level + 1) % LEVELS.length;
+                    showLevel(screen, screen.menu().entries().get(0));
+                }).add("Close");
+    }
+
+    private void showLevel(MenuScreen screen, TextMenuEntry entry) {
+        entry.setLabel("Level: " + LEVELS[level]).setIconAfter(level < LEVEL_REACHED ? mark : null, 14, 14);
+        screen.setMessage(level > LEVEL_REACHED ? "Win against " + LEVELS[level - 1] + " to unlock" : "");
     }
 
     private Screen confirmation() {
@@ -117,6 +142,7 @@ public final class ScreensZone {
         group.unload();
         screens.clear();
         style.unload();
+        mark.unload();
         group = null;
     }
 }
