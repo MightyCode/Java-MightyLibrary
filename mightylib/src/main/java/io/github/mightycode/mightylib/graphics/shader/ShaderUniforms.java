@@ -18,6 +18,8 @@ public final class ShaderUniforms {
     public static final String LIGHT_IMAGE = "mlLightImage";
     public static final String LIGHT_AMBIENT = "mlLightAmbient";
     public static final String LIGHT_DITHER = "mlLightDither";
+    // Pixels of the surface of the view per virtual pixel, on each axis: the light image has the virtual size
+    public static final String SURFACE_SCALE = "mlSurfaceScale";
     // How much a 2D draw glows (Material.setGlow, utils/light2D.glsl)
     public static final String GLOW = "mlGlow";
     // How a 2D draw is cut (cutout.internal.CutoutModes), and the cutout image of its view (utils/cutout2D.glsl)

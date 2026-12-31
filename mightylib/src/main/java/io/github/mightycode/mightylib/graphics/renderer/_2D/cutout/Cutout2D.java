@@ -63,7 +63,8 @@ public final class Cutout2D {
     private final IView view;
     // The surface of the view: draws into another target are never cut
     private final FrameBuffer surface;
-    private final FrameBuffer image;
+    // Made again when the surface changes size
+    private FrameBuffer image;
     private final CutoutRuns runs = new CutoutRuns();
     private final ViewCutout viewCutout = new ViewCutout();
     private final ShaderValue imageUnitValue = new ShaderValue(ShaderUniforms.CUTOUT_IMAGE, Integer.class,
@@ -95,6 +96,10 @@ public final class Cutout2D {
         this.view = Objects.requireNonNull(view, "view");
         this.surface = Objects.requireNonNull(surface, "surface");
         camera = view.camera2D();
+        createImage();
+    }
+
+    private void createImage() {
         image = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
                 surface.getWidth(), surface.getHeight(), EFrameBufferFormat.R8, false);
         // Read as its red everywhere: the debug view is a tint where the image is 1 (the red read by the shaders is
@@ -105,6 +110,18 @@ public final class Cutout2D {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_RED);
         Logger.CheckOpenGLError("Swizzle of the cutout image : " + image.getRenderTextureId());
+    }
+
+    private void followSurface() {
+        if (image.getWidth() == surface.getWidth() && image.getHeight() == surface.getHeight())
+            return;
+
+        // The draws asked before may read it
+        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+        image.unload();
+        createImage();
+        if (overlay != null)
+            overlay.setMainTexture(image);
     }
 
     /** The zones drawn, {@code null} (the default) for none: the image is empty. */
@@ -168,7 +185,10 @@ public final class Cutout2D {
         return this;
     }
 
-    /** The image: one channel (R8), 1 in the zones, at the size of the surface of the view. */
+    /**
+     * The image: one channel (R8), 1 in the zones, at the size of the surface of the view. Another object once that size
+     * changed (a window resized, with a surface as fine as it): call this again at each use.
+     */
     public IRenderTextureBindable getImage() {
         return image;
     }
@@ -192,6 +212,7 @@ public final class Cutout2D {
     public void render() {
         checkAlive();
         drawnFrame = Batches2D.of(view.engine()).frame();
+        followSurface();
         GLContext context = GLContext.current();
         GLStateCache glState = context.state();
         int viewportX = context.viewportX();
@@ -308,8 +329,8 @@ public final class Cutout2D {
         // Over every draw of a sorted view, whatever its layer: a barrier
         if (viewBatch.getDrawSortKey() != null)
             viewBatch.flush();
-        float right = image.getWidth() / screen.getPixelsPerUnit();
-        float bottom = image.getHeight() / screen.getPixelsPerUnit();
+        float right = screen.getViewWidth();
+        float bottom = screen.getViewHeight();
         // Its top row at the top of the view: the rows of the texture go up
         viewBatch.quad(overlayState, 0, 0f,
                 0f, 0f, 0f, 1f,
