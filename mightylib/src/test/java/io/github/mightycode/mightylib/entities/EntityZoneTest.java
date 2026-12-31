@@ -251,6 +251,74 @@ class EntityZoneTest {
     }
 
     @Test
+    void carriedFollowsTheBodyOfItsCarrierToTheEndOfTheStep() {
+        ArcadeZoneComponent zone = zone(0, 10);
+        Entity guard = entity("guard", 0, 0, 8, 8);
+        ArcadeBody guardBody = physics.createActor(2, 0, 4, 8);
+        guard.add(new ArcadeBodyComponent(guardBody).setOffset(2, 0));
+        world.add(guard);
+        // Held by a hand without body, itself held by the guard
+        Entity hand = entity("hand", 0, 0, 1, 1);
+        world.add(hand);
+        hand.attachTo(guard, 8, 0);
+        zone.entity().attachTo(hand, 4, 0);
+        update();
+        assertSame(guardBody, zone.zone().attachedTo());
+        assertEquals(12, zone.zone().x());
+
+        // The guard at 10 at the end of the step: the zone from 22 to 32, in the same step
+        guardBody.setVelocity(600, 0);
+        actor("a", 26);
+        assertEquals(List.of("+a"), tick());
+        assertEquals(22, zone.zone().x());
+        assertEquals(22, zone.entity().x());
+
+        // Put down: where the entity is
+        guardBody.setVelocity(0, 0);
+        zone.entity().detach();
+        update();
+        assertNull(zone.zone().attachedTo());
+        assertEquals(22, zone.zone().x());
+    }
+
+    @Test
+    void carriedNoticesItsCarrier() {
+        ArcadeZoneComponent zone = zone(0, 10);
+        Entity guard = actor("guard", 0);
+        zone.entity().attachTo(guard, 0, 0);
+        update();
+        assertEquals(List.of("+guard"), tick());
+        assertNull(zone.zone().excluded());
+    }
+
+    @Test
+    void carriedByABodyOutOfThePhysics() {
+        ArcadeZoneComponent zone = zone(0, 10);
+        Entity crate = actor("crate", 0);
+        Entity guard = actor("guard", 50);
+        crate.component(ArcadeBodyComponent.class).setSolid(false);
+        crate.attachTo(guard, 0, -8);
+        zone.entity().attachTo(crate, 2, 0);
+        update();
+        assertSame(body(guard), zone.zone().attachedTo());
+        assertEquals(52, zone.zone().x());
+        assertEquals(-8, zone.zone().y());
+    }
+
+    @Test
+    void carriedByAnEntityAsleep() {
+        ArcadeZoneComponent zone = zone(0, 10);
+        Entity guard = actor("guard", 0);
+        zone.entity().attachTo(guard, 20, 0);
+        world.setActiveArea(1000, 0, 10, 10);
+        update();
+        body(guard).setVelocity(600, 0);
+        tick();
+        tick();
+        assertEquals(body(guard).x() + 20, zone.zone().x());
+    }
+
+    @Test
     void theBoxOfTheEntityWhenItChanges() {
         ArcadeZoneComponent zone = zone(0, 10);
         actor("a", 20);

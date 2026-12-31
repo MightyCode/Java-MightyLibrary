@@ -19,8 +19,10 @@ import java.util.List;
  * body of its entity is attached to ({@link ArcadeBody#attachTo}).
  * <p>
  * The zone is the box of the entity, or a box of its own ({@link #setBox}). It follows the body of the entity to the
- * end of each step; without a body in the physics world, it is where the entity was at the end of the last
- * {@link EntityWorld#update}. Step the physics before {@link EntityWorld#update}.
+ * end of each step, or else the body of the entity that carries it ({@link Entity#attachTo}), a carrier noticed like
+ * any other entity; without any of these bodies in the physics world, it is where the entity was at the end of the last
+ * {@link EntityWorld#update}. An entity attached or detached between two updates counts from the end of the next one.
+ * Step the physics before {@link EntityWorld#update}.
  * <p>
  * At each update of its entity, the entities in the zone are compared with those already told, and the listener
  * ({@link #setListener}), then the script of the entity ({@code onZoneEnter}, {@code onZoneExit}), are told the exits,
@@ -188,20 +190,28 @@ public final class ArcadeZoneComponent extends EntityComponent {
         place();
     }
 
-    // On the body of its entity, else where the entity is: at the end of each pass of its world, once every entity
-    // moved. Nothing out of a world
+    // On the body of its entity, else on the one of the nearest carrier that has one, else where the entity is: at the
+    // end of each pass of its world, once every entity moved. Nothing out of a world
     void place() {
         if (zone == null)
             return;
         Entity entity = entity();
         if (!ownBox)
             zone.setSize(entity.width(), entity.height());
-        ArcadeBodyComponent component = entity.component(ArcadeBodyComponent.class);
-        ArcadeBody body = component == null ? null : component.body();
-        if (body != null && body.isInWorld() && body.world() == zone.world())
-            zone.attachTo(body, boxX - component.offsetX(), boxY - component.offsetY()).setExcluded(body);
-        else
-            zone.setPosition(entity.x() + boxX, entity.y() + boxY).setExcluded(null);
+        float dx = boxX;
+        float dy = boxY;
+        for (Entity holder = entity; holder != null; holder = holder.carrier()) {
+            ArcadeBodyComponent component = holder.component(ArcadeBodyComponent.class);
+            ArcadeBody body = component == null ? null : component.body();
+            if (body != null && body.isInWorld() && body.world() == zone.world()) {
+                zone.attachTo(body, dx - component.offsetX(), dy - component.offsetY())
+                        .setExcluded(holder == entity ? body : null);
+                return;
+            }
+            dx += holder.carryOffsetX();
+            dy += holder.carryOffsetY();
+        }
+        zone.setPosition(entity.x() + boxX, entity.y() + boxY).setExcluded(null);
     }
 
     @Override
