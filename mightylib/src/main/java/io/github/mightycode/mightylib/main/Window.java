@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
 import io.github.mightycode.mightylib.main.internal.DesktopModes;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
+import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
 import io.github.mightycode.mightylib.main.monitors.VideoMode;
 import io.github.mightycode.mightylib.resources.texture.Icon;
@@ -49,6 +50,12 @@ public final class Window {
     private long screen;
     // Last position in WINDOWED mode, to come back there from another mode; null: centered
     private Vector2i windowedPosition;
+    // Maximized in WINDOWED mode: windowedPosition and the windowed size of the display are then those it goes back to
+    private boolean windowedMaximized;
+    // The place of the window is read at the next frame (onMoved)
+    private boolean placeReadAsked;
+    // Still where its former display or an unplugged screen left it, until place(): not where the player put it
+    private boolean placeWaits;
     // One per size, empty for the icon of the system
     private Icon[] icons;
     // The display was changed while the window was minimized: placed when it is restored
@@ -68,6 +75,7 @@ public final class Window {
         icons = wci.Icons;
         display = wci.Display.copy();
         windowedPosition = wci.Position == null ? null : new Vector2i(wci.Position);
+        windowedMaximized = wci.Maximized;
         info.mode = display.getMode();
         info.monitor = display.getMonitor();
 
@@ -105,14 +113,19 @@ public final class Window {
         info.monitor = null;
         screen = newScreen;
         windowedPosition = null;
+        placeWaits = true;
         DesktopModes.PROCESS.leave(info.windowId);
         if (newScreen == NULL)
             return;
 
         MainThread.Execute(() -> {
-            if (!info.isWindowCreated() || (display.getMode() == EWindowMode.WINDOWED
-                    && Monitors.OfWindow(info.windowId, Monitors.List()) != null))
+            if (!info.isWindowCreated())
                 return;
+            if (display.getMode() == EWindowMode.WINDOWED
+                    && Monitors.OfWindow(info.windowId, Monitors.List()) != null) {
+                placeWaits = false;
+                return;
+            }
             if (isMinimized())
                 displayWaitsRestore = true;
             else
@@ -122,6 +135,10 @@ public final class Window {
 
     private boolean isMinimized() {
         return glfwGetWindowAttrib(info.windowId, GLFW_ICONIFIED) == GLFW_TRUE;
+    }
+
+    private boolean isMaximized() {
+        return glfwGetWindowAttrib(info.windowId, GLFW_MAXIMIZED) == GLFW_TRUE;
     }
 
     // Resolution of the desktop on the screen, null if unknown
@@ -158,6 +175,18 @@ public final class Window {
         if (fullscreen)
             glfwWindowHint(GLFW_REFRESH_RATE, refreshRate(monitorHandle));
 
+        // Placed by its creation: moved once maximized, it would no longer go back to its place
+        boolean maximized = display.getMode() == EWindowMode.WINDOWED && windowedMaximized;
+        if (maximized) {
+            glfwWindowHint(GLFW_MAXIMIZED, GLFW_TRUE);
+            if (WindowPlatform.CanPlaceWindows()) {
+                Vector2i position = position(monitorHandle);
+                glfwWindowHint(GLFW_POSITION_X, position.x);
+                glfwWindowHint(GLFW_POSITION_Y, position.y);
+                keepWindowedPosition(position);
+            }
+        }
+
         // Active AntiAliasing
         glfwWindowHint(GLFW_SAMPLES, 4);
 
@@ -176,7 +205,7 @@ public final class Window {
         Logger.Info(Logger.CATEGORY_ENGINE, "Window with id : " + info.windowId + " created (" + display + ")");
 
         // Placed while still hidden (on Wayland the compositor places it)
-        if (!fullscreen && WindowPlatform.CanPlaceWindows()) {
+        if (!fullscreen && !maximized && WindowPlatform.CanPlaceWindows()) {
             Vector2i position = position(monitorHandle);
             glfwSetWindowPos(info.windowId, position.x, position.y);
             keepWindowedPosition(position);
@@ -191,7 +220,15 @@ public final class Window {
         // The callbacks are freed with the window (Callbacks.glfwFreeCallbacks), there is no previous one to free
         //noinspection resource
         glfwSetFramebufferSizeCallback(info.windowId, (window, width, height) ->
-                Engine.RunActivated(engine, this::readFramebufferSize));
+                Engine.RunActivated(engine, () -> {
+                    readFramebufferSize();
+                    onMoved();
+                }));
+        //noinspection resource
+        glfwSetWindowPosCallback(info.windowId, (window, x, y) -> Engine.RunActivated(engine, this::onMoved));
+        //noinspection resource
+        glfwSetWindowMaximizeCallback(info.windowId, (window, maximizing) ->
+                Engine.RunActivated(engine, this::onMoved));
         //noinspection resource
         glfwSetWindowIconifyCallback(info.windowId, (window, iconified) ->
                 Engine.RunActivated(engine, () -> onIconified(iconified)));
@@ -275,6 +312,10 @@ public final class Window {
      */
     void applyDisplay(DisplaySettings wanted) {
         long previousScreen = screen;
+        // Asked with another size or border, it is shown as asked; without resizing, it can't be maximized
+        if (!wanted.isResizable() || (display.getMode() == EWindowMode.WINDOWED
+                && wanted.getMode() == EWindowMode.WINDOWED && !PlayerDisplay.IsSamePlace(display, wanted)))
+            windowedMaximized = false;
         display = wanted.copy();
         info.mode = display.getMode();
         info.monitor = display.getMonitor();
@@ -299,6 +340,7 @@ public final class Window {
             // is placed once the window is restored (onIconified). An exclusive fullscreen window is minimized
             // as soon as it loses the focus, so this happens with several windows.
             displayWaitsRestore = true;
+            placeWaits = true;
             glfwRestoreWindow(info.windowId);
             return;
         }
@@ -321,8 +363,12 @@ public final class Window {
         // No screen left: placed when one is plugged in (WindowScreens)
         if (monitorHandle == NULL)
             return;
+        placeWaits = false;
         if (display.getMode() != EWindowMode.FULLSCREEN)
             leaveFullscreen();
+        // Else the system would keep it maximized in every mode, whatever its size
+        if (isMaximized())
+            restoreMaximized();
         // Not info.size, which follows the real window: a restoring changed it, and the border changes it here (the
         // system bounds a window with a border to the screen)
         Vector2i size = display.sizeOn(ScreenSize(monitorHandle));
@@ -338,6 +384,8 @@ public final class Window {
             Vector2i position = WindowPlatform.CanPlaceWindows() ? position(monitorHandle) : new Vector2i();
             glfwSetWindowMonitor(info.windowId, NULL, position.x, position.y, size.x, size.y, GLFW_DONT_CARE);
             keepWindowedPosition(position);
+            if (display.getMode() == EWindowMode.WINDOWED && windowedMaximized)
+                glfwMaximizeWindow(info.windowId);
         }
 
         // The screen may give a close resolution only
@@ -354,20 +402,56 @@ public final class Window {
         DesktopModes.PROCESS.leave(info.windowId);
     }
 
+    private void restoreMaximized() {
+        glfwRestoreWindow(info.windowId);
+        // Windows shows a window it restores
+        if (engine.isHiddenWindows())
+            glfwHideWindow(info.windowId);
+    }
+
     private void keepWindowedPosition(Vector2i position) {
         if (display.getMode() == EWindowMode.WINDOWED && WindowPlatform.CanPlaceWindows())
             windowedPosition = position;
     }
 
     /**
-     * Where the player put the window, and its size if they can resize it: the ones of its WINDOWED mode from now on.
-     * Read before the display changes and at the end; nothing in the other modes, nor while it is minimized or
-     * maximized, which has a place of the system.
+     * Where the player put the window, its size if they can resize it, and whether they maximized it: those of its
+     * WINDOWED mode from now on. Read when it moves, before the display changes and at the end; nothing in the other
+     * modes nor while it is minimized. Maximized, it has a place of the system: the one it goes back to stays.
      */
     void readPlace() {
+        if (isWindowed()) {
+            windowedMaximized = isMaximized();
+            if (windowedMaximized && windowedPosition != null)
+                followMaximized();
+        }
         if (hasPlaceOfPlayer() && WindowPlatform.CanPlaceWindows())
             windowedPosition = currentPosition();
         readSize();
+    }
+
+    // Maximized on another screen than the one of its place: it goes back to a place on this one
+    private void followMaximized() {
+        MonitorInfo shown = Monitors.OfWindow(info.windowId, Monitors.List());
+        if (shown != null)
+            windowedPosition = WindowPlace.OnScreen(windowedPosition,
+                    display.copy().setMode(EWindowMode.WINDOWED).sizeOn(null), shown);
+    }
+
+    /*
+     * The window is moved, resized, maximized or restored: read out of the callback, at the next frame, once the system
+     * is done (it may give the place of a maximized window before its state, and says several things for one change).
+     */
+    private void onMoved() {
+        if (placeReadAsked)
+            return;
+
+        placeReadAsked = true;
+        MainThread.Execute(() -> {
+            placeReadAsked = false;
+            if (!placeWaits)
+                readPlace();
+        });
     }
 
     // The size alone
@@ -381,13 +465,17 @@ public final class Window {
         }
     }
 
-    private boolean hasPlaceOfPlayer() {
-        return info.isWindowCreated() && display.getMode() == EWindowMode.WINDOWED && !isMinimized()
-                && glfwGetWindowAttrib(info.windowId, GLFW_MAXIMIZED) != GLFW_TRUE;
+    private boolean isWindowed() {
+        return info.isWindowCreated() && display.getMode() == EWindowMode.WINDOWED && !isMinimized();
     }
+
+    private boolean hasPlaceOfPlayer() { return isWindowed() && !isMaximized(); }
 
     // Its place in WINDOWED mode, whatever its mode now; null: centered the next time
     Vector2i windowedPosition() { return windowedPosition == null ? null : new Vector2i(windowedPosition); }
+
+    // Maximized in WINDOWED mode, whatever its mode now
+    boolean isWindowedMaximized() { return windowedMaximized; }
 
     // Centered on its screen the next time it is placed in WINDOWED mode
     void forgetPosition() { windowedPosition = null; }

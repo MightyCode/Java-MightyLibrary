@@ -23,6 +23,7 @@ public final class WindowConfig {
 
     // In WINDOWED mode; null: centered (PlayerDisplay)
     private Vector2i position;
+    private boolean maximized;
 
     // Null: the main window of the context
     private WindowContext parent;
@@ -165,12 +166,18 @@ public final class WindowConfig {
         return this;
     }
 
+    WindowConfig setMaximized(boolean maximized) {
+        this.maximized = maximized;
+        return this;
+    }
+
     // The display may differ from the asked one (ContextManager.allowedDisplay)
     WindowCreationInfo toCreationInfo(long parentWindowId, DisplaySettings display, EScaleMode defaultScaleMode,
                                       Icon[] projectIcons) {
         WindowCreationInfo info = new WindowCreationInfo();
         info.Display = display.copy();
         info.Position = position;
+        info.Maximized = maximized;
         info.VirtualSize = getVirtualSize();
         info.ScaleMode = scaleMode != null ? scaleMode : defaultScaleMode;
         info.BorderColor = getBorderColor();
