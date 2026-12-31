@@ -206,7 +206,7 @@ public final class DemoScenes {
                     .zone("widgets", "Widgets: a selector of the tweening, sliders of size and shake amplitude, "
                             + "a moving square")
                     .zone("svg-gui", "SVG GUI: buttons in four states of one SVG, nine-slice, icons, SVG rows, "
-                            + "pixel art")
+                            + "pixel art, long labels")
                     .zone("textfield", "Text field: the focus, the changes, the submissions, the key that gave the "
                             + "focus back")
                     .zone("menu", "Menu: a column of texts, an entry disabled, one hidden, the sounds of a move and "

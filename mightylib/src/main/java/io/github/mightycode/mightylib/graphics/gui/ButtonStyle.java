@@ -7,10 +7,9 @@ import java.util.Objects;
 
 /**
  * How a Button looks: its background and its icon (IGUIDrawable, drawn in the state of the button), the size and the
- * place of the icon, the color of the text and what is written around it by state, its alignment and the padding
- * around the content. Shared by its buttons, never
- * copied: a change is seen by all of them at their next display. The owner of the style unloads it (unload) after its
- * buttons. Setters return this style.
+ * place of the icon, the color of the text and what is written around it by state, its alignment, what a text too wide
+ * becomes and the padding around the content. Shared by its buttons, never copied: a change is seen by all of them at
+ * their next display. The owner of the style unloads it (unload) after its buttons. Setters return this style.
  */
 public final class ButtonStyle {
     private IGUIDrawable background;
@@ -23,6 +22,7 @@ public final class ButtonStyle {
     private final String[] textPrefixes = new String[EGUIState.values().length];
     private final String[] textSuffixes = new String[EGUIState.values().length];
     private ETextAlignment textAlign = ETextAlignment.Center;
+    private ETextOverflow textOverflow = ETextOverflow.VISIBLE;
     private float paddingLeft = 4f, paddingTop = 4f, paddingRight = 4f, paddingBottom = 4f;
 
     /**
@@ -145,6 +145,19 @@ public final class ButtonStyle {
 
     public ETextAlignment textAlign() {
         return textAlign;
+    }
+
+    /**
+     * What a label wider than its room becomes, VISIBLE by default. The room counts the widest decoration of the
+     * states: the label is cut or broken at the same place whatever the state.
+     */
+    public ButtonStyle setTextOverflow(ETextOverflow overflow) {
+        textOverflow = Objects.requireNonNull(overflow, "overflow");
+        return this;
+    }
+
+    public ETextOverflow textOverflow() {
+        return textOverflow;
     }
 
     /** The space between the rectangle of the button and its content, in units of the camera; 4 on each side. */

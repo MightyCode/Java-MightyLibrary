@@ -359,8 +359,9 @@ public final class TextMenu {
                 widest = Math.max(widest, entry.button().contentWidth());
         }
 
-        if (style.icon() != null && style.iconPlace() == EIconPlace.LEFT)
-            widest += style.iconWidth() + style.iconGap();
+        if (style.icon() != null)
+            widest = style.iconPlace() == EIconPlace.ABOVE ? Math.max(widest, style.iconWidth())
+                    : widest + Button.BesideIcon(style, true);
         return widest + style.paddingLeft() + style.paddingRight();
     }
 

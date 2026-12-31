@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.EIconPlace;
 import io.github.mightycode.mightylib.graphics.gui.EOrientation;
+import io.github.mightycode.mightylib.graphics.gui.ETextOverflow;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.GUIGroup;
 import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
@@ -231,6 +232,15 @@ public class GUIWidgets2D extends Scene {
         gearIcon = new SVGDrawable("gear");
         iconAloneStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(gearIcon)
                 .setIconSize(30, 30).setIconPlace(EIconPlace.ALONE);
+        // A label cut before its icon, one broken on two lines, one under its icon
+        ButtonStyle cutStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(playIcon).setIconSize(20, 20)
+                .setIconPlace(EIconPlace.RIGHT).setTextOverflow(ETextOverflow.ELLIPSIS)
+                .setPadding(10, 4, 8, 4).setTextColor(EGUIState.NORMAL, white);
+        ButtonStyle wrapStyle = new ButtonStyle().setBackground(svgStyle.background()).setTextOverflow(ETextOverflow.WRAP)
+                .setTextColor(EGUIState.NORMAL, white);
+        ButtonStyle aboveStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(playIcon).setIconSize(20, 20)
+                .setIconPlace(EIconPlace.ABOVE).setIconGap(2).setPadding(4, 6, 4, 4)
+                .setTextColor(EGUIState.NORMAL, white);
         // Pixel art: the frame of 16 x 16 pixels, its corners of 4 drawn twice as big; lit by the tint
         pixelStyle = new ButtonStyle().setBackground(new TextureDrawable("pixelFrame").setNineSlice(4, 4, 4, 4)
                 .setCornerScale(2).setTint(EGUIState.NORMAL, new Color4f(0.85f, 0.85f, 0.85f, 1f))
@@ -244,7 +254,10 @@ public class GUIWidgets2D extends Scene {
         addButton(svgStyle, "A wide button: its corners kept (nine-slice)", 690, 120, 560, 44);
         addButton(iconStyle, "Start", 690, 174, 170, 44);
         addButton(iconAloneStyle, "Settings", 875, 174, 44, 44);
-        addButton(pixelStyle, "Pixel art", 935, 174, 200, 44);
+        addButton(pixelStyle, "Pixel art", 935, 174, 150, 44);
+        addButton(cutStyle, "Continue the adventure", 1095, 174, 155, 44);
+        addButton(wrapStyle, "Broken on two lines", 1010, 282, 130, 56);
+        addButton(aboveStyle, "Above", 1150, 282, 100, 56);
 
         rowStyle = new ButtonStyle().setBackground(new SVGDrawable("gui-row"))
                 .setTextColor(EGUIState.NORMAL, white);
@@ -538,7 +551,7 @@ public class GUIWidgets2D extends Scene {
 
         svgGroup.unload();
         svgInfo.unload();
-        // The background of the gui-button is shared by four styles: unloaded once, by its first one
+        // The background of the gui-button is shared by seven styles: unloaded once, by its first one
         svgStyle.unload();
         playIcon.unload();
         gearIcon.unload();

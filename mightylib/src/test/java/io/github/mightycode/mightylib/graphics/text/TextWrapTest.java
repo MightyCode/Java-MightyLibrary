@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.text;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // One unit of width per character
@@ -11,6 +12,10 @@ class TextWrapTest {
 
     private static String wrap(String text, float maxWidth) {
         return TextWrap.Wrap(text, maxWidth, CHARACTERS);
+    }
+
+    private static String ellipsize(String text, float maxWidth) {
+        return TextWrap.Ellipsize(text, maxWidth, CHARACTERS);
     }
 
     // The characters of a Text are the ones that are not line feeds
@@ -90,6 +95,35 @@ class TextWrapTest {
         String wrapped = wrap("The quick brown fox jumps over the lazy dog", 10);
         for (String line : wrapped.split("\n"))
             assertTrue(line.stripTrailing().length() <= 10, "'" + line + "'");
+    }
+
+    @Test
+    void aLineTooWideEndsWithThreeDots() {
+        assertEquals("abcd...", ellipsize("abcdefgh", 7));
+        assertEquals("ab...", ellipsize("ab cdefgh", 6), "no space before the dots");
+        String fits = "abcdefg";
+        assertSame(fits, ellipsize(fits, 7));
+        assertEquals("", ellipsize("", 0));
+        assertEquals("", ellipsize(null, 5));
+
+        // No room for a character, nor for the dots
+        assertEquals("...", ellipsize("abcdefgh", 3));
+        assertEquals("...", ellipsize("abcdefgh", 1));
+    }
+
+    @Test
+    void eachExplicitLineIsCutAlone() {
+        assertEquals("abc\na...\n\nx", ellipsize("abc\nabcdef\n\nx", 4));
+        assertEquals("a...\n", ellipsize("abcdef\n", 4));
+    }
+
+    @Test
+    void aCutLineKeepsAllThatFits() {
+        String text = "The quick brown fox jumps over the lazy dog";
+        for (int width = 4; width < text.length(); ++width) {
+            String expected = text.substring(0, width - 3).stripTrailing() + "...";
+            assertEquals(expected, ellipsize(text, width));
+        }
     }
 
     @Test

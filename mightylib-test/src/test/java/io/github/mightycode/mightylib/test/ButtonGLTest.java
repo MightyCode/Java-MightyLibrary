@@ -4,6 +4,9 @@ import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.EIconPlace;
+import io.github.mightycode.mightylib.graphics.gui.ETextOverflow;
+import io.github.mightycode.mightylib.graphics.gui.IGUIDrawable;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
@@ -25,8 +28,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
 
 /**
  * A Button driven by the mouse: hovered in its rectangle, pressed while the click is held over it, activated at the
- * press, disabled never hovered; the text in the color of its state, decorated by it in the same rectangle; a style shared by
- * two buttons.
+ * press, disabled never hovered; the text in the color of its state, decorated by it in the same rectangle, cut or
+ * broken when it is too wide, beside or under its icon; a style shared by two buttons.
  */
 @MightySceneTest(config = ButtonGLTest.Config.class)
 class ButtonGLTest {
@@ -162,6 +165,112 @@ class ButtonGLTest {
                 assertEquals("- Quit", shown(runner, scene, button));
                 button.setText("");
                 assertEquals("", shown(runner, scene, button), "no label, no decoration");
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    button.unload();
+                    style.unload();
+                }
+            }
+        });
+    }
+
+    @Test
+    void aLabelTooWideIsCutOrBrokenAsItsStyleSays(SceneRunner runner) {
+        inScene(runner, scene -> {
+            ButtonStyle style;
+            Button button;
+            String label = "Continue the game";
+            try (Views.Scope ignored = Views.enter(scene)) {
+                style = ButtonStyle.textOnly().setTextDecoration(EGUIState.HOVERED, "> ", " <");
+                button = button(scene, style, 100f);
+                button.setText(label).text().setFontSize(20f);
+            }
+            try {
+                runner.mouse(50f, 50f);
+                tick(runner, scene, button);
+                assertEquals(label, shown(runner, scene, button), "whole by default");
+
+                style.setTextOverflow(ETextOverflow.ELLIPSIS);
+                String cut = shown(runner, scene, button);
+                assertTrue(cut.endsWith("...") && label.startsWith(cut.substring(0, cut.length() - 3)), cut);
+                assertTrue(cut.length() > 5, cut);
+                assertEquals(label, button.label());
+
+                // The same cut with the decoration, still in the rectangle
+                runner.mouse(105f, 120f);
+                tick(runner, scene, button);
+                assertEquals("> " + cut + " <", shown(runner, scene, button));
+                assertTrue(button.text().size().x <= 120.1f, "width " + button.text().size().x);
+
+                // Followed: the size of the button, of the font, the label
+                button.setSize(600f, 40f);
+                assertEquals("> " + label + " <", shown(runner, scene, button));
+                button.setSize(120f, 40f).setText("Go");
+                assertEquals("> Go <", shown(runner, scene, button));
+                button.setText(label).text().setFontSize(5f);
+                assertEquals("> " + label + " <", shown(runner, scene, button));
+                button.text().setFontSize(20f);
+                assertEquals("> " + cut + " <", shown(runner, scene, button));
+
+                style.setTextOverflow(ETextOverflow.WRAP);
+                String broken = shown(runner, scene, button);
+                assertEquals("> " + label + " <", broken.replace('\n', ' '), "broken at its spaces only");
+                assertTrue(broken.contains("\n"), broken);
+                assertTrue(button.text().size().x <= 120.1f, "width " + button.text().size().x);
+                assertEquals(120f, button.text().leftUpPosition().y + button.text().size().y * 0.5f, 0.1f,
+                        "its lines centered in the height");
+
+                style.setTextOverflow(ETextOverflow.VISIBLE);
+                assertEquals("> " + label + " <", shown(runner, scene, button));
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    button.unload();
+                    style.unload();
+                }
+            }
+        });
+    }
+
+    // Where an icon was drawn last
+    private static final class Icon implements IGUIDrawable {
+        private float x, y;
+
+        @Override
+        public void draw(Camera2D camera, float x, float y, float width, float height, EGUIState state) {
+            this.x = x;
+            this.y = y;
+        }
+
+        @Override
+        public void unload() { }
+    }
+
+    @Test
+    void theIconIsAtTheRightOrAboveTheText(SceneRunner runner) {
+        inScene(runner, scene -> {
+            Icon icon = new Icon();
+            ButtonStyle style;
+            Button button;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                style = ButtonStyle.textOnly().setIcon(icon).setIconSize(20f, 10f).setIconPlace(EIconPlace.RIGHT)
+                        .setTextOverflow(ETextOverflow.ELLIPSIS);
+                button = button(scene, style, 100f);
+                button.setText("Continue the adventure").text().setFontSize(20f);
+            }
+            try {
+                // 120 x 40 at (100, 100): the text stops at the gap (4) before the icon
+                String cut = shown(runner, scene, button);
+                assertEquals(200f, icon.x, 1e-3f);
+                assertEquals(115f, icon.y, 1e-3f);
+                assertTrue(cut.endsWith("..."), cut);
+                assertTrue(button.text().leftUpPosition().x + button.text().size().x <= 196.1f);
+
+                style.setIconPlace(EIconPlace.ABOVE);
+                String wider = shown(runner, scene, button);
+                assertEquals(150f, icon.x, 1e-3f);
+                assertEquals(100f, icon.y, 1e-3f);
+                assertTrue(wider.length() > cut.length(), wider + " has all the width, not " + cut);
+                assertEquals(127f, button.text().leftUpPosition().y + button.text().size().y * 0.5f, 0.1f);
             } finally {
                 try (Views.Scope ignored = Views.enter(scene)) {
                     button.unload();

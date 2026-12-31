@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.graphics.text.TextWrap;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
@@ -13,6 +14,7 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * A rectangular button: the background of its style, an optional icon and a text, drawn in the state computed by
@@ -22,6 +24,7 @@ import java.util.Objects;
  */
 public final class Button extends GUI {
     private static final EGUIState[] STATES = EGUIState.values();
+    private static final Pattern SPACES_BEFORE_BREAK = Pattern.compile(" +\n");
 
     // A drawing against the text, at its own size; its owner unloads it
     private static final class SideIcon {
@@ -55,6 +58,12 @@ public final class Button extends GUI {
     private String label = "";
     // What the text was made of, to make it again only when it changes
     private String shownLabel = "", shownPrefix = "", shownSuffix = "";
+    // The label cut or broken by the style (fitLabel), its width unless VISIBLE, and what it was made of
+    private String fittedLabel = "";
+    private float fittedWidth;
+    private String fittedFrom = "";
+    private float fittedFromWidth, fittedRoom;
+    private ETextOverflow fittedOverflow = ETextOverflow.VISIBLE;
     // The point the text was placed at last, to move it only when it changes
     private final Vector2f textAnchor = new Vector2f(Float.NaN, Float.NaN);
     private final Vector2f layout = new Vector2f();
@@ -77,7 +86,8 @@ public final class Button extends GUI {
 
     /**
      * The text of the button, for its font and its size: its position, alignment, color and content are set by the
-     * button. Its content is the label with the decoration of the state displayed last (ButtonStyle.setTextDecoration).
+     * button. Its content is the label with the decoration of the state displayed last (ButtonStyle.setTextDecoration),
+     * cut or broken if it is too wide (ButtonStyle.setTextOverflow).
      */
     public Text text() {
         if (text == null) {
@@ -102,7 +112,7 @@ public final class Button extends GUI {
         return this;
     }
 
-    /** The text given to setText, without decoration; empty by default. */
+    /** The text given to setText, whole and without decoration; empty by default. */
     public String label() {
         return label;
     }
@@ -110,15 +120,65 @@ public final class Button extends GUI {
     // The label between the prefix and the suffix of the state: a new string only when one of them changed. An empty
     // label (an icon alone) is not decorated
     private void decorateText() {
+        fitLabel();
         String prefix = label.isEmpty() ? "" : style.textPrefix(state());
         String suffix = label.isEmpty() ? "" : style.textSuffix(state());
-        if (label.equals(shownLabel) && prefix.equals(shownPrefix) && suffix.equals(shownSuffix))
+        if (fittedLabel.equals(shownLabel) && prefix.equals(shownPrefix) && suffix.equals(shownSuffix))
             return;
 
-        shownLabel = label;
+        shownLabel = fittedLabel;
         shownPrefix = prefix;
         shownSuffix = suffix;
-        text.setText(prefix + label + suffix);
+        text.setText(prefix + fittedLabel + suffix);
+    }
+
+    // Measured at each display, so that a font loaded, a size or a style changed is seen; made again only then
+    private void fitLabel() {
+        ETextOverflow overflow = style.textOverflow();
+        if (overflow == ETextOverflow.VISIBLE) {
+            fittedLabel = label;
+            fittedOverflow = overflow;
+            return;
+        }
+
+        float labelWidth = text.measureWidth(label);
+        // What the sizes were added with may have rounded a label that fits exactly (the rows of a TextMenu)
+        float room = labelRoom() * 1.0001f;
+        if (label.equals(fittedFrom) && labelWidth == fittedFromWidth && room == fittedRoom
+                && overflow == fittedOverflow)
+            return;
+
+        fittedFrom = label;
+        fittedFromWidth = labelWidth;
+        fittedRoom = room;
+        fittedOverflow = overflow;
+        fittedLabel = label;
+        fittedWidth = labelWidth;
+        if (labelWidth <= room)
+            return;
+
+        if (overflow == ETextOverflow.ELLIPSIS)
+            fittedLabel = TextWrap.Ellipsize(label, room, text::measureWidth);
+        else
+            // The space left at the end of a broken line would move its center
+            fittedLabel = SPACES_BEFORE_BREAK.matcher(TextWrap.Wrap(label, room, text::measureWidth))
+                    .replaceAll("\n");
+        fittedWidth = 0;
+        for (String line : fittedLabel.split("\n"))
+            fittedWidth = Math.max(fittedWidth, text.measureWidth(line));
+    }
+
+    // The width the label has in the content, whatever the state
+    private float labelRoom() {
+        float room = width - style.paddingLeft() - style.paddingRight() - BesideIcon(style, icon() != null)
+                - room(iconBefore) - room(iconAfter) - decorationWidth();
+        return Math.max(0, room);
+    }
+
+    // What the icon of the style takes in the width of the text, its gap included
+    static float BesideIcon(ButtonStyle style, boolean hasIcon) {
+        boolean beside = style.iconPlace() == EIconPlace.LEFT || style.iconPlace() == EIconPlace.RIGHT;
+        return hasIcon && beside ? style.iconWidth() + style.iconGap() : 0;
     }
 
     // The point of the box of the text placed by textAnchor, and its lines, on the side of the style
@@ -161,23 +221,24 @@ public final class Button extends GUI {
         iconAfter = icon == null ? null : new SideIcon(icon, width, height);
     }
 
-    // The width of the text and of the icons against it, whatever the state
+    // The width of the text, whole, and of the icons against it, whatever the state
     float contentWidth() {
-        return room(iconBefore) + textWidth() + room(iconAfter);
+        // An empty label makes no text
+        float labelWidth = label.isEmpty() ? 0 : text().measureWidth(label) + decorationWidth();
+        return room(iconBefore) + labelWidth + room(iconAfter);
     }
 
-    // With the widest decoration: nothing moves with the selection
-    private float textWidth() {
+    // The widest decoration: nothing moves with the selection
+    private float decorationWidth() {
         // An empty label is not decorated
         if (label.isEmpty())
             return 0;
 
-        Text measured = text();
         float decoration = 0;
         for (EGUIState state : STATES)
-            decoration = Math.max(decoration, measured.measureWidth(style.textPrefix(state))
-                    + measured.measureWidth(style.textSuffix(state)));
-        return measured.measureWidth(label) + decoration;
+            decoration = Math.max(decoration, text.measureWidth(style.textPrefix(state))
+                    + text.measureWidth(style.textSuffix(state)));
+        return decoration;
     }
 
     // What an icon takes beside the text, its gap included
@@ -259,8 +320,9 @@ public final class Button extends GUI {
         if (icon != null) {
             float iconWidth = Math.min(style.iconWidth(), contentWidth);
             float iconHeight = Math.min(style.iconHeight(), contentHeight);
-            float iconX = alone ? left + (contentWidth - iconWidth) * 0.5f : left;
-            icon.draw(camera, iconX, top + (contentHeight - iconHeight) * 0.5f, iconWidth, iconHeight, state);
+            float iconY = style.iconPlace() == EIconPlace.ABOVE ? top : top + (contentHeight - iconHeight) * 0.5f;
+            icon.draw(camera, left + (contentWidth - iconWidth) * iconSide(style), iconY, iconWidth, iconHeight,
+                    state);
         }
         text();
         decorateText();
@@ -284,12 +346,29 @@ public final class Button extends GUI {
         text.display();
     }
 
+    // Where the icon is in the width left beside it: 0 at the left, 1 at the right
+    static float iconSide(ButtonStyle style) {
+        switch (style.iconPlace()) {
+            case LEFT:
+                return 0f;
+            case RIGHT:
+                return 1f;
+            case ABOVE:
+                if (style.textAlign() == ETextAlignment.Left)
+                    return 0f;
+                return style.textAlign() == ETextAlignment.Right ? 1f : 0.5f;
+            default:
+                return 0.5f;
+        }
+    }
+
     // The icons and the text are one block, placed as the text alone would be: layout, the point of the text alone,
     // becomes the one of the text in the block
     private void displaySideIcons(Camera2D camera, EGUIState state) {
         ETextAlignment align = style.textAlign();
         float before = room(iconBefore), after = room(iconAfter);
-        float blockWidth = before + textWidth() + after;
+        float shown = fittedOverflow == ETextOverflow.VISIBLE ? text.measureWidth(label) : fittedWidth;
+        float blockWidth = before + shown + decorationWidth() + after;
         float left = layout.x;
         if (align == ETextAlignment.Right)
             left -= blockWidth;
@@ -313,15 +392,19 @@ public final class Button extends GUI {
         icon.drawing.draw(camera, left, layout.y - icon.height * 0.5f, icon.width, icon.height, state);
     }
 
-    // The point of the text (textReference) in the content after the icon at its left (if any): the middle of its left
-    // or right side, or its center
+    // The point of the text (textReference) in the content beside or under the icon (if any): the middle of its left or
+    // right side, or its center
     static void textAnchor(Vector2f into, ButtonStyle style, boolean hasIcon, float x, float y, float width,
                            float height) {
         float left = x + style.paddingLeft();
         float right = x + width - style.paddingRight();
-        if (hasIcon && style.iconPlace() == EIconPlace.LEFT)
-            left += style.iconWidth() + style.iconGap();
         float top = y + style.paddingTop(), bottom = y + height - style.paddingBottom();
+        if (style.iconPlace() == EIconPlace.RIGHT)
+            right -= BesideIcon(style, hasIcon);
+        else
+            left += BesideIcon(style, hasIcon);
+        if (hasIcon && style.iconPlace() == EIconPlace.ABOVE)
+            top += style.iconHeight() + style.iconGap();
         right = Math.max(left, right);
         float anchorX;
         switch (style.textAlign()) {

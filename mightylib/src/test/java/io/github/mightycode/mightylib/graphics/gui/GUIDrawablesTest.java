@@ -210,6 +210,34 @@ class GUIDrawablesTest {
     }
 
     @Test
+    void theTextIsBesideOrUnderTheIcon() {
+        Vector2f center = new Vector2f();
+        // An icon of 16, 4 before the text, a padding of 4: the content is 14 to 106, 24 to 56
+        ButtonStyle style = new ButtonStyle().setIcon(new ColorDrawable(RED)).setIconPlace(EIconPlace.RIGHT);
+        Button.textAnchor(center, style, true, 10, 20, 100, 40);
+        assertEquals(new Vector2f(50, 40), center);
+        assertEquals(1f, Button.iconSide(style));
+        assertEquals(20f, Button.BesideIcon(style, true));
+
+        style.setIconPlace(EIconPlace.ABOVE);
+        Button.textAnchor(center, style, true, 10, 20, 100, 40);
+        assertEquals(new Vector2f(60, 50), center);
+        assertEquals(0f, Button.BesideIcon(style, true), "all the width to the text");
+
+        // On the side of the text
+        assertEquals(0.5f, Button.iconSide(style));
+        assertEquals(0f, Button.iconSide(style.setTextAlign(ETextAlignment.Left)));
+        assertEquals(1f, Button.iconSide(style.setTextAlign(ETextAlignment.Right)));
+
+        // Without icon, the place says nothing
+        Button.textAnchor(center, style.setTextAlign(ETextAlignment.Center), false, 10, 20, 100, 40);
+        assertEquals(new Vector2f(60, 40), center);
+        style.setIconPlace(EIconPlace.RIGHT);
+        Button.textAnchor(center, style, false, 10, 20, 100, 40);
+        assertEquals(new Vector2f(60, 40), center);
+    }
+
+    @Test
     void aTextIsPlacedAgainstTheSideOfItsStyle() {
         Vector2f anchor = new Vector2f();
         ButtonStyle style = new ButtonStyle().setPadding(5, 4, 7, 4);
