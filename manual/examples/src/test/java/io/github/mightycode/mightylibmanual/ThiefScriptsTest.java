@@ -10,11 +10,14 @@ import io.github.mightycode.mightylib.test.TestEngine;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 // The thief declared in Lua, without window: its body made from its script, it turns back at the wall; the player
-// that runs into it is stopped, the thief walks through the player
+// that runs into it is stopped, the thief walks through the player; the plate declared in Lua, pressed once by several
+// entities and released by the last one, also when they disappear on it
 class ThiefScriptsTest {
     private static final float TICK = 1 / 60f;
 
@@ -59,6 +62,46 @@ class ThiefScriptsTest {
                 physics.unregister();
             });
             assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
+
+    @Test
+    void thePlateIsReleasedByTheLastOne() {
+        try (TestEngine engine = MightyTest.headless(ThiefScripts.config()
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            engine.run(() -> engine.resources().loadBatch("thief"));
+            engine.loadUntilDone();
+            engine.run(() -> {
+                ArcadeWorld2D physics = new ArcadeWorld2D("thief").setPixelsPerUnit(16);
+                EntityWorld world = ThiefScripts.room(physics);
+                List<Object> told = new ArrayList<>();
+                world.signals().subscribe("plate", (topic, value, sender) -> told.add(value));
+                Entity plate = ThiefScripts.plate(world, 10);
+                Entity player = ThiefScripts.player(world, physics, 9.5f);
+                Entity other = ThiefScripts.player(world, physics, 10.5f);
+                world.update(0);
+                assertFalse(plate.component(ScriptComponent.class).isDisabled(),
+                        plate.component(ScriptComponent.class).failure());
+                tick(physics, world);
+                assertEquals(List.of(true), told, "pressed once by two");
+
+                // Both disappear at the same tick: released once
+                player.removeFromWorld();
+                other.removeFromWorld();
+                tick(physics, world);
+                assertEquals(List.of(true, false), told);
+                world.clear();
+                world.unregister();
+                physics.unregister();
+            });
+            assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
+
+    private static void tick(ArcadeWorld2D physics, EntityWorld world) {
+        for (int i = 0; i < 2; ++i) {
+            physics.step(TICK);
+            world.update(TICK);
         }
     }
 }

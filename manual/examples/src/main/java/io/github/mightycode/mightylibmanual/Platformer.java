@@ -13,9 +13,11 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeRayHit;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeRouteMover;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeZone;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeZoneListener;
 import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -154,6 +156,22 @@ public class Platformer extends Scene {
         if (hit.body() != null && hit.body().role() == EArcadeRole.ACTOR)
             hit.body().setVelocity(4, -6);
         return hit.distance();
+    }
+    // @end
+
+    // @start region=zone
+    /** The exit of the room, 2 x 3 tiles on the floor against the right wall: the player that enters it leaves. */
+    static ArcadeZone createExit(ArcadeWorld2D world, ArcadeBody player, Runnable leave) {
+        return world.createZone(COLUMNS - 3, ROWS - 4f, 2, 3)
+                .setName("exit")
+                .setListener(new IArcadeZoneListener() {
+                    @Override
+                    public void onZoneEnter(ArcadeZone zone, ArcadeBody body) {
+                        // A crate pushed into the exit enters it too: it is an actor
+                        if (body == player)
+                            leave.run();
+                    }
+                });
     }
     // @end
 
