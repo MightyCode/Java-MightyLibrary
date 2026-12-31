@@ -64,19 +64,34 @@ class SoundVariantsTest {
 
     // ---- The draw ----
 
-    private static List<SoundDescription.Variant> variants(SoundDescription.Builder builder) {
-        return builder.build().variants();
+    // The names drawn and heard, one after the other
+    private static List<String> drawn(SoundDescription description, SoundHistory history, int count) {
+        SoundDraw draw = new SoundDraw(new Random(3));
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < count; ++i) {
+            int index = draw.variant(description, history);
+            history.heard(description, index, draw.run());
+            names.add(description.variants().get(index).name());
+        }
+        return names;
+    }
+
+    private static SoundDescription ordered(ESoundOrder order, String... names) {
+        SoundDescription.Builder builder = SoundDescription.builder().order(order);
+        for (String name : names)
+            builder.variant(name);
+        return builder.build();
     }
 
     @Test
     void theVariantsAreDrawnByTheirWeights() {
         SoundDraw draw = new SoundDraw(new Random(3));
-        List<SoundDescription.Variant> variants = variants(SoundDescription.builder()
-                .variant("a").variant("b").variantWeight(2).variant("c").variantWeight(5));
+        SoundDescription description = SoundDescription.builder()
+                .variant("a").variant("b").variantWeight(2).variant("c").variantWeight(5).build();
         int[] counts = new int[3];
         int draws = 40_000;
         for (int i = 0; i < draws; ++i)
-            ++counts[draw.variant(variants, null)];
+            ++counts[draw.variant(description, new SoundHistory())];
         assertEquals(1 / 8f, counts[0] / (float) draws, 0.01f);
         assertEquals(2 / 8f, counts[1] / (float) draws, 0.01f);
         assertEquals(5 / 8f, counts[2] / (float) draws, 0.01f);
@@ -84,13 +99,11 @@ class SoundVariantsTest {
 
     @Test
     void theLastVariantIsNotDrawnAgain() {
-        SoundDraw draw = new SoundDraw(new Random(3));
-        List<SoundDescription.Variant> variants = variants(SoundDescription.builder()
-                .variant("a").variant("b").variantWeight(100).variant("c"));
+        SoundDescription description = SoundDescription.builder()
+                .variant("a").variant("b").variantWeight(100).variant("c").build();
         Set<String> drawn = new HashSet<>();
         String last = null;
-        for (int i = 0; i < 1000; ++i) {
-            String name = variants.get(draw.variant(variants, last)).name();
+        for (String name : drawn(description, new SoundHistory(), 1000)) {
             assertNotEquals(last, name);
             drawn.add(name);
             last = name;
@@ -100,10 +113,56 @@ class SoundVariantsTest {
 
     @Test
     void aSoundOfASingleVariantPlaysItAgain() {
-        SoundDraw draw = new SoundDraw(new Random(3));
-        assertEquals(0, draw.variant(variants(SoundDescription.builder().variant("a")), "a"));
-        int same = draw.variant(variants(SoundDescription.builder().variant("a").variant("a")), "a");
-        assertTrue(same == 0 || same == 1, "the same sound twice");
+        for (ESoundOrder order : ESoundOrder.values()) {
+            assertEquals(List.of("a", "a", "a"), drawn(ordered(order, "a"), new SoundHistory(), 3), "" + order);
+            assertEquals(List.of("a", "a", "a"), drawn(ordered(order, "a", "a"), new SoundHistory(), 3),
+                    order + ", the same sound twice");
+        }
+    }
+
+    @Test
+    void aSequenceFollowsItsListAndStartsAgain() {
+        SoundDescription clock = ordered(ESoundOrder.SEQUENCE, "tic", "tac", "tic", "toc");
+        assertEquals(List.of("tic", "tac", "tic", "toc", "tic", "tac"), drawn(clock, new SoundHistory(), 6));
+    }
+
+    @Test
+    void aSequenceGoesOnInANewVersionOfItsDescription() {
+        SoundHistory history = new SoundHistory();
+        drawn(ordered(ESoundOrder.SEQUENCE, "a", "b", "c"), history, 2);
+        assertEquals(List.of("d", "c", "a"),
+                drawn(ordered(ESoundOrder.SEQUENCE, "c", "a", "b", "d"), history, 3), "b moved");
+        assertEquals(List.of("e", "f"), drawn(ordered(ESoundOrder.SEQUENCE, "e", "f"), history, 2), "a is gone");
+        assertEquals(List.of("f"), drawn(ordered(ESoundOrder.SEQUENCE, "f"), history, 1), "a shorter list");
+    }
+
+    @Test
+    void aShuffleHearsEachVariantOncePerRound() {
+        SoundDescription description = SoundDescription.builder().order(ESoundOrder.SHUFFLE)
+                .variant("a").variant("b").variantWeight(50).variant("c").variant("d").build();
+        List<String> names = drawn(description, new SoundHistory(), 400);
+        Set<List<String>> rounds = new HashSet<>();
+        int startedByB = 0;
+        for (int i = 0; i < names.size(); i += 4) {
+            List<String> round = names.subList(i, i + 4);
+            assertEquals(Set.of("a", "b", "c", "d"), new HashSet<>(round));
+            if (i > 0)
+                assertNotEquals(names.get(i - 1), names.get(i), "round " + i / 4);
+            rounds.add(round);
+            if (round.get(0).equals("b"))
+                ++startedByB;
+        }
+        assertTrue(rounds.size() > 4, "not always the same round");
+        assertTrue(startedByB > 80, "the weights count within a round: " + startedByB);
+    }
+
+    @Test
+    void aShuffleStartsANewRoundInANewVersionOfItsDescription() {
+        SoundHistory history = new SoundHistory();
+        String last = drawn(ordered(ESoundOrder.SHUFFLE, "a", "b", "c"), history, 1).get(0);
+        List<String> round = drawn(ordered(ESoundOrder.SHUFFLE, "a", "b", "c"), history, 3);
+        assertEquals(Set.of("a", "b", "c"), new HashSet<>(round));
+        assertNotEquals(last, round.get(0));
     }
 
     @Test
@@ -165,9 +224,32 @@ class SoundVariantsTest {
         return drawn;
     }
 
-    // Whatever was heard before the seed: the last variant is forgotten with it
+    @Test
+    void everyLaunchOfTheSoundSharesItsSequence() throws IOException {
+        open("{\"variants\": [\"short\", \"second\", \"long\"], \"order\": \"sequence\"}", 4);
+        assertEquals(List.of(SHORT, SECOND, LONG, SHORT), draws(4));
+        service.playOnce(bench.data("step"));
+        bench.tick(TICK);
+        assertEquals(List.of(LONG), draws(1), "the second one played once");
+    }
+
+    // Two launches in a tick, then one too soon: what is not heard does not take a place in the sequence
+    @Test
+    void aLaunchHeldBackDoesNotMoveTheSequence() throws IOException {
+        open("{\"variants\": [\"short\", \"second\", \"long\"], \"order\": \"sequence\", \"minInterval\": 1}", 4);
+        ISound first = service.play(settings("step"));
+        ISound held = service.play(settings("step").volume(0.5f));
+        bench.tick(TICK);
+        assertEquals(SHORT, first.variant());
+        assertEquals(ESoundState.ENDED, held.state());
+        assertEquals(ESoundState.ENDED, played(settings("step")).state(), "too soon");
+        bench.tick(1);
+        assertEquals(SECOND, played(settings("step")).variant());
+    }
+
+    // Whatever was heard before the seed: the last variant is forgotten with it, and the place in a round or a sequence
     @ParameterizedTest
-    @ValueSource(strings = {"", ", \"minInterval\": 0.001"})
+    @ValueSource(strings = {"", ", \"minInterval\": 0.001", ", \"order\": \"shuffle\"", ", \"order\": \"sequence\""})
     void theSameSeedGivesTheSameVariants(String interval) throws IOException {
         open("{\"variants\": [\"short\", \"second\", \"long\"]" + interval + "}", 1);
         for (int seed = 0; seed < 20; ++seed) {
@@ -189,12 +271,17 @@ class SoundVariantsTest {
     @Test
     void aVariantOfAPreviousRunDoesNotReplaceTheLastOne() {
         SoundHistory history = new SoundHistory();
-        history.heard("a", 1);
+        SoundDescription description = ordered(ESoundOrder.SHUFFLE, "a", "b", "c");
+        history.heard(description, 0, 1);
         assertEquals("a", history.lastVariant(1));
         assertNull(history.lastVariant(2));
-        history.heard("b", 2);
-        history.heard("a", 1);
+        assertFalse(history.isInRound(description, 0, 2));
+        history.heard(description, 1, 2);
+        history.heard(description, 0, 1);
         assertEquals("b", history.lastVariant(2));
+        assertEquals(1, history.lastIndex(description, 2));
+        assertFalse(history.isInRound(description, 0, 2));
+        assertTrue(history.isInRound(description, 1, 2));
     }
 
     @Test
@@ -302,6 +389,24 @@ class SoundVariantsTest {
         assertEquals(ESoundPriority.NORMAL, plain.priority());
         assertEquals(VIEW_WIDTH, plain.range());
         assertEquals(0, plain.fullVolumeRadius());
+    }
+
+    // At 5 of a range of 20, a quarter of the way: 3 / 4 of the volume in a straight line, 9 / 16 with the quadratic one
+    @Test
+    void theDescriptionGivesTheFalloffAndThePanWidth() throws IOException {
+        open("{\"variants\": [\"long\"], \"range\": 20, \"falloff\": \"quadratic\", \"panWidth\": 10}", 4);
+        ISound sound = played(new SoundSettings("step").position(5, 0));
+        assertEquals(9 / 16f, sound.distanceVolume(), 1e-5f);
+        assertEquals(0.5f * service.getPanStrength(), sound.pan(), 1e-5f);
+
+        ISound given = played(new SoundSettings("step").position(5, 0).falloff(ISoundFalloff.LINEAR).panWidth(5));
+        assertEquals(3 / 4f, given.distanceVolume(), 1e-5f);
+        assertEquals(service.getPanStrength(), given.pan(), 1e-5f);
+
+        sound.setFalloff(ISoundFalloff.LINEAR).setPanWidth(20);
+        bench.tick(TICK);
+        assertEquals(3 / 4f, sound.distanceVolume(), 1e-5f);
+        assertEquals(service.getPanStrength() / 4, sound.pan(), 1e-5f);
     }
 
     @Test

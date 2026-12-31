@@ -27,8 +27,9 @@ final class PlayedSound implements ISound {
     SoundHistory history;
     // Drawn from the description, once per launch; null before, and for an audio file
     private SoundData variant;
+    private int variantIndex;
     // The run of the generator it was drawn in (SoundDraw.run)
-    int drawnRun;
+    private int drawnRun;
     // Where the volume and the pitch drawn are in their ranges, from 0 to 1, then what they multiply
     private float volumePart;
     private float pitchPart;
@@ -79,7 +80,8 @@ final class PlayedSound implements ISound {
     private float panWidth;
     private float fullVolumeRadius;
     private boolean fullVolumeRadiusChosen;
-    ISoundFalloff falloff = ISoundFalloff.LINEAR;
+    // Null: not given
+    private ISoundFalloff falloff;
     // Placed: who hears it, null once its scene ended (it stays as its last tick heard it)
     SoundListener listener;
     // At the last tick, from the listener to the nearest point of the sound; the side is before the strength of the pan
@@ -184,6 +186,7 @@ final class PlayedSound implements ISound {
         panWidth = 0;
         fullVolumeRadius = 0;
         fullVolumeRadiusChosen = false;
+        falloff = null;
     }
 
     private void set(String node, ESoundPriority priority, float volume, float pitch, boolean loop) {
@@ -225,15 +228,21 @@ final class PlayedSound implements ISound {
     SoundData variant(SoundDraw draw) {
         if (variant == null) {
             drawnRun = draw.run();
-            int index = draw.variant(description.variants(), history.lastVariant(drawnRun));
+            int index = draw.variant(description, history);
             // A launch that may be held back is not heard yet: it counts once it is accepted
             if (alwaysStarts() || started || description.minInterval() == 0)
-                history.heard(description.variants().get(index).name(), drawnRun);
+                history.heard(description, index, drawnRun);
             volumePart = draw.part();
             pitchPart = draw.part();
             keepVariant(index);
         }
         return variant;
+    }
+
+    // Its launch, that could be held back, is accepted
+    void countVariant() {
+        if (variant != null)
+            history.heard(description, variantIndex, drawnRun);
     }
 
     // The same draw in a new version of its description; its variant may be there no more: another one is drawn
@@ -252,6 +261,7 @@ final class PlayedSound implements ISound {
     private void keepVariant(int index) {
         SoundDescription.Variant drawn = description.variants().get(index);
         variant = data.variants().get(index);
+        variantIndex = index;
         drawnVolume = drawn.volume()
                 * SoundDraw.Between(description.minVolume(), description.maxVolume(), volumePart);
         drawnPitch = drawn.pitch() * SoundDraw.Between(description.minPitch(), description.maxPitch(), pitchPart);
@@ -312,7 +322,15 @@ final class PlayedSound implements ISound {
 
     // From the listener to the sound, along x, at which it is the most on its side
     float panWidth() {
-        return panWidth > 0 ? panWidth : viewWidth / 2;
+        if (panWidth > 0)
+            return panWidth;
+        return description != null && description.panWidth() > 0 ? description.panWidth() : viewWidth / 2;
+    }
+
+    ISoundFalloff falloff() {
+        if (falloff != null)
+            return falloff;
+        return description != null && description.falloff() != null ? description.falloff() : ISoundFalloff.LINEAR;
     }
 
     @Override

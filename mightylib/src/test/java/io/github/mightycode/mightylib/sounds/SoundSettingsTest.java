@@ -19,7 +19,7 @@ class SoundSettingsTest {
         assertEquals(0, settings.height(), "a point");
         assertEquals(0, settings.range(), "from the view");
         assertEquals(0, settings.panWidth(), "from the view");
-        assertSame(ISoundFalloff.LINEAR, settings.falloff());
+        assertNull(settings.falloff());
         assertEquals(0, settings.delay());
         assertEquals(0, settings.startAt());
         assertNull(settings.priority(), "not given");
