@@ -143,19 +143,27 @@ several recordings and what is drawn at each launch:
 
 [[example:step.sound]]
 
-You play its name, `step`, as any sound: the code does not change when a sound gets variants. The same variant is never
-drawn twice in a row. The draws come from a stream of their own ([Random draws](random.md)): a sound never changes the
+You play its name, `step`, as any sound: the code does not change when a sound gets variants. The draws come from a stream of their own ([Random draws](random.md)): a sound never changes the
 game.
 
 | Field | Effect |
 |---|---|
 | `variants` | the sounds to draw from, required; `{"name", "weight", "volume", "pitch"}` to set one of them |
+| `order` | which variant comes next: `random`, `sequence` or `shuffle`, see below |
 | `volume`, `pitch` | a number, or `[min, max]` drawn at each launch; they multiply the ones of the launch |
-| `node`, `priority`, `range`, `fullVolumeRadius` | what a launch that does not give them takes |
+| `node`, `priority`, `range`, `fullVolumeRadius`, `panWidth` | what a launch that does not give them takes |
+| `falloff` | the same, `linear` or `quadratic` |
 | `maxVoices` | how many of this sound are heard at once: twenty coins picked up together are not twenty times louder |
 | `minInterval` | the seconds between two launches: a sound launched sooner is not played, unless it loops |
 
-A file only fills an object that your code can build:
+The [[api:ESoundOrder|order]] is shared by everything that plays this name:
+
+- `random`, the default one, draws by the weights, and never the same variant twice in a row.
+- `shuffle` plays every variant once before any comes back: with a few recordings, none seems to be missing or to come
+  too often.
+- `sequence` follows the list, then starts again: the tick and the tock of a clock. The weights do not count.
+
+A file only fills an object that your code can build, where `falloff` also takes a curve of yours:
 
 [[example:HarborSounds#description]]
 

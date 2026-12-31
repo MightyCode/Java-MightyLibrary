@@ -32,10 +32,9 @@ Priorité, en tête de chaque ligne (donnée à l'écriture, revue quand le syst
 - **[2]** **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
 - **[3]** **Périphérique d'un jeu et première sortie** : l'attente d'une sortie (`LateSoundDevice`) est celle du service du moteur ; un jeu qui enveloppe lui-même `OpenALSoundDevice.Open()` (guide « Sounds », `MeteredSound`) reste muet si aucune sortie n'existe au lancement. Cible : une ouverture publique qui attend, si un jeu le demande.
 - **[3]** **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
-- **[3]** **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
 - **[3]** **Description d'un son** (`.sound`) : un mod la remplace en entier, il n'y ajoute pas une variante.
 - **[3]** **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
-- **[3]** **Courbe de volume, largeur du panoramique et côté donné** : absents de la description, donnés par l'appel seul.
+- **[3]** **Côté donné** (`pan`) : absent de la description, donné par l'appel seul.
 - **[3]** **Description ajoutée pendant le jeu** à côté d'un audio de même nom déjà connu : prise au redémarrage.
 - **[3]** **Variante choisie selon une surface ou un paramètre** : absente ; contournement : le jeu choisit le nom du son.
 - **[3]** **Variante nommée avec son extension** (`"jump.wav"`, à côté de `jump.sound`) : un mod qui remplace cet audio par un autre format (`jump.ogg`) en change le nom, la variante est alors inconnue. Contournement : nommer l'audio autrement que la description.
