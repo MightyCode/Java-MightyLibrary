@@ -136,3 +136,25 @@ Aucune. Seul l'échec de l'essai (étape 2) redonne une décision à l'utilisate
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/light-virtual-pixels`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** : les quatre étapes, un commit chacune (`fc5a9b7c7` caméra en paramètre, `9acd9d735` image collée au monde, `a4811311a` lueur dans l'air, `a7959cf5a` mesures et documents). L'essai de l'étape 2 a réussi : une vue avancée d'un pixel de la fenêtre donne la même image décalée d'un pixel, exactement. Le repli (décision 1) n'a pas servi.
+
+**Écarts au plan**
+- **Lueur, tolérance de deux niveaux en `LINEAR`** au lieu d'un, sur 3 ou 4 pixels où deux lueurs se superposent : en dessin direct, la carte arrondit la surface sRGB à chaque lumière, l'image une seule fois. Une seule lueur est identique au pixel ; en `GAMMA`, un niveau au plus.
+- **Lueur posée par `FullScreenPass`**, pas par un rectangle de la caméra d'écran ; son shader n'écrit rien là où rien n'éclaire (`discard`).
+- **`utils/lightPixel.glsl`** en plus : la lecture au pixel de la lumière, commune à `light2D.glsl` et à `airLight2DF.glsl`. Un uniform `Vector2i` s'envoie maintenant par `ShaderValue` (`Shader.sendValue`).
+- **Place ramenée au pixel de la surface** quand elle en est à moins de 1/64 de pixel virtuel (`LightGrid`) : les matrices en flottants donnaient un décalage inexact aux facteurs 3 et 5.
+- **Mesures** faites par un banc hors du dépôt : l'écran branché (1920 × 1080) ne contient pas `k` = 4 ou 5, la taille a donc été donnée au moteur sans agrandir la fenêtre ; la surface a bien la taille voulue.
+
+**Coût** (RTX 4080 Super, vue 480 × 270, 8 lumières à ombres) : image de lumière 0,075 ms à `k` = 2, 4 et 5, contre 0,074 réglage éteint ; `drawAir()` 0,046 à 0,053 ms, contre 0,031.
+
+**Vérifié, sur `a7959cf5a`**
+- `mvn -o -q test` : 8 277 tests, aucun échec, 34 ignorés ; références d'images inchangées.
+- `python tools/manual.py build` : anglais et français construits.
+- `scenario.py`, scène `Lighting2D` (zones `shadows` et `glow`), réglage éteint et allumé : aucune erreur ni avertissement, mais `k` = 1 sur cet écran. Relancé avec une taille virtuelle de 960 × 540 (modification locale de `Main`, annulée) : `k` = 2, image de 962 × 542, lueur mesurée, aucune erreur ; captures de la zone `shadows` éteint et allumé de même aspect, décor plus fin.
+
+**À vérifier à la main** (le mouvement n'a été vu que par les tests)
+- Scène `Lighting2D` dans une fenêtre d'au moins 2560 × 1440 (`window mode borderless`), `window scale integer` puis `window surface window` ; `?window` doit donner `surfaceScale` 2. Sur un écran de 1920 × 1080, `k` reste à 1 et rien ne se voit : ajouter `.setVirtualSize(960, 540)` dans `Main.createBaseConfig`, le temps de l'essai.
+- `zone shadows`, caméra déplacée lentement : les blocs de lumière et le bord des ombres ne glissent pas sur le décor. L'ombre de la plateforme mobile peut avancer par pixels virtuels (`limites.md`).
+- `zone glow`, G : même aspect qu'avec `window surface virtual`.
