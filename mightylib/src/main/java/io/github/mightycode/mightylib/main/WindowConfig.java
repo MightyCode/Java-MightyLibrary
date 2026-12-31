@@ -16,6 +16,8 @@ public final class WindowConfig {
     private Vector2i virtualSize;
     // Null: the default of the project (EngineConfig.setScaleMode)
     private EScaleMode scaleMode;
+    // Null: the default of the project (EngineConfig.setSurfaceResolution)
+    private ESurfaceResolution surfaceResolution;
     private Color4f borderColor = new Color4f(0, 0, 0, 1);
 
     // Empty: those of the project (EngineConfig.setIconName)
@@ -89,6 +91,15 @@ public final class WindowConfig {
         return this;
     }
 
+    /**
+     * How fine the surface of the virtual scene is; null (the default) for the default of the project
+     * (EngineConfig.setSurfaceResolution).
+     */
+    public WindowConfig setSurfaceResolution(ESurfaceResolution surfaceResolution) {
+        this.surfaceResolution = surfaceResolution;
+        return this;
+    }
+
     /** The color of the window around the image of the virtual scene, black by default (a copy is kept). */
     public WindowConfig setBorderColor(Color4f borderColor) {
         this.borderColor = borderColor.copy();
@@ -145,6 +156,9 @@ public final class WindowConfig {
     // Null when not given: the default of the project
     public EScaleMode getScaleMode() { return scaleMode; }
 
+    // Null when not given: the default of the project
+    public ESurfaceResolution getSurfaceResolution() { return surfaceResolution; }
+
     // A copy
     public Color4f getBorderColor() { return borderColor.copy(); }
 
@@ -173,13 +187,14 @@ public final class WindowConfig {
 
     // The display may differ from the asked one (ContextManager.allowedDisplay)
     WindowCreationInfo toCreationInfo(long parentWindowId, DisplaySettings display, EScaleMode defaultScaleMode,
-                                      Icon[] projectIcons) {
+                                      ESurfaceResolution defaultSurfaceResolution, Icon[] projectIcons) {
         WindowCreationInfo info = new WindowCreationInfo();
         info.Display = display.copy();
         info.Position = position;
         info.Maximized = maximized;
         info.VirtualSize = getVirtualSize();
         info.ScaleMode = scaleMode != null ? scaleMode : defaultScaleMode;
+        info.SurfaceResolution = surfaceResolution != null ? surfaceResolution : defaultSurfaceResolution;
         info.BorderColor = getBorderColor();
         info.WindowName = title;
         info.Icons = icons.length > 0 ? icons.clone() : projectIcons;

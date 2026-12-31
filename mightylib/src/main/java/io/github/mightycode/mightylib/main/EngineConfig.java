@@ -59,6 +59,7 @@ public final class EngineConfig {
     // Null: the size of the window when it is created
     private Vector2i virtualSize;
     private EScaleMode scaleMode = EScaleMode.FIT;
+    private ESurfaceResolution surfaceResolution = ESurfaceResolution.VIRTUAL;
     private float pixelsPerUnit = 1f;
 
     private static final String DEFAULT_PROJECT_NAME = "MightyLibrary";
@@ -219,6 +220,16 @@ public final class EngineConfig {
      */
     public EngineConfig setScaleMode(EScaleMode scaleMode) {
         this.scaleMode = Objects.requireNonNull(scaleMode, "scale mode");
+        return this;
+    }
+
+    /**
+     * How fine the surface of the virtual scene is, for every window whose configuration gives none
+     * (WindowConfig.setSurfaceResolution); VIRTUAL by default. WINDOW scrolls a pixel art game by window pixels; it only
+     * acts with {@link EScaleMode#INTEGER}.
+     */
+    public EngineConfig setSurfaceResolution(ESurfaceResolution surfaceResolution) {
+        this.surfaceResolution = Objects.requireNonNull(surfaceResolution, "surface resolution");
         return this;
     }
 
@@ -877,6 +888,7 @@ public final class EngineConfig {
     // Null when not given: the size of the window when it is created
     public Vector2i getVirtualSize() { return virtualSize != null ? new Vector2i(virtualSize) : null; }
     public EScaleMode getScaleMode() { return scaleMode; }
+    public ESurfaceResolution getSurfaceResolution() { return surfaceResolution; }
     public float getPixelsPerUnit() { return pixelsPerUnit; }
     public String getProjectName() { return projectName; }
 

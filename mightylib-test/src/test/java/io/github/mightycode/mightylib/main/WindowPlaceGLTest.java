@@ -127,7 +127,7 @@ class WindowPlaceGLTest {
 
         // The window of the next run
         WindowCreationInfo info = new WindowConfig("next").setPosition(next.launchPosition()).setMaximized(true)
-                .toCreationInfo(0, launched, EScaleMode.FIT, new Icon[0]);
+                .toCreationInfo(0, launched, EScaleMode.FIT, ESurfaceResolution.VIRTUAL, new Icon[0]);
         Window created = new Window(info, engine);
         GLContext previous = GLContext.currentOrNull();
         created.createNewWindow(engine.contexts().rootGLContext());

@@ -85,6 +85,8 @@ public final class Window {
         info.virtualRatio = (float) info.virtualSize.x / (float) info.virtualSize.y;
         if (wci.ScaleMode != null)
             info.scaleMode = wci.ScaleMode;
+        if (wci.SurfaceResolution != null)
+            info.surfaceResolution = wci.SurfaceResolution;
         if (wci.BorderColor != null)
             info.borderColor.set(wci.BorderColor);
         info.updateImage();
@@ -674,6 +676,11 @@ public final class Window {
     public void setScaleMode(EScaleMode mode){
         info.scaleMode = Objects.requireNonNull(mode, "scale mode");
         info.updateImage();
+    }
+
+    /** How fine the surface of the virtual scene is, from the next frame. */
+    public void setSurfaceResolution(ESurfaceResolution resolution){
+        info.surfaceResolution = Objects.requireNonNull(resolution, "surface resolution");
     }
 
     /** The color of the window around the image of the virtual scene (copied). */

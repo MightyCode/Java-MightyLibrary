@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import org.joml.Vector2f;
@@ -66,6 +67,15 @@ class TestCamerasTest {
         } finally {
             follow.unload();
         }
+    }
+
+    @Test
+    void aLargerWindowKeepsTheVirtualSize() {
+        Camera2D camera = TestCameras.camera2D(480, 270, EScaleMode.INTEGER, 5, ESurfaceResolution.WINDOW);
+
+        assertEquals(480f, camera.getViewWidth(), EPSILON);
+        assertThrows(IllegalArgumentException.class,
+                () -> TestCameras.camera2D(480, 270, EScaleMode.INTEGER, 0, ESurfaceResolution.WINDOW));
     }
 
     @Test

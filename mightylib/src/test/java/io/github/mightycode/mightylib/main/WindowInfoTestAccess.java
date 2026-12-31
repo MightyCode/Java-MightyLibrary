@@ -17,6 +17,10 @@ public final class WindowInfoTestAccess {
         info.updateImage();
     }
 
+    public static void setSurfaceResolution(WindowInfo info, ESurfaceResolution resolution) {
+        info.surfaceResolution = resolution;
+    }
+
     public static void setScaleMode(WindowInfo info, EScaleMode mode) {
         info.scaleMode = mode;
         info.updateImage();
