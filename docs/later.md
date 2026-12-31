@@ -53,7 +53,7 @@ Le jeu, projet Maven séparé (`C:\Autres\Projet\historia-vision-stone`, module 
 - **Unités** : mètres des corps rigides (Box2D : objets mobiles de 0,1 à 10 m), propres à chaque monde comme le PPU de l'arcade (`ArcadeWorld2D.setPixelsPerUnit`) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet).
 - Interface `IPhysicsWorld2D` et injection d'un autre monde : à concevoir avec cette seconde implémentation (l'arcade est la première : `physics/arcade`).
 - **Compatibilité 3D** : interfaces (monde, corps, requêtes, événements) prêtes pour un monde 3D (ex. Jolt) sans changer l'API des entités et scripts ; rien en 3D maintenant.
-- Limites liées (`limites.md`) : « Physique arcade » (friction, masses, pentes, zones de déclenchement, interpolation du rendu).
+- Limites liées (`limites.md`) : « Physique arcade » (friction, masses, pentes, interpolation du rendu).
 
 ## Manuel : pages des systèmes existants et générateur
 - Rendu 2D, ressources, scènes (les arguments déclarés `SceneArguments` et la commande `scene` ; la vie d'une scène est dans `concepts/scene-life-cycle.md`), entrées, commandes… : en anglais, la traduction française en lot avant la version publiée (dont les pages `getting-started/test-your-game.md` et `concepts/index.md`, en retard sur l'anglaise, et les guides `pixel-perfect-display.md`, `arcade-physics.md` et `follow-camera.md` et la page `concepts/scene-life-cycle.md`, les guides `svg-drawings.md` et `svg-buttons.md`, sans traduction).
