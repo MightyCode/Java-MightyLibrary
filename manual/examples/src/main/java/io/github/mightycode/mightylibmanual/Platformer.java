@@ -194,6 +194,17 @@ public class Platformer extends Scene {
     }
     // @end
 
+    // @start region=runner-camera
+    /** The same camera for a runner: it shows what comes, and a jump on the spot does not move it. */
+    static FollowCamera2DComponent followRunner(Camera2D camera, ArcadeBody player) {
+        return followPlayer(camera, player)
+                // Where the player would be in 0.4 s at this speed, in width only
+                .setLookahead(0.4f, 0)
+                // In the air the height of the camera waits for the landing, in the middle 60 % of the view
+                .setVerticalLock(player::isOnGround, 0.6f);
+    }
+    // @end
+
     @Override
     public void launch(String[] args) {
         // Its camera2D() already counts 16 pixels per unit, the value of the project

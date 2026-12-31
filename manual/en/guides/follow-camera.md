@@ -51,13 +51,28 @@ this tick, never the one of the tick before. It counts in the units of its camer
    ([Random draws](random.md)); `new FollowCamera2DComponent(camera, random)` takes another generator. A camera that
    follows nothing is shaken by a `ShakeCamera2DComponent` added to the scene.
 
-[[api:FollowCamera2DComponent#snapToTarget|snapToTarget()]] jumps to the target at once, without smoothing nor dead
-zone: at the start of a level, when the player appears again, when the camera changes room.
+[[api:FollowCamera2DComponent#snapToTarget|snapToTarget()]] jumps to the target at once, without smoothing, dead zone,
+lookahead nor vertical lock: at the start of a level, when the player appears again, when the camera changes room.
 
 The camera moves by the fixed duration of a tick at the pace of the game clock: the same step at each tick at the
 normal speed (a long tick too), a shorter one in a slow motion; in a pause or a freeze it holds, and its shake with it.
 A world that has its own clock (a child clock, paused alone) gives it with
 [[api:FollowCamera2DComponent#setClock|setClock]]; the real clock keeps the camera going in a pause.
+
+## Look ahead, and leave the jumps alone
+
+Two more settings, off by default, for a player that runs and jumps:
+
+[[example:Platformer#runner-camera]]
+
+- [[api:FollowCamera2DComponent#setLookahead|setLookahead]] aims the point the target would reach in this time at its
+  speed: the faster it goes, the more the view shows what comes, up to a quarter of the view. The camera comes back on
+  the target when it stops. [[api:FollowCamera2DComponent#setLookaheadSmoothing|setLookaheadSmoothing]] is the time a
+  change takes, half a second by default: a player that turns back does not throw the view on the other side.
+- [[api:FollowCamera2DComponent#setVerticalLock|setVerticalLock]] keeps the height of the camera while the target is in
+  the air, and goes to the new one at the landing: give the camera a vertical smoothing, or it jumps there. The second
+  value is the part of the view the jump stays in. A target that leaves it, by a high jump or a long fall, is followed
+  again.
 
 ## Why the gap is rounded
 
@@ -77,7 +92,7 @@ Its settings are [tweakable values](tweak-values.md) of the group `follow_camera
 
 | Command | Effect |
 |---|---|
-| `tweak list follow_camera` | `smoothing`, `dead_zone`, `offset`, `bounds` |
+| `tweak list follow_camera` | `smoothing`, `dead_zone`, `offset`, `lookahead`, `vertical_lock`, `bounds`… |
 | `tweak set follow_camera.smoothing 0.3 0.3` | another smoothing, used at the next tick |
 | `tweak set follow_camera.bounds false` | the bounds you gave are ignored |
 | `?camera <name>` | the object `follow`: point aimed, goal, center, gap in pixels, settings, bounds |

@@ -107,6 +107,23 @@ class FollowCamera2DInterpolationTest {
         assertFalse(camera.isDrawnPosition(), "unloaded: the view of the position kept");
     }
 
+    // At a steady speed the camera is ahead by the same gap: on the target drawn plus this gap, in the frames too. In
+    // the air the height does not move between the ticks either
+    @Test
+    void aheadOfItsTargetTheCameraFollowsTheTargetDrawn() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(target)
+                .setLookahead(10f * time.fixedDeltaTime(), 0f).setLookaheadSmoothing(0f)
+                .setVerticalLock(() -> false, 1f).snapToTarget();
+        for (int i = 0; i < 2; ++i) {
+            point.add(0.25f, -0.5f);
+            tick(follow);
+        }
+        drawnPoint.set(15.3f, 7.7f);
+        frame(0.2f);
+        assertVector(15.3f + 2.5f, 8.4375f, drawn());
+        follow.unload();
+    }
+
     // Smoothed: the gap to the target changes at each tick, the camera goes from its last center shown to this one
     @Test
     void smoothedTheCameraGoesBetweenItsLastTwoCenters() {

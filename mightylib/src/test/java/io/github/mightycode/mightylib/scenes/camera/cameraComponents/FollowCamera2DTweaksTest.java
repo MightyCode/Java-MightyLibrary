@@ -48,10 +48,13 @@ class FollowCamera2DTweaksTest {
     @Test
     void theDefaultsAreTheSettingsOfTheGame() {
         FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setSmoothing(0.15f, 0.3f)
-                .setDeadZone(0.25f, 0.5f).setOffset(0f, -2f);
+                .setDeadZone(0.25f, 0.5f).setOffset(0f, -2f).setLookahead(0.4f, 0f).setVerticalLock(() -> true, 0.5f);
         assertEquals("0.15 0.3", tweak("smoothing").defaultText());
         assertEquals("0.25 0.5", tweak("dead_zone").defaultText());
         assertEquals("0 -2", tweak("offset").defaultText());
+        assertEquals("0.4 0", tweak("lookahead").defaultText());
+        assertEquals("0.5", tweak("lookahead_smoothing").defaultText());
+        assertEquals("0.5", tweak("vertical_lock").defaultText());
         assertEquals("true", tweak("bounds").defaultText());
         assertTrue(follow.tweaks().isListed());
 
