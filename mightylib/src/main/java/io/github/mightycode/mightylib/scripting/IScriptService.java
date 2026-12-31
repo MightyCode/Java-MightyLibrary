@@ -60,6 +60,16 @@ public interface IScriptService extends IEngineService {
      */
     String symbolName(int symbol);
 
+    /**
+     * Why the last call of a script that failed did: the message logged with it, the file, the line and the reason
+     * on its first line, the stack of the script below. Read it right after a call that returned false, to show it
+     * to a person; a later success does not clear it. {@code null} before any failure, and for a service that does
+     * not keep it.
+     */
+    default String lastError() {
+        return null;
+    }
+
     /** The bytes the state of the script language holds. 0 when no script runs. */
     long memoryBytes();
 

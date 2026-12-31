@@ -7,6 +7,8 @@ import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.IScriptService;
+import io.github.mightycode.mightylib.scripting.NoScriptService;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -53,6 +55,21 @@ class ScriptFunctionsTest {
         IScriptFunction run = Run(service, source);
         List<LogEntry> errors = ErrorsOf(() -> assertTrue(run.invoke()));
         assertTrue(errors.isEmpty(), errors.toString());
+    }
+
+    @Test
+    void theContractGivesTheMessageOfTheLastFailure() {
+        service = ScriptTesting.Open();
+        IScriptService contract = service;
+        assertNull(contract.lastError(), "nothing failed yet");
+        String logged = failure("return { run = function() local none = nil; return none.field end }");
+        assertEquals(logged, contract.lastError());
+        assertTrue(logged.contains("attempt to index a nil value"), logged);
+        // Kept by a call that succeeds
+        runs("return { run = function() end }");
+        assertEquals(logged, contract.lastError());
+
+        assertNull(new NoScriptService("test").lastError());
     }
 
     @Test
