@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static io.github.mightycode.mightylib.physics.CollisionCategories.ACTOR_BIT;
@@ -193,6 +194,61 @@ class ScriptZoneTest {
     private void reload(String script) throws Exception {
         write(script);
         fixture.reload("z");
+    }
+
+    // The sight of an enemy: declared with its body, it follows it to the end of the step, after a reload too
+    @Test
+    void besideADeclaredBody() throws Exception {
+        String sight = "{ box = { 8, 0, 20, 8 } }, body = { gravity = 0, %s }";
+        write(Version("1", String.format(sight, "")));
+        fixture = new ScriptedWorldFixture(folder, registry -> { });
+        fixture.world.setPhysics(physics);
+        Entity enemy = plate("z");
+        assertNotNull(enemy.component(ArcadeZoneComponent.class), fixture.errors());
+        body("a", EArcadeRole.ACTOR, 40);
+        assertEquals("", tick(enemy));
+        bodyOf(enemy).setVelocity(60 * 13, 0);
+        assertEquals("1+a;", tick(enemy));
+        assertSame(bodyOf(enemy), enemy.component(ArcadeZoneComponent.class).zone().attachedTo());
+
+        bodyOf(enemy).setVelocity(0, 0);
+        reload(Version("2", String.format(sight, "pushable = true")));
+        fixture.world.update(TICK);
+        assertEquals("", tick(enemy));
+        assertSame(bodyOf(enemy), enemy.component(ArcadeZoneComponent.class).zone().attachedTo());
+        bodyOf(enemy).setPosition(100, 0);
+        assertEquals("2-a;", tick(enemy));
+    }
+
+    // Seen by a zone updated after it, an entity whose reload makes its body again did not leave
+    @Test
+    void anEntityWhoseBodyIsMadeAgainNeverLeft() throws Exception {
+        write("local Z = {} Z.components = { body = { gravity = 0 } } return Z");
+        fixture = new ScriptedWorldFixture(folder, registry -> { });
+        fixture.world.setPhysics(physics);
+        Entity walker = plate("z");
+        List<String> events = new ArrayList<>();
+        Entity owner = new Entity("zone").setBox(0, 0, 50, 8);
+        ArcadeZoneComponent zone = owner.add(new ArcadeZoneComponent());
+        zone.setListener(new IZoneListener() {
+            @Override
+            public void onZoneEnter(Entity other) { events.add("+"); }
+
+            @Override
+            public void onZoneExit(Entity other) { events.add("-"); }
+        });
+        fixture.world.add(owner);
+        physics.step(TICK);
+        fixture.world.update(TICK);
+        ArcadeBody first = bodyOf(walker);
+        reload("local Z = {} Z.components = { body = { gravity = 0, pushable = true } } return Z");
+        for (int i = 0; i < 3; ++i) {
+            physics.step(TICK);
+            fixture.world.update(TICK);
+        }
+        assertNotSame(first, bodyOf(walker), fixture.errors());
+        assertEquals(List.of("+"), events);
+        assertEquals(List.of(walker), zone.entities());
     }
 
     @Test

@@ -107,6 +107,62 @@ class EntityZoneTest {
     }
 
     @Test
+    void severalExitsAreTakenOutOneAtATime() {
+        ArcadeZoneComponent zone = zone(0, 50);
+        Entity a = actor("a", 0);
+        Entity b = actor("b", 20);
+        tick();
+        zone.setListener(new IZoneListener() {
+            @Override
+            public void onZoneExit(Entity other) { events.add(other.name() + zone.entities().size()); }
+        });
+        world.remove(a);
+        world.remove(b);
+        assertEquals(List.of("a1", "b0"), tick());
+    }
+
+    @Test
+    void aBodyPutBackBeforeAStepNeverLeft() {
+        ArcadeZoneComponent zone = zone(0, 50);
+        Entity a = actor("a", 0);
+        tick();
+        a.component(ArcadeBodyComponent.class).setSolid(false).setSolid(true);
+        assertEquals(List.of(), update());
+        assertEquals(List.of(a), zone.entities());
+        assertEquals(List.of(), tick());
+
+        // Its body made again, elsewhere: the next step knows
+        a.remove(a.component(ArcadeBodyComponent.class));
+        a.setPosition(500, 0);
+        a.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
+        assertEquals(List.of(), update());
+        assertEquals(List.of("-a"), tick());
+
+        // A zone disabled empties whatever the body
+        a.component(ArcadeBodyComponent.class).body().setPosition(0, 0);
+        assertEquals(List.of("+a"), tick());
+        a.component(ArcadeBodyComponent.class).setSolid(false).setSolid(true);
+        zone.setEnabled(false);
+        assertEquals(List.of("-a"), update());
+    }
+
+    @Test
+    void aListenerThatThrowsTakesItsEntityOut() {
+        ArcadeZoneComponent zone = zone(0, 50);
+        Entity owner = zone.entity();
+        actor("a", 0);
+        zone.setListener(new IZoneListener() {
+            @Override
+            public void onZoneEnter(Entity other) { throw new IllegalStateException("enter"); }
+        });
+        tick();
+        assertFalse(owner.isInWorld());
+        tick();
+        assertTrue(physics.zones().isEmpty());
+        assertTrue(zone.entities().isEmpty());
+    }
+
+    @Test
     void anObjectPickedUpThenPutDown() {
         zone(0, 50);
         Entity a = actor("a", 0);

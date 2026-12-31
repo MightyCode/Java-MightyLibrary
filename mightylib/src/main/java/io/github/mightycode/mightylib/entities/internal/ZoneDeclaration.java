@@ -39,9 +39,11 @@ final class ZoneDeclaration {
 
         scripting.component(ArcadeZoneComponent.class, "zone")
                 .function("entities", ScriptSignature.of("The entities in the zone, in the order they entered: those "
-                                + "told by onZoneEnter and not by onZoneExit").returns("entities", EScriptType.ENTITIES),
+                                + "told by onZoneEnter and not by onZoneExit, without those gone from their world")
+                                .returns("entities", EScriptType.ENTITIES),
                         (zone, call) -> ScriptComponent.results(call, zone.entities()))
-                .function("count", ScriptSignature.of("The number of entities in the zone")
+                .function("count", ScriptSignature.of("The number of entities in the zone: one that has just "
+                                + "disappeared counts until its onZoneExit")
                                 .returns("count", EScriptType.INTEGER),
                         (zone, call) -> call.result(zone.entities().size()))
                 .function("contains", ScriptSignature.of("Whether this entity is in the zone")

@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeZone;
+import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,7 +15,8 @@ import java.util.List;
  * Gives its entity a zone of the arcade physics, that notices the entities in it and blocks nothing (a trap, the exit
  * of a room, a pressure plate, the sight of an enemy): in the physics world of its world
  * ({@link EntityWorld#setPhysics}) while the entity is in it. It notices the entities by their bodies
- * ({@link ArcadeBodyComponent}), the actors by default ({@link #setDetects}), never its own entity.
+ * ({@link ArcadeBodyComponent}), the actors by default ({@link #setDetects}), never its own entity nor the solid the
+ * body of its entity is attached to ({@link ArcadeBody#attachTo}).
  * <p>
  * The zone is the box of the entity, or a box of its own ({@link #setBox}). It follows the body of the entity to the
  * end of each step; without a body in the physics world, it is where the entity was at the end of the last
@@ -127,7 +129,8 @@ public final class ArcadeZoneComponent extends EntityComponent {
 
     /**
      * The entities whose entry was told and not the exit, with or without listener, in the order they entered
-     * (read-only view, that changes at the updates of the entity).
+     * (read-only view, that changes at the updates of the entity). One that has just left its world stays there until
+     * its exit is told ({@link Entity#isInWorld()}).
      */
     public List<Entity> entities() {
         return toldView;
@@ -209,15 +212,18 @@ public final class ArcadeZoneComponent extends EntityComponent {
         int current = stay;
         try {
             findPresent();
-            takeExits();
-            for (int i = 0; i < changed.size() && isStaying(current); ++i)
+            findExits();
+            for (int i = 0; i < changed.size() && isStaying(current); ++i) {
+                // One at a time: those whose exit is not told yet are still in entities()
+                told.remove(changed.get(i));
                 tellExit(changed.get(i), current);
+            }
             if (!isStaying(current))
                 return;
 
             // Read again: an exit may have changed anything
             findPresent();
-            takeEntries();
+            findEntries();
             for (int i = 0; i < changed.size() && isStaying(current); ++i) {
                 Entity other = changed.get(i);
                 if (i == 0 || isPresent(other)) {
@@ -280,24 +286,26 @@ public final class ArcadeZoneComponent extends EntityComponent {
         return owner instanceof Entity && owner != entity() && ((Entity) owner).isInWorld();
     }
 
-    // Moves the entities told and no longer present to the changed ones
-    private void takeExits() {
+    private void findExits() {
         changed.clear();
         mark(present);
-        int kept = 0;
         for (int i = 0; i < told.size(); ++i) {
             Entity other = told.get(i);
-            if (other.zoneMark() == this)
-                told.set(kept++, other);
-            else
+            if (other.zoneMark() != this && !(enabled && isBodyUnread(other)))
                 changed.add(other);
         }
-        for (int i = told.size() - 1; i >= kept; --i)
-            told.remove(i);
         unmark(present);
     }
 
-    private void takeEntries() {
+    // Its body was made again or put back since the last step (its script reloaded, an object put down): not known to
+    // be out
+    private boolean isBodyUnread(Entity other) {
+        ArcadeBodyComponent component = other.isInWorld() ? other.component(ArcadeBodyComponent.class) : null;
+        ArcadeBody body = component == null ? null : component.body();
+        return body != null && body.world() == zone.world() && PhysicsAccess.arcadeWorld().isUnreadByZones(body);
+    }
+
+    private void findEntries() {
         changed.clear();
         mark(told);
         for (int i = 0; i < present.size(); ++i) {
