@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
-import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.IInputs;
 import io.github.mightycode.mightylib.inputs.InputAction;
@@ -33,7 +32,6 @@ import java.util.function.Consumer;
 public final class TextMenu {
     // The rows by default, in lines of the font
     private static final float DEFAULT_SPACING = 1.5f;
-    private static final EGUIState[] STATES = EGUIState.values();
 
     private final WindowContext context;
     private final Camera2D camera;
@@ -251,7 +249,8 @@ public final class TextMenu {
 
     /**
      * The size of the rows, where the mouse selects them, in units of the camera. 0 for a size by default: the width of
-     * the widest label shown, with its decoration and the padding of the style, and the height of the spacing.
+     * the widest label shown, with its decoration, its icons and the padding of the style, and the height of the
+     * spacing.
      */
     public TextMenu setRowSize(float width, float height) {
         rowWidth = Math.max(0, width);
@@ -356,14 +355,8 @@ public final class TextMenu {
     private float widestRow() {
         float widest = 0;
         for (TextMenuEntry entry : entries) {
-            if (!entry.isVisible())
-                continue;
-            Text text = entry.button().text();
-            float decoration = 0;
-            for (EGUIState state : STATES)
-                decoration = Math.max(decoration, text.measureWidth(style.textPrefix(state))
-                        + text.measureWidth(style.textSuffix(state)));
-            widest = Math.max(widest, text.measureWidth(entry.label()) + decoration);
+            if (entry.isVisible())
+                widest = Math.max(widest, entry.button().contentWidth());
         }
 
         if (style.icon() != null && style.iconPlace() == EIconPlace.LEFT)
@@ -401,7 +394,10 @@ public final class TextMenu {
         group.display();
     }
 
-    /** Unloads the texts and the style by default; a style given stays (its owner unloads it), as the sounds. */
+    /**
+     * Unloads the texts and the style by default; a style given stays (its owner unloads it), as the icons of the
+     * entries and the sounds.
+     */
     public void unload() {
         group.unload();
         if (ownStyle != null)

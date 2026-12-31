@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.IGUIDrawable;
 import io.github.mightycode.mightylib.graphics.gui.TextMenu;
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
@@ -16,6 +17,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -446,6 +448,107 @@ class TextMenuGLTest {
             assertPointed(fixture, X + padded + 2f, 0, false);
             fixture.in(() -> runner.captureDrawing(menu::display));
         });
+    }
+
+    // Draws nothing: where it was asked to, the last time
+    private static final class Picture implements IGUIDrawable {
+        float x, y, width, height;
+        EGUIState state;
+        boolean unloaded;
+
+        @Override
+        public void draw(Camera2D camera, float x, float y, float width, float height, EGUIState state) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+            this.state = state;
+        }
+
+        @Override
+        public void unload() {
+            unloaded = true;
+        }
+
+        void assertAt(float left, EGUIState expected) {
+            assertEquals(left, x, 0.01f);
+            assertEquals(Y - height * 0.5f, y, 0.01f, "in the middle of the row");
+            assertEquals(expected, state);
+        }
+    }
+
+    @Test
+    void thePicturesOfAnEntryStayAgainstItsText(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            TextMenu menu = fixture.menu.setRowSize(0, 0).setFontSize(20f).setAlignment(ETextAlignment.Left);
+            fixture.options.setVisible(false);
+            fixture.quit.setLabel("Q");
+            float text = widthOf(fixture, "> Play <"), gap = menu.style().iconGap();
+            Picture star = new Picture(), lock = new Picture();
+            assertSame(fixture.play, fixture.play.setIconAfter(star, 12, 14));
+
+            // At the same place whether the entry is selected or not, in its state
+            fixture.update();
+            fixture.in(() -> runner.captureDrawing(menu::display));
+            star.assertAt(X + text + gap, EGUIState.HOVERED);
+            assertEquals(12, star.width);
+            assertEquals(14, star.height);
+            menu.select(fixture.quit);
+            fixture.update();
+            fixture.in(() -> runner.captureDrawing(menu::display));
+            star.assertAt(X + text + gap, EGUIState.NORMAL);
+
+            // The row goes to its end
+            assertPointed(fixture, X + text + gap + 10f, 0, true);
+            assertPointed(fixture, X + text + gap + 14f, 0, false);
+
+            // Both, by alignment: one block with the text, that starts after the first one
+            fixture.play.setIconBefore(lock, 20, 10);
+            float block = 20 + gap + text + gap + 12;
+            fixture.play.setEnabled(false);
+            fixture.update();
+            CapturedImage[] image = new CapturedImage[1];
+            fixture.in(() -> image[0] = runner.captureDrawing(menu::display).image());
+            lock.assertAt(X, EGUIState.DISABLED);
+            star.assertAt(X + block - 12, EGUIState.DISABLED);
+            int first = firstColumn(image[0]);
+            assertTrue(first >= X + 20 + gap - 1 && first < X + 20 + gap + 6, "the text at " + first);
+
+            menu.setAlignment(ETextAlignment.Right);
+            fixture.in(() -> runner.captureDrawing(menu::display));
+            lock.assertAt(X - block, EGUIState.DISABLED);
+            star.assertAt(X - 12, EGUIState.DISABLED);
+            menu.setAlignment(ETextAlignment.Center);
+            fixture.in(() -> runner.captureDrawing(menu::display));
+            lock.assertAt(X - block * 0.5f, EGUIState.DISABLED);
+            star.assertAt(X + block * 0.5f - 12, EGUIState.DISABLED);
+
+            // Alone, without label nor gap; then taken away
+            fixture.play.setLabel("").setIconBefore(null, 0, 0);
+            fixture.in(() -> runner.captureDrawing(menu::display));
+            star.assertAt(X - 6, EGUIState.DISABLED);
+            fixture.play.setIconAfter(null, 0, 0);
+            star.state = null;
+            fixture.in(() -> runner.captureDrawing(menu::display));
+            assertNull(star.state);
+
+            assertThrows(IllegalArgumentException.class, () -> fixture.play.setIconAfter(star, -1, 5));
+            fixture.play.setIconAfter(star, 12, 14);
+            fixture.in(fixture::unload);
+            assertFalse(star.unloaded, "it belongs to the game");
+        });
+    }
+
+    // The first column of the first row where something is drawn
+    private static int firstColumn(CapturedImage image) {
+        int background = image.rgb(5, 5);
+        for (int x = 0; x < image.width(); ++x) {
+            for (int y = Math.round(Y - SPACING / 2); y < Y + SPACING / 2; ++y) {
+                if (image.rgb(x, y) != background)
+                    return x;
+            }
+        }
+        return -1;
     }
 
     private static float widthOf(Fixture fixture, String text) {
