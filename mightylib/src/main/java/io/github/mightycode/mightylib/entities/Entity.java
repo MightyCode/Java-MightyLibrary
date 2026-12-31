@@ -115,6 +115,8 @@ public class Entity {
     // Its handle for the scripts of its engine (ScriptHandles), 0 for none; the scripts that gave it, null for none
     private long scriptHandle;
     private EntityScripts scripts;
+    // The zone comparing its lists of entities now (ArcadeZoneComponent), null otherwise
+    private Object zoneMark;
     // Order of the addition in its world: the order of the update and of the draws of equal layer and depth
     private long order;
 
@@ -1024,6 +1026,14 @@ public class Entity {
 
     final void setWorld(EntityWorld world) {
         this.world = world;
+    }
+
+    final Object zoneMark() {
+        return zoneMark;
+    }
+
+    final void setZoneMark(Object zoneMark) {
+        this.zoneMark = zoneMark;
     }
 
     final int place() {

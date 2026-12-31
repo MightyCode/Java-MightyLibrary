@@ -121,6 +121,8 @@ public final class EntityWorld {
     // The cutout zones of the scene, and the zones carried by the entities of the world (Cutout2DComponent)
     private CutoutSet2D cutouts;
     private final List<Cutout2DComponent> cutoutComponents = new ArrayList<>();
+    // The zones of the physics carried by the entities of the world (ArcadeZoneComponent)
+    private final List<ArcadeZoneComponent> zoneComponents = new ArrayList<>();
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -761,8 +763,9 @@ public final class EntityWorld {
     }
 
     /**
-     * The physics world of the bodies the entities declare themselves (the scripts' {@code components}), set by the
-     * scene; {@code null} until then: a body declared without one is an error of its script.
+     * The physics world of the bodies the entities declare themselves (the scripts' {@code components}) and of their
+     * zones ({@link ArcadeZoneComponent}), set by the scene; {@code null} until then: a body declared without one is
+     * an error of its script.
      */
     public ArcadeWorld2D physics() {
         return physics;
@@ -847,6 +850,15 @@ public final class EntityWorld {
     void removeCutout(Cutout2DComponent component) {
         cutoutComponents.remove(component);
         component.joinSet(null);
+    }
+
+    // A zone of the physics carried by an entity (ArcadeZoneComponent.onAdded)
+    void addZone(ArcadeZoneComponent component) {
+        zoneComponents.add(component);
+    }
+
+    void removeZone(ArcadeZoneComponent component) {
+        zoneComponents.remove(component);
     }
 
     // The lights carried by its entities, in its lighting or waiting for one (tests)
@@ -1357,7 +1369,7 @@ public final class EntityWorld {
                     fail(component.entity(), component + ".update", e);
                 }
             }
-            placeCutouts();
+            placeZones();
         } finally {
             passing = false;
         }
@@ -1369,7 +1381,7 @@ public final class EntityWorld {
                 CombatAccess.combat().resolve(combat, seconds);
             signals.deliver();
             // The signals may have moved entities
-            placeCutouts();
+            placeZones();
         } finally {
             passing = false;
         }
@@ -1384,9 +1396,17 @@ public final class EntityWorld {
     }
 
     // Every carried zone at the final place of its entity: its carrier may be updated after it, or it may be inactive
-    private void placeCutouts() {
+    private void placeZones() {
         for (int i = 0; i < cutoutComponents.size(); ++i) {
             Cutout2DComponent component = cutoutComponents.get(i);
+            try {
+                component.place();
+            } catch (RuntimeException e) {
+                fail(component.entity(), component + ".place", e);
+            }
+        }
+        for (int i = 0; i < zoneComponents.size(); ++i) {
+            ArcadeZoneComponent component = zoneComponents.get(i);
             try {
                 component.place();
             } catch (RuntimeException e) {
