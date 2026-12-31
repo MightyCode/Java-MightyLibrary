@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.scenes.camera;
 
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WindowInfoTestAccess;
 import org.joml.Matrix4f;
@@ -9,8 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The rounding of the position of a 2D camera to the virtual pixel: in the view only, at a step of
-// 1 / (pixels per unit x zoom), AUTO following the scale mode of the window, the rotation never rounded
+// The rounding of the position of a 2D camera to the pixel of the surface (the virtual pixel by default): in the view
+// only, at a step of 1 / (pixels per unit x zoom x surface scale), AUTO following the scale mode of the window, the
+// rotation never rounded
 class Camera2DPixelSnapTest {
     private static final float EPSILON = 1e-4f;
 
@@ -76,6 +78,49 @@ class Camera2DPixelSnapTest {
 
         camera.setPixelSnap(EPixelSnap.OFF);
         assertEquals(-0.3f, pixelsX(camera), EPSILON);
+    }
+
+    @Test
+    void aSurfaceAsFineAsTheWindowRoundsToTheWindowPixel() {
+        Camera2D camera = new Camera2D(WindowInfoTestAccess.createFine(480, 270, 5), new Vector2f());
+        camera.setPixelsPerUnit(16);
+        camera.setZoomReference(new Vector2f(0, 0));
+        assertEquals(80f, camera.getSurfacePixelsPerUnitX(), EPSILON);
+
+        for (float zoom : new float[]{1f, 1.5f, 2f}) {
+            camera.setZoomLevel(zoom);
+            assertEquals(80f * zoom, camera.getSurfacePixelsPerUnitY(), EPSILON);
+            boolean between = false;
+            for (int step = 0; step < 200; ++step) {
+                float x = step * 0.0131f;
+                camera.setX(x);
+                assertWhole(pixelsX(camera) * 5f);
+                assertEquals(-x * 16f * zoom, pixelsX(camera), 0.1f + EPSILON);
+                between |= Math.abs(pixelsX(camera) - Math.round(pixelsX(camera))) > 0.1f;
+            }
+            assertTrue(between, "the view is also between two virtual pixels");
+        }
+
+        // The mouse stays in virtual pixels, a point drawn is on the same grid
+        camera.setZoomLevel(1f);
+        camera.setX(1f / 80f);
+        assertEquals(10f + 1f / 5f, camera.screenToWorld(10f, 0f, new Vector2f()).x * 16f, EPSILON);
+        assertEquals(3f / 80f, camera.snapToPixel(new Vector2f(0.04f, 0f)).x, 1e-6f);
+    }
+
+    @Test
+    void theViewIsRoundedAgainWhenTheSurfaceChanges() {
+        for (EPixelSnap snap : new EPixelSnap[]{EPixelSnap.AUTO, EPixelSnap.ON}) {
+            WindowInfo info = WindowInfoTestAccess.createFine(480, 270, 5);
+            Camera2D camera = new Camera2D(info, new Vector2f(0.3f, 0f));
+            camera.setPixelSnap(snap);
+            assertEquals(-0.4f, pixelsX(camera), EPSILON);
+
+            WindowInfoTestAccess.setSize(info, 960, 540);
+            assertEquals(-0.5f, pixelsX(camera), EPSILON);
+            WindowInfoTestAccess.setSurfaceResolution(info, ESurfaceResolution.VIRTUAL);
+            assertEquals(0f, pixelsX(camera), EPSILON);
+        }
     }
 
     @Test

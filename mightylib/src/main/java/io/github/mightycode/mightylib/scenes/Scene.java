@@ -596,7 +596,6 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         clearScissor();
         if (onSurface) {
             scRenderer.bindFrameBuff();
-            mainContext.getWindow().setVirtualViewport();
         } else {
             GLContext.current().bindWindowFramebuffer();
             mainContext.getWindow().setRealViewport();
@@ -848,6 +847,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // Draw on the virtual scene (createVirtualSceneBindable), at its resolution
     protected final void setVirtualScene(){
+        // Before those who read the size of the surface
+        scRenderer.followWindow();
         // The cutout image, then the light image, once per frame, read by the draws of the surface
         if (cutout2D != null)
             CutoutAccess.cutout().frameStarted(cutout2D);
@@ -856,7 +857,6 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         if (screenEffects2D != null)
             ScreenEffectAccess.effects().surfaceStarting(screenEffects2D);
         scRenderer.bindFrameBuff();
-        mainContext.getWindow().setVirtualViewport();
     }
 
     // Draw on the window again and display the virtual scene on it, scaled
@@ -889,7 +889,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
      */
     protected final void setScissor(int x, int y, int width, int height) {
         GLContext.FlushCurrentDraws(GLContext.CAUSE_SCISSOR);
-        GLContext.currentState().scissor(x, y, width, height);
+        int scale = scRenderer != null ? scRenderer.boundSurfaceScale() : 1;
+        GLContext.currentState().scissor(x * scale, y * scale, width * scale, height * scale);
     }
 
     protected final void clearScissor() {

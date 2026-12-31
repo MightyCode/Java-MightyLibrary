@@ -14,6 +14,8 @@ final class WindowCreationInfo {
     public Vector2i VirtualSize;
     // Null: FIT
     public EScaleMode ScaleMode;
+    // Null: VIRTUAL
+    public ESurfaceResolution SurfaceResolution;
     // Null: black
     public Color4f BorderColor;
     public String WindowName;

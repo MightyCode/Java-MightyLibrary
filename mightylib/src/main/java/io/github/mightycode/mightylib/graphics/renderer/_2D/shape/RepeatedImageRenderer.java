@@ -173,8 +173,9 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
     }
 
     /**
-     * Whether the offset drawn is rounded to the pixel of the image, so that pixel art does not shimmer while it moves:
-     * AUTO, the default, when the camera of the renderer rounds its view.
+     * Whether the offset drawn is rounded, so that pixel art does not shimmer while it moves: AUTO, the default, when the
+     * camera of the renderer rounds its view. To the pixel of the image, or to its part as fine as the surface of the
+     * window with {@code ESurfaceResolution.WINDOW} (a fifth of a pixel in a window 5 times larger).
      */
     public RepeatedImageRenderer setPixelSnap(EPixelSnap pixelSnap) {
         this.pixelSnap = Objects.requireNonNull(pixelSnap, "pixel snap");
@@ -195,6 +196,17 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
         if (pixelSnap != EPixelSnap.AUTO)
             return pixelSnap == EPixelSnap.ON;
         return camera instanceof Camera2D && ((Camera2D) camera).isPixelSnapped();
+    }
+
+    // Steps of the offset drawn per pixel of the image: those of the surface per virtual pixel, 0 when not rounded
+    private int offsetSteps() {
+        if (!isPixelSnapped())
+            return 0;
+        if (!(getCamera() instanceof Camera2D))
+            return 1;
+        Camera2D camera = (Camera2D) getCamera();
+        return Math.max(1, Math.round(camera.getSurfacePixelsPerUnitX()
+                / (camera.getPixelsPerUnit() * camera.getZoomLevelX())));
     }
 
     /** Multiplies the image by this color (sRGB, copied; white: unchanged). */
@@ -240,9 +252,9 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
         // A pixel of the image in the local space
         double pixel = imageScale / (double) imagePixelsPerUnit(image);
         double pixelX = pixel / width, pixelY = pixel / height;
-        boolean snapped = isPixelSnapped();
-        double x = DrawnOffset(scroll != null ? scroll.x() / pixel : offsetX, copyWidth, snapped);
-        double y = DrawnOffset(scroll != null ? scroll.y() / pixel : offsetY, copyHeight, snapped);
+        int steps = offsetSteps();
+        double x = DrawnOffset(scroll != null ? scroll.x() / pixel : offsetX, copyWidth, steps);
+        double y = DrawnOffset(scroll != null ? scroll.y() / pixel : offsetY, copyHeight, steps);
 
         Direction.AnchorOffset(reference, 1f, 1f, corner);
         copies.setRegion(region.x, region.y, region.z, region.w);
@@ -269,9 +281,12 @@ public final class RepeatedImageRenderer extends MeshRenderer implements IFlasha
         return Math.abs(size - whole) < 1e-3 ? whole : size;
     }
 
-    /** The offset drawn along an axis, in pixels, rounded to the pixel when snapped: from 0 to the size of a copy. */
-    static double DrawnOffset(double offset, double copySize, boolean snapped) {
-        double drawn = snapped ? Math.floor(offset + 0.5 + HALF_PIXEL_BIAS) : offset;
+    /**
+     * The offset drawn along an axis, in pixels, from 0 to the size of a copy: rounded to 1 / steps of a pixel, as it is
+     * with 0.
+     */
+    static double DrawnOffset(double offset, double copySize, int steps) {
+        double drawn = steps > 0 ? Math.floor(offset * steps + 0.5 + HALF_PIXEL_BIAS) / steps : offset;
         return drawn - Math.floor(drawn / copySize) * copySize;
     }
 

@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.DisplaySettings;
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowInfo;
@@ -51,6 +52,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_H;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_K;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
@@ -100,6 +102,8 @@ public class PhysicsCrates2D extends Scene {
                         demoHelp.key(GLFW_KEY_L) + " starts again the platform of the route done once",
                         demoHelp.key(GLFW_KEY_M) + " integer / fit scale, " + demoHelp.key(GLFW_KEY_N)
                                 + " rounding of the camera auto / off, " + demoHelp.key(GLFW_KEY_B) + " border color",
+                        demoHelp.key(GLFW_KEY_H) + " scrolls by virtual pixels or by pixels of the window "
+                                + "(the surface of the scene as fine as the window, in integer scale)",
                         demoHelp.key(GLFW_KEY_G) + " draws the follow and the physics",
                         demoHelp.key(GLFW_KEY_V) + " a query box of 3 x 2 units at the mouse: bodies found lit, "
                                 + "outline green when free in the grid, red otherwise")
@@ -108,6 +112,7 @@ public class PhysicsCrates2D extends Scene {
                         "window \"Physics crates\"",
                         "camera follow",
                         "window scale fit",
+                        "window surface window",
                         "tweak list demo:crates",
                         "tweak list follow_camera");
 
@@ -263,23 +268,31 @@ public class PhysicsCrates2D extends Scene {
             }
         }
 
-        // The display at the pixel: scale mode and factor, rounding of the camera, cursor in units or in the borders
+        // The display at the pixel: scale mode and factor, surface and its pixels per virtual pixel, rounding of the
+        // camera and its step, cursor in units or in the borders
         private String displayLine() {
             WindowInfo info = window().getWindow().getInfo();
             Camera2D camera = camera2D();
             MouseManager mouseManager = window().getMouseManager();
-            return String.format(Locale.ROOT, "%s x%.2f   snap %s (%s)   cursor %.2f, %.2f units%s",
+            String step = camera.isPixelSnapped()
+                    ? String.format(Locale.ROOT, "1/%.0f unit", camera.getSurfacePixelsPerUnitX()) : "off";
+            return String.format(Locale.ROOT, "%s x%.2f   surface %s x%d   snap %s (%s)\ncursor %.2f, %.2f units%s",
                     info.getScaleMode().name().toLowerCase(Locale.ROOT), info.getScaleFactor(),
-                    camera.getPixelSnap().name().toLowerCase(Locale.ROOT), camera.isPixelSnapped() ? "on" : "off",
+                    info.getSurfaceResolution().name().toLowerCase(Locale.ROOT), info.getSurfaceScale(),
+                    camera.getPixelSnap().name().toLowerCase(Locale.ROOT), step,
                     mouse.x, mouse.y, mouseManager.isInView() ? "" : " (borders)");
         }
 
-        // M, N and B: the scale mode of the window, the rounding of its camera, the color of its borders
+        // M, H, N and B: the scale mode of the window, its surface, the rounding of its camera, the color of its borders
         private void setDisplay(KeyboardManager keyboard) {
             WindowContext window = window();
             if (keyboard.keyPressed(GLFW_KEY_M))
                 window.setScaleMode(window.getWindow().getInfo().getScaleMode() == EScaleMode.INTEGER
                         ? EScaleMode.FIT : EScaleMode.INTEGER);
+            if (keyboard.keyPressed(GLFW_KEY_H))
+                window.setSurfaceResolution(
+                        window.getWindow().getInfo().getSurfaceResolution() == ESurfaceResolution.VIRTUAL
+                                ? ESurfaceResolution.WINDOW : ESurfaceResolution.VIRTUAL);
             Camera2D camera = camera2D();
             if (keyboard.keyPressed(GLFW_KEY_N))
                 camera.setPixelSnap(camera.getPixelSnap() == EPixelSnap.AUTO ? EPixelSnap.OFF : EPixelSnap.AUTO);

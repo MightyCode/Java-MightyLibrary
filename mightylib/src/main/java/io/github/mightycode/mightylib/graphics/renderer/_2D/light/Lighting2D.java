@@ -26,6 +26,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
+import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -68,7 +69,8 @@ public final class Lighting2D {
     private final IView view;
     // The surface of the view: draws into another target are never lit
     private final FrameBuffer surface;
-    private final FrameBuffer image;
+    // At the virtual size of the view, whatever its surface: made again when that size changes
+    private FrameBuffer image;
 
     private final Color4f ambient = new Color4f(1f, 1f, 1f, 1f);
     // The ambient light decoded to linear: the clear value of the image, and the light of an AMBIENT draw
@@ -78,6 +80,9 @@ public final class Lighting2D {
             ambientLinear);
     private final ShaderValue imageUnitValue = new ShaderValue(ShaderUniforms.LIGHT_IMAGE, Integer.class, IMAGE_UNIT);
     private final ShaderValue ditherValue = new ShaderValue(ShaderUniforms.LIGHT_DITHER, Integer.class, 0);
+    // The pixels of the surface that read one pixel of the image, on each axis
+    private int surfaceScale = 1;
+    private final ShaderValue surfaceScaleValue = new ShaderValue(ShaderUniforms.SURFACE_SCALE, Integer.class, 1);
 
     private Camera2D camera;
     private final LightList lights = new LightList(this);
@@ -136,8 +141,35 @@ public final class Lighting2D {
         this.view = Objects.requireNonNull(view, "view");
         this.surface = Objects.requireNonNull(surface, "surface");
         camera = view.camera2D();
-        image = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
-                surface.getWidth(), surface.getHeight(), IMAGE_FORMAT, false);
+        followView();
+    }
+
+    private boolean hasVirtualSize() {
+        Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
+        return image.getWidth() == size.x && image.getHeight() == size.y;
+    }
+
+    // The size of the image and how much finer the surface is, before each drawing of the image
+    private void followView() {
+        if (image == null || !hasVirtualSize()) {
+            Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
+            if (image != null) {
+                // The draws asked before may read it
+                GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+                image.unload();
+            }
+            image = new FrameBuffer(new BasicBindableObject()
+                    .setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS), size.x, size.y, IMAGE_FORMAT, false);
+        }
+        followSurface();
+    }
+
+    private void followSurface() {
+        int scale = Math.max(1, surface.getWidth() / Math.max(1, image.getWidth()));
+        if (scale != surfaceScale) {
+            surfaceScale = scale;
+            surfaceScaleValue.setObject(scale);
+        }
     }
 
     // ---- Ambient ----
@@ -485,6 +517,7 @@ public final class Lighting2D {
         long start = System.nanoTime();
         // Drawn now: not again at the start of this frame
         drawnFrame = Batches2D.of(view.engine()).frame();
+        followView();
         GLContext context = GLContext.current();
         GLStateCache state = context.state();
         int viewportX = context.viewportX();
@@ -674,7 +707,10 @@ public final class Lighting2D {
             batch.flush();
     }
 
-    /** The light image: linear, RGBA16F, at the size of the surface of the view. */
+    /**
+     * The light image: linear, RGBA16F, at the virtual size of the view. Another object once that size changed: call
+     * this again at each use.
+     */
     public IRenderTextureBindable getImage() {
         return image;
     }
@@ -782,8 +818,11 @@ public final class Lighting2D {
         if (released)
             return;
 
-        if (Batches2D.of(view.engine()).frame() != drawnFrame)
+        // Drawn by the view before its surface followed the window: the image stays right, not how it is read
+        if (Batches2D.of(view.engine()).frame() != drawnFrame || !hasVirtualSize())
             render();
+        else
+            followSurface();
     }
 
     // The clear color drawn over the whole view, lit: the clear is no draw, it would stay in full light
@@ -800,7 +839,8 @@ public final class Lighting2D {
             clearRectangle.setViewCulling(false);
             clearRectangle.setPosition(new Vector2f(0f, 0f));
         }
-        clearRectangle.setSizePix(surface.getWidth(), surface.getHeight());
+        // In virtual pixels, whatever the surface
+        clearRectangle.setSizePix(image.getWidth(), image.getHeight());
         clearColor.set(color[0], color[1], color[2], color[3]);
         clearRectangle.display();
         // Sorted, a draw of a lower layer or state would go under the background: a barrier, as the clear itself
@@ -861,6 +901,7 @@ public final class Lighting2D {
             SendIfPresent(program, imageUnitValue);
             SendIfPresent(program, ambientValue);
             SendIfPresent(program, ditherValue);
+            SendIfPresent(program, surfaceScaleValue);
         }
 
         private boolean readsAmbientImage(int mode) {

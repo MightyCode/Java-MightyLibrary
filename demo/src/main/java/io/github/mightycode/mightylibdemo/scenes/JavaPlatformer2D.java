@@ -9,7 +9,9 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.DisplaySettings;
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.WindowConfig;
+import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -34,10 +36,13 @@ import io.github.mightycode.mightylibdemo.scenes.entities.EntityKind;
 import io.github.mightycode.mightylibdemo.scenes.entities.FrontCover;
 import org.joml.Vector2f;
 
+import java.util.Locale;
+
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_H;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_I;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
@@ -99,8 +104,11 @@ public class JavaPlatformer2D extends Scene {
                                 + " reads its map again (edited in Tiled): the room as it was, on the new map",
                         demoHelp.key(GLFW_KEY_G) + " draws the entities, the bodies and the camera",
                         demoHelp.key(GLFW_KEY_L) + " slow motion (0.25) or back, " + demoHelp.key(GLFW_KEY_I)
-                                + " draws between two ticks or not (the tweak mightylib:render.interpolation)")
+                                + " draws between two ticks or not (the tweak mightylib:render.interpolation)",
+                        demoHelp.key(GLFW_KEY_H) + " scrolls by virtual pixels or by pixels of the window "
+                                + "(the surface of the scene as fine as the window)")
                 .commands("window \"Java platformer\"",
+                        "window surface window",
                         "tweak set mightylib:render.interpolation false",
                         "time scale 0.25",
                         "camera follow",
@@ -254,6 +262,10 @@ public class JavaPlatformer2D extends Scene {
                 if (interpolation instanceof BoolTweak)
                     ((BoolTweak) interpolation).set(!((BoolTweak) interpolation).get());
             }
+            WindowInfo info = window().getWindow().getInfo();
+            if (keyboard.keyPressed(GLFW_KEY_H))
+                window().setSurfaceResolution(info.getSurfaceResolution() == ESurfaceResolution.VIRTUAL
+                        ? ESurfaceResolution.WINDOW : ESurfaceResolution.VIRTUAL);
 
             jumpWaiting |= inputs.inputPressed(ActionId.MOVE_UP_2D) || keyboard.keyPressed(GLFW_KEY_SPACE);
             input.clear()
@@ -272,7 +284,8 @@ public class JavaPlatformer2D extends Scene {
             changeRoom();
             camera.update();
 
-            String text = level.room() + "   gems: " + level.gems();
+            String text = level.room() + "   gems: " + level.gems() + "\nsurface "
+                    + info.getSurfaceResolution().name().toLowerCase(Locale.ROOT) + " x" + info.getSurfaceScale();
             if (!text.equals(statusShown)) {
                 statusShown = text;
                 status.setText(text);

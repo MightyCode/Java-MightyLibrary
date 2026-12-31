@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import org.joml.Vector2f;
@@ -51,6 +52,19 @@ class TestCamerasTest {
     }
 
     @Test
+    void aFineSurfaceRoundsTheViewToTheWindowPixel() {
+        Camera2D camera = TestCameras.camera2D(480, 270, EScaleMode.INTEGER, 5, ESurfaceResolution.WINDOW);
+        camera.setPixelsPerUnit(16f);
+        camera.setPos(2f / 48f, 0f);
+        assertEquals(80f, camera.getSurfacePixelsPerUnitX(), EPSILON);
+        // 3.33 window pixels
+        assertEquals(-3f / 80f, camera.getViewMatrix().m30(), 1e-6f);
+
+        assertEquals(1f, TestCameras.camera2D(480, 270, EScaleMode.INTEGER, 5, ESurfaceResolution.VIRTUAL)
+                .getSurfacePixelsPerUnitX(), EPSILON);
+    }
+
+    @Test
     void aFollowCameraSticksToItsTarget() {
         Camera2D camera = TestCameras.camera2D(480, 270, EScaleMode.INTEGER);
         camera.setPixelsPerUnit(16f);
@@ -66,6 +80,15 @@ class TestCamerasTest {
         } finally {
             follow.unload();
         }
+    }
+
+    @Test
+    void aLargerWindowKeepsTheVirtualSize() {
+        Camera2D camera = TestCameras.camera2D(480, 270, EScaleMode.INTEGER, 5, ESurfaceResolution.WINDOW);
+
+        assertEquals(480f, camera.getViewWidth(), EPSILON);
+        assertThrows(IllegalArgumentException.class,
+                () -> TestCameras.camera2D(480, 270, EScaleMode.INTEGER, 0, ESurfaceResolution.WINDOW));
     }
 
     @Test

@@ -12,9 +12,22 @@ public final class WindowInfoTestAccess {
         return info;
     }
 
+    // In INTEGER, a window as many times larger, its surface as fine as it
+    public static WindowInfo createFine(int virtualWidth, int virtualHeight, int factor) {
+        WindowInfo info = create(virtualWidth, virtualHeight);
+        info.scaleMode = EScaleMode.INTEGER;
+        info.surfaceResolution = ESurfaceResolution.WINDOW;
+        setSize(info, virtualWidth * factor, virtualHeight * factor);
+        return info;
+    }
+
     public static void setSize(WindowInfo info, int width, int height) {
         info.size.set(width, height);
         info.updateImage();
+    }
+
+    public static void setSurfaceResolution(WindowInfo info, ESurfaceResolution resolution) {
+        info.surfaceResolution = resolution;
     }
 
     public static void setScaleMode(WindowInfo info, EScaleMode mode) {

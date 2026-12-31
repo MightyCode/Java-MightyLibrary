@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
@@ -59,6 +60,12 @@ final class AmbientLightDrawing {
     }
 
     void ensureImage(int width, int height) {
+        if (image != null && (image.getWidth() != width || image.getHeight() != height)) {
+            // The draws asked before may read it
+            GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+            image.unload();
+            image = null;
+        }
         if (image == null)
             image = new FrameBuffer(new BasicBindableObject()
                     .setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS), width, height,

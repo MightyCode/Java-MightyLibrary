@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.main.WindowInfoTestAccess;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import org.joml.Vector2f;
@@ -13,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The data of the command camera about the component that follows a camera, without window
+// The data of the command camera about the rounding of a camera and the component that follows it, without window
 class CameraGenComTest {
     // A window never created, of 480 x 270 virtual pixels
     private static Camera2D camera() throws ReflectiveOperationException {
@@ -24,6 +26,21 @@ class CameraGenComTest {
         Camera2D camera = new Camera2D(info, new Vector2f());
         camera.setPixelsPerUnit(16f);
         return camera;
+    }
+
+    // The step of the rounding: the virtual pixel, or the pixel of a window 5 times larger
+    @Test
+    void theRoundingStepIsDescribed() {
+        WindowInfo info = WindowInfoTestAccess.createFine(480, 270, 5);
+        Camera2D camera = new Camera2D(info, new Vector2f());
+        camera.setPixelsPerUnit(16f);
+        camera.setZoomLevel(2f);
+        JSONObject json = CameraGenCom.describe(camera);
+        assertTrue(json.getBoolean("pixelSnapped"));
+        assertEquals("[160,160]", json.getJSONArray("surfacePixelsPerUnit").toString());
+
+        WindowInfoTestAccess.setSurfaceResolution(info, ESurfaceResolution.VIRTUAL);
+        assertEquals("[32,32]", CameraGenCom.describe(camera).getJSONArray("surfacePixelsPerUnit").toString());
     }
 
     @Test

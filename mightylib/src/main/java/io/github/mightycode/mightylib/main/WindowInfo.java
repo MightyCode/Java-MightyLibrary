@@ -45,6 +45,10 @@ public final class WindowInfo {
     /** How the virtual scene is scaled to the window. */
     public EScaleMode getScaleMode() { return scaleMode; }
 
+    ESurfaceResolution surfaceResolution = ESurfaceResolution.VIRTUAL;
+    /** How fine the surface of the virtual scene is asked to be ({@link #getSurfaceScale} says what is applied). */
+    public ESurfaceResolution getSurfaceResolution() { return surfaceResolution; }
+
     // Changed in place: the window keeps its reference
     final Color4f borderColor = new Color4f(0, 0, 0, 1);
     /** The color of the window around the image (a copy). */
@@ -58,6 +62,14 @@ public final class WindowInfo {
 
     /** True when one virtual pixel is a square of whole window pixels (INTEGER mode, not its FIT fallback). */
     public boolean isIntegerScaled() { return fit.isInteger(); }
+
+    /**
+     * Pixels of the surface of the virtual scene per virtual pixel, on each axis: the scale factor with
+     * {@link ESurfaceResolution#WINDOW} when it is whole ({@link #isIntegerScaled}), 1 otherwise.
+     */
+    public int getSurfaceScale() {
+        return surfaceResolution == ESurfaceResolution.WINDOW && fit.isInteger() ? Math.round(fit.scale()) : 1;
+    }
 
     /**
      * The image of the virtual scene in the window, in framebuffer pixels from the top left: x, y, width, height

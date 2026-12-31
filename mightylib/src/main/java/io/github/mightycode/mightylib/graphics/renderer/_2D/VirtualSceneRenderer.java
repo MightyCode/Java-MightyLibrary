@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
@@ -28,6 +29,8 @@ import static org.lwjgl.opengl.GL11.GL_NEAREST;
  */
 public final class VirtualSceneRenderer extends RectangleRenderer {
     private final FrameBuffer frameBuffer;
+    // Pixels of the framebuffer per virtual pixel
+    private int surfaceScale;
     private final PassValues values = new PassValues();
     private final WindowInfo info;
     // The surface is made by the engine: its filter follows the scale mode of the window (null: given by the view)
@@ -39,7 +42,8 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
     private PassValues otherValues;
 
     /**
-     * The surface of a view at the virtual size of its window. bindable: its parameters (filter, wrapping), kept; null
+     * The surface of a view: the virtual size of its window, or that of the image in the window
+     * (WindowInfo.getSurfaceScale), followed by followWindow. bindable: its parameters (filter, wrapping), kept; null
      * for a surface filtered as the scale mode of the window asks (INTEGER: nearest, FIT: linear), followed when the
      * mode changes.
      */
@@ -52,8 +56,25 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
         ownSurface = bindable == null;
         IGLBindable surface = ownSurface
                 ? new BasicBindableObject().setQualityTexture(TextureParameters.LINEAR_PARAMETERS) : bindable;
-        frameBuffer = new FrameBuffer(surface, info.getVirtualSizeRef().x, info.getVirtualSizeRef().y);
+        surfaceScale = info.getSurfaceScale();
+        frameBuffer = new FrameBuffer(surface, info.getVirtualSizeRef().x * surfaceScale,
+                info.getVirtualSizeRef().y * surfaceScale);
         followScaleMode();
+    }
+
+    /**
+     * Gives the surface the size its window asks now (its virtual size, its factor, its resolution), the image on it lost
+     * when it changes; the framebuffer stays the same object. Called before the view draws on it, never in the middle
+     * of a frame.
+     */
+    public void followWindow() {
+        surfaceScale = info.getSurfaceScale();
+        frameBuffer.resize(info.getVirtualSizeRef().x * surfaceScale, info.getVirtualSizeRef().y * surfaceScale);
+    }
+
+    /** Pixels of the target of the draws per virtual pixel: those of this surface while it is bound, 1 elsewhere. */
+    public int boundSurfaceScale() {
+        return frameBuffer.isBound() ? surfaceScale : 1;
     }
 
     // Read at each frame: a mode changed by the game takes effect at the next one
@@ -129,8 +150,10 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
     }
 
 
+    /** The next draws go to the surface, the viewport is the whole of it. */
     public void bindFrameBuff(){
         frameBuffer.bindFrameBuffer();
+        GLContext.setViewport(0, 0, frameBuffer.getWidth(), frameBuffer.getHeight());
     }
 
 

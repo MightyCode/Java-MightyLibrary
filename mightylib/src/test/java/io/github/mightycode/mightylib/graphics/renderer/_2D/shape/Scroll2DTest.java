@@ -177,8 +177,8 @@ class Scroll2DTest {
         ticks(scroll, ticks);
         double distance = 87 * step * ticks;
         assertTrue(distance > 3_000_000);
-        assertEquals(RepeatedImageRenderer.DrawnOffset(distance, 48, false),
-                RepeatedImageRenderer.DrawnOffset(scroll.x(), 48, false), 1e-3);
+        assertEquals(RepeatedImageRenderer.DrawnOffset(distance, 48, 0),
+                RepeatedImageRenderer.DrawnOffset(scroll.x(), 48, 0), 1e-3);
     }
 
     @Test

@@ -68,6 +68,30 @@ Draw your bodies at their pixel too: the [arcade physics](arcade-physics.md) giv
 pixels (`pixelX()`, `pixelY()`), and the [follow camera](follow-camera.md) rounds its own movement so that a body on
 whole pixels never trembles on the screen.
 
+## Scrolling by screen pixels
+
+At a factor of 5, a view rounded to the virtual pixel moves by 5 pixels of the screen at a time: a run at 9.5 tiles per
+second advances by 2, then 3 virtual pixels at each tick, and the eye sees the steps. One line makes the scrolling as fine as the
+window, for the view, the parallax layers and the sprites, while your art keeps its large square pixels:
+
+[[example:PlatformerCameraTest#fine]]
+
+[[api:EngineConfig#setSurfaceResolution|setSurfaceResolution]] with [[api:ESurfaceResolution#WINDOW|WINDOW]] draws the
+game on a surface of the size of the picture in the window. Your code does not change: sizes, positions, the camera, the
+mouse and the scissor stay in virtual pixels and in units. The default is
+[[api:ESurfaceResolution#VIRTUAL|VIRTUAL]], the steps of a whole virtual pixel, a look some games want. Another window
+takes its own with [[api:WindowConfig#setSurfaceResolution|WindowConfig.setSurfaceResolution]], and the player can choose
+it while the game runs: [[api:WindowContext#setSurfaceResolution|context().setSurfaceResolution(...)]]. It has no effect
+without a whole factor: in `FIT`, or in a window smaller than the picture.
+
+- **What becomes finer**: everything that is not a square pixel of an image. A sprite turned or drawn at a zoom of 1.5,
+  a smooth shape, an SVG drawing and a smooth font are drawn with the pixels of the window.
+- **Your images**: declare the pixel art with `"qualityType": "pixelart"` in `textures.json`. A filtered image, hidden in
+  the small picture, looks blurred on a fine surface.
+- **Your own rounding**: a game that rounds a position to the virtual pixel by itself keeps its large steps. Round with
+  [[api:Camera2D#snapToPixel|Camera2D.snapToPixel]] instead, on the grid the view is on; its step is 1 /
+  [[api:Camera2D#getSurfacePixelsPerUnitX|getSurfacePixelsPerUnitX()]].
+
 ## Texts
 
 The engine brings a pixel art font, [[api:EngineResources#PIXEL_FONT]], drawn without smoothing at 16 pixels: give your
@@ -85,10 +109,11 @@ In debug mode, the console gives what the engine computed:
 
 | Command | Gives |
 |---|---|
-| `?window` | `scaleMode`, `scaleFactor`, `integerScaled` (false when `INTEGER` fell back to `FIT`), `imageRect` |
+| `?window` | `scaleMode`, `scaleFactor`, `integerScaled` (false when `INTEGER` fell back to `FIT`), `imageRect`, `surfaceScale` (pixels of the surface per virtual pixel) |
 | `window scale fit` or `window scale integer` | changes the mode of the window, at the next frame |
+| `window surface window` or `window surface virtual` | changes the surface of the window, at the next frame |
 | `window border #202020` | the color of the bands |
-| `?camera main2D` | `ppu`, `pixelSnap`, `pixelSnapped` (rounded now or not), the position and the zoom |
+| `?camera main2D` | `ppu`, `pixelSnap`, `pixelSnapped` (rounded now or not), `surfacePixelsPerUnit` (steps of the rounding in a unit), the position and the zoom |
 
 Resize the window: the factor jumps from one whole value to the next, the picture stays centered between its bands.
 
