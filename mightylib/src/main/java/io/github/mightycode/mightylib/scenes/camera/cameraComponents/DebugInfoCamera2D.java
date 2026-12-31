@@ -126,9 +126,14 @@ public final class DebugInfoCamera2D implements IUpdatableDisplayable {
                     result.append("Pixels per unit: ").append(Prec(numberFormat, camera.getPixelsPerUnit())).append("\n");
                     break;
                 case "pixelsnap":
-                    // The setting, and the rounding it gives now
-                    result.append("Pixel snap: ").append(camera.getPixelSnap().name().toLowerCase(Locale.ROOT))
-                            .append(camera.isPixelSnapped() ? " (on)\n" : " (off)\n");
+                    // The setting, and the rounding it gives now with its steps in a unit
+                    result.append("Pixel snap: ").append(camera.getPixelSnap().name().toLowerCase(Locale.ROOT));
+                    if (camera.isPixelSnapped())
+                        AppendPair(result.append(" (on) steps per unit: "), new Vector2f(
+                                camera.getSurfacePixelsPerUnitX(), camera.getSurfacePixelsPerUnitY()), numberFormat)
+                                .append('\n');
+                    else
+                        result.append(" (off)\n");
                     break;
                 case "follow":
                     DescribeFollow(result, CameraFollowers.find(camera), numberFormat);

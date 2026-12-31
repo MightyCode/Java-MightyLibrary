@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.AfterEach;
@@ -239,6 +240,26 @@ class FineSurfaceGLTest {
         assertEquals(WIDTH * FACTOR, scene.viewportWidth);
         assertSameImage(first, runner.capture(), 0, 0);
         assertEquals(before, runner.leakSnapshot());
+    }
+
+    @Test
+    void theCommandChangesAndDescribesTheSurface(SceneRunner runner) {
+        SheetScene scene = start(runner);
+        CommandResult virtual = runner.execute("window surface virtual");
+        assertTrue(virtual.isSuccess(), virtual.getMessage());
+        assertEquals("virtual", virtual.getData().getString("surfaceResolution"));
+        assertEquals(1, virtual.getData().getInt("surfaceScale"));
+        assertEquals("480x270", virtual.getData().getString("surfaceSize"));
+        runner.frames(1);
+        assertEquals(WIDTH, scene.viewportWidth);
+
+        assertTrue(runner.execute("window surface window " + scene.context().getId()).isSuccess());
+        CommandResult window = runner.execute("window");
+        assertEquals("window", window.getData().getString("surfaceResolution"));
+        assertEquals(FACTOR, window.getData().getInt("surfaceScale"));
+        assertEquals("960x540", window.getData().getString("surfaceSize"));
+        runner.frames(1);
+        assertEquals(WIDTH * FACTOR, scene.viewportWidth);
     }
 
     // A virtual size changed by the game: the surface takes it at the next frame

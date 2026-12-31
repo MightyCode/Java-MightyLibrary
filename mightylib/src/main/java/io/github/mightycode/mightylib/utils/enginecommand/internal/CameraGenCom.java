@@ -210,7 +210,7 @@ public final class CameraGenCom extends BaseCommand {
                 : "Cameras of the window view " + view.getClass().getSimpleName(), data);
     }
 
-    private static JSONObject describe(Camera camera) {
+    static JSONObject describe(Camera camera) {
         JSONObject json = new JSONObject();
         json.put("id", camera.getCameraId());
         json.put("name", camera.getName());
@@ -234,6 +234,9 @@ public final class CameraGenCom extends BaseCommand {
             // The setting and the rounding it gives now (AUTO: the scale mode of the window)
             json.put("pixelSnap", camera2D.getPixelSnap().name().toLowerCase(Locale.ROOT));
             json.put("pixelSnapped", camera2D.isPixelSnapped());
+            // The rounding step is 1 over them, in units
+            json.put("surfacePixelsPerUnit", toArray(camera2D.getSurfacePixelsPerUnitX(),
+                    camera2D.getSurfacePixelsPerUnitY()));
             FollowCamera2DComponent follow = CameraFollowers.find(camera2D);
             if (follow != null)
                 json.put("follow", describe(follow));

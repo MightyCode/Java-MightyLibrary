@@ -79,7 +79,8 @@ class DebugInfoCamera2DTest {
         List<String> lines = lines(DebugInfoCamera2D.Describe(camera, info, "%.1f"));
         // The decimal separator of the locale
         assertTrue(lines.get(1).matches("Pixels per unit: 16[.,]0"), lines.get(1));
-        assertEquals("Pixel snap: on (on)", lines.get(2));
+        assertTrue(lines.get(2).matches("Pixel snap: on \\(on\\) steps per unit: x\\(16[.,]0\\) y\\(16[.,]0\\)"),
+                lines.get(2));
 
         camera.setPixelSnap(EPixelSnap.AUTO);
         assertEquals("Pixel snap: auto (off)", lines(DebugInfoCamera2D.Describe(camera, info, "%.1f")).get(2));
