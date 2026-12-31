@@ -70,7 +70,7 @@ Sur `self` :
   de champ portant l'un de ces noms, ni `props`, `saved` ou le nom d'un composant : il est refusé au chargement du
   script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire, `rawset` compris ;
 - **ses composants**, en sous-objets : `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `isOnWall`, `isOnCeiling`,
+  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `carrierVelocity`, `isOnGround`, `isOnWall`, `isOnCeiling`,
   `hasGroundAhead`, `isEmbedded`, `isInWorld`, `fits`, `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
   [[api:ArcadeBodyComponent]], `nil` sinon : `self.body:setVelocity(4, 0)` ;
 - **`self.props`** : les propriétés de l'objet de la carte, en lecture seule (une couleur est un entier `0xAARRGGBB`,
@@ -126,6 +126,7 @@ Ses champs, tous facultatifs :
 | `dropThrough` | il traverse toujours les tuiles traversables |
 | `stepHeight` | un acteur monte et descend des marches de cette hauteur (unités) sans quitter le sol ; 0 par défaut |
 | `cornerCorrection` | de combien un acteur glisse (unités) autour d'un coin qui arrête son saut ; 0 par défaut |
+| `keepsCarrierVelocity` | un acteur qui saute ou tombe d'une plateforme mobile continue à sa vitesse ; `false` par défaut |
 
 Les noms des catégories sont ceux de votre jeu, déclarés par son plugin (`registry.physics().category("enemy")`, voir
 la page de la physique arcade). `components` peut aussi être une fonction de `self.props` qui rend la table, pour lire

@@ -106,8 +106,23 @@ Other settings of a body:
 - [[api:ArcadeBody#setMaxFallSpeed|setMaxFallSpeed]]: the fastest fall of an actor, so that a long one stays
   readable. It holds whatever makes the body fall, your own speeds included: raise it during a dive attack, lower it
   while the player slides down a wall.
+- [[api:ArcadeBody#setKeepsCarrierVelocity|setKeepsCarrierVelocity(true)]]: an actor that jumps or falls off a moving
+  platform goes on at its speed instead of being left behind, and jumps higher from one that rises (see
+  [Jump off a moving platform](#jump-off-a-moving-platform)).
 - [[api:ArcadeWorld2D#remove|remove]] and [[api:ArcadeWorld2D#add|add]]: an object picked up leaves the world, and
   comes back where your code puts it.
+
+### Jump off a moving platform
+
+By default an actor in the air keeps its own speed alone: a jump straight up from a platform lands behind it. With
+[[api:ArcadeBody#setKeepsCarrierVelocity|setKeepsCarrierVelocity(true)]], the speed of the platform is added to its
+own once, when it leaves it for the air: a crate thrown off, a player who jumps, an actor that lets go of a grating.
+The speed upward counts too, never the one downward: a jump is not shorter from a platform that goes down.
+
+Many games set the horizontal speed of the player at each tick, from the keys: that replaces what was added. Read
+[[api:ArcadeBody#carrierVelocityX|carrierVelocityX()]] at the tick of the jump instead, keep it, and add it to the
+speed you set until the player lands. It is the speed of what carried the body during the last step, 0 when nothing
+did.
 
 ## A platform on a route
 
