@@ -211,8 +211,12 @@ each tick. A door that waits until nothing stands in it, and a crate put down on
 
 [[example:Platformer#query]]
 
-A script asks the same with `physics.bodiesIn`, `physics.fits` and `self.body:fits()`
+A script asks the same with `physics.bodiesIn`, `physics.fits`, `physics.crossesSolid` and `self.body:fits()`
 ([Entity scripts](entity-scripts.md)); `physics query x y width height` shows the answer in the console.
+
+The world finds the bodies by square cells of 64 physics pixels, and lists each body in every cell it overlaps. A game
+whose bodies are commonly several hundred pixels wide makes the cells larger when it creates its world,
+[[api:ArcadeWorld2D#setCellPixels|setCellPixels(256)]]: the answers are the same, only their cost changes.
 
 ## Crushed, landed, hit
 
