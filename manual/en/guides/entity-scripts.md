@@ -100,9 +100,12 @@ the project by its full identifier), `input.text("game:jump")` (what to show the
 `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
 height)` in the world of the entity that calls, `physics.bodiesIn(x, y, width, height[, category...])` (the entities
 whose body overlaps the area, the caller left out; up to four names of categories, all without them),
-`physics.fits(x, y, width, height)` (no solid tile in the area) and
+`physics.bodiesAt(x, y[, category...])` (the same for a point),
+`physics.fits(x, y, width, height)` (no solid tile in the area),
 `physics.crossesSolid(fromX, fromY, toX, toY[, category...])` (a wall or a closed door between two points: a guard sees
-the player when it is false) in its physics world, `sound.play(name)` and
+the player when it is false) and `local x, y, side, entity = physics.rayCast(fromX, fromY, toX, toY[, category...])`
+(the first tile or body on the way, never the caller: the point, the side touched, `"left"`, `"right"`, `"top"` or
+`"bottom"`, and the entity, `nil` for a tile; all `nil` when nothing is met: a laser, a shot) in its physics world, `sound.play(name)` and
 `sound.playAt(name, x, y)` (a sound played once and forgotten, [below](#the-sounds-of-an-entity)), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
 and `camera.position()`, `random.effects(min, max)` (a draw that changes nothing in those of the game, which
 `math.random` takes: [Random draws](random.md#in-a-script)), `options.get("cards:hints")` (what the player set:

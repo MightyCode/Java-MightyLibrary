@@ -181,6 +181,28 @@ class PhysicsGenComTest {
     }
 
     @Test
+    void rayMeetsTheGridOrABody() {
+        // Down on the player (pixels 16 to 24 across, 112 to 128 down, 16 pixels per unit), then beside it
+        JSONObject data = run("physics ray --world world 1.25 0 1.25 9").getData();
+        assertTrue(data.getBoolean("hit"));
+        assertEquals("player", data.getJSONObject("body").getString("name"));
+        assertEquals("TOP", data.getString("side"));
+        assertEquals(7, data.getDouble("y"), 1e-6);
+        assertEquals(7, data.getDouble("distance"), 1e-6);
+        assertTrue(run("physics ray --world world 1.25 0 1.25 9").getMessage().contains("body player, side TOP"));
+
+        data = run("physics ray --world world 1.25 0 1.25 9 solid").getData();
+        assertFalse(data.has("body"));
+        assertEquals(1, data.getInt("column"));
+        assertEquals(8, data.getInt("row"));
+        assertFalse(run("physics ray --world world 1.25 0 1.25 6").getData().getBoolean("hit"));
+        assertTrue(run("physics ray --world world 1.25 0 1.25 6").getMessage().contains("nothing on the way"));
+
+        assertFalse(commands.execute("physics ray --world world 0 0 1 1 crate").isSuccess());
+        assertFalse(commands.execute("physics ray --world world 0 0 1 1e20").isSuccess());
+    }
+
+    @Test
     void queryOfAnInvalidBoxRefused() {
         CommandResult result = commands.execute("physics query --world world 0 0 0 1");
         assertFalse(result.isSuccess());

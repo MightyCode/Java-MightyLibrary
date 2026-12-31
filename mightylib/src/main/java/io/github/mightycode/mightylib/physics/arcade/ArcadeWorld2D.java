@@ -146,8 +146,8 @@ public final class ArcadeWorld2D {
     private final Vector2f debugPosition = new Vector2f();
     // A box of a cell read by fits, and the last box in units rounded to the pixels (right and bottom excluded)
     private final int[] fitBox = new int[4];
-    // The solids a line of crossesSolid may meet
-    private final List<ArcadeBody> lineSolids = new ArrayList<>();
+    // The line of crossesSolid and of rayCast
+    private final ArcadeLine line = new ArcadeLine();
     // The cells covered by the last box refused as too large, for the message
     private long fitCovered;
     private long boxLeft;
@@ -555,51 +555,128 @@ public final class ArcadeWorld2D {
      *                                  {@code int})
      */
     public boolean crossesSolid(float fromX, float fromY, float toX, float toY, int mask) {
-        int x = linePixel(fromX);
-        int y = linePixel(fromY);
-        int endX = linePixel(toX);
-        int endY = linePixel(toY);
+        beginLine(fromX, fromY, toX, toY, mask);
         try {
-            solver.query(Math.min(x, endX), Math.min(y, endY), Math.max(x, endX) + 1, Math.max(y, endY) + 1, mask,
-                    null, lineSolids);
-            for (int i = lineSolids.size() - 1; i >= 0; --i) {
-                ArcadeBody body = lineSolids.get(i);
-                if (body.role() != EArcadeRole.KINEMATIC || body.oneWay)
-                    lineSolids.remove(i);
-            }
-            if (grid == null && lineSolids.isEmpty())
+            line.keepSolids();
+            if (grid == null && line.bodies.isEmpty())
                 return false;
 
-            // From pixel to pixel by their sides, never by a corner: no way between two cells that touch by a corner
-            long width = Math.abs((long) endX - x);
-            long height = Math.abs((long) endY - y);
-            int stepX = endX > x ? 1 : -1;
-            int stepY = endY > y ? 1 : -1;
-            long movedX = 0;
-            long movedY = 0;
             boolean wasFree = false;
             boolean entered = false;
-            while (true) {
-                if (!isSolidPixel(x, y)) {
+            do {
+                if (!line.isInGrid() && line.bodyHere() == null) {
                     if (entered)
                         return true;
                     wasFree = true;
                 } else if (wasFree) {
                     entered = true;
                 }
-                if (movedX == width && movedY == height)
-                    return false;
-                if (movedY == height || (movedX < width && (1 + 2 * movedX) * height < (1 + 2 * movedY) * width)) {
-                    x += stepX;
-                    ++movedX;
-                } else {
-                    y += stepY;
-                    ++movedY;
-                }
-            }
+            } while (line.advance());
+            return false;
         } finally {
-            lineSolids.clear();
+            line.end();
         }
+    }
+
+    /**
+     * The first thing a ray meets, from a point to another, and where: a {@link EArcadeCell#SOLID} cell of the grid
+     * (its solid boxes when it has some), or a body of the mask, actor or kinematic solid. For a laser, a shot that
+     * hits at once, an enemy that looks for the ground or a wall ahead, a hook. What the ray starts in is not met (the
+     * body that shoots, the wall a trap is half in); what it ends in is. The {@link EArcadeCell#ONE_WAY} cells and the
+     * one-way bodies never are, as for {@link #crossesSolid}. Where a body stands in a wall, the wall is met first.
+     * Read on the thread of the steps, also from the listener; a body moved since the last step is met where it is
+     * now. Allocation free; costs a test per pixel of the ray: end it at the range of the shot, not at infinity.
+     * @param fromX   x of the start, in units
+     * @param fromY   y of the start, in units
+     * @param toX     x of the end, in units
+     * @param toY     y of the end, in units
+     * @param mask    the categories of the bodies that stop the ray ({@link CollisionCategories#ALL_BITS} for all, 0 for
+     *                the grid alone); the grid always does
+     * @param exclude a body never met, nor the solids of its set ({@link ArcadeBody#attachTo} between kinematic solids),
+     *                {@code null} for none
+     * @param out     filled when something is met, unchanged otherwise
+     * @return whether something is met
+     * @throws IllegalArgumentException if a position is not finite or is out of the pixels a body can have (an
+     *                                  {@code int})
+     */
+    public boolean rayCast(float fromX, float fromY, float toX, float toY, int mask, ArcadeBody exclude,
+                           ArcadeRayHit out) {
+        Objects.requireNonNull(out, "out");
+        beginLine(fromX, fromY, toX, toY, mask);
+        try {
+            line.keepMet(exclude);
+            if (grid == null && line.bodies.isEmpty())
+                return false;
+
+            // Out of the wall it started in, if any
+            boolean outOfGrid = false;
+            do {
+                boolean inGrid = line.isInGrid();
+                ArcadeBody body = inGrid && outOfGrid ? null : line.bodyHere();
+                if (body != null || (inGrid && outOfGrid)) {
+                    out.set(body, body == null ? line.column : 0, body == null ? line.row : 0, line.side());
+                    placeHit(fromX, fromY, toX, toY, out);
+                    return true;
+                }
+                if (!inGrid)
+                    outOfGrid = true;
+            } while (line.advance());
+            return false;
+        } finally {
+            line.end();
+        }
+    }
+
+    // The point where the straight ray goes through the side of the pixel the line just went in
+    private void placeHit(float fromX, float fromY, float toX, float toY, ArcadeRayHit out) {
+        double startX = (double) fromX * pixelsPerUnit;
+        double startY = (double) fromY * pixelsPerUnit;
+        double rayX = (double) toX * pixelsPerUnit - startX;
+        double rayY = (double) toY * pixelsPerUnit - startY;
+        double x;
+        double y;
+        // The line goes from the middle of a pixel to the middle of another: less than a pixel beside the ray, kept on
+        // the side of its pixel
+        if (line.alongX) {
+            x = line.side() == EArcadeSide.LEFT ? line.x : line.x + 1.0;
+            y = Math.max(line.y, Math.min(line.y + 1.0, startY + rayY * ((x - startX) / rayX)));
+        } else {
+            y = line.side() == EArcadeSide.TOP ? line.y : line.y + 1.0;
+            x = Math.max(line.x, Math.min(line.x + 1.0, startX + rayX * ((y - startY) / rayY)));
+        }
+        out.setPoint((float) (x / pixelsPerUnit), (float) (y / pixelsPerUnit),
+                (float) (Math.hypot(x - startX, y - startY) / pixelsPerUnit));
+    }
+
+    // The line on its first pixel, with the bodies of the mask around it: its end() once done
+    private void beginLine(float fromX, float fromY, float toX, float toY, int mask) {
+        int x = linePixel(fromX);
+        int y = linePixel(fromY);
+        int endX = linePixel(toX);
+        int endY = linePixel(toY);
+        line.begin(grid, x, y, endX, endY);
+        solver.query(Math.min(x, endX), Math.min(y, endY), Math.max(x, endX) + 1, Math.max(y, endY) + 1, mask, null,
+                line.bodies);
+    }
+
+    /**
+     * The bodies of the world a point is in, actors and kinematic solids, as {@link #bodiesIn} for the pixel that holds
+     * it: the bodies under the mouse, the lever a hand touches. Read on the thread of the steps, also from the listener;
+     * allocation free when {@code out} has the room.
+     * @param x       x of the point, in units
+     * @param y       y of the point, in units
+     * @param mask    the categories looked for ({@link CollisionCategories#ALL_BITS} for all)
+     * @param exclude a body never found, {@code null} for none
+     * @param out     cleared, then filled with the bodies found, in the order of the world ({@link #bodies()})
+     * @return the number of bodies found
+     * @throws IllegalArgumentException if the position is not finite or is out of the pixels a body can have (an
+     *                                  {@code int})
+     */
+    public int bodiesAt(float x, float y, int mask, ArcadeBody exclude, List<ArcadeBody> out) {
+        Objects.requireNonNull(out, "out");
+        int pixelX = linePixel(x);
+        int pixelY = linePixel(y);
+        return solver.query(pixelX, pixelY, pixelX + 1, pixelY + 1, mask, exclude, out);
     }
 
     // The pixel that holds this coordinate in units, before the last one a body can have (a box of one pixel there)
@@ -608,16 +685,6 @@ public final class ArcadeWorld2D {
         if (!(pixel >= Integer.MIN_VALUE && pixel < Integer.MAX_VALUE))
             throw new IllegalArgumentException("Position not finite or out of the pixels of a body: " + units);
         return (int) pixel;
-    }
-
-    // In a solid cell, or in one of the solids kept by crossesSolid
-    private boolean isSolidPixel(int x, int y) {
-        for (int i = 0; i < lineSolids.size(); ++i) {
-            ArcadeBody body = lineSolids.get(i);
-            if (x >= body.x && x < (long) body.x + body.width && y >= body.y && y < (long) body.y + body.height)
-                return true;
-        }
-        return fitPixels(x, y, x + 1L, y + 1L) == FIT_BLOCKED;
     }
 
     private void requireOwn(ArcadeBody body) {

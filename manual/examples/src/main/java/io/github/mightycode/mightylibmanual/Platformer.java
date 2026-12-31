@@ -10,10 +10,12 @@ import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRayHit;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeRouteMover;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.physics.route.Route;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -139,6 +141,19 @@ public class Platformer extends Scene {
             return false;
         world.add(crate);
         return true;
+    }
+    // @end
+
+    // @start region=ray
+    /** Shoots a laser to the right from (x, y), 12 tiles at most: throws back the actor it touches, gives its length. */
+    static float shootLaser(ArcadeWorld2D world, ArcadeBody turret, float x, float y, ArcadeRayHit hit) {
+        // hit: made once by the game, filled again by each ray (nothing allocated at each tick)
+        if (!world.rayCast(x, y, x + 12, y, CollisionCategories.ALL_BITS, turret, hit))
+            return 12;
+        // No body: a tile stopped it; a kinematic solid: a door, a platform
+        if (hit.body() != null && hit.body().role() == EArcadeRole.ACTOR)
+            hit.body().setVelocity(4, -6);
+        return hit.distance();
     }
     // @end
 

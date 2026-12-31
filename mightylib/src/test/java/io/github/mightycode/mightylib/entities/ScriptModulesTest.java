@@ -313,6 +313,61 @@ class ScriptModulesTest {
                 + "Position not finite")), messages(ELogLevel.ERROR).toString());
     }
 
+    private String ray(Entity caller, double x0, double y0, double x1, double y1, String... categories) {
+        IScriptCall call = call(caller, "ray").arg(x0).arg(y0).arg(x1).arg(y1);
+        for (String category : categories)
+            call.arg(category);
+        assertTrue(call.invoke(1), messages(ELogLevel.ERROR).toString());
+        return call.string(0);
+    }
+
+    @Test
+    void aRayGivesThePointTheSideAndTheEntity() {
+        ArcadeWorld2D physics = physics();
+        Entity a = withBody(scriptedEntity("a", 0, 0), physics, EArcadeRole.ACTOR);
+        // The solid cell from 32 to 48, or nothing below it
+        assertEquals("32.0 4.0 left nil", ray(a, 4, 4, 100, 4));
+        assertEquals("nil nil nil nil", ray(a, 4, 40, 100, 40));
+
+        withBody(new Entity("crate").setBox(60, 36, 8, 8), physics, EArcadeRole.ACTOR);
+        assertEquals("60.0 40.0 left crate", ray(a, 4, 40, 100, 40));
+        assertEquals("68.0 40.0 right crate", ray(a, 100, 40, 4, 40, "actor"));
+        assertEquals("nil nil nil nil", ray(a, 4, 40, 100, 40, "solid"));
+        // Its own body never, a body without entity without name
+        assertEquals("nil nil nil nil", ray(a, 4, 40, 4, -10));
+        physics.createKinematic(0, 20, 8, 4);
+        assertEquals("4.0 24.0 bottom nil", ray(a, 4, 40, 4, -10));
+
+        assertFalse(call(a, "ray").arg(0.0).arg(0.0).arg(8.0).arg(8.0).arg("lava").invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("physics.rayCast: unknown "
+                + "collision category 'lava'")), messages(ELogLevel.ERROR).toString());
+        assertFalse(call(a, "ray").arg(0.0).arg(0.0).arg(Double.NaN).arg(8.0).invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("physics.rayCast: "
+                + "Position not finite")), messages(ELogLevel.ERROR).toString());
+    }
+
+    @Test
+    void theEntitiesOfAPoint() {
+        ArcadeWorld2D physics = physics();
+        Entity a = withBody(scriptedEntity("a", 0, 0), physics, EArcadeRole.ACTOR);
+        withBody(new Entity("crate").setBox(4, 4, 8, 8), physics, EArcadeRole.KINEMATIC);
+        assertEquals("crate", at(a, 6, 6));
+        assertEquals("crate", at(a, 6, 6, "actor", "solid"));
+        assertEquals("", at(a, 6, 6, "actor"), "the caller is left out");
+        assertEquals("", at(a, 12, 6));
+        assertFalse(call(a, "bodiesAt").arg(Double.NaN).arg(0.0).invoke(1));
+        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("physics.bodiesAt: "
+                + "Position not finite")), messages(ELogLevel.ERROR).toString());
+    }
+
+    private String at(Entity caller, double x, double y, String... categories) {
+        IScriptCall call = call(caller, "bodiesAt").arg(x).arg(y);
+        for (String category : categories)
+            call.arg(category);
+        assertTrue(call.invoke(1), messages(ELogLevel.ERROR).toString());
+        return call.string(0);
+    }
+
     @Test
     void theBodyFitsWhereItIsOrAtItsEntityOutOfTheWorld() {
         ArcadeWorld2D physics = physics();

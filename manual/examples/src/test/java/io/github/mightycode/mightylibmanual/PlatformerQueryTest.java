@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylibmanual;
 
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeRayHit;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import org.junit.jupiter.api.Test;
 
@@ -9,10 +10,11 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The queries of the page about the arcade physics: a door that waits until nothing stands in it, a crate put down
-// only where it fits
+// only where it fits, a laser stopped by what it touches
 class PlatformerQueryTest {
     @Test
     void theDoorClosesOnNothing() {
@@ -24,6 +26,23 @@ class PlatformerQueryTest {
         assertEquals(List.of(player), found);
         assertTrue(Platformer.doorCanClose(world, 5, Platformer.ROWS - 4f, found));
         assertTrue(found.isEmpty());
+    }
+
+    @Test
+    void theLaserStopsAtWhatItTouches() {
+        ArcadeWorld2D world = Platformer.createWorld();
+        ArcadeBody player = Platformer.createPlayer(world);
+        float y = Platformer.ROWS - 1.5f;
+        ArcadeBody turret = world.createKinematic(1, y - 0.5f, 1, 1);
+        ArcadeRayHit hit = new ArcadeRayHit();
+        // The player stands from 3 to 3.75 across, on the floor
+        assertEquals(1, Platformer.shootLaser(world, turret, 2, y, hit), 1e-4f);
+        assertEquals(4, player.velocityX(), 1e-4f);
+        // The step of the floor from 44 across: a tile, no body
+        assertEquals(6, Platformer.shootLaser(world, turret, 38, y, hit), 1e-4f);
+        assertNull(hit.body());
+        // Nothing on the way
+        assertEquals(12, Platformer.shootLaser(world, turret, 2, 5, hit), 1e-4f);
     }
 
     @Test

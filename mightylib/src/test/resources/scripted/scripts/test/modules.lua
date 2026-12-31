@@ -70,4 +70,17 @@ function Modules.crosses(self, x0, y0, x1, y1, category, category2)
     return crosses
 end
 
+function Modules.ray(self, x0, y0, x1, y1, category, category2)
+    local x, y, side, entity = physics.rayCast(x0, y0, x1, y1, category, category2)
+    return table.concat({tostring(x), tostring(y), tostring(side), entity and entity:name() or "nil"}, " ")
+end
+
+function Modules.bodiesAt(self, x, y, category, category2)
+    local names = {}
+    for index, entity in ipairs(physics.bodiesAt(x, y, category, category2)) do
+        names[index] = entity:name()
+    end
+    return table.concat(names, ",")
+end
+
 return Modules

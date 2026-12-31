@@ -190,7 +190,7 @@ whether something stopped it: a patrol given by your code. A script declares the
 
 ## Queries
 
-The world answers questions about a box or a line, between the steps or from the listener at the end of a step:
+The world answers questions about a box, a point or a line, between the steps or from the listener at the end of a step:
 
 - [[api:ArcadeWorld2D#fits|fits(x, y, width, height)]]: does the box overlap a solid tile, or a solid box of a tile?
   One-way tiles and the bodies do not count. [[api:ArcadeWorld2D#fits|fits(body)]] asks the same for a body where it
@@ -200,10 +200,14 @@ The world answers questions about a box or a line, between the steps or from the
   ([[api:CollisionCategories#ALL_BITS|CollisionCategories.ALL_BITS]] for all of them, a body without category never
   is), `exclude` is never found (`null` for none);
   [[api:ArcadeWorld2D#bodiesOverlapping|bodiesOverlapping(body, mask, out)]] takes the box of a body, the body itself
-  left out;
+  left out, and [[api:ArcadeWorld2D#bodiesAt|bodiesAt(x, y, mask, exclude, out)]] a point (the mouse);
 - [[api:ArcadeWorld2D#crossesSolid|crossesSolid(fromX, fromY, toX, toY, mask)]]: does the line go through a wall, a
   solid tile or a kinematic solid of the mask? An enemy sees the player when the line between them crosses nothing.
-  The matter in which the line starts or ends does not count, nor do the one-way tiles and the actors.
+  The matter in which the line starts or ends does not count, nor do the one-way tiles and the actors;
+- [[api:ArcadeWorld2D#rayCast|rayCast(fromX, fromY, toX, toY, mask, exclude, out)]]: what does the line meet first,
+  and where? A solid tile, or a body of the mask, actor or solid. The [[api:ArcadeRayHit]] of yours it fills gives the
+  body (`null` for a tile), the point, the side touched and the distance. What the line starts in is not met, nor is
+  what is one-way.
 
 The boxes are rounded to the pixels as a body would be, and a body that only touches the box is not in it. The bodies
 found go into a list of yours, cleared first, in the order of the world: kept by the game, it allocates nothing at
@@ -211,8 +215,14 @@ each tick. A door that waits until nothing stands in it, and a crate put down on
 
 [[example:Platformer#query]]
 
-A script asks the same with `physics.bodiesIn`, `physics.fits`, `physics.crossesSolid` and `self.body:fits()`
-([Entity scripts](entity-scripts.md)); `physics query x y width height` shows the answer in the console.
+A laser that stops at the first thing it touches. A ray costs a little for each pixel of its length: end it at the
+range of the shot.
+
+[[example:Platformer#ray]]
+
+A script asks the same with `physics.bodiesIn`, `physics.bodiesAt`, `physics.fits`, `physics.crossesSolid`,
+`physics.rayCast` and `self.body:fits()` ([Entity scripts](entity-scripts.md)); `physics query x y width height` and
+`physics ray x y toX toY` show the answers in the console.
 
 The world finds the bodies by square cells of 64 physics pixels, and lists each body in every cell it overlaps. A game
 whose bodies are commonly several hundred pixels wide makes the cells larger when it creates its world,
