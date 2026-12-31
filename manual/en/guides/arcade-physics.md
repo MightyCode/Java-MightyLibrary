@@ -228,6 +228,39 @@ The world finds the bodies by square cells of 64 physics pixels, and lists each 
 whose bodies are commonly several hundred pixels wide makes the cells larger when it creates its world,
 [[api:ArcadeWorld2D#setCellPixels|setCellPixels(256)]]: the answers are the same, only their cost changes.
 
+## Zones that notice
+
+A deadly room, the exit of a level, a pressure plate, the sight of an enemy: a *zone* is a box that notices the bodies
+in it and blocks nothing. It is not a body: no body, no query and no ray meets it.
+
+[[example:Platformer#zone]]
+
+[[api:ArcadeWorld2D#createZone|createZone]] puts it in the world. At the end of each step, once every body is at its
+place, the world reads who is in the zone with the rule of `bodiesIn`, then tells its [[api:IArcadeZoneListener]] what
+changed, after the events of the bodies: the exits of every zone first, then the entries. A body that goes from one zone
+to the next leaves the first before it enters the second. Each entry has exactly one exit, also when the body was taken
+out of the world ([[api:ArcadeBody#isInWorld|isInWorld()]] is then false) or the zone switched off
+([[api:ArcadeZone#setEnabled|setEnabled(false)]]): a counter always comes back to 0. Only a zone that you
+[[api:ArcadeWorld2D#remove(ArcadeZone)|remove]] says nothing more.
+
+- **Who is noticed**: the bodies in one of the categories of its [[api:ArcadeZone#setMask|mask]], `actor` alone by
+  default. An enemy whose only category is `enemy` is not noticed until the mask has it. The tiles and the other zones
+  never are, and [[api:ArcadeZone#setExcluded|setExcluded(body)]] leaves one body out.
+- **Who is inside now**: [[api:ArcadeZone#bodies|bodies()]], [[api:ArcadeZone#contains|contains(body)]] and
+  [[api:ArcadeZone#isEmpty|isEmpty()]], for what lasts as long as someone stays (a current, a poison).
+- **A zone that moves**: [[api:ArcadeZone#attachTo|attachTo(body, dx, dy)]] makes it follow a body, read where the body
+  ends each step; [[api:ArcadeZone#setPosition|setPosition]] and [[api:ArcadeZone#setSize|setSize]] count from the next
+  step.
+
+A body fast enough to cross the whole zone within one step is not noticed: make a thin zone thicker, or ask
+`crossesSolid` or `rayCast` along its way.
+
+With [entities](entities.md), give the zone to one of them: [[api:ArcadeZoneComponent]] notices the *entities*, each
+once even with several boxes, never its own. Its [[api:IZoneListener]] is called during the update of its entity, where
+it may create, move or remove any entity, and nothing is told while that entity is out of the active area. A script
+declares it in Lua ([Entity scripts](entity-scripts.md#declare-a-zone)). `physics zones` lists the zones, with who is
+in them.
+
 ## Crushed, landed, hit
 
 A solid that pushes an actor against a wall crushes it, and goes on. Your [[api:IArcadeListener]] decides what this
@@ -304,7 +337,8 @@ routes give the moves of their platforms. Then, in the step:
    in their way and carrying those on them.
 3. The actors move, in the order you created them: gravity, speed, then x and y one pixel at a time.
 4. The contacts are read: which sides touch something, what the actor stands on.
-5. The listener receives the events.
+5. The zones read who is in them.
+6. The listener receives the events of the bodies, then those of the zones receive theirs.
 
 Each pixel is all or nothing: a body and everything it must push move together, or nothing moves. This is why a crate
 never sinks into a wall and a pusher is never ahead of its crate. Pushing comes before carrying: a platform first
@@ -328,7 +362,8 @@ In debug mode, the command `physics` lists the worlds of the engine (call
 |---|---|
 | `physics` | the worlds: bodies, gravity, steps, their clock |
 | `physics bodies` | each body: position in pixels and units, speed, contacts, what it stands on |
-| `physics draw on` | draws the boxes, the contacts, the tiles around the bodies |
+| `physics zones` | each zone: its box, the categories it notices, the bodies in it |
+| `physics draw on` | draws the boxes, the contacts, the tiles around the bodies, the zones (light green when a body is in it) |
 
 A world stops with its clock: `time pause`, `time step 1` and `time resume` pause the game, move it by one tick and
 start it again. While a tick grants no step (a pause, a slow motion), [[api:ArcadeWorld2D#willStep|willStep()]] is
@@ -341,9 +376,8 @@ group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-val
 
 ## Not there yet
 
-Slopes, masses (a heavy crate pushed slower), the speed a platform gives to a body that jumps from it, trigger zones
-(told when a body enters and leaves), a ray that tells what it hits, and rigid bodies that turn are not part of the
-arcade physics today.
+Slopes, friction, masses (a heavy crate pushed slower), zones that are not one rectangle, and rigid bodies that turn are
+not part of the arcade physics today.
 
 ## See also
 

@@ -568,7 +568,7 @@ class LuaPlatformerTest {
     }
 
     @Test
-    void theZoneCountsTheEntitiesInItButItself() {
+    void theZoneCountsTheBodiesInIt() {
         steps(2);
         long before = inZone();
         assertTrue(before >= 1, "the enemy behind the gate: " + before);

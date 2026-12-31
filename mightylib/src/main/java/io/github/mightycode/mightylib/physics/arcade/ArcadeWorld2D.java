@@ -84,6 +84,9 @@ public final class ArcadeWorld2D {
     private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
     private static final Color4f ONE_WAY_CELL_COLOR = new Color4f(1f, 0.85f, 0.2f, 1f);
     private static final Color4f CUTOUT_ZONE_COLOR = new Color4f(0.2f, 0.9f, 0.9f, 1f);
+    // A zone that notices the bodies, without any then with one at least
+    private static final Color4f EMPTY_ZONE_COLOR = new Color4f(0.6f, 0.6f, 0.6f, 1f);
+    private static final Color4f ENTERED_ZONE_COLOR = new Color4f(0.7f, 1f, 0.2f, 1f);
 
     static {
         PhysicsAccess.setArcadeWorld(new Access());
@@ -103,12 +106,15 @@ public final class ArcadeWorld2D {
     private final TweakGroup tweaks;
     private final Vector2Tweak gravity;
     private IArcadeGrid grid;
-    // Those that were in the world, there or not: their pixels and their categories no longer change their meaning
+    // The bodies that were in the world, there or not, and the zones created: their pixels and their categories no
+    // longer change their meaning
     private int createdBodies;
+    private int createdZones;
     private IArcadeListener listener;
     // Replaced, never changed in place: one added or removed while they are called is taken at the next step
     private IArcadeStepListener[] stepListeners = NO_STEP_LISTENERS;
     private final ArcadeEvents events;
+    private final ArcadeZones zones = new ArcadeZones();
     private boolean stepping;
     private long stepCount;
 
@@ -237,13 +243,14 @@ public final class ArcadeWorld2D {
     /**
      * Sets the physics pixels in one unit of the game (16 for a game that counts in tiles of 16 pixels); a new world
      * takes the one of the project (EngineConfig.setPixelsPerUnit), 1 without engine.
-     * @throws IllegalStateException once a body was created (its pixels were computed with the previous value)
+     * @throws IllegalStateException once a body or a zone was created (its pixels were computed with the previous
+     *                               value)
      */
     public ArcadeWorld2D setPixelsPerUnit(float pixelsPerUnit) {
         if (!(pixelsPerUnit > 0) || Float.isInfinite(pixelsPerUnit))
             throw new IllegalArgumentException("Pixels per unit must be more than 0, got " + pixelsPerUnit);
-        if (createdBodies > 0)
-            throw new IllegalStateException("Pixels per unit set after the creation of a body");
+        if (createdBodies > 0 || createdZones > 0)
+            throw new IllegalStateException("Pixels per unit set after the creation of a body or a zone");
 
         this.pixelsPerUnit = pixelsPerUnit;
         return this;
@@ -279,11 +286,11 @@ public final class ArcadeWorld2D {
 
     /**
      * Sets the named categories of collision (a world made without engine).
-     * @throws IllegalStateException once a body was created (its bits would change their names)
+     * @throws IllegalStateException once a body or a zone was created (its bits would change their names)
      */
     public ArcadeWorld2D setCollisionCategories(CollisionCategories collisionCategories) {
-        if (createdBodies > 0)
-            throw new IllegalStateException("Collision categories set after the creation of a body");
+        if (createdBodies > 0 || createdZones > 0)
+            throw new IllegalStateException("Collision categories set after the creation of a body or a zone");
         this.collisionCategories = Objects.requireNonNull(collisionCategories, "collisionCategories");
         return this;
     }
@@ -687,7 +694,7 @@ public final class ArcadeWorld2D {
         return (int) pixel;
     }
 
-    private void requireOwn(ArcadeBody body) {
+    void requireOwn(ArcadeBody body) {
         Objects.requireNonNull(body, "body");
         if (body.world() != this)
             throw new IllegalArgumentException("Body of another world: " + body);
@@ -695,7 +702,7 @@ public final class ArcadeWorld2D {
 
     // Rounds a box in units to the pixels like a body (boxLeft... ; right and bottom excluded), refusing a box that a
     // body could not have
-    private void roundBox(float x, float y, float width, float height) {
+    void roundBox(float x, float y, float width, float height) {
         float pixelX = x * pixelsPerUnit;
         float pixelY = y * pixelsPerUnit;
         if (!Float.isFinite(pixelX) || !Float.isFinite(pixelY))
@@ -722,6 +729,23 @@ public final class ArcadeWorld2D {
         boxTop = top;
         boxRight = right;
         boxBottom = bottom;
+    }
+
+    // The last box of roundBox, for a zone
+    long boxLeft() {
+        return boxLeft;
+    }
+
+    long boxTop() {
+        return boxTop;
+    }
+
+    long boxRight() {
+        return boxRight;
+    }
+
+    long boxBottom() {
+        return boxBottom;
     }
 
     // Whether a box in pixels (right and bottom excluded, within the pixels of a body) overlaps no solid cell
@@ -902,6 +926,7 @@ public final class ArcadeWorld2D {
         body.index = bodies.size();
         bodies.add(body);
         solver.moved(body);
+        zones.added(body);
         // Drawn where it is put, not from where it was taken out
         body.resetInterpolation();
     }
@@ -922,6 +947,7 @@ public final class ArcadeWorld2D {
         body.inWorld = false;
         body.forgetContacts();
         solver.removed(body);
+        zones.drop(body);
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody other = bodies.get(i);
             if (other.ground == body)
@@ -934,6 +960,60 @@ public final class ArcadeWorld2D {
     /** The bodies in the world, in the order they are stepped (read-only view). */
     public List<ArcadeBody> bodies() {
         return bodiesView;
+    }
+
+    // ---- Zones ----
+
+    /**
+     * Creates a zone, a box that notices the bodies in it and blocks nothing, and adds it to the world. Rounded to the
+     * pixels like {@link #fits(float, float, float, float)}, with the same refusals for the box itself.
+     * @param x      left side, in units
+     * @param y      top side, in units
+     * @param width  width in units (at least one pixel)
+     * @param height height in units (at least one pixel)
+     */
+    public ArcadeZone createZone(float x, float y, float width, float height) {
+        ArcadeZone zone = new ArcadeZone(this, x, y, width, height);
+        ++createdZones;
+        zones.add(zone);
+        return zone;
+    }
+
+    /**
+     * Puts back a zone of this world removed by {@link #remove(ArcadeZone)}, after the zones already there. Its
+     * listener is told, at the next step, the difference with what it was told before.
+     * @throws IllegalArgumentException for a zone of another world
+     * @throws IllegalStateException if it is already in the world
+     */
+    public void add(ArcadeZone zone) {
+        Objects.requireNonNull(zone, "zone");
+        if (zone.world() != this)
+            throw new IllegalArgumentException("Zone of another world: " + zone);
+        if (zone.inWorld)
+            throw new IllegalStateException("Zone already in the world: " + zone);
+        zones.add(zone);
+    }
+
+    /**
+     * Takes a zone out of the world: empty at once, its listener told nothing more. Does nothing for a zone not in the
+     * world.
+     * @return whether the zone was in the world
+     */
+    public boolean remove(ArcadeZone zone) {
+        if (zone == null || zone.world() != this || !zone.inWorld)
+            return false;
+        zones.remove(zone);
+        return true;
+    }
+
+    /** The zones in the world, in the order they were added (read-only view). */
+    public List<ArcadeZone> zones() {
+        return zones.view();
+    }
+
+    // Called by ArcadeZone
+    ArcadeZones zoneList() {
+        return zones;
     }
 
     // ---- Step ----
@@ -1127,7 +1207,10 @@ public final class ArcadeWorld2D {
                 warnCutPixels(grid);
             }
             solver.step(seconds);
+            // The zones before any listener: what they hold is the end of the step
+            zones.read(solver);
             events.dispatch(listener);
+            zones.tell();
         } finally {
             events.clear();
             stepping = false;
@@ -1197,10 +1280,11 @@ public final class ArcadeWorld2D {
 
     /**
      * Draws the bodies (box by role and settings, top of the one-way ones, arrow to the body they stand on, sides in
-     * contact) and the blocking cells around them, in units of the game, when {@link #isDebugDrawEnabled}; the bodies
-     * at their drawn position ({@link ArcadeBody#drawPosition}): called in the display of the scene, the boxes stay
-     * on the sprites; called in the update, at the state of the tick. The drawings last one frame. The camera of the
-     * view shows units of the game.
+     * contact), the blocking cells around them and the zones enabled (in another color while a body is in them), in
+     * units of the game, when {@link #isDebugDrawEnabled}; the bodies at their drawn position
+     * ({@link ArcadeBody#drawPosition}): called in the display of the scene, the boxes stay on the sprites; called in
+     * the update, at the state of the tick. The drawings last one frame. The camera of the view shows units of the
+     * game.
      */
     public void debugDraw(DebugDraw2D draw) {
         if (!debugDrawEnabled || draw == null || !draw.isEnabled())
@@ -1212,6 +1296,8 @@ public final class ArcadeWorld2D {
             debugSets.clear();
             debugDrawZones(draw, grid);
         }
+        for (int i = 0; i < zones.view().size(); ++i)
+            debugDrawZone(draw, zones.view().get(i));
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
@@ -1242,6 +1328,17 @@ public final class ArcadeWorld2D {
             if (body.isTouching(EArcadeSide.BOTTOM))
                 draw.line(left, bottom, right, bottom, CONTACT_COLOR);
         }
+    }
+
+    private void debugDrawZone(DebugDraw2D draw, ArcadeZone zone) {
+        if (!zone.isEnabled())
+            return;
+        zone.drawPosition(debugPosition);
+        draw.rect(debugPosition.x, debugPosition.y, zone.width(), zone.height(), debugColor(zone));
+    }
+
+    static Color4f debugColor(ArcadeZone zone) {
+        return zone.isEmpty() ? EMPTY_ZONE_COLOR : ENTERED_ZONE_COLOR;
     }
 
     // The color of the box of a body in the debug drawing, by role and settings: an actor caught in the grid has its
@@ -1342,6 +1439,7 @@ public final class ArcadeWorld2D {
                 .put("pixelsPerUnit", pixelsPerUnit)
                 .put("gravity", new JSONArray().put(gravityX()).put(gravityY()))
                 .put("bodies", bodies.size())
+                .put("zones", zones.view().size())
                 .put("clock", clockKind())
                 .put("paused", clock != null && clock.isPaused())
                 .put("frozen", clock != null && clock.isFrozen())
@@ -1426,6 +1524,42 @@ public final class ArcadeWorld2D {
         return array;
     }
 
+    private JSONArray describeZones() {
+        JSONArray array = new JSONArray();
+        List<ArcadeZone> all = zones.view();
+        for (int i = 0; i < all.size(); ++i) {
+            ArcadeZone zone = all.get(i);
+            JSONArray inside = new JSONArray();
+            for (int j = 0; j < zone.inside.size(); ++j) {
+                ArcadeBody body = zone.inside.get(j);
+                inside.put(describeOwner(new JSONObject().put("index", body.index).put("role", body.role().name()),
+                        body.name(), body.userData()));
+            }
+            JSONObject data = new JSONObject()
+                    .put("index", i)
+                    .put("position", new JSONArray().put(zone.x()).put(zone.y()))
+                    .put("size", new JSONArray().put(zone.width()).put(zone.height()))
+                    .put("pixel", new JSONArray().put(zone.left()).put(zone.top()))
+                    .put("pixelSize", new JSONArray().put(zone.pixelWidth()).put(zone.pixelHeight()))
+                    .put("categories", new JSONArray(collisionCategories.names(zone.mask())))
+                    .put("enabled", zone.isEnabled())
+                    .put("bodies", inside);
+            if (zone.attachedTo() != null)
+                data.put("attachedTo", zone.attachedTo().inWorld ? zone.attachedTo().index : -1);
+            array.put(describeOwner(data, zone.name(), zone.userData()));
+        }
+        return array;
+    }
+
+    // Its name, and the object of the game it belongs to (its entity)
+    private static JSONObject describeOwner(JSONObject data, String name, Object userData) {
+        if (name != null)
+            data.put("name", name);
+        if (userData != null)
+            data.put("owner", userData.toString());
+        return data;
+    }
+
     // The command physics reaches the members below through PhysicsAccess
     private static final class Access implements PhysicsAccess.IArcadeWorldAccess {
         @Override
@@ -1433,6 +1567,12 @@ public final class ArcadeWorld2D {
 
         @Override
         public JSONArray describeBodies(ArcadeWorld2D world) { return world.describeBodies(); }
+
+        @Override
+        public JSONArray describeZones(ArcadeWorld2D world) { return world.describeZones(); }
+
+        @Override
+        public boolean isUnreadByZones(ArcadeBody body) { return body.world().zones.isUnread(body); }
 
         @Override
         public ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width,

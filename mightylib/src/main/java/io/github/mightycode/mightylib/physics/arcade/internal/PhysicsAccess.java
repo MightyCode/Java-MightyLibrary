@@ -21,6 +21,12 @@ public final class PhysicsAccess {
         // Each body: index, name, role, position in pixels and units, remainder, size, velocity, contacts, settings
         JSONArray describeBodies(ArcadeWorld2D world);
 
+        // Each zone: index, name, owner, box in units and pixels, categories, whether enabled, bodies in it
+        JSONArray describeZones(ArcadeWorld2D world);
+
+        // Whether the body was put in its world after the zones were last read: none lists it before the next step
+        boolean isUnreadByZones(ArcadeBody body);
+
         // A body out of the world, that leaves no trace there until ArcadeWorld2D.add: added soon, since the settings
         // of the world (pixels per unit, categories) can still change
         ArcadeBody makeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height);

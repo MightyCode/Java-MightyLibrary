@@ -42,13 +42,13 @@ import static org.lwjgl.glfw.GLFW.*;
  * they are found as they were left without any animation, sound or signal; the other lever and door start again. Edit
  * scripts/demo/platformer/lever.lua while the scene runs: the levers keep their state and run the new code (its
  * version shown). Also in the room: a turret whose shots end in a spark (self:spawn, self:effect; a monitor and a
- * button in the tweak window), a crate the player pushes, a zone that counts the entities in it into a component of
- * the demo, a platform on a route of the map (a list of points, one with a pause) that carries the player, stopped and
- * started again by its lever and found as it was left, and the command brokenlever of the player script, which makes
- * a lever whose script fails (disabled, shown). A cracked wall closes the way to the exit: a few strikes break it (the
- * tiles of the map changed by its script, the collisions too), it stays broken when the room is found again, and the
- * walls broken in the whole game are counted in the save. The levers are heard from where they are (self:playSound),
- * the player hears (sound.listen).
+ * button in the tweak window), a crate the player pushes, a zone (components.zone) that counts the bodies in it into
+ * a component of the demo, a platform on a route of the map (a list of points, one with a pause) that carries the
+ * player, stopped and started again by its lever and found as it was left, and the command brokenlever of the player
+ * script, which makes a lever whose script fails (disabled, shown). A cracked wall closes the way to the exit: a few
+ * strikes break it (the tiles of the map changed by its script, the collisions too), it stays broken when the room is
+ * found again, and the walls broken in the whole game are counted in the save. The levers are heard from where they are
+ * (self:playSound), the player hears (sound.listen).
  */
 public class LuaPlatformer2D extends Scene {
     static final String SLOT = "lua-platformer";
@@ -202,7 +202,7 @@ public class LuaPlatformer2D extends Scene {
                 + "\nVersion of lever.lua: " + version(LEVER) + disabled();
     }
 
-    // The entities the zone counts (its script), 0 without it
+    // The bodies the zone counts (its script), 0 without it
     private long inZone() {
         Entity zone = level.find("zone");
         CounterComponent counter = zone == null ? null : zone.component(CounterComponent.class);

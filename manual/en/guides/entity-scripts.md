@@ -60,6 +60,7 @@ added a [[api:ScriptComponent]] itself.
 | `onLand(self)`, `onLeaveGround(self)` | its body touches the ground, or no longer does |
 | `onCrush(self, solid)` | a kinematic solid crushed its body |
 | `onEmbed(self)` | its body is caught in the solid tiles |
+| `onZoneEnter(self, other)`, `onZoneExit(self, other)` | an entity enters or leaves the zone of the entity ([Declare a zone](#declare-a-zone)) |
 | `onReload(self)` | a new version of the script was loaded, before the next `update` ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
 
 The engine calls only the callbacks the script defines. A script that defines no `update` costs nothing per tick.
@@ -80,7 +81,7 @@ On `self`:
 - **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
   `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `carrierVelocity`, `isOnGround`, `isOnWall`, `isOnCeiling`,
   `hasGroundAhead`, `isEmbedded`, `isInWorld`, `fits`, `box`, `setSolid`, `move`, `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
-  [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
+  [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`; those of a zone are [below](#declare-a-zone);
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
   has left the world. A list of objects gives the table of the entities it links, in its order, read again at each
@@ -275,6 +276,39 @@ end
   route act on all of them as one body. An actor takes one.
 - `self.body:box()` gives `x, y, width, height` of the box around them all, even while the door is open: it closes when
   `#physics.bodiesIn(self.body:box())` is 0.
+
+## Declare a zone
+
+A pressure plate, a trap, the exit of a room, the sight of an enemy: `zone` declares a box that notices the entities in
+it and blocks nothing ([Zones that notice](arcade-physics.md#zones-that-notice)).
+
+[[example:plate.lua]]
+
+| Field | What it sets |
+|---|---|
+| `box` | `{x, y, width, height}`: the offset from the top left corner of the entity and the size; the box of the entity by default |
+| `detects` | the categories of collision it notices, by name: `{"actor"}` by default |
+| `enabled` | `false` to start switched off |
+
+An entity is noticed by its body: one without body never is (`entities.findIn` finds it). A body in a category of your
+game alone, as the thief above in `enemy`, is not an `actor` any more: name its category in `detects`. The zone
+never notices its own entity, and follows its body when it has one.
+
+`onZoneEnter(other)` and `onZoneExit(other)` are called during the update of the entity of the zone, the exits first.
+Each entry has exactly one exit: when the other entity disappeared, `other` is `nil`. Ask `self.zone:count()` rather
+than keep a counter of your own: it follows the callbacks one by one, and stays right after a reload of the script,
+which makes nobody enter again. A zone out of the active area is told nothing; when it comes back, it is told the
+difference.
+
+| Function | Effect |
+|---|---|
+| `self.zone:entities()` | the entities inside, in the order they entered: what lasts while they stay, in `update` |
+| `self.zone:count()`, `contains(other)` | their number (one that has just disappeared counts until its `onZoneExit`), and whether this one is inside |
+| `self.zone:setEnabled(on)`, `isEnabled()` | switched off, those inside exit at the next update |
+| `self.zone:setBox(x, y, width, height)` | moves or resizes the box: a sight turned to the other side |
+
+A script has one zone at most: give a second one to another entity, attached to the first (`attachTo`). The callbacks
+also work with an [[api:ArcadeZoneComponent]] your Java code gave the entity.
 
 ## Declaring a hitbox and a hurtbox
 

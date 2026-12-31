@@ -15,7 +15,7 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 /**
  * The example of the pages about entity scripts and the arcade physics: the categories of collision of a game, a room
  * whose physics world the entities receive, a thief whose body its script declares (assets/thief/scripts/thief.lua),
- * a player made in Java that the enemies block.
+ * a player made in Java that the enemies block, a pressure plate whose zone its script declares (plate.lua).
  */
 public final class ThiefScripts {
     private ThiefScripts() {}
@@ -60,6 +60,14 @@ public final class ThiefScripts {
         thief.add(new ScriptComponent("thief"));
         world.add(thief);
         return thief;
+    }
+
+    /** A pressure plate on the floor at this place, driven by its script. */
+    public static Entity plate(EntityWorld world, float x) {
+        Entity plate = new Entity("plate").setBox(x, 3, 1, 1);
+        plate.add(new ScriptComponent("plate"));
+        world.add(plate);
+        return plate;
     }
 
     // @start region=player

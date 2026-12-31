@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeRayHit;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeZone;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The queries of the page about the arcade physics: a door that waits until nothing stands in it, a crate put down
-// only where it fits, a laser stopped by what it touches
+// only where it fits, a laser stopped by what it touches; its zone: an exit that only the player takes
 class PlatformerQueryTest {
     @Test
     void theDoorClosesOnNothing() {
@@ -43,6 +44,23 @@ class PlatformerQueryTest {
         assertNull(hit.body());
         // Nothing on the way
         assertEquals(12, Platformer.shootLaser(world, turret, 2, 5, hit), 1e-4f);
+    }
+
+    @Test
+    void theExitIsTakenOnceByThePlayerOnly() {
+        ArcadeWorld2D world = Platformer.createWorld();
+        ArcadeBody player = Platformer.createPlayer(world);
+        ArcadeBody crate = world.createActor(Platformer.COLUMNS - 2f, Platformer.ROWS - 2f, 1, 1);
+        int[] left = {0};
+        ArcadeZone exit = Platformer.createExit(world, player, () -> ++left[0]);
+        world.step(1 / 60f);
+        assertEquals(List.of(crate), exit.bodies());
+        assertEquals(0, left[0]);
+        player.setPosition(Platformer.COLUMNS - 3f, Platformer.ROWS - 2.5f);
+        world.step(1 / 60f);
+        world.step(1 / 60f);
+        assertTrue(exit.contains(player));
+        assertEquals(1, left[0], "once, however long it stays");
     }
 
     @Test

@@ -1,16 +1,23 @@
--- The zone of LuaPlatformer2D, behind the gate: counts the entities whose box overlaps it (itself left out) into its
--- counter, a component of the demo it declares; the table of the result is kept, filled again at each tick
+-- The zone of LuaPlatformer2D, behind the gate: counts the bodies in it (the player, the crate, the enemy, which has a
+-- category of its own) into its counter, a component of the demo it declares. The zone keeps the count: right after a
+-- reload, and for a body that disappeared in it
 local Zone = {}
 
 Zone.components = {
     counter = {},
+    zone = { detects = { "actor", "enemy" } },
 }
 
-local found = {}
+function Zone:init()
+    self.counter:set(self.zone:count())
+end
 
-function Zone:update(dt)
-    local inside = entities.findIn(self:x(), self:y(), self:width(), self:height(), found)
-    self.counter:set(#inside - 1)
+function Zone:onZoneEnter(other)
+    self.counter:set(self.zone:count())
+end
+
+function Zone:onZoneExit(other)
+    self.counter:set(self.zone:count())
 end
 
 return Zone
