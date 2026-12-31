@@ -326,6 +326,12 @@ class FineSurfaceLightGLTest {
         assertStuckToTheWorld(runner, scene, FACTOR, 0f, 0f);
         scene.camera2D().setZoomLevel(1.5f);
         assertStuckToTheWorld(runner, scene, FACTOR, 80f, 40f);
+
+        // Three pixels of the window per pixel, read by the pass made for two
+        scene.camera2D().setZoomLevel(1f);
+        scene.context().setDisplay(scene.context().getDisplay().setWindowedSize(WIDTH * 3, HEIGHT * 3));
+        runner.frames(2);
+        assertStuckToTheWorld(runner, scene, 3, 0f, 0f);
     }
 
     // Over the world and under what is drawn after it, whatever the layers; inside the scissor of the scene, on the

@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.shader;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Matrix4f;
+import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,9 +32,10 @@ class ShaderValueTest {
         assertEquals(version + 3, value.version());
     }
 
-    // The last value sent to a program is kept in place: a color or a boolean that changes allocates no copy
+    // The last value sent to a program is kept in place: a color, a boolean or a pair of integers that changes allocates
+    // no copy
     @Test
-    void aColorAndABooleanAreCopiedInPlace() {
+    void aColorABooleanAndAPairOfIntegersAreCopiedInPlace() {
         Color4f kept = new Color4f(0, 0, 0, 1);
         ShaderValue color = new ShaderValue("color", Color4f.class, kept);
         assertTrue(color.copyValueFrom(new ShaderValue("color", Color4f.class, new Color4f(0.25f, 0.5f, 0.75f, 1))));
@@ -43,6 +45,17 @@ class ShaderValueTest {
         ShaderValue flag = new ShaderValue("flag", Boolean.class, false);
         assertTrue(flag.copyValueFrom(new ShaderValue("flag", Boolean.class, true)));
         assertEquals(true, flag.getObject());
+
+        // Changed in place by its owner, as the offset the light image is read with: not the same value any more
+        Vector2i offset = new Vector2i(2, 3), sent = new Vector2i(2, 3);
+        ShaderValue value = new ShaderValue("offset", Vector2i.class, offset);
+        ShaderValue last = new ShaderValue("offset", Vector2i.class, sent);
+        assertTrue(value.hasSameValue(last));
+        offset.set(1, 3);
+        assertFalse(value.hasSameValue(last));
+        assertTrue(last.copyValueFrom(value));
+        assertSame(sent, last.getObject());
+        assertEquals(new Vector2i(1, 3), sent);
     }
 
     // A Float is given and read with its box or without it: the same value, equality and copy
