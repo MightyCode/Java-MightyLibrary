@@ -34,8 +34,10 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
     private final BooleanSupplier wanted;
     private final IntBuffer both = BufferUtils.createIntBuffer(2).put(0, GL_COLOR_ATTACHMENT0)
             .put(1, GL_COLOR_ATTACHMENT1);
-    // 0 until a draw glows
+    // 0 until a draw glows, of the size of the surface when it was made
     private int texture;
+    private int textureWidth;
+    private int textureHeight;
     private boolean open;
     // The draws write it now, with the colors
     private boolean written;
@@ -98,8 +100,17 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
         open = false;
     }
 
+    // Two images of different sizes attached together are drawn in the smaller one
+    @Override
+    public void resizing() {
+        close();
+        forget();
+    }
+
     // Its surface bound, called between the draws of a batch being sent: no other framebuffer is bound here
     private boolean open() {
+        if (texture != 0 && (textureWidth != surface.getWidth() || textureHeight != surface.getHeight()))
+            deleteTexture();
         if (texture == 0) {
             if (!create())
                 return false;
@@ -135,10 +146,12 @@ public final class GlowImage implements IGlowSurface, IRenderTextureBindable {
 
     private boolean create() {
         texture = GenDeleteResources.GenTexture();
+        textureWidth = surface.getWidth();
+        textureHeight = surface.getHeight();
         GLStateCache state = owner.state();
         state.bindTexture(GL_TEXTURE_2D, texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, EFrameBufferFormat.RGBA16F.internalFormat(), surface.getWidth(),
-                surface.getHeight(), 0, GL_RGBA, GL_HALF_FLOAT, 0);
+        glTexImage2D(GL_TEXTURE_2D, 0, EFrameBufferFormat.RGBA16F.internalFormat(), textureWidth, textureHeight, 0,
+                GL_RGBA, GL_HALF_FLOAT, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
