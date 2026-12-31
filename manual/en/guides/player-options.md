@@ -266,7 +266,9 @@ starts (a screen unplugged) gives the default for this run, stays in the file, a
 it. The values before the last change are kept beside, in a `.bak` file: they are used if the file is damaged, which the
 next change puts aside as `.invalid`.
 
-An option that changes its identifier loses the value of the players: choose the name with care.
+An option that changes its identifier in your next version keeps the value of the players if you give its former name
+with [[api:io.github.mightycode.mightylib.options.Option#formerly|formerly]]: `.formerly("cards:speed")`. The value moves
+to the new name at the first run. Without it, the players find the default again.
 
 ## See and test
 
