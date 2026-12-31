@@ -101,3 +101,28 @@ Aucune. L'étape 4 est une vérification avec l'utilisateur, pas un choix ouvert
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/surface-resolution`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Fait par la discussion A, étapes 1 à 7, sur `feature/surface-resolution`.
+
+### Écarts au plan
+- **Suivi de caméra** : l'écart gardé est remis à zéro quand `k` change, pas quand le zoom change : un zoom animé aurait changé l'image en `VIRTUAL`.
+- **`isSameGap`** : sa tolérance reste en pixels virtuels (imprécision des `float`, qui ne dépend pas de `k`).
+- **`VirtualSceneRenderer`** : deux méthodes publiques de plus, `followWindow()` et `boundSurfaceScale()` (appelées depuis d'autres packages). `setScissor` ne multiplie par `k` que lorsque la surface est liée.
+- **Images de la lumière et de la découpe** : refaites dans un nouvel objet quand leur taille change ; `getImage()` se rappelle à chaque usage (Javadoc).
+- **Tests de l'étape 5** : dans une classe à part, `FineSurfaceLightGLTest`, au lieu de compléter `Cutout2DGLTest` et `Lighting2DGLTest` (il faut une fenêtre plus grande que la taille virtuelle).
+- **Commande `window surface`** : couverte aussi par un test GL (`FineSurfaceGLTest`), en plus de `scenario.py`.
+- **`?camera`** donne `surfacePixelsPerUnit`, l'inverse du pas (l'arrondi à trois décimales du JSON perdrait 1/80).
+- **Page française** : aucune, la page n'est pas traduite (`docs/manuel.md` : français en lot avant une version).
+- **Modèle** : étapes 6 et 7 faites sur Opus 5.6, au choix de l'utilisateur.
+
+### Vérifié
+- Étape 4 : défilement jugé nettement plus fluide par l'utilisateur dans `JavaPlatformer2D`.
+- Sur `cbd42004f` (dernier commit de code) : suite complète avec couverture (`python tools/coverage.py --check`) : 7 699 tests, aucun échec, 34 ignorés, 93,29 % des lignes (plancher 92 %, laissé) ; `python -m unittest discover -s tools/tests` ; `python tools/manual.py build`.
+- `scenario.py` sur le même commit : H dans `JavaPlatformer2D` (`k` = 3), course à droite, `Lighting2D` avec ombres et découpe (`k` = 1), `leakcheck` de `PhysicsCrates2D` et de `Lighting2D` sans fuite, aucune erreur ; sur `1da997e7f`, H dans `PhysicsCrates2D` : `k` = 3 en fenêtre, 4 en plein écran, 1 en `FIT`. Deux avertissements sans lien : la sauvegarde locale `java-platformer` est abîmée.
+- Lumière et découpe à `k` > 1 : par les tests GL seulement (`FineSurfaceLightGLTest`, `k` = 2).
+
+### À vérifier à la main
+- `JavaPlatformer2D` et `PhysicsCrates2D` : H en courant, en sautant, en redimensionnant la fenêtre, en plein écran, sur un écran à 60 et à 165 Hz. Attendu : décor, fonds et personnage glissent ensemble, sans tremblement ; H éteint, l'image d'avant.
+- `Lighting2D` (lumière et découpe) : `window scale integer`, `window surface window`, puis `window mode borderless` sur un écran d'au moins 2560 × 1440 (la vue fait 1280 × 720 : `k` reste 1 sur un écran plus petit, `?window` le dit), caméra déplacée : bord coupé collé au décor ; lumière décalée d'un pixel virtuel au plus (objectif suivant).
+- Effets plein écran avec `window surface window` : flou et halo `k` fois plus courts, attendu jusqu'à l'objectif « Effets plein écran en pixels virtuels ».
