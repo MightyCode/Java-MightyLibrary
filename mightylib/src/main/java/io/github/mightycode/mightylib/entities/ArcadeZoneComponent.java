@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.ZoneCallbacks;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
@@ -20,8 +21,8 @@ import java.util.List;
  * {@link EntityWorld#update}. Step the physics before {@link EntityWorld#update}.
  * <p>
  * At each update of its entity, the entities in the zone are compared with those already told, and the listener
- * ({@link #setListener}) is told the exits, then the entries: exactly one exit for each entry, also for an entity that
- * disappeared. What came and went between two updates is not told. Nothing is told while the entity is out of the
+ * ({@link #setListener}), then the script of the entity ({@code onZoneEnter}, {@code onZoneExit}), are told the exits,
+ * then the entries: exactly one exit for each entry, also for an entity that disappeared. What came and went between two updates is not told. Nothing is told while the entity is out of the
  * active area of its world; back in it, it is told the difference. An entity of several boxes counts once. Nothing is
  * told of the entities still inside when the entity of the zone leaves its world.
  */
@@ -176,6 +177,13 @@ public final class ArcadeZoneComponent extends EntityComponent {
         told.clear();
     }
 
+    // Takes the place of a zone the entity had (its script reloaded): those told by it do not enter again
+    void resume(List<Entity> alreadyTold) {
+        told.addAll(alreadyTold);
+        // The body may have been declared after the zone
+        place();
+    }
+
     // On the body of its entity, else where the entity is: at the end of each pass of its world, once every entity
     // moved. Nothing out of a world
     void place() {
@@ -202,7 +210,7 @@ public final class ArcadeZoneComponent extends EntityComponent {
             findPresent();
             takeExits();
             for (int i = 0; i < changed.size() && isStaying(current); ++i)
-                tellExit(changed.get(i));
+                tellExit(changed.get(i), current);
             if (!isStaying(current))
                 return;
 
@@ -213,7 +221,7 @@ public final class ArcadeZoneComponent extends EntityComponent {
                 Entity other = changed.get(i);
                 if (i == 0 || isPresent(other)) {
                     told.add(other);
-                    tellEntry(other);
+                    tellEntry(other, current);
                 }
             }
         } finally {
@@ -227,14 +235,18 @@ public final class ArcadeZoneComponent extends EntityComponent {
         return stay == current && entity().isInWorld();
     }
 
-    private void tellEntry(Entity other) {
+    private void tellEntry(Entity other, int current) {
         if (listener != null)
             listener.onZoneEnter(other);
+        if (isStaying(current))
+            ZoneCallbacks.enter(entity(), other);
     }
 
-    private void tellExit(Entity other) {
+    private void tellExit(Entity other, int current) {
         if (listener != null)
             listener.onZoneExit(other);
+        if (isStaying(current))
+            ZoneCallbacks.exit(entity(), other);
     }
 
     // The entities of the bodies in the zone, each once, in the order of the physics world

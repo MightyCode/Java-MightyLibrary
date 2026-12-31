@@ -74,6 +74,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // Null: its position is not kept
     private String replacedSoundName;
     private float replacedSoundSeconds;
+    // The entities told in by a zone, null without one
+    private List<Entity> replacedZoneEntities;
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
@@ -393,6 +395,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         initDone = false;
         bodyReplaced = false;
         soundReplaced = false;
+        replacedZoneEntities = null;
         // Entity "lever" map#3 (the type of the entity first)
         context = entity + ", script " + script;
         failureContext = context + " (disabled)";
@@ -1046,6 +1049,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             // Taken without components to make: what versions refused before it had kept is over
             bodyReplaced = false;
             soundReplaced = false;
+            replacedZoneEntities = null;
         }
         // init comes with the awakening of the entity
         if (!awoken)
@@ -1073,7 +1077,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The components declared by the previous version removed, those of the new one made: false when they could not
     // be made (disabled). A body keeps its velocity; a sound that played plays the new one, from its position if it is
     // still the same sound (a described one draws another variant, from its start); one that did not stays silent,
-    // whatever the new version says of its start. Both are kept across the versions refused
+    // whatever the new version says of its start; those in a zone do not enter the new one again. All are kept across
+    // the versions refused
     private boolean redeclare(Entity entity) {
         for (int i = 0; i < declaredComponents.size(); ++i) {
             EntityComponent component = declaredComponents.get(i);
@@ -1092,6 +1097,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 replacedSoundSeconds = previousSound.playedSeconds();
                 previousSound.stop(0);
             }
+            if (component instanceof ArcadeZoneComponent)
+                replacedZoneEntities = new ArrayList<>(((ArcadeZoneComponent) component).entities());
             entity.remove(component);
         }
         declaredComponents.clear();
@@ -1100,8 +1107,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             return false;
         boolean bodyKnown = bodyReplaced;
         boolean soundKnown = soundReplaced;
+        List<Entity> zoneEntities = replacedZoneEntities;
         bodyReplaced = false;
         soundReplaced = false;
+        replacedZoneEntities = null;
         if (!type.declares)
             return true;
         if (bodyKnown) {
@@ -1109,6 +1118,13 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 EntityComponent component = declaredComponents.get(i);
                 if (component instanceof ArcadeBodyComponent)
                     ((ArcadeBodyComponent) component).body().setVelocity(replacedVelocityX, replacedVelocityY);
+            }
+        }
+        if (zoneEntities != null) {
+            for (int i = 0; i < declaredComponents.size(); ++i) {
+                EntityComponent component = declaredComponents.get(i);
+                if (component instanceof ArcadeZoneComponent)
+                    ((ArcadeZoneComponent) component).resume(zoneEntities);
             }
         }
         if (soundKnown) {

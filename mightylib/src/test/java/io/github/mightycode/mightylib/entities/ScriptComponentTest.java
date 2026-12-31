@@ -494,7 +494,7 @@ class ScriptComponentTest {
                 () -> script.call("pull"));
         assertTrue(undeclared.getMessage().contains("declared: init, update, draw, onSignal, onAnimationEvent, "
                 + "onAnimationEnd, onHit, onHitLanded, onRoutePoint, onBodyHit, onLand, onLeaveGround, onCrush, "
-                + "onEmbed, onRemoved, onReload, onPoke, onTap"), undeclared.getMessage());
+                + "onEmbed, onRemoved, onReload, onZoneEnter, onZoneExit, onPoke, onTap"), undeclared.getMessage());
         assertNotNull(script.function("onPokd"), "any function of the script by function(name)");
     }
 

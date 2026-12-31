@@ -543,6 +543,7 @@ public final class EngineEntityScripting {
                         });
         scripting.declarable("cutout", CutoutDeclaration.FIELDS, CutoutDeclaration::Make);
 
+        ZoneDeclaration.Register(scripting);
         RegisterRoute(scripting);
         LightDeclaration.Register(scripting);
         FlashDeclaration.Register(scripting);
@@ -886,7 +887,7 @@ public final class EngineEntityScripting {
         call.result(bottom - top);
     }
 
-    private static int Mask(CollisionCategories categories, List<String> names, String field) {
+    static int Mask(CollisionCategories categories, List<String> names, String field) {
         int mask = 0;
         for (String name : names) {
             if (!categories.has(name))
