@@ -2,8 +2,9 @@ package io.github.mightycode.mightylib.main;
 
 /**
  * How fine the surface a window draws its virtual scene on is (WindowConfig.setSurfaceResolution,
- * WindowContext.setSurfaceResolution). The virtual pixel stays the unit of everything: sizes, positions, mouse.
- * Only acts where the image is scaled by a whole factor (EScaleMode.INTEGER, not its FIT fallback).
+ * WindowContext.setSurfaceResolution). The virtual pixel stays the unit of the sizes, the positions, the camera, the
+ * mouse and the scissor; the strokes in EStrokeUnit.SCREEN_PIXELS and the full screen effects count in pixels of the
+ * surface. Only acts where the image is scaled by a whole factor (EScaleMode.INTEGER, not its FIT fallback).
  */
 public enum ESurfaceResolution {
     /** The virtual size: the view moves by whole virtual pixels, everything is drawn in the pixels of the game. */

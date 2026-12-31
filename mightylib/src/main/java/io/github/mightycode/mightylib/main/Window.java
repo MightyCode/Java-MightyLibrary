@@ -688,6 +688,10 @@ public final class Window {
         info.borderColor.set(color);
     }
 
+    /**
+     * The viewport of a framebuffer of the virtual size made by the game. Not for the surface of a view, which may be
+     * finer (ESurfaceResolution.WINDOW): setVirtualScene sets its own.
+     */
     public void setVirtualViewport(){
         setViewPort(info.virtualSize.x, info.virtualSize.y);
     }
