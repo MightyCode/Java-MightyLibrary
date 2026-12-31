@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
@@ -13,6 +14,9 @@ import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The zone a script declares for its entities ({@code components = { zone = { box = {0, 0, 32, 8} } }}): an
@@ -63,7 +67,21 @@ final class ZoneDeclaration {
                                 (float) call.number(1), (float) call.number(2), (float) call.number(3)),
                                 "zone:setBox"));
 
-        scripting.declarable("zone", FIELDS, ZoneDeclaration::Make);
+        scripting.declarable("zone", FIELDS,
+                new KeepingReader<>(ZoneDeclaration::Make, ArcadeZoneComponent.class, ZoneDeclaration::Keep));
+    }
+
+    // Those told in do not enter again
+    private static IDeclaredState Keep(ArcadeZoneComponent previous, DeclaredFields before) {
+        List<Entity> told = new ArrayList<>(previous.entities());
+        return (component, fields) -> {
+            ArcadeZoneComponent next = (ArcadeZoneComponent) component;
+            if (fields.isSame(before, "box"))
+                EntitiesAccess.componentStates().copyZoneBox(next, previous);
+            if (fields.isSame(before, "enabled"))
+                next.setEnabled(previous.isEnabled());
+            EntitiesAccess.componentStates().resumeZone(next, told);
+        };
     }
 
     // The component, its values checked: a value refused is an error at the line of the components of the script

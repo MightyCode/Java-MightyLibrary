@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
-import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
@@ -62,20 +61,9 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The components of the declaration of the script, made at each entry and removed when the entity leaves (they
     // own what they draw with: a renderer unloaded at the exit is never drawn again)
     private boolean declared;
-    private final List<EntityComponent> declaredComponents = new ArrayList<>(2);
-    // What a reload keeps of the components declared it removed, until a version makes its own: a version refused
-    // meanwhile makes none. The velocity of a body
-    private boolean bodyReplaced;
-    private float replacedVelocityX;
-    private float replacedVelocityY;
-    // Whether a sound played
-    private boolean soundReplaced;
-    private boolean replacedSoundPlayed;
-    // Null: its position is not kept
-    private String replacedSoundName;
-    private float replacedSoundSeconds;
-    // The entities told in by a zone, null without one
-    private List<Entity> replacedZoneEntities;
+    private final List<DeclaredComponent> declaredComponents = new ArrayList<>(2);
+    // Those a reload removed, with their state, until a version makes its own: a version refused meanwhile makes none
+    private final List<DeclaredComponent> replacedComponents = new ArrayList<>(0);
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
@@ -108,6 +96,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The modules and the methods of the engine create the entities of the scripts through EntitiesAccess
     static {
         EntitiesAccess.setScriptSpawns(new ScriptSpawns());
+        EntitiesAccess.setComponentStates(new ComponentStates());
         EntitiesAccess.setScriptReloads(entity -> {
             ScriptComponent script = entity.component(ScriptComponent.class);
             if (script != null && script.type != null)
@@ -393,9 +382,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         failure = null;
         awoken = false;
         initDone = false;
-        bodyReplaced = false;
-        soundReplaced = false;
-        replacedZoneEntities = null;
+        replacedComponents.clear();
         // Entity "lever" map#3 (the type of the entity first)
         context = entity + ", script " + script;
         failureContext = context + " (disabled)";
@@ -812,8 +799,9 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         clearWaits();
         Entity entity = entity();
         for (int i = 0; i < declaredComponents.size(); ++i)
-            entity.remove(declaredComponents.get(i));
+            entity.remove(declaredComponents.get(i).component);
         declaredComponents.clear();
+        replacedComponents.clear();
         declared = false;
         if (self != null) {
             self.release();
@@ -1022,7 +1010,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     // The script of the entity was reloaded (a new version taken), on the main thread before the entity runs it: the
     // entity runs it from now on, even when it was disabled. Its table is kept, or made when it had none (refused at
-    // its addition); the components it declares are made again when they changed (the velocity of a body kept);
+    // its addition); the components it declares are made again when they changed, their state kept;
     // then init when it had not ended (all of them for a restart), else onReload
     private void reloaded() {
         Entity entity = entity();
@@ -1047,9 +1035,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 return;
         } else {
             // Taken without components to make: what versions refused before it had kept is over
-            bodyReplaced = false;
-            soundReplaced = false;
-            replacedZoneEntities = null;
+            replacedComponents.clear();
         }
         // init comes with the awakening of the entity
         if (!awoken)
@@ -1075,73 +1061,27 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     // The components declared by the previous version removed, those of the new one made: false when they could not
-    // be made (disabled). A body keeps its velocity; a sound that played plays the new one, from its position if it is
-    // still the same sound (a described one draws another variant, from its start); one that did not stays silent,
-    // whatever the new version says of its start; those in a zone do not enter the new one again. All are kept across
-    // the versions refused
+    // be made (disabled). Each one takes the state its reader kept of the one of its name (IDeclarationReader.keep),
+    // kept across the versions refused
     private boolean redeclare(Entity entity) {
-        for (int i = 0; i < declaredComponents.size(); ++i) {
-            EntityComponent component = declaredComponents.get(i);
-            if (component instanceof ArcadeBodyComponent) {
-                ArcadeBody previousBody = ((ArcadeBodyComponent) component).body();
-                bodyReplaced = true;
-                replacedVelocityX = previousBody.velocityX();
-                replacedVelocityY = previousBody.velocityY();
-            }
-            // Before the entity is awake, no sound started: the new one starts with it
-            if (component instanceof SoundComponent && component.isAwoken()) {
-                SoundComponent previousSound = (SoundComponent) component;
-                soundReplaced = true;
-                replacedSoundPlayed = previousSound.isPlaying();
-                replacedSoundName = previousSound.playsVariant() ? null : previousSound.soundName();
-                replacedSoundSeconds = previousSound.playedSeconds();
-                previousSound.stop(0);
-            }
-            if (component instanceof ArcadeZoneComponent)
-                replacedZoneEntities = new ArrayList<>(((ArcadeZoneComponent) component).entities());
-            entity.remove(component);
-        }
+        // All of them before the first one leaves
+        for (int i = 0; i < declaredComponents.size(); ++i)
+            declaredComponents.get(i).keepState();
+        for (int i = 0; i < declaredComponents.size(); ++i)
+            entity.remove(declaredComponents.get(i).component);
+        replacedComponents.addAll(declaredComponents);
         declaredComponents.clear();
         declared = false;
         if (type.declares && !declareComponents(entity))
             return false;
-        boolean bodyKnown = bodyReplaced;
-        boolean soundKnown = soundReplaced;
-        List<Entity> zoneEntities = replacedZoneEntities;
-        bodyReplaced = false;
-        soundReplaced = false;
-        replacedZoneEntities = null;
-        if (!type.declares)
-            return true;
-        if (bodyKnown) {
-            for (int i = 0; i < declaredComponents.size(); ++i) {
-                EntityComponent component = declaredComponents.get(i);
-                if (component instanceof ArcadeBodyComponent)
-                    ((ArcadeBodyComponent) component).body().setVelocity(replacedVelocityX, replacedVelocityY);
+        for (int i = 0; i < declaredComponents.size(); ++i) {
+            DeclaredComponent made = declaredComponents.get(i);
+            for (int j = 0; j < replacedComponents.size(); ++j) {
+                if (replacedComponents.get(j).isNamedAs(made))
+                    replacedComponents.get(j).giveStateTo(made);
             }
         }
-        if (zoneEntities != null) {
-            for (int i = 0; i < declaredComponents.size(); ++i) {
-                EntityComponent component = declaredComponents.get(i);
-                if (component instanceof ArcadeZoneComponent)
-                    ((ArcadeZoneComponent) component).resume(zoneEntities);
-            }
-        }
-        if (soundKnown) {
-            for (int i = 0; i < declaredComponents.size(); ++i) {
-                EntityComponent component = declaredComponents.get(i);
-                if (!(component instanceof SoundComponent))
-                    continue;
-                SoundComponent sound = (SoundComponent) component;
-                if (!replacedSoundPlayed) {
-                    sound.stop(0);
-                    continue;
-                }
-                sound.play();
-                if (sound.soundName().equals(replacedSoundName))
-                    sound.seek(replacedSoundSeconds);
-            }
-        }
+        replacedComponents.clear();
         return true;
     }
 

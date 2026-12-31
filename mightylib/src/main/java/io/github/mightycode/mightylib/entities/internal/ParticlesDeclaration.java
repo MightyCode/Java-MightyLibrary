@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.ParticleComponent;
 import io.github.mightycode.mightylib.graphics.particles.EParticleSpace;
 import io.github.mightycode.mightylib.graphics.particles.ParticleEffect;
@@ -76,6 +77,21 @@ public final class ParticlesDeclaration {
         return component;
     }
 
+    // Emitting or not, at its rate: its stream is another one, the particles alive end their life
+    private static IDeclaredState Keep(ParticleComponent previous, DeclaredFields before) {
+        return (component, fields) -> {
+            ParticleComponent next = (ParticleComponent) component;
+            if (fields.isSame(before, "rate"))
+                next.setRate(previous.rate());
+            if (!fields.isSame(before, "emitting"))
+                return;
+            if (previous.isEmitting())
+                next.start();
+            else
+                next.stop();
+        };
+    }
+
     /** The methods of {@code self.particles}. */
     static void Register(ScriptingSection scripting) {
         scripting.component(ParticleComponent.class, "particles")
@@ -94,6 +110,7 @@ public final class ParticlesDeclaration {
                 .function("rate", ScriptSignature.of("What multiplies the rates of the emitters of the effect")
                                 .returns("scale", EScriptType.NUMBER),
                         (particles, call) -> call.result(particles.rate()));
-        scripting.declarable("particles", FIELDS, ParticlesDeclaration::Make);
+        scripting.declarable("particles", FIELDS,
+                new KeepingReader<>(ParticlesDeclaration::Make, ParticleComponent.class, ParticlesDeclaration::Keep));
     }
 }

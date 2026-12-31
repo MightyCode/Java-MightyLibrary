@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -104,24 +105,72 @@ public final class EngineOptions implements IOptionValues {
                           List<Option<?>> forgotten) {
         this.engine = engine;
         this.strict = strict;
-        Map<String, OptionFile> files = new HashMap<>();
+        OptionFiles files = new OptionFiles(playerData);
         List<Option<?>> list = new ArrayList<>(declarations.size());
         for (OptionDeclaration<?> declaration : declarations) {
             Option<?> option = declaration.option();
             OptionFile file = forgotten.contains(option) ? OptionFile.Forgotten()
-                    : files.computeIfAbsent(option.scope().folder + option.identifier().namespace(),
-                    key -> new OptionFile(playerData, option.scope(), option.identifier().namespace()));
-            State<?> state = new State<>(declaration, file);
-            Read(state);
-            states.put(option.identifier(), state);
+                    : files.of(option.scope(), option.identifier());
+            states.put(option.identifier(), new State<>(declaration, file));
             list.add(option);
         }
+        takeFormerValues(files, forgotten);
+        for (State<?> state : states.values())
+            Read(state);
         options = List.copyOf(list);
         List<Option<?>> ordered = new ArrayList<>(list.size());
         for (Identifier identifier : order)
             ordered.add(states.get(identifier).option);
         shown = ByHeading(ordered);
         pages = Pages(options, firstPages);
+    }
+
+    // One file by scope and by namespace, read when it is first needed
+    private static final class OptionFiles {
+        private final PlayerData playerData;
+        private final Map<String, OptionFile> files = new HashMap<>();
+
+        OptionFiles(PlayerData playerData) { this.playerData = playerData; }
+
+        OptionFile of(EOptionScope scope, Identifier identifier) {
+            return files.computeIfAbsent(scope.folder + identifier.namespace(),
+                    key -> new OptionFile(playerData, scope, identifier.namespace()));
+        }
+    }
+
+    // The values kept under a former identifier (Option.formerly) go under the present one, as the file holds them.
+    // All are copied before one is removed: several options may come from the same one
+    private void takeFormerValues(OptionFiles files, List<Option<?>> forgotten) {
+        List<Runnable> removals = new ArrayList<>();
+        for (State<?> state : states.values()) {
+            if (forgotten.contains(state.option))
+                continue;
+            for (Identifier former : state.option.formerIdentifiers()) {
+                if (states.containsKey(former)) {
+                    Logger.Error(Logger.CATEGORY_CONFIG, "The option " + state.option + " can't take the value of "
+                            + former + ", which is still an option");
+                    continue;
+                }
+                OptionFile from = files.of(state.option.scope(), former);
+                Object json = from.get(former.path());
+                if (json == null)
+                    continue;
+                if (state.file.get(state.key()) == null)
+                    state.file.set(state.key(), json);
+                removals.add(() -> removeFormer(from, former.path(), state.file));
+            }
+        }
+        removals.forEach(Runnable::run);
+    }
+
+    // Left in another file until the one that takes its value is on the disk: never lost, taken again at the next run
+    private void removeFormer(OptionFile from, String key, OptionFile to) {
+        if (from == to) {
+            from.set(key, null);
+            return;
+        }
+        CompletableFuture<Void> ignored = to.written()
+                .thenRun(() -> engine.mainThread().execute(() -> from.set(key, null)));
     }
 
     // In each page, those without heading then the ones of each heading, where the first of them was

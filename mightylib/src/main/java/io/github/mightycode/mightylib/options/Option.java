@@ -2,9 +2,11 @@ package io.github.mightycode.mightylib.options;
 
 import io.github.mightycode.mightylib.registry.Identifier;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -26,6 +28,7 @@ public final class Option<T> {
         String description = "";
         String page = DEFAULT_PAGE;
         String heading = "";
+        List<Identifier> formerIdentifiers = List.of();
         EOptionScope scope = EOptionScope.PLAYER;
         boolean toConfirm;
         boolean hidden;
@@ -44,6 +47,7 @@ public final class Option<T> {
             description = other.description;
             page = other.page;
             heading = other.heading;
+            formerIdentifiers = other.formerIdentifiers;
             scope = other.scope;
             toConfirm = other.toConfirm;
             hidden = other.hidden;
@@ -167,6 +171,23 @@ public final class Option<T> {
     }
 
     /**
+     * This option with the identifiers it had in the previous versions of the game, the latest one first: without a
+     * value kept for its own, the option takes the one a player kept for the first of them that has any, in the files
+     * of its {@link #scope}. Another call replaces them.
+     * @throws IllegalArgumentException for an identifier given twice, or that is the one of this option
+     */
+    public Option<T> formerly(String... identifiers) {
+        Set<Identifier> former = new LinkedHashSet<>();
+        for (String text : identifiers) {
+            Identifier parsed = Identifier.parse(text);
+            if (parsed.equals(identifier) || !former.add(parsed))
+                throw new IllegalArgumentException("The option " + identifier + " can't have been formerly " + parsed
+                        + (parsed.equals(identifier) ? ": it is its identifier" : " twice"));
+        }
+        return with(copy -> copy.formerIdentifiers = List.copyOf(former));
+    }
+
+    /**
      * This option applied at each change but kept only once the player confirms it ({@link EngineOptions#confirm}): a
      * change that makes the game unusable (a mode the screen can't show) is undone after a delay, or by the next run.
      */
@@ -228,6 +249,9 @@ public final class Option<T> {
     public String heading() { return details.heading; }
 
     public EOptionScope scope() { return details.scope; }
+
+    /** Those of the previous versions of the game, the latest one first; empty for none ({@link #formerly}). */
+    public List<Identifier> formerIdentifiers() { return details.formerIdentifiers; }
 
     /** Its changes are kept once the player confirms them ({@link #toConfirm}). */
     public boolean needsConfirmation() { return details.toConfirm; }

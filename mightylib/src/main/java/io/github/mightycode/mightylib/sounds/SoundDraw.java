@@ -21,25 +21,27 @@ final class SoundDraw {
         return random instanceof SeededRandom ? RandomAccess.seeded().runs((SeededRandom) random) : 0;
     }
 
-    /**
-     * The index of a variant, by their weights, never the last one drawn if there is another.
-     *
-     * @param last the name of the last one drawn, null for none
-     */
-    int variant(List<SoundDescription.Variant> variants, String last) {
-        double total = Weights(variants, last);
-        String excluded = last;
+    // The index of the variant the next launch plays, in the order of the description
+    int variant(SoundDescription description, SoundHistory history) {
+        int run = run();
+        List<SoundDescription.Variant> variants = description.variants();
+        if (description.order() == ESoundOrder.SEQUENCE)
+            return (history.lastIndex(description, run) + 1) % variants.size();
+
+        // By their weights, never the last one heard if there is another
+        String excluded = history.lastVariant(run);
+        double total = Weights(description, history, run, excluded);
         // Only the last one: played again
         if (total == 0) {
             excluded = null;
-            total = Weights(variants, null);
+            total = Weights(description, history, run, null);
         }
 
         double left = random.nextDouble() * total;
         int drawn = -1;
         for (int i = 0; i < variants.size(); ++i) {
             SoundDescription.Variant variant = variants.get(i);
-            if (variant.name().equals(excluded))
+            if (IsOut(description, history, run, i, excluded))
                 continue;
             drawn = i;
             left -= variant.weight();
@@ -49,14 +51,19 @@ final class SoundDraw {
         return drawn;
     }
 
-    private static double Weights(List<SoundDescription.Variant> variants, String excluded) {
+    private static double Weights(SoundDescription description, SoundHistory history, int run, String excluded) {
         double total = 0;
-        for (int i = 0; i < variants.size(); ++i) {
-            SoundDescription.Variant variant = variants.get(i);
-            if (!variant.name().equals(excluded))
-                total += variant.weight();
+        for (int i = 0; i < description.variants().size(); ++i) {
+            if (!IsOut(description, history, run, i, excluded))
+                total += description.variants().get(i).weight();
         }
         return total;
+    }
+
+    private static boolean IsOut(SoundDescription description, SoundHistory history, int run, int index,
+                                 String excluded) {
+        return description.variants().get(index).name().equals(excluded)
+                || (description.order() == ESoundOrder.SHUFFLE && history.isInRound(description, index, run));
     }
 
     // Where a value is in its range, from 0 to 1

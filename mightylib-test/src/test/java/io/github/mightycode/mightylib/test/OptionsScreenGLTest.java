@@ -111,6 +111,10 @@ class OptionsScreenGLTest {
 
     private static final Option<Integer> EVEN = Option.of(Identifier.of("optscreen", "even"), new EvenType(), 4)
             .label("Even").page("Even");
+    // A list of the machine
+    private static final List<String> DEVICES = new ArrayList<>(List.of("desk"));
+    private static final Option<String> DEVICE = Option.choice("optscreen:device", "desk", values -> DEVICES)
+            .label("Device").page("Even");
     private static final Option<Boolean> BURIED = Option.toggle("optscreen:buried", false).page("Buried").hidden();
     // Two options to confirm, a list that depends on one of them, and one written at once
     private static final Option<String> SIZE = Option.choice("optscreen:size", "small", List.of("small", "medium", "large"))
@@ -147,7 +151,7 @@ class OptionsScreenGLTest {
                         public void register(EngineRegistry registry) {
                             registry.options().register(HINTS).register(HINT_DELAY).register(DIFFICULTY)
                                     .register(SECRET).register(NAME).register(BURIED);
-                            registry.options().register(EVEN)
+                            registry.options().register(EVEN).register(DEVICE)
                                     .widget(EvenType.class, (option, look, change) -> new EvenWidget(look, change));
                             for (Option<Boolean> line : LINES)
                                 registry.options().register(line);
@@ -402,6 +406,61 @@ class OptionsScreenGLTest {
             press(GLFW_KEY_LEFT);
         assertSame(button("Game"), selected());
         assertTrue(button("Game").isVisible());
+    }
+
+    @Test
+    void theMouseGoesToTheTabsThatDoNotFit(SceneRunner runner) {
+        open(runner, new OptionsScreen().setFontSize(80));
+        List<String> seen = new ArrayList<>(List.of(screen.page()));
+        while (texts().contains(">")) {
+            clickSide(0.95f);
+            assertFalse(seen.contains(screen.page()), seen + " then " + screen.page());
+            assertTrue(button(screen.page()).isVisible());
+            seen.add(screen.page());
+        }
+        assertTrue(seen.size() > 1, seen.toString());
+        assertTrue(button(lastPage()).isVisible());
+
+        while (texts().contains("<")) {
+            String before = screen.page();
+            clickSide(0.05f);
+            assertNotEquals(before, screen.page());
+        }
+        assertTrue(button("Game").isVisible());
+    }
+
+    private String lastPage() {
+        List<String> pages = new ArrayList<>(options.pages());
+        pages.remove("Buried");
+        return pages.get(pages.size() - 1);
+    }
+
+    // At an end of the line of the tabs, inside the margin of the screen
+    private void clickSide(float part) {
+        Vector4f bounds = new Vector4f();
+        button(screen.page()).bounds(bounds);
+        float width = runner.scene().screenCamera2D().getViewWidth(), inside = part < 0.5f ? 5 : -5;
+        runner.click(GLFW_MOUSE_BUTTON_LEFT, width * part + inside, (bounds.y + bounds.w) / 2).frames(2);
+    }
+
+    @Test
+    void aListOfTheMachineIsReadAgainWhileTheScreenIsOpen(SceneRunner runner) {
+        openAt(runner, "Even", new OptionsScreen());
+        ValueSelector<?> selector = null;
+        for (GUI element : screen.group().elements()) {
+            if (element instanceof ValueSelector)
+                selector = (ValueSelector<?>) element;
+        }
+        assertNotNull(selector);
+        assertEquals(List.of("desk"), selector.getValues());
+        try {
+            DEVICES.add("wall");
+            runner.ticks(60).frames(2);
+            assertEquals(List.of("desk", "wall"), selector.getValues());
+            assertEquals("desk", selector.getSelected());
+        } finally {
+            DEVICES.remove("wall");
+        }
     }
 
     // ---- Options to confirm ----

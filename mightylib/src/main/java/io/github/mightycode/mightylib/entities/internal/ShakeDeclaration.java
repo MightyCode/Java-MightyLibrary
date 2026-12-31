@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.ShakeComponent;
+import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
@@ -27,6 +29,11 @@ public final class ShakeDeclaration {
         return new ShakeComponent();
     }
 
+    private static IDeclaredState Keep(ShakeComponent previous, DeclaredFields before) {
+        Shaking2D shaking = EntitiesAccess.componentStates().shaking(previous);
+        return shaking == null ? null : (component, fields) -> ((ShakeComponent) component).shake(shaking);
+    }
+
     /** The methods of {@code self.shake}. */
     static void Register(ScriptingSection scripting) {
         scripting.component(ShakeComponent.class, "shake")
@@ -41,6 +48,7 @@ public final class ShakeDeclaration {
                 .function("isActive", ScriptSignature.of("A shake is going on")
                                 .returns("active", EScriptType.BOOLEAN),
                         (shake, call) -> call.result(shake.isShaking()));
-        scripting.declarable("shake", FIELDS, ShakeDeclaration::Make);
+        scripting.declarable("shake", FIELDS,
+                new KeepingReader<>(ShakeDeclaration::Make, ShakeComponent.class, ShakeDeclaration::Keep));
     }
 }

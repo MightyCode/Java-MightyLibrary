@@ -1,5 +1,10 @@
 package io.github.mightycode.mightylibdemo.scenes.platformer;
 
+import io.github.mightycode.mightylib.entities.DeclaredFields;
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclarationReader;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -24,6 +29,23 @@ public final class PlatformerScripting {
                         (counter, call) -> counter.set(call.integer(0)));
         registry.scripting().declarable("counter", ScriptFields.of("A number kept by the entity, self.counter")
                         .field("start", EScriptFieldType.INTEGER, "The number at first, 0 by default"),
-                (entity, fields) -> new CounterComponent().set(fields.integer("start", 0)));
+                new CounterReader());
+    }
+
+    // The number kept when the script is reloaded with other components, unless its start changes
+    private static final class CounterReader implements IDeclarationReader {
+        @Override
+        public EntityComponent read(Entity entity, DeclaredFields fields) {
+            return new CounterComponent().set(fields.integer("start", 0));
+        }
+
+        @Override
+        public IDeclaredState keep(EntityComponent previous, DeclaredFields fields) {
+            long value = ((CounterComponent) previous).value();
+            return (component, changed) -> {
+                if (changed.isSame(fields, "start"))
+                    ((CounterComponent) component).set(value);
+            };
+        }
     }
 }

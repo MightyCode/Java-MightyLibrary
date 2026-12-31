@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.Cutout2DComponent;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
@@ -57,6 +58,16 @@ public final class CutoutDeclaration {
             component.setOffset((float) offset[0], (float) offset[1]);
         }
         return component.setEnabled(fields.bool("enabled", true));
+    }
+
+    static IDeclaredState Keep(Cutout2DComponent previous, DeclaredFields before) {
+        return (component, fields) -> {
+            Cutout2DComponent next = (Cutout2DComponent) component;
+            if (fields.isSame(before, "radius", "width", "height") && !previous.isRectangle())
+                next.setRadius(previous.radius());
+            if (fields.isSame(before, "enabled"))
+                next.setEnabled(previous.isEnabled());
+        };
     }
 
     private static boolean Finite(double value) {

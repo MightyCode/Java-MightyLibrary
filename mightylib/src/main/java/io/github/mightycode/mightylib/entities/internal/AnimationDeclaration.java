@@ -4,16 +4,17 @@ import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetAnimations;
-import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
+import io.github.mightycode.mightylib.utils.Logger;
 
 /**
  * The animation a script declares for its entities ({@code components = { animation = { set = "lever" } }}): its
@@ -128,6 +129,20 @@ public final class AnimationDeclaration {
         }
         return component.setFlipX(declaration.flipX).setFlipY(declaration.flipY)
                 .setOffset(declaration.offsetX, declaration.offsetY).setSignalEvents(declaration.signalEvents);
+    }
+
+    /** What the script did with the animation, except the values its new version declares anew. */
+    static IDeclaredState Keep(AnimationComponent previous, DeclaredFields before) {
+        ClipState clip = new ClipState(previous.animator());
+        return (component, fields) -> {
+            AnimationComponent next = (AnimationComponent) component;
+            clip.restore(next.animator(), before, fields);
+            next.setVisible(previous.isVisible());
+            if (fields.isSame(before, "flipX"))
+                next.setFlipX(previous.isFlipX());
+            if (fields.isSame(before, "flipY"))
+                next.setFlipY(previous.isFlipY());
+        };
     }
 
     /**

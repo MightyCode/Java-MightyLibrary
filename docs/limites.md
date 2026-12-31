@@ -32,10 +32,9 @@ Priorité, en tête de chaque ligne (donnée à l'écriture, revue quand le syst
 - **[2]** **Choix de la sortie audio par le jeu** (menu Options) : absent, le son suit la sortie par défaut du système. Cible : liste des sorties et sortie choisie, gardée dans les réglages du joueur.
 - **[3]** **Périphérique d'un jeu et première sortie** : l'attente d'une sortie (`LateSoundDevice`) est celle du service du moteur ; un jeu qui enveloppe lui-même `OpenALSoundDevice.Open()` (guide « Sounds », `MeteredSound`) reste muet si aucune sortie n'existe au lancement. Cible : une ouverture publique qui attend, si un jeu le demande.
 - **[3]** **Son placé en 3D** : positions et écouteur en 2D seulement. Cible : une place en 3D calculée par le service sur le modèle de la 2D.
-- **[3]** **Ordre des variantes** : au hasard seulement, sans répéter la dernière. Cible : ordre fixe (`sequence`) ou mélange complet (`shuffle`) dans la description.
 - **[3]** **Description d'un son** (`.sound`) : un mod la remplace en entier, il n'y ajoute pas une variante.
 - **[3]** **Limite commune à plusieurs sons** (tous les coups ensemble) : absente, `maxVoices` vaut pour un son. Cible : `maxVoices` sur un nœud de l'arbre de gains.
-- **[3]** **Courbe de volume, largeur du panoramique et côté donné** : absents de la description, donnés par l'appel seul.
+- **[3]** **Côté donné** (`pan`) : absent de la description, donné par l'appel seul.
 - **[3]** **Description ajoutée pendant le jeu** à côté d'un audio de même nom déjà connu : prise au redémarrage.
 - **[3]** **Variante choisie selon une surface ou un paramètre** : absente ; contournement : le jeu choisit le nom du son.
 - **[3]** **Variante nommée avec son extension** (`"jump.wav"`, à côté de `jump.sound`) : un mod qui remplace cet audio par un autre format (`jump.ogg`) en change le nom, la variante est alors inconnue. Contournement : nommer l'audio autrement que la description.
@@ -63,6 +62,7 @@ Priorité, en tête de chaque ligne (donnée à l'écriture, revue quand le syst
 - **[3]** **Coût d'un service de son écrit en entier par un jeu** : non mesuré (`tickCpuMs` à -1 dans `stats`) tant qu'il n'appelle pas `EngineStats.countSoundTick`.
 
 ## Kit de test (`architecture/kit-de-test.md`)
+- **[1]** **Mesure d'allocation qui rougit dans la suite complète** *(bug relevé)* : `ScreenEffects2DGLTest.aFadeDrawnAtEachFrameAllocatesNothing` a échoué une fois le 2026-12-31 (2,44 octets par opération pour 1 au plus ; 1 464 à 7 656 octets à la passe longue, 0 à la courte), la suite tournant sur plusieurs processus ; la classe relancée seule passe. Cause non cherchée. Cible : savoir ce qui alloue pendant la passe longue (`Allocations`), pas relever le seuil.
 - **[3]** **Images de référence : suites**
   - **[3]** Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - **[3]** Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
@@ -224,7 +224,7 @@ Le combat générique (`entities/combat` : `architecture/combat.md`) laisse :
 
 ## Scripts (`architecture/scripts.md`, `scripts-entites.md`)
 Ce que le socle (dont le rechargement à chaud, les réglables et les commandes des scripts) laisse et qu'il ne prend pas.
-- **[2]** **État gardé au rechargement des composants déclarés** : quand `components` change, les composants déclarés sont refaits et seule la vitesse d'un `ArcadeBodyComponent` est reprise, en dur dans `ScriptComponent.redeclare` (une lumière déclarée refaite perd ce que le script avait changé : allumée, couleur, clip ; des tuiles refaites perdent leur coupe si elle est posée dans `init`) ; quand un composant est refusé, ceux faits avant lui libèrent leur renderer (`EntityComponent.discard`, interne), pas ceux d'une classe d'un jeu ; cible durable : une accroche du lecteur d'un déclarable (`IDeclarationReader`) qui reprend l'état de l'ancien composant (clip d'animation en cours, état d'un composant d'un jeu).
+- **[3]** **Rechargement d'un composant déclaré, ce qui n'est pas repris** : ce que Java a posé dessus (écouteur, `AnimationStateMachine`) ; les entités déjà touchées par l'activation en cours d'une hitbox (touchées une seconde fois) ; la place sur un trajet en `points` d'une entité qui a bougé (les points partent de sa place : autre trajet, du début) ; les particules vivantes, qui finissent leur vie, avec les `burst` de l'effet rejoués.
 - **[3]** **Appel terminal sous un appelant Lua** : une erreur levée sous un `return self:x()` dit que la ligne est perdue quand plus aucun cadre de script n'en a ; quand la fonction qui finit ainsi a été appelée par une autre fonction Lua, l'erreur prend la ligne de cet appel sans le dire (rien ne distingue un appel terminal du script d'un appel terminal de la colle du moteur). Cible si cela trompe un jeu : une colle sans appel terminal, puis la note dès qu'un cadre sous la ligne visée a été appelé ainsi.
 - **[3]** **Position dessinée en Lua** : un script qui dessine son entité lui-même (`draw`) n'a pas la position dessinée (`Entity.drawPosition`) : il dessine à l'état de la passe ; à exposer si un jeu le demande.
 - **[3]** **Réglables par entité** (Lua et Java) : aujourd'hui une valeur par script (`tweaks.declare`) ou par objet Java (`TweakGroup`) ; un groupe par entité (`entities.player#2.speed`) si un jeu le demande, avec ce que devient la valeur d'une entité au rechargement.
@@ -342,8 +342,8 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **[3]** **Texture sRGB lue sans décodage** (`EXT_texture_sRGB_decode`, `architecture/rendu-couleur.md`) : un dessin en gamma réencode dans son shader ce que la texture sRGB vient de décoder (`textureIn`) ; l'extension lirait la texture telle quelle. À regarder si les mesures l'exigent.
 
 ## Options du joueur (`architecture/options.md`)
-- **[2]** **Option renommée** : une option qui change d'identifiant perd la valeur des joueurs (l'ancienne clé reste dans le fichier, ignorée) ; pas d'ancien nom à déclarer. Cible après la première version publiée d'un jeu : `Option.formerly(identifiant)`.
-- **[2]** **Écran d'options tout fait** (`OptionsScreen`) : dans une page où un bloc a des options avec et sans intertitre, il passe tout entier après les autres options sans intertitre, et un intertitre commun à un bloc et à des options ordinaires est répété avant et après lui ; un composant vaut pour un type, pas pour une seule option (il faut un type à elle) ; les titres des pages sont les noms des pages, sans texte à part ; changer une valeur (slider, liste) ne joue aucun son (il faudrait une accroche dans les composants, et une règle quand la touche reste tenue) ; si deux onglets voisins ne tiennent pas dans la largeur (police énorme), la souris seule ne change plus de page (« < » et « > » ne se cliquent pas). Une liste de la machine (écran branché pendant que le menu est ouvert) n'est relue qu'au prochain changement de valeur ou de page.
+- **[2]** **Action renommée, option qui change de portée** : `Option.formerly` ne cherche que dans les fichiers de la portée actuelle, et `remappable` n'a pas d'ancien nom à déclarer : les touches choisies pour une action renommée sont perdues. Cible après la première version publiée d'un jeu : un ancien nom donné à `remappable`.
+- **[2]** **Écran d'options tout fait** (`OptionsScreen`) : dans une page où un bloc a des options avec et sans intertitre, il passe tout entier après les autres options sans intertitre, et un intertitre commun à un bloc et à des options ordinaires est répété avant et après lui ; un composant vaut pour un type, pas pour une seule option (il faut un type à elle) ; les titres des pages sont les noms des pages, sans texte à part ; changer une valeur (slider, liste) ne joue aucun son (il faudrait une accroche dans les composants, et une règle quand la touche reste tenue). Un écran d'options écrit par un jeu relit lui-même les listes de la machine (`OptionsScreen` le fait chaque demi-seconde) : `EngineOptions.version()` ne bouge pas quand un écran est branché.
 - **[3]** **Deux moteurs sur le même dossier** (deux lancements du jeu à la fois) : le dernier qui écrit gagne, pour tout le fichier.
 
 ## Sauvegardes de partie (`architecture/sauvegardes.md`)
@@ -352,7 +352,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **[3]** **Image dans le résumé**, si un jeu le demande : capture réduite rendue en mémoire (`ScreenshotRequests`), PNG en base64 dans le fichier de la partie, texture faite d'octets, instant choisi par le jeu pour ne pas photographier son menu pause ; coût à la lecture d'une longue liste à mesurer (`SlotListBenchTest`).
 
 ## GUI (`architecture/gui.md`)
-- **[2]** **Texte d'un `Button`** : une ligne (à gauche, au centre ou à droite du contenu), ni coupée ni terminée par une ellipse si elle dépasse ; police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; icône à gauche ou seule (pas à droite ni au-dessus).
+- **[2]** **Texte d'un `Button`** : police et taille dans le `Text` de chaque bouton, pas dans le style (le thème les y mettra) ; la hauteur du bouton ne suit pas un libellé mis sur plusieurs lignes (`ETextOverflow.WRAP`).
 - **[2]** **Pas de sons par défaut pour tout le moteur** : chaque écran, menu ou groupe donne les siens ; un jeu passe ses écrans par une fonction à lui (`MenuSounds` de la démo). Cible : le thème (`later.md`).
 - **[3]** **`TextMenu`** : une colonne verticale seulement (une rangée, une grille ou une entrée à valeur se font par un `GUIGroup`), sans sous-menu.
 - **[3]** **`TextMenu` plus grand que l'écran** : il ne défile pas ; un `GUIGroup` le fait par une `ScrollArea`.

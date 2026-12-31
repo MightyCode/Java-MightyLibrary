@@ -322,8 +322,13 @@ pas à nouveau. Avant son `update` suivant, sur le thread principal, l'entité p
 rappels, et les appels du jeu, exécutent déjà le nouveau code) :
 
 - une entité désactivée s'exécute à nouveau, et celle dont l'`init` a échoué exécute `init` à nouveau ;
-- les `components` qu'elle déclare ne sont refaits que si leur déclaration a changé (un corps garde sa vitesse) ;
+- les `components` qu'elle déclare ne sont refaits que si leur déclaration a changé, et continuent comme ils étaient :
+  un corps garde sa vitesse, une lumière éteinte reste éteinte, un clip continue, même quand une déclaration fautive a
+  été refusée entre-temps. Une valeur dont vous avez changé le champ vient de la nouvelle version ;
 - puis `onReload(self)` est appelée, si le script la définit. Une erreur y désactive l'entité, comme dans tout rappel.
+
+Un composant que votre jeu déclare (`registry.scripting().declarable(...)`) repart de sa seule déclaration quand il est
+refait, sauf si son [[api:IDeclarationReader]] dit ce qu'il faut garder ([[api:IDeclarationReader#keep|keep]]).
 
 Le nouveau fichier remplace l'ancien : une fonction qui en a disparu n'existe plus, rien n'est fusionné. Une attente
 (`self:after(seconds, "method")`) garde son nom et appelle le nouveau code. Une version refusée (elle ne compile pas,

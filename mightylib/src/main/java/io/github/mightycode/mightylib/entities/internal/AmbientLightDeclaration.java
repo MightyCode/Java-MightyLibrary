@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.AmbientLightZone2DComponent;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.AmbientLightZone2D;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
@@ -102,6 +103,24 @@ public final class AmbientLightDeclaration {
         }
     }
 
+    private static IDeclaredState Keep(AmbientLightZone2DComponent previous, DeclaredFields before) {
+        AmbientLightZone2D from = previous.zone();
+        return (component, fields) -> {
+            AmbientLightZone2DComponent next = (AmbientLightZone2DComponent) component;
+            if (fields.isSame(before, "color"))
+                next.setColor(from.getColor());
+            if (fields.isSame(before, "order"))
+                next.setOrder(from.getOrder());
+            if (fields.isSame(before, "edgeFade"))
+                next.setEdgeFade(from.getEdgeFadeLeft(), from.getEdgeFadeTop(), from.getEdgeFadeRight(),
+                        from.getEdgeFadeBottom());
+            if (fields.isSame(before, "rotation"))
+                next.setRotation(previous.rotation());
+            if (fields.isSame(before, "enabled"))
+                next.setEnabled(previous.isEnabled());
+        };
+    }
+
     /** The methods of {@code self.ambientLight}, with the refusals of the declaration. */
     static void Register(ScriptingSection scripting) {
         scripting.component(AmbientLightZone2DComponent.class, "ambientLight")
@@ -152,7 +171,8 @@ public final class AmbientLightDeclaration {
                 .function("isEnabled", ScriptSignature.of("It changes the ambient light")
                                 .returns("enabled", EScriptType.BOOLEAN),
                         (zone, call) -> call.result(zone.isEnabled()));
-        scripting.declarable("ambientLight", FIELDS, AmbientLightDeclaration::Make);
+        scripting.declarable("ambientLight", FIELDS,
+                new KeepingReader<>(AmbientLightDeclaration::Make, AmbientLightZone2DComponent.class, AmbientLightDeclaration::Keep));
     }
 
     private static boolean Finite(float value) {

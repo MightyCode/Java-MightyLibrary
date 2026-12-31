@@ -114,8 +114,12 @@ public abstract class EntityComponent {
      */
     protected void onRemoved() {}
 
-    // Made by the declaration of a script that is refused, so never added to its entity: frees the renderer it owns
-    void discard() {}
+    /**
+     * Called in place of {@link #onAdded} on a component made for a script ({@link IDeclarationReader}) whose
+     * declaration is refused for another of its components: it never enters its entity. Frees what its constructor
+     * created (a renderer it owns).
+     */
+    protected void onDiscarded() {}
 
     /**
      * The name the scripts see the component by ({@code self.shadow}) instead of the one declared for its class
